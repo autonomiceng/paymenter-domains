@@ -7,7 +7,7 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, StaffOperationReview, StaffOperations};
 $acceptedWriter = new class($writer) implements \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver {
     public function __construct(private $inner) {}
     public function register($admitted, $context): \Paymenter\Extensions\Servers\Domains\Data\DriverResult {
@@ -48,7 +48,7 @@ foreach (['unique', 'zero', 'multiple'] as $case) {
 // A support answer after the bounded history window only unlocks exact reads or one payment return.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
-$staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.manage','admin.invoices.update'];
+$staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Support answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $settings=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites($native,$sellers,$bindings);
 $review=static fn($op)=>new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($staff->id,$op->server_id,null,'enom_answer',
@@ -75,7 +75,12 @@ foreach(['accepted','not_processed'] as $outcome){
         expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority::completed($op->fresh(),$op->domain->fresh(),\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole())),'Supported completion independently reconstructs its evidence');
         expect(!in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Orders,$observation->calls,true),'Support order never searches outside the history window');
     }else{
-        expect(isset($op->funding['refund']),'Final no-order/no-charge answer settles the original payment');
+        same(null, $op->funding['refund'] ?? null, 'Final no-order/no-charge answer leaves the payment for Staff Credit');
+        $domain = $op->domain;
+        $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $op->id, 'credit', StaffOperationReview::stamp($op, $domain), $clock);
+        (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed Enom purchase');
+        $op->refresh();
+        same($op->amount, $op->funding['refund']['amount'] ?? null, 'Staff Credit settles the original payment');
         same(null,app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id),'Payment returns once');
         expect(\Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::safe($op,$op->domain),'Exact supported negative answer is terminal');
     }
