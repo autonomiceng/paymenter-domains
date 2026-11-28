@@ -19,9 +19,11 @@ final class ObservationCandidates
                 $cursor=$kind.'_cursor'; $ops=Operation::where('server_id',$row->server_id)->where('account_fingerprint',$row->account_fingerprint)->where('id','>',$row->$cursor);
                 if ($kind==='refund') { RefundCandidates::paid($ops); }
                 else { RuntimeCandidates::transfer($ops)->whereIn('state',['awaiting_code','awaiting_payment','held']); }
-                $ids=$ops->orderBy('id')->limit($limit)->pluck('id'); $result[$row->server_id]=$ids->all();
-                $update=[$kind.'_turn'=>++$turn,$cursor=>$ids->count()===$limit?$ids->last():0];
-                if ($kind==='refund') { [$closures,$next]=self::closures($row,$limit); $result[$row->server_id]=[...$ids->all(),...$closures]; if ($next!==null) { $update['complimentary_cursor']=$next; } }
+                $page=$ops->orderBy('id')->limit($limit)->get();
+                $update=[$kind.'_turn'=>++$turn,$cursor=>$page->count()===$limit?$page->last()->id:0];
+                $ids=($kind==='refund'?$page->reject(RefundCandidates::waitsForStaff(...)):$page)->modelKeys();
+                if ($kind==='refund') { [$closures,$next]=self::closures($row,$limit); $ids=[...$ids,...$closures]; if ($next!==null) { $update['complimentary_cursor']=$next; } }
+                $result[$row->server_id]=$ids;
                 (clone $q)->where('id',$row->id)->update($update);
             }
             return $result;

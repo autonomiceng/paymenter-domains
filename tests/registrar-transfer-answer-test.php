@@ -5,11 +5,16 @@ require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, ReadToken, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,PricingRule,RefundProof,RegistrarCheck,RuntimeSchema,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,PricingRule,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
-$staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.manage','admin.invoices.update'];
+$staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=App\Models\Role::create(['name'=>'Registrar answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $settings=new StaffSettingsWrites($native,$sellers,$bindings);
+$staffCredit = static function ($op) use ($staff, $clock): void {
+    $op->refresh(); $domain = $op->domain;
+    $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $op->id, 'credit', StaffOperationReview::stamp($op, $domain), $clock);
+    (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed transfer');
+};
 $review=static fn($op)=>new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record exact synthetic registrar answer');
 $answer=static fn($op)=>['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::identity($op),'outcome'=>'transfer_rejected',
     'order_reference'=>'9001','transfer_status'=>'Transfer Rejected','charge'=>'99.00','registrar_refund'=>'93.05','final_confirmed'=>true,
@@ -54,7 +59,14 @@ $before=App\Models\Credit::where('user_id',$user->id)->sum('amount');
 Illuminate\Support\Facades\Auth::setUser($staff->fresh());$stamp=Review::stamp($op->server_id,null);
 $form=[...array_diff_key($answer($op),['final_confirmed'=>true]),'review_key'=>Review::ticket($staff->id,$op->server_id,null,'enom_answer',$stamp)];
 \Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op->fresh(),$stamp)->data($form)->call();$op->refresh();
-same(['rejected','transfer_rejected','cancelled'],[$op->state,$op->domain->status,$op->domain->service->status],'Audited finality closes the native transfer');
+same(['rejected','transfer_rejected'],[$op->state,$op->domain->status],'Audited finality records the transfer rejection');
+same([$before, null, null], [App\Models\Credit::where('user_id',$user->id)->sum('amount'), $op->funding['refund'] ?? null, $op->funding['refund_authorization'] ?? null],
+    'Saving a transfer rejection commits no return or authorization');
+$role->update(['permissions'=>array_values(array_diff($permissions,['admin.invoices.update']))]);
+commerceReject(fn()=>$staffCredit($op));
+$role->update(['permissions'=>$permissions]);
+$staffCredit($op); $op->refresh();
+same('cancelled',$op->domain->service->status,'Staff Credit closes the native service');
 same($attempt,$op->attempt,'Sent attempt remains byte-for-byte intact');
 $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('transfer', 1));
 $settlement = OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement');
@@ -115,7 +127,7 @@ $observe->calls = [];
 $armed = true;
 $closedSnapshot = null;
 DB::connection()->beforeExecuting(static function (string $sql, array $bindings, $db) use (
-    &$armed, &$closedSnapshot, $late, $step, $observe, $clock, $settings, $review, $answer, $snapshot
+    &$armed, &$closedSnapshot, $late, $step, $observe, $clock, $settings, $review, $answer, $snapshot, $staffCredit
 ): void {
     if (!$armed || $db->transactionLevel() !== 0 || !in_array('getDomainInfo', $observe->calls, true)
         || !str_starts_with($sql, 'select * from "domains_operations"') || $bindings !== [$late->id]) { return; }
@@ -124,6 +136,7 @@ DB::connection()->beforeExecuting(static function (string $sql, array $bindings,
     expect($until !== null && $until > $clock->now(), 'The ownership reply arrived before the read expired');
     $clock->instant = $until;
     $settings->run($review($late), $answer($late), $clock->now());
+    $staffCredit($late);
     $closed = $late->fresh();
     expect(TransferRejections::proved($closed, $closed->domain) && isset($closed->funding['refund']),
         'Staff settle the rejection and return the payment before the check takes its finishing lock');
@@ -141,7 +154,8 @@ require __DIR__.'/Support/money-receipt.php';
 $gateway=App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Registrar receipt fixture','type'=>'gateway','enabled'=>true]);
 $original=$rejected('support-receipt');
 App\Models\InvoiceTransaction::where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-transfer-receipt']);
-$lost=false;try{$settings->run($review($original),$answer($original),$clock->now());}catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'Expected lost gateway reply');$lost=true;}
+$settings->run($review($original),$answer($original),$clock->now());
+$lost=false;try{$staffCredit($original);}catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'Expected lost gateway reply');$lost=true;}
 expect($lost,'Lost return reply is exercised');$refunds->retryPending();$original->refresh();
 same('original_payment',$original->funding['refund']['to'],'Gateway returns the original receipt');
 same(1,MoneyReceiptGateway::$sends,'Lost reply recovery sends one return');

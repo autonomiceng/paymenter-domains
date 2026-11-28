@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Illuminate\Database\{Eloquent\Builder, Query\Builder as Query};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\RegistrationRefusals;
+use Paymenter\Extensions\Servers\Domains\Services\{RegistrationRefusals, TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Shared queue selection only. Encrypted funding and refusal proof are checked under holding locks.
  * A candidate is never proof of credit eligibility; SQL intentionally includes credited rows.
@@ -28,6 +28,18 @@ final class RefundCandidates
     /** Paid returns only. Runtime selection pages complimentary closures separately. */
     public static function paid(Builder|Query $q): Builder|Query { return self::query($q)->where('funding_basis','paid_invoice'); }
     public static function complimentary(Builder|Query $q): Builder|Query { return self::query($q)->where('funding_basis','complimentary'); }
+    /** Encrypted answers and return plans are filtered within each bounded page. The writer checks proof under locks. */
+    public static function waitsForStaff(Operation $op): bool
+    {
+        if ($op->funding_basis !== 'paid_invoice' || !in_array($op->action, ['register', 'transfer'], true)) { return false; }
+        try {
+            $sent = in_array($op->safe_code, [RegistrationRefusals::CODE, TransferRejections::CODE], true)
+                || ($op->operationPolicy()['enom_answer']['outcome'] ?? null) === 'not_processed';
+            return $sent && ($op->receiptFunding()['refund']['to'] ?? null) !== 'original_payment';
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return true;
+        }
+    }
     /** A failed retained proof needs repair, not repeated native holding locks. Money is still checked by Refunds. */
     public static function automatic(Operation $op): bool
     {

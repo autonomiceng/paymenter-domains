@@ -15,10 +15,15 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport,TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, ReadToken, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,HistoryAcceptances,OperationReconciliation,ReconciliationEvidence,Refunds,RegistrarCheck,RenewalAuthority,Runtime,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,HistoryAcceptances,OperationReconciliation,ReconciliationEvidence,Refunds,RegistrarCheck,RenewalAuthority,Runtime,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
-$staff=commerceUser();$role=App\Models\Role::create(['name'=>'Purchase answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
+$staff=commerceUser();$role=App\Models\Role::create(['name'=>'Purchase answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
 $settings=new StaffSettingsWrites($native,$sellers,$bindings);
+$staffCredit = static function ($op) use ($staff, $clock): void {
+    $op->refresh(); $domain = $op->domain;
+    $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $op->id, 'credit', StaffOperationReview::stamp($op, $domain), $clock);
+    (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed purchase');
+};
 $review=static fn($op)=>new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record exact synthetic purchase answer');
 $input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::identity($op),'outcome'=>$outcome,
     'order_reference'=>$outcome==='accepted'?'9001':'','processed_at'=>'2026-10-18T05:00:01-07:00',
@@ -149,7 +154,8 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
         });
         $before = nativeFinancialSnapshot($op);
         $refused = false;
-        try { $settings->run($review($op), $input($op, $outcome), $clock->now()); }
+        $settings->run($review($op), $input($op, $outcome), $clock->now());
+        try { $staffCredit($op); }
         catch (DomainException) { $refused = true; }
         $op->refresh();
         same('positive', OperationAttempts::evidence($token->operationId, $token->attemptId, 'observation')['outcome'] ?? null,
@@ -159,6 +165,7 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
         same($before, nativeFinancialSnapshot($op), 'A refused return preserves the holding and payment');
         continue;
     }
+    $before = nativeFinancialSnapshot($op);
     $settings->run($review($op),$input($op,$outcome),$clock->now());$op->refresh();
     same($attempt,$op->attempt,'Answer never changes the original sent attempt');
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
@@ -180,8 +187,11 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
         expect(RenewalAuthority::completed($r,$r->domain,$binding),'Completion independently reconstructs exact support time and order');
         expect(!in_array('listOrders',$wireState->calls,true),'No unsupported historical search');
     }else{
-        expect(isset($op->funding['refund']),'Final no-order/no-charge answer returns the payment');
-        same(null,app(Refunds::class)->creditRejected($op->id),'Negative answer returns once');
+        same([$before, null, null], [nativeFinancialSnapshot($op), $op->funding['refund'] ?? null, $op->funding['refund_authorization'] ?? null],
+            'Saving a negative registration answer commits no return or authorization');
+        $staffCredit($op);
+        same($op->amount, $op->fresh()->funding['refund']['amount'] ?? null, 'Staff Credit returns the original payment');
+        same(null,app(Refunds::class)->creditRejected($op->id),'Recovery cannot return the payment twice');
     }
     $engine->execute($op->id);same($calls,$registration->calls,'Support never repeats registerDomain');
 }

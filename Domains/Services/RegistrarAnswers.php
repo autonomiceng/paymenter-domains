@@ -131,7 +131,10 @@ class RegistrarAnswers
         $id = ($input['outcome'] ?? null) === 'not_processed' && $chosen->action === 'renew'
             ? self::recordRenewalRefund($seed, $review, $input, $now)
             : self::saveAnswer($seed, $review, $input, $now);
-        if(in_array($input['outcome']??null,['not_processed','transfer_rejected'],true)){app(Refunds::class)->creditRejected($id);}
+        if (($chosen->action === 'renew' || $chosen->funding_basis === 'complimentary')
+            && in_array($input['outcome'] ?? null, ['not_processed', 'transfer_rejected'], true)) {
+            app(Refunds::class)->creditRejected($id);
+        }
     }
 
     private static function recordRenewalRefund(Domain $seed, StaffSettingsReview $review, array $input, \DateTimeImmutable $now): int
@@ -232,15 +235,20 @@ class RegistrarAnswers
             $policy=[...$op->policy,'enom_answer'=>$answer];
             if($transfer){$policy['reconciliation']['staff_alert']=false;$policy['reconciliation']['reason']=TransferRejections::CODE;}
             if($outcome==='accepted'){$policy['renewal_polls']=0;$policy['reconciliation']['polls']=0;}
+            $funding = [];
+            if (($op->action === 'renew' || $op->funding_basis === 'complimentary') && ($transfer || $outcome === 'not_processed')) {
+                $reason = $transfer ? TransferRejections::CODE : ($op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed');
+                $funding = ['funding' => [...($op->funding ?? []), 'refund_authorization' => [
+                    'actor_id' => $review->actorId, 'reason' => $reason, 'at' => $now->format(DATE_ATOM),
+                    'operation_key' => $op->operation_key, 'generation' => $op->authority_generation]]];
+            }
             self::$writing=[$op->id,$answer];
-            try{$op->update(['policy'=>$policy,
+            try{$op->update(['policy'=>$policy, ...$funding,
                 ...($transfer?['state'=>'rejected','safe_code'=>TransferRejections::CODE,'completed_at'=>$now,
-                    'cost'=>[...($op->cost??[]),'actual'=>['amount'=>$answer['absorbed_fee'],'currency'=>'USD']],
-                    'funding'=>[...($op->funding??[]),'refund_authorization'=>['actor_id'=>$review->actorId,'reason'=>'transfer_fee_absorbed','at'=>$now->format(DATE_ATOM),'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation]]]:[]),
+                    'cost'=>[...($op->cost??[]),'actual'=>['amount'=>$answer['absorbed_fee'],'currency'=>'USD']]]:[]),
                 // The order number stays in the attempt and the answer; the request no longer claims an order, so the existing refund path applies.
                 ...($credit?['provider_order_id'=>null]:[]),
-                ...($outcome==='not_processed'?['state'=>'rejected','safe_code'=>'refund_approved','lease_expires_at'=>null,
-                    'funding'=>[...($op->funding??[]),'refund_authorization'=>['actor_id'=>$review->actorId,'reason'=>$op->registrar_key==='enom'?'enom_not_processed':'registrar_not_processed','at'=>$now->format(DATE_ATOM),'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation]]]:[])]);}finally{self::$writing=null;}
+                ...($outcome==='not_processed'?['state'=>'rejected','safe_code'=>'refund_approved','lease_expires_at'=>null]:[])]);}finally{self::$writing=null;}
             if($transfer){$d->update(['status'=>'transfer_rejected']);}
             if ($outcome === 'accepted') { RegistrarCheck::resumed($op, $now->getTimestamp()); }
             $review->input(['operation_id'=>$op->id,'attempt_hash'=>$answer['identity'],'outcome'=>$outcome,'case_reference'=>$case]);
