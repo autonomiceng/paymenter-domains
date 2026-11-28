@@ -7,7 +7,7 @@ require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarRegistry,HistoryAcceptances,OperationReconciliation,RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarRegistry,HistoryAcceptances,OperationReconciliation,RenewalAuthority,StaffOperationReview,StaffOperations};
 require_once __DIR__.'/Support/WireLimit.php';
 $nativeMoney = static function (): array {
     $rows = [];
@@ -178,9 +178,14 @@ same(null,$r->fresh()->funding['refund']??null,'Sent rejection never credited');
 // Existing native fixture is needed for audited account/attempt locks and the real payment-return lifecycle.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(AccountBindings::class,$readBindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class,$refunds);
-$staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.manage','admin.invoices.update'];
+$staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Transfer answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
 $settings=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites($native,$sellers,$readBindings);
+$staffCredit = static function ($op) use ($staff, $clock): void {
+    $op->refresh(); $domain = $op->domain;
+    $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $op->id, 'credit', StaffOperationReview::stamp($op, $domain), $clock);
+    (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed Enom transfer');
+};
 $review=static fn($row)=>new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($staff->id,$row->server_id,null,'enom_answer',
     \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($staff->id,$row->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp($row->server_id,null)),'Record final synthetic transfer answer');
 $answer=static fn($row)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::identity($row),
@@ -214,7 +219,9 @@ foreach(['finality','fee','refund','reference','stale','permission','not_process
     same(null,$r->fresh()->funding['refund']??null,'Incomplete or conflicting support evidence never pays');
 }
 $settings->run($review($r),$answer($r),$clock->now());$r->refresh();
-same(['rejected','transfer_rejected','cancelled'],[$r->state,$r->domain->status,$r->domain->service->status],'Final rejected transfer closes the native service');
+same(null, $r->funding['refund'] ?? null, 'The final Enom answer leaves the payment for Staff Credit');
+$staffCredit($r); $r->refresh();
+same(['rejected','transfer_rejected','cancelled'],[$r->state,$r->domain->status,$r->domain->service->status],'Staff Credit closes the native service');
 same($attempt,$r->attempt,'Sent attempt is preserved, never rewritten as unsent');
 same(['amount'=>'5.95','currency'=>'USD'],$r->cost['actual'],'One net failed fee is absorbed and retained');
 same($staff->id,$r->policy['enom_answer']['actor_id'],'Finality and fee evidence retain staff attribution');
@@ -233,7 +240,8 @@ require __DIR__.'/Support/money-receipt.php';
 $gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Transfer receipt fixture','type'=>'gateway','enabled'=>true]);
 $original=$prepare(placeholderComFixtureName('rejected-original-refund-placeholder.com'));$observe->fault='reject_charge';$original=$reconcile->run($original->id);
 \App\Models\InvoiceTransaction::where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-transfer-receipt']);
-$lost=false;try{$settings->run($review($original),$answer($original),$clock->now());}
+$settings->run($review($original),$answer($original),$clock->now());
+$lost=false;try{$staffCredit($original);}
 catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'The lost gateway reply is exercised');$lost=true;}
 expect($lost,'Lost refund reply must surface');
 $refunds->retryPending();$original->refresh();
