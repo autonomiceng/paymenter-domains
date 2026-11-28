@@ -317,7 +317,7 @@ final readonly class Refunds
         OperationClaims::outside();
         if ($afterId < 0 || $limit < 1 || $limit > 100) { throw new \InvalidArgumentException('Invalid refund batch.'); }
         $done = 0;
-        $page = RefundCandidates::query(Operation::where('id', '>', $afterId))->orderBy('id')->limit($limit)->get();
+        $page = RefundCandidates::query(Operation::where('id', '>', $afterId)->withAcquisitionStep())->orderBy('id')->limit($limit)->get();
         foreach ($page as $op) {
             $id = (int) $op->id;
             try {

@@ -79,12 +79,10 @@ function staffDomainFilterLookalikes($viewer, Domain $seed): void
         Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('filter-')
             ->assertCanSeeTableRecords(array_column($rows, 'domain'))->assertCountTableRecords(count($rows));
         staffAssertLookalikeFilter($viewer, ListDomains::class, 'expiring', '30', $rows, 'domain', ['today', 'window_end']);
-        // Former toggles: registrar rejections and credit review now live on Registrar requests; their SQL is unchanged.
+        // Registrar rejection remains distinct from a final answer.
         $ids = static fn (Builder $q): array => $q->whereIn('id', array_map(fn ($r) => $r['domain']->id, $rows))->orderBy('id')->pluck('id')->all();
         $keys = static fn (array $names): array => collect($names)->map(fn ($k) => $rows[$k]['domain']->id)->sort()->values()->all();
         same($keys(['provider_rejected']), $ids(DomainQueries::registrarRejected(Domain::query())), 'Registrar rejected transfers query');
-        // This SQL queue includes credited rows; encrypted refund evidence is interpreted per row.
-        same($keys(['timeout', 'registration_rejected', 'renewal_rejected', 'reasonless', 'credited_timeout']), $ids(DomainQueries::creditReview(Domain::query())), 'Customer credit review query');
         // The Status filter selects exactly the rows whose page status is in that group, for each stored status.
         foreach (['active' => ['yesterday', 'today'], 'transfer_pending' => ['held', 'uncertain'], 'registration_pending' => ['contact_hold'], 'needs_review' => ['awaiting_payment']] as $status => $sample) {
             DB::table('domains_domains')->whereIn('id', array_map(fn ($r) => $r['domain']->id, $rows))->update(['status' => $status]);
@@ -99,7 +97,7 @@ function staffDomainFilterLookalikes($viewer, Domain $seed): void
     } finally {
         DB::rollBack(); Carbon::setTestNow($mutableNow); CarbonImmutable::setTestNow($immutableNow);
     }
-    echo "Domain lookalike filters: rejection reason, inclusive expiry window, status groups and credit review passed.\n";
+    echo "Domain lookalike filters: rejection reason, inclusive expiry window, and status groups passed.\n";
 }
 
 function staffOperationFilterLookalikes($viewer, Domain $seed): void

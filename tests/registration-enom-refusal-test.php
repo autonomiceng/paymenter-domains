@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{MoneyWorkSchema, ObservationCandidates, ObservationSchema, StaffOperationReview, StaffOperations};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
 $createOperation=$new;
 $new=static function(string $name,bool $paid=true,bool $setup=true,string $action='register',int $term=1)use($createOperation){
     return $createOperation(reservedFixtureName($name),$paid,$setup,$action,$term);
@@ -128,14 +130,25 @@ DB::table(MoneyWorkSchema::TABLE)->insert(['server_id'=>$account->server_id,'acc
 $deferred = $refunds->creditRetired($account);
 same([false, 0, null, [], true], [in_array($result->id, $observe, true), $retry, $direct, $deferred, $money === $nativeMoney()],
     'Observation selection, refund retry, direct recovery and queued work leave a sent refusal for staff');
-expect(DomainQueries::creditReview($result->domain->newQuery()->whereKey($result->domain_id))->exists(), 'Staff can find the sent refusal awaiting a refund');
 $staff = commerceUser();
 $role = App\Models\Role::create(['name'=>'Return refused purchases','permissions'=>['admin.domains.view','admin.domains.manage','admin.domains.operations.credit','admin.invoices.update']]);
 $staff->update(['role_id'=>$role->id]);
+require_once __DIR__.'/Support/staff-panel.php';
+staffPanel();
+$needsStaff = static function () use ($staff, $result): array {
+    NavigationCount::forget('requests');
+    $list = Livewire\Livewire::actingAs($staff)->test(ListOperations::class)
+        ->filterTable('status', OperationResource::NEEDS_STAFF);
+    $list->set('tableDeferredFilters', $list->get('tableFilters'))->call('applyTableFilters');
+    return [$list->instance()->getTableRecords()->pluck('id')->contains($result->id), (int) OperationResource::getNavigationBadge()];
+};
+[$listed, $count] = $needsStaff();
 $result->refresh(); $domain = $result->domain;
 $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $result->id, 'credit', StaffOperationReview::stamp($result, $domain), $clock);
 (new StaffOperations($clock))->run($staff, $domain->id, $result->id, 'credit', $ticket, 'Return the confirmed Enom refusal');
 same($result->amount, $result->fresh()->funding['refund']['amount'] ?? null, 'Staff Credit returns the paid line');
+[$listedAfter, $countAfter] = $needsStaff();
+same([true, false, 1], [$listed, $listedAfter, $count - $countAfter], 'The needs-action list and badge include the sent refusal until Staff Credit returns it');
 same($creditBefore+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($result->amount),
     \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Credit::sum('amount')),'One exact native account credit');
 $after=$nativeMoney(); foreach(['invoices','invoice_items','invoice_transactions'] as $table){same($money[$table],$after[$table],'Original invoice history stays unchanged: '.$table);}

@@ -17,7 +17,7 @@ final class ObservationCandidates
             $turn=(int)$q->max($kind.'_turn'); $result=[];
             foreach ($rows as $row) {
                 $cursor=$kind.'_cursor'; $ops=Operation::where('server_id',$row->server_id)->where('account_fingerprint',$row->account_fingerprint)->where('id','>',$row->$cursor);
-                if ($kind==='refund') { RefundCandidates::paid($ops); }
+                if ($kind==='refund') { RefundCandidates::paid($ops->withAcquisitionStep()); }
                 else { RuntimeCandidates::transfer($ops)->whereIn('state',['awaiting_code','awaiting_payment','held']); }
                 $page=$ops->orderBy('id')->limit($limit)->get();
                 $update=[$kind.'_turn'=>++$turn,$cursor=>$page->count()===$limit?$page->last()->id:0];
