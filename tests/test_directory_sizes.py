@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 40
 OVERSIZED = {
-    'Domains/Admin/Support': 74,
+    'Domains/Admin/Support': 73,
     'Domains/Data': 61,
     'Domains/Services': 281,
     'Domains/resources/views/partials': 49,
