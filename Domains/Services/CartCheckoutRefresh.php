@@ -117,12 +117,12 @@ final class CartCheckoutRefresh
                 if (CartNotice::get($component) === null) { self::unavailable($component, $e); }
                 else { Log::warning('Domains cart recalculation failed.', CartHandoffFailure::context($e, 'checkout_check')); }
             }
-            // A cart with a missing-price notice cannot authorize or remember a displayed price.
+            // An unpriced page must not match a priced quote or an ordinary hosting-only cart.
             if ((CartNotice::get($component)['title'] ?? null) === self::MISSING_PRICE_TITLE) {
-                $quote = null;
+                $quote = '';
                 $remember = [];
             }
-            // Livewire has already copied the component properties into the view.
+            // Render listeners run after Livewire copies the component properties into the view.
             $view->with('total', $component->total);
             return static function ($html) use ($component, $store, $admission, $quote, $remember, $before) {
                 $store->set('domains.quote', $quote);

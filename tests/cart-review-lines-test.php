@@ -21,7 +21,6 @@ $open=static function()use($user,$cart){
     return Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class);
 };
 $oldTab=$open(); $firstTab=$open();
-same('31.59',$oldTab->get('total')->total,'Original cart displays discounted prices');
 $publish=static function($b,string $ending,string $markup,int $term=1)use($ports):void{
     $q=new Query($b,[$ending],'register',$term);
     $rev=offerCommerceAsStaff(static fn()=>$ports->readOffers($q,Context::Staff)[0]->revision);

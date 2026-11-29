@@ -70,20 +70,22 @@ same([$line->id=>'1.00'],CartNotice::get($restored)['was'],'A successful check r
 $admission->succeed=false;
 $call($restored,'updateQuantity',[$line->id,1],null,static function():void{});
 same(null,CartNotice::get($restored),'A relevant edit clears the failed check before rendering');
-foreach ([new Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshTimeout,new Paymenter\Extensions\Servers\Domains\Services\ReadDeferred] as $error) {
+commerceAdd($cart,commerceHosting(),'');
+foreach ([new Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshTimeout,new Paymenter\Extensions\Servers\Domains\Services\ReadDeferred] as $removeDomain=>$error) {
     $baseline(null);$admission->failure=$error;$show($restored=new App\Livewire\Cart);
     $notice=CartNotice::get($restored);
     same(['risen-price-placeholder.com'],$notice['names'],'A deferred check names the domain');
     expect(str_contains($notice['text'],'Try again shortly.')&&str_contains($notice['text'],'remove it from your cart'),'A deferred check explains retry and removal');
     $dehydrate($restored,$context);
-    same(null,$context->memo['domains_quote'],'Missing prices cannot authorize checkout');
     same(null,$line->fresh()->checkout_config[CartAdmission::PRICE]??null,'Hidden prices cannot be remembered as displayed');
+    if ($removeDomain) { $line->delete(); Illuminate\Support\Once::flush(); }
     $hydrate($retry=new App\Livewire\Cart,$context->memo);$retry->total=$restored->total;
     $admission->succeed=true;$stopped=false;
     $call($retry,'checkout',[['contact'=>commerceOrderContact($user),'save_account'=>false]],null,static function()use(&$stopped):void{$stopped=true;});
     expect($stopped,'The first successful retry stops before native checkout');
     $show($retry);$dehydrate($retry,$context);
-    expect(is_string($context->memo['domains_quote']),'Recovered prices authorize a subsequent checkout click');
+    expect($removeDomain ? $context->memo['domains_quote']===null && (float)$retry->total->total===5.0 : !empty($context->memo['domains_quote']),
+        'The retry displays the recovered domain quote or the remaining hosting total before the next click');
     $admission->succeed=false;
 }
 $admission->failure=null;

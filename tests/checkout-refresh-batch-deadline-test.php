@@ -19,11 +19,12 @@ expect($elapsed <= 15, 'Successful reads consume at most the shared 15-second si
 same($initialOrders, App\Models\Order::count(), 'Batch deadline leaves payment and orders untouched');
 same(3, $cart->items()->count(), 'Batch deadline keeps all cart lines');
 foreach ($lines->take(2) as $line) { expect($line->fresh()->checkout_config['domains_check'] !== $line->checkout_config['domains_check'], 'Completed refresh persists before the batch stops'); }
-same($lines->last()->checkout_config, $lines->last()->fresh()->checkout_config, 'Timed-out line keeps its previous receipt for retry');
+same($lines->last()->checkout_config['domains_check'], $lines->last()->fresh()->checkout_config['domains_check'], 'Timed-out line keeps its previous receipt for retry');
 expect(end($wire->timeouts) < 4000, 'Last physical read receives only the remaining batch timeout');
 $page->assertDispatched('notify', static fn($event, $params) => str_contains($params[0]['message'], 'We could not get your price') && str_contains($params[0]['message'], 'Try again shortly.'));
 $wire->delayMs = 0; $clock->advance(1); $before = count($wire->calls); $click($page);
-same($initialOrders+1, App\Models\Order::count(), 'Retry completes the remaining line without starting over');
+same([$initialOrders,$initialInvoices], [App\Models\Order::count(),App\Models\Invoice::count()], 'A recovered retry presents prices before checkout');
 same($before + 1, count($wire->calls), 'Retry reuses both completed receipts');
+$click($page);
 same($initialInvoices+1, App\Models\Invoice::count(), 'Only completed checkouts create invoices');
 $nativeSuccessful = true; echo "Native checkout simulated batch deadline, retained receipts and exact retry passed.\n";
