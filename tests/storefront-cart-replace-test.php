@@ -6,11 +6,11 @@ require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/storefront.php';
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\{DB, RateLimiter};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, CartLines, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, CartLines, PricingRule, Storefront};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true)); $clock ??= new FakeClock($now); app()->instance(Clock::class, $clock);
@@ -48,7 +48,29 @@ same('In your cart', trim($dom->query('//*[contains(@class,"domains-result__stat
 same(1, $dom->query('//a[@href="'.route('cart').'"][normalize-space()="Go to cart"]')->length, 'Row links to the cart');
 same(0, $dom->query('//form')->length, 'No Register form for a name already in the cart');
 same($calls, $reads->calls, 'In-cart state is decided before any registrar read');
-same('available', $check($second)->getData(true)['status'], 'Other names still check normally');
+$result = $check($second)->getData(true);
+same('available', $result['status'], 'Other names still check normally');
+$options = storefrontDom($result['html'])->query('//select[@name="term"]/option');
+same(['1', '3'], array_map(static fn ($option) => $option->getAttribute('value'), iterator_to_array($options)), 'Search only offers years on sale');
+
+$facts = $store->termFacts($line->product)['facts'];
+same([1, 3], $facts->years(), 'Only the years on sale are offered');
+same(1, $facts->pick(2), 'A term that is not on sale falls back to the shortest one');
+same(3, $facts->pick(3), 'A term on sale is kept');
+$three = $facts->term(3);
+same($store->offer('com', 'register', 3)['price'], Storefront::money(PricingRule::decimal($three['total'])), 'The 3 year total is the offered price');
+expect($three['firstYear'] !== null && $three['firstYear'] !== $three['laterYears'], 'A first year priced apart from renewal is split');
+same($three['total'], $three['firstYear'] + 2 * $three['laterYears'], 'The split adds up to the offered total');
+same([4, $facts->renewal], [$three['renewsFrom'], $three['laterYears']], 'Renewals start in year 4 at the yearly renewal price');
+$sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
+same($three, $sent['terms'][1], 'The term total and its split are exposed as integers');
+
+$searchFacts = $store->check($second);
+same(['available', [1, 3], [1, 3]], [$searchFacts['status'], array_keys($searchFacts['terms']), $searchFacts['facts']->years()], 'Search reads the same offered years');
+$pricing = $controller->pricing($request('/domains/pricing', method: 'GET'))->getData()['rows'];
+same([1, 3], collect($pricing)->firstWhere('tld', 'com')['terms'], 'The price list offers the same years');
+same([1, 3], $store->checkoutPlans($line->product)->map(static fn ($plan) => (int) $plan->billing_period)->all(), 'A cart line offers the same years');
 
 // Change on Review opens search in replace mode: a head naming the line with Cancel, and the mode survives a new search.
 $html = $controller->search($request('/domains/register', ['name' => $first, 'replace' => (string) $line->id], 'GET'))->render();
@@ -67,6 +89,16 @@ $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData
 same(1, $dom->query('//form//button[@aria-label="Use '.$second.' instead of '.$first.'"]')->length, 'Replace mode offers to use the name instead of the line');
 same(1, $dom->query('//form//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'The form names the line');
 same('3', $dom->query('//form//input[@name="term"]')->item(0)?->getAttribute('value'), 'The line keeps its 3-year term');
+$nativePrice = $line->plan->prices()->where('currency_code', 'USD')->sole();
+try {
+    DB::table('prices')->where('id', $nativePrice->id)->update(['price' => '0.01']);
+    $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
+    same('1', $dom->query('//form//input[@name="term"]')->item(0)?->getAttribute('value'), 'Replacement falls back when its current term is withdrawn');
+    same(3, (int) $line->fresh()->plan->billing_period, 'Checking a replacement leaves the cart unchanged');
+} finally {
+    DB::table('prices')->where('id', $nativePrice->id)->update(['price' => $nativePrice->getRawOriginal('price')]);
+}
+
 // The line's own name keeps it and goes back to the cart; nothing is ordered from that row.
 $dom = storefrontDom($check($first, ['replace' => (string) $line->id])->getData(true)['html']);
 same(1, $dom->query('//a[@href="'.route('cart').'"][@aria-label="Keep '.$first.'"]')->length, 'The current name keeps the line');

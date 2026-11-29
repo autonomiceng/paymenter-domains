@@ -91,9 +91,10 @@ final class StorefrontController extends Controller
         if (in_array($result['status'], ['available', 'transferable'], true)) {
             $result['key'] = FormKeys::issue($request, 'order:'.$result['domain']);
         }
-        // Replace mode keeps the line's term when this ending sells it.
-        if ($replace && $result['status'] === 'available' && $replace['term'] !== null && isset($result['terms'][$replace['term']])) {
-            $result['term'] = $replace['term']; $result['price'] = $result['terms'][$replace['term']];
+        // Keep the line's term when offered, or show the shortest available term.
+        if ($replace && $result['status'] === 'available') {
+            $result['term'] = $result['facts']->pick($replace['term']);
+            $result['price'] = $result['terms'][$result['term']];
         }
         // The ending asked for is not sold: every row is another name, and its button says so.
         return response()->json(['status' => $result['status'], 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace,

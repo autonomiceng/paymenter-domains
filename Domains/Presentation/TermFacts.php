@@ -1,0 +1,61 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Presentation;
+
+use Paymenter\Extensions\Servers\Domains\Services\{PriceCatalogue, PricingRule};
+
+/**
+ * The one rule for a domain product's terms, read by search, the price list and the cart alike: the years actually
+ * on sale (1 and 3 never imply 2), the term a line keeps when its own is no longer sold, how a term's total adds up,
+ * and the year renewals start. Amounts are whole cents of `currency`, so a page never reads a formatted price back.
+ */
+final class TermFacts implements \JsonSerializable
+{
+    /**
+     * @param array<int, int> $totals each term's total in cents, by years, shortest first
+     * @param array<int, \App\Models\Plan> $plans the native plan that sells each term, by years
+     */
+    private function __construct(public readonly string $currency, public readonly array $totals, public readonly int $renewal,
+        public readonly array $plans, private readonly bool $register) {}
+
+    /** From one product's display offers (one ending, seller and action); null when none is on sale. */
+    public static function of(array $offers): ?self
+    {
+        $offers = array_combine(array_map(static fn (array $offer) => $offer['selection']->term, $offers), $offers);
+        if ($offers === []) { return null; }
+        ksort($offers);
+        $cents = static fn (string $amount): int => PricingRule::units(PriceCatalogue::retail($amount), 2);
+        $first = reset($offers)['selection'];
+        return new self($first->currency, array_map(static fn (array $offer) => $cents($offer['selection']->catalogue['retail']), $offers),
+            $cents($first->catalogue['renewal']), array_map(static fn (array $offer) => $offer['plan'], $offers), $first->action === 'register');
+    }
+
+    /** @return list<int> */
+    public function years(): array
+    { return array_keys($this->totals); }
+
+    /** The line's own term while it is on sale, else the shortest one that is. */
+    public function pick(?int $years): int
+    { return $years !== null && isset($this->totals[$years]) ? $years : array_key_first($this->totals); }
+
+    /**
+     * One term: its total, and where its years are not one price the first year and each later year, which add up
+     * to the total (both null otherwise). A registration renews from the year after the term ends, at `renewal` a
+     * year; a transfer adds its year to the current expiry, so it has no such year.
+     *
+     * @return array{years: int, total: int, firstYear: ?int, laterYears: ?int, renewsFrom: ?int}
+     */
+    public function term(int $years): array
+    {
+        $total = $this->totals[$years] ?? throw new \DomainException('Term unavailable.');
+        $first = $this->totals[1] ?? null;
+        $split = $years > 1 && $first !== null && $first !== $this->renewal && $first + ($years - 1) * $this->renewal === $total;
+        return ['years' => $years, 'total' => $total, 'firstYear' => $split ? $first : null, 'laterYears' => $split ? $this->renewal : null,
+            'renewsFrom' => $this->register ? $years + 1 : null];
+    }
+
+    /** @return array{currency: string, renewal: int, terms: list<array{years: int, total: int, firstYear: ?int, laterYears: ?int, renewsFrom: ?int}>} */
+    public function jsonSerialize(): array
+    { return ['currency' => $this->currency, 'renewal' => $this->renewal, 'terms' => array_map($this->term(...), $this->years())]; }
+}

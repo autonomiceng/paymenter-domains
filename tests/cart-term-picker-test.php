@@ -11,7 +11,7 @@ app('request')->cookies->set('cart',$cart->ulid);Illuminate\Support\Once::flush(
 $request=Request::create('/domains/cart/'.$item->id,'GET');$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('request')->session());
 $controller=new CartEditController($native,new NativePresenter($owners,$native,new HolderPricing($prices,$caps)));
 $dom=storefrontDom($controller->edit($request,$item->id)->render());
-$options=$dom->query('//select[@name="term"]/option');same(2,$options->length,'Only currently sellable year choices appear');
+$options=$dom->query('//select[@name="term"]/option');same(['1','3'],array_map(static fn($option)=>$option->getAttribute('value'),iterator_to_array($options)),'Only currently sellable year choices appear');
 foreach($options as $option){
  $plan=$item->product->plans()->where('billing_period',(int)$option->getAttribute('value'))->sole();
  $probe=$item->replicate();$probe->plan_id=$plan->id;$probe->setRelation('plan',$plan);$price=$probe->price;

@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Presentation\TermFacts;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
 
@@ -50,23 +51,34 @@ class Storefront
         return false;
     }
 
-    /** Display-only native plans for the current seller, using the same exact prices as search.
-     * Retained native rows alone never make a term sellable; admission still rechecks the choice. */
+    /** The native plans of termFacts(), shortest first, for host themes that read plans. */
     public function checkoutPlans(\App\Models\Product $product): \Illuminate\Support\Collection
     { return $this->checkoutPlanChoices($product)['plans']; }
 
-    /** A failed local read differs from a healthy catalogue with no available terms. */
+    /** Native plan choices and read status for the stock cart editor. */
     public function checkoutPlanChoices(\App\Models\Product $product): array
+    {
+        ['facts' => $facts, 'failed' => $failed, 'persistent' => $persistent] = $this->termFacts($product);
+        return ['plans' => collect($facts?->plans)->values(), 'failed' => $failed, 'persistent' => $persistent];
+    }
+
+    /**
+     * A cart line's terms (TermFacts): what its own product sells now, from the same display offers as search, so a
+     * line kept from an earlier seller is never described by the current one. Retained native rows alone never make a
+     * term sellable; admission still rechecks the choice. `failed`: the local read failed (`persistent` when a reload
+     * will not fix it), unlike a healthy catalogue with nothing on sale (`facts` null).
+     *
+     * @return array{facts: ?TermFacts, failed: bool, persistent: bool}
+     */
+    public function termFacts(\App\Models\Product $product): array
     {
         try {
             $mapping = $this->native->mapping($product);
-            if ($mapping === null) { return ['plans'=>collect(), 'failed'=>false, 'persistent'=>false]; }
+            if ($mapping === null) { return ['facts'=>null, 'failed'=>false, 'persistent'=>false]; }
             $ending = $mapping['tld']->tld;
             $offers = ($this->catalogue() ?? throw new \DomainException(FreshInstallation::MESSAGE))->display([$ending]);
-            $plans = collect($offers[$ending] ?? [])
-                ->filter(static fn ($offer) => $offer['product']->id === $product->id)
-                ->pluck('plan')->sortBy('billing_period')->values();
-            return ['plans'=>$plans, 'failed'=>false, 'persistent'=>false];
+            $own = array_filter($offers[$ending] ?? [], static fn ($offer) => $offer['product']->id === $product->id);
+            return ['facts'=>TermFacts::of($own), 'failed'=>false, 'persistent'=>false];
         } catch (\Throwable $error) {
             // Allowlisted cause only; never exception text. Invalid saved activation state survives a reload.
             $cause = CartHandoffFailure::key($error);
@@ -75,7 +87,7 @@ class Storefront
                     \Illuminate\Support\Facades\Log::warning('Domains cart term choices unavailable.', ['product_id'=>(int)$product->id, 'cause'=>$cause]);
                 }
             } catch (\Throwable) { /* Diagnostic failure cannot turn retained plans into offers. */ }
-            return ['plans'=>collect(), 'failed'=>true, 'persistent'=>in_array($cause, CartHandoffFailure::PERSISTENT, true)];
+            return ['facts'=>null, 'failed'=>true, 'persistent'=>in_array($cause, CartHandoffFailure::PERSISTENT, true)];
         }
     }
 
@@ -84,11 +96,8 @@ class Storefront
         $endings = SalesPolicy::orderBy('tld')->pluck('tld')->all();
         $rows = []; $read = $this->reader($endings);
         foreach ($endings as $ending) {
-            $register = $transfer = $chosen = null; $terms = [];
-            foreach (range(1, 10) as $term) {
-                try { $offer = $read->offer($ending, 'register', $term); $chosen ??= $offer; $terms[] = $term; if ($term === 1) { $register = $offer['price']; } }
-                catch (\Throwable) { /* A held term does not imply an unavailable longer term. */ }
-            }
+            $offers = $this->registerOffers($read, $ending); $terms = TermFacts::of($offers)?->years() ?? [];
+            $register = $offers[1]['price'] ?? null; $chosen = reset($offers) ?: null; $transfer = null;
             try { $offer = $read->offer($ending, 'transfer', 1); $chosen ??= $offer; $transfer = $offer['price']; } catch (\Throwable) {}
             if (!$terms && !$transfer) { continue; }
             $renew = $chosen['renew'];
@@ -127,10 +136,7 @@ class Storefront
         // only, so a local reservation still gets the same response.
         if (!$transferOnly && $transfer && TransferPrecheck::endingOpen($transfer['selection'])) { $base['transferEnding'] = true; }
         if (Domain::where('reservation_name', $name)->exists()) { return $transferOnly ? $this->transferRefusal($base, 'local_unavailable') : $base; }
-        $offers = [];
-        foreach (range(1, 10) as $term) {
-            try { $offers[$term] = $read->offer($ending, 'register', $term); } catch (\Throwable) {}
-        }
+        $offers = $this->registerOffers($read, $ending);
         if (!$offers && !$transfer) { return $transferOnly ? $this->transferRefusal($base, 'ending') : [...$base, 'status' => 'held']; }
         if ($transferOnly && !$transfer) { return $this->transferRefusal($base, 'ending'); }
         if (!$offers) { return $this->transferResult($name, $transfer, $base, $transferOnly); }
@@ -166,9 +172,9 @@ class Storefront
         if ($r->evidence()->available) {
             if ($transferOnly) { return $this->transferRefusal($base, 'transfer_not_registered'); }
             if (!$offers) { return [...$base, 'status' => 'held']; }
-            $first = reset($offers);
-            return [...$base, 'status' => 'available', 'price' => $first['price'], 'renew' => $first['renew'],
-                'term' => (int) array_key_first($offers), 'terms' => array_map(static fn ($offer) => $offer['price'], $offers)];
+            $facts = TermFacts::of($offers); $term = $facts->pick(null);
+            return [...$base, 'status' => 'available', 'price' => $offers[$term]['price'], 'renew' => $offers[$term]['renew'],
+                'term' => $term, 'terms' => array_map(static fn ($offer) => $offer['price'], $offers), 'facts' => $facts];
         }
         return $transfer ? $this->transferResult($name, $transfer, $base, $transferOnly, registrationTaken: !$transferOnly) : $base;
     }
@@ -238,6 +244,15 @@ class Storefront
     private const ADMISSION_SECONDS = 4;
     /** Short pause while another read holds the slot; no provider call or lock is held. */
     protected function waitForRead(): void { usleep(150000); }
+
+    /** The current seller's registration offers for an ending, by years (search and the price list read TermFacts of
+     * them). A held term does not imply an unavailable longer term. */
+    private function registerOffers(StorefrontCatalogueRead $read, string $ending): array
+    {
+        $offers = [];
+        foreach (range(1, 10) as $term) { try { $offers[$term] = $read->offer($ending, 'register', $term); } catch (\Throwable) {} }
+        return $offers;
+    }
 
     /** Server-only resolution; links and forms never carry native identities. Cart admission rechecks independently. */
     public function offer(string $ending, string $action, int $term): array
