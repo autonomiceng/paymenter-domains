@@ -75,6 +75,16 @@ foreach ([new Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshTimeo
     $notice=CartNotice::get($restored);
     same(['risen-price-placeholder.com'],$notice['names'],'A deferred check names the domain');
     expect(str_contains($notice['text'],'Try again shortly.')&&str_contains($notice['text'],'remove it from your cart'),'A deferred check explains retry and removal');
+    $dehydrate($restored,$context);
+    same(null,$context->memo['domains_quote'],'Missing prices cannot authorize checkout');
+    same(null,$line->fresh()->checkout_config[CartAdmission::PRICE]??null,'Hidden prices cannot be remembered as displayed');
+    $hydrate($retry=new App\Livewire\Cart,$context->memo);$retry->total=$restored->total;
+    $admission->succeed=true;$stopped=false;
+    $call($retry,'checkout',[['contact'=>commerceOrderContact($user),'save_account'=>false]],null,static function()use(&$stopped):void{$stopped=true;});
+    expect($stopped,'The first successful retry stops before native checkout');
+    $show($retry);$dehydrate($retry,$context);
+    expect(is_string($context->memo['domains_quote']),'Recovered prices authorize a subsequent checkout click');
+    $admission->succeed=false;
 }
 $admission->failure=null;
 

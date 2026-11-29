@@ -117,6 +117,11 @@ final class CartCheckoutRefresh
                 if (CartNotice::get($component) === null) { self::unavailable($component, $e); }
                 else { Log::warning('Domains cart recalculation failed.', CartHandoffFailure::context($e, 'checkout_check')); }
             }
+            // A cart with a missing-price notice cannot authorize or remember a displayed price.
+            if ((CartNotice::get($component)['title'] ?? null) === self::MISSING_PRICE_TITLE) {
+                $quote = null;
+                $remember = [];
+            }
             // Livewire has already copied the component properties into the view.
             $view->with('total', $component->total);
             return static function ($html) use ($component, $store, $admission, $quote, $remember, $before) {
@@ -215,7 +220,7 @@ final class CartCheckoutRefresh
         if ($e instanceof CheckoutRefreshTimeout || $e instanceof ReadDeferred) {
             $text = 'We could not get the price for '.($names ? implode(', ', $names) : 'your domain').'. Try again shortly. You can also remove '
                 .(count($names) > 1 ? 'them' : 'it').' from your cart.';
-            CartNotice::set($component, 'We could not get your price', $text, 'We could not get your price. '.$text, 'error', $names);
+            CartNotice::set($component, self::MISSING_PRICE_TITLE, $text, self::MISSING_PRICE_TITLE.'. '.$text, 'error', $names);
             return;
         }
         $registrar = $e instanceof EligibilityUnconfirmed;
@@ -223,6 +228,7 @@ final class CartCheckoutRefresh
         CartNotice::set($component, self::UNCHECKED_TITLE, $text, $text, 'error', $names);
     }
 
+    private const MISSING_PRICE_TITLE = 'We could not get your price';
     public const UNCHECKED_TITLE = 'We couldn’t confirm your domain';
     /** Why checkout waits and what the customer can do, naming each domain line. */
     public static function unchecked(array $names, bool $registrar = true): string
