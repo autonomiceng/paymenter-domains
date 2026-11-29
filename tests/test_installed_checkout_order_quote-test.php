@@ -26,7 +26,7 @@ $offers->checkoutSelection('second-line-placeholder.com', 'com', 'register', 1, 
 app('request')->cookies->set('cart', $cart->ulid);
 Illuminate\Support\Once::flush();
 $admission->refresh();
-same(['7.80', '11.70'], array_column($admission->offers(), 3), 'Same-plan cart lines retain their own quoted retail');
+same(['7.80', '11.70'], array_column($admission->offers(), 2), 'Same-plan cart lines retain their own quoted retail');
 $before = Operation::count();
 commerceCheckout($user, $cart)->assertHasNoErrors();
 same($before + 2, Operation::count(), 'Both differently quoted same-plan lines complete checkout');

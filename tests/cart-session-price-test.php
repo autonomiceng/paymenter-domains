@@ -1,75 +1,112 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-// Full HTTP requests are needed: Livewire::test shares an in-memory session and does not test session serialization.
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/offer-commerce.php';
 require __DIR__.'/Support/storefront.php';
+use App\Models\{Invoice, InvoiceItem, Order};
 use Illuminate\Http\Request;
 use Illuminate\Cookie\CookieValuePrefix;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
-extract(offerCommerceFixture()); storefrontViews();
-$user=commerceUser(); $product=$storefront->offer('com','register',3)['product'];
-$cart=commerceCart($user); $domainLine=commerceAdd($cart,$product,'session-price-placeholder.com',3);
-$hosting=commerceAdd($cart,commerceHosting(),'unused-placeholder.test');
-$views=getenv('PAYMENTER_TEST_FIXTURE').'/resources/views/domains-harness';
-file_put_contents($views.'/cart.blade.php','<div>@includeIf(\'domains::cart-notice\')@foreach(\App\Classes\Cart::items() as $item)@includeIf(\'domains::cart-was\',[\'item\'=>$item]){{ $item->price->format($item->price->total) }}@endforeach</div>');
-$app['view']->getFinder()->flush();
-// Exercise native /cart with durable sessions, encrypted browser cookies, and a fresh auth guard per request.
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,PricingRule};
+extract($fixture=offerCommerceFixture()); storefrontViews();
+[$secondBinding,$second]=offerCommerceSecond($fixture);
+app()->instance(CartAdmission::class,$admission);
+$user=commerceUser();
+foreach (['address'=>'1 Main Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'United States','phone'=>'+1.2065550100'] as $key=>$value) {
+    $user->properties()->create(['key'=>$key,'value'=>$value]);
+}
+$product=$storefront->offer('com','register',3)['product'];
+$cart=commerceCart($user); $line=commerceAdd($cart,$product,'session-price-placeholder.com',3);
 config(['session.driver'=>'file','session.files'=>getenv('PAYMENTER_TEST_FIXTURE').'/storage/framework/sessions']);
 $app['session']->forgetDrivers();
-$jar=['cart'=>$app['encrypter']->encrypt(CookieValuePrefix::create('cart',$app['encrypter']->getKey()).$cart->ulid,false)];
-$app['session']->driver()->start(); auth()->login($user); session()->put('user_session',App\Models\UserSession::create(['user_id'=>$user->id,'last_activity'=>now()])->ulid); $app['session']->driver()->save();
+$cartCookie=static fn($cart)=>$app['encrypter']->encrypt(CookieValuePrefix::create('cart',$app['encrypter']->getKey()).$cart->ulid,false);
+$jar=['cart'=>$cartCookie($cart)];
+$app['session']->driver()->start(); auth()->login($user); session()->put(['currency'=>'USD','user_session'=>App\Models\UserSession::create(['user_id'=>$user->id,'last_activity'=>now()])->ulid]); $app['session']->driver()->save();
 $jar[config('session.cookie')]=$app['encrypter']->encrypt(CookieValuePrefix::create(config('session.cookie'),$app['encrypter']->getKey()).session()->getId(),false);
 $kernel=$app->make(Illuminate\Contracts\Http\Kernel::class);
-$get=static function()use(&$jar,$app,$kernel){
+$get=static function(string $path='/cart')use(&$jar,$app,$kernel){
+    Illuminate\Support\Facades\Cookie::flushQueuedCookies();
     Illuminate\Support\Once::flush(); $app['auth']->forgetGuards(); $app['session']->forgetDrivers();
-    $req=Request::create('http://domains-tests.invalid/cart','GET',[], $jar);
+    $req=Request::create('http://domains-tests.invalid'.$path,'GET',[], $jar);
     $res=$kernel->handle($req);
     foreach($res->headers->getCookies() as $cookie){$jar[$cookie->getName()]=$cookie->getValue();}
     $kernel->terminate($req,$res);
-    same(200,$res->getStatusCode(),'Native cart request renders: '.substr(strip_tags($res->getContent()),0,160));
+    same(200,$res->getStatusCode(),'Native request '.$path.' renders: '.substr(strip_tags($res->getContent()),0,160));
     return $res->getContent();
 };
-$html=$get(); expect(str_contains($html,'$28.60'),'Original HTTP cart shows 28.60');
-$q=new Query($binding,['com'],'register',3);$rev=offerCommerceAsStaff(static fn()=>$ports->readOffers($q,Context::Staff)[0]->revision);
-$ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:3,transfers:true),[...PricingRule::DEFAULT,'markup'=>'50.00']),$rev);
-// A non-checkout Livewire update may race publication. It must not silently advance the saved shown amount.
-// Use the actual signed page snapshot through Livewire's native component lifecycle.
-$x=storefrontDom($html);$snapshot=json_decode($x->query('//*[@*[name()="wire:snapshot"]]')->item(0)->getAttribute('wire:snapshot'),true);
-Illuminate\Support\Once::flush();
-[$updated,$effects]=app('livewire')->update($snapshot,[],[['method'=>'updateQuantity','params'=>[$hosting->id,2],'path'=>'']]);
-expect(str_contains($effects['html']??'','Your cart changed'),'Editing another line cannot hide a concurrent domain price publication');
-session()->save();
-$html=$get();$x=storefrontDom($html);
-same('Your cart changed',trim($x->query('//*[@data-domains-cart-notice]//strong')->item(0)?->textContent??''),'HTTP reload announces the changed price');
-same('Was $28.60',trim($x->query('//s')->item(0)?->textContent??''),'HTTP reload strikes the total the browser last saw');
-expect(str_contains($html,'$33.00'),'HTTP reload shows the new quote');
-if(isset($argv[1])){require __DIR__.'/Support/demo-c-r11-cart-render.php';}
-// Stale review metadata cannot be restored onto a different cart snapshot.
-$shownKey='domains.cart_shown.'.$cart->ulid;
-$review=session()->get($shownKey.'.review');$review['shown'][$domainLine->id]['quantity']=99;
-session()->put($shownKey.'.review',$review);session()->save();
-$mismatched=$get();
-expect(!str_contains($mismatched,'Your cart changed'),'A mismatched saved review is not restored');
-$x=storefrontDom($mismatched);
-// Checkout rechecks the signed page even if another publish follows the reload.
-$snapshot=json_decode($x->query('//*[@*[name()="wire:snapshot"]]')->item(0)->getAttribute('wire:snapshot'),true);
-$rev=offerCommerceAsStaff(static fn()=>$ports->readOffers($q,Context::Staff)[0]->revision);
-$ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:3,transfers:true),[...PricingRule::DEFAULT,'markup'=>'70.00']),$rev);
-$calls=[['method'=>'checkout','params'=>[['contact'=>commerceOrderContact($user),'save_account'=>false]],'path'=>'']];
-Illuminate\Support\Once::flush();
-[$reviewed,$effects]=app('livewire')->update($snapshot,[],$calls);
-same(0,App\Models\Order::count(),'Checkout cannot invoice a quote the customer has not seen');
-$x=storefrontDom($effects['html']);same('Was $33.00',trim($x->query('//s')->item(0)?->textContent??''),'Checkout strikes the latest displayed quote');
-expect(str_contains($effects['html'],'Your cart changed'),'Checkout requires review after a later publish');
-Illuminate\Support\Once::flush();
-request()->headers->set('X-Livewire','true');
-app('livewire')->update($reviewed,[],$calls);
-same(1,App\Models\Order::count(),'A second checkout accepts the reviewed quote exactly once');
-same(null,session()->get($shownKey.'.review'),'Accepted checkout clears the saved review');
-same('37.40',Paymenter\Extensions\Servers\Domains\Models\Operation::sole()->policy['price']['retail'],'Invoice freezes the reviewed quote');
-$nativeSuccessful=true;echo "HTTP cart session price passed.\n";
+$componentState=static function(string $html,string $name='cart'):DOMElement{
+    foreach (storefrontDom($html)->query('//*[@*[name()="wire:snapshot"]]') as $element) {
+        $snapshot=json_decode($element->getAttribute('wire:snapshot'),true,512,JSON_THROW_ON_ERROR);
+        if ($snapshot['memo']['name']===$name) { return $element; }
+    }
+    throw new RuntimeException('Native component missing: '.$name);
+};
+$snapshot=static fn(string $html,string $name='cart')=>json_decode($componentState($html,$name)->getAttribute('wire:snapshot'),true,512,JSON_THROW_ON_ERROR);
+$update=static function(array $snapshot,array $changes=[],array $calls=[]):array{
+    Illuminate\Support\Once::flush(); request()->headers->set('X-Livewire','true');
+    return app('livewire')->update($snapshot,$changes,$calls);
+};
+$publish=static function($account,string $ending,int $term,array $rule)use($ports):void{
+    $query=new Query($account,[$ending],'register',$term);
+    $revision=offerCommerceAsStaff(static fn()=>$ports->readOffers($query,Context::Staff)[0]->revision);
+    $ports->apply(Edit::override($account,$ending,new Intent(sell:true,longest:$term,transfers:true),
+        [...PricingRule::DEFAULT,...$rule]),$revision);
+};
+$totals=static fn()=>[Order::count(),Invoice::count()];
+$checkout=[['method'=>'checkout','params'=>[],'path'=>'']];
+
+$html=$get(); $oldCart=$snapshot($html);
+$editLink=storefrontDom($html)->query('//a[contains(@href,"/checkout?edit=")]')->item(0)?->getAttribute('href');
+expect($editLink!==null,'Native cart links to the stock term editor');
+$editor=$get(parse_url($editLink,PHP_URL_PATH).'?'.parse_url($editLink,PHP_URL_QUERY));
+$oneYear=$product->plans()->where('billing_period',1)->sole()->id;
+[$editorState,$effects]=$update($snapshot($editor,'products.checkout'),['plan_id'=>(string)$oneYear]);
+expect(str_contains($effects['html'],'$7.80'),'Stock editor shows the chosen one-year price before publication');
+$publish($binding,'com',3,['markup'=>'50.00']);
+[,$save]=$update($editorState,[],$checkout);
+same(route('cart'),$save['redirect']??null,'Stock editor saves to the cart');
+same($oneYear,$line->fresh()->plan_id,'Native editor saved the selected plan');
+[,$fromOlderTab]=$update($oldCart);
+expect(substr_count($fromOlderTab['html'],'$9.00')>=2,'Older tab shows the saved line and new cart total on the first update');
+$html=$get();
+expect(substr_count($html,'$9.00')>=2,'The redirect shows today’s line and total for review');
+$notices=json_decode($componentState($html)->getAttribute('wire:effects'),true)['dispatches']??[];
+same('success',collect($notices)->firstWhere('name','notify')['params'][0]['type']??null,'Stock cart presents a neutral price review cue');
+same([0,0],$totals(),'Editing and rendering cannot create an order or invoice');
+$update($snapshot($html),[],$checkout);
+same([1,1],$totals(),'One current cart click places one order and invoice');
+same(900,(int)round(InvoiceItem::sole()->price*100),'The invoice uses the price on the destination cart');
+
+$cart=commerceCart($user); commerceAdd($cart,$product,'equal-total-placeholder.com',3);
+commerceAdd($cart,$second['product'],'example.net');
+$jar['cart']=$cartCookie($cart);
+$html=$get(); $oldCart=$snapshot($html);
+expect(str_contains($html,'$33.00')&&str_contains($html,'$6.50')&&str_contains($html,'$39.50'),'Stock cart shows the original amounts and total');
+$legacy=$oldCart;
+unset($legacy['memo']['domains_quote'],$legacy['checksum']);
+$legacy['checksum']=Livewire\Mechanisms\HandleComponents\Checksum::generate($legacy);
+[,$legacyReview]=$update($legacy,[],$checkout);
+same([1,1],$totals(),'A pre-upgrade snapshot needs a render before checkout');
+expect(str_contains($legacyReview['html'],'$39.50'),'Pre-upgrade checkout returns the priced cart');
+$fixed=static fn(string $retail)=>['mode'=>'fixed','fixed'=>['register'=>$retail,'renew'=>'10.40','transfer'=>'9.10']];
+$publish($binding,'com',3,$fixed('11.45'));
+$publish($secondBinding,'net',1,$fixed('7.25'));
+if (isset($argv[1])) {
+    Livewire\Livewire::listen('render',static function($rendered)use(&$component):void {
+        if ($rendered::class===App\Livewire\Cart::class) { $component=$rendered; }
+    });
+}
+[$reviewed,$effects]=$update($oldCart,[],$checkout);
+same([1,1],$totals(),'An unchanged total cannot authorize changed line amounts');
+$html=$effects['html'];
+expect(str_contains($html,'$32.25')&&str_contains($html,'$7.25')&&str_contains($html,'$39.50'),'Stock cart displays the revised lines and unchanged aggregate');
+if (isset($argv[1])) { require __DIR__.'/Support/demo-c-r11-cart-render.php'; }
+$update($reviewed,[],$checkout);
+same([2,2],$totals(),'One click on the revised quote places one order and invoice');
+same([725,3225],Invoice::latest('id')->firstOrFail()->items()->orderBy('price')->pluck('price')
+    ->map(static fn($price)=>(int)round($price*100))->all(),'The new invoice contains both displayed line amounts');
+
+$nativeSuccessful=true;echo "HTTP cart quote passed.\n";

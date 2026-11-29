@@ -17,6 +17,8 @@ class CartAdmission
     protected function catalogue(): ?AcquisitionOffers
     { return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class); }
 
+    public const PRICE = 'domains_price';
+
     private ?Order $order = null;
     private array $lines = [];
     public function __construct(private readonly NativeCatalogue $native, private readonly SellerPolicies $sellers,
@@ -75,8 +77,13 @@ class CartAdmission
             throw new \DomainException('Registrar changed. Search again.');
         }
         $token = $this->eligibility->observe($name, $selected, $this->identity($item));
+        $original = $item->getOriginal('checkout_config') ?? [];
+        $sameOffer = $item->exists && !$item->isDirty(['cart_id', 'product_id', 'plan_id']) && ($original['domain'] ?? null) === $name;
+        $retail = ComplimentaryAccounts::authorization((int) Auth::id()) ? '0.00'
+            : ($selected->catalogue['retail'] ?? RetailLine::decimal($item->plan()->firstOrFail()->prices->where('currency_code', 'USD')->sole()->price));
         // Drop arbitrary fields, including transfer codes and client-supplied authority claims.
-        $item->checkout_config = ['domain' => $name, 'domains_check' => $token];
+        $item->checkout_config = ['domain' => $name, 'domains_check' => $token,
+            self::PRICE => ($sameOffer ? ($original[self::PRICE] ?? null) : null) ?? json_encode([$retail], JSON_THROW_ON_ERROR)];
     }
 
     /** Before native mount/checkout only. Quiet CAS avoids update hooks and stale-tab overwrites.
@@ -132,12 +139,7 @@ class CartAdmission
                     }
                     $token = $this->eligibility->refresh((string) ($config['domains_check'] ?? ''), $name, $selected, $this->identity($item), $batch);
                     if (isset($selected->catalogue['order_quote'])) {
-                        // Eager-loaded same-plan lines share models; isolate each transient quote.
-                        $plan = clone $item->plan;
-                        $plan->setRelation('prices', $plan->prices->map(static fn ($price) => clone $price));
-                        $item->setRelation('plan', $plan);
-                        // In-memory native plan only: native tax/coupon/invoice arithmetic stays intact.
-                        $item->plan->prices->where('currency_code', 'USD')->sole()->price = $selected->catalogue['retail'];
+                        self::overrideRetail($item, $selected->catalogue['retail']);
                     }
                     break;
                 }
@@ -150,56 +152,88 @@ class CartAdmission
                 }
             }
             if (ComplimentaryAccounts::authorization((int) Auth::id())) {
-                $item->plan->prices->where('currency_code','USD')->sole()->price='0.00';
-                $item->offsetUnset('price'); // Native object accessor caches the prior priced line.
+                self::overrideRetail($item, '0.00');
             }
             if ($token === ($config['domains_check'] ?? null)) { continue; }
+            $line = self::selectedLine($item);
             $item->checkout_config = [...$config, 'domains_check' => $token];
-            $updated = CartItem::whereKey($item->id)->where('cart_id', $cart->id)->where('product_id', $item->product_id)
-                ->where('plan_id', $item->plan_id)->where('checkout_config->domain', $config['domain'])
-                ->where('checkout_config->domains_check', $config['domains_check'] ?? null)
-                ->update(['checkout_config' => json_encode($item->checkout_config, JSON_THROW_ON_ERROR)]);
-            if (!$updated) {
-                $current = $cart->items()->whereKey($item->id)->first();
-                if (!$current || (int) $current->product_id !== (int) $item->product_id || (int) $current->plan_id !== (int) $item->plan_id
-                    || $current->checkout_config !== $item->checkout_config) { throw new \DomainException('Cart changed. Try checkout again.'); }
+            $updated = (clone $line)->where('checkout_config->domains_check', $config['domains_check'] ?? null)
+                ->update(['checkout_config->domains_check' => $token]);
+            if (!$updated && ($line->first()?->checkout_config['domains_check'] ?? null) !== $token) {
+                throw new \DomainException('Cart changed. Try checkout again.');
             }
         }
     }
 
-    /** Local only: a complimentary account's domain lines show 0.00 on any render, with no reads or writes.
-     * Returns whether a line changed, so an already priced page keeps its gateways. */
-    public function complimentary(): bool
+    /** @return array<int, array{string, string, string}> Domain name, action and retail by cart line. */
+    public function offers(bool $restore = false): array
     {
-        if (!ComplimentaryAccounts::authorization((int) Auth::id())) { return false; }
-        $changed = false;
+        $offers = [];
+        $complimentary = $restore && ComplimentaryAccounts::authorization((int) Auth::id());
+        $catalogue = $restore ? $this->catalogue() : null;
         foreach (NativeCart::items() as $item) {
             $mapping = $this->native->mapping($item->product, $item->plan);
             if (!$mapping || !in_array($mapping['action'], ['register', 'transfer'], true)) { continue; }
-            $price = $item->plan->prices->where('currency_code', 'USD')->sole();
-            if (RetailLine::decimal($price->price) === '0.00') { continue; }
-            // Same isolation as refresh(): eager-loaded same-plan lines share models.
-            $plan = clone $item->plan;
-            $plan->setRelation('prices', $plan->prices->map(static fn ($price) => clone $price));
-            $item->setRelation('plan', $plan);
-            $item->plan->prices->where('currency_code', 'USD')->sole()->price = '0.00';
-            $item->offsetUnset('price'); $changed = true;
-        }
-        return $changed;
-    }
-
-    /** Signed page memo contains only the domain lines and retail the customer could see. */
-    public function offers(): array
-    {
-        $offers = [];
-        foreach (NativeCart::items() as $item) {
-            $mapping = $this->native->mapping($item->product, $item->plan);
-            if ($mapping && in_array($mapping['action'], ['register', 'transfer'], true)) {
-                $offers[] = [$item->id, $this->identity($item), $this->name($item, $mapping),
-                    RetailLine::decimal($item->plan->prices->where('currency_code', 'USD')->sole()->price)];
+            $name = $this->name($item, $mapping);
+            if ($complimentary) {
+                self::overrideRetail($item, '0.00');
+            } elseif ($catalogue) {
+                try {
+                    $prior = $this->eligibility->previous((string) ($item->checkout_config['domains_check'] ?? ''), $name, $this->identity($item));
+                    if (isset($prior?->catalogue['order_quote'])) {
+                        $catalogue->validate($prior, name: $name);
+                        self::overrideRetail($item, $prior->catalogue['retail']);
+                    }
+                } catch (\DomainException) { /* Checkout rechecks expired or changed local evidence. */ }
             }
+            $offers[$item->id] = [$name, $mapping['action'], RetailLine::decimal($item->plan->prices->where('currency_code', 'USD')->sole()->price)];
         }
         return $offers;
+    }
+
+    /** A price change can be known even when the previous payable was never displayed. */
+    public function priceReview(array $offers): array
+    {
+        $cart = NativeCart::get();
+        $context = [$cart->currency_code, (int) $cart->coupon_id];
+        $changes = $remember = [];
+        foreach ($offers as $id => [, , $retail]) {
+            $item = $cart->items->firstWhere('id', $id);
+            // The saved retail stands until the selection changes. The rest describes an actual cart render.
+            $record = json_decode($item->checkout_config[self::PRICE] ?? '[]', true, 8, JSON_THROW_ON_ERROR);
+            $amount = RetailLine::decimal($item->price->total * $item->quantity);
+            $shown = ($record[1] ?? null) === $context ? $record[2] : null;
+            if (isset($record[0]) && $record[0] !== $retail) {
+                $changes[$id] = $shown !== $amount ? $shown : null;
+            } elseif ($shown === null && $item->price->available) {
+                $remember[] = [$item, [$retail, $context, $amount]];
+            }
+        }
+        return [$changes, $remember];
+    }
+
+    public function rememberPrice(CartItem $item, array $price): void
+    {
+        [$currency, $coupon] = $price[1];
+        self::selectedLine($item)->where('checkout_config->'.self::PRICE, $item->checkout_config[self::PRICE] ?? null)
+            ->whereHas('cart', fn ($cart) => $cart->where('currency_code', $currency)->where('coupon_id', $coupon ?: null))
+            ->update(['checkout_config->'.self::PRICE => json_encode($price, JSON_THROW_ON_ERROR)]);
+    }
+
+    private static function selectedLine(CartItem $item): \Illuminate\Database\Eloquent\Builder
+    {
+        return CartItem::whereKey($item->id)->where('cart_id', $item->cart_id)->where('product_id', $item->product_id)
+            ->where('plan_id', $item->plan_id)->where('checkout_config->domain', $item->checkout_config['domain']);
+    }
+
+    private static function overrideRetail(CartItem $item, string $retail): void
+    {
+        // Eager-loaded same-plan lines share models. A transient quote applies to one name.
+        $plan = clone $item->plan;
+        $plan->setRelation('prices', $plan->prices->map(static fn ($price) => clone $price));
+        $plan->prices->where('currency_code', 'USD')->sole()->price = $retail;
+        $item->setRelation('plan', $plan);
+        $item->offsetUnset('price');
     }
 
     /** Local contact schemas for every domain line, including transfers. No availability reads. */

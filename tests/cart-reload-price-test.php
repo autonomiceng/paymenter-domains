@@ -30,7 +30,7 @@ foreach ([1,3] as $term) {
         ['domain'=>'reload-price-placeholder.com'],1,$line->id);
     same($line->id,$edited,'Native Edit retains the cart line id');
     $page=$open(); $dom=storefrontDom($page->html());
-    same(0,$dom->query('//*[@data-domains-cart-notice]')->length,'Own term edit is not a retail price change');
+    same('info',Paymenter\Extensions\Servers\Domains\Services\CartNotice::get($page->instance())['type']??null,'Own term edit prompts ordinary price review');
     same(0,$dom->query('//s')->length,'Own old term price is not struck');
 }
 $refreshCart=commerceCart($user);commerceAdd($refreshCart,$com,'mounted-refresh-placeholder.com',3);Illuminate\Support\Once::flush();
@@ -70,7 +70,7 @@ Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$compCart->
 $shown=storefrontDom($compPage->html());$text=$shown->evaluate('string(//div)');
 same('$0.00',trim($shown->query('//*[@data-current-cart-total]')->item(0)?->textContent??''),'Unrelated refresh keeps the zero total');
 same(2,substr_count($text,'$0.00'),'Unrelated refresh keeps the zero line price');
-same(0,$shown->query('//*[@data-domains-cart-notice]')->length,'Unrelated refresh is not a price change');
+same(0,$shown->query('//s')->length,'Unrelated refresh strikes no price');
 same('0.00',number_format((float)$compPage->get('total')->total,2,'.',''),'Native total stays zero');
 $orders=App\Models\Order::count();Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$compCart->ulid);
 $compPage->call('checkout',['contact'=>commerceOrderContact($comp),'save_account'=>false]);

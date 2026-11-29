@@ -154,8 +154,8 @@ final class InvoiceBinding
         $service->forceFill(['plan_id' => $line['annual_plan_id'], 'price' => $line['annual_price'], 'label' => $line['name'], 'expires_at' => null]);
         NativeDomainGuard::initial($service, $domain);
         self::requireIdentity($operation, $domain, $service->fresh(), $invoice, $item);
-        // Opaque cart evidence is temporary; never persist it as native customer properties.
-        $service->properties()->where('key', 'domains_check')->delete();
+        // Cart evidence and comparison prices are temporary.
+        $service->properties()->whereIn('key', ['domains_check', CartAdmission::PRICE])->delete();
         unset($this->services[$service->id],$this->nativeServices[$service->id]);
     }
 
