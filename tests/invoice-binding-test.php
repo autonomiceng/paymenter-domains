@@ -29,7 +29,7 @@ same(null, $service->expires_at, 'No native expiry before confirmed provider exp
 same('three-placeholder.com', $service->label, 'Native service label is the name'); same('Domain registration: three-placeholder.com (3 years, Oct 18, 2026 to Oct 18, 2029)', $item->description, 'Native invoice summary includes name and checkout term');
 same('18.0000', $op->cost['estimated'], 'Estimated wholesale remains separate from final retail');
 expect(!$op->payload['setup_required'] && count($op->payload['contacts']) === 4 && !array_key_exists('epp', $op->payload), 'Ready contact setup snapshot bound without EPP');
-expect(!$service->properties()->where('key', 'domains_check')->exists(), 'Temporary receipt removed from service');
+expect(!$service->properties()->whereIn('key', ['domains_check', 'domains_price'])->exists(), 'Temporary cart metadata is removed from the service');
 $raw = DB::table('domains_operations')->where('id', $op->id)->first(); expect(!str_contains($raw->cost, '18.0000') && !str_contains($raw->policy, 'three-placeholder.com'), 'Snapshots encrypted at rest');
 expect(!array_key_exists('cost', $op->toArray()) && !array_key_exists('policy', $op->toArray()), 'Internal evidence hidden from serialization');
 $before = DB::table('domains_operations')->where('id', $op->id)->first();

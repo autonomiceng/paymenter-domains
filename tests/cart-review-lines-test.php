@@ -13,26 +13,38 @@ extract($fixture=offerCommerceFixture());storefrontViews();
 $user=commerceUser();$cart=commerceCart($user);
 $product=$storefront->offer('com','register',3)['product'];
 $line=commerceAdd($cart,$product,'review-lines-placeholder.com',3);
-commerceAdd($cart,$second['product'],'example.net');
-$open=static function()use($user,$cart){Illuminate\Support\Once::flush();return Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class);};
-$open();
+$net=commerceAdd($cart,$second['product'],'example.net');
+$coupon=App\Models\Coupon::create(['code'=>'REVIEWTEN','type'=>'percentage','value'=>10,'applies_to'=>'price','recurring'=>0]);
+$cart->update(['coupon_id'=>$coupon->id]);
+$open=static function()use($user,$cart){
+    Illuminate\Support\Once::flush();
+    return Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class);
+};
+$oldTab=$open(); $firstTab=$open();
+same('31.59',$oldTab->get('total')->total,'Original cart displays discounted prices');
 $publish=static function($b,string $ending,string $markup,int $term=1)use($ports):void{
     $q=new Query($b,[$ending],'register',$term);
     $rev=offerCommerceAsStaff(static fn()=>$ports->readOffers($q,Context::Staff)[0]->revision);
     $ports->apply(Edit::override($b,$ending,new Intent(sell:true,longest:$term,transfers:true),[...PricingRule::DEFAULT,'markup'=>$markup]),$rev);
 };
-$publish($binding,'com','50.00',3);$page=$open();
-same(['28.60'],array_values(CartNotice::get($page->instance())['was']),'First review records the old .com total');
-$publish($secondBinding,'net','50.00');$page=$open();
-same(['28.60','6.50'],array_values(CartNotice::get($page->instance())['was']),'A second publication retains unchanged lines from the pending review');
-$page=$open();
-same(['28.60','6.50'],array_values(CartNotice::get($page->instance())['was']),'Reload retains both pending line changes');
-// A later change to the same line strikes its latest displayed total.
-$publish($binding,'com','70.00',3);$page=$open();
-same(['33.00','6.50'],array_values(CartNotice::get($page->instance())['was']),'Changed lines use their latest displayed total while other review details survive');
-// Native Edit keeps the line id but invalidates the previous review snapshot.
-Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$cart->ulid);
-App\Classes\Cart::add($product,$product->plans()->where('billing_period',1)->sole(),[],['domain'=>'review-lines-placeholder.com'],1,$line->id);
-$page=$open();
-same(null,CartNotice::get($page->instance()),'An edited term cannot restore the old cart review');
+$resave=static function($line,int $term)use($cart):void{
+    Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$cart->ulid);
+    App\Classes\Cart::add($line->product,$line->product->plans()->where('billing_period',$term)->sole(),[],
+        ['domain'=>$line->checkout_config['domain']],1,$line->id);
+};
+$refresh=static function($page)use($cart){
+    Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$cart->ulid);
+    return $page->call('$refresh');
+};
+$was=static fn($page)=>CartNotice::get($page->instance())['was']??[];
+$resave($line,1);
+same('12.87',$refresh($firstTab)->get('total')->total,'The first update shows the new discounted term total');
+same([],$was($firstTab),'A term edit alone strikes no price');
+$publish($secondBinding,'net','50.00');
+same('13.77',$refresh($oldTab)->get('total')->total,'An older tab shows both the term and .net publication');
+same([$net->id=>'5.85'],$was($oldTab),'An older tab strikes the discounted .net amount shown before publication');
+same([$net->id=>'5.85'],$was($open()),'A fresh tab still shows the pending price change');
+same([$net->id=>'5.85'],$was($refresh($firstTab)),'The other tab retains the warning after a fresh GET');
+$resave($net,1);
+same([$net->id=>'5.85'],$was($open()),'Saving the same .net offer retains its warning');
 $nativeSuccessful=true;echo "Cart review lines passed.\n";

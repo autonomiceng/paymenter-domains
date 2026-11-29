@@ -16,15 +16,16 @@ CartCheckoutRefresh::boot($admission);
 $listeners=(new ReflectionProperty(Livewire\EventBus::class,'listeners'))->getValue(app(Livewire\EventBus::class));
 $mount=end($listeners['mount']);$render=end($listeners['render']);
 foreach([false,true] as $repriced){
-    session()->put('domains.cart_shown.'.$cart->ulid,$repriced?[$line->id=>['plan_id'=>(int)$line->plan_id,'quantity'=>(int)$line->quantity,'amount'=>'1.00']]:[]);
+    App\Models\CartItem::whereKey($line->id)->update(['checkout_config->'.CartAdmission::PRICE=>$repriced?json_encode(['1.00',['USD',0],'1.00']):null]);
+    Illuminate\Support\Once::flush();
     $component=new App\Livewire\Cart;$escaped=null;
     try{$mount($component);}catch(Throwable $error){$escaped=$error;}
     expect($escaped===null,'Gateway failure cannot escape removal with repricing '.(int)$repriced);
+    $render($component,Illuminate\Support\Facades\View::file(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php'))('<div></div>');
     $notice=CartNotice::get($component);
     same($repriced?'Your cart changed':'Domain removed',$notice['title']??null,'Removal/repricing notice survives gateway failure');
     same(['removed-price-placeholder.com'],$notice['names']??null,'Removal notice retains the removed domain');
     same($repriced?[$line->id=>'1.00']:[],$notice['was']??null,'Combined notice retains the prior line price');
-    $render($component,Illuminate\Support\Facades\View::file(dirname(__DIR__).'/Domains/resources/views/partials/styles.blade.php'))('<div></div>');
     $dispatches=collect(array_map(static fn($event)=>$event->serialize(),Livewire\store($component)->get('dispatched',[])));
     expect($dispatches->contains('name','cartUpdated'),'Removal still refreshes the header cart badge');
     expect(str_contains($dispatches->firstWhere('name','notify')['params'][0]['message']??'','removed-price-placeholder.com'),'Fallback notification retains the removal after gateway failure');

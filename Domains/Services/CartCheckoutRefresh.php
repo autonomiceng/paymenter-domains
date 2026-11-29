@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Classes\{Cart as NativeCart, Price};
 use App\Helpers\ExtensionHelper;
 use App\Livewire\Cart;
+use Illuminate\Support\Facades\{Auth, Log};
 use Livewire\Livewire;
 
 /** Scoped to the native Cart, before its transaction. No native replacement or global request hook. */
@@ -16,49 +17,25 @@ final class CartCheckoutRefresh
         Livewire::listen('mount', static function ($component) use ($admission): void {
             if ($component::class !== Cart::class) { return; }
             try {
-                $held = session()->get(self::shownKey().'.lines', session()->get(self::shownKey(), []));
-                $review = session()->get(self::shownKey().'.review');
                 $admission->refresh();
                 CartNotice::clearCheck($component);
-                if(ComplimentaryAccounts::authorization((int)\Illuminate\Support\Facades\Auth::id())){self::show($component,self::cartTotal());}
-                // A new price may extend the review; the customer's own term/quantity edit invalidates it.
-                $choices = static fn (array $lines) => array_map(static fn (array $line) => [$line['plan_id'], $line['quantity']], $lines);
-                if (is_array($review) && ($review['shown'] ?? null) === $held
-                    && $choices($held) === $choices(self::snapshot(self::shown()))) {
-                    CartNotice::restore($component, $review['notice'] ?? null);
-                }
-                $was = self::changedAmounts($held);
-                if ($was) { self::changed($component, self::cartTotal(), $was); }
-            }
-            catch (CartLinesRemoved $e) {
+                \Livewire\store($component)->set('domains.refreshed', true);
+            } catch (CartLinesRemoved $e) {
                 self::removed($component, $e);
-                $was = self::changedAmounts($held);
-                if ($was) { self::priceNotice($component, $was, $e); }
-            }
-            catch (\Throwable $e) {
-                // A new price still shows, rise or drop, and the next view would forget the old one. Checkout checks the
-                // domain again and says so if that still fails, so the price notice replaces the domain-check message here.
-                try { $was = self::changedAmounts($held ?? []); } catch (\Throwable) { $was = []; }
-                if ($e instanceof \App\Exceptions\DisplayException) {
-                    try { self::show($component, self::cartTotal()); } catch (\Throwable) { /* Keep the displayed refusal. */ }
-                    self::unavailable($component, $e);
-                } elseif ($was) {
-                    \Illuminate\Support\Facades\Log::warning('Domains checkout check unavailable.', CartHandoffFailure::context($e,'checkout_check'));
-                    try { self::changed($component, self::cartTotal(), $was); } catch (\Throwable) { self::priceNotice($component, $was); }
-                } else { self::unavailable($component, $e); }
+            } catch (\Throwable $e) {
+                \Livewire\store($component)->set('domains.mount_failure', $e);
+                self::unavailable($component, $e);
             }
         });
         Livewire::listen('hydrate', static function ($component, $memo): void {
             if ($component::class !== Cart::class) { return; }
-            \Livewire\store($component)->set('domains.offers', $memo['domains_offers'] ?? null);
-            \Livewire\store($component)->set('domains.shown', $memo['domains_shown'] ?? null);
-            CartNotice::restore($component, $memo['domains_notice'] ?? null);
+            $store = \Livewire\store($component);
+            $store->set('domains.quote', $memo['domains_quote'] ?? (empty($memo['domains_offers']) ? null : ''));
             CartNotice::restore($component, $memo['domains_check_notice'] ?? null);
         });
         Livewire::listen('call', static function ($component, $method, $params, $context, $returnEarly) use ($admission) {
             if ($component::class !== Cart::class) { return; }
             if (in_array($method, ['applyCoupon', 'removeCoupon', 'updateQuantity', 'removeProduct'], true)) {
-                \Livewire\store($component)->set('domains.customer_edit', true);
                 CartNotice::clear($component);
             }
             if ($method === 'removeProduct') {
@@ -70,28 +47,22 @@ final class CartCheckoutRefresh
             }
             if ($method !== 'checkout') { return; }
             OrderContact::clear();
-            if (!\Illuminate\Support\Facades\Auth::check()) { return; }
+            if (!Auth::check()) { return; }
             try {
-                try { $admission->refresh(); CartNotice::clearCheck($component); }
+                try { $admission->refresh(); }
                 catch (CartLinesRemoved $e) { self::removed($component, $e); $returnEarly(); return; }
-                if ($params !== []) { OrderContact::begin(\Illuminate\Support\Facades\Auth::user(), $params[0] ?? null); }
-                foreach ($admission->contactTlds() as $tld) { OrderContact::capture(\Illuminate\Support\Facades\Auth::user(), $tld); }
-                $offers = $admission->offers();
-                if (!$offers) { return; }
-                $total = self::cartTotal();
-                if (\Livewire\store($component)->get('domains.offers') !== $offers
-                    || !$component->total || $component->total->total !== $total->total) {
-                    // Only the customer can accept a changed retail price; the existing checkout click does that.
-                    // Strike the amount the buyer last saw on the line (coupon and tax included), never the list price.
-                    $held = (array) \Livewire\store($component)->get('domains.shown'); $was = [];
-                    foreach (self::shown() as $id => $now) { if (isset($held[$id]) && $held[$id] !== $now) { $was[$id] = $held[$id]; } }
-                    self::changed($component, $total, $was);
-                    OrderContact::clear(); $returnEarly();
-                } else {
-                    // This click accepts the quote that the page displayed, including a retained review notice.
-                    CartNotice::clear($component);
-                    session()->forget(self::shownKey().'.review');
+                CartNotice::clearCheck($component);
+                $store = \Livewire\store($component);
+                $store->set('domains.refreshed', true);
+                $quote = self::quote($admission->offers());
+                $shown = $store->get('domains.quote');
+                if ($quote !== $shown || ($quote !== null && $component->total?->total !== self::cartTotal()?->total)) {
+                    $store->set('domains.stale_checkout', $quote === null || ($shown !== null && $shown !== ''));
+                    $returnEarly();
+                    return;
                 }
+                if ($params !== []) { OrderContact::begin(Auth::user(), $params[0] ?? null); }
+                foreach ($admission->contactTlds() as $tld) { OrderContact::capture(Auth::user(), $tld); }
             } catch (ContactValidation $e) {
                 foreach (OwnerFormValidation::contact($e)->messages('', registrar:$tld->registrar_key ?? 'enom') as $field => $message) { $component->addError($field, $message); }
                 $component->notify($params === []
@@ -126,56 +97,48 @@ final class CartCheckoutRefresh
         // Themes without the notice include keep the toast, with the same words.
         Livewire::listen('render', static function ($component, $view) use ($admission) {
             if ($component::class !== Cart::class) { return null; }
-            // Native line prices are dynamic on every render, not just checkout. Never advance the
-            // signed/session shown amount silently when an unrelated Livewire update races publication.
-            $held = (array) \Livewire\store($component)->get('domains.shown');
-            if (\Livewire\store($component)->get('domains.customer_edit')
-                && ComplimentaryAccounts::authorization((int)\Illuminate\Support\Facades\Auth::id())) {
-                // Native customer edits reload line models and recalculate from persisted paid plans.
-                // Reapply the account grant before rendering both line prices and the native total.
-                try { $admission->refresh(); self::show($component, self::cartTotal()); }
-                catch (CartLinesRemoved $e) { self::show($component, self::cartTotal()); self::removed($component, $e); }
-                catch (\Throwable $e) { self::unavailable($component, $e); }
-            } else {
-                // Any other update reloads the paid native lines too; reapply the grant locally.
-                try { if ($admission->complimentary()) { self::show($component, self::cartTotal()); } }
-                catch (\Throwable $e) { self::unavailable($component, $e); }
+            $store = \Livewire\store($component);
+            $before = $store->get('domains.quote');
+            $quote = null;
+            $remember = [];
+            try {
+                $offers = $admission->offers(restore: !$store->get('domains.refreshed'));
+                $quote = self::quote($offers);
+                [$changes, $remember] = $admission->priceReview($offers);
+                self::review($component, $offers !== [], $changes);
+                if ($quote !== null || $before !== null) {
+                    $total = self::cartTotal();
+                    if ($total?->total !== $component->total?->total || ($before !== null && $before !== $quote)) {
+                        self::show($component, $total);
+                    }
+                }
+            } catch (\Throwable $e) {
+                $quote = null;
+                if (CartNotice::get($component) === null) { self::unavailable($component, $e); }
+                else { Log::warning('Domains cart recalculation failed.', CartHandoffFailure::context($e, 'checkout_check')); }
             }
-            if ($held) {
-                try {
-                    $beforeOffers = (array) \Livewire\store($component)->get('domains.offers');
-                    $changed = static fn () => \Livewire\store($component)->get('domains.customer_edit')
-                        ? self::changedOffers($held, $beforeOffers, $admission->offers()) : self::changedShown($held);
-                    $was = $changed();
-                    // Display the current local amount; checkout owns refreshed eligibility and provider reads.
-                    if ($was) { self::changed($component, self::cartTotal(), $was); }
-                } catch (CartLinesRemoved $e) { self::show($component, self::cartTotal()); self::removed($component, $e); }
-                catch (\Throwable $e) { self::unavailable($component, $e); }
-            }
-            // Render listeners run after Livewire copies the component properties into the view.
+            // Livewire has already copied the component properties into the view.
             $view->with('total', $component->total);
-            return static function ($html) use ($component) {
+            return static function ($html) use ($component, $store, $admission, $quote, $remember, $before) {
+                $store->set('domains.quote', $quote);
+                foreach ($remember as [$item, $price]) {
+                    try { $admission->rememberPrice($item, $price); }
+                    catch (\Throwable $e) { Log::warning('Domains cart price history could not be saved.', CartHandoffFailure::context($e, 'checkout_check')); }
+                }
                 $notice = CartNotice::get($component);
-                if ($notice && !preg_match('/<[a-z][^>]*\s'.CartNotice::MARKER.'(?=[\s=>])/i', $html)) { $component->notify($notice['toast'], $notice['type']); }
+                if ($notice && ($notice['type'] !== 'info' || $before !== $quote)
+                    && !preg_match('/<[a-z][^>]*\s'.CartNotice::MARKER.'(?=[\s=>])/i', $html)) {
+                    // The stock theme uses its normal color for success and red for every other type.
+                    $component->notify($notice['toast'], $notice['type'] === 'info' ? 'success' : $notice['type']);
+                }
                 return $html;
             };
         });
-        Livewire::listen('dehydrate', static function ($component, $context) use ($admission): void {
+        Livewire::listen('dehydrate', static function ($component, $context): void {
             if ($component::class !== Cart::class) { return; }
-            try { $offers = $admission->offers(); } catch (\Throwable) { $offers = null; }
-            $context->addMemo('domains_offers', $offers);
-            try { $shown = self::shown(); } catch (\Throwable) { $shown = null; }
-            $context->addMemo('domains_shown', $shown);
-            $notice = CartNotice::review($component);
-            $context->addMemo('domains_notice', ($notice['title'] ?? null) === 'Your cart changed' ? $notice : null);
-            $context->addMemo('domains_check_notice', \Livewire\store($component)->get('domains.check_notice'));
-            if ($shown !== null) {
-                $lines = self::snapshot($shown);
-                session()->put(self::shownKey().'.lines', $lines);
-                $review = ($notice['title'] ?? null) === 'Your cart changed' ? ['notice' => $notice, 'shown' => $lines] : null;
-                if ($review) { session()->put(self::shownKey().'.review', $review); }
-                else { session()->forget(self::shownKey().'.review'); }
-            }
+            $store = \Livewire\store($component);
+            $context->addMemo('domains_quote', $store->get('domains.quote'));
+            $context->addMemo('domains_check_notice', $store->get('domains.check_notice'));
             OrderContact::clear();
         });
     }
@@ -199,25 +162,34 @@ final class CartCheckoutRefresh
         return false;
     }
 
-    private static function shownKey(): string
-    { return 'domains.cart_shown.'.NativeCart::get()->ulid; }
-
-    private static function changed(Cart $component, ?Price $total, array $was): void
+    private static function review(Cart $component, bool $hasDomains, array $changes): void
     {
-        self::show($component, $total);
-        self::priceNotice($component, $was);
+        $store = \Livewire\store($component);
+        $failure = $store->get('domains.mount_failure');
+        if ($failure instanceof \App\Exceptions\DisplayException) { return; }
+        if ($changes !== [] || $store->get('domains.stale_checkout')) {
+            if ($failure) { CartNotice::clearCheck($component); }
+            $removal = CartNotice::review($component);
+            $text = ($removal ? $removal['text'].' ' : '').'Review the total, then check out again.';
+            CartNotice::set($component, 'Your cart changed', $text, 'Your cart changed. '.$text,
+                'warning', $removal['names'] ?? [], array_filter($changes, static fn ($amount) => $amount !== null));
+        } elseif ($hasDomains && CartNotice::get($component) === null) {
+            $text = 'Review the prices shown before you check out.';
+            CartNotice::set($component, 'Review your prices', $text, $text, 'info');
+        }
     }
 
-    private static function priceNotice(Cart $component, array $was, ?CartLinesRemoved $removed = null): void
+    private static function quote(array $offers): ?string
     {
-        $previous = CartNotice::review($component);
-        if (($previous['title'] ?? null) === 'Your cart changed') {
-            // Keep pending details for unchanged lines; a new change replaces that line's old amount.
-            $was = array_replace(array_intersect_key($previous['was'] ?? [], self::shown()), $was);
+        if ($offers === []) { return null; }
+        $cart = NativeCart::get();
+        $lines = [];
+        foreach ($cart->items as $item) {
+            $lines[$item->id] = [(int) $item->product_id, (int) $item->plan_id, $item->config_options, (int) $item->quantity,
+                $offers[$item->id] ?? null, $item->price->available ? (int) round($item->price->total * $item->quantity * 100) : null];
         }
-        $text = ($removed ? $removed->getMessage().' ' : '').'Review the total, then check out again.';
-        CartNotice::set($component, 'Your cart changed', $text,
-            'Your cart changed. '.$text, 'warning', $removed?->names ?? [], $was);
+        ksort($lines);
+        return hash('sha256', json_encode([$cart->ulid, $cart->currency_code, (int) $cart->coupon_id, $lines], JSON_THROW_ON_ERROR));
     }
 
     private static function cartTotal(): ?Price
@@ -226,64 +198,17 @@ final class CartCheckoutRefresh
             : new Price(['price' => NativeCart::items()->sum(fn ($item) => $item->price->total * $item->quantity), 'currency' => NativeCart::get()->currency]);
     }
 
-    /** Each line's amount as the cart shows it, by cart item id. */
-    private static function shown(): array
-    {
-        return NativeCart::items()->mapWithKeys(fn ($item) => [$item->id => number_format($item->price->total * $item->quantity, 2, '.', '')])->all();
-    }
-
-    private static function changedShown(array $held): array
-    {
-        $was = [];
-        foreach (self::shown() as $id => $amount) {
-            if (isset($held[$id]) && $held[$id] !== $amount) { $was[$id] = $held[$id]; }
-        }
-        return $was;
-    }
-
-    /** Published domain retail is independent of coupon/quantity edits to displayed amounts. */
-    private static function changedOffers(array $held, array $before, array $offers): array
-    {
-        $before = array_column($before, null, 0); $was = [];
-        foreach ($offers as $offer) {
-            $old = $before[$offer[0]] ?? null;
-            if ($old && array_slice($old, 0, 3) === array_slice($offer, 0, 3)
-                && $old[3] !== $offer[3] && isset($held[$offer[0]])) { $was[$offer[0]] = $held[$offer[0]]; }
-        }
-        return $was;
-    }
-
-    /** Session reloads may follow the customer's own Edit, which retains the line id. */
-    private static function snapshot(array $shown): array
-    {
-        return NativeCart::items()->mapWithKeys(fn ($item) => [$item->id => [
-            'plan_id' => (int) $item->plan_id, 'quantity' => (int) $item->quantity, 'amount' => $shown[$item->id],
-        ]])->all();
-    }
-
-    private static function changedAmounts(array $held): array
-    {
-        $was = [];
-        foreach (self::snapshot(self::shown()) as $id => $now) {
-            $before = $held[$id] ?? null;
-            if (is_array($before) && $before['plan_id'] === $now['plan_id'] && $before['quantity'] === $now['quantity']
-                && $before['amount'] !== $now['amount']) { $was[$id] = $before['amount']; }
-        }
-        return $was;
-    }
-
     /** Native updateTotal() is private; mirror it so the page shows what the next click buys. */
     private static function show(Cart $component, ?Price $total): void
     {
         $component->total = $total;
-        if (!$total) { return; }
-        $component->gateways = ExtensionHelper::getCheckoutGateways($total->total, $total->currency->code, 'cart', NativeCart::items());
+        $component->gateways = $total ? ExtensionHelper::getCheckoutGateways($total->total, $total->currency->code, 'cart', NativeCart::items()) : [];
         if (!in_array($component->gateway, array_column($component->gateways, 'id'))) { $component->gateway = $component->gateways[0]['id'] ?? null; }
     }
 
     private static function unavailable(Cart $component, \Throwable $e): void
     {
-        \Illuminate\Support\Facades\Log::warning('Domains checkout check unavailable.', CartHandoffFailure::context($e,'checkout_check'));
+        Log::warning('Domains checkout check unavailable.', CartHandoffFailure::context($e,'checkout_check'));
         if ($e instanceof \App\Exceptions\DisplayException) { $component->notify($e->getMessage(), 'error'); return; }
         // The cart's own notice, so the reason stays above the lines; Checkout runs this check again before any payment.
         $names = self::domainNames();

@@ -37,7 +37,7 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
     }
     same($beforeFields,$reads->calls,'Checkout display fields do not call a registrar');
     $line = commerceAdd($cart, $product, ' First-placeholder.COM. ', 3);
-    same(['domain', 'domains_check'], array_keys($line->checkout_config), 'Only canonical name and opaque receipt retained');
+    same(['domain', 'domains_check', CartAdmission::PRICE], array_keys($line->checkout_config), 'Only the name, eligibility receipt and comparison price are retained');
     same('first-placeholder.com', $line->checkout_config['domain'], 'Canonical cart name');
     commerceReject(static fn () => commerceAdd($cart, $product, placeholderComFixtureName('first-placeholder.com')));
     commerceAdd($cart, $product, placeholderComFixtureName('second-placeholder.com')); $hosting = commerceHosting(); commerceAdd($cart, $hosting, 'hosting');
