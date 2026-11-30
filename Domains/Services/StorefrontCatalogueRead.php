@@ -7,21 +7,24 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 final class StorefrontCatalogueRead
 {
     private ?array $offers = null;
-    public function __construct(private readonly SellerPolicies $sellers, private readonly NativeCatalogue $native,
-        private readonly \Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock, private readonly ?array $wanted = null,
-        private readonly ?AcquisitionOffers $catalogue = null) {}
+    private array $transferRequests = [];
+    public function __construct(private readonly ?array $wanted, private readonly ?AcquisitionOffers $catalogue) {}
 
-    public function transfersOn(string $ending): bool
+    public function mayRequestTransfer(string $ending): bool
     {
-        try { $this->offer($ending, 'transfer', 1); return true; }
-        catch (\DomainException) { return false; }
+        try { $this->read($ending); } catch (\Throwable) { return false; }
+        return ($this->transferRequests[$ending] ?? false) && !isset($this->offers[$ending]['transfer:1']);
     }
 
     public function offer(string $ending, string $action, int $term): array
     {
+        return $this->read($ending)[$ending][$action.':'.$term] ?? throw new \DomainException('Offer unavailable.');
+    }
+
+    private function read(string $ending): array
+    {
         $catalogue = $this->catalogue ?? \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class)
             ?? throw new \DomainException(FreshInstallation::MESSAGE);
-        $this->offers ??= $catalogue->display($this->wanted ?? [$ending]);
-        return $this->offers[$ending][$action.':'.$term] ?? throw new \DomainException('Offer unavailable.');
+        return $this->offers ??= $catalogue->display($this->wanted ?? [$ending], $this->transferRequests);
     }
 }

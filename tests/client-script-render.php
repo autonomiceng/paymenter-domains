@@ -92,6 +92,7 @@ foreach (['US', 'CA', 'GB', 'AU', ''] as $country) {
         $list = $dom->query('//datalist')->item(0);
         $contacts[] = ['country'=>$country, 'stateRequired'=>$stateRequired, 'state'=>$state->getAttribute('value'),
             'required'=>$state->hasAttribute('required'), 'codes'=>$list->getAttribute('data-state-codes'),
+            'stateCountries'=>$dom->query('//*[@data-contact-fields]')->item(0)->getAttribute('data-state-countries'),
             'options'=>array_map(fn($option)=>$option->getAttribute('value'), iterator_to_array($dom->query('//datalist/option')))];
     }
 }

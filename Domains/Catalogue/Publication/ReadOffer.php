@@ -70,6 +70,12 @@ final readonly class ReadOffer implements \JsonSerializable
     public function closed(): bool
     { return $this->snapshot !== null && $this->query !== null && (new Evaluator)->closed($this->snapshot, $this->query); }
 
+    public function mayRequestQuote(): bool
+    {
+        return $this->snapshot?->accountReady && !$this->closed()
+            && in_array(1, $this->snapshot->facts?->terms['transfer'] ?? [], true);
+    }
+
     /** Server-only native list fence; saved retail alone never grants a purchase. */
     public function listedRetail(): ?string
     { return OfferState::money($this->row?->retail, 2); }

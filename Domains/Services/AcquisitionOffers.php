@@ -211,10 +211,10 @@ final class AcquisitionOffers
     }
 
     /** Per-invocation display only. Shared evaluator and batched native mapping, never cart authority. */
-    public function display(array $endings): array
+    public function display(array $endings, ?array &$transferRequests = null): array
     {
         $generation = CatalogueActivation::generation(); $result = [];
-        foreach ($this->eligibleRows($endings) as $offer) {
+        foreach ($this->eligibleRows($endings, transferRequests: $transferRequests) as $offer) {
             extract($offer);
             if (($mismatch = self::nativePriceMismatch($product, $plan, $price->retail)) !== null) {
                 try {
@@ -272,7 +272,7 @@ final class AcquisitionOffers
     }
 
     /** Evaluate every catalogue-supported acquisition term under the current public gates. */
-    private function eligibleRows(array $endings, ?int $serverId = null): \Generator
+    private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferRequests = null): \Generator
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Display requires unlocked reads.'); }
         $policies = SalesPolicy::whereIn('tld', $endings)->when($serverId !== null, static fn ($q) => $q->where('server_id', $serverId))->get();
@@ -287,6 +287,10 @@ final class AcquisitionOffers
                 foreach (array_chunk($group->pluck('tld')->all(), 500) as $names) {
                     foreach ($this->ports->displayBatch([new Query($b, $names, 'register')])[0] as $name => $rows) {
                         $tld = $tlds[$id.':'.$name] ?? null;
+                        // A quote is a support enquiry for a configured ending. A deliberate staff stop still applies.
+                        if ($transferRequests !== null && ($rows['transfer:1'] ?? null)?->mayRequestQuote()) {
+                            $transferRequests[$name] = true;
+                        }
                         foreach ($rows as $key => $row) {
                             if ($key === 'renew:1') { continue; }
                             try {

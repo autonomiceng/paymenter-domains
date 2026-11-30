@@ -10,6 +10,7 @@
     if ($stateRequired ?? false) { $requiredFields[] = 'state_province'; }
     $limits = $limits ?? \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::limits('enom');
     $countries = config('app.countries', []);
+    $stateCountries = \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::STATE_REQUIRED_COUNTRIES;
     $stateCodes = ['US' => \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::stateCodes('US'),
         'CA' => \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::stateCodes('CA')];
     $value = function (string $field) use ($useOld, $values, $errorPrefix) {
@@ -18,30 +19,41 @@
         // Saved phones are stored in registry form; show them as people write them. Retained input stays as typed.
         return $field === 'phone' && empty($useOld) ? \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::readablePhone($v, is_string($values['country'] ?? null) ? $values['country'] : '') : $v;
     };
+    $countryField = ['Country', 'country', 'select', ''];
     $layout = [
         'first_name' => ['First name', 'given-name', 'text', ''], 'last_name' => ['Last name', 'family-name', 'text', ''],
         'organization_name' => ['Organization', 'organization', 'text', 'domains-span'],
         'email_address' => ['Email', 'email', 'email', ''], 'phone' => ['Phone', 'tel', 'tel', ''],
         'address1' => ['Street address', 'address-line1', 'text', 'domains-span'], 'address2' => ['Apartment, suite, etc.', 'address-line2', 'text', 'domains-span'],
-        'city' => ['City', 'address-level2', 'text', ''], 'state_province' => ['State or province', 'address-level1', 'text', ''],
-        'postal_code' => ['Postal code', 'postal-code', 'text', ''], 'country' => ['Country', 'country', 'select', ''],
+        'city' => ['City', 'address-level2', 'text', ''],
+        ...(isset($modelPrefix) ? ['country' => $countryField] : []),
+        'state_province' => ['State or province', 'address-level1', 'text', ''],
+        'postal_code' => ['Postal code', 'postal-code', 'text', ''], 'country' => $countryField,
     ];
     $section = $section ?? null; // autocomplete section token keeps browsers from mixing contacts
 @endphp
-<div class="domains-fields" data-contact-fields data-state-required="{{ ($stateRequired ?? false) ? '1' : '0' }}">
+<div class="domains-fields" @unless (isset($modelPrefix)) data-contact-fields @endunless data-state-countries='@json($stateCountries)' data-state-required="{{ ($stateRequired ?? false) ? '1' : '0' }}">
     @foreach ($layout as $field => [$label, $auto, $type, $span])
         @php
             $id = $idPrefix.'-'.$field;
             $key = $errorPrefix.'.'.$field;
             $isRequired = $required && in_array($field, $requiredFields, true);
+            $stateModel = $field === 'state_province' && isset($modelPrefix);
+            $requiredWhen = $stateModel && $required && !($stateRequired ?? false)
+                ? Js::from($stateCountries).'.includes('.$modelPrefix.'.country)' : null;
             $error = $errors->first($key);
             $current = $value($field);
             $described = trim((in_array($field, ['phone', 'state_province']) ? $id.'-hint ' : '').($error ? $id.'-error' : ''));
         @endphp
         <div class="{{ $span }}" data-field>
             <label for="{{ $id }}" class="domains-label">{{ $label }}@if (!$isRequired && $field !== 'state_province') <span class="domains-opt">(optional)</span>@endif</label>
-            @include('domains::partials.input', ['list'=>$field==='state_province'?$id.'-codes':null, 'model'=>isset($modelPrefix)?$modelPrefix.'.'.$field:null, 'name'=>$prefix.'['.$field.']', 'current'=>$type==='select'?strtoupper($current):$current, 'limit'=>$limits[$field], 'required'=>$isRequired, 'auto'=>($section ? $section.' ' : '').$auto, 'description'=>$described, 'invalid'=>(bool)$error, 'placeholder'=>$field==='phone'?'+1 206 555 0100':null, 'machine'=>false, 'options'=>$type==='select'?[''=>'Choose a country']+array_filter($countries, fn($key)=>$key!=='', ARRAY_FILTER_USE_KEY):null])
-            @if ($field === 'state_province')<datalist id="{{ $id }}-codes" data-state-codes="{{ json_encode($stateCodes) }}">@foreach ($stateCodes[strtoupper($value('country'))] ?? [] as $code)<option value="{{ $code }}"></option>@endforeach</datalist>@endif
+            @include('domains::partials.input', ['list'=>$field==='state_province'?$id.'-codes':null, 'model'=>isset($modelPrefix)?$modelPrefix.'.'.$field:null, 'name'=>$prefix.'['.$field.']', 'current'=>$type==='select'?strtoupper($current):$current, 'limit'=>$limits[$field], 'required'=>$isRequired, 'requiredWhen'=>$requiredWhen, 'auto'=>($section ? $section.' ' : '').$auto, 'description'=>$described, 'invalid'=>(bool)$error, 'placeholder'=>$field==='phone'?'+1 206 555 0100':null, 'machine'=>false, 'options'=>$type==='select'?[''=>'Choose a country']+array_filter($countries, fn($key)=>$key!=='', ARRAY_FILTER_USE_KEY):null])
+            @if ($field === 'state_province')
+                <datalist id="{{ $id }}-codes" data-state-codes="{{ json_encode($stateCodes) }}"
+                    @if ($stateModel) x-effect="$el.replaceChildren(...({{ Js::from($stateCodes) }}[{{ $modelPrefix }}.country] || []).map(code => new Option(code, code)))" @endif>
+                    @foreach ($stateCodes[strtoupper($value('country'))] ?? [] as $code)<option value="{{ $code }}"></option>@endforeach
+                </datalist>
+            @endif
             @if ($field === 'phone')<p id="{{ $id }}-hint" class="domains-hint">Start with + and your country code.</p>@endif
             @if ($field === 'state_province')<p id="{{ $id }}-hint" class="domains-hint">{{ ($stateRequired ?? false) ? 'Required. For the United States and Canada, use the two-letter code.' : 'Required for the United States, Canada and Australia.' }}</p>@endif
             @if ($error)<p id="{{ $id }}-error" class="domains-error">{{ $error }}</p>@endif

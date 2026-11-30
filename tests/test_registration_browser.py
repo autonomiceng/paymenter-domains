@@ -1,4 +1,4 @@
-"""Drive native registration controls with the rendered Blade and offline responses."""
+"""Drive native domain order controls with rendered Blade and offline responses."""
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 import os
 from pathlib import Path
@@ -12,13 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     fixture = Path(os.environ['PAYMENTER_TEST_FIXTURE'])
     with tempfile.TemporaryDirectory(prefix='domains-registration-', dir=fixture.parent) as temporary:
-        for fixture_script in ('client-script-render.php', 'storefront-unsold-ending-test.php'):
+        for fixture_script in ('client-script-render.php', 'storefront-unsold-ending-test.php', 'order-contact-form-test.php', 'transfer-entry-test.php'):
             subprocess.run([str(ROOT/'scripts/php-test'), f'tests/{fixture_script}', temporary],
                            cwd=ROOT, check=True, timeout=30)
         for width in (390, 1440):
             subprocess.run(['node', '-e', r'''
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
+const {existsSync, readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {chromium} = require('playwright');
 (async () => {
@@ -26,18 +26,28 @@ const {chromium} = require('playwright');
     try {
         const context = await browser.newContext({permissions: ['clipboard-read', 'clipboard-write']});
         const page = await context.newPage();
+        page.setDefaultTimeout(5000);
         await page.setViewportSize({width: Number(process.argv[2]), height: 900});
         const checkUrl = '/check';
         const fixture = process.argv[1];
         const answers = JSON.parse(readFileSync(join(fixture, 'registration-results.json')));
+        const supportFile = join(fixture, 'transfer-support.json');
+        const support = existsSync(supportFile) ? JSON.parse(readFileSync(supportFile)) : null;
         let retryCount = 0;
         await page.route('**/*', async route => {
             const request = route.request();
             if (request.method() === 'GET') {
                 const url = new URL(request.url());
-                const result = {'/': 'search', '/domains/register?name=example.invalid&tld=com': 'refused',
+                if (url.pathname === '/livewire.js') {
+                    return route.fulfill({contentType: 'text/javascript', path: join(process.argv[3], 'vendor/livewire/livewire/dist/livewire.esm.js')});
+                }
+                if (url.href === support) {
+                    return route.fulfill({body: 'Support'});
+                }
+                const result = {'/': 'search', '/checkout': 'checkout',
+                    '/transfer-quote': 'transfer-quote', '/transfer-refused': 'transfer-refused', '/domains/register?name=example.invalid&tld=com': 'refused',
                     '/domains/register?name=example&tld=net': 'changed'}[url.pathname + url.search];
-                return result ? route.fulfill({contentType: 'text/html', body: readFileSync(join(fixture, result + '.html'))})
+                return result ? route.fulfill({contentType: 'text/html; charset=utf-8', body: readFileSync(join(fixture, result + '.html'))})
                     : route.fulfill({status: 400});
             }
             if (!new URL(request.url()).pathname.endsWith(checkUrl)) return route.fulfill({status: 204});
@@ -96,9 +106,69 @@ const {chromium} = require('playwright');
         assert.equal(await name.inputValue(), 'example');
         assert.equal(await page.getByRole('status').filter({hasText: '.invalid'}).count(), 0);
         console.log('Registration paste, blur, offered terms, native form submission and retry passed.');
+
+        await page.goto('http://localhost/checkout');
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.addScriptTag({type: 'module', content: `
+            import {Alpine} from '/livewire.js';
+            window.contactCalls = [];
+            Alpine.magic('wire', () => ({checkout: payload => window.contactCalls.push(payload)}));
+            Alpine.start();
+        `});
+        const change = page.getByRole('button', {name: 'Change domain contact details'});
+        await change.click({timeout: 4000});
+        const country = page.getByLabel('Country', {exact: true});
+        const state = page.getByLabel('State or province');
+        const street = page.getByLabel('Street address');
+        const apply = page.getByRole('button', {name: 'Apply domain contact details'});
+        const cancel = page.getByRole('button', {name: 'Cancel changes to domain contact details'});
+        const save = page.getByRole('checkbox', {name: /save this address and phone/});
+        const submit = () => page.locator('#domains-checkout-contact').evaluate(form => form.requestSubmit());
+        const calls = () => page.evaluate(() => window.contactCalls);
+        await country.selectOption('CA');
+        assert.equal(await state.evaluate(el => el.required), true, 'Canada requires a province for Enom');
+        await state.fill('');
+        await apply.click();
+        assert.equal(await state.isVisible(), true, 'A required field must be provided before Apply');
+        await country.selectOption('GB');
+        assert.equal(await state.evaluate(el => el.required), false, 'The United Kingdom has an optional state for Enom');
+        await street.fill('42 Order Street');
+        await submit();
+        assert.equal((await calls()).length, 0, 'Checkout cannot submit an unapplied contact');
+        await apply.click();
+        await change.click();
+        await street.fill('15 Discarded Street');
+        await save.check();
+        await cancel.click();
+        await page.waitForFunction(() => document.activeElement?.matches('#domains-checkout-contact [x-ref="change"]'));
+        assert.equal(await change.evaluate(el => el === document.activeElement), true, 'Cancel returns focus to Change');
+        assert.equal((await calls()).length, 0, 'Apply and Cancel never place an order');
+        await submit();
+        let [order] = await calls();
+        assert.deepEqual([order.contact.address1, order.contact.country, order.save_account],
+            ['42 Order Street', 'GB', false], 'Native checkout gets the last applied address and opt-in');
+        await change.click();
+        await save.check();
+        await apply.click();
+        await submit();
+        [, order] = await calls();
+        assert.deepEqual([order.contact.address1, order.save_account], ['42 Order Street', true], 'Applied account consent rides on native checkout');
+        assert.deepEqual(errors, []);
+        console.log('Order contact requirements, Apply, Cancel and checkout payload passed.');
+
+        await page.goto('http://localhost/transfer-quote');
+        const ticket = page.getByRole('link', {name: 'Open a transfer ticket'});
+        assert.equal(await ticket.getAttribute('href'), support, 'Quote uses the existing native support route');
+        assert.ok(support, 'The native ticket fixture supplies its URL');
+        await Promise.all([page.waitForURL(support, {timeout: 5000}), ticket.click()]);
+        await page.goto('http://localhost/transfer-refused');
+        await page.getByRole('status').filter({hasText: 'We don’t offer transfers for .net domains.'}).waitFor();
+        assert.equal(await page.getByRole('button', {name: /Transfer quote-placeholder/}).count(), 0);
+        console.log('Transfer quote reaches support and a refused ending preserves its reason.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });
-''', temporary, str(width)], cwd=ROOT, check=True, timeout=30)
+''', temporary, str(width), str(fixture)], cwd=ROOT, check=True, timeout=30)
 
 
 if __name__ == '__main__':

@@ -8,6 +8,7 @@ use App\Models\{CustomProperty, User};
 /** Local validation only. Provider acceptance and contact readback remain separate gates. */
 final class ContactDetails
 {
+    public const STATE_REQUIRED_COUNTRIES = ['US', 'CA', 'AU'];
     public const ROLES = ['registrant', 'admin', 'tech', 'auxbilling'];
     public const REQUIRED_PROPERTIES = ['address', 'city', 'state', 'zip', 'country', 'phone'];
     private const FIELDS = ['first_name', 'last_name', 'organization_name', 'address1', 'address2', 'city',
@@ -64,7 +65,7 @@ final class ContactDetails
             $country = strtoupper($row['country']); $row['country'] = $country;
             if (!preg_match('/^[A-Z]{2}$/D', $country) || !array_key_exists($country, config('app.countries', []))) { $errors[] = 'contacts.'.$role.'.country'; }
             if (!filter_var($row['email_address'], FILTER_VALIDATE_EMAIL) || preg_match('/\.(?:invalid|test|example|localhost|local)$/i', $row['email_address'])) { $errors[] = 'contacts.'.$role.'.email_address'; }
-            if (in_array($country, ['US', 'CA', 'AU'], true) && $row['state_province'] === '') { $errors[] = 'contacts.'.$role.'.state_province'; }
+            if (in_array($country, self::STATE_REQUIRED_COUNTRIES, true) && $row['state_province'] === '') { $errors[] = 'contacts.'.$role.'.state_province'; }
             $phone = self::phone($row['phone'], $country);
             if ($phone === null) { $errors[] = 'contacts.'.$role.'.phone'; }
             else { $row['phone'] = $phone; }

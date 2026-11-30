@@ -1,19 +1,77 @@
 @php
-    $tlds = app(\Paymenter\Extensions\Servers\Domains\Services\CartAdmission::class)->contactTlds();
-    $values = auth()->check() ? \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect(auth()->user())['registrant'] : [];
-    // The form model starts from these values, so the phone shows as people write it here too.
-    if (isset($values['phone'])) { $values['phone'] = \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::readablePhone($values['phone'], $values['country'] ?? ''); }
-    $stateRequired = collect($tlds)->contains('registrar_key', 'namesilo');
-    $limits = \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::limits($stateRequired ? 'namesilo' : 'enom');
+    use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, ContactDetails, ContactValidation};
+    $tlds = app(CartAdmission::class)->contactTlds();
+    $owner = auth()->user();
 @endphp
-@if ($tlds && auth()->check())
+@if ($tlds && $owner)
+@php
+    $contacts = ContactDetails::collect($owner);
+    $values = $contacts['registrant'];
+    $values['phone'] = ContactDetails::readablePhone($values['phone'], $values['country']);
+    $registrars = array_unique(array_column($tlds, 'registrar_key'));
+    $stateRequired = in_array('namesilo', $registrars, true);
+    $limits = ContactDetails::limits($stateRequired ? 'namesilo' : 'enom');
+    $ready = true;
+    try {
+        foreach ($registrars as $registrar) { ContactDetails::validate($registrar, $contacts); }
+    } catch (ContactValidation) { $ready = false; }
+    $selection = ['contact' => $values, 'save_account' => false];
+@endphp
 <section class="domains" wire:key="domains-order-contact">
 @include('domains::partials.styles')
-<div class="domains-panel"><div class="domains-panel__h"><h2 class="domains-h2">Domain contact details</h2></div><div class="domains-panel__b">
+<div class="domains-panel"><div class="domains-panel__h"><h2 class="domains-h2">Domain contact details</h2></div><div class="domains-panel__b domains-order-contact">
 <p>We use these details for all contacts on the domains in this order.</p>
-<form method="POST" id="domains-checkout-contact" x-data="{ contact: {{ Js::from($values) }}, saveAccount: false }" x-on:submit.prevent="$wire.checkout({ contact: contact, save_account: saveAccount })">
+<form method="POST" id="domains-checkout-contact" novalidate x-data="{
+    applied: {{ Js::from($selection) }}, draft: null, ready: {{ Js::from($ready) }}, editing: {{ Js::from(!$ready) }},
+    init() { this.resetDraft(); },
+    resetDraft() { this.draft = { contact: { ...this.applied.contact }, save_account: this.applied.save_account }; },
+    get dirty() { return JSON.stringify(this.draft) !== JSON.stringify(this.applied); },
+    async edit() {
+        this.editing = true;
+        await this.$nextTick();
+        (this.$root.querySelector('[aria-invalid=true]') || this.$root.elements['contact[first_name]']).focus();
+    },
+    async finish(keep) {
+        if (keep) {
+            if ((this.ready && !this.dirty) || !this.$root.reportValidity()) return;
+            this.applied = this.draft;
+            this.ready = true;
+        }
+        this.resetDraft();
+        this.editing = false;
+        await this.$nextTick();
+        this.$refs.change.focus();
+    },
+    async submit() {
+        if (!this.ready || this.dirty) {
+            if (this.$root.reportValidity()) this.$refs.apply.focus();
+            return;
+        }
+        this.editing = false;
+        await this.$wire.checkout({ contact: { ...this.applied.contact }, save_account: this.applied.save_account });
+        await this.$nextTick();
+        if (this.$root.querySelector('[aria-invalid=true]')) this.edit();
+    }
+}" x-on:submit.prevent="submit()">
 @csrf
-@include('domains::partials.contact', ['prefix'=>'contact', 'idPrefix'=>'order-contact', 'modelPrefix'=>'contact'])
-@include('domains::partials.contact-save-account', ['accountModel'=>true])
+<div class="domains-contact-summary" x-show="!editing" x-cloak>
+<address>
+    <strong x-text="[applied.contact.first_name, applied.contact.last_name].join(' ')"></strong>
+    <span x-show="applied.contact.organization_name && applied.contact.organization_name.toLowerCase() !== [applied.contact.first_name, applied.contact.last_name].join(' ').toLowerCase()" x-text="applied.contact.organization_name"></span>
+    <span x-text="[applied.contact.address1, applied.contact.address2].filter(Boolean).join(', ')"></span>
+    <span x-text="[applied.contact.city, applied.contact.state_province, applied.contact.postal_code, applied.contact.country].filter(Boolean).join(' ')"></span>
+    <span x-text="applied.contact.phone"></span>
+    <span x-text="applied.contact.email_address"></span>
+</address>
+<button type="button" class="domains-linkbtn domains-a" x-ref="change" x-on:click="edit()">Change<span class="domains-sr"> domain contact details</span></button>
+</div>
+<div x-show="editing" @if ($ready) x-cloak @endif>
+@include('domains::partials.contact', ['prefix'=>'contact', 'idPrefix'=>'order-contact', 'modelPrefix'=>'draft.contact'])
+@include('domains::partials.contact-save-account', ['accountModel'=>'draft.save_account'])
+<div class="domains-contact-actions">
+    <button type="button" class="domains-btn domains-btn--primary" id="domains-contact-use" x-ref="apply" x-bind:aria-disabled="ready && !dirty" x-on:click="finish(true)">Apply<span class="domains-sr"> domain contact details</span></button>
+    <button type="button" class="domains-btn domains-btn--secondary" x-show="ready" x-on:click="finish(false)">Cancel<span class="domains-sr"> changes to domain contact details</span></button>
+</div>
+</div>
 </form></div></div></section>
 @endif

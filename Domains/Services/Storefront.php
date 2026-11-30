@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Presentation\TermFacts;
+use Paymenter\Extensions\Servers\Domains\Presentation\{TermFacts, TransferWay};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, SalesPolicy, Tld};
 
@@ -21,7 +21,7 @@ class Storefront
         private readonly CheckoutEligibility $eligibility, private readonly Clock $clock) {}
 
     private function reader(?array $endings = null): StorefrontCatalogueRead
-    { return new StorefrontCatalogueRead($this->sellers, $this->native, $this->clock, $endings, $this->catalogue()); }
+    { return new StorefrontCatalogueRead($endings, $this->catalogue()); }
 
     private function cache(): StorefrontCatalogueCache
     { $offers = $this->catalogue(); return new StorefrontCatalogueCache($this->clock, $offers ? $offers->cacheFence(...) : null); }
@@ -99,14 +99,16 @@ class Storefront
             $offers = $this->registerOffers($read, $ending); $terms = TermFacts::of($offers)?->years() ?? [];
             $register = $offers[1]['price'] ?? null; $chosen = reset($offers) ?: null; $transfer = null;
             try { $offer = $read->offer($ending, 'transfer', 1); $chosen ??= $offer; $transfer = $offer['price']; } catch (\Throwable) {}
-            if (!$terms && !$transfer) { continue; }
-            $renew = $chosen['renew'];
-            try { $transfersOn = $read->transfersOn($ending); } catch (\Throwable) { $transfersOn = false; }
-            $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'transfer' => $transfer, 'transfersOn' => $transfersOn,
-                'renew' => $renew, 'terms' => $terms];
+            if (!$terms && $transfer === null) { continue; }
+            $requestable = $transfer === null && $read->mayRequestTransfer($ending);
+            $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'transfer' => $transfer,
+                'transfersOn' => $transfer !== null || $requestable, 'renew' => $chosen['renew'], 'terms' => $terms];
         }
         return $rows;
     }
+
+    public function transferRequestable(string $ending): bool
+    { return $this->reader()->mayRequestTransfer($ending); }
 
     public function testEnvironment(array $rows): bool|string
     {
@@ -136,9 +138,12 @@ class Storefront
         // only, so a local reservation still gets the same response.
         if (!$transferOnly && $transfer && TransferPrecheck::endingOpen($transfer['selection'])) { $base['transferEnding'] = true; }
         if (Domain::where('reservation_name', $name)->exists()) { return $transferOnly ? $this->transferRefusal($base, 'local_unavailable') : $base; }
+        if ($transferOnly && !$transfer) {
+            return TransferWay::of(['transfersOn' => $read->mayRequestTransfer($ending)]) === TransferWay::ByRequest
+                ? [...$base, 'status' => 'transfer_quote', 'message' => TransferWay::QUOTE_NOTE] : $this->transferRefusal($base, 'ending');
+        }
         $offers = $this->registerOffers($read, $ending);
-        if (!$offers && !$transfer) { return $transferOnly ? $this->transferRefusal($base, 'ending') : [...$base, 'status' => 'held']; }
-        if ($transferOnly && !$transfer) { return $this->transferRefusal($base, 'ending'); }
+        if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
         if (!$offers) { return $this->transferResult($name, $transfer, $base, $transferOnly); }
         $selection = reset($offers)['selection'];
         $driver = $this->bindings->reader($selection->serverId);
@@ -209,7 +214,7 @@ class Storefront
             'transfer_previous_lock' => 'This domain was transferred less than '.$days[1].' days ago.'.$until,
             'transfer_not_registered' => 'This domain isn’t registered. Check the spelling, or register it here.',
             'local_unavailable' => 'This domain cannot be transferred here. Contact support for help.',
-            'ending', 'Transfer ending is not accepted.' => 'We don’t offer transfers for this ending.',
+            'ending', 'Transfer ending is not accepted.' => TransferWay::refusal(),
             'transfer_pending' => 'A transfer is already in progress. Wait for it to finish, then try again.',
             'transfer_redemption' => 'This domain is in redemption. Restore it at your current registrar before transferring it.',
             'transfer_pending_delete' => 'This domain is pending deletion. Contact your current registrar about recovery before transferring it.',
