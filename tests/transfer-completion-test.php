@@ -143,6 +143,9 @@ try { $readBindings->reader($binding->serverId)->reconcile($attempt, $context); 
 catch (\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) {}
 same([array_slice($proofCommands, 0, 8), 9, 8], [$observe->calls, $limiter->calls, $limiter->released], 'Pre-proof transfer refusal still escapes before order/DNS');
 $op=$prepare(placeholderComFixtureName('full-transfer-placeholder.com'));$r=$reconcile->run($op->id);
+expect(isset($op->payload['epp']) && !array_key_exists('epp', $r->fresh()->payload), 'Confirmed completion clears the saved transfer code');
+same($op->request_fingerprint, $r->request_fingerprint, 'Completion keeps the original request fingerprint');
+same($op->acquisitionAttemptFacts()->requestDigest, $r->acquisitionAttemptFacts()->requestDigest, 'Completion keeps the sealed digest');
 same('succeeded',$r->state,'Status, exact unique original charge, expiry and ownership complete'); same('9001',$r->provider_order_id,'Independent billing order ID');
 same('8.95',$r->cost['actual']['amount'],'Exact charged USD amount'); same('2028-01-01',$r->confirmed_expires_at->format('Y-m-d'),'Full year added to original expiry');
 same('active',$r->domain->status,'Active only after proof'); same('2028-01-01',$r->domain->renewal_policy['billing_anchor']['expiry'],'Transfer billing anchor');
@@ -167,6 +170,7 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
     same(null,$r->domain->fresh()->observation['nameservers']??null,'Unproven Enom transfers do not save nameserver facts');
     if (in_array($fault,['pending','status','owner','reject','reject_charge','reject_owned'],true)) { expect(!in_array('GetDNS',$observe->calls,true),'Nameservers are read only after completed transfer ownership'); }
     same(null,$r->acquisitionTerminalProof() ?: null,'Contradictory facts never become terminal');
+    expect(isset($r->fresh()->payload['epp']) && $r->fresh()->payload['epp'] === $op->payload['epp'], 'Unresolved transfers retain the exact code');
     if (str_starts_with($fault,'reject')) {
         same($fault==='reject_owned'?'transfer_rejection_contradiction':'transfer_rejection_unreconciled',$r->policy['reconciliation']['reason'],'A charge alone needs finality and fee evidence; ownership still conflicts');
         same(null,$refunds->creditRejected($r->id),'A rejection and charge read alone never returns money');
@@ -221,6 +225,7 @@ foreach(['finality','fee','refund','reference','stale','permission','not_process
 }
 $settings->run($review($r),$answer($r),$clock->now());$r->refresh();
 same(null, $r->funding['refund'] ?? null, 'The final Enom answer leaves the payment for Staff Credit');
+expect(!array_key_exists('epp', $r->payload), 'A final registrar rejection clears the code before Staff Credit');
 DB::beginTransaction();
 try {
     DB::table('domains_operations')->where('id',$r->id)->update(['attempt'=>Crypt::encryptString(json_encode(['evidence'=>['transferReference'=>'7001']],JSON_THROW_ON_ERROR))]);

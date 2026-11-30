@@ -6,7 +6,7 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
+use Paymenter\Extensions\Servers\Domains\Services\{RefundProof, TransferInputs};
 // Code submission, the 30-day cutoff and the failed credit retry, each on its own paid transfers of the one
 // prepared transfer-input fixture. The reset restores rows, triggers, listeners, ini settings and the clocks.
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
@@ -74,6 +74,10 @@ nativeFixtureCases([
         $result=$inputs->expireMissingCode($timeout->id); same(['amount'=>$timeout->amount,'currency'=>'USD'],$result,'Exact cutoff native account credit');
         same('transfer_code_timeout',$timeout->fresh()->funding['refund']['reason'],'Action-specific credit audit reason');
         same('transfer_code_timeout',$timeout->fresh()->safe_code,'Timeout disposition retained');
+        $closed = $timeout->fresh();
+        expect(RefundProof::transferTimeout($closed, $closed->domain), 'A never-entered code proves timeout');
+        $closed->policy = [...$closed->policy, 'code_cleared' => true];
+        expect(!RefundProof::transferTimeout($closed, $closed->domain), 'A cleared code cannot prove missing-input timeout');
         same('cancelled',Service::find($timeout->service_id)->status,'Unsent transfer service cancelled');
         same('transfer_rejected',$timeout->domain->fresh()->status,'Transfer lifecycle rejected');
         same($timeout->domain->domain,$timeout->domain->fresh()->reservation_name,'Reservation retained after refund');

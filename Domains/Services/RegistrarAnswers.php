@@ -349,7 +349,10 @@ class RegistrarAnswers
                 if ($transfer) { TransferRejections::saveFee($op, $changes, $answer, $prior); }
                 else { $op->update($changes); }
             }finally{self::$writing=null;}
-            if($transfer){$d->update(['status'=>'transfer_rejected']);}
+            if ($transfer) {
+                $d->update(['status'=>'transfer_rejected']);
+                TransferInputs::clearTerminalCode($op);
+            }
             if ($outcome === 'accepted') { RegistrarCheck::resumed($op, $now->getTimestamp()); }
             $review->input(['operation_id'=>$op->id,'attempt_hash'=>$answer['identity'],'outcome'=>$outcome,'case_reference'=>$case]);
             $review->record(outcome: $finalId === null ? null : ['purchase_answer_id' => $finalId]);return (int)$op->id;

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, InvoiceFunding, OperationClaims, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, InvoiceFunding, OperationClaims, RefundProof, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, Transition};
@@ -22,7 +22,9 @@ final class OperationTerminalProof
             self::recordUnsent($op, $prior, $now);
             $op->update(['state' => 'rejected']);
             if (!self::safe($op, $domain)) { throw new \DomainException('Terminal identity mismatch.'); }
-            $domain->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']); return $op;
+            $domain->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']);
+            TransferInputs::clearTerminalCode($op);
+            return $op;
         });
     }
 

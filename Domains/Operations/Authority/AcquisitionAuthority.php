@@ -156,9 +156,12 @@ final readonly class AcquisitionAuthority
     public static function payloadDigest(Operation $op): string { return hash('sha256', json_encode($op->payload, JSON_THROW_ON_ERROR)); }
     public static function query(Operation $op, Domain $domain): Query { return new Query($domain->domain, Action::from($op->action), (int) $op->term); }
     public static function digest(Operation $op, Domain $domain): string
+    { return self::bindPayloadDigest($op, $domain, self::payloadDigest($op)); }
+
+    public static function bindPayloadDigest(Operation $op, Domain $domain, string $payloadDigest): string
     {
         return hash('sha256', json_encode([$op->operation_key, $domain->domain, $op->action, $op->term, $op->account_fingerprint,
-            $op->authority_generation, self::payloadDigest($op)], JSON_THROW_ON_ERROR));
+            $op->authority_generation, $payloadDigest], JSON_THROW_ON_ERROR));
     }
     public static function outside(): void
     {

@@ -172,7 +172,7 @@ final class RefundProof
         $at = $op->completed_at->toDateTimeImmutable();
         $deadline = TransferInputs::deadline($op, $at);
         return $deadline !== null && $at >= $deadline
-            && ($op->payload['epp'] ?? null) === null
+            && TransferInputs::neverEntered($op)
             && OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed
             && OperationTerminalProof::acquisitionAuditMatches($op, 'transfer_timeout', [
                 'operation_key' => $op->operation_key, 'generation' => $d->authority_generation, 'deadline' => $deadline->format(DATE_ATOM),

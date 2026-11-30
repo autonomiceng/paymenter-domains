@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,ProfileContactOperation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionDispatch, AcquisitionRetryProof, OperationAttempts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionRetryProof, OperationAttempts};
 /** A paid NameSilo order held at its contact step with nothing sent: the purchase was never sealed and the order's own
  * contact creation is still waiting or proved unsent. Callers hold the operation locks; the contact row is read under them. */
 final class ContactProfileHold
@@ -63,9 +63,13 @@ final class ContactProfileHold
         try {
             $row = self::row($op, $lock);
             if (!$row) { return $op->safe_code !== self::CODE; }
-            if (!self::bound($row, $op, checkPayload: !$forReturn || self::saved($row))) { return false; }
+            $saved = self::saved($row);
+            // A closed transfer's original claim still binds the retained contact digest after the code is cleared.
+            $cleared = $forReturn && $op->action === 'transfer' && $op->state === 'rejected'
+                && ($op->policy['code_cleared'] ?? null) === true;
+            if (!self::bound($row, $op, checkPayload: !$forReturn || $saved, cleared: $cleared)) { return false; }
             $a = $row->attempt;
-            return (self::saved($row) && $op->safe_code !== self::CODE)
+            return ($saved && $op->safe_code !== self::CODE)
                 || ($row->state === 'ready' && ($a['seal'] ?? null) === 'absent'
                     && ($a['send_state'] ?? null) === 'definitely_unsent' && !isset($a['worker_key']) && !isset($a['dispatch_at']) && !isset($a['provider_id']))
                 || ($row->state === 'unsent' && ($a['execution'] ?? null) === 'definitely_unsent'
@@ -78,14 +82,16 @@ final class ContactProfileHold
         return ProfileContactOperation::where('operation_id', $op->id)->when($lock, fn ($q) => $q->lockForUpdate())->first();
     }
 
-    private static function bound(ProfileContactOperation $row, Operation $op, bool $checkPayload = true): bool
+    private static function bound(ProfileContactOperation $row, Operation $op, bool $checkPayload = true, bool $cleared = false): bool
     {
         $domain = $op->domain;
         $parent = $row->attempt['parent_claim'] ?? null;
         return is_string($parent) && preg_match('/^[a-f0-9]{32}$/D', $parent) && $domain && $row->user_id === (int) $domain->user_id && $row->server_id === $op->server_id
             && $row->account_fingerprint === $op->account_fingerprint && $row->authority_generation === $op->authority_generation
-            && $domain->authority_generation === $op->authority_generation && (!$checkPayload || $row->payload_digest === OperationClaims::payloadDigest($op))
-            && $parent === $op->acquisitionAttempt()?->claimKey();
+            && $domain->authority_generation === $op->authority_generation && $parent === $op->acquisitionAttempt()?->claimKey()
+            && (!$checkPayload || ($cleared
+                ? AcquisitionAuthority::bindPayloadDigest($op, $domain, $row->payload_digest) === $op->request_fingerprint
+                : $row->payload_digest === OperationClaims::payloadDigest($op)));
     }
 
     private static function saved(ProfileContactOperation $row): bool
