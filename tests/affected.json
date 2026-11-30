@@ -76,6 +76,8 @@
     ],
     "tests/Support/staff-operation-fixture.php": ["tests/walk3-invoice-state-test.php"],
     "tests/staff-request-invoice-test.php": ["tests/walk3-invoice-state-test.php"],
+    "tests/staff-operations-render.php": ["tests/staff-operations-test.php", "tests/staff-operation-actions-test.php"],
+    "tests/staff-request-page-render.php": ["tests/staff-request-page-test.php"],
     "tests/Support/observation-records-ready.php": ["tests/transfer-out-not-found-test.php"],
     "tests/departure-credit.php": ["tests/departure-customer-test.php", "tests/departure-money-review-attention-test.php", "tests/test_departure_renders.py"],
     "tests/departure-departed.php": ["tests/test_departure_renders.py"],
