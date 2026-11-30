@@ -70,6 +70,7 @@ final readonly class AcquisitionAttempt
     }
 
     public function originId(): int { return $this->origin['origin_attempt_id'] ?? $this->facts->token->attemptId; }
+    public function originClaimKey(): string { return $this->origin['identity']; }
 
     public function contactRecheckSince(): ?\DateTimeImmutable
     {
@@ -118,7 +119,7 @@ final readonly class AcquisitionAttempt
     {
         if (!$this->hasOriginalClaim()) { return $this->history; }
         $settlement = array_intersect_key($this->rows['settlement']['evidence'] ?? [], ['reconciliation' => true]);
-        $attempt = ['claim_key' => $this->origin['identity'], 'seal' => $this->sealed() ? 'sealed' : 'absent',
+        $attempt = ['claim_key' => $this->originClaimKey(), 'seal' => $this->sealed() ? 'sealed' : 'absent',
             'send_state' => $this->sealed() ? $this->facts->sendState->value : 'definitely_unsent'];
         if (!$this->sealed()) { return [...$attempt, ...$this->history]; }
         $admission = $this->rows['admission']['evidence'] ?? throw new \DomainException('Acquisition admission evidence unavailable.');

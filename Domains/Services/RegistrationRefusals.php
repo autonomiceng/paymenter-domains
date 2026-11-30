@@ -56,7 +56,7 @@ final class RegistrationRefusals
             || array_intersect_key($op->cost ?? [], ['actual' => true, 'execution' => true])
             || !is_array($proof) || RegistrationRefusal::envelope($proof['envelope'] ?? null) === null) { return null; }
         return $proof === [
-            'operation_key' => $op->operation_key, 'claim_key' => $facts->token->claimKey, 'generation' => $op->authority_generation,
+            'operation_key' => $op->operation_key, 'claim_key' => $attempt->originClaimKey(), 'generation' => $op->authority_generation,
             'server_id' => $op->server_id, 'account_fingerprint' => $op->account_fingerprint, 'name' => $d->domain,
             'years' => $op->term, 'envelope' => $proof['envelope'],
         ] ? $proof : null;

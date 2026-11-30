@@ -90,7 +90,17 @@ $calls=[];
 $makeEngine($binding,static function($origin,$command,$parameters,$timeout)use(&$calls,$purchaseRefusal):string{$calls[]=$command;return $purchaseRefusal;});
 $op=$new('confirmed-order-refusal.example.com'); $money=$nativeMoney();
 $creditBefore=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Credit::sum('amount'));
+$op->update(['payload' => $op->payload + ['nameservers' => ['ns1.provider.example', 'ns2.provider.example'], 'privacy' => false]]);
+$claim = $claims->claim($op->id);
+expect($claim !== null, 'Paid registration obtains its original claim');
+$origin = $claim[0]->acquisitionWorker;
+$deferred = $claims->defer($claim[0]);
+same(['queued', 'write_rate_limited', []], [$deferred->state, $deferred->safe_code, $calls], 'Capacity deferral permits retry before any send');
 $result=$runRegistration($op);
+$attempt = $result->acquisitionAttempt();
+$worker = $attempt->facts->token;
+same($origin->attemptId, $attempt->originId(), 'Replacement worker retains the funded claim');
+expect($origin->claimKey !== $worker->claimKey, 'Replacement worker has a distinct claim key');
 echo "Order-creation refusal recorded.\n";
 same('rejected',$result->state,'The exact failed-to-create-order envelope follows registration refusal recovery');
 same(['rejected','sent'],[$result->attempt['execution']['disposition'],$result->attempt['execution']['send_state']],
@@ -107,9 +117,9 @@ try {
     same(null, RefundProof::purchaseReturn($current, $current->domain), 'A retired inline reply cannot authorize a sent return');
 } finally { DB::rollBack(); }
 foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $changed) {
-    $foreign = static function (array $proof) use ($changed): array {
+    $foreign = static function (array $proof) use ($changed, $worker): array {
         if ($changed === 'missing') { unset($proof['evidence']['registrationRefusal']); }
-        else { $proof['evidence']['registrationRefusal']['record'][$changed] = 'foreign'; }
+        else { $proof['evidence']['registrationRefusal']['record'][$changed] = $changed === 'claim_key' ? $worker->claimKey : 'foreign'; }
         return $proof;
     };
     commerceReject(fn () => $result->fresh()->update(['attempt' => $foreign($result->attempt)]));
