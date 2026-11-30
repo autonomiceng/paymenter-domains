@@ -94,8 +94,11 @@ final readonly class PurchaseFinalAnswer
     {
         if ($facts->purchaseEvidence->conflict && ($answer['all_orders_reviewed'] ?? null) !== true) { return false; }
         if (!self::needsExplanation($op, $facts, $correction)) { return true; }
-        return is_string($answer['case_reference'] ?? null) && trim($answer['case_reference']) !== ''
-            && is_string($answer['evidence'] ?? null) && trim($answer['evidence']) !== '';
+        foreach (['case_reference', 'evidence'] as $field) {
+            $text = $answer[$field] ?? null;
+            if (!is_string($text) || preg_match('/[^\s\p{Z}]/u', $text) !== 1) { return false; }
+        }
+        return true;
     }
 
     /** Positive fulfilment or a registration charge precludes a negative answer. */

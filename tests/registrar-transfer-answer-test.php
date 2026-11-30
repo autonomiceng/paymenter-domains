@@ -234,7 +234,9 @@ expect($changedAttempt->purchaseEvidence->conflict, 'The second plausible order 
 $corrected['attempt_hash'] = $reviewIdentity($changed->fresh());
 commerceReject(fn () => $settings->run($review($changed), $corrected, $clock->now()));
 $corrected['all_orders_reviewed'] = true;
-commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'evidence' => '   '], $clock->now()));
+foreach (['   ', "\u{00a0}\u{00a0}"] as $blankExplanation) {
+    commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'evidence' => $blankExplanation], $clock->now()));
+}
 $corrected['evidence'] .= ' Support reconciled order 9002 to a different request and confirmed no other order matches this attempt.';
 Illuminate\Support\Facades\Auth::setUser($staff->fresh());
 $changed = $changed->fresh();

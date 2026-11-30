@@ -25,6 +25,8 @@ class RegistrarAnswers
     /** Unreadable saved attempt data is never eligible, answered or offered for an answer: a renewal's attempt evidence, otherwise its attempt record. */
     public static function readable(Operation $op): bool
     {try{$op->action==='renew'?RenewalAttempt::of($op):$op->attempt;return true;}catch(\Illuminate\Contracts\Encryption\DecryptException){return false;}}
+    public static function notProcessedReason(Operation $op): string
+    { return $op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed'; }
     /** The answered attempt: a renewal's sealed attempt rows, otherwise the retained record. Read proof is left out.
      * $renewal: the renewal's attempt facts when the caller already read them. */
     public static function identity(Operation $op, ?RenewalAttempt $renewal = null): string
@@ -304,7 +306,7 @@ class RegistrarAnswers
             $funding = [];
             if (($op->action === 'renew' || $op->funding_basis === 'complimentary') && ($transfer || $outcome === 'not_processed')
                 && ($prior === null || !isset($op->receiptFunding()['refund_authorization']))) {
-                $reason = $transfer ? TransferRejections::CODE : ($op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed');
+                $reason = $transfer ? TransferRejections::CODE : self::notProcessedReason($op);
                 $funding = ['funding' => [...($op->funding ?? []), 'refund_authorization' => [
                     'actor_id' => $review->actorId, 'reason' => $reason, 'at' => $now->format(DATE_ATOM),
                     'operation_key' => $op->operation_key, 'generation' => $op->authority_generation]]];

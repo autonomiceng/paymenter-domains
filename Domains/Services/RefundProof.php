@@ -19,10 +19,10 @@ final class RefundProof
             $sentReason = $purchase['reason'];
             return null;
         }
-        if (EnomAnswers::unprocessed($op, $d)) {
+        if ($op->action === 'renew' && EnomAnswers::unprocessed($op, $d)) {
             self::requireOwned($op, $d);
             self::requireAnsweredAttempt($op);
-            $sentReason = $op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed';
+            $sentReason = RegistrarAnswers::notProcessedReason($op);
             return null;
         }
         $sentReason = null;
@@ -32,7 +32,8 @@ final class RefundProof
     /** Exact proof coordinates for a sent purchase return. Native funding and once-only checks still apply. */
     public static function purchaseReturn(Operation $op, Domain $d): ?array
     {
-        if ($op->state !== 'rejected' || $op->lease_expires_at !== null
+        if ($op->acquisitionStepAbsent() || $op->state !== 'rejected' || $op->lease_expires_at !== null
+            || !in_array($op->safe_code, [RegistrationRefusals::CODE, TransferRejections::CODE, 'refund_approved'], true)
             || $op->domain_id !== $d->id || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id
             || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
             || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation) { return null; }
@@ -53,8 +54,7 @@ final class RefundProof
         }
         $reason = match ($op->action) {
             'register' => $op->safe_code === 'refund_approved' && in_array($d->status, ['registration_pending', 'registration_rejected'], true)
-
-                ? ($op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed') : null,
+                ? RegistrarAnswers::notProcessedReason($op) : null,
             'transfer' => $op->safe_code === TransferRejections::CODE && $d->status === 'transfer_rejected'
                 && TransferRejections::matchesAccounting($op, $facts->purchaseEvidence, $answer->answer) ? TransferRejections::CODE : null,
             default => null,

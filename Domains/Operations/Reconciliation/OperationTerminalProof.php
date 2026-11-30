@@ -57,7 +57,7 @@ final class OperationTerminalProof
     public static function safe(Operation $op, Domain $domain): bool
     {
         if ($op->action === 'register' && RefundProof::purchaseReturn($op, $domain) !== null) { return true; }
-        if ($op->state === 'rejected' && EnomAnswers::unprocessed($op, $domain) && RefundProof::answeredAttempt($op)) { return true; }
+        if ($op->action === 'renew' && $op->state === 'rejected' && EnomAnswers::unprocessed($op, $domain) && RefundProof::answeredAttempt($op)) { return true; }
         if ($op->safe_code === UnpaidAcquisitionProof::CODE) { return UnpaidAcquisitionProof::terminal($op, $domain); }
         if ($op->authority_generation < 1 || !is_string($op->account_fingerprint) || $op->state !== 'rejected'
             || !in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->account_fingerprint !== $domain->account_fingerprint
