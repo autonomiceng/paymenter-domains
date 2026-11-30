@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, PrivacyRetirement, RefundProof, Refunds, StaffOperationReview, StaffOperations};
-use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 $product->server->settings()->create(['key'=>'domains_privacy_price','value'=>'5.00','type'=>'string']);
 $refunds=new Refunds($clock);app()->instance(Refunds::class,$refunds);
@@ -24,9 +23,8 @@ $balance=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule
 $payment=static fn($op,$amount=null,$status='succeeded')=>InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$amount??$op->amount,'fee'=>'0.00','status'=>$status]);
 $seq=0;
 $seedCredit=static fn()=>Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'3.00']);
-$visible=static function($op,$d){
+$visible=static function($op){
     expect(RefundCandidates::query(Operation::query())->whereKey($op->id)->exists(),'Request credit-review SQL includes retired privacy independently of eligibility');
-    expect(DomainQueries::creditReview(Domain::query())->whereKey($d->id)->exists(),'Holding credit-review SQL includes retired privacy independently of eligibility');
     expect(RefundCandidates::matches($op->fresh(),$op->fresh()->funding??[]),'Presentation candidate includes uncredited retirement');};
 foreach(['privacy_purchase','privacy_renew'] as $action){
     // Each action keeps a real registration, privacy request and native invoice. Only repeated setup is restored.
@@ -92,7 +90,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         $calls=count($state->calls);$op=$management->retire($user,$op->id);$attempt=$op->attempt;expect(PrivacyRetirement::safe($op,$d),'Exact new retirement is independently verified');
         same('Cancelled by customer',\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($op)['reason'],'Retired privacy names the customer who cancelled it');
         same('cancelled',Invoice::findOrFail($op->invoice_id)->status,'Retirement cancels untouched native invoice');
-        $visible($op,$d);
+        $visible($op);
         if($mode==='staff'){Auth::setUser($staff);same([['time'=>'2026-10-18T12:00:00+00:00','event'=>'Put on hold','sub'=>'[redacted]','by'=>'Staff']],StaffReviewHistory::rows($op),'Privacy-charge retirement preserves an already-redacted reason without actor lookup');}
         $tx=$payment($op);
         same('paid',Invoice::findOrFail($op->invoice_id)->status,'Real late succeeded native transaction pays previously cancelled invoice');
@@ -117,11 +115,11 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     try{$refunds->creditRejected($op->id);expect(false,'Expected native credit failure');}catch(\Illuminate\Database\QueryException){}
     DB::unprepared('DROP TRIGGER privacy_credit_fail');same($before,$balance(),'Failed credit transaction rolls back');expect(!array_key_exists('refund',$op->fresh()->funding??[]),'Failed credit has no once marker');$staffCredit($op);
     foreach(['partial','failed','reversed'] as $kind){
-        [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$visible($op,$d);
+        [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$visible($op);
         if($kind==='partial'){$payment($op,'1.00');}elseif($kind==='failed'){$payment($op,null,'failed');}else{$payment($op);$payment($op,'-1.00');}
         DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);$before=$balance();$calls=count($state->calls);
         commerceReject(fn()=>$refunds->creditRejected($op->id));commerceReject(fn()=>$staffCredit($op));same($before,$balance(),'Partial/failed/reversed funding cannot credit');same($calls,count($state->calls),'Funding refusal is local');
-        expect(!array_key_exists('refund',$op->fresh()->funding??[]),'Funding refusal retains uncredited request');$visible($op,$d);
+        expect(!array_key_exists('refund',$op->fresh()->funding??[]),'Funding refusal retains uncredited request');$visible($op);
     }
     foreach(['processing','failed','succeeded'] as $status){
         [$d,$driver,$op]=$issue();$payment($op,'1.00',$status);commerceReject(fn()=>$management->retire($user,$op->id));expect(!isset($op->fresh()->attempt['management_terminal']),'Any pre-retirement native transaction blocks retirement');
@@ -170,7 +168,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     }
     foreach(['description'=>'Changed issued line','quantity'=>2,'price'=>'1.00','reference_type'=>'foreign','reference_id'=>99] as $field=>$value){
         [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$payment($op);DB::table('invoice_items')->where('id',$op->invoice_item_id)->update([$field=>$value]);$before=$balance();
-        commerceReject(fn()=>$refunds->creditRejected($op->id));same($before,$balance(),'Changed exact issued line refuses credit');$visible($op,$d);
+        commerceReject(fn()=>$refunds->creditRejected($op->id));same($before,$balance(),'Changed exact issued line refuses credit');$visible($op);
     }
     foreach(['2026-10-18T11:59:59+00:00','2026-10-18T12:00:01+00:00'] as $outside){
         [$d,$driver,$op]=$issue('claim');$op=$management->retire($user,$op->id);$payment($op);DB::table('domains_operations')->where('id',$op->id)->update(['started_at'=>$outside]);expect(!PrivacyRetirement::safe($op->fresh(),$d),'Claim start outside issued/retired window refuses');commerceReject(fn()=>$refunds->creditRejected($op->id));

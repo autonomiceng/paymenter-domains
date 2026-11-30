@@ -2,32 +2,54 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
-use Illuminate\Database\{Eloquent\Builder, Query\Builder as Query};
+use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\RegistrationRefusals;
+use Paymenter\Extensions\Servers\Domains\Services\{RegistrationRefusals, TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Shared queue selection only. Encrypted funding and refusal proof are checked under holding locks.
  * A candidate is never proof of credit eligibility; SQL intentionally includes credited rows.
  */
 final class RefundCandidates
 {
+    private const PURCHASES = ['register', 'transfer'];
+    private const SENT_REFUSALS = [RegistrationRefusals::CODE, TransferRejections::CODE];
+    private const STAFF_CREDIT_CODES = [...self::SENT_REFUSALS, 'refund_approved'];
     private const ACTIONS = ['register','renew','transfer','privacy_purchase','privacy_renew'];
     /** Closed unpaid orders have freed their name, so only Refunds::creditRetired can credit them. */
     private const SKIPPED = ['transfer_provider_rejected',UnpaidAcquisitionProof::CODE];
-    public static function query(Builder|Query $q, string $prefix = ''): Builder|Query
+    public static function query(Builder $q): Builder
     {
-        return $q->where($prefix.'state','rejected')->where(fn($q)=>$q->where($prefix.'funding_basis','paid_invoice')
-            ->orWhere(fn($q)=>$q->where($prefix.'funding_basis','complimentary')->where($prefix.'action','register')
-                ->where($prefix.'safe_code',RegistrationRefusals::CODE)
+        return $q->where('state','rejected')->where(fn($q)=>$q->where('funding_basis','paid_invoice')
+            ->orWhere(fn($q)=>$q->where('funding_basis','complimentary')->where('action','register')
+                ->where('safe_code',RegistrationRefusals::CODE)
                 ->whereExists(fn($services)=>$services->selectRaw('1')->from('services')
-                    ->whereColumn('services.id',($prefix?:'domains_operations.').'service_id')
+                    ->whereColumn('services.id','domains_operations.service_id')
                     ->where(fn($open)=>$open->where('services.status','!=','cancelled')->orWhereNotNull('services.expires_at')))))
-            ->whereIn($prefix.'action',self::ACTIONS)->where(fn($q)=>$q->whereNull($prefix.'safe_code')
-                ->orWhereNotIn($prefix.'safe_code',self::SKIPPED));
+            ->whereIn('action',self::ACTIONS)->where(fn($q)=>$q->whereNull('safe_code')
+                ->orWhereNotIn('safe_code',self::SKIPPED));
     }
     /** Paid returns only. Runtime selection pages complimentary closures separately. */
-    public static function paid(Builder|Query $q): Builder|Query { return self::query($q)->where('funding_basis','paid_invoice'); }
-    public static function complimentary(Builder|Query $q): Builder|Query { return self::query($q)->where('funding_basis','complimentary'); }
+    public static function paid(Builder $q): Builder { return self::query($q)->where('funding_basis','paid_invoice'); }
+    public static function complimentary(Builder $q): Builder { return self::query($q)->where('funding_basis','complimentary'); }
+    /** SQL prefilter for lists. A saved answer and unfinished return still need the row check. */
+    public static function staffCandidates(Builder $q): Builder
+    {
+        return $q->where('state', 'rejected')->where('funding_basis', 'paid_invoice')
+            ->whereIn('action', self::PURCHASES)->whereIn('safe_code', self::STAFF_CREDIT_CODES);
+    }
+
+    /** Policy includes the retained purchase answer. Any recorded return ends the wait for first Staff Credit. */
+    public static function waitsForStaff(Operation $op): bool
+    {
+        if ($op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
+            || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
+        try {
+            return !array_key_exists('refund', $op->receiptFunding())
+                && (in_array($op->safe_code, self::SENT_REFUSALS, true) || ($op->policy['enom_answer']['outcome'] ?? null) === 'not_processed');
+        } catch (\Illuminate\Contracts\Encryption\DecryptException | \DomainException) {
+            return true;
+        }
+    }
     /** A failed retained proof needs repair, not repeated native holding locks. Money is still checked by Refunds. */
     public static function automatic(Operation $op): bool
     {

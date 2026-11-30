@@ -10,10 +10,9 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RefundCandidates,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RequestFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Policies\OperationPolicy;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates as Selection;
 use Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds;
 staffPanel(); [$held,$active,$long]=staffData();
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer); $ops=Operation::orderBy('id')->get();
@@ -60,15 +59,6 @@ expect(str_contains(implode(' ',PaidUncertainty::for($held)),'Request #'.$nonCur
 foreach(Operation::all() as $candidate){same(AccountSpendingHolds::query(Operation::whereKey($candidate->id))->exists(),AccountSpendingHolds::matches($candidate),'Engine/projection hold parity');}
 foreach(Operation::all() as $candidate){same(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::paidUncertainty(Operation::whereKey($candidate->id))->exists(),PaidUncertainty::summary($candidate)!==null,'Paid review SQL/projection parity');}
 
-foreach (['register','renew','transfer','privacy_purchase','privacy_renew','contacts'] as $action) {
-    foreach (['rejected','held','uncertain'] as $state) {
-        $op=clone $ops[0]; $op->action=$action; $op->state=$state; $op->safe_code=null;
-        foreach ([[],['refund'=>null],['refund'=>['to'=>'account_credit']]] as $funding) {
-            same(Selection::matches($op,$funding),RefundCandidates::matches($op,$funding),'Shared admin/engine selector parity');
-        }
-    }
-}
-same(Selection::query(Operation::query())->pluck('id')->all(),RefundCandidates::query(Operation::query())->pluck('id')->all(),'SQL selector parity');
 $policy=new OperationPolicy;
 foreach ([[],[Staff::COSTS],[Staff::VIEW]] as $permissions) {
     $user=staffUser($permissions); Auth::setUser($user); $allowed=in_array(Staff::VIEW,$permissions,true);

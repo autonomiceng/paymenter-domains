@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
-    OperationClaims, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RegistrationRefusals, RenewalRetries,
+    OperationClaims, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RenewalRetries,
     StaffFinancialRights, StaffOperationReview, StaffReviewRefused, TransferRejections};
 
 trait CreditsRejectedRequests
@@ -60,7 +60,11 @@ trait CreditsRejectedRequests
 
     public function creditRejected(int $id, ?StaffOperationReview $review = null): ?array
     {
-        OperationClaims::outside(); $seen = Operation::findOrFail($id); $staff = $review !== null;
+        OperationClaims::outside();
+        if ($review && ($review->action !== 'credit' || $review->operationId !== $id)) {
+            throw new StaffReviewRefused(StaffOperationReview::CHANGED);
+        }
+        $seen = Operation::findOrFail($id); $staff = $review !== null;
         // A departed holding released its name: its late money is credited on the released row, never a new holding.
         if ($seen->domain?->status === 'departed') { return $this->creditDeparted($seen, $review); }
         if (ReceiptReturns::plans($seen)) {
@@ -96,7 +100,11 @@ trait CreditsRejectedRequests
             || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) { return $this->creditLate($op, $l, $review); }
         if (!$op || $op->state !== 'rejected' || array_key_exists('refund', $op->funding ?? [])) { if($review){throw new \DomainException('No pending account credit. Reload this page.');} return null; }
         if(RenewalRetries::resolved($op,$l['domain'])){$review?->record($l);return null;} // Its paid debt belongs to the proved retry, not a refund.
-        $refused = RefundProof::requireReturnable($op, $l['domain']);
+        $refused = RefundProof::requireReturnable($op, $l['domain'], $sentReason);
+        $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
+            && in_array($op->action, ['register', 'transfer'], true);
+        // Existing receipt plans resume above. A registrar answer alone never starts a paid purchase return.
+        if ($staffRequired && !$review) { return null; }
         if ($refused !== null && !OperationTerminalProof::safe($op, $l['domain'])) {
             throw new \DomainException('No retained purchase disposition.');
         }
@@ -108,8 +116,8 @@ trait CreditsRejectedRequests
             || $approved['operation_key'] !== $op->operation_key || $approved['generation'] !== $op->authority_generation)) {
             throw new \DomainException('Refund authorization identity changed.');
         }
-        if ($op->action === 'transfer' && !TransferRejections::proved($op,$l['domain']) && !RefundProof::transferTimeout($op, $l['domain']) && !OperationTerminalProof::safe($op, $l['domain'])) { throw new \DomainException('Transfer timeout proof required.'); }
-        if (!$approved && !RefundProof::transferTimeout($op, $l['domain']) && !RefundProof::retired($op, $l['domain']) && !PrivacyRetirement::safe($op, $l['domain']) && !OperationTerminalProof::safe($op, $l['domain'])) {
+        if ($op->action === 'transfer' && $sentReason !== TransferRejections::CODE && !RefundProof::transferTimeout($op, $l['domain']) && !OperationTerminalProof::safe($op, $l['domain'])) { throw new \DomainException('Transfer timeout proof required.'); }
+        if (!$approved && !$staffRequired && !RefundProof::transferTimeout($op, $l['domain']) && !RefundProof::retired($op, $l['domain']) && !PrivacyRetirement::safe($op, $l['domain']) && !OperationTerminalProof::safe($op, $l['domain'])) {
             throw new \DomainException('No retained refund disposition.');
         }
         if($op->funding_basis==='complimentary'){
@@ -141,8 +149,8 @@ trait CreditsRejectedRequests
         $credit->amount = PricingRule::decimal(PricingRule::minor((string) $credit->amount) + PricingRule::minor($payment['amount']));
         $credit->save();
         $refund = [...$payment, 'to' => 'account_credit', 'bridge_reason' => $chosen ? 'account_credit_chosen' : 'gateway_return_unavailable', 'credit_id' => (int) $credit->id,
-            'at' => $this->clock->now()->format(DATE_ATOM), 'actor_id' => $approved['actor_id'] ?? null,
-            'reason' => $approved['reason'] ?? (RefundProof::transferTimeout($op, $l['domain']) ? 'transfer_code_timeout' : (RefundProof::retired($op, $l['domain']) || PrivacyRetirement::safe($op, $l['domain']) ? 'late_retired_payment' : (RegistrationRefusals::proved($op,$l['domain'])?RegistrationRefusals::CODE:'terminal_unsent')))];
+            'at' => $this->clock->now()->format(DATE_ATOM), 'actor_id' => $staffRequired ? $review->actorId : ($approved['actor_id'] ?? null),
+            'reason' => $approved['reason'] ?? $sentReason ?? (RefundProof::transferTimeout($op, $l['domain']) ? 'transfer_code_timeout' : (RefundProof::retired($op, $l['domain']) || PrivacyRetirement::safe($op, $l['domain']) ? 'late_retired_payment' : 'terminal_unsent'))];
         $op->update(['funding' => [...($op->funding ?? []), 'refund' => $refund]]);
         $review?->record($l);
         return ['amount' => $payment['amount'], 'currency' => 'USD'];

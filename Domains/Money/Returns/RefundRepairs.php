@@ -20,7 +20,8 @@ final class RefundRepairs
     public static function resolved(int $id,int $now): void
     {
         if(!Schema::hasTable('domains_obligation_alerts')){return;}
-        if(Operation::whereKey($id)->value('state')!=='rejected'){return;}
+        $op=Operation::find($id);
+        if($op?->state!=='rejected'||RefundCandidates::waitsForStaff($op)){return;}
         DB::table('domains_obligation_alerts')->where('operation_id',$id)->whereIn('code',['refund_repair','funds_wait_review'])->whereNull('resolved_at')->update(['resolved_at'=>$now]);
     }
 }

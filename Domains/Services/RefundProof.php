@@ -13,13 +13,19 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisition
 /** Payment-return proof. Sent finality never grants definitely-unsent proof or retry authority. */
 final class RefundProof
 {
-    /** Sent transfer settlement is separate from definitely-unsent proof and grants no retry authority. */
-    public static function requireReturnable(Operation $op,Domain $d): ?AttemptFacts
+    /** A registrar's negative disposition can support a return without proving the request was unsent. */
+    public static function requireReturnable(Operation $op, Domain $d, ?string &$sentReason = null): ?AttemptFacts
     {
-        if(TransferRejections::proved($op,$d)||RegistrationRefusals::proved($op,$d)){return null;}
-        // An audited not-processed answer returns the payment. It is not local-refusal proof, so it grants no same-debt retry.
-        if(EnomAnswers::unprocessed($op,$d)){self::requireOwned($op,$d);self::requireAnsweredAttempt($op);return null;}
-        return self::requireUnsent($op,$d);
+        if (TransferRejections::proved($op, $d)) { $sentReason = TransferRejections::CODE; return null; }
+        if (RegistrationRefusals::proved($op, $d)) { $sentReason = RegistrationRefusals::CODE; return null; }
+        if (EnomAnswers::unprocessed($op, $d)) {
+            self::requireOwned($op, $d);
+            self::requireAnsweredAttempt($op);
+            $sentReason = $op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed';
+            return null;
+        }
+        $sentReason = null;
+        return self::requireUnsent($op, $d);
     }
 
     /** Readmission uses purchase ledger facts and current funding rather than the return history projection. */
