@@ -152,7 +152,7 @@ foreach (['expired', 'swept'] as $late) {
         $clock->instant = $clock->instant->modify('+361 seconds');
         if ($late !== 'expired') {
             same('uncertain', $engine->execute($saved->id)->state, 'Concurrent worker quarantines stale claim');
-            $token = $saved->acquisitionWorker;
+            $token = $saved->acquisitionAttemptFacts()->token;
             $stale = new AttemptToken($token->operationId, $token->stepId, $token->attemptId, $token->ordinal, str_repeat('e', 32));
             DB::transaction(static function () use ($saved, $clock, $stale): void {
                 Operation::whereKey($saved->id)->lockForUpdate()->firstOrFail();

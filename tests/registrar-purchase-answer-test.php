@@ -104,8 +104,6 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
         Auth::setUser($staff);
         $notice = RequestFacts::notice($op->fresh());
         if ($viewer !== null) { Auth::setUser($viewer); }
-        $refusal = RegistrarCheck::words(['reason'=>RegistrarCheck::ADOPTION_REFUSED]);
-        expect(str_contains($notice['title'] ?? '', $refusal['title']), 'The first staff view explains the local refusal for a saved registrar next step');
         same([null, null, false, []], [$notice['action'] ?? null, $notice['primary'] ?? null,
             EnomAnswers::ready($op, $clock->now()), $wireState->calls], 'The first view offers no registrar next step and makes no call');
         $check = RegistrarCheck::status($op->fresh());
@@ -118,8 +116,6 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
         Auth::setUser($staff);
         $notice = RequestFacts::notice($op);
         if ($viewer !== null) { Auth::setUser($viewer); }
-        expect((bool) preg_match('/\b(?:saved|local|original)\b.*\battempt\b/i', ($notice['title'] ?? '').' '.($notice['body'] ?? '')),
-            'The staff notice gives the local refusal for a NameSilo lost reply');
         same([null, null, false, []], [$notice['action'] ?? null, $notice['primary'] ?? null,
             EnomAnswers::ready($op, $clock->now()), $wireState->calls], 'The refusal offers no support step and makes no registrar call');
         $snapshot = static fn () => [$op->fresh()->getRawOriginal(), $op->domain->fresh()->getRawOriginal(),

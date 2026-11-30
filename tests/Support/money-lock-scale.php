@@ -44,7 +44,7 @@ $make=static function(int $owner,string $mode)use($rows,$seed,$seedDomain,$inser
          return;
      }
      same(Transition::Applied, (new OperationWriter($clock))->recordTerminal((int) $persisted->id, 'unpaid_closed',
-         UnpaidAcquisitionProof::attempt($persisted)['terminal']), 'Unpaid closure audit recorded');
+         UnpaidAcquisitionProof::terminalEvidence($persisted)), 'Unpaid closure audit recorded');
  });
  return $persisted;
 };

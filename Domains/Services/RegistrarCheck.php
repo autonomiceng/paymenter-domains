@@ -134,9 +134,16 @@ final class RegistrarCheck
     { return $attempt->binding->registrarKey!=='enom'&&self::lostReply($op,$attempt,$now); }
     public static function attempted(Operation $op): bool
     {
-        if (in_array($op->action, ['register', 'transfer'], true) && !$op->acquisitionAttemptFacts()?->current) { return false; }
+        if (in_array($op->action, ['register', 'transfer'], true) && !self::answerAttempt($op)) { return false; }
         $check=$op->policy['status_check']??[];
         return ($check['read_attempted']??false)===true&&is_string($check['attempt_identity']??null)&&hash_equals(RegistrarAnswers::identity($op),$check['attempt_identity']);
+    }
+
+    private static function answerAttempt(Operation $op): bool
+    {
+        $attempt = $op->acquisitionAttemptFacts();
+        return $attempt?->current && $attempt->sealed() && !$attempt->released
+            && $attempt->sendState !== \Paymenter\Extensions\Servers\Domains\Data\SendState::DefinitelyUnsent;
     }
 
     /** Plain words used everywhere this result appears. No provider payload enters the policy or UI. */
@@ -206,7 +213,7 @@ final class RegistrarCheck
         $check = $op->policy['status_check'] ?? null;
         $unresolved = in_array($op->state, ['running', 'pending', 'uncertain', 'held'], true);
         if ($unresolved && ($check['outcome'] ?? null) === 'awaiting_answer'
-            && in_array($op->action, ['register', 'transfer'], true) && !$op->acquisitionAttemptFacts()?->sealed()) {
+            && in_array($op->action, ['register', 'transfer'], true) && !self::answerAttempt($op)) {
             return ['outcome' => 'unavailable', 'reason' => self::ADOPTION_REFUSED, 'next_at' => null];
         }
         // A check bound to an attempt that no longer reads is not trusted; a check of a settled renewal needs no attempt read.

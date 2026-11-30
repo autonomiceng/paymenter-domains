@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
 $out=$argv[1]??'';expect(is_dir($out)&&is_writable($out),'Output directory required');
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
 staffPanel();[$held,$active,$long]=staffData();$op=$held->operations()->sole();
-$op->update(['funding_basis'=>'paid_invoice','state'=>'uncertain','started_at'=>now()->subHours(73),'safe_code'=>'stale_claim']);
+$op->update(['state'=>'uncertain','safe_code'=>'stale_claim']);
 $permissions=[Staff::VIEW,'admin.domains.manage','admin.invoices.update'];
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){$permissions[]=StaffOperationReview::permission($action);}
 $user=staffUser($permissions);Auth::setUser($user);
@@ -36,32 +36,32 @@ $render(Livewire::actingAs($user)->test(ViewDomain::class,['record'=>$long->id])
 $completed=$active->operations()->sole();
 $render(Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$completed->id])->assertDontSee('More')
     ->assertSee('Completed'),'operation-completed');
-$rows=[];
-foreach(StaffOperationReview::ACTIONS as $action=>$label){
-    $copy=$op->replicate();$copy->safe_code='staff_review_required';$copy->operation_key='synthetic-modal-'.$action;$copy->state=match($action){'hold'=>'queued','credit','disposition','replacement'=>'rejected',default=>'held'};
-    if($action==='replacement'){$copy->action='renew';}
-    if($action==='disposition'){$copy->action='register';$copy->completed_at=null;$copy->attempt=['seal'=>'absent','send_state'=>'definitely_unsent','disposition'=>'rejected','rejection_basis'=>'definitely_unsent'];}
-    $copy->save();
-    // Only the money actions and Close request open a dialog; the rest run on click.
-    $rows[$action]=['label'=>$label,'description'=>OperationActions::description($action)];
-    if(in_array($action,['disposition','refund','credit','replacement'],true)){
-        $page=Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$copy->id])->mountAction($action)->assertActionMounted($action);
-        $page->call('$refresh');$render($page,'modal-'.$action);
-    }
-    if($action==='release'){
-        // This display-only transfer has sealed attempt evidence and no native funding rows.
-        Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$copy->id])->assertActionHidden('release');
-    }
-    if($action==='refund'){$page->setActionData(['reason'=>'no'])->callMountedAction()->assertHasActionErrors(['reason'=>'min']);$page->call('$refresh');$render($page,'refusal-reason');}
-}
-// Release needs the real checkout, paid invoice, contacts and unsent request, not a display-only copy.
-$release=(static function(){
+[$release, $closed] = (static function (): array {
     require __DIR__.'/Support/operation-fixture.php';
     app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-    $request=$new(placeholderComFixtureName('staff-render-release-placeholder.com'));
-    $request->update(['state'=>'held','safe_code'=>'staff_review_required']);
-    return $request->fresh();
+    $held = $new(placeholderComFixtureName('staff-render-release-placeholder.com'));
+    $held->update(['state'=>'held','safe_code'=>'staff_review_required']);
+    $closed = $new(placeholderComFixtureName('staff-render-closed-placeholder.com'));
+    [$claim] = $claims->claim($closed->id);
+    $claims->finish($claim);
+    return [$held->fresh(), \Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::encode($claims, $closed->id)];
 })();
+$rows=[];
+foreach(StaffOperationReview::ACTIONS as $action=>$label){
+    $rows[$action]=['label'=>$label,'description'=>OperationActions::description($action)];
+    if ($action === 'release') {
+        Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release');
+    }
+    if (!in_array($action, ['disposition','refund','credit','replacement'], true)) { continue; }
+    $request = $action === 'refund' ? $release : $closed;
+    if ($action === 'replacement') {
+        $request = $op->replicate()->fill(['action'=>'renew','operation_key'=>'synthetic-modal-replacement','state'=>'rejected']);
+        $request->save();
+    }
+    $page=Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$request->id])->mountAction($action)->assertActionMounted($action);
+    $page->call('$refresh');$render($page,'modal-'.$action);
+    if($action==='refund'){$page->setActionData(['reason'=>'no'])->callMountedAction()->assertHasActionErrors(['reason'=>'min']);$page->call('$refresh');$render($page,'refusal-reason');}
+}
 $attempt=$release->attempt;expect(($attempt??[])===[],'Release fixture has no attempt evidence');
 $page=Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$release->id])
     ->assertActionVisible('release')->assertSee('Release hold');

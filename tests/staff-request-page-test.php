@@ -143,18 +143,19 @@ same('No invoice linked. No action needed.',$facts['invoice_sub']??null,'Missing
 // A free change has no money rows, finished or not.
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['action'=>'nameservers','state'=>'rejected','funding_basis'=>'none']);
 same([],array_intersect_key(RequestFacts::for($heldOp->fresh()),['invoice'=>1,'cost'=>1,'refund'=>1]),'No money rows on a free change');
-$queued=$heldOp->fresh()->forceFill(['state'=>'queued','attempt'=>[],'started_at'=>null,'provider_order_id'=>null,'cost'=>[]]);
+$queued=$heldOp->fresh()->forceFill(['state'=>'queued','started_at'=>null,'provider_order_id'=>null,'cost'=>[]]);
 Auth::setUser(staffUser([Staff::VIEW,Staff::COSTS]));
 same([],array_intersect_key(RequestFacts::for($queued),['invoice'=>1,'cost'=>1,'refund'=>1]),'No money rows on a free change before it is sent');
 Auth::setUser($manager);
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['action'=>'transfer','state'=>'held','funding_basis'=>$heldOp->funding_basis]);
 
 // Pending: no notice, no Sent to registrar row.
-DB::table('domains_operations')->where('id',$heldOp->id)->update(['state'=>'pending','safe_code'=>null,'started_at'=>'2026-10-20 15:06:00']);
+restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(), 'state'=>'pending', 'safe_code'=>null]);
+sealTransferForPolling($heldOp, strtotime('2026-10-20T15:06:00Z'));
 Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->label())->assertSee('Sent to registrar')->assertSeeHtml('2026-10-20T15:06:00+00:00');
 
 // Paid and unconfirmed: the notice names the registrar and how long new orders have been paused.
-DB::table('domains_operations')->where('id',$heldOp->id)->update(['state'=>'uncertain','funding_basis'=>'paid_invoice','started_at'=>now()->subHours(73)]);
+DB::table('domains_operations')->where('id',$heldOp->id)->update(['state'=>'uncertain','funding_basis'=>'paid_invoice']);
 Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSee('Use Check status to ask the registrar for the result.')->assertDontSee('has not confirmed this transfer')
     ->assertDontSee('WHOIS privacy')->assertSee('Check status')
     ->assertDontSee('Release hold')->assertDontSee('Account spending holds')->assertDontSee('Paid outcome review');

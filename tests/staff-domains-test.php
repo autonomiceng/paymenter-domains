@@ -355,9 +355,10 @@ same("Not sent: couldn't load the registrar account's settings",Labels::reason('
 same('Registrar has not confirmed the result',Labels::reason('unverified'),'Uncertain demo request reads as status-model.md 2.2');
 same('Missing (future_reason_code). Check the request history.',Labels::reason('future_reason_code'),'Unknown reason code is Missing with the code');
 same('Missing. Check the request history.',Labels::reason(null),'Absent reason is Missing');
-$op->attempt=['execution'=>null]; same(null,RequestFacts::for($op)['outcome'],'A Failed request is final even with a lost send response');
+same(null,RequestFacts::for($op)['outcome'],'A Failed request is final even with a lost send response');
 $op->state='held'; same('NameSilo has not confirmed this transfer.',RequestFacts::for($op)['outcome'],'Null execution remains unknown');
-$ordinary=clone $op; $ordinary->state='succeeded'; $ordinary->safe_code=null; $ordinary->attempt=[]; $ordinary->policy=[]; $ordinary->funding=[];
+$ordinary=Operation::where('action', 'transfer')->where('state', 'succeeded')->firstOrFail()->replicate();
+$ordinary->safe_code=null; $ordinary->policy=[]; $ordinary->funding=[];
 $plain=RequestFacts::for($ordinary); same(null,RequestFacts::notice($ordinary,$plain),'Ordinary rows have no notice');
 // A reason that already ends a sentence does not get a second period.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
@@ -397,13 +398,12 @@ foreach(['awaiting_payment','held'] as $state){
 // An unpaid request that closed before sending never cost anything, so its Cost row is not Missing.
 foreach(['renewal_cancelled_unpaid'=>'renew','acquisition_cancelled_unpaid'=>'register'] as $code=>$action){
     $unpaid=$saved($code,['action'=>$action,'state'=>'rejected','safe_code'=>$code,'cost'=>null,'funding'=>[],
-        'attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent','disposition'=>'rejected','rejection_basis'=>'definitely_unsent'],
         'policy'=>['renewal'=>['cost_cap'=>['amount'=>'8.9500','currency'=>'USD']]]]);
-    // A renewal's closure proof is its terminal row, as the unpaid retirement records it.
-    if($action==='renew'){DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at(new DateTimeImmutable('now',new DateTimeZone('UTC')))
-        ->recordTerminal((int)$unpaid->id,$code,['operation_key'=>$unpaid->operation_key,'generation'=>$unpaid->authority_generation,'invoice_id'=>null,'transactions'=>[]]));}
+    $proof = ['operation_key'=>$unpaid->operation_key,'generation'=>$unpaid->authority_generation,'invoice_id'=>null,'transactions'=>[]];
+    DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at(new DateTimeImmutable)
+        ->recordTerminal((int)$unpaid->id,$action === 'renew' ? $code : 'unpaid_closed',$action === 'renew' ? $proof : [...$proof, 'unfunded'=>true]));
     same(['Not charged',null],$cost($unpaid),'Closed unpaid request was not charged: '.$code);
-    if($action==='renew'){$unpaid=sealRenewal($unpaid);}else{$unpaid->attempt=['seal'=>'sealed','send_state'=>'unknown'];}
+    if($action==='renew'){$unpaid=sealRenewal($unpaid);}else{restoreAcquisitionFixture($unpaid->getRawOriginal());fixturePurchaseAttempt($unpaid, new DateTimeImmutable);$unpaid->refresh();}
     same(null,$cost($unpaid)[0],'A send attempt keeps the cost Missing: '.$code);
 }
 // A finished renewal, so the sealed authorization is read without an unconfirmed send.

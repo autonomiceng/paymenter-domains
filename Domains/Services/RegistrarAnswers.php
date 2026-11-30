@@ -31,11 +31,11 @@ class RegistrarAnswers
      * $renewal: the renewal's attempt facts when the caller already read them. */
     public static function identity(Operation $op, ?RenewalAttempt $renewal = null): string
     {
-        $purchase = in_array($op->action, ['register', 'transfer'], true);
+        $purchase = $op->acquisitionAttempt();
         $attempt = $op->action === 'renew' ? ($renewal ?? RenewalAttempt::of($op))->identity()
-            : ($purchase ? $op->acquisitionAttempt()?->attempt() ?? [] : $op->attempt ?? []);
-        unset($attempt['reconciliation']);
-        $digest = $purchase ? $op->acquisitionAttemptFacts()?->requestDigest : $op->request_fingerprint;
+            : (in_array($op->action, ['register', 'transfer'], true) ? $purchase?->attempt() ?? [] : $op->attempt ?? []);
+        if ($op->action !== 'renew') { unset($attempt['reconciliation']); }
+        $digest = in_array($op->action, ['register', 'transfer'], true) ? $purchase?->digest() : $op->request_fingerprint;
         return hash('sha256', json_encode([$op->operation_key, $op->account_fingerprint, $op->authority_generation, $attempt, $digest], JSON_THROW_ON_ERROR));
     }
     public static function reviewIdentity(Operation $op): string
@@ -73,28 +73,40 @@ class RegistrarAnswers
     public static function capturedReference(Operation $op): ?string
     {
         if ($op->registrar_key !== 'enom' || $op->action !== 'register' || !self::readable($op)) { return null; }
-        $a = $op->attempt ?? []; $id = $a['evidence']['registration']['orderReference'] ?? null;
-        return ($a['seal'] ?? null) === 'sealed'
-            && ($a['execution']['disposition'] ?? null) === 'unknown' && ($a['execution']['send_state'] ?? null) === 'sent'
+        $attempt = $op->acquisitionAttempt();
+        $reply = $attempt?->reply()['evidence'] ?? [];
+        $id = $reply['evidence']['registration']['orderReference'] ?? null;
+        return $attempt?->sealed()
+            && ($reply['execution']['disposition'] ?? null) === 'unknown' && ($reply['execution']['send_state'] ?? null) === 'sent'
             && is_string($id) && preg_match('/^[1-9][0-9]{0,19}$/D', $id) ? $id : null;
     }
-    public static function eligible(Operation $op,\DateTimeImmutable $now): bool
+    public static function eligible(Operation $op, \DateTimeImmutable $now): bool
     {
-        if (in_array($op->action, ['register', 'transfer'], true)) {
-            try {
-                if ($op->action === 'register' && self::correction($op)) { return true; }
-                if (!PurchaseFinalAnswer::attempt($op)) { return false; }
-            } catch (DecryptException|\JsonException|\DomainException) { return false; }
-        }
-        if($op->action==='transfer'){return self::readable($op)&&TransferRejections::eligible($op);}
-        // A renewal's seal, acceptance and read proof come from its attempt reader.
-        try{$renewal=$op->action==='renew'?RenewalAttempt::of($op):null;if(!$renewal){$op->attempt;}}catch(\Illuminate\Contracts\Encryption\DecryptException){return false;}
-        try{$at=$renewal?$renewal->sentAt()??throw new \DomainException('Never sealed.'):new \DateTimeImmutable($op->attempt['dispatch_attempted_at']??'invalid');}catch(\Throwable){return false;}
-        return in_array($op->registrar_key,['enom','namesilo'],true)&&in_array($op->action,['register','renew'],true)
-            &&in_array($op->state,['running','pending','uncertain'],true)&&!($op->state==='running'&&$op->lease_expires_at!==null&&$op->lease_expires_at>$now)
-            &&($renewal?$renewal->sealed():($op->attempt['seal']??null)==='sealed')&&$at<=$now->modify('-24 hours')
-            &&(($op->provider_order_id===null||$op->provider_order_id===self::capturedReference($op))&&($op->registrar_key==='namesilo'||($renewal?$renewal->acceptance()===null:!isset($op->attempt['registration'])&&!isset($op->attempt['renewal'])))||self::stoppedOrder($op))
-            &&!isset($op->policy['enom_answer'])&&($renewal?$renewal->readProof()===null:!isset($op->attempt['reconciliation']));
+        if (!in_array($op->registrar_key, ['enom', 'namesilo'], true)) { return false; }
+        try {
+            if ($op->action === 'transfer') { return TransferRejections::eligible($op); }
+            if ($op->action === 'register') {
+                if (self::correction($op)) { return true; }
+                $facts = PurchaseFinalAnswer::attempt($op, DB::transactionLevel() > 0);
+                $attempt = $op->acquisitionAttempt();
+                if (!$facts || !$attempt || $attempt->facts->token != $facts->token) { return false; }
+                $sentAt = $facts->sealedAt;
+                $accepted = isset($attempt->decision()['evidence']['registration']);
+                $answered = $attempt->answer() !== null;
+                $settled = isset($attempt->attempt()['reconciliation']);
+            } elseif ($op->action === 'renew') {
+                $attempt = RenewalAttempt::of($op);
+                $sentAt = $attempt->sentAt();
+                $accepted = $attempt->acceptance() !== null;
+                $answered = isset($op->policy['enom_answer']);
+                $settled = $attempt->readProof() !== null;
+            } else { return false; }
+            return $sentAt !== null && $sentAt <= $now->modify('-24 hours') && !$answered && !$settled
+                && in_array($op->state, ['running', 'pending', 'uncertain'], true)
+                && !($op->state === 'running' && $op->lease_expires_at !== null && $op->lease_expires_at > $now)
+                && ((($op->provider_order_id === null || $op->provider_order_id === self::capturedReference($op))
+                    && ($op->registrar_key === 'namesilo' || !$accepted)) || self::stoppedOrder($op));
+        } catch (DecryptException|\JsonException|\DomainException) { return false; }
     }
     /** Staff ask the registrar only after the system has read this exact attempt, unless there is nothing to read. */
     public static function readFirst(Operation $op,AttemptEvidence $attempt,\DateTimeImmutable $now): bool
@@ -144,7 +156,11 @@ class RegistrarAnswers
     /** The original reply recorded an acceptance or a sent reply. A renewal reads both through its attempt reader. */
     private static function replied(Operation $op): bool
     {
-        if($op->action!=='renew'){return isset($op->attempt['registration'])||isset($op->attempt['renewal'])||($op->attempt['execution']['send_state']??null)==='sent';}
+        if ($op->action !== 'renew') {
+            $attempt = $op->acquisitionAttempt();
+            return isset($attempt?->decision()['evidence']['registration'])
+                || ($attempt?->reply()['evidence']['execution']['send_state'] ?? null) === 'sent';
+        }
         $attempt=RenewalAttempt::of($op);
         return $attempt->acceptance()!==null||($attempt->reply()['send_state']??null)==='sent';
     }

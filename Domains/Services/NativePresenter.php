@@ -91,7 +91,7 @@ final readonly class NativePresenter
         // A renewal closure is read through the renewal attempt facts: closed unsent before any seal, for this generation and invoice.
         if($op->action==='renew'){return ($renewal??RenewalAttempt::of($op))->closedBeforeSeal($op);}
         return in_array($op->action,['register','transfer'],true) && $op->safe_code===UnpaidAcquisitionProof::CODE
-            && OperationTerminalProof::acquisitionAuditMatches($op, 'unpaid_closed', UnpaidAcquisitionProof::attempt($op)['terminal']) === true;
+            && OperationTerminalProof::acquisitionAuditMatches($op, 'unpaid_closed', UnpaidAcquisitionProof::terminalEvidence($op)) === true;
     }
     /** Read only retained local results. A capable gateway's unobserved return stays pending, never assumed credit. */
     private function outcomeMoney(array $ops,Invoice $invoice): array

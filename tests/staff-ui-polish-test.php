@@ -75,7 +75,9 @@ same('Paused. The invoice-paid listener is missing. Scheduled checks still pick 
 // An empty table says what fills it; a search that hid the rows says so instead.
 Livewire::actingAs($viewer)->test(ListDomains::class)->set('tableSearch','no-such-name')->assertSee('No domains match')->assertDontSee('No domains yet')->assertDontSee('after a customer orders');
 Livewire::actingAs($viewer)->test(ListOperations::class)->set('tableSearch','no-such-name')->assertSee('No requests match')->assertDontSee('Requests show here');
-DB::beginTransaction();DB::table(AcquisitionResultSchema::TABLE)->delete();DB::table('domains_operations')->delete();DB::table('domains_domains')->delete();
+DB::beginTransaction();
+foreach (Operation::all() as $row) { restoreAcquisitionFixture($row->getRawOriginal()); }
+DB::table(AcquisitionResultSchema::TABLE)->delete();DB::table('domains_operations')->delete();DB::table('domains_domains')->delete();
 Livewire::actingAs($viewer)->test(ListDomains::class)->assertSee('No domains yet')->assertSee('They show here after a customer orders one.');
 Livewire::actingAs($viewer)->test(ListOperations::class)->assertSee('No registrar requests');
 DB::rollBack();

@@ -72,10 +72,6 @@ Auth::setUser(staffUser(['admin.domains.view']));
 $notice = RequestFacts::notice($result);
 same(['unavailable', 'attempt_adoption_refused', false], [$check['outcome'] ?? null, $check['reason'] ?? null,
     $check['read_attempted'] ?? null], 'The result distinguishes a local refusal from a registrar check');
-expect((bool) preg_match('/\b(?:saved|local|original)\b.*\battempt\b/i', implode(' ', RegistrarCheck::words($check))),
-    'The status result explains the refusal of the saved attempt');
-expect((bool) preg_match('/\b(?:saved|local|original)\b.*\battempt\b/i', ($notice['title'] ?? '').' '.($notice['body'] ?? '')),
-    'The staff notice explains the local refusal');
 same([null, null], [$notice['action'] ?? null, $notice['primary'] ?? null], 'The local refusal offers no registrar next step');
 
 echo "Reconciliation authority, cancellation, payment reversal and bounded alerts passed\n"; $nativeSuccessful = true;

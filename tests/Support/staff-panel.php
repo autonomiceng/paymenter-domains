@@ -2,6 +2,7 @@
 // Native Filament fixture adapted from Enom444f31c tests/enom-admin-panel.php.
 // MIT, Copyright (c) 2026 Autonomic Engineering. Fixture registration only.
 declare(strict_types=1);
+require_once __DIR__.'/acquisition-evidence-fixture.php';
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\{Auth, Route};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource};
@@ -102,9 +103,11 @@ function staffData(bool $ordinaryCompleted = false): array
         $op=Operation::create([...($i===1?$b:$a),'domain_id'=>$domain->id,'service_id'=>$domain->service_id,'authority_generation'=>1,
             'operation_key'=>'private-operation-'.$i,'action'=>'transfer','currency'=>'USD','amount'=>'18.00','state'=>$i===1?'succeeded':'held',
             'safe_code'=>$i===1?null:'transfer_needs_action','payload'=>['epp'=>'PRIVATE-EPP','contacts'=>['email'=>'PRIVATE-CONTACT']],
-            'attempt'=>$ordinaryCompleted&&$i===1 ? [] : ['seal'=>'sealed','execution'=>null,'corrections'=>['contacts'=>true]],
             'policy'=>$ordinaryCompleted&&$i===1 ? [] : ['provider_message'=>'PRIVATE-PROVIDER-MESSAGE','contact_readmissions'=>[['reason'=>'PRIVATE-REASON']]],
             'cost'=>['estimated'=>'827.43','actual'=>['amount'=>'839.47','currency'=>'USD'],'currency'=>'USD'], 'funding'=>[]]);
+        if (!$ordinaryCompleted || $i !== 1) {
+            fixturePurchaseAttempt($op, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null,'corrections'=>['contacts'=>true]]));
+        }
         $domains[]=$domain;
     }
     return $domains;

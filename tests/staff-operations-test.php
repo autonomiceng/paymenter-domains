@@ -48,9 +48,8 @@ same($accountHolds[0]['label'],(fn()=>$this->controls[0]->getLabel())->call($pai
 expect(!str_contains($holdText($accountHead),$accountHolds[0]['label']),'Registrar account head shows only the account state');
 same(null,PaidUncertainty::holdSummary($ops[0]),'No orders-paused line while WHOIS privacy is not sold');
 same(null,RequestFacts::for($ops[1])['reason'],'Absent reason remains absent');
-$completed=clone $ops[0];$completed->state='succeeded';$completed->attempt=['execution'=>null];same([null,null],[RequestFacts::for($completed)['outcome'],RequestFacts::notice($completed)],'Completed readback has no unconfirmed notice');
-$completed->attempt=['seal'=>'sealed','execution'=>['provider_reference'=>'SYNTHETIC-ORDER']];
-same(null,RequestFacts::for($completed)['outcome'],'Confirmed completion takes precedence over sealed send history');
+$completed=clone $ops[0];$completed->state='succeeded';
+same([null,null],[RequestFacts::for($completed)['outcome'],RequestFacts::notice($completed)],'Confirmed completion takes precedence over sealed send history');
 // Engine and staff share all-generation spending holds; paid terminal review is a separate fact.
 expect(!Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds::matches($ops[2]),'Sent rejection is paid outcome review, not an in-flight spending hold');
 $nonCurrent=$ops[0]->replicate();$nonCurrent->operation_key='non-current-generation-complimentary';$nonCurrent->funding_basis='complimentary';$nonCurrent->save();DB::table('domains_operations')->where('id',$nonCurrent->id)->update(['authority_generation'=>2]);$nonCurrent->refresh();

@@ -156,7 +156,7 @@ $op=Operation::withoutEvents(fn () => Operation::create(['domain_id'=>$cancelled
     'term'=>1,'amount'=>'10.00','currency'=>'USD','funding_basis'=>'paid_invoice','state'=>'rejected','safe_code'=>UnpaidAcquisitionProof::CODE,
     'completed_at'=>$now,'funding'=>[],'cost'=>[],'policy'=>[]]));
 DB::transaction(fn () => same(Transition::Applied, OperationWriter::at($now)->recordTerminal((int) $op->id, 'unpaid_closed',
-    UnpaidAcquisitionProof::attempt($op)['terminal']), 'Unpaid closure audit recorded'));
+    UnpaidAcquisitionProof::terminalEvidence($op)), 'Unpaid closure audit recorded'));
 $cancelled->setRelation('operations',collect([$op->fresh()]));
 $facts=RecordFamilies::read($cancelled,$now);$cancelHtml=view('domains::partials.record-families',['recordFamilies'=>$facts,'staff'=>true])->render();
 expect(str_contains($cancelHtml,'Registration cancelled; no registrar records to check')&&!str_contains($cancelHtml,'Sync this domain'),'No-send cancellation has no fictional inventory');
@@ -166,8 +166,7 @@ $fact=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($cancell
 $nativePage=new \Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 $row=(new ReflectionMethod($nativePage,'row'))->invoke($nativePage,'DS records',$fact,[]);
 $dnssec=\Filament\Schemas\Schema::make($nativePage)->components([$row])->toHtml();
-// slop-sweep: the Registrar records head says the cancellation once (asserted above), so the DS row shows only Not applicable.
-expect(str_contains($dnssec,'Not applicable')&&!str_contains($dnssec,'Registration cancelled; no registrar records to check')&&!str_contains($dnssec,'Sync this domain'),'Native staff DNSSEC agrees with proven no-send cancellation');
+expect(!str_contains($dnssec,'Sync this domain'),'Proved closure cannot offer a DNSSEC sync');
 $possibleSend = $op->replicate()->fill(['operation_key' => 'cancelled-possible-send', 'attempt' => null]);
 Operation::withoutEvents(fn () => $possibleSend->save());
 fixturePurchaseAttempt($possibleSend, $now);

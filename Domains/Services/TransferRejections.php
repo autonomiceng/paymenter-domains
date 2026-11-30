@@ -17,7 +17,7 @@ final class TransferRejections
         if ($op->action !== 'transfer') { return false; }
         if (RegistrarAnswers::correction($op)) { return true; }
         $attempt = $op->acquisitionAttempt();
-        return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->action==='transfer'&&$op->term===1
+        return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->term===1
             &&$attempt?->sealed()&&$attempt->facts->current&&$attempt->facts->sendState!==SendState::DefinitelyUnsent&&$op->lease_expires_at===null
             &&($op->registrar_key==='namesilo'||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)
@@ -25,7 +25,7 @@ final class TransferRejections
                 &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed',...($op->registrar_key==='namesilo'?['transfer_rejection_contradiction']:[])],true))
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null
             &&!isset($attempt->attempt()['reconciliation'])&&$attempt->answer()===null
-            &&!array_intersect(['refund','refund_authorization'],array_keys($op->funding??[]))&&!array_key_exists('actual',$op->cost??[]);
+            &&!array_intersect(['refund','refund_authorization'],array_keys($op->receiptFunding()))&&!array_key_exists('actual',$op->cost??[]);
     }
     /** Caller holds the staff, account, holding and invoice locks used by RegistrarAnswers. */
     public static function evidence(Operation $op,array $l,array $input): array

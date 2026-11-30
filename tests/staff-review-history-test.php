@@ -1,6 +1,7 @@
 <?php
 // Native staff-only history rendering; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/staff-operation-fixture.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB};
@@ -10,6 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestFacts,Staff,StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome;
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
 $op=$new(placeholderComFixtureName('staff-history-placeholder.com'));$domain=$op->domain;
 // Staff actions show in the request page History table; the Registrar requests list and the domain Requests tab never show them.
@@ -61,19 +64,23 @@ foreach(range(4,23) as $i){$detail->assertSee('History reason '.$i);}
 expect(str_contains($detail->html(),'&lt;b&gt;Stored staff&lt;/b&gt;'),'Stored actor display name is escaped');
 same(24,count(StaffReviewHistory::rows($op->fresh())),'Every retained entry is a History row');
 // The system's own steps show too, in time order, and a staff Cancelled is not repeated.
-$story=clone $op;$story->policy=[];$story->attempt=['execution'=>['send_state'=>'sent']];$story->forceFill(['state'=>'rejected','safe_code'=>'provider_rejected','created_at'=>'2026-10-18 11:00:00','started_at'=>'2026-10-18 12:30:00','completed_at'=>'2026-10-18 13:00:00']);
+$story=$new(placeholderComFixtureName('staff-history-sent-placeholder.com'));
+$story->forceFill(['state'=>'rejected','safe_code'=>'provider_rejected','created_at'=>'2026-10-18 11:00:00','completed_at'=>'2026-10-18 13:00:00'])->saveQuietly();
+$base = $story->getRawOriginal();
+$claimAt = new DateTimeImmutable('2026-10-18T12:15:00Z');
+$sentAt = $claimAt->modify('+15 minutes');
+fixturePurchaseAttempt($story, $claimAt, WireOutcome::reply(SendState::Sent, 'rejected', []), sealedAt: $sentAt);
+$story->refresh();
 same(['Request created','Put on hold','Sent to registrar','Failed'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 12:00 UTC','event'=>'Put on hold','sub'=>null,'by'=>'Staff']]),'event'),'Created, hold, send and end read in order');
 $story->state='disposed';$story->safe_code=null;
 same(['Request created','Sent to registrar','Cancelled'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 13:00 UTC','event'=>'Cancelled','sub'=>null,'by'=>'Ada Admin']]),'event'),'Staff Cancelled is not repeated');
-// started_at is the claim, not the send: the line says only what the saved attempt proves.
-$sends=function(array $attempt)use($story){$story->attempt=$attempt;return array_slice(array_column(StaffReviewHistory::timeline($story,[]),'event'),1,-1);};
-$sealed=['seal'=>'sealed','send_state'=>'possibly_sent'];
-same([],$sends(['seal'=>'absent','send_state'=>'definitely_unsent']),'A claim that never sealed was not sent');
-same(['Registrar has not confirmed the result'],$sends($sealed),'An unsure send stays unsure');
-same(['Sent to registrar'],$sends([...$sealed,'execution'=>['send_state'=>'sent']]),'A recorded result proves the send');
-same(['Sent to registrar'],$sends([...$sealed,'transfer_terminal'=>['send_state'=>'sent']]),'A rejected transfer was sent');
-same([],$sends([...$sealed,'execution'=>['send_state'=>'definitely_unsent']]),'A local refusal after the seal was not sent');
-$claimed=clone $op;$claimed->forceFill(['started_at'=>now(),'attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent']])->saveQuietly();
+foreach (['claim' => null, 'unconfirmed' => null, 'local refusal' => WireOutcome::localRefusal('transport')] as $phase => $reply) {
+    restoreAcquisitionFixture($base);
+    fixturePurchaseAttempt($story, $claimAt, $reply, seal: $phase !== 'claim');
+    $sendEvents = array_slice(array_column(StaffReviewHistory::timeline($story->fresh(), []), 'event'), 1, -1);
+    same($phase === 'unconfirmed' ? ['Registrar has not confirmed the result'] : [], $sendEvents, 'History reflects '.$phase);
+}
+fixturePurchaseAttempt($op, $clock->now(), seal: false);
 $page()->assertDontSee('Sent to registrar');
 $first=$new(placeholderComFixtureName('staff-history-first-hold-placeholder.com'));$first->update(['state'=>'held','safe_code'=>'processing']);$first->update(['safe_code'=>'funding']);Auth::setUser($staff);
 same(['Request created','Put on hold'],array_column(StaffReviewHistory::timeline($first->fresh(),[]),'event'),'A system hold shows once');

@@ -52,13 +52,19 @@ final readonly class AcquisitionAttempt
             }
         }
         $current = $rows[$facts->token->attemptId] ?? [];
-        $origin = $current['claim']['evidence'] ?? throw new \DomainException('Acquisition claim evidence unavailable.');
-        if (isset($origin['origin_attempt_id'])) {
-            $original = $rows[$origin['origin_attempt_id']]['claim']['evidence'] ?? throw new \DomainException('Original acquisition claim unavailable.');
-            $origin = [...$original, 'origin_attempt_id' => $origin['origin_attempt_id']];
+        $claim = $current['claim'] ?? [];
+        if (($claim['source'] ?? null) !== 'local' || ($claim['outcome'] ?? null) !== 'claimed') {
+            throw new \DomainException('Acquisition claim evidence unavailable.');
         }
-        if (($current['claim']['source'] ?? null) !== 'local' || ($current['claim']['outcome'] ?? null) !== 'claimed'
-            || !is_string($origin['identity'] ?? null)) { throw new \DomainException('Original acquisition identity unavailable.'); }
+        $origin = $claim['evidence'];
+        if (isset($origin['origin_attempt_id'])) {
+            $original = $rows[$origin['origin_attempt_id']]['claim'] ?? [];
+            if (($original['source'] ?? null) !== 'local' || ($original['outcome'] ?? null) !== 'claimed') {
+                throw new \DomainException('Original acquisition claim unavailable.');
+            }
+            $origin = [...$original['evidence'], 'origin_attempt_id' => $origin['origin_attempt_id']];
+        }
+        if (!is_string($origin['identity'] ?? null)) { throw new \DomainException('Original acquisition identity unavailable.'); }
         return new self($facts, $action, $current, $origin, $history);
     }
 
