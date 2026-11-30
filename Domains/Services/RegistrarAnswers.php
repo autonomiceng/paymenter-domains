@@ -20,7 +20,7 @@ class RegistrarAnswers
     public static function guard(Operation $op): void
     {
         $old=$op->getOriginal('policy')['enom_answer']??null;$new=$op->policy['enom_answer']??null;
-        if($old!==$new&&($old!==null||self::$writing!==[$op->id,$new])){throw new \DomainException('Registrar answer requires a current audited review.');}
+        if($old!==$new&&($op->action!=='renew'||$old!==null||self::$writing!==[$op->id,$new])){throw new \DomainException('Registrar answer requires a current audited review.');}
     }
     /** Unreadable saved attempt data is never eligible, answered or offered for an answer: a renewal's attempt evidence, otherwise its attempt record. */
     public static function readable(Operation $op): bool

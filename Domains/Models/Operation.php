@@ -61,7 +61,7 @@ class Operation extends Model
             set: function (?array $value, array $row) use ($field): ?string {
                 $value = $this->keepManagementEvidence($field, $value);
                 $terminal = $field === 'attempt' ? $this->acquisitionTerminal($row) : [];
-                if ($attempt = $this->acquisition($row)) {
+                if ($field !== 'policy' && ($attempt = $this->acquisition($row))) {
                     $value = $attempt->keepOperationFacts($field, array_replace($this->acquisitionEvidence($field, $row), $terminal), $value);
                 } elseif ($terminal) {
                     $value = AcquisitionAttempt::retain($terminal, $value);
@@ -155,13 +155,10 @@ class Operation extends Model
 
     private function acquisitionEvidence(string $field, array $row): array
     {
+        if ($field === 'policy') { return []; }
         $attempt = $this->acquisition($row);
         if (!$attempt) { return []; }
-        return match ($field) {
-            'attempt' => $attempt->attempt(),
-            'funding' => $attempt->funding(),
-            'policy' => ($answer = $attempt->answer()) ? ['enom_answer' => $answer] : [],
-        };
+        return $field === 'attempt' ? $attempt->attempt() : $attempt->funding();
     }
 
     private function acquisitionRow(array $row): array

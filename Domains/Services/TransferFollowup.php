@@ -61,7 +61,7 @@ final class TransferFollowup
             && ($a['execution']['send_state'] ?? null) === 'sent' && ($a['execution']['disposition'] ?? null) === 'pending'
             && ($a['evidence']['transfer'] ?? null) === 'pending'
             && $op->completed_at === null && $op->confirmed_expires_at === null && $op->provider_order_id === null
-            && !isset($a['transfer_terminal']) && !isset($a['reconciliation']) && !isset($op->policy['enom_answer'])
+            && !isset($a['transfer_terminal']) && !isset($a['reconciliation']) && $op->acquisitionAttempt()?->answer() === null
             && ($a['charge'] ?? null) === null && ($a['order_candidates'] ?? []) === [] && !array_key_exists('actual', $op->cost ?? [])
             && isset($funding['claim'], $funding['seal']) && $funding['claim'] === $funding['seal']
             && !array_diff(array_keys($funding), ['claim','seal']);

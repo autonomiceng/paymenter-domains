@@ -66,9 +66,10 @@ foreach(['accepted','not_processed'] as $outcome){
     $role->update(['permissions'=>array_diff($permissions,['admin.domains.settings.enom_answer'])]);commerceReject(fn()=>$settings->run($r,$input($op,$outcome),$clock->now()));$role->update(['permissions'=>$permissions]);
     $settings->run($r,$input($op,$outcome),$clock->now());$op->refresh();
     same($attempt,$op->attempt,'Support answer preserves original sealed attempt');
-    $final = $outcome === 'accepted' ? $op->policy['enom_answer']
+    $final = $outcome === 'accepted' ? $op->acquisitionAttempt()?->answer()
         : \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($op->acquisitionAttemptFacts())?->answer;
     same($staff->id,$final['actor_id'],'Answer retains accountable staff identity');
+    expect(!array_key_exists('enom_answer',$op->policy??[]),'Purchase answers stay in the attempt ledger');
     commerceReject(fn()=>$settings->run($r,$input($op,$outcome),$clock->now()));
     commerceReject(fn()=>$op->update(['policy'=>[...$op->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));$op->refresh();
     if($outcome==='accepted'){
