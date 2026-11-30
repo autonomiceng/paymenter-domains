@@ -35,7 +35,7 @@ final class Correlation
                 if ($reply->outcome !== Outcome::Success) { return new Evidence; }
                 $rows = self::rows($reply->value('order'));
                 if (count($rows) > 20) { $markGap(); return new Evidence; }
-                $ids = array_values(array_unique(array_column($rows, 'order_number')));
+                $ids = array_values(array_unique(array_filter(array_column($rows, 'order_number'), 'is_string')));
                 $readingListedOrders = $ids !== [];
                 if ($reply->value('history_complete') !== true || count($ids) !== count($rows)) { $markGap(); }
             }

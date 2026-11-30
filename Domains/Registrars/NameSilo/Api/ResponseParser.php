@@ -248,10 +248,8 @@ final class ResponseParser
             return $result;
         }
         $result = array_intersect_key($reply, array_flip($fields));
-        if (in_array($command, ['listOrders', 'orderDetails'], true)) {
-            $allowed = $command === 'listOrders' ? ['order'] : ['order_number', 'order_date', 'method', 'total', 'order_details'];
-            $result['history_complete'] = !array_diff(array_keys($reply), ['code', 'detail', 'message', ...$allowed]);
-        }
+        $complete = in_array($command, ['listOrders', 'orderDetails'], true)
+            ? !array_diff(array_keys($reply), ['code', 'detail', 'message', ...$fields]) : null;
         $records = [
             'default_contact' => ['contact_id', 'email'],
             'available' => ['domain', 'price', 'premium', 'duration'], 'unavailable' => ['domain'], 'invalid' => ['domain'],
@@ -263,27 +261,16 @@ final class ResponseParser
         foreach ($records as $field => $allowed) {
             if (!array_key_exists($field, $result)) { continue; }
             if (!is_array($result[$field])) { throw new \UnexpectedValueException('Invalid registrar collection shape.'); }
-            $project = function (array $record) use ($field, $allowed, &$result): array {
-                if (in_array($field, ['order', 'order_details'], true) && array_diff(array_keys($record), $allowed)) { $result['history_complete'] = false; }
-                if ($field === 'order_details' && (($record['status'] ?? null) === 'Credited'
-                    || array_key_exists('credited_amount', $record) || array_key_exists('credited_date', $record))) {
-                    foreach (['credited_amount', 'subtotal'] as $amount) {
-                        if (array_key_exists($amount, $record) && !$this->amount($record[$amount])) {
-                            $record[$amount] = null;
-                            $result['history_complete'] = false;
-                        }
-                    }
-                }
-                return $this->scalarFields(array_intersect_key($record, array_flip($allowed)));
+            $project = function (mixed $record) use ($allowed, &$complete): ?array {
+                if (!is_array($record)) { return $this->unreadable($complete, 'Invalid registrar record shape.'); }
+                if ($complete !== null && array_diff(array_keys($record), $allowed)) { $complete = false; }
+                return $this->scalarFields(array_intersect_key($record, array_flip($allowed)), $complete, 'Invalid registrar record shape.');
             };
             $result[$field] = array_is_list($result[$field]) ? array_map($project, $result[$field]) : $project($result[$field]);
         }
-        foreach ($result as $field => $value) {
-            if (!isset($records[$field]) && !is_scalar($value) && $value !== null) {
-                throw new \UnexpectedValueException('Invalid registrar field shape.');
-            }
-        }
-        return $this->normalize($result, in_array($command, ['checkRegisterAvailability', 'checkTransferAvailability'], true));
+        $scalars = $this->scalarFields(array_diff_key($result, $records), $complete, 'Invalid registrar field shape.');
+        $result = $this->normalize(array_replace($result, $scalars), in_array($command, ['checkRegisterAvailability', 'checkTransferAvailability'], true), $complete);
+        return $complete === null ? $result : [...$result, 'history_complete' => $complete];
     }
 
     private function identifier(mixed $value): ?string
@@ -292,34 +279,39 @@ final class ResponseParser
             ? (string) $value : null;
     }
 
-    private function normalize(array $values, bool $availability = false): array
+    private function normalize(array $values, bool $availability = false, ?bool &$complete = null): array
     {
         $amounts = ['registration', 'transfer', 'renew', 'balance', 'price', 'order_amount', 'total', 'subtotal', 'credited_amount'];
         foreach ($values as $field => &$value) {
-            if (is_array($value)) { $value = $this->normalize($value, $availability); continue; }
+            if (is_array($value)) { $value = $this->normalize($value, $availability, $complete); continue; }
             if (in_array($field, $amounts, true)) {
-                if ($value === null && in_array($field, ['subtotal', 'credited_amount'], true)
-                    && (($values['status'] ?? null) === 'Credited' || array_key_exists('credited_amount', $values)
-                        || array_key_exists('credited_date', $values))) { continue; }
                 if (!($availability && $field === 'price' ? $this->availabilityAmount($value) : $this->amount($value))) {
-                    throw new \UnexpectedValueException('Invalid registrar amount.');
+                    $value = $this->unreadable($complete, 'Invalid registrar amount.'); continue;
                 }
                 [$whole, $fraction] = array_pad(explode('.', str_replace(',', '', $value), 2), 2, '');
                 $value = (ltrim($whole, '0') ?: '0').'.'.str_pad($fraction, 2, '0');
             } elseif ($field === 'order_number') {
-                $value = $this->identifier($value) ?? throw new \UnexpectedValueException('Invalid order identifier.');
+                $value = $this->identifier($value) ?? $this->unreadable($complete, 'Invalid order identifier.');
             }
         }
         unset($value);
         return $values;
     }
 
-    private function scalarFields(array $record): array
+    private function scalarFields(array $record, ?bool &$complete, string $message): array
     {
-        foreach ($record as $value) {
-            if (!is_scalar($value) && $value !== null) { throw new \UnexpectedValueException('Invalid registrar record shape.'); }
+        foreach ($record as $field => $value) {
+            if (!is_scalar($value) && $value !== null) { $record[$field] = $this->unreadable($complete, $message); }
         }
         return $record;
+    }
+
+    /** Retain usable history fields and row positions while marking the reply incomplete. */
+    private function unreadable(?bool &$complete, string $message): null
+    {
+        if ($complete === null) { throw new \UnexpectedValueException($message); }
+        $complete = false;
+        return null;
     }
 
     /** Drop diagnostics and recursively remove credential variants and URL queries from retained fields. */

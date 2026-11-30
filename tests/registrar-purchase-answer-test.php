@@ -45,12 +45,14 @@ $wire=new class($wireState) implements DeadlineTransport {
                 'order_details'=>[['description'=>match ($s->fault) {
                     'name'=>'other.example.com', 'non-exact-name'=>strtoupper($s->name), default=>$s->name,
                 }.' - registration','status'=>$s->fault==='status' || $order === '9002' ? 'Credited' : 'Processed','subtotal'=>'99.00']
-                    + ($s->fault === 'missing-term' ? [] : ['years_qty'=>$s->fault === 'term' ? '2' : '1'])]],
+                    + ($s->fault === 'missing-term' ? [] : ['years_qty'=>$s->fault === 'term' ? '2' : '1']),
+                    ...($s->fault === 'partial-detail' ? [['description'=>'unrelated.example - registration', 'status'=>'Processed', 'subtotal'=>null]] : [])]],
             'listOrders'=>match ($s->fault) {
                 'empty-object'=>['order'=>(object) []],
                 'evidence-280'=>['code'=>280,'order'=>[['order_number'=>'9004']]],
                 'list-280'=>['code'=>280],
                 'missing-order'=>['order'=>[['total'=>'99.00']]],
+                'partial-list'=>['order'=>[['order_number'=>'9001'], ['order_number'=>'invalid']]],
                 default=>['order'=>array_map(static fn($id)=>['order_number'=>$id],$s->orders)],
             },
             'getDomainInfo'=>match(true) {
@@ -348,7 +350,7 @@ expect($inquiryFailures === [], implode(PHP_EOL, $inquiryFailures));
 // A prior empty check allows a support answer. A later matching charge must survive missing ownership,
 // competing or unreadable order details, and a concurrent check that loses the read claim.
 $failures = [];
-foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit'] as $scenario) {
+foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'partial-list', 'partial-detail'] as $scenario) {
     $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
     $registration->mode = 'unknown';
     $op = $runRegistration($nsNew(placeholderComFixtureName('support-charge-'.$scenario.'-placeholder.com')));
@@ -361,7 +363,8 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit'] as
     $policy['reconciliation']['polls'] = OperationReconciliation::POLL_LIMIT - 1;
     $op->update(['policy'=>$policy]);
     $complete = in_array($scenario, ['overlap', 'status-change'], true);
-    $wireState->orders = $complete || $scenario === 'read-limit' ? ['9001'] : ['9001','9002'];
+    $partial = in_array($scenario, ['partial-list','partial-detail'], true);
+    $wireState->orders = $complete || $partial || $scenario === 'read-limit' ? ['9001'] : ['9001','9002'];
     $wireState->fault = $scenario;
     if ($scenario === 'overlap') {
         $wireState->during = static function () use ($op, $reconcile, &$failures): void {
@@ -391,6 +394,7 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit'] as
         || ($scenario === 'incomplete' && $evidence->conflict)) {
         $failures[] = 'Matching charge lost: '.$scenario;
     }
+    if ($partial && !$sealed->readUnresolved) { $failures[] = 'Malformed sibling did not leave a gap: '.$scenario; }
     if (OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement') !== null) {
         $failures[] = 'Charge alone settled the registration: '.$scenario;
     }
