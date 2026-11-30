@@ -29,7 +29,8 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
     $rows[1]['transfer'] = null; $rows[1]['transfersOn'] = true; $rows[2]['transfer'] = null; $rows[2]['transfersOn'] = false;
     $pricing = storefrontDom($render($rows, false));
     $cells = $pricing->query('//td[@data-label="Transfer"]');
-    expect(str_contains($cells->item(1)->textContent, \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ASK_FIRST), 'A transfer with missing price says what to do next');
+    same(1, $pricing->query('.//a[@href="'.route('domains.domains.transfer', ['tld' => 'net']).'"]', $cells->item(1))->length,
+        'A transfer with no online price leads to its request page');
     same(1, $pricing->query('.//*[@data-not-for-sale]', $cells->item(2))->length, 'A disabled transfer stays off');
     // The index describes the visible page, including filtered/empty pages, not hidden accounts.
     foreach ([[true, true], [true, false], [false, false], []] as $flags) {

@@ -219,6 +219,13 @@
 .domains .domains-input:disabled { opacity: .55; }
 .domains .domains-hint { font-size: .75rem; line-height: 1.125rem; color: var(--e-muted); margin-top: .375rem; }
 .domains .domains-error { font-size: .75rem; line-height: 1.125rem; color: var(--e-bad); margin-top: .375rem; font-weight: 600; }
+.domains .domains-order-contact [x-cloak] { display: none !important; }
+.domains .domains-order-contact form { margin-top: 1rem; }
+.domains .domains-contact-summary, .domains .domains-contact-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.domains .domains-contact-summary address { display: grid; font-style: normal; overflow-wrap: anywhere; }
+.domains .domains-contact-summary button { flex: none; }
+.domains .domains-contact-actions { justify-content: flex-start; margin-top: 1rem; }
+@media (max-width: 639px) { .domains .domains-contact-actions .domains-btn { min-height: 2.75rem; } }
 .domains .domains-fields { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .domains .domains-fields .domains-span { grid-column: 1 / -1; }
 @media (max-width: 639px) { .domains .domains-fields { grid-template-columns: minmax(0, 1fr); } }
@@ -613,6 +620,8 @@
 .domains .domains-ph__sub { flex-basis: 100%; margin: -.5rem 0 0; color: var(--e-muted); font-size: .875rem; }
 .domains h1.domains-mono { font-size: clamp(1.125rem, 5vw, 1.5rem); line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
 .domains .domains-ph ~ .domains-notice, .domains .domains-head--page ~ .domains-notice { align-items: center; margin-bottom: 1.5rem; }
+.domains .domains-transfer-request { --tone: var(--e-line); margin-block: 1rem; }
+.domains .domains-transfer-request .domains-notice__tx > * + * { margin-top: .5rem; }
 .domains .domains-notice__tx { flex: 1; }
 /* A notice starts with the state mark of its tone, the same hexagon as every status. */
 .domains .domains-notice__mark { display: inline-flex; flex: none; margin-top: .1875rem; }

@@ -73,7 +73,7 @@ $none($plain($transfer),['ending','Ending','transfer code','auth or EPP','regist
 // Catalogue policy/price writers are outside this copy regression and need no commerce fixture.
 $transferStore = new class extends \Paymenter\Extensions\Servers\Domains\Services\Storefront {
     public function __construct() {}
-    public function endings(): array
+    public function catalogueEndings(): array
     {
         $rows = storefrontData()['endings'];
         foreach ($rows as &$row) { if ($row['tld'] !== 'org') { $row['transfer'] = null; } }

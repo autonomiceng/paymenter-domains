@@ -59,7 +59,7 @@ expect(str_contains($unregistered['html'],'href="'.e(route('domains.domains.sear
 $public->status = 200; $setting->update(['value' => 'net']);
 config(['settings.tickets_disabled'=>true,'domains.support_url'=>'https://support.example.test/domains']);
 $flags=$store->check('transfer-placeholder.com',true);same([false,true],[$flags['register'],$flags['support']],'Unsupported ending offers support, never registration');
-$unsupported=$check();$assertRefusal($unsupported, 'We don’t offer transfers for this ending.');
+$unsupported=$check();$assertRefusal($unsupported, 'We don’t offer transfers for .com domains.');
 expect(str_contains($unsupported['html'],'href="https://support.example.test/domains"')&&str_contains($unsupported['html'],'Contact support'),'Unsupported ending offers the configured safe support link');
 expect(!str_contains($unsupported['html'],'Register this domain'),'An unsupported ending does not imply registration is available');
 expect(!str_contains($check(false)['html'],'Transfer it here'),'An ending we do not transfer has no transfer link on Register');

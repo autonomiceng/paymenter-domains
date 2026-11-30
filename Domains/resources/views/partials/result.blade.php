@@ -10,6 +10,7 @@
     $formId = 'domains-order-'.$result['domain'];
     [$label, $tone] = match ($state) {
         'available' => ['Available', 'ok'], 'transferable' => $registration ? ['Taken', 'muted'] : ['Can transfer', 'ok'],
+        'transfer_quote' => ['By request', 'muted'],
         'taken' => ['Taken', 'muted'], 'transfer_refused' => ['Can’t transfer', $result['refusalTone'] ?? 'muted'],
         'transfer_wait' => ['Wait to transfer', $result['refusalTone'] ?? 'warn'], 'transfer_unconfirmed' => ['Couldn’t check', 'muted'],
         'premium' => ['Premium name', 'muted'], 'held' => ['Not available', 'muted'],
@@ -60,6 +61,8 @@
             </form>
         @elseif (!$registration && $current && isset($result['price']))
             @include('domains::storefront.transfer-terms')
+        @elseif ($state === 'transfer_quote')
+            @include('domains::storefront.transfer-support', ['class' => 'domains-a domains-tap'])
         @elseif ($state === 'in_cart' && !$current)
             <a class="domains-a domains-tap" href="{{ route('cart') }}">Go to cart</a>
         @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true))

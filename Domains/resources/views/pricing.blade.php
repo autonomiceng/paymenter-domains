@@ -11,7 +11,8 @@
     usort($rows, static fn($a, $b) => ($popular[$a['tld']] ?? 3) <=> ($popular[$b['tld']] ?? 3) ?: strcmp($a['tld'], $b['tld']));
     $showTerms = collect($rows)->contains(fn($row) => $termRange($row['terms']) !== '1 year');
     $firstYearDiffers = collect($rows)->contains(fn($row) => \Paymenter\Extensions\Servers\Domains\Presentation\FirstYearPrice::differs($row['register'] ?? null, $row['renew'] ?? null));
-    $transferHasState = collect($rows)->contains(static fn ($row) => $row['transfer'] === null);
+    $online = static fn (array $row) => $row['transfer'] !== null;
+    $transferHasState = collect($rows)->contains(static fn ($row) => !$online($row));
     $longer = static fn (array $terms): array => array_values(array_filter($terms, static fn ($term) => $term > 1));
     // Not for sale is a state with its hollow gray mark, never bare words (DESIGN.md P-AVL-6).
     $notForSale = fn (?string $reason = null) => \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value::state(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale, \Paymenter\Extensions\Servers\Domains\Presentation\Reader::Customer, $reason);
@@ -64,7 +65,7 @@
                                 <th scope="row" class="domains-domain domains-mono">.{{ $row['tld'] }}@if ($row['testEnvironment'] ?? false){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th>
                                 <td class="domains-end domains-num" data-label="First year">@if (($row['register'] ?? null) !== null){{ $row['register'] }}@else<span data-not-for-sale>{{ $notForSale() }}</span>@endif</td>
                                 <td class="domains-end domains-num" data-label="Renewal">@if ($row['renew']){{ $row['renew'] }}@else{{ $askFirst }}@endif</td>
-                                <td @class(['domains-end domains-num' => $row['transfer'] !== null]) data-label="Transfer">@if ($row['transfer'] !== null){{ $row['transfer'] }}@elseif ($row['transfersOn'] ?? false){{ $askFirst }}@else<span data-not-for-sale>{{ $notForSale('We don’t take transfers for .'.$row['tld'].' domains.') }}</span>@endif</td>
+                                <td @class(['domains-end domains-num' => $online($row)]) data-label="Transfer">@include('domains::storefront.transfer-price')</td>
                                 @if ($showTerms)<td class="domains-end" data-label="Register for">{{ $termRange($row['terms']) }}@if ($longer($row['terms']))<span class="domains-sub domains-muted">Search for a name to see your total for {{ $termRange($longer($row['terms'])) }}.</span>@endif</td>@endif
                             </tr>
                         @endforeach

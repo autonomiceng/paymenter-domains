@@ -21,7 +21,7 @@ for (const rendered of contacts) {
         replaceChildren(...options) { this.options = options; },
     };
     const group = {
-        dataset: {stateRequired: rendered.stateRequired ? '1' : '0'},
+        dataset: {stateRequired: rendered.stateRequired ? '1' : '0', stateCountries: rendered.stateCountries},
         querySelector: selector => selector === '[name$="[country]"]' ? country
             : selector === '[name$="[state_province]"]' ? state
             : selector === 'datalist[data-state-codes]' ? list : null,
