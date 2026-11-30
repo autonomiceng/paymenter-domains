@@ -53,16 +53,16 @@ foreach ([['timeout',28,200,false],['connect',7,200,false],['tls',60,200,false],
     $result=$runRegistration($op)->fresh();
     Illuminate\Support\Facades\Auth::setUser($staff);
     same(25,$GLOBALS['enomWire']['options'][CURLOPT_LOW_SPEED_TIME],'A quiet Purchase is allowed its full call limit');
-    same(['category'=>$category,'timeout_ms'=>$expectedTimeout],$result->attempt['send_failure']??null,'The original attempt keeps the fixed reason and actual call limit');
+    same(['category'=>$category,'timeout_ms'=>$expectedTimeout],($result->acquisitionAttempt()?->attempt() ?? [])['send_failure']??null,'The original attempt keeps the fixed reason and actual call limit');
     same('uncertain',$result->state,'Failure never authorizes another Purchase');
-    same(null,$result->attempt['execution'],'Lost reply keeps recorded-null execution');
+    same(null,($result->acquisitionAttempt()?->attempt() ?? [])['execution'],'Lost reply keeps recorded-null execution');
     same(1,$purchaseForms(),'One Purchase only');
     $engine->execute($op->id);same(1,$purchaseForms(),'No replay');
     $facts=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($result);
     same($category.'; time limit '.$expectedTimeout.' ms',$facts['send_failure']??null,'Staff sees safe send failure');
     $page=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$result->id]);
     $page->assertSee('Registrar reply')->assertSee($category.'; time limit '.$expectedTimeout.' ms')->assertDontSee('SENTINEL');
-    commerceReject(fn()=>$result->update(['attempt'=>array_replace($result->attempt,['send_failure'=>['category'=>'other','timeout_ms'=>1]])]));
+    commerceReject(fn()=>$result->update(['attempt'=>array_replace($result->acquisitionAttempt()?->attempt(),['send_failure'=>['category'=>'other','timeout_ms'=>1]])]));
 }
 $nativeSuccessful=true;echo "Safe Purchase failure retained and shown without replay or raw response.\n";
 }
