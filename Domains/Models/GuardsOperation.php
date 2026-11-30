@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Models;
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
+use Paymenter\Extensions\Servers\Domains\Services\TransferRejections;
 
 trait GuardsOperation
 {
@@ -53,7 +54,10 @@ trait GuardsOperation
             }
             $old = $operation->getOriginal('cost') ?? []; $new = $operation->cost ?? [];
             foreach (['estimated', 'currency', 'unit', 'actual'] as $key) {
-                if (array_key_exists($key, $old) && ($new[$key] ?? null) !== $old[$key]) { throw new \DomainException('Estimated cost evidence is frozen.'); }
+                if (array_key_exists($key, $old) && ($new[$key] ?? null) !== $old[$key]
+                    && !($key === 'actual' && TransferRejections::correctsFee($operation, $old[$key], $new[$key] ?? null))) {
+                    throw new \DomainException('Estimated cost evidence is frozen.');
+                }
             }
         });
         static::updating(static fn (self $operation) => \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::guardSnapshot($operation));

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFundingLedger;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, AttemptFacts, OperationAttempts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, AttemptFacts, OperationAttempts, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Payment-return proof. Sent finality never grants definitely-unsent proof or retry authority. */
@@ -15,8 +15,10 @@ final class RefundProof
     /** A registrar's negative disposition can support a return without proving the request was unsent. */
     public static function requireReturnable(Operation $op, Domain $d, ?string &$sentReason = null): ?AttemptFacts
     {
-        if (TransferRejections::proved($op, $d)) { $sentReason = TransferRejections::CODE; return null; }
-        if (RegistrationRefusals::proved($op, $d)) { $sentReason = RegistrationRefusals::CODE; return null; }
+        if ($purchase = self::purchaseReturn($op, $d)) {
+            $sentReason = $purchase['reason'];
+            return null;
+        }
         if (EnomAnswers::unprocessed($op, $d)) {
             self::requireOwned($op, $d);
             self::requireAnsweredAttempt($op);
@@ -25,6 +27,39 @@ final class RefundProof
         }
         $sentReason = null;
         return self::requireUnsent($op, $d);
+    }
+
+    /** Exact proof coordinates for a sent purchase return. Native funding and once-only checks still apply. */
+    public static function purchaseReturn(Operation $op, Domain $d): ?array
+    {
+        if ($op->state !== 'rejected' || $op->lease_expires_at !== null
+            || $op->domain_id !== $d->id || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id
+            || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
+            || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation) { return null; }
+        $lock = DB::transactionLevel() > 0;
+        if (!($facts = PurchaseFinalAnswer::attempt($op, $lock)) || $facts->readToken !== null || $facts->readUntil !== null
+            || PurchaseFinalAnswer::contradictsFinality($op, $d, $facts, $lock)) { return null; }
+        $revision = $facts->purchaseEvidence->revision;
+        $proof = ['attempt_id' => $facts->token->attemptId, 'revision' => $revision, 'answer_id' => null];
+        if (RegistrationRefusals::proved($op, $d) && !$facts->purchaseEvidence->positive() && !$facts->readUnresolved) {
+            return [...$proof, 'reason' => RegistrationRefusals::CODE];
+        }
+        try { $answer = PurchaseFinalAnswer::latest($facts, $lock); }
+        catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException) { return null; }
+        if (!$answer?->matches($op, $facts)) { return null; }
+        if ($op->action === 'register') {
+            try { self::requireOwned($op, $d, true); }
+            catch (\DomainException) { return null; }
+        }
+        $reason = match ($op->action) {
+            'register' => $op->safe_code === 'refund_approved' && in_array($d->status, ['registration_pending', 'registration_rejected'], true)
+
+                ? ($op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed') : null,
+            'transfer' => $op->safe_code === TransferRejections::CODE && $d->status === 'transfer_rejected'
+                && TransferRejections::matchesAccounting($op, $facts->purchaseEvidence, $answer->answer) ? TransferRejections::CODE : null,
+            default => null,
+        };
+        return $reason ? [...$proof, 'answer_id' => $answer->id, 'reason' => $reason] : null;
     }
 
     /** $renewal: this renewal's attempt facts when the caller already read them in a batch. */
@@ -129,19 +164,9 @@ final class RefundProof
             throw new \DomainException('Sealed attempt is not proven prewire refusal.');
         }
     }
-    /** Positive proof retained on the sealed attempt voids a not-processed answer for payment returns. */
     public static function answeredAttempt(Operation $op): bool
     {
-        if ($step = AcquisitionAttempt::key($op->action)) {
-            $id = (int) $op->id;
-            $lock = DB::transactionLevel() > 0;
-            $attempt = OperationAttempts::sealed($id, $step, $lock);
-            if (!$attempt) { return true; }
-            if ($attempt->purchaseEvidence?->positive() !== false) { return false; }
-            $evidence = OperationAttempts::evidenceMany([$id], ['observation'], $lock);
-            return !isset($evidence[$id][$attempt->token->attemptId]['observation']);
-        }
-        if ($op->action !== 'renew') { return true; }
+        if ($op->action !== 'renew') { return false; }
         $answer = RenewalAttempt::of($op)->unprocessedAnswer();
         return $answer !== null && $answer === ($op->policy['enom_answer'] ?? null);
     }

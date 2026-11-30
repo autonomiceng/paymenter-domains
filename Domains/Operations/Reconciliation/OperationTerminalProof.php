@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, InvoiceFunding, OperationClaims, RefundProof, RegistrationRefusals};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, InvoiceFunding, OperationClaims, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, Transition};
@@ -56,7 +56,7 @@ final class OperationTerminalProof
 
     public static function safe(Operation $op, Domain $domain): bool
     {
-        if (RegistrationRefusals::proved($op, $domain)) { return true; }
+        if ($op->action === 'register' && RefundProof::purchaseReturn($op, $domain) !== null) { return true; }
         if ($op->state === 'rejected' && EnomAnswers::unprocessed($op, $domain) && RefundProof::answeredAttempt($op)) { return true; }
         if ($op->safe_code === UnpaidAcquisitionProof::CODE) { return UnpaidAcquisitionProof::terminal($op, $domain); }
         if ($op->authority_generation < 1 || !is_string($op->account_fingerprint) || $op->state !== 'rejected'

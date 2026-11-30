@@ -188,7 +188,7 @@ $staffCredit = static function ($op) use ($staff, $clock): void {
 };
 $review=static fn($row)=>new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($staff->id,$row->server_id,null,'enom_answer',
     \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($staff->id,$row->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp($row->server_id,null)),'Record final synthetic transfer answer');
-$answer=static fn($row)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::identity($row),
+$answer=static fn($row)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::reviewIdentity($row),
     'outcome'=>'transfer_rejected','order_reference'=>'7001','case_reference'=>'synthetic-transfer-case','evidence'=>'Enom checked this account and transfer attempt: finally rejected; no later completion; USD charge and settled refund as recorded.',
     'confirmed'=>true,'final_confirmed'=>true,'charge'=>'8.95','registrar_refund'=>'3.00'];
 $answerChecks=[];$observe->fault='down';
@@ -224,7 +224,8 @@ $staffCredit($r); $r->refresh();
 same(['rejected','transfer_rejected','cancelled'],[$r->state,$r->domain->status,$r->domain->service->status],'Staff Credit closes the native service');
 same($attempt,$r->attempt,'Sent attempt is preserved, never rewritten as unsent');
 same(['amount'=>'5.95','currency'=>'USD'],$r->cost['actual'],'One net failed fee is absorbed and retained');
-same($staff->id,$r->policy['enom_answer']['actor_id'],'Finality and fee evidence retain staff attribution');
+$final = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($r->acquisitionAttemptFacts())?->answer;
+same($staff->id,$final['actor_id'],'Finality and fee evidence retain staff attribution');
 same($r->amount,$r->funding['refund']['amount'],'Full customer payment returned without deducting the registrar fee');
 same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$beforeCredit)+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($r->amount),
     \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)\App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Credit bridge returns exact retail once');
@@ -234,13 +235,14 @@ commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof:
 commerceReject(fn()=>$inputs->submitCode(tap(\Illuminate\Http\Request::create('/transfer','POST',['transfer_code'=>'Changed']),fn($q)=>$q->setUserResolver(fn()=>$user)),$r->id));
 $engine->execute($r->id);same($writes,$state->calls,'Settlement never replays awaiting_code or another purchase');
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
-commerceReject(fn()=>$r->update(['policy'=>array_diff_key($r->policy,['enom_answer'=>true])]));
+commerceReject(fn()=>$r->update(['policy'=>[...$r->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));
 // The same finality proof uses the existing original-receipt port, including recovery after a lost refund reply.
 require __DIR__.'/Support/money-receipt.php';
 $gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Transfer receipt fixture','type'=>'gateway','enabled'=>true]);
 $original=$prepare(placeholderComFixtureName('rejected-original-refund-placeholder.com'));$observe->fault='reject_charge';$original=$reconcile->run($original->id);
 \App\Models\InvoiceTransaction::where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-transfer-receipt']);
-$settings->run($review($original),$answer($original),$clock->now());
+$settings->run($review($original), [...$answer($original),
+    'evidence'=>'Enom confirmed transfer 7001 cannot complete. Billing order 9001 has a settled USD 8.95 charge and USD 3.00 refund.'], $clock->now());
 $lost=false;try{$staffCredit($original);}
 catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'The lost gateway reply is exercised');$lost=true;}
 expect($lost,'Lost refund reply must surface');

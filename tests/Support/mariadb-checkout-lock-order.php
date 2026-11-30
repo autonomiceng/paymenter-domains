@@ -75,7 +75,7 @@ try{
         // not answerable, so the writer refuses after its locks; the lock order under contention is what this case proves.
         $staff=(int)$ids['staff'];$stamp=Review::stamp($op->server_id,null);
         $review=new Review($staff,$op->server_id,null,'enom_answer',Review::ticket($staff,$op->server_id,null,'enom_answer',$stamp),'Record Enom support answer');
-        RegistrarAnswers::record($review,['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::identity($op),'outcome'=>'not_processed','order_reference'=>'',
+        RegistrarAnswers::record($review,['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::reviewIdentity($op),'outcome'=>'not_processed','order_reference'=>'',
             'case_reference'=>'','evidence'=>'Support checked this account and renewal order.','confirmed'=>true],$clock->now());
     }else{
         ContactRecovery::hold($op->id);

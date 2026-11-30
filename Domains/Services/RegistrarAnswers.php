@@ -2,10 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,DateEvidence,ExpiryPrecision,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, RetainedAcquisition, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationWriter, PurchaseFinalAnswer, RetainedAcquisition, Transition};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
@@ -27,6 +29,35 @@ class RegistrarAnswers
      * $renewal: the renewal's attempt facts when the caller already read them. */
     public static function identity(Operation $op, ?RenewalAttempt $renewal = null): string
     {if($op->action==='renew'){$attempt=($renewal??RenewalAttempt::of($op))->identity();}else{$attempt=$op->attempt??[];unset($attempt['reconciliation']);}return hash('sha256',json_encode([$op->operation_key,$op->account_fingerprint,$op->authority_generation,$attempt,$op->request_fingerprint],JSON_THROW_ON_ERROR));}
+    public static function reviewIdentity(Operation $op): string
+    {
+        if ($op->action === 'renew') { return self::identity($op); }
+        $lock = DB::transactionLevel() > 0;
+        $attempt = PurchaseFinalAnswer::attempt($op, $lock);
+        return self::purchaseReviewIdentity($op, $attempt, $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null);
+    }
+
+    private static function purchaseReviewIdentity(Operation $op, ?AttemptFacts $attempt, ?PurchaseFinalAnswer $prior): string
+    {
+        return hash('sha256', json_encode([self::identity($op), $attempt?->token, $attempt?->purchaseEvidence->revision,
+            $attempt?->readUnresolved, $attempt?->readToken, $attempt?->readUntil?->format(DATE_ATOM), $prior?->id,
+            $attempt ? null : RegistrarCheck::legacyObservation($op)], JSON_THROW_ON_ERROR));
+    }
+
+    public static function correction(Operation $op, ?AttemptFacts $attempt = null, ?PurchaseFinalAnswer $prior = null): bool
+    {
+        if ($op->state !== 'rejected' || $op->safe_code !== match ($op->action) {
+            'register' => 'refund_approved', 'transfer' => TransferRejections::CODE, default => null,
+        } || array_key_exists('refund', $op->receiptFunding())) { return false; }
+        $lock = DB::transactionLevel() > 0;
+        try {
+            $attempt ??= PurchaseFinalAnswer::attempt($op, $lock);
+            $prior ??= $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null;
+        } catch (DecryptException|\JsonException) { return false; }
+        return $prior?->belongsTo($op) && $prior->revision !== $attempt->purchaseEvidence->revision
+            && !PurchaseFinalAnswer::contradictsFinality($op, $op->domain, $attempt, $lock);
+    }
+
     public static function capturedReference(Operation $op): ?string
     {
         if ($op->registrar_key !== 'enom' || $op->action !== 'register' || !self::readable($op)) { return null; }
@@ -37,6 +68,12 @@ class RegistrarAnswers
     }
     public static function eligible(Operation $op,\DateTimeImmutable $now): bool
     {
+        if (in_array($op->action, ['register', 'transfer'], true)) {
+            try {
+                if ($op->action === 'register' && self::correction($op)) { return true; }
+                if ($op->acquisitionAttemptFacts() && !PurchaseFinalAnswer::attempt($op)) { return false; }
+            } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException) { return false; }
+        }
         if($op->action==='transfer'){return self::readable($op)&&TransferRejections::eligible($op);}
         // A renewal's seal, acceptance and read proof come from its attempt reader.
         try{$renewal=$op->action==='renew'?RenewalAttempt::of($op):null;if(!$renewal){$op->attempt;}}catch(\Illuminate\Contracts\Encryption\DecryptException){return false;}
@@ -56,7 +93,9 @@ class RegistrarAnswers
         if(!self::eligible($op,$now)){return false;}
         try{
             if ($op->action !== 'renew' && !RetainedAcquisition::adoptable($op, $now)) { return false; }
-            $d=$op->domain()->firstOrFail();return self::readFirst($op,ReconciliationEvidence::attempt($op,$d,AccountBindings::binding(Account::where('server_id',$op->server_id)->sole())),$now);
+            $d=$op->domain()->firstOrFail();
+            $attempt=ReconciliationEvidence::attempt($op,$d,AccountBindings::binding(Account::where('server_id',$op->server_id)->sole()));
+            return $op->state === 'rejected' || self::readFirst($op, $attempt, $now);
         }
         catch(\Throwable){return false;}
     }
@@ -76,10 +115,9 @@ class RegistrarAnswers
     public static function acquisitionProof(Operation $op): bool
     {
         if ($op->action !== 'register') { return false; }
-        $facts = $op->acquisitionAttemptFacts();
-        return $facts?->sealed()
-            ? OperationAttempts::hasAcquisitionSettlementEvidence($facts->token)
-            : RegistrarCheck::legacyObservation($op) !== null;
+        $facts = PurchaseFinalAnswer::attempt($op);
+        return $facts ? PurchaseFinalAnswer::contradictsFinality($op, $op->domain, $facts)
+            : $op->acquisitionAttemptFacts() !== null || RegistrarCheck::legacyObservation($op) !== null;
     }
 
     /** A check of this renewal attempt saw a matching charge or a later expiry, or the domain already shows one. Not processed is then refused. */
@@ -169,17 +207,33 @@ class RegistrarAnswers
     {
         $l=HoldingLocks::take($seed,$review->actorId);$review->lockActor();$review->check(consume: !$admitting);
         $op=$l['operations']->firstWhere('id',(int)($input['operation_id']??0));$d=$l['domain'];
-        if(!$op||$op->server_id!==$review->serverId||!self::eligible($op,$now)||($input['attempt_hash']??null)!==self::identity($op)
+        if(!$op||$op->server_id!==$review->serverId
             ||$op->account_fingerprint!==$l['account']->account_fingerprint||$op->account_fingerprint!==$d->account_fingerprint
-            ||$op->authority_generation!==$d->authority_generation){throw new \DomainException('This request changed. Reload the page and select it again.');}
+            ||$op->authority_generation!==$d->authority_generation){throw new \DomainException(StaffOperationReview::CHANGED);}
         app(AccountBindings::class)->requireReadableLocked($l['server'],$l['account']);
+        $op->setRelation('domain', $d);
+        $outcome = $input['outcome'] ?? null;
+        $purchase = $op->action !== 'renew';
+        $facts = $purchase ? PurchaseFinalAnswer::attempt($op, true) : null;
+        try { $prior = $facts ? PurchaseFinalAnswer::latest($facts, true) : null; }
+        catch (DecryptException|\JsonException) { throw new \DomainException(StaffOperationReview::CHANGED); }
+        $now = $purchase ? app(Clock::class)->now() : $now;
+        $identity = $purchase ? self::purchaseReviewIdentity($op, $facts, $prior) : self::identity($op);
+        if (!self::eligible($op, $now) || ($input['attempt_hash'] ?? null) !== $identity
+            || ($purchase && $op->state === 'rejected' && $prior && ($prior->answer['outcome'] ?? null) !== $outcome)) {
+            throw new \DomainException(StaffOperationReview::CHANGED);
+        }
+        if ($purchase && !$facts) {
+            RetainedAcquisition::adopt($op, new OperationWriter(app(Clock::class)), $now);
+            $facts = PurchaseFinalAnswer::attempt($op, true) ?? throw new \DomainException(StaffOperationReview::CHANGED);
+        }
         $attempt=ReconciliationEvidence::attempt($op,$d,AccountBindings::binding($l['account']));
         // A renewal with Enom's order number, once its checks stopped: staff record whether Enom processed it.
         $unproven=self::stoppedOrder($op);
         if(!$unproven&&$op->action!=='transfer'&&($attempt->providerReference!==null||$attempt->executionFacts!==null)&&!$attempt->executionFacts?->capturedUnknown()
             &&!($op->registrar_key==='namesilo'&&$attempt->providerReference===null)){throw new \DomainException('This request already has a registrar order. Check that order instead.');}
-        if(!self::readFirst($op,$attempt,$now)){throw new \DomainException('Use Check status to read this attempt first, then record the registrar’s answer.');}
-        $outcome=$input['outcome']??null;$reference=trim((string)($input['order_reference']??''));
+        if(!$prior&&!self::readFirst($op,$attempt,$now)){throw new \DomainException('Use Check status to read this attempt first, then record the registrar’s answer.');}
+        $reference=trim((string)($input['order_reference']??''));
         if ($attempt->executionFacts?->capturedUnknown() && ($outcome !== 'accepted' || $reference !== $attempt->providerReference)) { throw new \DomainException('Use the exact saved registrar order number and its accepted outcome.'); }
         $transfer=$op->action==='transfer';$credit=$unproven&&$outcome==='not_processed';
         // The case number is optional.
@@ -207,14 +261,14 @@ class RegistrarAnswers
             if(!$l['staff']->hasPermission('admin.domains.manage')||!$l['staff']->hasPermission('admin.invoices.update')){throw new \DomainException('Refund permission required.');}
             if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l);}
         }
-        return [$op, $d, $attempt, $answer];
+        return [$op, $d, $attempt, $answer, $facts, $prior, $now];
     }
 
     private static function saveAnswer(Domain $seed, StaffSettingsReview $review, array $input, \DateTimeImmutable $now,
         ?RenewalProof $read = null): int
     {
         return FreshTransaction::run(function () use ($seed, $review, $input, $now, $read): int {
-            [$op, $d, $attempt, $answer] = self::reviewedAnswer($seed, $review, $input, $now);
+            [$op, $d, $attempt, $answer, $facts, $prior, $now] = self::reviewedAnswer($seed, $review, $input, $now);
             $outcome = $answer['outcome']; $case = $answer['case_reference'];
             $transfer = $op->action === 'transfer'; $credit = isset($answer['unproven_order']);
             if ($outcome === 'not_processed' && $op->action === 'renew') {
@@ -224,40 +278,67 @@ class RegistrarAnswers
                 if (!$read->answerLocked($op, $answer)) { throw new \DomainException(self::POSITIVE_PROOF); }
                 $read->releaseLocked($op);
             }
-            if ($op->action !== 'renew') {
-                $writer = OperationWriter::at($now);
-                $retained = RetainedAcquisition::adopt($op, $writer, $now);
-                if (!$retained || $writer->recordAcquisitionAnswer($retained->facts->token, $answer) !== Transition::Applied) {
-                    throw new \DomainException('This request changed. Reload the page and select it again.');
+            $finalId = null;
+            if ($facts) {
+                $writer = new OperationWriter(app(Clock::class));
+                if ($outcome === 'accepted') {
+                    if ($writer->recordAcquisitionAnswer($facts->token, $answer) !== Transition::Applied) {
+                        throw new \DomainException(StaffOperationReview::CHANGED);
+                    }
+                    $op->reloadAcquisitionAttempt();
+                } else {
+                    $reviewed = $facts->purchaseEvidence->revision;
+                    $facts = $writer->fencePurchaseReader($facts) ?? throw new \DomainException(StaffOperationReview::CHANGED);
+                    self::requirePurchaseFinality($op, $d, $facts, $answer, $prior);
+                    $finalId = $writer->recordPurchaseFinalAnswer($facts, $reviewed, $prior, $answer)
+                        ?? throw new \DomainException(StaffOperationReview::CHANGED);
                 }
-                $op->reloadAcquisitionAttempt();
             }
-            $policy=[...$op->policy,'enom_answer'=>$answer];
+            $policy = $op->action === 'renew' ? [...$op->policy, 'enom_answer' => $answer] : ($op->policy ?? []);
             if($transfer){$policy['reconciliation']['staff_alert']=false;$policy['reconciliation']['reason']=TransferRejections::CODE;}
             if($outcome==='accepted'){$policy['renewal_polls']=0;$policy['reconciliation']['polls']=0;}
             $funding = [];
-            if (($op->action === 'renew' || $op->funding_basis === 'complimentary') && ($transfer || $outcome === 'not_processed')) {
+            if (($op->action === 'renew' || $op->funding_basis === 'complimentary') && ($transfer || $outcome === 'not_processed')
+                && ($prior === null || !isset($op->receiptFunding()['refund_authorization']))) {
                 $reason = $transfer ? TransferRejections::CODE : ($op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed');
                 $funding = ['funding' => [...($op->funding ?? []), 'refund_authorization' => [
                     'actor_id' => $review->actorId, 'reason' => $reason, 'at' => $now->format(DATE_ATOM),
                     'operation_key' => $op->operation_key, 'generation' => $op->authority_generation]]];
             }
             self::$writing=[$op->id,$answer];
-            try{$op->update(['policy'=>$policy, ...$funding,
-                ...($transfer?['state'=>'rejected','safe_code'=>TransferRejections::CODE,'completed_at'=>$now,
-                    'cost'=>[...($op->cost??[]),'actual'=>['amount'=>$answer['absorbed_fee'],'currency'=>'USD']]]:[]),
+            try{
+                $changes = ['policy'=>$policy, ...$funding,
+                ...($transfer?['state'=>'rejected','safe_code'=>TransferRejections::CODE,'completed_at'=>$op->completed_at ?? $now]:[]),
                 // The order number stays in the attempt and the answer; the request no longer claims an order, so the existing refund path applies.
                 ...($credit?['provider_order_id'=>null]:[]),
-                ...($outcome==='not_processed'?['state'=>'rejected','safe_code'=>'refund_approved','lease_expires_at'=>null]:[])]);}finally{self::$writing=null;}
+                ...($outcome==='not_processed'?['state'=>'rejected','safe_code'=>'refund_approved','lease_expires_at'=>null]:[])];
+                if ($transfer) { TransferRejections::saveFee($op, $changes, $answer, $prior); }
+                else { $op->update($changes); }
+            }finally{self::$writing=null;}
             if($transfer){$d->update(['status'=>'transfer_rejected']);}
             if ($outcome === 'accepted') { RegistrarCheck::resumed($op, $now->getTimestamp()); }
             $review->input(['operation_id'=>$op->id,'attempt_hash'=>$answer['identity'],'outcome'=>$outcome,'case_reference'=>$case]);
-            $review->record();return (int)$op->id;
+            $review->record(outcome: $finalId === null ? null : ['purchase_answer_id' => $finalId]);return (int)$op->id;
         });
     }
+    private static function requirePurchaseFinality(Operation $op, Domain $d, AttemptFacts $facts, array &$answer, ?PurchaseFinalAnswer $prior): void
+    {
+        $evidence = $facts->purchaseEvidence;
+        $answer['billing_reference'] = $evidence->order['reference'] ?? null;
+        $cite = PurchaseFinalAnswer::billingReferenceToCite($op, $facts);
+        if (PurchaseFinalAnswer::contradictsFinality($op, $d, $facts, true)
+            || ($cite !== null && !preg_match('/(?<![A-Za-z0-9_.:-])'.preg_quote($cite, '/').'(?![A-Za-z0-9_.:-])/', $answer['evidence']))
+            || (PurchaseFinalAnswer::needsExplanation($op, $facts, $prior !== null)
+                && (!$answer['case_reference'] || $answer['evidence'] === ($prior?->answer['evidence'] ?? null)))
+            || ($op->action === 'transfer' && !TransferRejections::matchesAccounting($op, $evidence, $answer))) {
+            throw new \DomainException('This answer conflicts with the saved registrar result. Ask the registrar to check it.');
+        }
+    }
+
     public static function answer(Operation $op,Domain $d): ?array
     {
         $a=$op->policy['enom_answer']??null;
+        if ($op->action !== 'renew' && ($a['outcome'] ?? null) !== 'accepted') { return null; }
         return is_array($a)&&self::readable($op)&&in_array($op->registrar_key,['enom','namesilo'],true)&&in_array($op->action,['register','renew','transfer'],true)
             &&$op->domain_id===$d->id&&$op->service_id===$d->service_id&&$op->server_id===$d->server_id&&$op->registrar_key===$d->registrar_key&&($a['identity']??null)===self::identity($op)
             &&($a['operation_key']??null)===$op->operation_key&&($a['fingerprint']??null)===$d->account_fingerprint

@@ -39,6 +39,8 @@ class ViewOperation extends RecordDetailPage
     public string $reviewStamp='';
     #[\Livewire\Attributes\Locked]
     public string $answerStamp='';
+    #[\Livewire\Attributes\Locked]
+    public string $answerIdentity='';
     /** The page reads its request's account and release facts once per render (RequestReads). */
     public function getRecord(): Operation { $op=parent::getRecord(); RequestReads::page($op); return $op; }
     public function mount(int|string $record): void
@@ -48,6 +50,7 @@ class ViewOperation extends RecordDetailPage
         $this->reviewStamp=StaffOperationReview::stamp($op,$op->domain);
         // Only a request that needs Enom's answer reads the settings review.
         $this->answerStamp=EnomAnswers::eligible($op,app(Clock::class)->now())?StaffSettingsReview::stamp((int)$op->server_id,null):'';
+        $this->answerIdentity = $this->answerStamp === '' ? '' : EnomAnswers::reviewIdentity($op);
     }
     /** A hidden action unmounts in silence, so an old click is answered here, before Filament drops it. */
     public function mountAction(string $name, array $arguments=[], array $context=[]): mixed
@@ -67,8 +70,11 @@ class ViewOperation extends RecordDetailPage
     }
     private function changed(string $name): bool
     {
-        if (!isset(StaffOperationReview::ACTIONS[$name])) { return false; }
+        if ($name !== 'enom_answer' && !isset(StaffOperationReview::ACTIONS[$name])) { return false; }
         RequestReads::renew(); $op=$this->getRecord()->refresh();
+        if ($name === 'enom_answer') {
+            return !EnomAnswers::eligible($op, app(Clock::class)->now()) || !hash_equals($this->answerIdentity, EnomAnswers::reviewIdentity($op));
+        }
         return !hash_equals($this->reviewStamp,StaffOperationReview::stamp($op,$op->domain))||!OperationActions::relevant($name,$op);
     }
     protected function afterActionCalled(Action $action): void
@@ -98,7 +104,7 @@ class ViewOperation extends RecordDetailPage
     public function releaseAction(): Action { return $this->pageAction('release'); }
     public function history_recoveryAction(): Action { return HistoryRecovery::action($this->getRecord()); }
     /** Sits on the one request that can't settle itself. */
-    public function enom_answerAction(): Action { return EnomAnswerAction::make($op=$this->getRecord(),$this->answerStamp,self::renewal($op)); }
+    public function enom_answerAction(): Action { return EnomAnswerAction::make($op=$this->getRecord(),$this->answerStamp,self::renewal($op),$this->answerIdentity); }
     /** A free change's final result, on the reply row where a paid one records the registrar support answer. */
     public function mark_failedAction(): Action { return $this->pageAction('mark_failed'); }
     private function pageAction(string $name): Action

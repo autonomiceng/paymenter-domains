@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Environment,ExecutionRecord,Histo
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport,TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, ReadToken, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,HistoryAcceptances,MoneyWorkSchema,ObservationCandidates,ObservationSchema,OperationReconciliation,ReconciliationEvidence,Refunds,RegistrarCheck,ReminderSchema,RenewalAuthority,Runtime,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Purchase answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
@@ -25,7 +25,7 @@ $staffCredit = static function ($op) use ($staff, $clock): void {
     (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed purchase');
 };
 $review=static fn($op)=>new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record exact synthetic purchase answer');
-$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::identity($op),'outcome'=>$outcome,
+$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::reviewIdentity($op),'outcome'=>$outcome,
     'order_reference'=>$outcome==='accepted'?'9001':'','processed_at'=>'2026-10-18T05:00:01-07:00',
     'case_reference'=>'synthetic-purchase-case','evidence'=>'Registrar confirmed the account, domain, sealed attempt, exact order number and processing time with UTC offset.','confirmed'=>true];
 $wireState=(object)['name'=>'','calls'=>[],'fault'=>'','orders'=>[],'during'=>null];
@@ -164,7 +164,7 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
         // Save the observation after the answer row is written, before the operation's rejection is saved.
         Operation::updating(static function (Operation $saving) use ($op, $token, $clock): void {
             if ($saving->id !== $op->id || !$saving->isDirty('state') || $saving->state !== 'rejected') { return; }
-            same('not_processed', OperationAttempts::evidence($token->operationId, $token->attemptId, 'settlement')['outcome'] ?? null,
+            same('not_processed', OperationAttempts::evidence($token->operationId, $token->attemptId, PurchaseFinalAnswer::KIND)['outcome'] ?? null,
                 'The staff answer precedes the observation');
             same(Transition::Applied, OperationWriter::at($clock->now())->recordObservation($token, ['owned' => true, 'expiry' => '2027-10-18'], $clock->now()),
                 'The sealed attempt retains the positive registrar observation');
@@ -186,7 +186,7 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
     $settings->run($review($op),$input($op,$outcome),$clock->now());$op->refresh();
     same($attempt,$op->attempt,'Answer never changes the original sent attempt');
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
-    $kind = $outcome === 'accepted' ? 'answer' : 'settlement';
+    $kind = $outcome === 'accepted' ? 'answer' : PurchaseFinalAnswer::KIND;
     same($outcome, OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, $kind)['outcome'] ?? null,
         'Audited answer addresses the original registration attempt');
     if (in_array($scenario, ['expired_read', 'inherited_read'], true)) {

@@ -6,7 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, OperationAttempts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, OperationAttempts, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -35,6 +35,11 @@ final class StaffOperationReview
         };
         $snapshot = [RenewalProof::stampRow($op), $d->getRawOriginal()];
         if ($attempt !== null) { $snapshot[] = $attempt; }
+        if ($op->state === 'rejected' && AcquisitionAttempt::key($op->action) !== null) {
+            $lock = DB::transactionLevel() > 0;
+            $facts = PurchaseFinalAnswer::attempt($op, $lock);
+            $snapshot[] = [$facts?->token, $facts?->purchaseEvidence->revision, RefundProof::purchaseReturn($op, $d)];
+        }
         return hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
     }
     public static function ticket(int $actor,int $domain,int $op,string $action,string $stamp,Clock $clock): string

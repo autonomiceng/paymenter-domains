@@ -53,7 +53,7 @@ $role=\App\Models\Role::create(['name'=>'Support answers','permissions'=>$permis
 $settings=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites($native,$sellers,$bindings);
 $review=static fn($op)=>new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($staff->id,$op->server_id,null,'enom_answer',
     \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($staff->id,$op->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp($op->server_id,null)),'Record final synthetic Enom answer');
-$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::identity($op),
+$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::reviewIdentity($op),
     'outcome'=>$outcome,'order_reference'=>$outcome==='accepted'?'9001':'','case_reference'=>'synthetic-case-123','evidence'=>'Enom checked the exact account, domain and attempt time. Final answer as selected.','confirmed'=>true];
 foreach(['accepted','not_processed'] as $outcome){
     [$op]=$prepare(placeholderComFixtureName('support-'.str_replace('_','-',$outcome).'-placeholder.com'),'absent');$attempt=$op->attempt;$before=$writer->calls;
@@ -66,9 +66,11 @@ foreach(['accepted','not_processed'] as $outcome){
     $role->update(['permissions'=>array_diff($permissions,['admin.domains.settings.enom_answer'])]);commerceReject(fn()=>$settings->run($r,$input($op,$outcome),$clock->now()));$role->update(['permissions'=>$permissions]);
     $settings->run($r,$input($op,$outcome),$clock->now());$op->refresh();
     same($attempt,$op->attempt,'Support answer preserves original sealed attempt');
-    same($staff->id,$op->policy['enom_answer']['actor_id'],'Answer retains accountable staff identity');
+    $final = $outcome === 'accepted' ? $op->policy['enom_answer']
+        : \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($op->acquisitionAttemptFacts())?->answer;
+    same($staff->id,$final['actor_id'],'Answer retains accountable staff identity');
     commerceReject(fn()=>$settings->run($r,$input($op,$outcome),$clock->now()));
-    commerceReject(fn()=>$op->update(['policy'=>array_diff_key($op->policy,['enom_answer'=>true])]));$op->refresh();
+    commerceReject(fn()=>$op->update(['policy'=>[...$op->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));$op->refresh();
     if($outcome==='accepted'){
         same('succeeded',$reconcile->run($op->id)->state,'Exact supported order read settles old uncertainty');
         same('staff_answer',$op->fresh()->attempt['reconciliation']['source'],'Completion distinguishes staff evidence from a captured wire reply');

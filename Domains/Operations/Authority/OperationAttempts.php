@@ -303,7 +303,7 @@ final class OperationAttempts
     {
         return self::attempt($token, $lock)?->purchaseEvidence?->positive() !== false
             || DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $token->operationId, 'attempt_id' => $token->attemptId])
-            ->whereIn('kind', ['observation', 'held', 'settlement', 'answer', ...($unsealed ? ['admission', 'reply', 'decision'] : [])])
+            ->whereIn('kind', ['observation', 'held', 'settlement', 'answer', PurchaseFinalAnswer::KIND, ...($unsealed ? ['admission', 'reply', 'decision'] : [])])
             ->when($lock, fn ($q) => $q->lockForUpdate())->first(['id']) !== null;
     }
 

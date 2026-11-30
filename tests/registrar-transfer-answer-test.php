@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, ReadToken, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,PricingRule,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
@@ -16,7 +16,10 @@ $staffCredit = static function ($op) use ($staff, $clock): void {
     (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed transfer');
 };
 $review=static fn($op)=>new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record exact synthetic registrar answer');
-$answer=static fn($op)=>['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::identity($op),'outcome'=>'transfer_rejected',
+// Keep the same fixture usable on the pre-binding revision for the regression.
+$boundAnswers = method_exists(EnomAnswers::class, 'reviewIdentity');
+$reviewIdentity = $boundAnswers ? EnomAnswers::reviewIdentity(...) : EnomAnswers::identity(...);
+$answer=static fn($op)=>['operation_id'=>$op->id,'attempt_hash'=>$reviewIdentity($op),'outcome'=>'transfer_rejected',
     'order_reference'=>'9001','transfer_status'=>'Transfer Rejected','charge'=>'99.00','registrar_refund'=>'93.05','final_confirmed'=>true,
     'case_reference'=>'synthetic-transfer-case','evidence'=>'Registrar checked this account, domain, original attempt time and exact order. The transfer cannot complete; the charge and refund are settled.','confirmed'=>true];
 $rejected=static function($label,$charged=false)use($prepare,$observe,$reconcile){
@@ -88,7 +91,7 @@ foreach(['evidence','confirmation','finality','status','pending','unknown','refe
     $role->update(['permissions'=>$permissions]);
     same(null,$op->fresh()->funding['refund']??null,'Invalid support evidence never returns money: '.$fault);
 }
-$foreign=$rejected('foreign');$bad=$answer($foreign);$bad['attempt_hash']=EnomAnswers::identity($op);
+$foreign=$rejected('foreign');$bad=$answer($foreign);$bad['attempt_hash']=$reviewIdentity($op);
 commerceReject(fn()=>$settings->run($review($foreign),$bad,$clock->now()));
 $before=App\Models\Credit::where('user_id',$user->id)->sum('amount');
 // Through the staff dialog: its one confirmation also states the result and amounts are final, as the writer requires.
@@ -105,11 +108,12 @@ $staffCredit($op); $op->refresh();
 same('cancelled',$op->domain->service->status,'Staff Credit closes the native service');
 same($attempt,$op->attempt,'Sent attempt remains byte-for-byte intact');
 $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('transfer', 1));
-$settlement = OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement');
+$settlement = $boundAnswers ? PurchaseFinalAnswer::latest($sealed)?->answer
+    : OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement')['evidence']['answer'];
 same('transfer_rejected', $settlement['outcome'] ?? null, 'Audited finality settles the exact original attempt');
 same(['amount'=>'5.95','currency'=>'USD'],$op->cost['actual'],'Only the net failed fee is absorbed');
-same(['99.00','93.05','Transfer Rejected','9001'],array_map(fn($k)=>$op->policy['enom_answer'][$k],['charge','registrar_refund','transfer_status','order_reference']),'Exact final amounts, status and order retained');
-same($staff->id,$op->policy['enom_answer']['actor_id'],'Accountable staff identity retained');
+same(['99.00','93.05','Transfer Rejected','9001'],array_map(fn($k)=>$settlement[$k],['charge','registrar_refund','transfer_status','order_reference']),'Exact final amounts, status and order retained');
+same($staff->id,$settlement['actor_id'],'Accountable staff identity retained');
 same($op->amount,$op->funding['refund']['amount'],'Customer receives the full original payment');
 same(PricingRule::units((string)$before,2)+PricingRule::units($op->amount,2),PricingRule::units((string)App\Models\Credit::where('user_id',$user->id)->sum('amount'),2),'Customer credit is exact and occurs once');
 expect(TransferRejections::proved($op,$op->domain),'Saved finality reconstructs independently');
@@ -117,7 +121,7 @@ commerceReject(fn()=>$settings->run($review($op),$answer($op),$clock->now()));
 same(null,$refunds->creditRejected($op->id),'Recovery never returns a second payment');
 commerceReject(fn()=>RefundProof::requireUnsent($op,$op->domain));
 commerceReject(fn()=>$op->update(['attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent']]));
-commerceReject(fn()=>$op->fresh()->update(['policy'=>array_diff_key($op->policy,['enom_answer'=>true])]));
+commerceReject(fn()=>$op->fresh()->update(['policy'=>[...($op->policy ?? []), 'enom_answer'=>[...$settlement, 'actor_id'=>0]]]));
 $writes=$state->calls;$engine->execute($op->id);same($writes,$state->calls,'Closure never repeats transferDomain');
 // The answer can close a charged transfer before or after an expired check finishes.
 RuntimeSchema::install();
@@ -140,7 +144,7 @@ foreach ([true, false] as $checkFirst) {
         $checked = $check->finish($charged, $read);
         same($beforeCheck, $checked->policy['status_check'], 'An expired check cannot publish a new status');
     }
-    $settings->run($review($charged), $answer($charged), $clock->now());
+    $settings->run($review($charged), [...$answer($charged), 'charge'=>'7.00', 'registrar_refund'=>'1.05'], $clock->now());
     $closed = $charged->fresh();
     expect(TransferRejections::proved($closed, $closed->domain), 'The final answer settles the charged transfer and its refund');
     if (!$checkFirst) {
@@ -172,7 +176,7 @@ $observe->during = $closeOnOwnership = static function () use (
     $until = OperationAttempts::sealed((int) $late->id, $step)->readUntil;
     expect($until !== null && $until > $clock->now(), 'The ownership exchange starts before the read expires');
     $clock->instant = $until;
-    $settings->run($review($late), $answer($late), $clock->now());
+    $settings->run($review($late), [...$answer($late), 'charge'=>'7.00', 'registrar_refund'=>'1.05'], $clock->now());
     $staffCredit($late);
     $closed = $late->fresh();
     expect(TransferRejections::proved($closed, $closed->domain) && isset($closed->funding['refund']),
@@ -186,6 +190,52 @@ same('owned', OperationAttempts::attempt($sealed->token)->purchaseEvidence->owne
 unset($observe->missingExpiry);
 same($closedSnapshot, $snapshot($finished), 'The late check leaves the rejection, schedule and refund unchanged');
 same(null, OperationAttempts::sealed((int) $late->id, $step)->readToken, 'The late check releases its read');
+
+// A late settled registrar refund changes the reviewed accounting before Staff Credit.
+$changed = $rejected('support-late-refund', true);
+$clock->instant = new DateTimeImmutable('@'.TransferPolling::schedule($changed, $clock->now()->getTimestamp())['next_read_at']);
+$observe->fault = 'owner';
+$creditTicket = $originalAnswer = null;
+$observe->during = $finishAfterAnswer = static function () use (
+    &$finishAfterAnswer, &$creditTicket, &$originalAnswer, $changed, $observe, $clock, $settings, $review, $answer, $staff, $step
+): void {
+    if (end($observe->calls) !== 'orderDetails') { $observe->during = $finishAfterAnswer; return; }
+    $clock->instant = OperationAttempts::sealed($changed->id, $step)->readUntil;
+    $originalAnswer = [...$answer($changed), 'charge' => '7.00', 'registrar_refund' => '0.00'];
+    $settings->run($review($changed), $originalAnswer, $clock->now());
+    $op = $changed->fresh();
+    $creditTicket = StaffOperationReview::ticket($staff->id, $op->domain_id, $op->id, 'credit', StaffOperationReview::stamp($op, $op->domain), $clock);
+};
+$beforeCredit = $credit();
+$changed = $creditedRead->run($changed->id);
+same('2.00', OperationAttempts::sealed($changed->id, $step)->purchaseEvidence->order['credited_usd'], 'Late wire facts retain the settled refund');
+commerceReject(fn () => (new StaffOperations($clock))->run($staff, $changed->domain_id, $changed->id, 'credit', $creditTicket, 'Return the confirmed failed transfer'));
+commerceReject(fn () => $staffCredit($changed));
+same([$beforeCredit, null], [$credit(), $changed->fresh()->funding['refund'] ?? null], 'New registrar accounting prevents both old and fresh credit reviews of the stale answer');
+$corrected = [...$answer($changed), 'charge' => '7.00', 'registrar_refund' => '2.00',
+    'evidence' => 'Registrar confirmed this attempt and order 9001. The earlier reply missed the USD 2.00 refund, which has now settled against the USD 7.00 charge. The transfer cannot complete.'];
+$changedAttempt = OperationAttempts::sealed($changed->id, $step);
+$oldAnswer = PurchaseFinalAnswer::latest($changedAttempt);
+same([$oldAnswer->reviewedRevision + 1, $oldAnswer->revision + 1], [$oldAnswer->revision, $changedAttempt->purchaseEvidence->revision],
+    'Fencing binds the answer to the resulting revision and the late refund advances it again');
+commerceReject(fn () => $settings->run($review($changed), $originalAnswer, $clock->now()));
+Illuminate\Support\Facades\Auth::setUser($staff->fresh());
+$changed = $changed->fresh();
+$correctionStamp = Review::stamp($changed->server_id, null);
+$correctionAction = \Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($changed, $correctionStamp);
+expect($correctionAction->isVisible(), 'The existing support action is offered for stale final accounting');
+$correctionAction->data([...$corrected, 'review_key' => Review::ticket($staff->id, $changed->server_id, null, 'enom_answer', $correctionStamp)])->call();
+$newAnswer = PurchaseFinalAnswer::latest(OperationAttempts::sealed($changed->id, $step));
+same([$oldAnswer->id, $changedAttempt->purchaseEvidence->revision], [$newAnswer->replaces, $newAnswer->revision],
+    'The replacement links the old audit and binds current evidence');
+$equalRevision = [...$corrected, 'attempt_hash' => $reviewIdentity($changed->fresh())];
+commerceReject(fn () => $settings->run($review($changed->fresh()), $equalRevision, $clock->now()));
+same($newAnswer->id, PurchaseFinalAnswer::latest(OperationAttempts::sealed($changed->id, $step))->id,
+    'At most one final answer is retained per evidence revision');
+$staffCredit($changed);
+$changed->refresh();
+same(['5.00', $changed->amount], [$changed->cost['actual']['amount'], $changed->funding['refund']['amount']],
+    'A fresh audited correction retains the absorbed fee and allows the one full customer return');
 
 // Original-receipt returns use the existing idempotent gateway recovery after a lost reply.
 require __DIR__.'/Support/money-receipt.php';
