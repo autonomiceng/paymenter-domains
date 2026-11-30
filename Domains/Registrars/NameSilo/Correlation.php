@@ -21,7 +21,9 @@ final class Correlation
         if ($attempt->windowEnd->getTimestamp() - $attempt->windowStart->getTimestamp() > 604800) { return new Evidence; }
         $policy = $attempt->historyAcceptance; $complete = $policy?->covers($attempt, $context->now()) ?? false;
         $candidates = [];
-        $unreadable = false;
+        $markGap = static function () use ($context, &$complete): void { $context->exchangeFailed(); $complete = false; };
+        $readingListedOrders = false;
+        $label = match ($attempt->query->action) { Action::Register => 'registration', Action::Renew => 'renewal', Action::Transfer => 'transfer' };
         try {
             if ($attempt->providerReference !== null) { $ids = [$attempt->providerReference]; }
             else {
@@ -31,36 +33,30 @@ final class Correlation
                 $to = $attempt->windowEnd->setTimezone($zone)->modify('+1 day')->format('Y-m-d');
                 $reply = $this->client->read(Request::listOrders($from, $to), $context);
                 if ($reply->outcome !== Outcome::Success) { return new Evidence; }
-                $unreadable = $reply->value('history_complete') !== true;
-                $rows = self::rows($reply->value('order')); $ids = [];
-                if (count($rows) > 20) { $unreadable = true; return new Evidence; }
-                foreach ($rows as $row) {
-                    $id = $row['order_number'] ?? null;
-                    if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id) || in_array($id, $ids, true)) {
-                        $unreadable = true; return new Evidence;
-                    }
-                    $ids[] = $id;
-                }
+                $rows = self::rows($reply->value('order'));
+                if (count($rows) > 20) { $markGap(); return new Evidence; }
+                $ids = array_values(array_unique(array_column($rows, 'order_number')));
+                $readingListedOrders = $ids !== [];
+                if ($reply->value('history_complete') !== true || count($ids) !== count($rows)) { $markGap(); }
             }
             foreach ($ids as $id) {
-                if ($unreadable) { $context->exchangeFailed(); $complete = false; }
-                $unreadable = false;
                 $reply = $this->client->read(Request::orderDetails($id), $context);
-                if ($reply->outcome !== Outcome::Success) { $complete = false; continue; }
-                $unreadable = $reply->value('history_complete') !== true;
+                if ($reply->outcome !== Outcome::Success) {
+                    if ($readingListedOrders) { $markGap(); }
+                    $complete = false; continue;
+                }
+                if ($reply->value('history_complete') !== true) { $markGap(); }
                 $rows = self::rows($reply->value('order_details'));
-                if ($reply->value('order_number') !== $id || !$rows || count($rows) > 200) { $unreadable = true; continue; }
+                if (!$rows || count($rows) > 200) { $markGap(); continue; }
                 foreach ($rows as $row) {
-                    $label = match ($attempt->query->action) { Action::Register => 'registration', Action::Renew => 'renewal', Action::Transfer => 'transfer' };
                     $description = is_string($row['description'] ?? null) ? $row['description'] : '';
-                    if (preg_match('/^'.preg_quote($attempt->query->name, '/').' - (?i:'.$label.')$/D', $description) !== 1
-                        || ($row['years_qty'] ?? null) !== (string) $attempt->query->years) {
-                        try {
-                            if (!preg_match('/^(.+) - ((?i:registration|renewal|transfer))$/D', $description, $parts)) { $unreadable = true; }
-                            elseif (CanonicalName::normalize($parts[1]) === $attempt->query->name) { $complete = false; }
-                        } catch (\InvalidArgumentException) { $unreadable = true; }
-                        continue;
-                    }
+                    if (!preg_match('/^(.+) - ((?i:registration|renewal|transfer))$/D', $description, $parts)) { $markGap(); continue; }
+                    try { $name = CanonicalName::normalize($parts[1]); }
+                    catch (\InvalidArgumentException) { $markGap(); continue; }
+                    if ($name !== $attempt->query->name || strtolower($parts[2]) !== $label) { continue; }
+                    $term = $row['years_qty'] ?? null;
+                    if ($parts[1] !== $name || !is_string($term) || !preg_match('/^[1-9][0-9]?$/D', $term)) { $markGap(); continue; }
+                    if ($term !== (string) $attempt->query->years) { continue; }
                     $date = $policy?->date($reply->value('order_date'));
                     // Support binds an exact order and its otherwise unproven provider clock. Readback must agree.
                     if($attempt->execution===\Paymenter\Extensions\Servers\Domains\Data\ExecutionRecord::StaffAnswer&&$attempt->supportedOrderDate!==null){
@@ -90,11 +86,10 @@ final class Correlation
                     if (count($candidates) === 200) { return new Evidence(candidates: $candidates); }
                 }
             }
+            $readingListedOrders = false;
         } catch (\RuntimeException|\InvalidArgumentException) { $complete = false; } // Exhaustion/refusal never resolves the original attempt.
-        finally {
-            if ($unreadable) { $context->exchangeFailed(); }
-        }
-        return new Evidence(candidates: $candidates, historyComplete: $complete && !$unreadable);
+        finally { if ($readingListedOrders) { $markGap(); } }
+        return new Evidence(candidates: $candidates, historyComplete: $complete);
     }
     private static function rows(mixed $rows): array
     {

@@ -40,16 +40,21 @@ final class ResponseParser
         }
         if ($code !== 300) {
             // Even a documented refusal cannot erase contradictory purchase/order evidence.
-            $evidence = array_intersect(['order_amount', 'order_number', 'order_details'], array_keys($reply));
+            $financialRead = in_array($request->command, ['listOrders', 'orderDetails', 'getDomainInfo'], true);
+            $evidence = array_intersect(['order_amount', 'order_number', 'order_details'], array_keys($reply))
+                || ($financialRead && array_key_exists('order', $reply));
             $rejected = $this->refusal($request->command, $code) && !$evidence;
             return new RegistrarResult($rejected ? Outcome::Rejected : Outcome::Unknown, $code, [],
-                $rejected ? $this->scope($code) : null, ReplyState::Decoded);
+                $rejected ? $this->scope($code) : null, $financialRead && $evidence ? ReplyState::Interrupted : ReplyState::Decoded);
         }
         if (in_array($request->command, ['checkRegisterAvailability', 'checkTransferAvailability'], true)) {
             $reply = $this->availability($request, $reply);
         }
         if ($request->command === 'contactList') { $reply['default_contact'] = DefaultContact::fromReply($reply); }
         if (!$this->validSuccess($request, $reply)) { return new RegistrarResult(Outcome::Unknown, 300); }
+        // Associative decoding collapses an empty object and an explicit empty order list.
+        if ($request->command === 'listOrders' && $reply['order'] === []
+            && !is_array(json_decode($body, false, 24)->reply->order)) { return new RegistrarResult(Outcome::Unknown, 300); }
         if ($request instanceof RegistrarRequest && $request->allowMissingExpiry && !is_string($reply['expires'] ?? null)) {
             unset($reply['expires']);
         }

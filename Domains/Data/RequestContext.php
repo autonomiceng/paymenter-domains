@@ -69,7 +69,7 @@ final class RequestContext
 
     public function highestExpiry(): ?DomainSnapshot { return $this->seenDomain; }
     private int $failedExchanges = 0;
-    /** Exchanges without an attributable, usable registrar reply for the bounded read. */
+    /** Unusable replies or listed orders left unread in the bounded read; any count interrupts it. */
     public function failedExchanges(): int { return $this->failedExchanges; }
     public function exchangeFailed(): void { $this->failedExchanges++; }
     /** A transport may prove that the current admitted exchange stopped before dispatch. */
