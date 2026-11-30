@@ -16,7 +16,6 @@ SQLite is exercised offline; MariaDB DDL/locking acceptance remains a release ga
 - Existing columns preserve their Enom meanings, including encrypted snapshot/renewal policy/
   observation and payload/policy/cost, provider IDs, nullable global reservation, exact-term
   registration costs, annual renewal/transfer costs, sale holds and per-TLD rule overrides.
-  `reminders` remains the source JSON-in-text representation; casts do not rewrite source bytes.
 - All bound rows add `registrar_key` and `account_fingerprint`; operations also freeze generation,
   encrypted `attempt` and `funding`. Conversion must derive these from accepted binding and source
   evidence, preserving absent versus recorded-null execution, seals, refunds and obligations.
@@ -31,8 +30,8 @@ SQLite is exercised offline; MariaDB DDL/locking acceptance remains a release ga
   cost/retail, unit/source, freshness and revision. Account identity qualifies the row; unique server
   binding makes an additional registrar column in the price unique key redundant. Conversion of
   native acquisition prices and catalogue costs must retain units rather than guess annual totals.
-- Shared default rule remains a native setting, as in Enom; `use_default_rule` and overrides stay
-  per TLD/account. No unified retail table or cost floor is introduced. Seller policy arrives in 09.
+- The business-wide rule is stored once. A TLD can override it in `catalogue_intent.pricing_rule`;
+  an absent or null rule inherits. Seller policy arrives in 09.
 
 This is a mapping design, not the converter or accepted installed-schema evidence. Customized
 notifications/native financial rows remain upstream and must be explicitly covered by slice 41.

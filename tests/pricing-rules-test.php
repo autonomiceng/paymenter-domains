@@ -5,13 +5,14 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/accounts.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Services\{FoundationSchema, PricingRule, PricingRules};
 // Default-rule writes require an active catalogue generation, even in this arithmetic fixture.
 (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
 $a = fixtureAccount(1, 'enom', 'account-a'); $b = fixtureAccount(2, 'namesilo', 'account-b');
 foreach (['com', 'net', 'org'] as $ending) { Tld::create(tldColumns([...$a, 'tld' => $ending])); }
-$override = Tld::create(tldColumns([...$a, 'tld' => 'io', 'use_default_rule' => false, 'pricing_mode' => 'markup_amount', 'markup' => '2.00']));
+$override = Tld::create(tldColumns([...$a, 'tld' => 'io', 'catalogue_intent' => OfferState::json(['pricing_rule' => [...PricingRule::DEFAULT, 'mode' => 'markup_amount', 'markup' => '2.00']])]));
 $other = Tld::create(tldColumns([...$b, 'tld' => 'com']));
 $override->refresh(); $other->refresh();
 $rules = new PricingRules;
@@ -25,7 +26,8 @@ DB::beginTransaction();
 try {
     $server = Server::findOrFail(1);
     fixtureBusinessChoice('domains_pricing_default_rule',['mode'=>'markup_fee_percent','markup'=>'30','round_up'=>'none']);
-    $custom = $override->fresh(); $custom->pricing_mode = 'markup_fee_percent';
+    $custom = $override->fresh(); $intent = OfferState::decode($custom->catalogue_intent);
+    $intent['pricing_rule']['mode'] = 'markup_fee_percent'; $custom->catalogue_intent = OfferState::json($intent);
     $default = Tld::where('server_id', 1)->where('tld', 'com')->firstOrFail();
     $snapshot = ['percent' => '7.00', 'fixed' => '0.70'];
     same($snapshot, $rules->rule($custom, false, $snapshot)['card_fee'], 'Custom rule uses the supplied account fee');

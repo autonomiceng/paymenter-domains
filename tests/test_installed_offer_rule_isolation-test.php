@@ -18,9 +18,8 @@ extract(offerCommerceFixture());tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $com=Tld::findOrFail($tlds[0]->id);
 $broken=$com->replicate();$intent=OfferState::decode($com->catalogue_intent);
-unset($intent['pricing_rule']);$intent['sell']=false;
-$broken->fill(['tld'=>'invalid','catalogue_intent'=>OfferState::json($intent),'catalogue_published_revision'=>null,
-    'use_default_rule'=>false,'pricing_mode'=>'fixed','fixed_register'=>null,'fixed_renew'=>null,'fixed_transfer'=>null])->save();
+$intent['pricing_rule']=['mode'=>'fixed','round_up'=>'none'];$intent['sell']=false;
+$broken->fill(['tld'=>'invalid','catalogue_intent'=>OfferState::json($intent),'catalogue_published_revision'=>null])->save();
 $badIntent=$broken->catalogue_intent;
 $savedPrice=$storefront->offer('com','register',1)['price'];
 DB::table('domains_tlds')->where('id',$com->id)->update(['catalogue_facts'=>null,'catalogue_published_revision'=>null]);

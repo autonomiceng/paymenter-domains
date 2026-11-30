@@ -56,7 +56,8 @@ final class TldFacts
 
     /** "Default pricing", "Fixed price" or "Custom markup" for a TLD row. */
     public static function pricing(Tld $t): string
-    { $catalogue=self::catalogue();return !$catalogue->own($t)?'Default pricing':($catalogue->pricing((int)$t->server_id,$t)['mode']==='fixed'?'Fixed price':'Custom markup'); }
+    { $catalogue=self::catalogue();return match($catalogue->own($t)){null=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL,
+        false=>'Default pricing',true=>$catalogue->pricing((int)$t->server_id,$t)['mode']==='fixed'?'Fixed price':'Custom markup'}; }
     /** Label from the already selected legacy page; no mode query per table row. */
 
     /** "$12.00", the one money format on every page (prices are USD only); costs keep their exact precision ("$12.3456"). Null when there is no amount. */
@@ -363,8 +364,11 @@ final class TldFacts
     public static function syncCause(?string $code): string { return self::CAUSES[$code]??self::CAUSES['read_exception']; }
     public static function refreshState(int $serverId): string
     {
-        $failure=self::syncFailure($serverId);
-        return $failure?'Sync failed: '.$failure['cause']:'Synced';
+        $status=\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed()?->progress($serverId)??['state'=>'idle'];
+        return !empty($status['failure'])?'Sync failed: '.self::syncCause($status['failure']):match($status['state']){
+            'idle'=>'Not read yet','ready'=>isset($status['succeeded_at'])?'Synced':'Not read yet',
+            default=>ucfirst($status['state']),
+        };
     }
     /** Sales stop at this saved-cost age; a sync restores eligible prices. */
     public const SYNC_WARN_DAYS=PriceCatalogue::MAX_COST_AGE_SECONDS/86400;
@@ -384,32 +388,4 @@ final class TldFacts
     /** The plain cause for a failure code. A call-capacity failure names the calls needed and left when we know them.
      * The TLD list and the staff alert use the same words; the alert keeps the numbers from when it fired. */
     public static function currentCause(int $serverId, ?string $code): string { return self::syncCause($code); }
-    private static function queue(int $serverId): ?object
-    {
-        if(!\Illuminate\Support\Facades\Schema::hasTable('domains_observation_queues')){return null;}
-        return \Illuminate\Support\Facades\DB::table('domains_observation_queues')->where('server_id',$serverId)->first();
-    }
-    private static function refreshCode(?string $code): ?string
-    { return $code===null?null:(in_array($code,['read_unavailable',...\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::CODES],true)?$code:'read_exception'); }
-    /** Active hold or last retained failure after resume/success. at is the retained failure time, not refresh time. */
-    public static function refreshFacts(int $serverId, ?object $row = null): ?array
-    {
-        $row??=self::queue($serverId);
-        if(!$row){return null;}
-        try{$audit=json_decode($row->catalogue_audit??'[]',true,8,JSON_THROW_ON_ERROR);}
-        catch(\JsonException){$audit=[];}
-        if(!is_array($audit)){$audit=[];}
-        foreach(array_reverse($audit) as $failure){
-            if(($failure['kind']??null)==='price_sync'&&$row->catalogue_hold===null){
-                // Automatic retry and recovery are quiet. A partial price update cannot clear an account failure.
-                return ($failure['state']??null)==='failed'?array_intersect_key($failure,array_flip(['kind','code','server_id','account_fingerprint','at'])):null;
-            }
-            if(in_array($failure['code']??null,\Paymenter\Extensions\Servers\Domains\Services\ReadFailure::CODES,true)
-                &&($row->catalogue_hold===null||$failure['code']===$row->catalogue_hold)){
-                return array_intersect_key($failure,array_flip(['code','server_id','account_fingerprint','at']));
-            }
-        }
-        return $row->catalogue_hold===null?null:['code'=>self::refreshCode($row->catalogue_hold),'server_id'=>(int)$row->server_id,
-            'account_fingerprint'=>$row->account_fingerprint,'at'=>null];
-    }
 }

@@ -56,19 +56,19 @@ final class Snapshots
             'checking_sales'=>!$chosen&&!$invalidRule&&$selected&&$label===TldFacts::TERMS_CHECKING,
             'seller'=>isset($sellers[$t->tld])?(int)$sellers[$t->tld]:null,'holders'=>$holders,
             'demo'=>\Paymenter\Extensions\Servers\Domains\Support\DemoData::is($account),'intent'=>array_intersect_key(get_object_vars($unreadable?new Intent:OfferState::intent($t,$badDefaults?[]:$d)),array_flip(['sell','longest','transfers','stops','defaultTransfers','salesPaused'])),'defaults'=>self::publicDefaults($d,$grants->costs),
-            'unreadable'=>$unreadable,'own'=>$own,'pricing'=>!$own?'Default pricing':(($raw['pricing_rule']['mode']??$t->pricing_mode)==='fixed'?'Fixed price':'Custom markup'),'offers'=>$all,'facts'=>$facts];
+            'unreadable'=>$unreadable,'own'=>$own,'pricing'=>!$own?'Default pricing':(($raw['pricing_rule']['mode']??null)==='fixed'?'Fixed price':'Custom markup'),'offers'=>$all,'facts'=>$facts];
     }
     /** The row's saved settings and whether its pricing rule can be used. */
     private static function rule(Tld $t,array $d,bool $badDefaults,array &$pricingOnce): array
     {
-        $unreadable=false;
+        $unreadable=false;$own=null;
         try{
             $raw=OfferState::decode($t->catalogue_intent);
+            $own=isset($raw['pricing_rule']);
             OfferState::intent($t,$badDefaults?[]:$d);
-            $own=Pricing::hasOwn($t);
-        }catch(\Throwable){$raw=[];$own=!$t->use_default_rule;$unreadable=true;}
+        }catch(\Throwable){$raw=[];$unreadable=true;}
         $invalidRule=$unreadable;
-        $ruleKind=$unreadable?'unreadable':(!$own?'default':match($raw['pricing_rule']['mode']??$t->pricing_mode){'fixed'=>'fixed','markup_amount','markup_percent','markup_fee_percent'=>'markup',default=>'pricing'});
+        $ruleKind=$unreadable?'unreadable':(!$own?'default':match($raw['pricing_rule']['mode']??null){'fixed'=>'fixed','markup_amount','markup_percent','markup_fee_percent'=>'markup',default=>'pricing'});
         if(!$unreadable){try{StaffCatalogue::ruleOnce($t,$pricingOnce);}catch(\Throwable){$invalidRule=true;}}
         // Bad account defaults stop sales, but this TLD's own settings and its holders' renewal price stay readable.
         $holderRenewal=!$invalidRule&&$badDefaults?OfferState::money($t->catalogue_retained_annual_retail,2):null;

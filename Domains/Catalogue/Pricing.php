@@ -12,20 +12,18 @@ final class Pricing
     public static function hasOwn(Tld $t): bool
     {
         $intent=OfferState::decode($t->catalogue_intent);
-        return array_key_exists('pricing_rule',$intent)?$intent['pricing_rule']!==null:!$t->use_default_rule;
+        return isset($intent['pricing_rule']);
     }
-    public static function own(Tld $t, ?array $fee=null): ?array
+    public static function own(Tld $t): ?array
     {
-        $intent=OfferState::decode($t->catalogue_intent);
-        if(array_key_exists('pricing_rule',$intent)){return $intent['pricing_rule'];}
-        // F51 leaves saved TLD overrides in place, including those converted before this integration.
-        return $t->use_default_rule?null:(new PricingRules)->rule($t,false,$fee);
+        return OfferState::decode($t->catalogue_intent)['pricing_rule'] ?? null;
     }
-    public static function rule(?Tld $t=null,?array $default=null,?array $fee=null): array
+    public static function rule(?Tld $t=null,?array $default=null,?array $fee=null,bool $lock=false): array
     {
-        $rule=$t?self::own($t,$fee):null;
-        $rule??=$default??(new PricingRules)->defaultRule(false,$fee);
-        if($rule['mode']==='markup_fee_percent'){$rule['card_fee']=$fee??CardFee::read();}
+        $rule=$t?self::own($t):null;
+        $rule??=$default;
+        if($rule===null){return (new PricingRules)->defaultRule($lock,$fee);}
+        if(($rule['mode']??null)==='markup_fee_percent'){$rule['card_fee']=$fee??CardFee::read($lock);}
         return \Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate($rule);
     }
     /** An unreadable own rule keeps this offer unpublished. Shared settings must be readable. */

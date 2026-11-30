@@ -20,13 +20,6 @@ final class OfferSchema extends TableSchema
                 $t->string('registrar_key', 32);
                 $t->string('account_fingerprint', 64);
                 $t->string('tld', 63);
-                $t->boolean('use_default_rule')->default(true);
-                $t->string('round_up', 16)->default('none');
-                $t->string('pricing_mode', 32)->default('markup_percent');
-                $t->decimal('markup', 12, 2)->nullable();
-                $t->decimal('fixed_register', 12, 2)->nullable();
-                $t->decimal('fixed_renew', 12, 2)->nullable();
-                $t->decimal('fixed_transfer', 12, 2)->nullable();
                 $t->json('registry_fields')->nullable();
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();

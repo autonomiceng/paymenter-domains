@@ -46,7 +46,7 @@ foreach(['markup_percent','fixed','default'] as $kind){$case('invalid '.$kind.' 
     if($kind==='fixed'){$rule['fixed']=['register'=>'0','renew'=>'0','transfer'=>'0'];}
     if($kind==='default'){fixtureBusinessChoice(PricingRules::KEY,$rule);$intent=[];}
     else{$intent=['pricing_rule'=>$rule];}
-    DB::table('domains_tlds')->where('id',$t->id)->update(['use_default_rule'=>$kind==='default','pricing_mode'=>$kind==='fixed'?'fixed':'markup_percent','catalogue_intent'=>OfferState::json($intent)]);
+    DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>OfferState::json($intent)]);
     $fact=TldFacts::snapshot($t->fresh());$cause=TldFacts::priceState($fact)['cause'];
     $expected=match($kind){'fixed'=>'Invalid fixed price rule','default'=>'Invalid default pricing rule',default=>'Invalid markup rule'};
     expect(str_contains($cause,$expected),'Correct rule kind: '.$cause);

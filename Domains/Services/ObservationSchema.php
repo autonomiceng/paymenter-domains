@@ -25,9 +25,6 @@ final class ObservationSchema extends TableSchema
                 $t->id();
                 $t->unsignedBigInteger('server_id')->unique();
                 $t->string('account_fingerprint', 64);
-                $t->string('catalogue_claim', 32)->nullable();
-                $t->string('catalogue_hold', 32)->nullable();
-                $t->text('catalogue_audit')->nullable();
                 $t->unsignedBigInteger('cursor')->default(0);
                 $t->unsignedBigInteger('turn')->default(0);
                 $t->unsignedBigInteger('refund_cursor')->default(0);

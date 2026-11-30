@@ -10,8 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewT
 extract(commerceFixture());tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $t=$tlds[0];
-DB::table('domains_tlds')->where('id',$t->id)->update(['tld'=>'invalid','use_default_rule'=>false,
-    'pricing_mode'=>'fixed','fixed_register'=>'0.00','fixed_renew'=>'0.00','fixed_transfer'=>'0.00',
+DB::table('domains_tlds')->where('id',$t->id)->update(['tld'=>'invalid',
     'catalogue_intent'=>json_encode(['pricing_rule'=>['mode'=>'fixed','markup'=>'0.00','round_up'=>'none','fixed'=>['register'=>'0.00','renew'=>'0.00','transfer'=>'0.00']]])]);
 try {
     Livewire\Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])

@@ -17,7 +17,7 @@ final class OfferState
     {
         $money = [
             'domains_prices' => ['wholesale', 'retail'],
-            'domains_tlds' => ['markup', 'fixed_register', 'fixed_renew', 'fixed_transfer', 'catalogue_retained_annual_retail'],
+            'domains_tlds' => ['catalogue_retained_annual_retail'],
         ];
         $query = \Illuminate\Support\Facades\DB::table($table)->select('*');
         $grammar = \Illuminate\Support\Facades\DB::connection()->getQueryGrammar();

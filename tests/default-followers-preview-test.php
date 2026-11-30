@@ -50,7 +50,7 @@ $seed('foreign');DB::table('domains_prices')->where('server_id',$t->server_id)->
 // Other currency rows cannot make a current USD follower stale or fill a missing cost. A follower on another account counts: the rule is shared.
 $eur=$base->first()->replicate();$eur->currency='EUR';$eur->fresh_until=$now;$eur->save();
 DB::table('domains_prices')->where('server_id',$tlds[1]->server_id)->update(['fresh_until'=>$now]);
-$outside=$tlds[1]->replicate();$outside->tld='outside';$outside->use_default_rule=true;$outsideIntent=OfferState::decode($outside->catalogue_intent);$outsideIntent['pricing_rule']=null;$outside->catalogue_intent=OfferState::json($outsideIntent);$outside->save();
+$outside=$tlds[1]->replicate();$outside->tld='outside';$outsideIntent=OfferState::decode($outside->catalogue_intent);$outsideIntent['pricing_rule']=null;$outside->catalogue_intent=OfferState::json($outsideIntent);$outside->save();
 $waiting='.excluded, .foreign, .future and 3 more';
 $actual=$preview();echo 'Follower Price SELECTs (ten followers): '.count($selects)."\n";
 same(1,count($selects),'Ten followers still use one Price SELECT');

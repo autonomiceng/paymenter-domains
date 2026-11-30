@@ -7,7 +7,7 @@ function saveDefaultRule(array $rule, ?\Closure $republish = null): array
 {
     Illuminate\Support\Facades\DB::transaction(static fn () => (new Paymenter\Extensions\Servers\Domains\Services\PricingRules)->saveDefaultRuleLocked(Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate($rule)));
     $summary = ['published' => 0, 'failed' => []];
-    foreach ($republish ? Paymenter\Extensions\Servers\Domains\Models\Tld::where('use_default_rule', true)->orderBy('id')->get() : [] as $tld) {
+    foreach ($republish ? Paymenter\Extensions\Servers\Domains\Models\Tld::orderBy('id')->get()->reject(\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::hasOwn(...)) : [] as $tld) {
         try { $republish($tld); $summary['published']++; } catch (\Throwable) { $summary['failed'][] = '.'.$tld->tld; }
     }
     return $summary;
