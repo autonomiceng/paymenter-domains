@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,SendFailure};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, LiveReservationLimit};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport,DeadlineTransport,Environment,RegistrarRequest,RequestContext,TransportResponse};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport,DeadlineTransport,Environment,ReadNotSent,RegistrarRequest,RequestContext,TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Services\{LiveReservations, OperationClaims, ProviderSendGuard};
 /** Account-bound port. The installed binding factory supplies fresh, verified credentials on every call. */
 final class AdmittedTransport implements DeadlineTransport
@@ -74,6 +74,7 @@ final class AdmittedTransport implements DeadlineTransport
     private function wire(string $origin,string $command,#[\SensitiveParameter] array $parameters,int $timeoutMs,#[\SensitiveParameter] ?string $expectedKey=null): TransportResponse
     {
         $handle=null;$deadline=hrtime(true)+max(0,$timeoutMs)*1000000;
+        $started = false; $write = true;
         try {
             OperationClaims::outside();$feature=self::feature($command);$write=$feature!=='catalogue';
             if($timeoutMs<1||$timeoutMs>25000||getenv('SSLKEYLOGFILE')||!function_exists('curl_init')
@@ -105,6 +106,7 @@ final class AdmittedTransport implements DeadlineTransport
             if(!curl_setopt_array($handle,[CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$remaining),CURLOPT_TIMEOUT_MS=>$remaining])){throw new \RuntimeException;}
             if($write){$this->reservation->consume($command,$parameters);}elseif($day!==LiveReservations::day()){throw new LiveReservationLimit;}
             if(hrtime(true)>=$deadline){throw new LiveReservationLimit;}
+            $started = true;
             $sent=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
             if($sent===false||$status!==200){
                 // Staff see only the fixed failure kind of a purchase, such as its HTTP status; never the body or URL.
@@ -114,7 +116,10 @@ final class AdmittedTransport implements DeadlineTransport
             return new TransportResponse(200,$body);
         }catch(LiveReservationLimit){throw new LiveReservationLimit;}
         catch(SendFailure $failure){throw new SendFailure($failure->category,$failure->timeoutMs);}
-        catch(\Throwable){throw new \RuntimeException('NameSilo transport outcome unresolved.');}
+        catch(\Throwable){
+            if (!$write && !$started) { throw new ReadNotSent('NameSilo transport outcome unresolved.'); }
+            throw new \RuntimeException('NameSilo transport outcome unresolved.');
+        }
         finally{if($handle!==null&&$handle!==false){curl_close($handle);}}
     }
     private function environment(): Environment

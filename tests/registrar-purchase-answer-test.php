@@ -36,6 +36,7 @@ $wire=new class($wireState) implements DeadlineTransport {
         same(0,Illuminate\Support\Facades\DB::transactionLevel(),'Readback stays outside financial locks');$s=$this->s;$s->calls[]=$r->command;
         if ($s->during !== null) { $hook = $s->during; $s->during = null; $hook(); }
         if ($s->fault === 'timeout' && $r->command === 'listOrders') { throw new RuntimeException('Synthetic transport timeout'); }
+        if ($s->fault === 'http-timeout' && $r->command === 'listOrders') { return new TransportResponse(504, ''); }
         $order = $r->parameters()['order_number'] ?? null;
         $reply=match($r->command){
             'orderDetails'=>$order === '9002' && $s->fault === 'incomplete' ? ['code'=>280] : [
@@ -43,7 +44,7 @@ $wire=new class($wireState) implements DeadlineTransport {
                 'order_details'=>[['description'=>($s->fault==='name'?'other.example.com':$s->name).' - registration','years_qty'=>$s->fault==='term'?'2':'1',
                     'status'=>$s->fault==='status' || $order === '9002' ? 'Credited' : 'Processed','subtotal'=>'99.00']]],
             'listOrders'=>['order'=>array_map(static fn($id)=>['order_number'=>$id],$s->orders)],
-            'getDomainInfo'=>($s->orders || in_array($s->fault, ['unowned', 'timeout'], true)) ? ['code'=>280] : ['created'=>'2026-10-18','expires'=>$s->fault==='expiry'?'2026-10-18':'2027-10-18','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes'],
+            'getDomainInfo'=>($s->orders || in_array($s->fault, ['unowned', 'timeout', 'http-timeout'], true)) ? ['code'=>280] : ['created'=>'2026-10-18','expires'=>$s->fault==='expiry'?'2026-10-18':'2027-10-18','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes'],
             default=>throw new LogicException('Exact support order must not enumerate history'),
         }+['code'=>300,'detail'=>'synthetic'];
         return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>$reply]));
@@ -262,7 +263,7 @@ if (property_exists($successor, 'purchaseEvidence')) {
 same([$before, $calls], [nativeFinancialSnapshot($op), $registration->calls], 'Read interruption leaves the holding, payment and send count unchanged');
 
 $inquiryFailures = [];
-foreach (['incomplete', 'timeout'] as $fault) {
+foreach (['incomplete', 'timeout', 'http-timeout'] as $fault) {
     $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
     $registration->mode = 'unknown';
     $op = $runRegistration($nsNew(placeholderComFixtureName('support-inquiry-'.$fault.'-placeholder.com')));
@@ -275,10 +276,10 @@ foreach (['incomplete', 'timeout'] as $fault) {
     $wireState->fault = $fault === 'incomplete' ? 'name' : 'unowned';
     $op = $reconcile->run($op->id);
     $after = OperationAttempts::sealed((int) $op->id, $step);
-    if ($fault === 'timeout') {
+    if ($fault !== 'incomplete') {
         if (!$first->readUnresolved || !$after->readUnresolved || $after->readToken !== null
             || $first->purchaseEvidence->revision < 1 || $first->purchaseEvidence->revision !== $after->purchaseEvidence->revision) {
-            $inquiryFailures[] = 'A timed-out history exchange did not leave an interrupted read for the next check';
+            $inquiryFailures[] = "History exchange $fault did not leave an interrupted read for the next check";
         }
     } else {
         try {
