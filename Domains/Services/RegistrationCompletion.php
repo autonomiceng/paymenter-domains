@@ -20,13 +20,12 @@ final class RegistrationCompletion
             $domain->update(['observation' => ObservationProjection::recordNameservers($domain, $facts->nameservers)]);
         }
         // Persist correction work atomically with acceptance. It has no implicit write authorization.
-        $attempt = $op->attempt;
-        $attempt['registration'] = ['accepted' => true, 'query' => ['name' => $facts->query->name, 'years' => $facts->query->years],
+        $registration = ['accepted' => true, 'query' => ['name' => $facts->query->name, 'years' => $facts->query->years],
             'order_reference' => $facts->orderReference, 'response_expiry' => $facts->responseExpiry?->value,
             'financial_completion' => 'awaiting_unique_charge'];
-        $attempt['corrections'] = array_fill_keys($facts->corrections, ['state' => 'authorization_required', 'readback_required' => true]);
+        $corrections = array_fill_keys($facts->corrections, ['state' => 'authorization_required', 'readback_required' => true]);
         // No owned/expiry/billing anchor until22 accepts original-attempt charge/term/ownership proof.
-        return ['attempt' => $attempt, 'state' => $current ? 'pending' : 'uncertain',
+        return ['evidence' => compact('registration', 'corrections'), 'state' => $current ? 'pending' : 'uncertain',
             'safe_code' => !$current ? 'registration_authority_changed' : ($facts->corrections ? 'registration_correction_required' : 'registration_evidence_required')];
     }
 }

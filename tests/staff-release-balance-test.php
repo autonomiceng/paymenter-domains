@@ -188,7 +188,7 @@ foreach(['payment','missing_claim','authority','legacy_authority','configuration
         $restoreBalanceHold();
     }
     $changed=$order->fresh();
-    $saved=$changed->funding;$savedPayload=$changed->payload;$before=$writer->calls;
+    $saved=$changed->acquisitionAttempt()->claimFunding();$savedPayload=$changed->payload;$before=$writer->calls;
     if($fault==='payment'){App\Models\InvoiceTransaction::create(['invoice_id'=>$changed->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);}
     if ($fault === 'missing_claim') {
         changeAcquisitionEvidence($changed, 'claim', static function (array $facts): array {
@@ -210,7 +210,7 @@ foreach(['payment','missing_claim','authority','legacy_authority','configuration
     $reviewWork->operation((int)$changed->id);
     same($reads,count(FakeRegistrar::$readClaims),'Diagnosing or checking refused proof performs no provider reads');
     same($before,$writer->calls,'Changed proof sends nothing');
-    if($fault!=='missing_claim'){same($saved,$changed->funding,'Review never replaces original funding proof');}
+    if($fault!=='missing_claim'){same($saved,$changed->acquisitionAttempt()->claimFunding(),'Review never replaces original funding proof');}
     Illuminate\Support\Facades\Auth::setUser($staff);$notice=RequestFacts::notice($changed);expect(!str_contains(json_encode($notice),'automatically'),'Review never promises an automatic send');
     $open($changed)->assertActionHidden('release')->assertActionVisible('refund')->assertDontSee('It will send automatically');
     if($fault==='payment'||$fault==='missing_claim'){
@@ -235,7 +235,7 @@ foreach(['payment','missing_claim','authority','legacy_authority','configuration
         same($reads,count(FakeRegistrar::$readClaims),'Local readmission needs no provider reads');
         // This fixture has no accepted runtime ports; the normal executor must still freshly check funds.
         $retried=$changeEngine->execute((int)$changed->id);same('registrar_balance_insufficient',$retried->safe_code,'Restored proof gets a validated fresh preflight window');
-        same($saved['claim'],$retried->funding['claim'],'Recovery retains the original funding claim');
+        same($saved,$retried->acquisitionAttempt()->claimFunding(),'Recovery retains the original funding claim');
         same($changed->policy['staff_actions']??[],$retried->policy['staff_actions']??[],'Automatic repair invents no staff event');
     }
 }
@@ -257,7 +257,7 @@ same('queued',$unclaimed->fresh()->state,'Pre-claim repair returns to the existi
 $step=static function()use($clock):void {$clock->instant=$clock->now()->modify('+21600 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());};
 $step();config(['domains.enom_writes.registration'=>true]);$failed=$new(placeholderComFixtureName('truth-read-placeholder.com'));config(['domains.enom_writes.registration'=>false]);
 $query=OperationClaims::query($failed,$failed->domain);$funds='100.00';$available=null;$before=$writer->calls;
-$result=$lowEngine->execute($failed->id);$claim=$result->attempt['claim_key'];$paid=$result->funding['claim'];
+$result=$lowEngine->execute($failed->id);$claim=$result->attempt['claim_key'];$paid=$result->acquisitionAttempt()->claimFunding();
 same(['held','registrar_read_failed','absent'],[$result->state,$result->safe_code,$result->attempt['seal']],'A failed read is proven unsent');
 $failedPage=$open($result);
 $failedPage->assertSee("Not sent: couldn't read from the registrar. It will retry automatically.")->assertActionHidden('release');
@@ -282,7 +282,7 @@ $open($result)->assertSee("Not sent: couldn't read from the registrar")->assertD
 $step();$available=true;$open($result)->callAction('release')->assertNotified('Hold released');
 $result=$lowEngine->execute($failed->id);
 expect($before!==$writer->calls,'Release after exhausted retries sends');
-same([$claim,$paid],[$result->attempt['claim_key'],$result->funding['claim']],'Release keeps the original claim audit');
+same([$claim,$paid],[$result->attempt['claim_key'],$result->acquisitionAttempt()->claimFunding()],'Release keeps the original claim audit');
 // A stored check may be admitted before an acceptance gate closes; it still needs no purchase claim to cancel.
 // The retry clock now spans multiple days. Simulate scheduled cost sync before a new checkout.
 DB::table('domains_prices')->where('server_id',$binding->serverId)->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s'),'fresh_until'=>$clock->now()->modify('+1 day')->format('Y-m-d H:i:s')]);
@@ -309,14 +309,14 @@ foreach (['funding_basis' => 'complimentary', 'safe_code' => 'staff_review_requi
     $lookalike = $priceHeld->fresh(); $lookalike->$field = $value;
     expect(!$candidate($lookalike), 'Automatic price recovery checks '.$field);
 }
-$ceiling=$priceHeld->cost;$amount=$priceHeld->amount;$priceClaim=$priceHeld->attempt['claim_key'];$priceFunding=$priceHeld->funding['claim'];
+$ceiling=$priceHeld->cost;$amount=$priceHeld->amount;$priceClaim=$priceHeld->attempt['claim_key'];$priceFunding=$priceHeld->acquisitionAttempt()->claimFunding();
 foreach(['6.01','6.00'] as $quoteCost){
     $clock->instant=$clock->now()->modify('+600 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
     config(['domains.enom_writes.registration'=>true]);
     $open($priceHeld)->assertActionVisible('release')->callAction('release')->assertNotified('Hold released');
     config(['domains.enom_writes.registration'=>false]);
     $priceHeld=$lowEngine->execute($priceHeld->id);
-    same([$priceClaim,$priceFunding],[$priceHeld->attempt['claim_key'],$priceHeld->funding['claim']],'Price retry retains the original claim and funding proof');
+    same([$priceClaim,$priceFunding],[$priceHeld->attempt['claim_key'],$priceHeld->acquisitionAttempt()->claimFunding()],'Price retry retains the original claim and funding proof');
     same($ceiling['estimated'],$priceHeld->cost['estimated'],'Release retains the frozen cost ceiling');same($amount,$priceHeld->amount,'Release retains the customer total');
     if($quoteCost==='6.01'){
         same(['held','registrar_price_increased','absent'],[$priceHeld->state,$priceHeld->safe_code,$priceHeld->attempt['seal']],'Release cannot bypass an unchanged higher quote');
@@ -338,7 +338,7 @@ $priceMoney=static function()use($automatic):array {
     }
     return $rows;
 };$money=$priceMoney();
-$original=[$automatic->attempt['claim_key'],$automatic->funding['claim'],$automatic->cost,$automatic->amount];
+$original=[$automatic->attempt['claim_key'],$automatic->acquisitionAttempt()->claimFunding(),$automatic->cost,$automatic->amount];
 $runtime=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
 $scheduled=static function(int $seconds)use($clock,$runtime):void {
     $clock->instant=$clock->now()->modify('+'.$seconds.' seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
@@ -351,7 +351,7 @@ same('queued',$automatic->fresh()->state,'The scheduler automatically releases t
 config(['domains.enom_writes.registration'=>false]);$automatic=$lowEngine->execute($automatic->id);
 same(['held','registrar_price_increased'],[$automatic->state,$automatic->safe_code],'A still higher quote returns to its price hold');
 same($before,$writer->calls,'An automatic retry never sends at the higher quote');
-same($original,[$automatic->attempt['claim_key'],$automatic->funding['claim'],$automatic->cost,$automatic->amount],'Automatic recovery retains the original frozen purchase proof');
+same($original,[$automatic->attempt['claim_key'],$automatic->acquisitionAttempt()->claimFunding(),$automatic->cost,$automatic->amount],'Automatic recovery retains the original frozen purchase proof');
 $quoteCost='6.00';DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 $scheduled(3600);same('held',$automatic->fresh()->state,'Orders off prevents automatic price release');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);

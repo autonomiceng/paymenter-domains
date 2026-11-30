@@ -63,12 +63,13 @@ final readonly class RenewalAuthority
                 // Resolve original registration proof after the latest anchor advances to a renewal.
                 $registration = $l['identity_source']['kind'] !== 'checkout' ? null : $all->first(fn ($op) => in_array($op->action, ['register', 'transfer'], true) && $op->state === 'succeeded' && self::resolved($op, $domain, $binding));
                 $prior = $registration ?? $prior;
-                $admission = $prior?->attempt[$prior?->action === 'transfer' ? 'transfer_admission' : 'registration_admission'] ?? [];
+                $purchase = $prior?->acquisitionAttempt();
+                $admission = $prior?->action === 'transfer' ? $purchase?->transferAdmission() : $purchase?->registrationAdmission();
                 $nonpremium = false;
                 try {
                     $nonpremium = $prior !== null && ($admission['premium'] ?? null) === false && ($admission['name'] ?? null) === $domain->domain
                         && ($admission['years'] ?? null) === (int) $prior->term
-                        && ($admission['cost'] ?? null) === ($prior->attempt['authorized_cost'] ?? null)
+                        && ($admission['cost'] ?? null) === $purchase?->authorizedCost()
                         && ($admission['cost']['currency'] ?? null) === 'USD'
                         && WriteMoney::compare((new Money($prior->cost['actual']['amount'] ?? '', 'USD'))->amount,
                             (new Money($admission['cost']['amount'] ?? '', 'USD'))->amount) === 0;
@@ -122,9 +123,10 @@ final readonly class RenewalAuthority
         if ($domain->adoptionPending()) { return false; }
         $renewal = $op->action === 'renew' ? RenewalAttempt::of($op) : null;
         // A renewal completes only on its settlement row; proof still held for charge review is not completion.
-        $p = $renewal ? ($renewal->settlement()['evidence'] ?? []) : ($op->attempt['reconciliation'] ?? []);
+        $purchase = $op->acquisitionAttempt();
+        $p = $renewal ? ($renewal->settlement()['evidence'] ?? []) : ($purchase?->reconciliation() ?? []);
         try { if ($op->action === 'transfer' && (($p['transfer_status'] ?? null) !== 'completed'
-            || !($base = $op->attempt['transfer_admission']['base_expiry'] ?? null) || ($p['base_expiry'] ?? null) !== $base
+            || !($base = $purchase?->transferAdmission()['base_expiry'] ?? null) || ($p['base_expiry'] ?? null) !== $base
             || \Carbon\CarbonImmutable::parse($base)->addYearsNoOverflow($op->term)->format('Y-m-d') !== ($p['expiry'] ?? null))) { return false; } } catch (\Throwable) { return false; }
         if ($op->state !== 'succeeded' || !in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->service_id !== $domain->service_id
             || $op->server_id !== $domain->server_id || $op->registrar_key !== $domain->registrar_key
@@ -140,7 +142,7 @@ final readonly class RenewalAuthority
         try {
             // A history-discovered ID is completion proof, not a retroactive original response ID.
             $original = clone $op;
-            $reference = $renewal ? $renewal->orderReference() : ($op->attempt['registration']['order_reference'] ?? $op->attempt['evidence']['registration']['orderReference'] ?? null);
+            $reference = $renewal ? $renewal->orderReference() : ($purchase?->decision()['evidence']['registration']['order_reference'] ?? $purchase?->reply()['evidence']['evidence']['registration']['orderReference'] ?? null);
             if ($p['source'] === 'accepted_history' && $reference === null) { $original->provider_order_id = null; }
             $attempt = ReconciliationEvidence::attempt($original, $domain, $binding);
             $precision = ExpiryPrecision::from($p['processed_precision'] ?? 'instant');

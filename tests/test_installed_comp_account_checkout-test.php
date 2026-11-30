@@ -74,7 +74,7 @@ $accepted=new \Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($bi
 $preflight=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight(new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry),$features,$accepted);
 $context=new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$clock->now()->modify('+300 seconds'),new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(10),$clock);
 $ready=$preflight->inspect($claimed,$held,$context);$sealed=$claims->seal($claimed,$ready,$clock->now(),$preflight);
-expect($sealed!==null,'Complimentary registration seals through existing registrar safeguards');same('complimentary',$sealed->funding['seal']['basis'],'The invoice did not supply a second payment basis');
+expect($sealed!==null,'Complimentary registration seals through existing registrar safeguards');same('complimentary',$sealed->acquisitionAttempt()->sealFunding()['basis'],'The invoice did not supply a second payment basis');
 $history=DB::table('domains_complimentary_accounts')->where('user_id',$user->id)->orderBy('id')->get();
 same([1,0],$history->pluck('enabled')->map(fn($v)=>(int)$v)->all(),'Every change retains on/off history');same($staff->id,(int)$history->last()->actor_id,'Audit records the staff actor');
 // A payment on the gift registration's zero receipt is recorded, the receipt stays paid, and the money returns once as

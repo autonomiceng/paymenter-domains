@@ -121,8 +121,7 @@ final class RefundProof
     /** Identity and money shape every payment return needs: the request still belongs to this holding and its funding is known. */
     private static function requireOwned(Operation $op, Domain $d, bool $purchase = false): array
     {
-        $f = $purchase && $op->funding_basis !== 'complimentary' ? $op->receiptFunding() : FinancialAdjustments::registrarFunding($op);
-        if ($purchase && $op->funding_basis === 'complimentary') { unset($f['claim'], $f['seal']); }
+        $f = FinancialAdjustments::registrarFunding($op);
         $policy = $purchase ? $op->operationPolicy() : ($op->policy ?? []);
         $c = $op->cost ?? []; $closed = $op->safe_code === UnpaidAcquisitionProof::CODE;
         $lateCredits = $op->funding_basis !== 'complimentary' && ($op->action === 'renew' || $closed);

@@ -92,7 +92,7 @@ final class AcquisitionResult
     private static function neverAttempted(Operation $operation): bool
     {
         $id = (int) $operation->id;
-        return OperationAttempts::purchaseSend($operation, true)->state === PurchaseSendState::NeverClaimed
+        return AcquisitionRetryProof::virgin($operation)
             && ($operation->registrar_key !== 'namesilo' || !ProfileContactOperation::where('operation_id', $id)->lockForUpdate()->first(['id']));
     }
 
@@ -159,7 +159,7 @@ final class AcquisitionResult
         $proof = ['operation_revision' => $operation->transition_revision, 'result_revision' => $expectedRevision,
             'state' => $operation->state, 'reason' => $hold, 'prior_attempt_id' => $latest?->token->attemptId];
         if ($admission === AcquisitionAdmission::FirstClaim) {
-            if ($row->first_claim_at !== null || !self::neverAttempted($operation) || !AcquisitionRetryProof::virgin($operation)
+            if ($row->first_claim_at !== null || !self::neverAttempted($operation)
                 || !in_array($operation->state, ['queued', 'awaiting_payment', 'awaiting_code'], true)) {
                 throw new \DomainException('Acquisition has already claimed a worker.');
             }

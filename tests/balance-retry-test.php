@@ -100,7 +100,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
     $alert=App\Models\Notification::where('user_id',$staff->id)->latest('id')->firstOrFail();
     same(['Registrar balance is too low',($case==='transfer'?'Transfer':'Registration').' of '.$held->domain->domain.' is waiting for registrar funds.',route('filament.admin.resources.registrar-requests.view',['record'=>$held->id])],
         [$alert->title,$alert->body,$alert->url],$case.': one short line, linked to its request');
-    $claim=$held->attempt['claim_key'];$funding=$held->funding;$money=$nativeMoney();$before=$state->sends;
+    $claim=$held->attempt['claim_key'];$funding=$held->acquisitionAttempt()->claimFunding();$money=$nativeMoney();$before=$state->sends;
     try {
         if($case==='cutoff'){
             $saved=$clock->now();
@@ -131,7 +131,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             same($clock->now()->getTimestamp()+1800,$due($op),'Still short uses the next backoff');
             same(['balance'],end($state->readers)->calls,'Still short stops after one fresh balance read');
             same($reads+1,$readCount(),'Shortfall uses only one read');same($before,$state->sends,'Still short sends nothing');
-            same($funding,$op->fresh()->funding,'Shortfall retains original funding');same($money,$nativeMoney(),'Retry moves no native money');
+            same($funding,$op->fresh()->acquisitionAttempt()->claimFunding(),'Shortfall retains original funding');same($money,$nativeMoney(),'Retry moves no native money');
             $retry=AcquisitionResult::continuation($op->fresh());expect($retry->revision>$original->revision,'Backoff replaces the wake revision');
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
             $wake->handle($worker);
@@ -194,7 +194,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 expect(!Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::candidate($op->fresh()),'Possibly sent work cannot retry for balance');
             }
             same($claim,$op->fresh()->attempt['claim_key'],'Automatic retry retains original claim');
-            same($funding['claim'],$op->fresh()->funding['claim'],'Automatic retry retains funding proof');
+            same($funding,$op->fresh()->acquisitionAttempt()->claimFunding(),'Automatic retry retains funding proof');
             expect(!isset($op->fresh()->policy['staff_actions']),'Automatic retry never invents staff history');
         }
     }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}
@@ -267,7 +267,7 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
         same($clock->now()->getTimestamp()+1800,$due($op),$case.': next retry backs off');
         $state->$edge=$healthy;$advance(1800);$worker->operation($op->id);$worker->operation($op->id);
         same($before+1,$state->sends,$case.': a healed read sends once without a click');
-        same([$held->attempt['claim_key'],$held->funding['claim']],[$op->fresh()->attempt['claim_key'],$op->fresh()->funding['claim']],$case.': retry keeps the original claim audit');
+        same([$held->attempt['claim_key'],$held->acquisitionAttempt()->claimFunding()],[$op->fresh()->attempt['claim_key'],$op->fresh()->acquisitionAttempt()->claimFunding()],$case.': retry keeps the original claim audit');
         expect(!isset($op->fresh()->policy['staff_actions']),$case.': retry invents no staff history');
         same($noticeBefore,$notices(),$case.': a read that recovers pages nobody');
         }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}

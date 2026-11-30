@@ -274,7 +274,7 @@ final class RegistrarCheck
         // Before the first read the customer sees the same pending line; Check status is a staff button.
         if (($check['outcome'] ?? null) === 'not_checked') {
             $sent = $op->action === 'renew' ? ($renewal ?? RenewalAttempt::of($op))->windowStart()
-                : (is_string($op->attempt['dispatch_attempted_at'] ?? null) ? new \DateTimeImmutable($op->attempt['dispatch_attempted_at']) : null);
+                : ($op->acquisitionAttempt()?->sealed() ? $op->acquisitionAttemptFacts()->sealedAt : null);
             if ($sent !== null) { $check = ['outcome'=>'awaiting_answer','answer_after'=>$sent->modify('+24 hours')->getTimestamp()]; }
         }
         // Once the usual wait is over, the line never names that past day as a deadline still to come.

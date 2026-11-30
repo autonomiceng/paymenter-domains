@@ -46,7 +46,7 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
         if($command==='registerDomain'){
             $op=Operation::where('operation_key',$GLOBALS['purchaseOperation'])->sole();
             same('sealed',$op->attempt['seal'],'Durable engine seal precedes physical handoff');
-            expect(isset($op->funding['seal']),'Exact native funding sealed');
+            expect($op->acquisitionAttempt()?->sealFunding() !== null,'Exact native funding sealed');
             same(false,$transport->reservation->unconsumed((int)$op->id),'Grant consumed immediately before physical send');
             same('https://www.namesilo.com/apibatch/registerDomain',strtok($GLOBALS['purchaseOptions'][CURLOPT_URL],'?'),'Fixed Live batch purchase route');
             foreach(['auto_renew','private','years'] as $key){if(isset($p[$key])){$p[$key]=(int)$p[$key];}}

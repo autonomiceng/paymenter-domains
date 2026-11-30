@@ -166,10 +166,13 @@ final readonly class AcquisitionDispatch
     }
     private static function sameEvidence(Operation $current, Operation $snapshot): bool
     {
-        foreach (['attempt', 'funding', 'cost', 'policy'] as $field) {
-            if ($current->$field !== $snapshot->$field) { return false; }
-        }
-        return true;
+        $attempt = $current->acquisitionAttempt();
+        $saved = $snapshot->acquisitionAttempt();
+        return !$current->hasInlineAttempt() && !$snapshot->hasInlineAttempt()
+            && $attempt?->attempt() === $saved?->attempt()
+            && $attempt?->claimFunding() === $saved?->claimFunding() && $attempt?->sealFunding() === $saved?->sealFunding()
+            && $current->receiptFunding() === $snapshot->receiptFunding()
+            && $current->cost === $snapshot->cost && $current->operationPolicy() === $snapshot->operationPolicy();
     }
     /** Independent presence guard: null charge/refund/candidate facts are still uncertainty. */
     public static function requireNoSendEvidence(Operation $op): void

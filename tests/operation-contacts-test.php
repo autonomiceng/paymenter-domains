@@ -36,7 +36,7 @@ foreach (['flags', 'registry', 'contacts', 'schema'] as $bad) {
     same(null, $held->request_fingerprint, 'Refused contacts acquire no request digest');
     same(null, $held->started_at, 'Refused contacts never start');
     same(null, $held->lease_expires_at, 'Refused contacts acquire no lease');
-    expect(!isset($held->funding['claim'], $held->funding['seal']), 'No finance grant evidence');
+    expect($held->acquisitionAttempt()?->claimFunding() === null && $held->acquisitionAttempt()?->sealFunding() === null, 'No finance grant evidence');
     same($payload, $held->payload, 'Refusal preserves frozen contact payload');
     if ($bad !== 'schema') {
         commerceReject(fn () => $held->fresh()->update(['state' => 'queued', 'safe_code' => null]));

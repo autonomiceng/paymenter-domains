@@ -132,7 +132,7 @@ final readonly class AcquisitionRetirement
     {
         InvoiceScope::requireFull($l);$d=$l['domain'];$acquisitions=$l['operations']->whereIn('action',['register','transfer']);$op=$acquisitions->first();
         if($acquisitions->count()!==1||!$op||$op->funding_basis!=='paid_invoice'
-            ||array_diff(array_keys($op->funding??[]),['claim','seal'])
+            ||$op->receiptFunding() !== []
             ||isset($op->policy['native_acquisition_closure'])||isset($op->policy['unpaid_retirement'])){return false;}
         $billed=$l['items']->where('reference_type',$l['service']->getMorphClass())->where('reference_id',$l['service']->id)->pluck('invoice_id');
         if($l['items']->where('invoice_id',$op->invoice_id)->count()!==1
@@ -140,7 +140,10 @@ final readonly class AcquisitionRetirement
             ||$l['invoices']->whereIn('id',$billed)->where('id','!=',$op->invoice_id)->contains('status','paid')
             ||$l['transactions']->whereIn('invoice_id',$billed)->where('invoice_id','!=',$op->invoice_id)->contains(fn($t)=>$t->status!==PaymentStatus::Failed)){return false;}
         $paid=InvoiceFunding::requireInitialFacts($op,$l);$binding=AccountBindings::binding($l['account']);
-        foreach(['claim','seal'] as $key){if(array_key_exists($key,$op->funding??[])&&$op->funding[$key]!==$paid){return false;}}
+        $attempt = $op->acquisitionAttempt();
+        foreach ([$attempt?->claimFunding(), $attempt?->sealFunding()] as $saved) {
+            if ($saved !== null && $saved !== $paid) { return false; }
+        }
         if($op->state==='succeeded'){
             return in_array($d->status,['active','expired','grace'],true)&&RenewalAuthority::completed($op,$d,$binding);
         }
@@ -150,7 +153,7 @@ final readonly class AcquisitionRetirement
             ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null){return false;}
         if(($op->attempt['seal']??null)!=='sealed'){RefundProof::requireUnsent($op,$d);return true;}
         // A normal funded send makes unpaid closure obsolete; contradictory retained send facts do not.
-        if(($op->funding['claim']??null)!==$paid||($op->funding['seal']??null)!==$paid
+        if($attempt?->claimFunding()!==$paid||$attempt->sealFunding()!==$paid
             ||!in_array($op->attempt['send_state']??null,['possibly_sent','sent'],true)||!preg_match('/^[a-f0-9]{32}$/D',$op->attempt['claim_key']??'')
             ||array_diff(array_keys($op->attempt),['claim_key','seal','send_state','capacity_deferrals','test_call_refusals','dispatch_attempted_at',
                 'authorized_cost','registration_admission','transfer_admission','execution','evidence','charge','order_candidates','registration','corrections'])

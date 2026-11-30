@@ -273,7 +273,7 @@ final class OperationReconciliation
     private static function askRegistrar(RegistrarCheck $check, Operation $op, AttemptEvidence $attempt): void
     {
         $check->awaitingAnswer = $attempt->binding->registrarKey === 'enom' ? 'Enom' : 'NameSilo';
-        $check->answerAfter = (new \DateTimeImmutable($op->attempt['dispatch_attempted_at']))->modify('+24 hours')->getTimestamp();
+        $check->answerAfter = $op->acquisitionAttempt()->facts->sealedAt->modify('+24 hours')->getTimestamp();
     }
     /** Preserve transfer pacing once a provider exchange started. */
     private function deferred(int $id,string $stamp,bool $noWire,bool $followup, ReadToken $token): Operation
