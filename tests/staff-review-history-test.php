@@ -9,11 +9,13 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{RequestFacts,Staff,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,RequestFacts,Staff,StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
+use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus,State};
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 $op=$new(placeholderComFixtureName('staff-history-placeholder.com'));$domain=$op->domain;
 // Staff actions show in the request page History table; the Registrar requests list and the domain Requests tab never show them.
 $activity=static fn()=>Livewire::actingAs($staff)->test(ListOperations::class);
@@ -64,24 +66,49 @@ foreach(range(4,23) as $i){$detail->assertSee('History reason '.$i);}
 expect(str_contains($detail->html(),'&lt;b&gt;Stored staff&lt;/b&gt;'),'Stored actor display name is escaped');
 same(24,count(StaffReviewHistory::rows($op->fresh())),'Every retained entry is a History row');
 // The system's own steps show too, in time order, and a staff Cancelled is not repeated.
-$story=$new(placeholderComFixtureName('staff-history-sent-placeholder.com'),action:'transfer');
-$story->forceFill(['state'=>'rejected','safe_code'=>'provider_rejected','created_at'=>'2026-10-18 11:00:00','completed_at'=>'2026-10-18 13:00:00'])->saveQuietly();
-$base = $story->getRawOriginal();
+$base = $op->fresh()->getRawOriginal();
 $claimAt = new DateTimeImmutable('2026-10-18T12:15:00Z');
 $sentAt = $claimAt->modify('+15 minutes');
-fixturePurchaseAttempt($story, $claimAt, WireOutcome::reply(SendState::Sent, 'rejected', []), sealedAt: $sentAt);
-$story->refresh();
+$endedAt = $sentAt->modify('+30 minutes');
+$holdingEvents = static fn () => collect(DomainHistory::entries($domain))->filter(static fn ($row) => is_array($row))->keyBy('__key');
+$sentKey = 'sent-'.$op->id;
+$endedKey = 'ended-'.$op->id;
+fixturePurchaseAttempt($op, $claimAt, WireOutcome::reply(SendState::Sent, 'accepted', []), sealedAt: $sentAt);
+$story = $op->fresh()->forceFill(['policy'=>[],'state'=>'succeeded','safe_code'=>null,
+    'created_at'=>'2026-10-18 11:00:00','completed_at'=>$endedAt]);
+$story->saveQuietly();
+$events = $holdingEvents();
+same([StaffReviewHistory::SENT, $sentAt->getTimestamp()], [$events[$sentKey]['event'] ?? null, ($events[$sentKey]['time'] ?? null)?->getTimestamp()], 'Domain activity records when the purchase was sent');
+same([State::Completed->label(), $endedAt->getTimestamp()], [$events[$endedKey]['event'] ?? null, ($events[$endedKey]['time'] ?? null)?->getTimestamp()], 'Domain activity records when the purchase completed');
+$story->state='rejected';$story->safe_code='provider_rejected';
 same(['Request created','Put on hold','Sent to registrar','Failed'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 12:00 UTC','event'=>'Put on hold','sub'=>null,'by'=>'Staff']]),'event'),'Created, hold, send and end read in order');
 $story->state='disposed';$story->safe_code=null;
 same(['Request created','Sent to registrar','Cancelled'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 13:00 UTC','event'=>'Cancelled','sub'=>null,'by'=>'Ada Admin']]),'event'),'Staff Cancelled is not repeated');
-foreach (['claim' => null, 'unconfirmed' => null, 'local refusal' => WireOutcome::localRefusal('transport')] as $phase => $reply) {
-    restoreAcquisitionFixture($base);
-    fixturePurchaseAttempt($story, $claimAt, $reply, seal: $phase !== 'claim');
-    $sendEvents = array_slice(array_column(StaffReviewHistory::timeline($story->fresh(), []), 'event'), 1, -1);
-    same($phase === 'unconfirmed' ? ['Registrar has not confirmed the result'] : [], $sendEvents, 'History reflects '.$phase);
+restoreAcquisitionFixture($base);
+fixturePurchaseAttempt($op, $claimAt, seal: false);
+$page()->assertDontSee(StaffReviewHistory::SENT)->assertDontSee(RequestStatus::UNCONFIRMED);
+expect(!$holdingEvents()->hasAny([$sentKey, $endedKey]), 'An unsent claim has no send or completion event in domain activity');
+restoreAcquisitionFixture($base);
+fixturePurchaseAttempt($op, $claimAt, WireOutcome::localRefusal('transport'));
+same(null, StaffReviewHistory::sendEvent($op->fresh()), 'A sealed local refusal has no send event');
+restoreAcquisitionFixture($base);
+// DNSSEC completion needs independent confirmation before domain activity reports it.
+$ds = $op->fresh();
+foreach (['ds_add', 'ds_delete'] as $action) {
+    $ds->forceFill(['action'=>$action,'state'=>'succeeded','completed_at'=>$endedAt,
+        'policy'=>['management'=>['action'=>$action]],'attempt'=>['seal'=>'sealed']])->saveQuietly();
+    $event = $holdingEvents()[$endedKey];
+    same(State::UnderReview->label(), $event['event'], 'A succeeded DS change without readback remains under review: '.$action);
+    same($endedAt->getTimestamp(), $event['time']->getTimestamp(), 'The DS review retains its completion instant');
+    $ds->forceFill(['attempt'=>['seal'=>'sealed','management_reads'=>[['operation_key'=>$ds->operation_key,
+        'generation'=>$ds->authority_generation,'action'=>$action,'confirmed'=>true,'facts'=>['records'=>[]]]]]])->saveQuietly();
+    same(State::Completed->label(), $holdingEvents()[$endedKey]['event'], 'An independently confirmed DS change is complete: '.$action);
+    foreach (['rejected', 'disposed', 'cancelled'] as $state) {
+        $ds->forceFill(['state'=>$state,'attempt'=>[]])->saveQuietly();
+        same(Labels::requestStatus($ds)['label'], $holdingEvents()[$endedKey]['event'], 'Other terminal DS outcomes retain their state: '.$state);
+    }
 }
-fixturePurchaseAttempt($op, $clock->now(), seal: false);
-$page()->assertDontSee('Sent to registrar');
+restoreAcquisitionFixture($base);
 $first=$new(placeholderComFixtureName('staff-history-first-hold-placeholder.com'));$first->update(['state'=>'held','safe_code'=>'processing']);$first->update(['safe_code'=>'funding']);Auth::setUser($staff);
 same(['Request created','Put on hold'],array_column(StaffReviewHistory::timeline($first->fresh(),[]),'event'),'A system hold shows once');
 expect(!isset($first->fresh()->policy['staff_actions']),'A system hold stays out of the capped staff history');
