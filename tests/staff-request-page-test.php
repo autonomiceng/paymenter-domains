@@ -150,10 +150,14 @@ Auth::setUser($manager);
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['action'=>'transfer','state'=>'held','funding_basis'=>$heldOp->funding_basis]);
 
 // The pending request is within its transfer window and displays the recorded send time.
-restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(), 'state'=>'pending', 'safe_code'=>null]);
+DB::table('domains_operations')->where('id', $heldOp->id)->update(['state'=>'pending', 'safe_code'=>null]);
 $sent = new DateTimeImmutable('-5 minutes', new DateTimeZone('UTC'));
 sealTransferForPolling($heldOp, $sent->getTimestamp());
-Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->label())->assertSee('Sent to registrar')->assertSeeHtml($sent->format(DATE_ATOM));
+$pending = Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])
+    ->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->label())->assertSee(StaffReviewHistory::SENT);
+$dom = new DOMDocument(); @$dom->loadHTML($pending->html());
+$times = array_map(static fn (DOMAttr $time) => strtotime($time->value), iterator_to_array((new DOMXPath($dom))->query('//time/@datetime')));
+expect(in_array($sent->getTimestamp(), $times, true), 'The staff page shows the recorded send instant');
 
 // After a lost reply a separate attempt is uncertain, with its own Check status action.
 restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'state'=>'uncertain','funding_basis'=>'paid_invoice']);

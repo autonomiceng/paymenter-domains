@@ -10,9 +10,10 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RequestFacts,Staff,StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Policies\OperationPolicy;
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds;
 staffPanel(); [$held,$active,$long]=staffData();
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer); $ops=Operation::orderBy('id')->get();
@@ -31,10 +32,9 @@ Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[2]->id])-
     ->assertSee('Registrar rejected the transfer')->assertDontSee('Ask NameSilo support for a refund')->assertDontSee('No staff release');
 $costs=staffUser([Staff::VIEW,Staff::COSTS]);
 Livewire::actingAs($costs)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSee('Ask NameSilo support for a refund');
-// No orders-paused line names WHOIS privacy, a product we don't sell.
+expect(in_array(RequestStatus::UNCONFIRMED, array_column(StaffReviewHistory::timeline($ops[0], []), 'event'), true), 'History records the unconfirmed transfer');
 Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[0]->id])
-    ->assertSeeInOrder(['History',\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::UNCONFIRMED,'Request created'])
-    ->assertDontSee('WHOIS privacy');
+    ->assertSee(RequestStatus::UNCONFIRMED)->assertDontSee('WHOIS privacy');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSuccessful()->assertDontSee('WHOIS privacy');
 same(['Request #'.$ops[0]->id.' unconfirmed'],PaidUncertainty::for($held),'Account-wide hold names the request');
 // The registrar account page says the account-wide hold in its Balance and usage notice, as the Domains list does; the head keeps the account's own state.

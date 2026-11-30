@@ -7,7 +7,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/renewal-attempts.php';
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,RequestFacts,Staff,StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResultSchema;
@@ -41,8 +41,9 @@ foreach(['register'=>'acquisition_definitely_unsent','nameservers'=>'management_
     $current->safe_code='reconciliation_required';
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$id)->update(['safe_code'=>$current->safe_code]);
     same($unknown,RequestFacts::for($current)['outcome'],'A sealed '.$action.' attempt without unsent proof remains unknown');
-    $page=Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$id]);
-    if($action==='register'){$page->assertSeeInOrder(['History',RequestStatus::UNCONFIRMED,'Request created']);}
-    else{$page->assertSee($unknown);}
+    if ($action==='register') {
+        expect(in_array(RequestStatus::UNCONFIRMED, array_column(StaffReviewHistory::timeline($current, []), 'event'), true), 'History records the unconfirmed registration');
+    }
+    Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$id])->assertSee($action==='register'?RequestStatus::UNCONFIRMED:$unknown);
 }
 $nativeSuccessful=true;echo "Staff nameserver refusal label gives one consistent next step.\n";

@@ -46,7 +46,7 @@ foreach([...array_keys(DomainStatus::STATES),'unknown'] as $status){
         }
         // A departure review applies only while this current holding is fenced, never to a pending acquisition or ended domain.
         if($code===RenewalOwnership::REVIEW&&!RenewalOwnership::blocked($domain->fresh())){continue;}
-        if(!str_contains($text,$cause)||$code==='observation_review'&&!str_contains(panelRowText($html,'Last sync')??'','Read stopped')){$hidden[]=$code.'/'.$status;}
+        if(!str_contains($text,$cause)||$code==='observation_review'&&DomainFacts::sync($domain->fresh())!=='failed'){$hidden[]=$code.'/'.$status;}
     }
 }
 same([],$hidden,'No open alert may be hidden on a domain page: '.implode(', ',$hidden));

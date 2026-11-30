@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Li
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RequestFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResultSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\{NativePaidHooks,OwnedDomains};
 staffPanel();[$held,$active,$uncertain]=staffData();
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
@@ -76,8 +76,9 @@ same('Paused. The invoice-paid listener is missing. Scheduled checks still pick 
 Livewire::actingAs($viewer)->test(ListDomains::class)->set('tableSearch','no-such-name')->assertSee('No domains match')->assertDontSee('No domains yet')->assertDontSee('after a customer orders');
 Livewire::actingAs($viewer)->test(ListOperations::class)->set('tableSearch','no-such-name')->assertSee('No requests match')->assertDontSee('Requests show here');
 DB::beginTransaction();
-foreach (Operation::all() as $row) { restoreAcquisitionFixture($row->getRawOriginal()); }
-DB::table(AcquisitionResultSchema::TABLE)->delete();DB::table('domains_operations')->delete();DB::table('domains_domains')->delete();
+foreach ([OperationSchema::EVIDENCE, OperationSchema::ATTEMPTS, OperationSchema::STEPS, AcquisitionResultSchema::TABLE, 'domains_operations', 'domains_domains'] as $table) {
+    DB::table($table)->delete();
+}
 Livewire::actingAs($viewer)->test(ListDomains::class)->assertSee('No domains yet')->assertSee('They show here after a customer orders one.');
 Livewire::actingAs($viewer)->test(ListOperations::class)->assertSee('No registrar requests');
 DB::rollBack();

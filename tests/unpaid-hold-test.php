@@ -36,9 +36,7 @@ $open=static fn($op)=>[Invoice::whereKey($op->invoice_id)->value('status'),$op->
 $old=$new(placeholderComFixtureName('hold-old-placeholder.com'),paid:false);
 $debit=$new(placeholderComFixtureName('hold-debit-placeholder.com'),paid:false);InvoiceTransaction::create(['invoice_id'=>$debit->invoice_id,'amount'=>$debit->amount,'fee'=>'0.00','status'=>'processing']);
 $kept=$new(placeholderComFixtureName('hold-kept-placeholder.com'),paid:false);DB::table('domains_operations')->where('id',$kept->id)->update(['state'=>'held','safe_code'=>'processing']);
-$sent=$new(placeholderComFixtureName('hold-sent-placeholder.com'));fixturePurchaseAttempt($sent, $clock->now());
-DB::table('invoice_transactions')->where('invoice_id',$sent->invoice_id)->delete();
-DB::table('invoices')->where('id',$sent->invoice_id)->update(['status'=>'pending']);
+$sent=$new(placeholderComFixtureName('hold-sent-placeholder.com'),paid:false);fixturePurchaseAttempt($sent, $clock->now());
 $later(50);
 $young=$new(placeholderComFixtureName('hold-young-placeholder.com'),paid:false);
 $later(11);$tick();

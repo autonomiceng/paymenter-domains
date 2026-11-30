@@ -13,13 +13,10 @@ use Illuminate\Support\Facades\DB;
 $fixture=compact('new','retirement','staff','ticket','cancel','clock');
 foreach(['partial','processing','reversed','sent','null_execution','claim','provider','sibling'] as $case){
 $cases[$case]=static function()use($fixture,$case):void{extract($fixture);
-    $op=$new(placeholderComFixtureName('unpaid-'.str_replace('_','-',$case).'-placeholder.com'),paid:$case==='sent');
+    $op=$new(placeholderComFixtureName('unpaid-'.str_replace('_','-',$case).'-placeholder.com'),paid:false);
     if(in_array($case,['partial','processing','reversed'],true)){
         App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$case==='reversed'?'-1.00':'1.00','fee'=>'0.00','status'=>$case==='processing'?'processing':'succeeded']);
-    }elseif($case==='sent'){
-        fixturePurchaseAttempt($op,$clock->now());
-        DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->delete();
-    }
+    }elseif($case==='sent'){fixturePurchaseAttempt($op,$clock->now());}
     elseif($case==='null_execution'){$op->update(['attempt'=>['execution'=>null]]);}
     elseif($case==='claim'){fixturePurchaseAttempt($op, $clock->now(), seal: false);}
     elseif($case==='provider'){$op->domain->update(['provider_order_id'=>'synthetic-provider']);}
