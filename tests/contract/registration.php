@@ -104,7 +104,7 @@ $wire->check('registration_engine_state', $result->state);
 $wire->check('profile_proof_retained', $profiles->hasProof($result));
 $wire->check('profile_hold_category', $result->safe_code === 'contact_profile_proof_required' ? 'contact_profile_proof_required'
     : ($result->state === 'held' ? 'other_hold' : 'none'));
-$registered = GuardedTransport::durableRegistration($result->fresh()->attempt, $wire->domain);
+$registered = GuardedTransport::durableRegistration($result->fresh()->acquisitionAttempt()?->attempt(), $wire->domain);
 $wire->authorizeRenewal($registered);
 $wire->check('registration', $registered ? 'accepted_via_real_admitted_protocol'
     : ($wire->attempted('registerDomain') ? 'unresolved_possibly_sent' : 'blocked_before_purchase'));

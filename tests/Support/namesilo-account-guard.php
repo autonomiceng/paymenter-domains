@@ -34,7 +34,7 @@ function assertNameSiloAccountRefusals($binding,object $guard,Closure $run,Closu
         same('held',$result->state,'Account '.$case.' refusal holds '.$result->action);
         same('namesilo_account_guard',$result->safe_code,'Staff receives a plain account refusal');
         same($before,$paidCalls(),'Account '.$case.' refusal sends no paid request');
-        expect(!isset($result->attempt['dispatch_attempted_at']),'Account refusal creates no possible-send seal');
+        expect(!isset(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Account refusal creates no possible-send seal');
         same($case==='blank'?0:1,$guard->reads-$reads,'One guard read, none for blank setting');
         $pin=App\Models\Server::findOrFail($binding->serverId)->settings()->where('key','domains_namesilo_default_contact_fingerprint')->sole();
         expect($pin->encrypted,'Fingerprint remains encrypted');
@@ -50,12 +50,12 @@ function assertNameSiloDeferredGuard($op,$claims,$engine,$clock,object $guard,Cl
 {
     $claim=$claims->claim($op->id);expect($claim!==null,'Funded acquisition obtains a genuine unsealed claim');
     same('queued',$claims->defer($claim[0])->state,'Capacity deferral retains an unsent claim');
-    $evidence=$op->fresh()->attempt;$before=$paidCalls();$guard->mode='failure';
+    $evidence=$op->fresh()->acquisitionAttempt()?->attempt();$before=$paidCalls();$guard->mode='failure';
     Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$op->account_fingerprint);
     $held=$engine->execute($op->id);
     same('held',$held->state,'Account refusal holds a capacity-deferred acquisition');
     same('namesilo_account_guard',$held->safe_code,'Deferred acquisition retains account guidance');
-    same($evidence,$held->attempt,'Account refusal retains prior unsent claim evidence');
+    same($evidence,$held->acquisitionAttempt()?->attempt(),'Account refusal retains prior unsent claim evidence');
     $reads=$guard->reads;$guard->mode='singleton';
     same('held',$engine->execute($op->id)->state,'Restored account requires staff release after a deferral');
     same($reads,$guard->reads,'Deferred account hold has no automatic read loop');
@@ -74,13 +74,13 @@ function assertNameSiloDeferredGuard($op,$claims,$engine,$clock,object $guard,Cl
     };
     $release();
     same('queued',$op->fresh()->state,'Staff can release a proven-unsent deferred account hold');
-    same($evidence,$op->fresh()->attempt,'Release preserves prior claim and deferral evidence');
+    same($evidence,$op->fresh()->acquisitionAttempt()?->attempt(),'Release preserves prior claim and deferral evidence');
     $clock->instant=$clock->now()->modify('+260 seconds');$guard->preflightDelay=20;
     Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$op->account_fingerprint);
     $expired=$engine->execute($op->id);
     same('held',$expired->state,'Preflight exhausting the audited window holds before dispatch');
     same('namesilo_account_guard',$expired->safe_code,'Audited window exhaustion remains releasable');
-    same($evidence,$expired->attempt,'Window exhaustion preserves original unsent evidence');
+    same($evidence,$expired->acquisitionAttempt()?->attempt(),'Window exhaustion preserves original unsent evidence');
     same($before,$paidCalls(),'Expired release window sends no paid request');
     $clock->instant=$clock->now()->modify('+1 second');$release();
     same('queued',$op->fresh()->state,'A second ticketed release recovers exhausted preflight');
@@ -128,7 +128,7 @@ function assertNameSiloLimitedAcquisition($op,$engine,$clock,object $guard,Closu
         same(1,$limiter->calls,'Limiter rejects the preclaim default contact read');
         same($before,$deferred->getRawOriginal(),'Acquisition limiter refusal returns the freshly loaded unchanged operation');
         same($reads,$guard->reads,'Limiter refusal sends no default contact exchange');same($paid,$paidCalls(),'Limiter refusal sends no paid request');
-        expect(!isset($deferred->attempt['dispatch_attempted_at']),'Limiter refusal creates no dispatch seal');
+        expect(!isset(($deferred->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Limiter refusal creates no dispatch seal');
         same($pin,App\Models\Server::findOrFail($op->server_id)->settings()->where('key','domains_namesilo_default_contact_fingerprint')->first()?->getRawOriginal(),'Limiter refusal creates or changes no fingerprint');
         $limiter->remaining=100;$clock->instant=$clock->now()->modify('+26 seconds');
         Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());

@@ -45,7 +45,7 @@ foreach (['premium','unknown','funds','reverse','rules','profile','rdap404','cha
         if ($fault==='reverse') { App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded']); }
         if ($fault==='rules') { App\Models\Server::find($op->server_id)->settings()->where('key','domains_transfer_endings')->update(['value'=>'net']); }
     };
-    $r=$engine->execute($op->id); same('held',$r->state,'Changed admission held before seal'); same('absent',$r->attempt['seal'],'No send seal');
+    $r=$engine->execute($op->id); same('held',$r->state,'Changed admission held before seal'); same('absent',($r->acquisitionAttempt()?->attempt() ?? [])['seal'],'No send seal');
     $cause=['premium'=>'premium_name','unknown'=>'registrar_read_failed','funds'=>'registrar_balance_insufficient','changed'=>'name_unavailable'][$fault]??null;
     if($cause){same($cause,$r->safe_code,'Transfer refusal keeps its cause: '.$fault);}
     same([],array_values(array_intersect($state->calls,['TP_CreateOrder','transferDomain'])),'Refused admission sends nothing');
@@ -61,7 +61,7 @@ foreach (['premium','unknown','funds','reverse','rules','profile','rdap404','cha
         same(0, App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->count(), 'No pre-existing credit hides a missing refund');
         $act($r,'refund');$terminal=$r->fresh();same('rejected',$terminal->state,'Cancel closes a claimed, unsealed, unsent transfer');
         expect(OperationTerminalProof::safe($terminal,$terminal->domain),'Cancel ends on the locked terminal proof');
-        same($r->attempt['claim_key'],$terminal->attempt['claim_key'],'Cancel keeps the original claim audit');
+        same(($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($terminal->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Cancel keeps the original claim audit');
         $credit = App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->sole();
         same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount), \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$credit->amount), 'One exact retained account credit');
         same('paid', App\Models\Invoice::findOrFail($op->invoice_id)->status, 'Refund retains paid invoice status');
@@ -84,18 +84,18 @@ foreach (['premium','unknown','funds','reverse','rules','profile','rdap404','cha
 $op=$newTransfer(placeholderComFixtureName('refuse-deferred-placeholder.com'));$makeTransfer();$state->calls=[];$state->reads=0;
 same('queued',$claims->defer($claims->claim($op->id)[0])->state,'A local deferral requeues');
 $state->premium=true;$r=$engine->execute($op->id);$state->premium=false;
-same(['held','premium_name',1],[$r->state,$r->safe_code,count($r->attempt['capacity_deferrals'])],'A refusal after a deferral keeps its cause');
+same(['held','premium_name',1],[$r->state,$r->safe_code,count(($r->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals'])],'A refusal after a deferral keeps its cause');
 $act($r,'refund');same('rejected',$r->fresh()->state,'Cancel works after a local deferral');
 expect(OperationTerminalProof::safe($r->fresh(),$r->domain->fresh()),'A deferral keeps the terminal proof');
 $forged = $r->fresh();
-$malformed = [...$forged->attempt, 'capacity_deferrals' => ['not-a-time']];
+$malformed = [...$forged->acquisitionAttempt()?->attempt(), 'capacity_deferrals' => ['not-a-time']];
 commerceReject(fn () => $forged->update(['attempt' => $malformed]));
 unset($forged->id); $forged->attempt = $malformed;
 same(1,App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->count(),'Credit stays on one row');
 // No automatic retry here, so the failed read has to keep a Release that works.
 $op=$newTransfer(placeholderComFixtureName('refuse-unsupported-placeholder.com'),1);$makeTransfer(1);$state->calls=[];$state->reads=0;$state->premium=null;$r=$engine->execute($op->id);$state->premium=false;
 same(['held','registrar_read_failed'],[$r->state,$r->safe_code],'An unsupported transfer keeps its read cause');expect(!BalanceRetries::pending($r),'No retry is promised for it');
-$act($r,'release');same('queued',$r->fresh()->state,'Release readmits a transfer with no automatic retry');same($r->attempt['claim_key'],$r->fresh()->attempt['claim_key'],'Release keeps the claim audit');
+$act($r,'release');same('queued',$r->fresh()->state,'Release readmits a transfer with no automatic retry');same(($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($r->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Release keeps the claim audit');
 $makeTransfer(1);$state->premium=null;$r=$engine->execute($op->id);same(['held','registrar_read_failed'],[$r->state,$r->safe_code],'The released order really runs its checks again');$state->premium=false;
 // The same transfer as an old catch-all hold: no automatic look here, so the words and Release say so.
 Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update(['safe_code'=>'write_acceptance_required']);$r=$op->fresh();

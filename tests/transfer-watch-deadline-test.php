@@ -23,7 +23,7 @@ same($sent,$state->calls,'Final check never sends another transfer');same($start
 // An old projection cannot supply a missing purchase seal or schedule.
 $op = $prepare('retained-transfer');
 $started = $op->started_at;
-$old = $op->attempt;
+$old = $op->acquisitionAttempt()?->attempt();
 $old['send_state'] = 'possibly_sent';
 $step = OperationAttempts::step((int) $op->id, new StepKey('transfer', 1));
 $operationId = (int) $op->id;

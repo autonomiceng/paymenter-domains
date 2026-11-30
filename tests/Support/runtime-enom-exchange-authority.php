@@ -12,7 +12,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 // Before-send capacity refusal must not consume credentials or create a financial seal.
 $clock->at=$clock->at->modify('+61 seconds');Cache::flush();$op=$new(placeholderComFixtureName('capacity-held-placeholder.com'));resetWire(['reply'=>$reply]);
 $token=$limiter->acquire($binding,RequestOrigin::Interactive);$worker->operation($op->id);same(0,count($GLOBALS['enomWire']['forms']),'Occupied read slot refuses write');
-same('absent',$op->fresh()->attempt['seal'],'Physical refusal precedes seal');$limiter->release($binding,RequestOrigin::Interactive,$token);
+same('absent',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Physical refusal precedes seal');$limiter->release($binding,RequestOrigin::Interactive,$token);
 // Processing paused before worker entry refuses before dispatch.
 $clock->at=$clock->at->modify('+61 seconds');Cache::flush();$op=$new(placeholderComFixtureName('rotation-before-wire-placeholder.com'));resetWire(['reply'=>$reply]);
 $state->query=OperationClaims::query($op,$op->domain);$auth->setProcessing($binding->serverId,false);$worker->operation($op->id);same(0,count($GLOBALS['enomWire']['forms']),'Processing off sends nothing');
@@ -22,7 +22,7 @@ echo "Installed exchange capacity and pre-entry pause passed.\n";
 foreach(['processing','server','binding'] as $drift){
     $auth->setProcessing($binding->serverId,true,static fn()=>null);activeFixtureRepublish($sellers,$tlds[0]);$clock->at=$clock->at->modify('+61 seconds');Cache::flush();$op=$new(placeholderComFixtureName('sealed-drift-'.$drift.'-placeholder.com'));
     resetWire(['reply'=>$reply,'before'=>static function()use($op,$drift,$binding,$account,$otherIdentityBytes){
-        same('sealed',$op->fresh()->attempt['seal'],'Drift occurs after real seal');same(0,DB::transactionLevel(),'Drift outside financial locks');
+        same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Drift occurs after real seal');same(0,DB::transactionLevel(),'Drift outside financial locks');
         if($drift==='processing'){DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);}
         if($drift==='server'){DB::table((new App\Models\Server)->getTable())->where('id',$binding->serverId)->update(['enabled'=>false]);}
         if($drift==='binding'){$other=new AccountBinding('enom',$binding->serverId,Environment::Test,'other-account');DB::table('domains_accounts')->where('id',$account->id)->update(['stable_identity'=>$otherIdentityBytes,'account_fingerprint'=>$other->fingerprint]);}

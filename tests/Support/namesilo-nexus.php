@@ -35,7 +35,7 @@ foreach([[],['usnc'=>'C11'],['usnc'=>'C11','usap'=>'bad'],['usnc'=>'bad','usap'=
     ContactSetup::recoveryWrite(fn()=>$nexusOp->fresh()->update(['payload'=>$invalid->payload]));
     ContactRecovery::hold($nexusOp->id);
     same('registry_details_unsupported',$nexusOp->fresh()->safe_code,'Invalid nexus uses the existing registry hold');
-    same(null,$nexusOp->fresh()->attempt,'Nexus refusal creates no dispatch attempt');
+    same(null,$nexusOp->fresh()->acquisitionAttempt()?->attempt(),'Nexus refusal creates no dispatch attempt');
     DB::table('domains_operations')->where('id',$nexusOp->id)->update($before);
 }
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping::register($name,1,true,'1',$payload['nameservers'],RegistryInputs::nameSiloNexus('us',$payload['registry'])));
@@ -59,7 +59,7 @@ $registration->mode='300';$registration->calls=[];$makeEngine($binding,$exchange
 $finance=nativeFinancialSnapshot($nexusOp);$result=$runRegistration($nexusOp->fresh());
 same('held',$result->state,'Prepared nexus cannot dispatch while .us publication remains unsupported');
 same([],$registration->calls,'Unsupported nexus sends no profile, purchase or follow-up request');
-expect(!isset($result->attempt['dispatch_attempted_at']),'Unsupported nexus creates no possible-send seal');
+expect(!isset(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Unsupported nexus creates no possible-send seal');
 same($finance,nativeFinancialSnapshot($result),'Unsupported nexus preserves native finance and holding state');
 same($payload['registry'],$result->payload['registry'],'Refusal preserves the exact frozen nexus');
 $beforeCalls=$registration->calls;$engine->execute($result->id);same($beforeCalls,$registration->calls,'Held unsupported nexus never retries a purchase');

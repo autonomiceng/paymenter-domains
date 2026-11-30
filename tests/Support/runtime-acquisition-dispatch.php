@@ -18,7 +18,7 @@ foreach(['register','transfer','register','transfer'] as $i=>$action){
     $worker->operation($op->id);$expected[]=[$action,$op->domain->domain];
     same($expected,$state->writes,'Correct action protocol exchanges exactly once in order: '.json_encode([$op->fresh()->state,$op->fresh()->safe_code,$state->writes]));
     same($action==='register'?'pending':'uncertain',$op->fresh()->state,'Real acquisition engine records its action outcome');
-    same('sealed',$op->fresh()->attempt['seal'],'Actual funding and dispatch checks completed');
+    same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Actual funding and dispatch checks completed');
     same($action==='register'?1:2,$state->reads-$beforeReads,'Real action-specific fresh preflight count');
     if($action==='transfer'){expect($state->rdap-$beforeRdap>=2,'Transfer repeats fresh RDAP admission');}
     $composition['acquisition']->execute($op->id);same($expected,$state->writes,'Duplicate delivery never replays a monetary command');
@@ -26,7 +26,7 @@ foreach(['register','transfer','register','transfer'] as $i=>$action){
 foreach(['register','transfer'] as $action){
     $clock->at=$clock->at->modify('+61 seconds');Cache::flush();$op=$new(placeholderComFixtureName('failed-preflight-'.$action.'-placeholder.com'),$action);$state->premium=true;
     $ports->operation($op);$state->premium=false;
-    same('held',$op->fresh()->state,'Failed fresh preflight holds '.$action);same('absent',$op->fresh()->attempt['seal'],'Preflight refusal precedes sealing');
+    same('held',$op->fresh()->state,'Failed fresh preflight holds '.$action);same('absent',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Preflight refusal precedes sealing');
     same($expected,$state->writes,'Failed preflight sends neither action');
 }
 same($binding->fingerprint,$account->fresh()->account_fingerprint,'Alternation preserves account identity');

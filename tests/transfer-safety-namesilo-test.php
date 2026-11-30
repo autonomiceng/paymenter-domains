@@ -30,7 +30,7 @@ foreach ($statuses as $status) {
         expect(!str_contains($notice['body']??'','WHOIS privacy'),'Auth-code and lock blockers do not tell owners to disable privacy: '.$status);
         expect(str_contains($notice['body']??'','Check approval, the domain lock and auth code at your old registrar.'),'Other blockers retain the old registrar checklist');
     }
-    same(null,$r->attempt['transfer_terminal']??null,'A status alone never proves transfer finality');
+    same(null,$r->acquisitionTerminalProof() ?: null,'A status alone never proves transfer finality');
     same(null,$refunds->creditRejected($r->id),'Unproved finality never grants credit');
     commerceReject(fn()=>Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
     same(null,$r->fresh()->funding['refund']??null,'Sent outcomes never credit'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Reservation retained');

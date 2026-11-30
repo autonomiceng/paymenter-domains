@@ -8,19 +8,19 @@ foreach ($registrationModes as $mode) {
     $result = $runRegistration($operation);
     if (in_array($mode, ['unknown', 'pending', 'processing', 'queued', '1300', 'missingid', 'invalidid', 'missingexpiry', 'invalidexpiry'], true)) {
         same('uncertain', $result->state, 'Incomplete purchase stays unresolved'); same(['Purchase'], $registration->calls, 'No follow-ups on pending/unknown');
-        same(in_array($mode, ['pending', 'processing', 'queued', '1300'], true) ? 'pending' : 'unknown', $result->attempt['execution']['disposition'], 'Source Purchase classification');
-        expect(!isset($result->attempt['registration']), 'No completed acceptance for pending/unknown');
+        same(in_array($mode, ['pending', 'processing', 'queued', '1300'], true) ? 'pending' : 'unknown', $result->acquisitionAttempt()?->reply()['evidence']['execution']['disposition'], 'Source Purchase classification');
+        expect(!isset(($result->acquisitionAttempt()?->attempt() ?? [])['registration']), 'No completed acceptance for pending/unknown');
     }
     elseif ($mode === 'authority') {
         same('uncertain', $result->state, 'Changed authority cannot complete');
-        same('accepted_with_discrepancy', $result->attempt['execution']['disposition'], 'Authority change retains original accepted execution');
-        same('1234', $result->attempt['evidence']['registration']['orderReference'], 'Original acceptance facts survive authority change');
-        same(['nameservers'], array_keys($result->attempt['corrections']), 'Authority change retains correction requirements');
+        same('accepted_with_discrepancy', $result->acquisitionAttempt()?->reply()['evidence']['execution']['disposition'], 'Authority change retains original accepted execution');
+        same('1234', $result->acquisitionAttempt()?->reply()['evidence']['evidence']['registration']['orderReference'], 'Original acceptance facts survive authority change');
+        same(['nameservers'], array_keys(($result->acquisitionAttempt()?->attempt() ?? [])['corrections']), 'Authority change retains correction requirements');
         same(null, $result->domain->fresh()->observation['nameservers'] ?? null, 'Nameserver facts are not saved after authority changes');
         same('registration_authority_changed', $result->safe_code, 'Specific completion authority refusal');
     }
     else {
-        $assertRetained($result, in_array($mode, ['clean', 'defaultdns', 'finishfailure'], true) ? [] : ['nameservers']); same('1234', $result->attempt['registration']['order_reference'], 'Original order retained');
+        $assertRetained($result, in_array($mode, ['clean', 'defaultdns', 'finishfailure'], true) ? [] : ['nameservers']); same('1234', ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['order_reference'], 'Original order retained');
         $fact = $result->domain->fresh()->observation['nameservers'] ?? null;
         if (in_array($mode, ['clean', 'finishfailure'], true)) {
             same(['ns1.provider.example', 'ns2.provider.example'], $fact['nameservers'] ?? null, 'GetDNS values are stored as observed');

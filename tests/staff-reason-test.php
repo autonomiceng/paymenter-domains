@@ -46,12 +46,12 @@ $refuse($evidence,'refund','acquisition_provider_evidence',"The registrar may ha
 $line=$held('staff-no-paid-line-placeholder.com');DB::table('domains_operations')->where('id',$line->id)->update(['funding_basis'=>'offline_demo']);$line->refresh();
 $refuse($line,'release','no_eligible_paid_line',"This request has no paid invoice.");
 $missing=$held('staff-missing-invoice-placeholder.com');DB::table('domains_operations')->where('id',$missing->id)->update(['invoice_id'=>999999,'state'=>'uncertain']);$missing->refresh();
-$before=[$missing->attempt,$missing->funding,$missing->domain->fresh()->getRawOriginal(),$credit(),count($observation->calls),$state->writes];
+$before=[$missing->acquisitionAttempt()?->attempt(),$missing->funding,$missing->domain->fresh()->getRawOriginal(),$credit(),count($observation->calls),$state->writes];
 $key=$refuse($missing,'recheck','original_invoice_missing',"Invoice not found.");
 $history=$missing->fresh()->policy['staff_actions'];
 same(['read_requested','read_failed'],array_column($history,'phase'),'Failed read never claims to have finished');
 same('original_invoice_missing',$history[1]['safe_code'],'Failed read retains its bounded reason');
-same($before,[$missing->fresh()->attempt,$missing->fresh()->funding,$missing->domain->fresh()->getRawOriginal(),$credit(),count($observation->calls),$state->writes],'Failed recheck preserves evidence, money and transport counts');
+same($before,[$missing->fresh()->acquisitionAttempt()?->attempt(),$missing->fresh()->funding,$missing->domain->fresh()->getRawOriginal(),$credit(),count($observation->calls),$state->writes],'Failed recheck preserves evidence, money and transport counts');
 commerceReject(fn()=>$service->run($staff,$missing->domain_id,$missing->id,'recheck',$key,'Reviewed original evidence'));
 same(2,count($missing->fresh()->policy['staff_actions']),'Consumed failed-read key cannot be reused');
 foreach([new DomainException('PRIVATE-PROVIDER-SENTINEL'),new RuntimeException('PRIVATE-RUNTIME-SENTINEL'),

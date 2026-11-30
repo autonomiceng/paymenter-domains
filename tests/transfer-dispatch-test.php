@@ -28,11 +28,11 @@ foreach(array_slice($state->readers,-2) as $reader){same(1,count(array_filter($r
 
 $state->mode='';
 $op=$newTransfer(placeholderComFixtureName('rdap-unchecked-placeholder.com')); $makeTransfer(); $state->rdapUnknown=true; $r=$engine->execute($op->id);
-same(true,$r->attempt['transfer_admission']['rdap_unchecked'],'Explicit unchecked provenance'); same(null,$r->attempt['transfer_admission']['base_expiry'],'Missing baseline never inferred');
+same(true,$r->acquisitionAttempt()?->transferAdmission()['rdap_unchecked'],'Explicit unchecked provenance'); same(null,$r->acquisitionAttempt()?->transferAdmission()['base_expiry'],'Missing baseline never inferred');
 // Enom TP_CreateOrder: the documented nested ID and an agreeing top-level ID are retained; disagreeing IDs retain none.
 foreach (['nested'=>'7001','top'=>'7001','agree'=>'7001','conflict'=>null] as $shape=>$expected) {
     $state->mode='ok'; $state->rdapUnknown=false; $state->createShape=$shape; $state->calls=[]; $state->reads=0; $op=$newTransfer(placeholderComFixtureName('shape-'.$shape.'-placeholder.com')); $makeTransfer();
-    $r=$engine->execute($op->id); same($expected,$r->attempt['evidence']['transferReference']??null,'Transfer order ID read from the '.$shape.' shape');
+    $r=$engine->execute($op->id); same($expected,$r->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference']??null,'Transfer order ID read from the '.$shape.' shape');
     same(null,$r->provider_order_id,'Transfer reference never becomes a billing order ID');
 }
 $state->createShape='nested';

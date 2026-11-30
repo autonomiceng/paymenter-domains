@@ -20,7 +20,7 @@ $ownerPage = static function ($result) use ($user, $clock): string {
 $binding = $bindingFor(0);
 $completionFailures = 0;
 \Paymenter\Extensions\Servers\Domains\Models\Operation::updating(static function ($op) use ($registration, &$completionFailures): void {
-    if ($registration->mode === 'finishfailure' && isset($op->attempt['execution']['disposition']) && $completionFailures++ === 0) {
+    if ($registration->mode === 'finishfailure' && isset($op->acquisitionAttempt()?->reply()['evidence']['execution']['disposition']) && $completionFailures++ === 0) {
         throw new RuntimeException('Synthetic transient completion failure');
     }
 });

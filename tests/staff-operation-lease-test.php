@@ -36,12 +36,12 @@ foreach(['before_seal','before_send'] as $phase){
         try{
             $sealed??=$claims->seal($claimed,$ready,$clock->now());
             if($sealed){
-                $admitted=new AdmittedOperation($binding,$ready->query,$sealed->operation_key,$sealed->attempt['claim_key'],
+                $admitted=new AdmittedOperation($binding,$ready->query,$sealed->operation_key,($sealed->acquisitionAttempt()?->attempt() ?? [])['claim_key'],
                     $sealed->authority_generation,'operation:'.$sealed->id.':seal',OperationClaims::payloadDigest($sealed),$ready->cost);
                 $claims->verifySend($sealed,$admitted,$context,$ready,null,new WriteAcceptance($binding,true,true,25,static fn()=>true,catalogue: $GLOBALS['caps']??null));
             }
         }catch(DomainException $e){$workerError=$e->getMessage();}
-        echo $phase.' '.$action.': refused='.($caught?'yes':'no').' state='.$op->fresh()->state.' send='.$op->fresh()->attempt['send_state'].' worker_error='.($workerError??'none')."\n";
+        echo $phase.' '.$action.': refused='.($caught?'yes':'no').' state='.$op->fresh()->state.' send='.($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['send_state'].' worker_error='.($workerError??'none')."\n";
         if($caught){
             // Ignore the worker's own subsequent seal; staff alone made no changes or provider reads.
             same($before['policy'],$op->fresh()->getRawOriginal('policy'),'Staff preserves frozen policy bytes');

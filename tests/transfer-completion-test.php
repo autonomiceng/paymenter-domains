@@ -105,10 +105,10 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
         $money = $nativeMoney(); $writes = $state->calls;
         $result = $reconcile->run($op->id);
         same('succeeded', $result->fresh()->state, 'Transfer persists proven completion after DNS '.$fault);
-        same($proof, $result->attempt['reconciliation'], 'Persisted proof is the original proof: '.$fault);
+        same($proof, ($result->acquisitionAttempt()?->attempt() ?? [])['reconciliation'], 'Persisted proof is the original proof: '.$fault);
         same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2028-01-01', '456'],
             [$result->provider_order_id, $result->cost['actual'], $result->confirmed_expires_at->format('Y-m-d'), $result->domain->fresh()->provider_domain_id], 'Persisted order, USD charge, expiry and domain ID: '.$fault);
-        same('7001', $result->attempt['evidence']['transferReference'], 'Persisted transfer reference survives optional read failure');
+        same('7001', $result->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'], 'Persisted transfer reference survives optional read failure');
         same($fault === 'observed' ? 'observed' : null, $result->domain->fresh()->observation['nameservers']['state'] ?? null, 'No invented observed DNS: '.$fault);
         same([$money, $writes], [$nativeMoney(), $state->calls], 'Transfer preserves native money and never purchases again: '.$fault);
         $pollCommands = ['TP_GetOrder', ...array_values(array_filter($expectedCommands, fn($command) => $command !== 'TP_GetOrder'))];
@@ -166,7 +166,7 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
     $r=$reconcile->run($op->id); same('uncertain',$r->state,'Missing/contradictory evidence stays unresolved'); same(null,$r->domain->provider_expires_at,'No inferred expiry'); same(null,$r->cost['actual']??null,'No inferred charge');
     same(null,$r->domain->fresh()->observation['nameservers']??null,'Unproven Enom transfers do not save nameserver facts');
     if (in_array($fault,['pending','status','owner','reject','reject_charge','reject_owned'],true)) { expect(!in_array('GetDNS',$observe->calls,true),'Nameservers are read only after completed transfer ownership'); }
-    same(null,$r->attempt['transfer_terminal']??null,'Contradictory facts never become terminal');
+    same(null,$r->acquisitionTerminalProof() ?: null,'Contradictory facts never become terminal');
     if (str_starts_with($fault,'reject')) {
         same($fault==='reject_owned'?'transfer_rejection_contradiction':'transfer_rejection_unreconciled',$r->policy['reconciliation']['reason'],'A charge alone needs finality and fee evidence; ownership still conflicts');
         same(null,$refunds->creditRejected($r->id),'A rejection and charge read alone never returns money');
@@ -202,7 +202,7 @@ same([['rejected','transfer_status_unavailable',null,true],['rejected','transfer
     [...$answerChecks,\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::eligible($changed,$clock->now())],'A failed read, including the final check, keeps the rejected-transfer answer available; changed authority does not');
 \Illuminate\Support\Facades\Auth::setUser($staff->fresh());same(\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::eligible($changed,$clock->now()),\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($changed,'stamp')->isVisible(),'Enter Enom\'s answer shows only on a request that can\'t settle itself');
 $observe->fault='reject';
-$writes=$state->calls;$attempt=$r->attempt;$beforeCredit=\App\Models\Credit::where('user_id',$user->id)->sum('amount');
+$writes=$state->calls;$attempt=$r->acquisitionAttempt()?->attempt();$beforeCredit=\App\Models\Credit::where('user_id',$user->id)->sum('amount');
 $clock->instant=$now->modify('+8 days');same(null,$refunds->creditRejected($r->id),'Elapsed time never settles a sent rejection');
 $input=$answer($r);$input['charge']='8.951';
 try{$settings->run($review($r),$input,$clock->now());expect(false,'Unsettled fee precision must stay with staff');}
@@ -230,7 +230,7 @@ try {
 } finally { DB::rollBack(); }
 $staffCredit($r); $r->refresh();
 same(['rejected','transfer_rejected','cancelled'],[$r->state,$r->domain->status,$r->domain->service->status],'Staff Credit closes the native service');
-same($attempt,$r->attempt,'Sent attempt is preserved, never rewritten as unsent');
+same($attempt,$r->acquisitionAttempt()?->attempt(),'Sent attempt is preserved, never rewritten as unsent');
 same(['amount'=>'5.95','currency'=>'USD'],$r->cost['actual'],'One net failed fee is absorbed and retained');
 $final = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($r->acquisitionAttemptFacts())?->answer;
 same($staff->id,$final['actor_id'],'Finality and fee evidence retain staff attribution');
@@ -308,7 +308,7 @@ same([$closed->state, $closed->policy, $closed->funding], [$finished->state, $fi
 // A rejection without complete charge history stays open: no candidates were looked for, so none were ruled out.
 $op=$prepare(placeholderComFixtureName('unreconciled-rejected-transfer-placeholder.com')); $observe->fault='reject';
 App\Models\Server::find($op->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_transfer')->delete(); $r=$reconcile->run($op->id);
-same('uncertain',$r->state,'Unreconciled rejection is not terminal'); same(null,$r->attempt['transfer_terminal']??null,'No terminal evidence without charge history');
+same('uncertain',$r->state,'Unreconciled rejection is not terminal'); same(null,$r->acquisitionTerminalProof() ?: null,'No terminal evidence without charge history');
 same('transfer_rejection_unreconciled',$r->policy['reconciliation']['reason'],'Staff see why it stays open'); expect($r->domain->status!=='transfer_rejected','Domain not marked rejected yet');
 // Unknown baseline is advisory for sending, never a made-up full-term anchor.
 $clock->instant=$now; $op=$newTransfer(placeholderComFixtureName('missing-transfer-baseline-placeholder.com')); $makeTransfer(); $state->rdapUnknown=true; $r=$engine->execute($op->id);
@@ -332,7 +332,7 @@ $raised=static function($op)use($clock):bool {
     return Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$now)!==[];
 };
 // A pending recovery must not manufacture the separate changed-charge anomaly.
-$op=$prepare(placeholderComFixtureName('quiet-wait-placeholder.com'));$observe->charge=$op->attempt['authorized_cost']['amount'];$observe->fault='pending';$reconcile->run($op->id);
+$op=$prepare(placeholderComFixtureName('quiet-wait-placeholder.com'));$observe->charge=$op->acquisitionAttempt()?->authorizedCost()['amount'];$observe->fault='pending';$reconcile->run($op->id);
 expect(!$raised($op),'A healthy pending read stays quiet');
 $clock->instant=new DateTimeImmutable('@'.$op->fresh()->policy['reconciliation']['next_at']);
 $observe->fault='down';$r=$reconcile->run($op->id);same('pending',$r->policy['reconciliation']['transfer_status'],'A failed read keeps the older status');

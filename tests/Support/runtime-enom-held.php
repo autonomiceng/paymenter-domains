@@ -12,7 +12,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 // Complete a synthetically paid registration through the captured-order read stub.
 // Binding drift prevented release of its old physical lease; let that lease expire.
 $clock->at=$clock->at->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
-$s=(object)['name'=>$registered->domain->domain,'bill'=>(new DateTimeImmutable($registered->attempt['dispatch_attempted_at']))->modify('+1 second')->setTimezone(new DateTimeZone('America/Denver'))->format('n/j/Y g:i:s A'),'locked'=>true,'renewal'=>false];
+$s=(object)['name'=>$registered->domain->domain,'bill'=>(new DateTimeImmutable(($registered->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+1 second')->setTimezone(new DateTimeZone('America/Denver'))->format('n/j/Y g:i:s A'),'locked'=>true,'renewal'=>false];
 $readWire=new class($s) implements Transport {
     public function __construct(private $s){}
     public function send(EnomEnvironment $env,ReadCommand $command,array $p,string $uid,string $token,int $timeoutMs):string {
@@ -57,7 +57,7 @@ same(['GetDomainInfo','GetRegLock'],array_column($GLOBALS['enomWire']['forms'],'
 $heldBindings->setProcessing($binding->serverId,true,static fn()=>null);Cache::flush();
 $late=$held['management']->request($user,$d->id,'lock',['locked'=>false],hash('sha256','paused-after-seal'),$held['management_protocol']);
 $pause=static function()use(&$pause,$late,$account):void {
-    if(($late->fresh()->attempt['seal']??null)!=='sealed'){$GLOBALS['enomWire']['before']=$pause;return;}
+    if((($late->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']??null)!=='sealed'){$GLOBALS['enomWire']['before']=$pause;return;}
     DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 };
 resetWire(['reply'=>$managementReply,'before'=>$pause]);

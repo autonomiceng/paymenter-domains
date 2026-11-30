@@ -228,7 +228,7 @@ same($before,count($GLOBALS['enomWire']['forms']),'Live unpaid invoice refuses b
 $unpaidState=$unpaid->fresh()->state;$unpaid->update(['state'=>'running']);config(['domains.enom_live.registration'=>false,'domains.enom_live.renewal'=>false,'domains.enom_live.management'=>false]);
 expect(!$ports->accepted($a->fresh()),'An unsealed unresolved operation grants no recovery composition');
 $unpaid->update(['state'=>$unpaidState]);config(['domains.enom_live.registration'=>true,'domains.enom_live.renewal'=>true,'domains.enom_live.management'=>true]);
-$blocked=$new(placeholderComFixtureName('live-off-placeholder.com'));config(['domains.enom_live.registration'=>false]);$before=count($GLOBALS['enomWire']['forms']);$worker->operation($blocked->id);same($before,count($GLOBALS['enomWire']['forms']),'Registration off sends no request');expect(!isset($blocked->fresh()->attempt['dispatch_attempted_at']),'Registration off remains unsealed');config(['domains.enom_live.registration'=>true]);
+$blocked=$new(placeholderComFixtureName('live-off-placeholder.com'));config(['domains.enom_live.registration'=>false]);$before=count($GLOBALS['enomWire']['forms']);$worker->operation($blocked->id);same($before,count($GLOBALS['enomWire']['forms']),'Registration off sends no request');expect(!isset(($blocked->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Registration off remains unsealed');config(['domains.enom_live.registration'=>true]);
 $op=$new(placeholderComFixtureName('live-paid-placeholder.com'));$before=count($GLOBALS['enomWire']['forms']);
 $worker->operation($op->id);same('pending',$op->fresh()->state,'Live registration acknowledged: '.json_encode([$op->fresh()->state,$op->fresh()->safe_code]));
 same(['Check','PE_GetProductPrice','GetBalance','Purchase'],array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),'Identical registration preflight and single send');
@@ -248,7 +248,7 @@ foreach(['calls','spend'] as $limit){
     config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>$limit==='calls'?$used+3:1000,'daily_spend_limit_usd'=>$limit==='spend'?'10.00':'100.00']]]);
     $before=count($GLOBALS['enomWire']['forms']);$worker->operation($blocked->id);
     same('held',$blocked->fresh()->state,'Live limit holds unsent work');same([],array_values(array_filter(array_slice($GLOBALS['enomWire']['forms'],$before),fn($p)=>$p['Command']==='Purchase')),'Live limit sends no Purchase');
-    expect(!isset($blocked->fresh()->attempt['dispatch_attempted_at']),'Limit precedes durable seal');
+    expect(!isset(($blocked->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Limit precedes durable seal');
     config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 }
 // Management uses the same engine, pre-seal reservation and retained read-only recovery.
@@ -267,7 +267,7 @@ $manageReply=static function(array $p)use($s,$d,$reply):string {
 };
 Cache::flush();resetWire(['reply'=>$manageReply]);$change=$ask(false);$used=(int)DB::table($liveTable)->value('used');
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>$used+1]]]);$worker->operation($change->id);
-same(['held','absent'],[$change->fresh()->state,$change->fresh()->attempt['seal']],'Management cap refuses before seal');same(['GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Management cap sends no mutation');
+same(['held','absent'],[$change->fresh()->state,($change->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']],'Management cap refuses before seal');same(['GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Management cap sends no mutation');
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);$engine->retire($user,$change->id);
 Cache::flush();resetWire(['reply'=>$manageReply]);$change=$ask(false);$GLOBALS['enomWire']['during']=static function(array $p)use($s):void {if($p['Command']==='SetRegLock'){$s->fault='GetRegLock';}};$worker->operation($change->id);same('uncertain',$change->fresh()->state,'Partial live management readback stays uncertain');
 $s->fault='';Cache::flush();resetWire(['reply'=>$manageReply]);config(['domains.enom_live.registration'=>false,'domains.enom_live.renewal'=>false,'domains.enom_live.management'=>false]);$worker->operation($change->id);

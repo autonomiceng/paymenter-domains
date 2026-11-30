@@ -57,14 +57,14 @@ $sellerLifecycle = static function (int $i, string $action) use ($sellers, $cloc
         };
         $state->duringWrite = $phase !== 'before-send' ? null : static function ($command) use ($switch, $op): void {
             if ($command !== 'Purchase' && $command !== 'registerDomain') { return; }
-            same('sealed', $op->fresh()->attempt['seal'], 'Send boundary retains durable seal'); $switch();
+            same('sealed', ($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Send boundary retains durable seal'); $switch();
         };
         $armed = $phase === 'sealed-unknown';
         Operation::updated(static function ($saved) use (&$armed, $op, $switch): void {
-            if (!$armed || $saved->id !== $op->id || ($saved->attempt['seal'] ?? null) !== 'sealed') { return; }
+            if (!$armed || $saved->id !== $op->id || (($saved->acquisitionAttempt()?->attempt() ?? [])['seal'] ?? null) !== 'sealed') { return; }
             $armed = false;
             DB::afterCommit(static function () use ($saved, $switch): void {
-                same('sealed', $saved->fresh()->attempt['seal'], 'Seal is durable before seller switch'); $switch();
+                same('sealed', ($saved->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Seal is durable before seller switch'); $switch();
             });
         });
         $state->mode = $phase === 'sealed-unknown' ? 'lost' : '';

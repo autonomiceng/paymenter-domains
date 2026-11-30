@@ -95,7 +95,7 @@ function reusableRenewalHolding(
             ]);
             $holding = Domain::findOrFail($copy($holding));
 
-            $attempt = $original->attempt;
+            $attempt = $original->acquisitionAttempt()?->attempt();
             $attempt['claim_key'] = bin2hex(random_bytes(16));
             $attempt['evidence']['registration']['query']['name'] = $name;
             $attempt['registration']['query']['name'] = $name;
@@ -122,7 +122,7 @@ function reusableRenewalHolding(
             $retained = Operation::findOrFail($copy($op, ['attempt' => null, 'funding' => null,
                 'started_at' => null, 'request_fingerprint' => null]));
             copyRenewalHoldingLedger($original, $retained, $attempt, $funding, $op->request_fingerprint);
-            same($attempt, $retained->attempt, 'Copied holding has its own sealed acquisition evidence');
+            same($attempt, $retained->acquisitionAttempt()?->attempt(), 'Copied holding has its own sealed acquisition evidence');
             HoldingObservationWork::queueInitial($holding, $clock->now());
             return $retained;
         });

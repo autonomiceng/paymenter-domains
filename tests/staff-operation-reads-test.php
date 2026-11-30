@@ -38,7 +38,7 @@ $history=$check->fresh()->policy['staff_actions'];same('read_finished',end($hist
 // Captured unknown/sent replies use the same audited staff route as accepted orders.
 $preflight->cost='8.95';
 [$captured]=$prepare(placeholderComFixtureName('staff-captured-placeholder.com'),'captured');
-$original=$captured->attempt;
+$original=$captured->acquisitionAttempt()?->attempt();
 $callCount = count($observation->calls);
 $arrangedSuccessor = false;
 $successor = null;
@@ -62,7 +62,7 @@ DB::transaction(static function () use ($captured, $writer, $successor): void {
 });
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$captured->id])->callAction('recheck')->assertNotified('Registrar checked');
 same('succeeded',$captured->fresh()->state,'Staff settles captured order without another purchase');
-same($original,array_diff_key($captured->fresh()->attempt,['reconciliation'=>true]),'Staff recovery preserves original unknown execution');
+same($original,array_diff_key($captured->fresh()->acquisitionAttempt()?->attempt(),['reconciliation'=>true]),'Staff recovery preserves original unknown execution');
 // The send guard refuses before a response. The page must say that and name a next step.
 [$deferred]=$prepare(placeholderComFixtureName('staff-deferred-placeholder.com'),'captured');
 $observation->fault='send_guard';
@@ -75,7 +75,7 @@ expect($deferred->fresh()->policy['status_check']['next_at']>$clock->now()->getT
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$uncheckable->id])->callAction('recheck')
     ->assertNotified('Enom has not answered yet')->assertSee('Ask Enom to check this attempt.')->assertSee('You can record Enom’s answer after Oct 19, 2026, 12:00 PM UTC.')->assertDontSee('Status checked');
 same('awaiting_answer',$uncheckable->fresh()->policy['status_check']['outcome'],'Lost reply retains the registrar answer state');
-same((new \DateTimeImmutable($uncheckable->attempt['dispatch_attempted_at']))->modify('+24 hours')->getTimestamp(),$uncheckable->fresh()->policy['status_check']['answer_after'],'Staff answer waits 24 hours from this dispatch');
+same((new \DateTimeImmutable(($uncheckable->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+24 hours')->getTimestamp(),$uncheckable->fresh()->policy['status_check']['answer_after'],'Staff answer waits 24 hours from this dispatch');
 expect(in_array(ReadCommand::Info,$observation->calls,true),'A lost Enom reply still reads the domain before staff ask for a case');
 [$transportFailure]=$prepare(placeholderComFixtureName('staff-failed-read-placeholder.com'),'captured');
 $observation->fault='transport';
@@ -87,7 +87,7 @@ $reconcile->run($lastPoll->id);
 same(null,$lastPoll->fresh()->policy['status_check']['next_at'],'Exhausted reads promise no automatic retry');
 
 // Proven completion with retained execution/seal closes every operation-scoped action.
-expect(($check->fresh()->attempt['execution']??null)!==null,'Completed fixture retains a known send response');
+expect((($check->fresh()->acquisitionAttempt()?->attempt() ?? [])['execution']??null)!==null,'Completed fixture retains a known send response');
 $closed=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->assertDontSee('More')
     ->assertSee('Completed')->assertDontSee('has not confirmed');
 $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($check->fresh());
@@ -153,10 +153,10 @@ foreach([4,5] as $polls){
     same([$polls===4,$polls===5],[$decide['recheck']->isVisible(),$decide['resume_reads']->isVisible()],'Registration read limit at '.$polls.' polls');
 }
 same($resume->getRawOriginal(),$resume->fresh()->getRawOriginal(),'Deciding on copies writes nothing');
-$p=$resume->policy;$p['reconciliation']=['polls'=>5];$resume->update(['policy'=>$p]);$original=$resume->fresh()->attempt;
+$p=$resume->policy;$p['reconciliation']=['polls'=>5];$resume->update(['policy'=>$p]);$original=$resume->fresh()->acquisitionAttempt()?->attempt();
 $resumedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$resume->id])->callAction('resume_reads')->assertNotified('Status checks restarted')
     ->assertSee('Status checks restarted')->assertActionHidden('resume_reads')->assertActionVisible('recheck');
-same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),(int)DB::table('domains_runtime_operations')->where('operation_id',$resume->id)->value('due_at'),'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'Bounded read budget reset');same($original,$resume->fresh()->attempt,'Read resume cannot reset attempt');
+same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),(int)DB::table('domains_runtime_operations')->where('operation_id',$resume->id)->value('due_at'),'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
 // Registration confirmation makes record sync eligible and queues its initial work.
 $resumedPage->callAction('recheck')->assertNotified('Registrar checked');$resume=$resume->fresh();
 $jobKey=['domain_id'=>$resume->domain_id,'generation'=>$resume->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::phase($resume->domain->fresh())];
@@ -267,7 +267,7 @@ expect(!str_contains($said['body'],'Check status'),'Customers never see the staf
 $observation->fault='send_guard';$reconcile->run($lost->id);$observation->fault='';
 same(false,$lost->fresh()->policy['status_check']['read_attempted'],'A read refused before sending is not a read of this attempt');
 $unread($lost,'A read refused before sending');
-$before=[$lost->attempt,$lost->funding,$lost->domain->reservation_name,$credit()];
+$before=[$lost->acquisitionAttempt()?->attempt(),$lost->funding,$lost->domain->reservation_name,$credit()];
 $beforeExpiredCheck = $lost->fresh()->policy['status_check'];
 $readStarted = count($observation->calls);
 $delayed = false;
@@ -302,7 +302,7 @@ same(true,$shown($lost,'enom_answer'),'Once checks stop, the answer is offered')
 $lost->fresh()->update(['policy'=>$readPolicy]);
 same('uncertain',$lost->state,'A found domain cannot settle a lost purchase');
 same(null,$lost->cost['actual']??null,'Unknown charge stays unknown');
-same($before,[$lost->attempt,$lost->funding,$lost->domain->fresh()->reservation_name,$credit()],'Reads keep the original attempt, reservation and payment');
+same($before,[$lost->acquisitionAttempt()?->attempt(),$lost->funding,$lost->domain->fresh()->reservation_name,$credit()],'Reads keep the original attempt, reservation and payment');
 // A matching domain read cannot prove the charge, but it rules out a negative answer and refund.
 $recordNegativeAnswer = static function ($op) use ($staff, $clock): void {
     $review = new StaffSettingsReview($staff->id, $op->server_id, null, 'enom_answer',

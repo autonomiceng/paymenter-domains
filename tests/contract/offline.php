@@ -204,7 +204,7 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
     if ($scenario === 'profile-read-claim') {
         require_once dirname(__DIR__).'/native-app.php';
         \Paymenter\Extensions\Servers\Domains\Models\Operation::updated(static function ($row): void {
-            if ($row->wasChanged('payload') && $row->attempt === null) {
+            if ($row->wasChanged('payload') && $row->acquisitionAttempt()?->attempt() === null) {
                 \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $row->id)->update(['state' => 'held']);
             }
         });
