@@ -51,9 +51,9 @@ const {chromium} = require('playwright');
         const name = search.getByRole('textbox');
         const ending = search.getByRole('combobox');
         await name.fill('');
-        await page.evaluate(() => navigator.clipboard.writeText('www.net'));
+        await page.evaluate(() => navigator.clipboard.writeText('www.test'));
         await name.press('Control+v');
-        assert.deepEqual([await name.inputValue(), await ending.inputValue()], ['www', 'net'],
+        assert.deepEqual([await name.inputValue(), await ending.inputValue()], ['www', 'test'],
             'Pasting a sold full name selects its ending while the input still has focus');
         await name.fill('https://www.example.org/path');
         await name.press('Tab');

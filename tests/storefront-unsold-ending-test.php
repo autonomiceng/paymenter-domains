@@ -51,9 +51,9 @@ $dom=storefrontDom($data['html']);$button=$dom->query('//button[@type="submit"]'
 same('Add swap-placeholder.com instead',trim($button?->textContent??''),'The button names the other name');
 same(route('domains.domains.order'),$form?->getAttribute('action'),'Alternative names use the cart action');
 same('swap-placeholder.com',$dom->query('//input[@name="domain"]')->item(0)?->getAttribute('value'),'Alternative names submit their own domain');
-$page = $controller->search(tap(Request::create('/domains/register', 'GET', ['name' => 'swap-placeholder.unsold']),
+$page = $controller->search(tap(Request::create('/domains/register', 'GET', ['name' => 'swap-placeholder.test']),
     fn ($q) => $q->setLaravelSession(app('request')->session())));
-same('swap-placeholder.unsold', storefrontDom($page->render())->evaluate('string(//input[@name="name"]/@value)'),
+same('swap-placeholder.test', storefrontDom($page->render())->evaluate('string(//input[@name="name"]/@value)'),
     'A refused full name stays in the field for the next search');
 // A sold ending is the requested name, without alternative mode or copy.
 $page=$controller->search(tap(Request::create('/domains/register','GET',['name'=>'swap-placeholder','tld'=>'com']),fn($q)=>$q->setLaravelSession(app('request')->session())));
@@ -66,9 +66,10 @@ same(route('domains.domains.order'),$dom->query('//form')->item(0)?->getAttribut
 same('primary-placeholder.com',$dom->query('//input[@name="domain"]')->item(0)?->getAttribute('value'),'Primary names submit their own domain');
 
 seedCommerceCatalogue($bindings, $ports, $now, Environment::Test, 'net', null, ['enom'], ['enom' => 'account-net']);
+seedCommerceCatalogue($bindings, $ports, $now, Environment::Test, 'test', null, ['enom'], ['enom' => 'account-test']);
 $search = static fn (array $input) => $controller->search(tap(Request::create('/domains/register', 'GET', $input),
     fn ($q) => $q->setLaravelSession(app('request')->session())));
-foreach (['www.net' => 'www.net', 'https://www.example.net/path' => 'example.net'] as $input => $domain) {
+foreach (['www.test' => 'www.test', 'https://www.example.net/path' => 'example.net'] as $input => $domain) {
     same($domain, $search(['name' => $input, 'tld' => 'com'])->getData()['results'][0]['domain'], 'The controller preserves the requested domain');
 }
 $refusal = $search(['name' => 'example.invalid', 'tld' => 'com']);

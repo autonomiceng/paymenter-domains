@@ -15,6 +15,7 @@ expect(is_dir($out), 'Output directory required');
 $domain = new OwnedDomain('example.com', 'Active', 'ok', '2027-10-01', 'On', '$14.00',
     ['show' => '/domains/1'], [], ['contacts' => false, 'required' => false], [], [], false);
 $registration = storefrontData();
+$registration['endings'][] = [...$registration['endings'][0], 'tld' => 'test'];
 $registrationOffers = [
     $registration['results'][0],
     [...$registration['results'][0], 'domain' => 'example.net', 'sld' => 'example', 'tld' => 'net',
@@ -28,8 +29,11 @@ $answers = [];
 foreach ($registrationOffers as $offer) {
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
 }
-$answers['example.com'] = view('domains::partials.result',
-    ['result' => [...$registrationOffers[1], 'domain' => 'example.com', 'tld' => 'com']])->render();
+foreach (['com', 'test'] as $ending) {
+    $name = 'example.'.$ending;
+    $answers[$name] = view('domains::partials.result',
+        ['result' => [...$registrationOffers[1], 'domain' => $name, 'tld' => $ending]])->render();
+}
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
 $cases = [
     'partials.client-script' => [],
