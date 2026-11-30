@@ -7,7 +7,7 @@ use App\Models\{Product, Server, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionResult};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, PurchaseSendState};
 
 /** Local contact-only recovery. Never sends, refunds, releases a name or reinterprets a provider result. */
 final class ContactRecovery
@@ -217,6 +217,13 @@ final class ContactRecovery
 
     private static function unsent(Operation $op): void
     {
+        if (AcquisitionAttempt::key($op->action)) {
+            if ($op->completed_at !== null || array_intersect_key($op->receiptFunding(), ['refund' => true, 'grant' => true])
+                || OperationAttempts::purchaseSend($op)->state !== PurchaseSendState::NeverClaimed) {
+                throw new \DomainException('This request is not proven unsent.');
+            }
+            return;
+        }
         $attempt = $op->attempt ?? [];
         if ($op->completed_at !== null || $op->started_at !== null || $op->lease_expires_at !== null || $op->request_fingerprint !== null
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null

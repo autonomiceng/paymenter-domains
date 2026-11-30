@@ -26,7 +26,8 @@ class Operation extends Model
     /** Null when unbatched, false when the batch found no result. */
     private object|false|null $acquisitionResultSnapshot = null;
     private ?array $terminalProof = null;
-    private ?string $terminalCiphertext = null;
+    /** Null when not selected, false when the operation query found no audit. */
+    private string|false|null $terminalSnapshot = null;
     private bool $noAcquisitionStep = false;
     private bool $validatingUpdate = false;
 
@@ -84,17 +85,24 @@ class Operation extends Model
     private function acquisitionTerminal(array $row): array
     {
         if (!isset($row['id']) || ($row['state'] ?? null) !== 'rejected' || !AcquisitionAttempt::key($row['action'] ?? '')) { return []; }
-        if ($this->terminalCiphertext !== null) {
-            $terminal = OperationAttempts::decodeEvidence($this->terminalCiphertext);
-        } else {
-            $proof = $this->terminalProof ??= OperationAttempts::evidence((int) $row['id'], null, 'terminal') ?? [];
-            if ($proof === OperationAttempts::UNREADABLE) {
-                throw new \Illuminate\Contracts\Encryption\DecryptException('Acquisition terminal proof is unreadable.');
-            }
-            $terminal = in_array($proof['outcome'] ?? null, ['definitely_unsent', 'unpaid_closed'], true) ? $proof['evidence'] : null;
+        $proof = $this->acquisitionTerminalProof();
+        if ($proof === OperationAttempts::UNREADABLE) {
+            throw new \Illuminate\Contracts\Encryption\DecryptException('Acquisition terminal proof is unreadable.');
         }
+        $terminal = in_array($proof['outcome'] ?? null, ['definitely_unsent', 'unpaid_closed'], true) ? $proof['evidence'] : null;
         return $terminal === null ? [] : ['seal'=>'absent', 'send_state'=>'definitely_unsent', 'disposition'=>'rejected',
             'rejection_basis'=>'definitely_unsent', 'terminal'=>$terminal];
+    }
+
+    /** The first terminal audit. Locked callers load it under the operation lock or read it with a lock here. */
+    public function acquisitionTerminalProof(bool $lock = false): array
+    {
+        if ($this->terminalSnapshot === false) { return []; }
+        if ($this->terminalSnapshot !== null) {
+            return $this->terminalProof ??= OperationAttempts::decodeEvidenceRow(json_decode($this->terminalSnapshot, flags: JSON_THROW_ON_ERROR));
+        }
+        if ($lock) { return OperationAttempts::evidence((int) $this->id, null, 'terminal', true) ?? []; }
+        return $this->terminalProof ??= OperationAttempts::evidence((int) $this->id, null, 'terminal') ?? [];
     }
 
     private function decodeEvidence(?string $value): ?array
@@ -132,8 +140,8 @@ class Operation extends Model
                 ->whereIn('step_type', ['register', 'transfer'])->where('sequence', 1)
                 ->whereColumn('step_type', 'domains_operations.action')->limit(1),
             'acquisition_terminal_evidence' => DB::table(OperationSchema::EVIDENCE)
-                ->select('evidence')->whereColumn('operation_id', 'domains_operations.id')->whereNull('attempt_id')
-                ->where('kind', 'terminal')->whereIn('outcome', ['definitely_unsent', 'unpaid_closed'])
+                ->selectRaw("JSON_OBJECT('source', source, 'outcome', outcome, 'observed_at', observed_at, 'recorded_at', recorded_at, 'evidence', evidence)")
+                ->whereColumn('operation_id', 'domains_operations.id')->whereNull('attempt_id')->where('kind', 'terminal')
                 ->whereIn('domains_operations.action', ['register', 'transfer'])->where('domains_operations.state', 'rejected')
                 ->orderBy('id')->limit(1),
         ]);
@@ -197,7 +205,7 @@ class Operation extends Model
     {
         $pending = $terminal = $results = [];
         foreach ($operations as $op) {
-            if ($withEvidence && $op->terminalProof === null && $op->terminalCiphertext === null && $op->state === 'rejected' && $op->getRawOriginal('id') !== null
+            if ($withEvidence && $op->terminalProof === null && $op->terminalSnapshot === null && $op->state === 'rejected' && $op->getRawOriginal('id') !== null
                 && AcquisitionAttempt::key((string) $op->getRawOriginal('action')) !== null) {
                 $terminal[(int) $op->id][] = $op;
             }
@@ -240,7 +248,7 @@ class Operation extends Model
         $this->acquisitionLoaded = false;
         $this->clearAcquisitionResultSnapshot();
         $this->terminalProof = null;
-        $this->terminalCiphertext = null;
+        $this->terminalSnapshot = null;
         $this->noAcquisitionStep = false;
     }
 
@@ -249,9 +257,9 @@ class Operation extends Model
         $this->reloadAcquisitionAttempt();
         $this->reloadManagementAttempt();
         $this->noAcquisitionStep = array_key_exists('has_acquisition_step', $attributes) && $attributes['has_acquisition_step'] === null;
-        $this->terminalCiphertext = $attributes['acquisition_terminal_evidence'] ?? null;
-        if (array_key_exists('acquisition_terminal_evidence', $attributes) && $this->terminalCiphertext === null
-            && ($attributes['state'] ?? null) === 'rejected') { $this->terminalProof = []; }
+        if (array_key_exists('acquisition_terminal_evidence', $attributes)) {
+            $this->terminalSnapshot = $attributes['acquisition_terminal_evidence'] ?? false;
+        }
         unset($attributes['has_acquisition_step'], $attributes['acquisition_terminal_evidence']);
         return parent::setRawAttributes($attributes, $sync);
     }

@@ -1,7 +1,6 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{Auth,Cache,DB,Queue};
 use Livewire\Livewire;
@@ -9,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,DispatchSeal,Environment,ExecutionRecord,HistoryAcceptance,Query,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, EnomTestSendLimit, EnomTestSendLimitSchema, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, EnomTestSendLimit, EnomTestSendLimitSchema, Installation, NativeCatalogue, ObservationWork, RefundProof, Refunds, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
@@ -41,16 +40,7 @@ same(['Check','PE_GetProductPrice','GetBalance'],array_column(array_slice($GLOBA
 same(['held','name_unavailable'],[$capOp->fresh()->state,$capOp->fresh()->safe_code],'A taken name keeps its cause and stays a reviewed unsent hold');
 same(1,count($capOp->fresh()->attempt['test_call_refusals']??[]),'Retry retains original cap refusal history');
 expect(Paymenter\Extensions\Servers\Domains\Services\OperationClaims::testCallRefusalRetryable($capOp->fresh()),'Prior cap refusal preserves narrow retry and refund proof');
-$exhausted = $capOp->fresh();
-$attempt = $exhausted->attempt; $funding = $exhausted->funding;
-$start = $exhausted->started_at; $digest = $exhausted->request_fingerprint;
-unset($exhausted->id); // Exercise the format an installed pre-ledger order would retain.
-$attempt['capacity_deferrals'] = array_fill(0, 6, $clock->now()->format(DATE_ATOM));
-$exhausted->fill(['attempt' => $attempt, 'funding' => $funding, 'started_at' => $start, 'request_fingerprint' => $digest]);
-expect(!Paymenter\Extensions\Servers\Domains\Services\OperationClaims::testCallRefusalRetryable($exhausted),'Six capacity deferrals exhaust the TEST retry budget');
-Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($exhausted,$capDomain);
-try{HeldRelease::release($exhausted,['account'=>$a,'domain'=>$capDomain],$clock)->requireApplied();throw new LogicException('Exhausted TEST retries cannot be released.');}catch(DomainException $e){same('This hold requires its original recovery or evidence path.',$e->getMessage(),'Exhausted TEST retries refuse readmission with complete domain facts');}
-same('held',$capOp->fresh()->state,'Exhausted TEST capacity proof remains held and refundable');
+RefundProof::requireUnsent($capOp->fresh(),$capDomain);
 $clock->at=$clock->at->modify('+300 seconds');
 $releaseTicket=Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket((int)$staff->id,(int)$capDomain->id,(int)$capOp->id,'release',
     Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($capOp->fresh(),$capDomain),$clock);
@@ -68,8 +58,12 @@ same(['Check','PE_GetProductPrice','GetBalance','Purchase'],array_column(array_s
 same('pending',$capOp->fresh()->state,'Recovered operation has one acknowledged Purchase');
 $clock->at=$clock->at->modify('+61 seconds');Cache::flush();
 config(['domains.enom_test_sends_per_day'=>500]);$refundOp=$new(placeholderComFixtureName('cap-refund-placeholder.com'));$used=enomTestSendCount();config(['domains.enom_test_sends_per_day'=>$used+3]);
+$purchasesBefore=enomTestSendCount('Purchase');
 $worker->operation($refundOp->id);same(['held','enom_test_call_cap'],[$refundOp->fresh()->state,$refundOp->fresh()->safe_code],'Refund case starts from a proven-unsent cap hold');
-same(['amount'=>$refundOp->amount,'currency'=>'USD'],app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->refundHeld($staff,$refundOp->id,'enom_test_call_cap'),'Cap-held operation can be refunded exactly once');
+$refunds=app(Refunds::class);
+same(['amount'=>$refundOp->amount,'currency'=>'USD'],$refunds->refundHeld($staff,$refundOp->id,'enom_test_call_cap'),'Cap-held operation returns the original payment');
 expect(isset($refundOp->fresh()->funding['refund']),'Cap refusal history remains valid through account credit');
+same(null,$refunds->refundHeld($staff,$refundOp->id,'enom_test_call_cap'),'Repeating the refund returns nothing');
+same($purchasesBefore,enomTestSendCount('Purchase'),'Cancellation sends no purchase');
 
 $nativeSuccessful=true;

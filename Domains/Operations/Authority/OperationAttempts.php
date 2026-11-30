@@ -256,7 +256,7 @@ final class OperationAttempts
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('e.id')->get(['e.*', 'r.recovery_count']);
         $found = [];
         foreach ($rows as $row) {
-            try { $proof = self::decoded($row); }
+            try { $proof = self::decodeEvidenceRow($row); }
             catch (DecryptException|\JsonException) { $proof = self::UNREADABLE; }
             $found[(int) $row->operation_id][] = ['kind' => $row->kind, 'attempt_id' => (int) $row->attempt_id,
                 'recovery_count' => (int) $row->recovery_count, ...$proof];
@@ -311,7 +311,7 @@ final class OperationAttempts
     {
         $row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $operationId, 'attempt_id' => $attemptId, 'kind' => $kind])
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('id')->first();
-        return $row ? self::decoded($row) : null;
+        return $row ? self::decodeEvidenceRow($row) : null;
     }
 
     /** The exact counter refusal and, after seal, the durable proof that this attempt did not reach handoff. */
@@ -345,13 +345,13 @@ final class OperationAttempts
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('id')->get();
         foreach ($rows as $row) {
             $slot = &$found[(int) $row->operation_id][(int) ($row->attempt_id ?? 0)][$row->kind];
-            if ($slot === null) { try { $slot = self::decoded($row); } catch (DecryptException|\JsonException) { $slot = self::UNREADABLE; } }
+            if ($slot === null) { try { $slot = self::decodeEvidenceRow($row); } catch (DecryptException|\JsonException) { $slot = self::UNREADABLE; } }
             unset($slot);
         }
         return $found;
     }
 
-    private static function decoded(object $row): array
+    public static function decodeEvidenceRow(object $row): array
     {
         return ['source' => $row->source, 'outcome' => $row->outcome, 'observed_at' => self::time($row->observed_at)?->format(DATE_ATOM),
             'recorded_at' => self::time($row->recorded_at)?->format(DATE_ATOM), 'evidence' => self::decodeEvidence($row->evidence)];
@@ -367,7 +367,7 @@ final class OperationAttempts
             ->join(OperationSchema::STEPS.' as s', 's.id', '=', 'a.step_id')
             ->where(['s.operation_id' => $operationId, 's.step_type' => $key->type, 's.sequence' => $key->sequence, 'e.operation_id' => $operationId, 'e.kind' => $kind])
             ->whereNotNull('a.sealed_at')->orderBy('e.id')->first(['e.source', 'e.outcome', 'e.observed_at', 'e.recorded_at', 'e.evidence']);
-        return $row ? self::decoded($row) : null;
+        return $row ? self::decodeEvidenceRow($row) : null;
     }
 
     /** Ids of these operations whose sealed attempt on the step retained evidence of one kind, in one read. */

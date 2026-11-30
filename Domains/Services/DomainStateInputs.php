@@ -28,7 +28,7 @@ final class DomainStateInputs
         $in = new self($domains, $services); $ids = array_keys($domains);
         $current = fn ($q) => $q->join('domains_domains as d', 'd.id', '=', 'domains_operations.domain_id')->whereIn('d.id', $ids)
             ->whereColumn('d.authority_generation', 'domains_operations.authority_generation');
-        $in->acquisitions = $ids ? Operation::whereIn('id', Operation::selectRaw('max(domains_operations.id)')->tap($current)
+        $in->acquisitions = $ids ? Operation::withAcquisitionStep()->whereIn('id', Operation::selectRaw('max(domains_operations.id)')->tap($current)
             ->whereColumn('d.account_fingerprint', 'domains_operations.account_fingerprint')->whereIn('action', ['register', 'transfer'])->groupBy('domain_id'))
             ->limit(250)->get()->keyBy('domain_id') : collect();
         Operation::loadAcquisitionAttempts($in->acquisitions);

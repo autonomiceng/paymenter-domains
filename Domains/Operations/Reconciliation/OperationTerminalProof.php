@@ -75,7 +75,7 @@ final class OperationTerminalProof
         $lock = DB::transactionLevel() > 0;
         if ($op->state !== 'rejected' || !($send = OperationAttempts::purchaseSend($op, $lock))->releasedOrUnclaimed()) { return false; }
         try {
-            $proof = OperationAttempts::evidence((int) $op->id, null, 'terminal', $lock);
+            $proof = $op->acquisitionTerminalProof($lock);
             return ($proof['source'] ?? null) === 'local' && ($proof['outcome'] ?? null) === 'definitely_unsent'
                 && $proof['evidence'] === ['operation_key' => $op->operation_key, 'generation' => $op->authority_generation]
                 && is_string($proof['recorded_at']) && ($send->latest === null

@@ -2,7 +2,10 @@
 // Native family display over encrypted domain casts. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Illuminate\Support\Facades\{Crypt, DB};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies;
 $failures=[];
@@ -146,8 +149,14 @@ if(preg_match('/\b(enom|namesilo)\b/i',$dom->document->textContent)){$reviewFail
 expect($reviewFailures===[],implode('; ',$reviewFailures));
 // Cancellation alone never proves no send. Reuse the engine's terminal no-send proof.
 $cancelled=clone $enom;$cancelled->status='cancelled';$cancelled->observation=[];$cancelled->service_id=1;
-$op=new Paymenter\Extensions\Servers\Domains\Models\Operation(['domain_id'=>$cancelled->id,'service_id'=>1,'server_id'=>$cancelled->server_id,'registrar_key'=>'enom','account_fingerprint'=>$cancelled->account_fingerprint,'authority_generation'=>1,'action'=>'register','funding_basis'=>'paid_invoice','state'=>'rejected','safe_code'=>'acquisition_cancelled_unpaid','completed_at'=>$now,'funding'=>[],'cost'=>[],'policy'=>[]]);
-$op->attempt=Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::attempt($op);$cancelled->setRelation('operations',collect([$op]));
+// This reader fixture has an in-memory holding, so only its operation and audit need storage.
+$op=Operation::withoutEvents(fn () => Operation::create(['domain_id'=>$cancelled->id,'service_id'=>1,'server_id'=>$cancelled->server_id,'registrar_key'=>'enom',
+    'account_fingerprint'=>$cancelled->account_fingerprint,'authority_generation'=>1,'action'=>'register','operation_key'=>'records-unpaid-closure',
+    'term'=>1,'amount'=>'10.00','currency'=>'USD','funding_basis'=>'paid_invoice','state'=>'rejected','safe_code'=>UnpaidAcquisitionProof::CODE,
+    'completed_at'=>$now,'funding'=>[],'cost'=>[],'policy'=>[]]));
+DB::transaction(fn () => same(Transition::Applied, OperationWriter::at($now)->recordTerminal((int) $op->id, 'unpaid_closed',
+    UnpaidAcquisitionProof::attempt($op)['terminal']), 'Unpaid closure audit recorded'));
+$cancelled->setRelation('operations',collect([$op->fresh()]));
 $facts=RecordFamilies::read($cancelled,$now);$cancelHtml=view('domains::partials.record-families',['recordFamilies'=>$facts,'staff'=>true])->render();
 expect(str_contains($cancelHtml,'Registration cancelled; no registrar records to check')&&!str_contains($cancelHtml,'Sync this domain'),'No-send cancellation has no fictional inventory');
 
@@ -158,7 +167,10 @@ $row=(new ReflectionMethod($nativePage,'row'))->invoke($nativePage,'DS records',
 $dnssec=\Filament\Schemas\Schema::make($nativePage)->components([$row])->toHtml();
 // slop-sweep: the Registrar records head says the cancellation once (asserted above), so the DS row shows only Not applicable.
 expect(str_contains($dnssec,'Not applicable')&&!str_contains($dnssec,'Registration cancelled; no registrar records to check')&&!str_contains($dnssec,'Sync this domain'),'Native staff DNSSEC agrees with proven no-send cancellation');
-$op->attempt=['seal'=>'sealed','send_state'=>'possibly_sent'];
+DB::table('domains_operations')->where('id',$op->id)->update([
+    'attempt'=>Crypt::encryptString(json_encode(['seal'=>'sealed','send_state'=>'possibly_sent'], JSON_THROW_ON_ERROR)),
+]);
+$cancelled->setRelation('operations',collect([$op->fresh()]));
 expect(!str_contains(json_encode(\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($cancelled)),'Registration cancelled; no registrar records to check'),'Possible send cannot hide DS uncertainty');
 expect(!str_contains(json_encode(RecordFamilies::read($cancelled,$now)),'Registration cancelled; no registrar records to check'),'Possible send cannot use cancellation explanation');
 $cancelled->observation=['records'=>$r];

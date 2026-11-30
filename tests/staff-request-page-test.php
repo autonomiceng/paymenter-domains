@@ -81,7 +81,7 @@ same([Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource::ge
 $page->assertSee("Not sent: couldn't load the registrar account's settings.")->assertSee('Open account')->assertSeeHtml(e(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$heldOp->server_id])))->assertDontSee('Release hold')->assertSee('History')
     ->assertSee('Registrar account')->assertSee('NameSilo, Test')->assertSee('Request created')
     ->assertDontSee('Domain not found')->assertDontSee('No time recorded')->assertDontSee('Review actions')->assertDontSee('Saved evidence')->assertDontSee('Request type')->assertDontSee('Customer credit');
-$page->assertActionHidden('release')->assertActionVisible('refund')->assertActionHidden('hold')->assertSee('More');
+$page->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('hold');
 same(['recheck'],array_values(array_filter(['recheck','resume_reads'],fn($a)=>Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant($a,$heldOp->fresh()))),'One Check status at a time');
 // Each account cause names its own fix; provider evidence keeps release hidden.
 $links=[];
@@ -130,10 +130,10 @@ foreach(['renewal_invoice_unpaid'=>'invoice','renewal_funding_or_authority'=>'do
     DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>$code]);
     $notice=RequestFacts::notice($heldOp->fresh());same([$link,null],[$notice['link'],$notice['link_label']??null],'Own record for '.$code);
 }
-// Release cannot change these answers, so the way out is the one offered.
+// A refusal label cannot authorize a return when the display fixture retains provider evidence.
 foreach(['name_unavailable','premium_name','order_not_supported'] as $code){
     DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>$code]);
-    same('refund',RequestFacts::notice($heldOp->fresh())['action'],'Cancel is offered for '.$code);
+    same(null,RequestFacts::notice($heldOp->fresh())['action']??null,'The notice offers no return for contradictory evidence: '.$code);
 }
 
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>'configuration_unavailable']);

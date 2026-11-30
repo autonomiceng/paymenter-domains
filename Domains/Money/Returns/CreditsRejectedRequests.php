@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 
 use App\Models\{Credit, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
@@ -117,7 +116,7 @@ trait CreditsRejectedRequests
         // Older staff-approved registrations retained the staff audit without a separate terminal row.
         $approvedReturn = $approved && ($op->action !== 'register' || ($sentReason !== null || $terminal
             || (!$prior?->current && $op->safe_code === 'refund_approved'
-                && OperationAttempts::evidence((int) $op->id, null, 'terminal', lock: true) === null)));
+                && $op->acquisitionTerminalProof(lock: true) === [])));
         if (!$approvedReturn && !$staffRequired && !$timeout && !$terminal
             && !RefundProof::retired($op, $l['domain']) && !PrivacyRetirement::safe($op, $l['domain'])) {
             throw new \DomainException('No retained refund disposition.');
