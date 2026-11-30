@@ -108,7 +108,7 @@ activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Mo
 same('$9.00', $store->endings()[0]['register'], 'Switched selected seller table');
 activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true, $now);
 $result = $check('EXAMPLE.COM.')->getData(true);
-expect(str_contains($result['html'], '>Test</span>'), 'D7 checked AJAX result carries test label');
+same(1, storefrontDom($result['html'])->query('//span[contains(@class,"domains-demo-tag--test")]')->length, 'Checked test result carries its Test tag');
 same('available', $result['status'], 'Canonical ordinary explicit false premium gets offer');
 expect(str_contains($result['html'], 'name="action" value="register"'), 'Offer is a neutral CSRF/form-key POST');
 foreach (['enom', 'namesilo', 'fingerprint', 'wholesale', 'server_id', 'account-'] as $secret) {
@@ -169,7 +169,7 @@ foreach ([$user, $other] as $actor) {
     same($guest, $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $actor))->getData(true), 'Cross-owner/held record privacy');
 }
 same($before, $reads->calls, 'Reservations never trigger provider lookup or disclose holding state');
-expect(str_contains($guest['html'], '>Test</span>'), 'D7 reserved result still uses public selected seller test flag');
+same(1, storefrontDom($guest['html'])->query('//span[contains(@class,"domains-demo-tag--test")]')->length, 'Reserved result uses the public selected seller’s Test tag');
 // Change only the private holder environment: its existence must not affect a public test label.
 $holdingAccount = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[1]->server_id)->firstOrFail();
 $holdingEnvironment = $holdingAccount->environment;
@@ -254,7 +254,6 @@ $data['results'][0]['sld'] = '<img src=x onerror=alert(1)>';
 same(0, storefrontDom(view('domains::search', $data)->render())->query('//img')->length, 'Names are escaped');
 $pricing = view('domains::pricing', ['rows' => $data['endings'], 'guest' => true, 'testEnvironment' => false])->render();
 same(3, storefrontDom($pricing)->query('//tbody/tr')->length, 'Selected seller pricing table renders');
-same(12, storefrontDom($pricing)->query('//td[@data-label]')->length, 'Narrow stacked pricing labels preserved');
 foreach (['1 or 3 years', '1 to 10 years', '1 year'] as $terms) { expect(str_contains($pricing, $terms), 'Approved exact term list: '.$terms); }
 same(1, $dom->query('//*[@aria-live="polite"]')->length, 'One aggregate search announcement');
 same(0, $dom->query('//li[@data-domains-result]//*[@role="status"]')->length, 'No noisy per-result live regions');

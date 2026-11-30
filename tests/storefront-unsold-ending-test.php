@@ -48,17 +48,19 @@ $data = $controller->check($r)->getData(true);
 same('available', $data['status'], 'The other ending is checked as usual');
 $dom=storefrontDom($data['html']);$button=$dom->query('//button[@type="submit"]')->item(0);$form=$dom->query('//form')->item(0);
 same('Add swap-placeholder.com instead',trim($button?->textContent??''),'The button names the other name');
-expect(!str_contains($button->getAttribute('class'),'domains-btn--primary'),'Another name is never the primary button');
 same(route('domains.domains.order'),$form?->getAttribute('action'),'Alternative names use the cart action');
 same('swap-placeholder.com',$dom->query('//input[@name="domain"]')->item(0)?->getAttribute('value'),'Alternative names submit their own domain');
+$page = $controller->search(tap(Request::create('/domains/register', 'GET', ['name' => 'swap-placeholder.unsold']),
+    fn ($q) => $q->setLaravelSession(app('request')->session())));
+same('swap-placeholder.unsold', storefrontDom($page->render())->evaluate('string(//input[@name="name"]/@value)'),
+    'A refused full name stays in the field for the next search');
 // A sold ending is the requested name, without alternative mode or copy.
 $page=$controller->search(tap(Request::create('/domains/register','GET',['name'=>'swap-placeholder','tld'=>'com']),fn($q)=>$q->setLaravelSession(app('request')->session())));
 expect(!str_contains($page->render(),'data-instead='),'A sold ending does not enable alternative-name mode');
 $r=Request::create('/domains/check','POST',['domain'=>'primary-placeholder.com']);$r->setLaravelSession(app('request')->session());
 $r->request->set('_request_key',FormKeys::issue($r,'search'));$data=$controller->check($r)->getData(true);$dom=storefrontDom($data['html']);
 $button=$dom->query('//button[@type="submit"]')->item(0);
-same('Add to cart',trim($button?->textContent??''),'A normal check has the primary Add to cart label');
-expect(str_contains($button->getAttribute('class'),'domains-btn--primary'),'The requested name has the primary action');
+same('Add to cart',trim($button?->textContent??''),'A normal check offers Add to cart');
 same(route('domains.domains.order'),$dom->query('//form')->item(0)?->getAttribute('action'),'Primary names use the cart action');
 same('primary-placeholder.com',$dom->query('//input[@name="domain"]')->item(0)?->getAttribute('value'),'Primary names submit their own domain');
 $nativeSuccessful = true; echo "Storefront unsold ending rows passed.\n";

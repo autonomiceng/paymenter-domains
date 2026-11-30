@@ -72,11 +72,11 @@ $pricing = $controller->pricing($request('/domains/pricing', method: 'GET'))->ge
 same([1, 3], collect($pricing)->firstWhere('tld', 'com')['terms'], 'The price list offers the same years');
 same([1, 3], $store->checkoutPlans($line->product)->map(static fn ($plan) => (int) $plan->billing_period)->all(), 'A cart line offers the same years');
 
-// Change on Review opens search in replace mode: a head naming the line with Cancel, and the mode survives a new search.
+// Change on Review names the current line, with a way back and a new search that keeps it.
 $html = $controller->search($request('/domains/register', ['name' => $first, 'replace' => (string) $line->id], 'GET'))->render();
 $dom = storefrontDom($html);
-expect(str_contains($dom->query('//*[@data-domains-replacing]//h1')->item(0)?->textContent ?? '', $first), 'The head names the line being replaced');
-same(1, $dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"][normalize-space()="Cancel"]')->length, 'Cancel goes back to the cart');
+expect(str_contains($dom->evaluate('string(//*[@data-domains-replacing])'), $first), 'The replacement names the current line');
+expect($dom->query('//*[@data-domains-replacing]//a[@href="'.route('cart').'"]')->length > 0, 'The replacement can return to the cart');
 same(1, $dom->query('//form[@role="search"]//input[@type="hidden"][@name="replace"][@value="'.$line->id.'"]')->length, 'A new search stays in replace mode');
 same((string) $line->id, $dom->query('//*[@data-domains-results]')->item(0)?->getAttribute('data-replace'), 'Checks carry the line being replaced');
 foreach (['999999', 'x', ''] as $bogus) {
@@ -99,15 +99,18 @@ try {
     DB::table('prices')->where('id', $nativePrice->id)->update(['price' => $nativePrice->getRawOriginal('price')]);
 }
 
-// The line's own name keeps it and goes back to the cart; nothing is ordered from that row.
+// Nothing is ordered from the current name.
 $dom = storefrontDom($check($first, ['replace' => (string) $line->id])->getData(true)['html']);
-same(1, $dom->query('//a[@href="'.route('cart').'"][@aria-label="Keep '.$first.'"]')->length, 'The current name keeps the line');
 same(0, $dom->query('//form')->length, 'No order form for the current name');
 // A replace page whose line left the cart (another tab) stays in replace mode, so the order is refused below.
 $dom = storefrontDom($check($second, ['replace' => '999999'])->getData(true)['html']);
 same(1, $dom->query('//form//input[@type="hidden"][@name="replace"][@value="999999"]')->length, 'A line that left the cart still replaces, never adds');
 $dom = storefrontDom($check($second, ['replace' => 'x'])->getData(true)['html']);
 same(1, $dom->query('//form//button[normalize-space()="Add to cart"]')->length, 'A junk replace value is the ordinary Add to cart action');
+
+$hosting = commerceHosting();
+$other = $cart->items()->create(['product_id' => $hosting->id, 'plan_id' => $hosting->plans()->firstOrFail()->id, 'quantity' => 1, 'config_options' => [], 'checkout_config' => []]);
+$otherBefore = $other->fresh()->getRawOriginal();
 
 // A refused replacement stays in replace mode with the line's term, so the retry below cannot add a second name.
 $search = route('domains.domains.search', ['name' => $second, 'replace' => $line->id]);
@@ -122,18 +125,24 @@ $handoff = $request('/domains/order', ['domain' => $second, 'action' => 'registe
 foreach (range(1, 30) as $hit) { RateLimiter::hit('domains.search.ip:'.hash('sha256', '192.0.2.33'), 60); }
 same($search, $controller->order($handoff)->getTargetUrl(), 'A rate-limited order stays in replace mode');
 RateLimiter::clear('domains.search.ip:'.hash('sha256', '192.0.2.33'));
-same([$line->id, $first, 3], [$cart->items()->sole()->id, $cart->items()->sole()->checkout_config['domain'], (int) $cart->items()->sole()->plan->billing_period], 'Refusals leave the line as it was');
+$intact = $line->fresh();
+same([$first, 3], [$intact->checkout_config['domain'], (int) $intact->plan->billing_period], 'Refusals leave the line as it was');
 
 // Picking it swaps the line in place after the failed-check backoff.
 Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->addSeconds(11));
-same(route('cart'), $order($second, '3', ['replace' => (string) $line->id])->getTargetUrl(), 'Use this name returns to the cart');
-$swapped = $cart->items()->sole();
+$dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
+$fields = [];
+foreach ($dom->query('//form//input[@name]') as $field) {
+    $fields[$field->getAttribute('name')] = $field->getAttribute('value');
+}
+same(route('cart'), $controller->order($request('/domains/order', $fields))->getTargetUrl(), 'The replacement form returns to the cart');
+$swapped = $line->fresh();
 same([$line->id, $second, 3], [$swapped->id, $swapped->checkout_config['domain'], (int) $swapped->plan->billing_period], 'The line was replaced in place');
+same($otherBefore, $other->fresh()->getRawOriginal(), 'The unrelated hosting line survives replacement unchanged');
+same(2, $cart->items()->count(), 'Replacement keeps the number of lines');
 same('in_cart', $check($second)->getData(true)['status'], 'The new name is in the cart');
 same('available', $check($first)->getData(true)['status'], 'The old name left the cart');
 // A line that is not this cart's plugin line is never replaced, and nothing is written.
-$hosting = commerceHosting();
-$other = $cart->items()->create(['product_id' => $hosting->id, 'plan_id' => $hosting->plans()->firstOrFail()->id, 'quantity' => 1, 'config_options' => [], 'checkout_config' => []]);
 foreach (['999999', (string) $other->id, 'x'] as $bogus) {
     $response = $order($first, '1', ['replace' => $bogus]);
     same(route('domains.domains.search', ['name' => $first]), $response->getTargetUrl(), 'Unknown line returns to search: '.$bogus);

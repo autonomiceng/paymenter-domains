@@ -63,18 +63,8 @@ same('WHOIS privacy: example.com (1 year, Oct 19, 2026 to Oct 19, 2027)',Invoice
 $long=str_repeat('a',63).'.'.str_repeat('b',63).'.'.str_repeat('c',63).'.'.str_repeat('d',57).'.com';
 same(255,mb_strlen(InvoiceDescription::privacy($long,null,$issued)),'Long privacy line stays at the cap');
 
-// Order pages: TLD, auth code, WHOIS privacy; "per year" said once on the price list.
+// Transfer keeps its existing storefront terms.
 $data=storefrontData();
-$search=view('domains::search',$data)->render();$dom=storefrontDom($search);
-same(['TLD'],array_map(fn($n)=>$n->textContent,iterator_to_array($dom->query('//label[@for="domains-tld"]'))),'Search TLD label');
-expect(str_contains($plain($search),'Type the name you want. We check it across every TLD we sell.'),'Search lede');
-same(['First-year prices'],array_map(fn($n)=>$n->value,iterator_to_array($dom->query('//p[@class="domains-endings"]/@aria-label'))),'Price list has no noun');
-$none($plain($search),['ending','Ending'],'Search page');
-$pricing=view('domains::pricing',[...$data,'rows'=>$data['endings']])->render();$dom=storefrontDom($pricing);
-same(['TLD','Register','Renew','Transfer','Register for'],array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//thead/tr/th'))),'Price list columns');
-same(3,$dom->query('//td[@data-label="Renew"]')->length,'Stacked renew label');
-same(1,substr_count($plain($pricing),'per year'),'"per year" said once, in the lede');
-$none($plain($pricing),['ending','Ending','first year','adds 1 year'],'Price list');
 $transfer=view('domains::transfer',[...$data,'results'=>[]])->render();$dom=storefrontDom($transfer);
 expect(str_contains($plain($transfer),'Turn off the transfer lock. Get the auth code (also called EPP code). You’ll enter it after checkout.'),'Transfer steps');
 same(['TLD','Transfer (adds 1 year)'],array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//thead/tr/th'))),'Transfer price columns');

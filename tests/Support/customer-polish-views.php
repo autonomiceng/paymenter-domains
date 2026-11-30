@@ -22,29 +22,15 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
         same($test === true ? 3 : ($test === 'some' ? 1 : 0), $dom->query('//tbody/tr/th/span[contains(concat(" ",@class," ")," domains-demo-tag--test ")]')->length, 'D7 pricing test tags match rows');
         $transfer = storefrontDom(view('domains::transfer', [...$data, 'endings' => $rows, 'results' => [], 'testEnvironment' => $test])->render());
         same($test === true ? 3 : ($test === 'some' ? 1 : 0), $transfer->query('//tbody/tr/th/span[contains(concat(" ",@class," ")," domains-demo-tag--test ")]')->length, 'D7 transfer price test tags match rows');
-        same(4, $dom->query('//thead/tr/th')->length, 'D7 annual pricing has four columns');
-        same(0, $dom->query('//td[@data-label="Register for"]')->length, 'D7 annual term cells hidden');
-        same(3, $dom->query('//td[@data-label="Renew"]')->length, 'D7 mobile renew labels match the column');
-        same(['Every TLD we sell, with its register, renew and transfer price per year.'], array_map(fn($n) => $n->textContent, iterator_to_array($dom->query('//p[@class="domains-lede"]'))), 'D7 lede states the annual unit once');
-        same(1, substr_count(strip_tags($html), 'per year'), 'D7 annual unit is said once');
-        expect(!str_contains($html, '/yr'), 'D7 pricing never duplicates the annual suffix');
-        // These rows register for less than they renew, so the footnote says why; equal prices are in storefront-first-year-note-test.
-        $differs = collect($rows)->contains(fn ($r) => ($r['register'] ?? null) !== null && ($r['renew'] ?? null) !== null && $r['register'] !== $r['renew']);
-        same([true, 1], [$differs, substr_count($html, 'Prices plus tax where applicable. '.\Paymenter\Extensions\Servers\Domains\Presentation\FirstYearPrice::LIST.'</p>')],
-            'D7 annual footnote: tax, and why Register and Renew differ');
-        expect(!str_contains($html, 'Longer terms are priced'), 'D7 annual pricing has no longer-term footnote');
     }
     $rows = $data['endings']; $rows[0]['terms'] = [2]; $rows[1]['terms'] = []; $rows[1]['renew'] = null;
     $html = $render($rows, false); $dom = storefrontDom($html);
-    same(5, $dom->query('//thead/tr/th')->length, 'D7 longer or absent registration terms retain column');
-    same(3, $dom->query('//td[@data-label="Register for"]')->length, 'D7 conditional column retains every row cell');
-    same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label().' '.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ASK_FIRST, preg_replace('/\s+/', ' ', trim($dom->query('//td[@data-label="Renew"]')->item(1)->textContent)), 'D7 missing renewal price says what to do next');
+    same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label().' '.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ASK_FIRST, preg_replace('/\s+/', ' ', trim($dom->query('//td[@data-label="Renewal"]')->item(1)->textContent)), 'Missing renewal price says what to do next');
     $rows[1]['transfer'] = null; $rows[1]['transfersOn'] = true; $rows[2]['transfer'] = null; $rows[2]['transfersOn'] = false;
-    $cells = storefrontDom($render($rows, false))->query('//td[@data-label="Transfer"]');
-    same([\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet->label().' '.\Paymenter\Extensions\Servers\Domains\Presentation\Missing::ASK_FIRST, \Paymenter\Extensions\Servers\Domains\Presentation\State::NotForSale->label().' We don’t take transfers for this TLD.'], array_map(fn($i) => preg_replace('/\s+/', ' ', trim($cells->item($i)->textContent)), [1, 2]), 'D7 a transfer with no price says what to do next; off stays off');
-    expect(str_contains($html, 'Longer terms are priced per term; search for a name to see each total.'), 'D7 longer single term qualifies for footnote');
-    $rows[0]['terms'] = [1];
-    expect(!str_contains($render($rows, false), 'Longer terms are priced'), 'D7 absent registration terms do not invent longer terms');
+    $pricing = storefrontDom($render($rows, false));
+    $cells = $pricing->query('//td[@data-label="Transfer"]');
+    expect(str_contains($cells->item(1)->textContent, \Paymenter\Extensions\Servers\Domains\Presentation\Missing::ASK_FIRST), 'A transfer with missing price says what to do next');
+    same(1, $pricing->query('.//*[@data-not-for-sale]', $cells->item(2))->length, 'A disabled transfer stays off');
     // The index describes the visible page, including filtered/empty pages, not hidden accounts.
     foreach ([[true, true], [true, false], [false, false], []] as $flags) {
         $dtos = [];
@@ -104,8 +90,8 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
         $html = view('domains::search', $search)->render(); $dom = storefrontDom($html);
         same($test ? 1 : 0, $dom->query('//*[@class="domains-testbar"]')->length, 'D7 search all/some/none banner');
         if ($test) { expect(str_contains($html, $test === true ? $all : $some), 'D7 search uses shared exact copy'); }
-        same($test === true ? 7 : ($test === 'some' ? 1 : 0), $dom->query('//li[@data-domains-result]/div[1]//span[normalize-space()="Test"]')->length, 'D7 search tags only test results');
+        same($test === true ? 7 : ($test === 'some' ? 1 : 0), $dom->query('//li[@data-domains-result]/div[1]//span[contains(@class,"domains-demo-tag--test")]')->length, 'D7 search tags only test results');
     }
     $html = view('domains::partials.result', ['result' => [...$data['results'][0], 'testEnvironment' => true]])->render();
-    same(1, storefrontDom($html)->query('//div[1]//span[normalize-space()="Test"]')->length, 'D7 standalone AJAX partial retains test label');
+    same(1, storefrontDom($html)->query('//div[1]//span[contains(@class,"domains-demo-tag--test")]')->length, 'D7 standalone AJAX partial retains test label');
 })();

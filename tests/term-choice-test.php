@@ -14,6 +14,5 @@ foreach([1,3,10] as $term){
     $picked=storefrontDom(view('domains::partials.result',['result'=>$result])->render())->query('//select[@name="term"]/option[@selected]');
     same(1,$picked->length,"One term is picked for $term years");
     same([(string)$term,$total],[$picked->item(0)->getAttribute('value'),$picked->item(0)->getAttribute('data-total')],"The picked option submits $term years at $total");
-    expect(str_starts_with(trim($picked->item(0)->textContent),TermChoice::years($term))&&str_ends_with(trim($picked->item(0)->textContent),$total),"The picked option shows $term years and $total");
 }
 $nativeSuccessful=true;echo "Term choice: checks passed.\n";

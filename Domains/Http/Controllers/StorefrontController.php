@@ -35,6 +35,7 @@ final class StorefrontController extends Controller
         } elseif ($chosen !== '' && !in_array($chosen, $names, true) && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})?$/D', $chosen)) {
             // A link that names an ending we do not sell says so above the other endings.
             $notice = '.'.$chosen.' isn’t available here. We offer '.self::listEndings($names).'.';
+            if ($parsed['error'] === null && $parsed['sld'] !== null) { $raw = $parsed['sld'].'.'.$chosen; }
         }
         $sld = $parsed['sld']; $error = $parsed['error']; $results = [];
         if ($sld !== null && $error === null) {
@@ -45,7 +46,7 @@ final class StorefrontController extends Controller
             }
         }
         return view('domains::search', ['endings' => $endings, 'transfersOffered' => $transfersOffered, 'name' => $raw, 'preferred' => $preferred,
-            'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results, 'years' => null,
+            'sld' => $sld, 'error' => $error, 'notice' => $notice, 'results' => $results,
             'replace' => $this->lines()->find($request->query('replace')), 'guest' => !$request->user(), 'testEnvironment' => $this->storefront->testEnvironment($endings), 'checkKey' => FormKeys::issue($request, 'search')]);
     }
 
@@ -69,6 +70,7 @@ final class StorefrontController extends Controller
         // A name already in the cart needs no registrar read: it is the customer's own line.
         try { $name = CanonicalName::normalize($input); }
         catch (\InvalidArgumentException) { return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422); }
+        $transfer = $request->input('mode') === 'transfer';
         $replace = $this->lines()->find($request->input('replace'));
         // A replace page whose line left the cart (removed in another tab) stays in replace mode: order() refuses it
         // with a notice instead of quietly adding a second name.
@@ -77,15 +79,18 @@ final class StorefrontController extends Controller
         }
         if ($this->lines()->contains($name)) {
             try { $ending = PolicyEndings::parse($name)['tld']; } catch (\Throwable) { $ending = substr((string) strstr($name, '.'), 1); }
-            $result = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => 'in_cart'];
+            $result = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending) - 1), 'tld' => $ending, 'status' => 'in_cart', 'transferPage' => $transfer];
             // On the replace page the line's own name shows what it costs now, so it reads beside the other names.
             if (($replace['name'] ?? null) === $name && $replace['action'] !== null && $replace['term'] !== null) {
-                try { $result += ['price' => $this->storefront->offer($ending, $replace['action'], $replace['term'])['price'], 'term' => $replace['term']]; }
+                try {
+                    $offer = $this->storefront->offer($ending, $replace['action'], $replace['term']);
+                    $result += ['price' => $offer['price'], 'renew' => $offer['renew'], 'term' => $replace['term'], 'action' => $replace['action']];
+                }
                 catch (\Throwable) { /* No price is shown when the offer cannot be read. */ }
             }
             return response()->json(['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace])->render()]);
         }
-        try { $result = $this->storefront->check($input, $request->input('mode') === 'transfer'); }
+        try { $result = $this->storefront->check($input, $transfer); }
         catch (\InvalidArgumentException) { return response()->json(['status' => 'invalid', 'message' => 'Enter a valid domain name.'], 422); }
         catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('Domains search failed.',CartHandoffFailure::context($e,'search')); return response()->json(['status' => 'error', 'message' => 'Couldn’t check this name.'], 503); }
         if (in_array($result['status'], ['available', 'transferable'], true)) {

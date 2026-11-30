@@ -54,7 +54,8 @@
     "tests/installation-entry-points-test.php"
   ],
   "ui": [
-    "tests/test_staff_refund_browser.py"
+    "tests/test_staff_refund_browser.py",
+    "tests/test_registration_browser.py"
   ],
   "runner": [
     "tests/runner-test.php",

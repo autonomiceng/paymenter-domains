@@ -119,12 +119,14 @@ foreach([null,[],['lines'=>[]]] as $missingChoices){
 }
 $result=storefrontData()['results'][0];$result['term']=1;$result['price']='$12.00';
 $html=view('domains::partials.result',['result'=>$result])->render();
-$x=storefrontDom($html);$first=$x->query('//select/option')->item(0);same(['1','$12.00'],[$first->getAttribute('value'),$first->getAttribute('data-total')],'Years select offers one year at the exact first term total');expect(str_ends_with(trim($first->textContent),'$12.00'),'Years select shows the exact first term total');
-expect(str_contains($html,'data-total="$30.00"'),'Search retains each exact total for selection');
-$x=storefrontDom($html);same('Years',trim($x->query('//label')->item(0)->textContent),'Search labels Years');
-expect(str_contains($html,'>Total<')&&str_contains($html,'>Annual renewal<')&&str_contains($html,'>Add to cart</button>'),'Search total and annual renewal are labeled beside the choice');
-$result['terms']=[1=>'$12.00'];$html=view('domains::partials.result',['result'=>$result])->render();
-expect(!str_contains($html,'<select'),'Annual-only result has no unsupported years');
+$x = storefrontDom($html);
+$first = $x->query('//select/option')->item(0);
+same(['1', '$12.00'], [$first->getAttribute('value'), $first->getAttribute('data-total')], 'The first offer has its exact total');
+same('$30.00', $x->evaluate('string(//select/option[@value="3"]/@data-total)'), 'Longer offers retain their exact total');
+$result['facts'] = storefrontTermFacts([1 => '12.00']);
+$x = storefrontDom(view('domains::partials.result', ['result' => $result])->render());
+same(0, $x->query('//select')->length, 'A fixed offer needs no select');
+same('1', $x->evaluate('string(//input[@name="term"]/@value)'), 'A fixed offer submits its only term');
 $cart=new App\Livewire\Cart;
 $unavailable=new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Services\CartCheckoutRefresh::class,'unavailable');
 $unavailable->invoke(null,$cart,new Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshTimeout);

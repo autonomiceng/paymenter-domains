@@ -13,6 +13,18 @@ function storefrontViews(): void
     app('view')->share('errors', new Illuminate\Support\ViewErrorBag);
     $session = app('session')->driver(); $session->start(); app('request')->setLaravelSession($session);
 }
+function storefrontTermFacts(array $retail = [1 => '12.00', 3 => '30.00', 10 => '1234.00'], string $renewal = '14.00'): \Paymenter\Extensions\Servers\Domains\Presentation\TermFacts
+{
+    $offers = [];
+    foreach ($retail as $term => $total) {
+        $offers[] = [
+            'selection' => (object) ['term' => $term, 'currency' => 'USD', 'action' => 'register',
+                'catalogue' => ['retail' => $total, 'renewal' => $renewal]],
+            'plan' => new App\Models\Plan,
+        ];
+    }
+    return \Paymenter\Extensions\Servers\Domains\Presentation\TermFacts::of($offers);
+}
 function storefrontData(): array
 {
     $endings = array_map(static fn ($tld) => ['tld' => $tld, 'price' => '$12.00', 'register' => '$12.00',
@@ -24,6 +36,7 @@ function storefrontData(): array
         $results[] = ['domain' => placeholderComFixtureName($label.'.com'), 'sld' => $label, 'tld' => 'com', 'status' => $state,
             'price' => '$12.00', 'renew' => '$14.00', 'term' => 1, 'terms' => [1 => '$12.00', 3 => '$30.00', 10 => '$1,234.00'], 'key' => str_repeat('a', 64)];
     }
+    $results[0]['facts'] = storefrontTermFacts();
     $results[0]['term'] = 10; $results[0]['price'] = '$1,234.00';
     return ['endings' => $endings, 'name' => (str_repeat('a',51).'-placeholder'), 'preferred' => 'com', 'sld' => (str_repeat('a',51).'-placeholder'),
         'error' => null, 'notice' => null, 'results' => $results, 'years' => null, 'guest' => true,
