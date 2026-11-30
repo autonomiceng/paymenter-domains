@@ -67,7 +67,7 @@ final readonly class RuntimeDispatch
 
     /**
      * The scheduler and every delivered notification use the same current continuation and Orders gate.
-     * The revision fences delivery to the continuation whose due time this decision checked.
+     * The revision deduplicates queued wakes. Delivery rechecks the current continuation, including its due time.
      *
      * @return array{Operation, ?int}|null
      */
