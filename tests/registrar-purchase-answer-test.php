@@ -390,7 +390,7 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
     }
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
     $evidence = $sealed->purchaseEvidence;
-    if ([$evidence?->order['reference'], $evidence?->order['charged_usd']] !== ['9001', '99.00']
+    if ([$evidence?->order['reference'] ?? null, $evidence?->order['charged_usd'] ?? null] !== ['9001', '99.00']
         || ($scenario === 'incomplete' && $evidence->conflict)) {
         $failures[] = 'Matching charge lost: '.$scenario;
     }
