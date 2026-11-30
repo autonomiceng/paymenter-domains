@@ -12,7 +12,7 @@ final class CartLines
 {
     public function __construct(private readonly NativeCatalogue $native) {}
 
-    /** @return array<int, array{name: string, action: string, term: int}> keyed by cart line id */
+    /** @return array<int, array{name: string, action: string, term: int, product_id: int}> keyed by cart line id */
     public function current(): array
     {
         $cart = NativeCart::get();
@@ -23,7 +23,8 @@ final class CartLines
             if (!is_string($name) || !$item->plan) { continue; }
             try { $mapping = $this->native->mapping(Product::findOrFail($item->product_id), $item->plan); }
             catch (\Throwable) { continue; }
-            if ($mapping) { $lines[(int) $item->id] = ['name' => $name, 'action' => $mapping['action'], 'term' => (int) $mapping['term']]; }
+            if ($mapping) { $lines[(int) $item->id] = ['name' => $name, 'action' => $mapping['action'],
+                'term' => (int) $mapping['term'], 'product_id' => (int) $item->product_id]; }
         }
         return $lines;
     }

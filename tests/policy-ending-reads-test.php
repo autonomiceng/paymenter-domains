@@ -83,7 +83,7 @@ $paths = [
     },
     'order' => static function () use ($controller, $request) {
         $r = $request(); $key = FormKeys::issue($r, 'order:order-placeholder.com');
-        $response = $controller->order($request(['domain' => 'order-placeholder.com', 'action' => 'register', 'term' => '1', '_request_key' => $key]));
+        $response = $controller->order($request(['domain' => 'order-placeholder.com', 'action' => 'register', 'term' => '1', 'quoted_total' => '780', '_request_key' => $key]));
         same(route('cart'), $response->getTargetUrl(), 'Actual order POST reaches native cart');
     },
     'portal-batch' => static function () use ($summaries,$owner,$managed,$at) {
@@ -140,7 +140,7 @@ nativeFixtureCases([
         $product = $native->product($tlds[0], 'register');
         $product->plans()->where('billing_period', 1)->sole()->prices()->where('currency_code', 'USD')->update(['price' => '99.00']);
         $r = $request(); $key = FormKeys::issue($r, 'order:changed-placeholder.com');
-        $response = $controller->order($request(['domain' => 'changed-placeholder.com', 'action' => 'register', 'term' => '1', '_request_key' => $key]));
+        $response = $controller->order($request(['domain' => 'changed-placeholder.com', 'action' => 'register', 'term' => '1', 'quoted_total' => '780', '_request_key' => $key]));
         same(route('domains.domains.search', ['name' => 'changed-placeholder.com']), $response->getTargetUrl(), 'Order refuses a changed authoritative price inside display TTL');
     },
     'warm' => static function () use ($pin, $fill, $measure, $store): void {

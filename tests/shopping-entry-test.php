@@ -43,8 +43,9 @@ same([$list],$back($visit($unverified,'/domains/transfer')->getContent()),'Witho
 Auth::logout();
 $data=storefrontData();$search=storefrontDom(view('domains::search',$data)->render());
 same(1,$search->query('//nav[@aria-label="Get a domain"]//a[@aria-current="true" and normalize-space()="Register"]')->length,'Register tab is current');
-$labels=[];foreach($search->query('//select[@name="term"]/option') as $option){$labels[]=$option->textContent;expect(str_contains($option->textContent,$option->getAttribute('data-total')),'Each year choice names its exact total');}
-expect(count($labels)>=3,'Actual multi-year choices were rendered');
+$row = $search->query('//li[@data-state="available"]')->item(0);
+same(['10', '$1,234.00'], [$search->evaluate('string(.//select[@name="term"]/option[@selected]/@value)', $row),
+    $search->evaluate('string(.//*[@data-register-total])', $row)], 'The selected ten-year term shows its exact total');
 expect(str_contains($search->document->textContent,'first year'),'Search labels registration as the first year');
 same(0,$transfer->query('//form[@role="search"]/@novalidate')->length,'Transfer keeps native required validation');
 same(1,$transfer->query('//input[@name="name" and @required and @pattern]')->length,'Whitespace names fail native form validation');

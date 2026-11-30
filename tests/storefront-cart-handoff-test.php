@@ -49,7 +49,7 @@ $order = static function (string $name, string $term = '1') use ($controller, $r
     RateLimiter::clear('domains.search.ip:'.hash('sha256', '192.0.2.32'));
     RateLimiter::clear('domains.search.user:'.$user->id);
     $key = FormKeys::issue($request(), 'order:'.$name);
-    $req = $request(['domain' => $name, 'action' => 'register', 'term' => $term, '_request_key' => $key]);
+    $req = $request(['domain' => $name, 'action' => 'register', 'term' => $term, 'quoted_total' => '780', '_request_key' => $key]);
     return [$controller->order($req), $req];
 };
 $reply = static fn ($form) => '<interface-response><Command>Check</Command><ErrCount>0</ErrCount><Done>true</Done>'

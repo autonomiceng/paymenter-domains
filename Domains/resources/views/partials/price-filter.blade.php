@@ -6,7 +6,7 @@
     const all = document.getElementById('domains-price-all');
     const empty = document.getElementById('domains-price-empty');
     const rows = Array.from(document.querySelectorAll('#domains-price-rows tr'), row => ({row, name: row.dataset.tld.toLowerCase()}));
-    if (!tools || !input) return;
+    if (!tools || !input || rows.length <= 4) return;
     const limit = 25;
     let expanded = false;
     let timer;

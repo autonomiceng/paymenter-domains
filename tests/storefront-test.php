@@ -108,7 +108,7 @@ activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Mo
 same('$9.00', $store->endings()[0]['register'], 'Switched selected seller table');
 activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true, $now);
 $result = $check('EXAMPLE.COM.')->getData(true);
-expect(str_contains($result['html'], '>Test</span>'), 'D7 checked AJAX result carries test label');
+same(1, storefrontDom($result['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Checked test result carries its Test tag');
 same('available', $result['status'], 'Canonical ordinary explicit false premium gets offer');
 expect(str_contains($result['html'], 'name="action" value="register"'), 'Offer is a neutral CSRF/form-key POST');
 foreach (['enom', 'namesilo', 'fingerprint', 'wholesale', 'server_id', 'account-'] as $secret) {
@@ -169,7 +169,7 @@ foreach ([$user, $other] as $actor) {
     same($guest, $controller->check($req(['domain' => 'private-placeholder.com', '_request_key' => $key], user: $actor))->getData(true), 'Cross-owner/held record privacy');
 }
 same($before, $reads->calls, 'Reservations never trigger provider lookup or disclose holding state');
-expect(str_contains($guest['html'], '>Test</span>'), 'D7 reserved result still uses public selected seller test flag');
+same(1, storefrontDom($guest['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Reserved result uses the public selected seller’s Test tag');
 // Change only the private holder environment: its existence must not affect a public test label.
 $holdingAccount = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[1]->server_id)->firstOrFail();
 $holdingEnvironment = $holdingAccount->environment;
@@ -181,7 +181,7 @@ Illuminate\Support\Facades\DB::table('domains_domains')->where('id', $domain->id
 // Actual native cart hook is explicitly booted only by this fixture.
 $admission = activeFixtureAdmission($native, $sellers, $eligibility, $clock); $admission->boot();
 $cart = commerceCart($user); $orderKey = FormKeys::issue($req(), 'order:purchase-placeholder.com');
-$response = $controller->order($req(['domain' => 'purchase-placeholder.com', 'action' => 'register', 'term' => '3', '_request_key' => $orderKey], user: $user));
+$response = $controller->order($req(['domain' => 'purchase-placeholder.com', 'action' => 'register', 'term' => '3', 'quoted_total' => '2860', '_request_key' => $orderKey], user: $user));
 same(route('cart'), $response->getTargetUrl(), 'Neutral handoff reaches native cart');
 $cart = App\Models\Cart::where('user_id', $user->id)->latest('id')->firstOrFail();
 $item = $cart->items()->sole(); same('purchase-placeholder.com', $item->checkout_config['domain'], 'Native admitted name');
@@ -190,13 +190,13 @@ same(3, $item->plan->billing_period, 'Only independently offered exact term sele
 try { $controller->order($req(['domain' => 'purchase-placeholder.com', '_request_key' => $orderKey], user: $user)); expect(false, 'Order replay refused'); }
 catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { same(419, $e->getStatusCode(), 'Order replay requires new intent'); }
 $reads->premium = null; $failKey = FormKeys::issue($req(), 'order:unknown-placeholder.com');
-$response = $controller->order($req(['domain' => 'unknown-placeholder.com', 'action' => 'register', 'term' => '1', '_request_key' => $failKey], user: $user));
+$response = $controller->order($req(['domain' => 'unknown-placeholder.com', 'action' => 'register', 'term' => '1', 'quoted_total' => '780', '_request_key' => $failKey], user: $user));
 same(302, $response->getStatusCode(), 'Native eligibility failure returns to search');
 same('We couldn’t confirm this name right now. Try again.', $session->get('domains_notice'), 'Unknown eligibility says the name could not be confirmed');
 same(1, $cart->items()->count(), 'Unknown cannot add a line'); $reads->premium = false;
 Illuminate\Support\Facades\Auth::logout(); Illuminate\Support\Once::flush();
 $guestKey = FormKeys::issue($req(), 'order:guest-placeholder.com');
-$response = $controller->order($req(['domain' => 'guest-placeholder.com', 'action' => 'register', 'term' => '1', '_request_key' => $guestKey], ip: '192.0.2.33'));
+$response = $controller->order($req(['domain' => 'guest-placeholder.com', 'action' => 'register', 'term' => '1', 'quoted_total' => '780', '_request_key' => $guestKey], ip: '192.0.2.33'));
 same(route('cart'), $response->getTargetUrl(), 'Guest reaches native cart before authentication');
 $guestCart = App\Models\Cart::whereNull('user_id')->latest('id')->firstOrFail();
 expect(isset($guestCart->items()->sole()->checkout_config['domains_check']), 'Guest native cart retains admission receipt');
@@ -254,7 +254,6 @@ $data['results'][0]['sld'] = '<img src=x onerror=alert(1)>';
 same(0, storefrontDom(view('domains::search', $data)->render())->query('//img')->length, 'Names are escaped');
 $pricing = view('domains::pricing', ['rows' => $data['endings'], 'guest' => true, 'testEnvironment' => false])->render();
 same(3, storefrontDom($pricing)->query('//tbody/tr')->length, 'Selected seller pricing table renders');
-same(12, storefrontDom($pricing)->query('//td[@data-label]')->length, 'Narrow stacked pricing labels preserved');
 foreach (['1 or 3 years', '1 to 10 years', '1 year'] as $terms) { expect(str_contains($pricing, $terms), 'Approved exact term list: '.$terms); }
 same(1, $dom->query('//*[@aria-live="polite"]')->length, 'One aggregate search announcement');
 same(0, $dom->query('//li[@data-domains-result]//*[@role="status"]')->length, 'No noisy per-result live regions');

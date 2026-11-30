@@ -18,6 +18,8 @@ class CartAdmission
     { return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class); }
 
     public const PRICE = 'domains_price';
+    public const QUOTED_TOTAL = 'domains_quoted_total';
+    public const QUOTE_CHANGED = 'The price changed. Review the updated total and try again.';
 
     private ?Order $order = null;
     private array $lines = [];
@@ -76,11 +78,16 @@ class CartAdmission
         if ($selected->serverId !== (int) $product->server_id || $selected->fingerprint !== $mapping['tld']->account_fingerprint) {
             throw new \DomainException('Registrar changed. Search again.');
         }
+        $retail = $selected->catalogue['retail'] ?? RetailLine::decimal($item->plan()->firstOrFail()->prices->where('currency_code', 'USD')->sole()->price);
+        $config = $item->checkout_config ?? [];
+        // The storefront amount only detects a changed list price before eligibility reads.
+        if (array_key_exists(self::QUOTED_TOTAL, $config) && $config[self::QUOTED_TOTAL] !== (string) PricingRule::units($retail, 2)) {
+            throw new \App\Exceptions\DisplayException(self::QUOTE_CHANGED);
+        }
         $token = $this->eligibility->observe($name, $selected, $this->identity($item));
         $original = $item->getOriginal('checkout_config') ?? [];
         $sameOffer = $item->exists && !$item->isDirty(['cart_id', 'product_id', 'plan_id']) && ($original['domain'] ?? null) === $name;
-        $retail = ComplimentaryAccounts::authorization((int) Auth::id()) ? '0.00'
-            : ($selected->catalogue['retail'] ?? RetailLine::decimal($item->plan()->firstOrFail()->prices->where('currency_code', 'USD')->sole()->price));
+        if (ComplimentaryAccounts::authorization((int) Auth::id())) { $retail = '0.00'; }
         // Drop arbitrary fields, including transfer codes and client-supplied authority claims.
         $item->checkout_config = ['domain' => $name, 'domains_check' => $token,
             self::PRICE => ($sameOffer ? ($original[self::PRICE] ?? null) : null) ?? json_encode([$retail], JSON_THROW_ON_ERROR)];
