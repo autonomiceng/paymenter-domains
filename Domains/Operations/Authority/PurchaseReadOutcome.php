@@ -3,8 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
-enum AcquisitionChargeMatch: string
+enum PurchaseReadOutcome
 {
-    case Exact = 'exact';
-    case Ambiguous = 'ambiguous';
+    case Completed;
+    case NoExchange;
+    case Interrupted;
 }

@@ -49,6 +49,9 @@ final class ResponseParser
         }
         if ($request->command === 'contactList') { $reply['default_contact'] = DefaultContact::fromReply($reply); }
         if (!$this->validSuccess($request, $reply)) { return new RegistrarResult(Outcome::Unknown, 300); }
+        if ($request instanceof RegistrarRequest && $request->allowMissingExpiry && !is_string($reply['expires'] ?? null)) {
+            unset($reply['expires']);
+        }
         unset($reply['code'], $reply['detail'], $reply['message']);
         return new RegistrarResult(Outcome::Success, 300, $this->sanitize($this->project($request->command, $reply), $key));
     }
@@ -150,8 +153,8 @@ final class ResponseParser
                 count(array_intersect(['available', 'unavailable', 'invalid'], array_keys($reply))) > 0
                 && $this->collections($reply, ['available', 'unavailable', 'invalid']),
             'getPrices' => $this->prices($reply),
-            'getDomainInfo' => isset($reply['created'], $reply['expires'], $reply['status'])
-                && is_string($reply['created']) && is_string($reply['expires']) && is_string($reply['status'])
+            'getDomainInfo' => is_string($reply['created'] ?? null) && is_string($reply['status'] ?? null)
+                && (is_string($reply['expires'] ?? null) || ($request instanceof RegistrarRequest && $request->allowMissingExpiry))
                 && $this->flags($reply),
             'checkTransferStatus' => is_string($reply['date'] ?? null) && is_string($reply['status'] ?? null) && is_string($reply['message'] ?? null),
             'contactList' => is_array($reply['default_contact'] ?? null),
@@ -255,6 +258,15 @@ final class ResponseParser
             if (!is_array($result[$field])) { throw new \UnexpectedValueException('Invalid registrar collection shape.'); }
             $project = function (array $record) use ($field, $allowed, &$result): array {
                 if (in_array($field, ['order', 'order_details'], true) && array_diff(array_keys($record), $allowed)) { $result['history_complete'] = false; }
+                if ($field === 'order_details' && (($record['status'] ?? null) === 'Credited'
+                    || array_key_exists('credited_amount', $record) || array_key_exists('credited_date', $record))) {
+                    foreach (['credited_amount', 'subtotal'] as $amount) {
+                        if (array_key_exists($amount, $record) && !$this->amount($record[$amount])) {
+                            $record[$amount] = null;
+                            $result['history_complete'] = false;
+                        }
+                    }
+                }
                 return $this->scalarFields(array_intersect_key($record, array_flip($allowed)));
             };
             $result[$field] = array_is_list($result[$field]) ? array_map($project, $result[$field]) : $project($result[$field]);
@@ -279,6 +291,9 @@ final class ResponseParser
         foreach ($values as $field => &$value) {
             if (is_array($value)) { $value = $this->normalize($value, $availability); continue; }
             if (in_array($field, $amounts, true)) {
+                if ($value === null && in_array($field, ['subtotal', 'credited_amount'], true)
+                    && (($values['status'] ?? null) === 'Credited' || array_key_exists('credited_amount', $values)
+                        || array_key_exists('credited_date', $values))) { continue; }
                 if (!($availability && $field === 'price' ? $this->availabilityAmount($value) : $this->amount($value))) {
                     throw new \UnexpectedValueException('Invalid registrar amount.');
                 }

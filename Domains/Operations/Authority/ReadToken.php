@@ -7,5 +7,5 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 final readonly class ReadToken
 {
     public function __construct(public AttemptToken $attempt, public string $token, public \DateTimeImmutable $until,
-        public bool $inheritedUnresolved) {}
+        public bool $inheritedUnresolved, public ?string $requestDigest = null) {}
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionChargeMatch, OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HoldingObservationWork, InvoiceFunding,
     ObservationProjection, RegistrationDns, RenewalStop, WriteMoney};
 
@@ -29,7 +29,7 @@ final class AcquisitionSettlement
             'cost' => [...($op->cost ?? []), 'actual' => $cost],
             'policy' => $policy, 'provider_order_id' => $proof['order_reference'], 'confirmed_expires_at' => $proof['expiry'],
             'completed_at' => $now, 'lease_expires_at' => null]);
-        if ($writer->settle($read->token, 'succeeded', ['reconciliation'=>$proof, 'charge_match'=>AcquisitionChargeMatch::Exact->value])
+        if ($writer->settle($read->token, 'succeeded', ['reconciliation'=>$proof, 'charge_match'=>'exact'])
             !== Transition::Applied) {
             throw new \DomainException('Acquisition settlement authority changed.');
         }

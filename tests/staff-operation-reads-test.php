@@ -53,9 +53,9 @@ DB::listen(static function ($query) use ($captured, $observation, $callCount, $c
 });
 $reconcile->run($captured->id);
 expect($successor instanceof ReadToken, 'A successor can claim the read after the first provider reply and deadline');
-$proof = OperationAttempts::evidence((int) $captured->id, $successor->attempt->attemptId, 'observation');
-same([true, 'uncertain', $successor->token], [$proof['evidence']['owned'] ?? null, $captured->fresh()->state,
-    OperationAttempts::attempt($successor->attempt)->readToken], 'The former reader retains ownership evidence without settling or releasing its successor');
+$sealed = OperationAttempts::attempt($successor->attempt);
+same([true, 'uncertain', $successor->token], [$sealed->purchaseEvidence->ownership !== 'none', $captured->fresh()->state,
+    $sealed->readToken], 'The former reader retains ownership evidence without settling or releasing its successor');
 DB::transaction(static function () use ($captured, $writer, $successor): void {
     $captured->newQuery()->whereKey($captured->id)->lockForUpdate()->firstOrFail();
     $writer->closeRead($successor);
@@ -268,7 +268,7 @@ $observation->fault='send_guard';$reconcile->run($lost->id);$observation->fault=
 same(false,$lost->fresh()->policy['status_check']['read_attempted'],'A read refused before sending is not a read of this attempt');
 $unread($lost,'A read refused before sending');
 $before=[$lost->attempt,$lost->funding,$lost->domain->reservation_name,$credit()];
-$observedAt = $clock->now();
+$beforeExpiredCheck = $lost->fresh()->policy['status_check'];
 $readStarted = count($observation->calls);
 $delayed = false;
 DB::listen(static function ($query) use ($clock, $observation, $readStarted, &$delayed): void {
@@ -281,12 +281,12 @@ DB::listen(static function ($query) use ($clock, $observation, $readStarted, &$d
 $reconcile->run($lost->id);
 expect($delayed, 'The finishing lock crosses the read deadline after the registrar replied');
 $sealed = OperationAttempts::sealed((int) $lost->id, new StepKey('register', 1));
-$proof = OperationAttempts::evidence((int) $lost->id, $sealed->token->attemptId, 'observation');
-same([true, $observedAt->getTimestamp()], [$proof['evidence']['owned'] ?? null, isset($proof['observed_at']) ? strtotime($proof['observed_at']) : null],
-    'Registrar ownership observed in time remains on the sealed attempt after the finishing lock is delayed');
+same([true, true, null], [$sealed->purchaseEvidence->ownership !== 'none', $sealed->readUnresolved, $sealed->readToken],
+    'Registrar ownership survives the delayed finishing lock and the read leaves a gap');
+same($beforeExpiredCheck, $lost->fresh()->policy['status_check'], 'The expired read cannot publish status');
 expect(in_array(ReadCommand::Info,$observation->calls,true),'Automatic recovery reads the domain before staff ask for a case');
 expect(!in_array(ReadCommand::Order,$observation->calls,true)&&!in_array(ReadCommand::Orders,$observation->calls,true),'Missing order identity and unaccepted history never allow an order search');
-$lost->refresh();
+$reconcile->run($lost->id); $lost->refresh();
 same(['owned'=>true,'expiry'=>'2027-10-18','expiry_precision'=>'date','charge_confirmed'=>false],$lost->policy['status_check']['facts'],'Domain facts are kept without inventing an original charge');
 same('awaiting_answer',$lost->policy['status_check']['outcome'],'Unknown original charge still needs the registrar answer');
 same(1,$lost->policy['reconciliation']['polls'],'A completed read of a lost reply counts toward the read limit');
@@ -363,9 +363,8 @@ same([],$lost->fresh()->policy['status_check']['facts'],'A failed read cannot re
 same(null,$lost->fresh()->cost['actual']??null,'A failed read cannot settle the fee');
 $refusesAnswer($lost->fresh(), 'A matching registrar read followed by restart and a failed check');
 $sealed = OperationAttempts::sealed((int) $lost->id, $step);
-$proof = OperationAttempts::evidence((int) $lost->id, $sealed->token->attemptId, 'observation');
-same(true, $proof['evidence']['owned'] ?? null, 'The exact sealed attempt retains ownership after a later check fails');
-DB::table(OperationSchema::EVIDENCE)->where(['attempt_id' => $sealed->token->attemptId, 'kind' => 'observation'])->delete();
+expect($sealed->purchaseEvidence->ownership !== 'none', 'The exact sealed attempt retains ownership after a later check fails');
+DB::table(OperationSchema::ATTEMPTS)->where('id', $sealed->token->attemptId)->update(['purchase_evidence' => null]);
 $recordNegativeAnswer($lost->fresh());
 same('rejected', $lost->fresh()->state, 'The same reviewed answer can close the request when the retained ownership evidence is absent');
 // A lost renewal reply outside its history window can still read the domain.

@@ -68,8 +68,8 @@ foreach (['no-acceptance', 'window', 'zero', 'multiple'] as $fault) {
     same('pending', $result->state, 'Null-reference history refuses completion: '.$fault);
     if ($fault === 'multiple') {
         $step = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
-        $charges = OperationAttempts::evidence((int) $op->id, $step->token->attemptId, 'acquisition_charge');
-        same('ambiguous', $charges['outcome'] ?? null, 'Competing original orders keep a distinct observation');
+        same([true, '9001'], [$step->purchaseEvidence->conflict, $step->purchaseEvidence->order['reference']],
+            'Competing original orders retain the first order and flag the conflict');
         same(null, OperationAttempts::evidence((int) $op->id, $step->token->attemptId, 'settlement'), 'An ambiguous match has no settlement');
     }
     same([null, null, null, null, $op->domain->domain], [$result->cost['actual'] ?? null, $result->confirmed_expires_at,

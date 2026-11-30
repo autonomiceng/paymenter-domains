@@ -99,6 +99,7 @@ final class OperationSchema extends TableSchema
                 $t->char('read_token', 32)->nullable()->unique();
                 $t->dateTime('read_until')->nullable();
                 $t->boolean('read_unresolved')->default(false);
+                $t->longText('purchase_evidence')->nullable();
                 $t->unique(['step_id', 'ordinal'], $t->getTable().'_ordinal_u');
                 $t->foreign('step_id', self::name($t, 'step_f'))->references('id')->on(self::STEPS)
                     ->restrictOnDelete()->restrictOnUpdate();

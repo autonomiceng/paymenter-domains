@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
 
 final class RequestContext
 {
@@ -43,17 +44,27 @@ final class RequestContext
     public function exchanges(): int { return $this->exchanges; }
     private ?DomainSnapshot $seenDomain = null;
     private ?\Closure $observer = null;
+    private ?\Closure $purchaseObserver = null;
+    public function observePurchase(\Closure $observer): void { $this->purchaseObserver = $observer; }
+    public function observingPurchase(): bool { return $this->purchaseObserver !== null; }
+    public function sawAmbiguity(?string $reference = null): void { if ($this->purchaseObserver) { ($this->purchaseObserver)(PurchaseReadFact::ambiguity($reference)); } }
+    public function sawTransfer(TransferStatus $status, ?string $reference = null): void
+    { if ($this->purchaseObserver && in_array($status, [TransferStatus::Pending, TransferStatus::NeedsAction], true)) { ($this->purchaseObserver)(PurchaseReadFact::transfer($status, $reference)); } }
     /** Called with each owned expiry and charge candidate as its read returns (RenewalProof saves renewal evidence). */
     public function observe(\Closure $observer): void { $this->observer = $observer; }
     /** Renewal proof sink: every registrar read reports here what it saw, before any later read in the check can fail. */
     public function sawDomain(DomainSnapshot $domain): void
     {
+        if ($this->purchaseObserver && ($domain->owned === true || $domain->expiry)) { ($this->purchaseObserver)(PurchaseReadFact::ownership($domain)); }
         if ($domain->owned !== true || $domain->expiry === null) { return; }
         if ($this->observer) { ($this->observer)($domain); }
         if ($this->seenDomain === null || substr($domain->expiry->value, 0, 10) > substr($this->seenDomain->expiry->value, 0, 10)) { $this->seenDomain = $domain; }
     }
-    public function sawCandidate(OrderEvidence $candidate): void
-    { if ($this->observer) { ($this->observer)($candidate); } }
+    public function sawCandidate(OrderEvidence $candidate, ?string $credited = null, ?string $gross = null, bool $open = false): void
+    {
+        if ($this->purchaseObserver) { ($this->purchaseObserver)(PurchaseReadFact::order($candidate, $credited, $gross, $open)); }
+        if (!$open && $this->observer) { ($this->observer)($candidate); }
+    }
 
     public function highestExpiry(): ?DomainSnapshot { return $this->seenDomain; }
     private int $failedExchanges = 0;

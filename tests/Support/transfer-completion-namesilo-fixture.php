@@ -22,7 +22,8 @@ $wire=new class($observe) implements DeadlineTransport {
         if ($s->fault==='unknowncharge') { $row['status']='Pending'; }
         $reply=['code'=>300,'detail'=>'synthetic']+match($r->command) {
             'checkTransferStatus'=>['date'=>'2026-10-18','status'=>$s->status,'message'=>'synthetic']+$s->expiration,
-            'getDomainInfo'=>['created'=>'2020-01-01','expires'=>$s->fault==='short'?'2027-01-01':'2028-01-01',
+            'getDomainInfo'=>['created'=>'2020-01-01',
+                ...(($s->missingExpiry ?? false) ? [] : ['expires'=>$s->fault==='short'?'2027-01-01':'2028-01-01']),
                 'status'=>$s->fault==='inactive'?'active':'Active','auto_renew'=>$s->fault==='auto'?'Yes':'No',
                 'private'=>$s->fault==='privacy'?'Yes':'No','locked'=>'Yes',
                 ...($s->fault==='missing_nameservers'?[]:['nameservers'=>[['nameserver'=>'ns1.provider.example'],['nameserver'=>'ns2.provider.example']]])],

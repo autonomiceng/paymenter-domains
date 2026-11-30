@@ -224,6 +224,41 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
     }
     $engine->execute($op->id);same($calls,$registration->calls,'Support never repeats registerDomain');
 }
+// A failed evidence write interrupts this read even if its successor finishes inside the history window.
+$clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
+$registration->mode = 'unknown';
+$op = $runRegistration($nsNew(placeholderComFixtureName('interrupted-evidence-placeholder.com')));
+$calls = $registration->calls;
+$before = nativeFinancialSnapshot($op);
+HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 172800, 'namesilo_registration_v1'));
+$clock->instant = $clock->now()->modify('+48 hours -300 seconds');
+$wireState->name = $op->domain->domain; $wireState->calls = []; $wireState->orders = ['9001']; $wireState->fault = '';
+$failedWrite = false;
+DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use (&$failedWrite): void {
+    if (!$failedWrite && ((str_starts_with($sql, 'insert into "domains_operation_evidence"') && in_array('acquisition_charge', $bindings, true))
+        || str_starts_with($sql, 'update "domains_operation_attempts" set "purchase_evidence"'))) {
+        $failedWrite = true;
+        throw new RuntimeException('Synthetic purchase evidence storage failure');
+    }
+});
+try { $reconcile->run($op->id); }
+catch (RuntimeException $error) { same('Synthetic purchase evidence storage failure', $error->getMessage(), 'The intended write failed'); }
+$interruptedCalls = $wireState->calls;
+$step = new StepKey('register', 1);
+$interrupted = OperationAttempts::sealed((int) $op->id, $step);
+$clock->instant = $clock->now()->modify('+251 seconds');
+$wireState->calls = []; $wireState->orders = []; $wireState->fault = 'unowned';
+$reconcile->run($op->id);
+$successor = OperationAttempts::sealed((int) $op->id, $step);
+expect($failedWrite, 'The matching order reached the failing evidence write');
+same(['listOrders', 'orderDetails'], $interruptedCalls, 'Failed evidence storage stops before ownership readback');
+same('listOrders', $wireState->calls[0] ?? null, 'An empty successor reads inside the history window');
+same([true, null], [$successor->readUnresolved, $successor->readToken], 'An empty successor preserves the interrupted read gap');
+if (property_exists($successor, 'purchaseEvidence')) {
+    expect(($interrupted->purchaseEvidence?->revision ?? 0) > 0, 'The interrupted read advances the evidence revision');
+    same($interrupted->purchaseEvidence->revision, $successor->purchaseEvidence?->revision, 'An empty successor leaves the evidence revision unchanged');
+}
+same([$before, $calls], [nativeFinancialSnapshot($op), $registration->calls], 'Read interruption leaves the holding, payment and send count unchanged');
 // A prior empty check allows a support answer. A later matching charge must survive missing ownership,
 // competing or unreadable order details, and a concurrent check that loses the read claim.
 $failures = [];
@@ -265,9 +300,9 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit'] as
         }
     }
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
-    $charge = OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'acquisition_charge');
-    $match = $complete ? 'exact' : 'ambiguous';
-    if (($charge['outcome'] ?? null) !== $match || array_column($charge['evidence']['orders'] ?? [], 'reference') !== ['9001']) {
+    $evidence = $sealed->purchaseEvidence;
+    if ([$evidence?->order['reference'], $evidence?->order['charged_usd']] !== ['9001', '99.00']
+        || ($scenario === 'incomplete' && !$evidence->conflict)) {
         $failures[] = 'Matching charge lost: '.$scenario;
     }
     if (OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement') !== null) {

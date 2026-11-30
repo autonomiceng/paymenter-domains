@@ -112,16 +112,18 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     }
     public function readDomain(string $name, #[\SensitiveParameter] RequestContext $context): DriverResult
     {
-        Query::requireName($name); $reply = $this->read(Request::domainInfo($name), $context);
+        Query::requireName($name); $reply = $this->read(Request::domainInfo($name, allowMissingExpiry: $context->observingPurchase()), $context);
         if ($reply->outcome !== Outcome::Success) { return $this->neutral($reply); }
         $domain = $this->snapshot($name, $reply, $context->now()); $context->sawDomain($domain);
+        // An ownership-only reply carries no domain projection for the existing settlement path.
+        if ($reply->value('expires') === null) { return $this->neutral(new RegistrarResult(Outcome::Unknown, 300)); }
         $context->retainObservationReplies($name, ['getDomainInfo' => $reply]);
         return $this->neutral($reply, new Evidence(domain: $domain));
     }
     private function snapshot(string $name, RegistrarResult $reply, \DateTimeImmutable $observedAt): DomainSnapshot
     {
         $expiry = null;
-        try { $expiry = new DateEvidence($reply->value('expires'), ExpiryPrecision::Date, 'namesilo_domain_info'); }
+        try { $expiry = new DateEvidence($reply->value('expires', ''), ExpiryPrecision::Date, 'namesilo_domain_info'); }
         catch (\InvalidArgumentException) {}
         // Successful account-scoped getDomainInfo observes ownership, not this attempt's execution.
         return new DomainSnapshot($this->binding(), $name, true, $expiry,
@@ -180,6 +182,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
             $status = $this->read(Request::transferStatus($attempt->query->name), $context);
             if ($status->outcome === Outcome::Success) {
                 $transfer = TransferState::read($status->value('status'));
+                $context->sawTransfer($transfer);
                 $privacyBlocked = $status->value('status') === 'Domain is Private';
             }
         }

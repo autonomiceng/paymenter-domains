@@ -24,7 +24,7 @@ final class OrderCharge
             $attempt->executionFacts !== null && $attempt->providerReference !== null && $id === $attempt->providerReference);
     }
     /** Validate an observed order on its own facts before comparing it with a lost attempt. */
-    public static function fromHistory(AccountBinding $binding, ProtocolResult $order, ?string $zone = null): ?OrderEvidence
+    public static function fromHistory(AccountBinding $binding, ProtocolResult $order, ?string $zone = null, bool $open = false): ?OrderEvidence
     {
         $item = $order->value('order.orderdetail');
         if (!is_array($item) || array_is_list($item) || !is_string($item['description'] ?? null)
@@ -34,7 +34,9 @@ final class OrderCharge
         if (!in_array($action, [Action::Register, Action::Renew, Action::Transfer], true)) { return null; }
         try { $query = new Query(strtolower($item['description']), $action, (int)$item['quantity']); }
         catch (\InvalidArgumentException) { return null; }
-        return self::normalize($binding, $query, $order, false, $zone);
+        return $open ? new OrderEvidence($binding, $query, providerReference: $order->value('order.orderid'),
+            processedAt: self::date($order->value('order.billdate'), 'enom_order_bill_date', false, $zone ?? self::billZone($binding->environment)))
+            : self::normalize($binding, $query, $order, false, $zone);
     }
     private static function normalize(AccountBinding $binding, Query $query, ProtocolResult $order, bool $captured, ?string $zone = null): ?OrderEvidence
     {

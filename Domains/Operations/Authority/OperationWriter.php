@@ -221,7 +221,7 @@ final readonly class OperationWriter
         // reconciliation negative send proof or allowing the orphan to replace the saved check.
         if ($outcome === 'not_processed' && $facts->readToken !== null) {
             DB::table(OperationSchema::ATTEMPTS)->where('id', $token->attemptId)->update([
-                'read_token' => null, 'read_until' => null, 'read_unresolved' => true,
+                'read_token' => null, 'read_until' => null, ...self::interruptRead($facts),
             ]);
             $this->bump($token->stepId);
         }
@@ -236,9 +236,9 @@ final readonly class OperationWriter
         if ($facts->reading($now)) { return Transition::Busy; }
         $inherited = $facts->readUnresolved || $facts->readToken !== null; $read = bin2hex(random_bytes(16));
         DB::table(OperationSchema::ATTEMPTS)->where('id', $token->attemptId)->update(['read_token' => $read,
-            'read_until' => OperationAttempts::at($until), 'read_unresolved' => $inherited]);
+            'read_until' => OperationAttempts::at($until), ...($facts->readToken !== null ? self::interruptRead($facts) : [])]);
         $this->bump($token->stepId);
-        return new ReadToken($token, $read, $until, $inherited);
+        return new ReadToken($token, $read, $until, $inherited, $facts->requestDigest);
     }
 
     /** True while this read owns the attempt, inherited no uncertainty and is inside its deadline. */
@@ -258,13 +258,21 @@ final readonly class OperationWriter
     }
 
     /** Releases this read. A stale finisher cannot clear a successor; inherited uncertainty stays. */
-    public function closeRead(ReadToken $read): bool
+    public function closeRead(ReadToken $read, PurchaseReadOutcome $outcome = PurchaseReadOutcome::Completed): bool
     {
         self::requireTransaction(); $facts = OperationAttempts::attempt($read->attempt, true);
         if (!$facts || $facts->readToken === null || !hash_equals($facts->readToken, $read->token)) { return false; }
-        DB::table(OperationSchema::ATTEMPTS)->where('id', $read->attempt->attemptId)->update(['read_token' => null, 'read_until' => null]);
+        DB::table(OperationSchema::ATTEMPTS)->where('id', $read->attempt->attemptId)->update(['read_token' => null, 'read_until' => null,
+            ...($outcome === PurchaseReadOutcome::Interrupted || (!$facts->reading($this->clock->now()) && AcquisitionAttempt::key($facts->stepType))
+                ? self::interruptRead($facts) : [])]);
         $this->bump($read->attempt->stepId);
         return true;
+    }
+
+    private static function interruptRead(AttemptFacts $facts): array
+    {
+        return ['read_unresolved' => true, ...($facts->purchaseEvidence && AcquisitionAttempt::key($facts->stepType)
+            ? ['purchase_evidence' => $facts->purchaseEvidence->encrypted(1)] : [])];
     }
 
     /**
