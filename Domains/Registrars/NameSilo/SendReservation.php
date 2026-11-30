@@ -14,9 +14,11 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
     public function bindsTo(AccountBinding $binding): bool {return $this->binding->matches($binding);}
     public function run(string $feature,int $operationId,\Closure $work): mixed
     {
-        if($this->scope!==null||$operationId<1||!in_array($feature,['registration','transfer','renewal','management'],true)){throw new LiveReservationLimit;}
-        $this->policy->requireFeature($this->binding,$feature);
-        $this->scope=['feature'=>$feature,'id'=>$operationId,'grant'=>null,'consumed'=>false];
+        $contact=in_array($feature,['registration_contact','transfer_contact'],true);
+        if($this->scope!==null||$operationId<1||(!$contact&&!in_array($feature,['registration','transfer','renewal','management'],true))){throw new LiveReservationLimit;}
+        $policyFeature=$contact?'management':$feature;
+        $this->policy->requireFeature($this->binding,$policyFeature);
+        $this->scope=['feature'=>$feature,'policy'=>$policyFeature,'contact'=>$contact,'id'=>$operationId,'grant'=>null,'consumed'=>false];
         try{return $work();}finally{$this->scope=null;}
     }
     public function reserve(string $command,#[\SensitiveParameter] array $parameters,?Money $cost=null): void
@@ -25,7 +27,7 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
         $s=$this->scope;
         if(!$s||$s['grant']!==null||$s['consumed']){throw new LiveReservationLimit;}
         $feature=AdmittedTransport::feature($command);
-        if($feature!==$s['feature']||in_array($command,['registerDomain','transferDomain','renewDomain'],true)&&($cost===null||$cost->currency!=='USD'||!preg_match('/[1-9]/',$cost->amount))){throw new LiveReservationLimit;}
+        if($feature!==$s['policy']||($s['contact']&&$command!=='contactAdd')||in_array($command,['registerDomain','transferDomain','renewDomain'],true)&&($cost===null||$cost->currency!=='USD'||!preg_match('/[1-9]/',$cost->amount))){throw new LiveReservationLimit;}
         AdmittedTransport::parameters($command,$parameters);
         $this->policy->requireFeature($this->binding,$feature);
         $day=(new LiveReservations($this->policy,$this->binding->environment))->reserve($this->binding,$cost);
@@ -37,7 +39,7 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
     {
         $s=$this->scope;$g=$s['grant']??null;
         if(!$g||$s['consumed']||$g!==[$command,self::digest($parameters),LiveReservations::day()]){throw new LiveReservationLimit;}
-        $this->policy->requireFeature($this->binding,$s['feature']);
+        $this->policy->requireFeature($this->binding,$s['policy']);
         if ($this->acceptsSend !== null && !($this->acceptsSend)($s['feature'],$command)) { throw new LiveReservationLimit; }
         $prepareDeadline();
         if ($g[2] !== LiveReservations::day()) { throw new LiveReservationLimit; }

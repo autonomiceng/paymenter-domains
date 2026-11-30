@@ -115,7 +115,8 @@ final readonly class AcquisitionDispatch
     {
         return $this->authority->locked((int) $claimed->id, function ($op, $domain, $all, $funding, $server, $account) use ($claimed,$work): mixed {
             [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account);
-            if (!self::sameEvidence($op, $claimed) || $op->acquisitionAttempt()?->claimFunding() !== $paid
+            if ($op->action !== $claimed->action || !self::sameEvidence($op, $claimed)
+                || $op->acquisitionAttempt()?->claimFunding() !== $paid
                 || $op->authority_generation !== $claimed->authority_generation || $op->authority_generation !== $domain->authority_generation
                 || ($claimed->relationLoaded('domain') && $claimed->domain->user_id !== $domain->user_id)) {
                 throw new ProfileAuthorityMismatch('Operation evidence changed.');

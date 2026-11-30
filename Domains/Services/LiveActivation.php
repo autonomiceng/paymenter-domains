@@ -66,21 +66,27 @@ final class LiveActivation
         if([$h->timezone,$h->lagSeconds,$h->retentionSeconds]!==[$expected->timezone,$expected->lagSeconds,$expected->retentionSeconds]){throw new \DomainException('Live history changed. Ask your site admin to check the dated '.$this->provider->label().' answer before saving.');}
     }
     public function current(AccountBinding $b): bool
-    {
-        if(!$this->provider->deployment($b)){return false;}
-        try{
-            $s=Server::findOrFail($b->serverId)->settings()->where('key',self::KEY)->first();
-            $v=$s?->encrypted?json_decode($s->value,true,8,JSON_THROW_ON_ERROR):null;
-            return ($v['fingerprint']??null)===$b->fingerprint&&($v['site']??null)===$this->provider->site()
-                &&($v['evidence']??null)===hash('sha256',json_encode($this->evidence($b),JSON_THROW_ON_ERROR))
-                &&array_intersect_key($v,array_flip(array_keys($this->provider->receiptContext($b))))===$this->provider->receiptContext($b);
-        }catch(\Throwable){return false;}
-    }
+    {return $this->currentReceipt($b)!==null;}
     public function registrationAccepted(AccountBinding $b): bool
+    {return $this->registrationChoice($b)===true;}
+    /** Null means there is no current receipt. */
+    public function registrationChoice(AccountBinding $b,?array $context=null): ?bool
     {
-        if(!$this->current($b)){return false;}
-        try{$v=json_decode(Server::findOrFail($b->serverId)->settings()->where('key',self::KEY)->firstOrFail()->value,true,8,JSON_THROW_ON_ERROR);return ($v['registration']??null)===true;}
-        catch(\Throwable){return false;}
+        $receipt=$this->currentReceipt($b,$context);
+        return $receipt===null?null:($receipt['registration']??null)===true;
+    }
+    private function currentReceipt(AccountBinding $b,?array $context=null): ?array
+    {
+        if(!$this->provider->deployment($b)){return null;}
+        try{
+            $expected=$this->receiptFor($b);
+            if($context!==null&&array_intersect_key($expected,$context)!==$context){return null;}
+            $s=Server::findOrFail($b->serverId)->settings()->where('key',self::KEY)->first();
+            $receipt=$s?->encrypted?json_decode($s->value,true,8,JSON_THROW_ON_ERROR):null;
+            if(!is_array($receipt)){return null;}
+            foreach($expected as $key=>$value){if(($receipt[$key]??null)!==$value){return null;}}
+            return $receipt;
+        }catch(\Throwable){return null;}
     }
     /** Saved choices survive missing evidence, but never grant current sending authority. */
     public function receipt(Account $a): array
