@@ -62,7 +62,7 @@ final readonly class PurchaseFinalAnswer
     public function matches(Operation $op, AttemptFacts $attempt): bool
     {
         return $this->revision === $attempt->purchaseEvidence->revision && $this->belongsTo($op)
-            && (!$attempt->purchaseEvidence->conflict || ($this->answer['all_orders_reviewed'] ?? null) === true);
+            && self::reviewCovers($op, $attempt, $this->answer, $this->replaces !== null);
     }
 
     public function belongsTo(Operation $op): bool
@@ -88,6 +88,14 @@ final readonly class PurchaseFinalAnswer
         return $correction || $facts->readToken !== null || $facts->readUnresolved || $evidence->conflict
             || $evidence->transferSeenOpen || $evidence->transferSeenCompleted || ($evidence->order['seen_open'] ?? false)
             || self::billingReferenceToCite($op, $facts) !== null;
+    }
+
+    public static function reviewCovers(Operation $op, AttemptFacts $facts, array $answer, bool $correction): bool
+    {
+        if ($facts->purchaseEvidence->conflict && ($answer['all_orders_reviewed'] ?? null) !== true) { return false; }
+        if (!self::needsExplanation($op, $facts, $correction)) { return true; }
+        return is_string($answer['case_reference'] ?? null) && trim($answer['case_reference']) !== ''
+            && is_string($answer['evidence'] ?? null) && trim($answer['evidence']) !== '';
     }
 
     /** Positive fulfilment or a registration charge precludes a negative answer. */

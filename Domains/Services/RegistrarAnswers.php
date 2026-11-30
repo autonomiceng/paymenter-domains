@@ -329,16 +329,15 @@ class RegistrarAnswers
         ?PurchaseFinalAnswer $prior, bool $allOrdersReviewed): void
     {
         $evidence = $facts->purchaseEvidence;
-        if ($evidence->conflict && !$allOrdersReviewed) {
-            throw new \DomainException('Ask the registrar to explain every possible order for this request before recording the answer.');
+        if ($evidence->conflict && $allOrdersReviewed) { $answer['all_orders_reviewed'] = true; }
+        if (!PurchaseFinalAnswer::reviewCovers($op, $facts, $answer, $prior !== null)) {
+            throw new \DomainException('Record the case number and explain how the registrar resolved the earlier checks.');
         }
-        if ($evidence->conflict) { $answer['all_orders_reviewed'] = true; }
         $answer['billing_reference'] = $evidence->order['reference'] ?? null;
         $cite = PurchaseFinalAnswer::billingReferenceToCite($op, $facts);
         if (PurchaseFinalAnswer::contradictsFinality($op, $d, $facts, true)
             || ($cite !== null && !preg_match('/(?<![A-Za-z0-9_.:-])'.preg_quote($cite, '/').'(?![A-Za-z0-9_.:-])/', $answer['evidence']))
-            || (PurchaseFinalAnswer::needsExplanation($op, $facts, $prior !== null)
-                && (!$answer['case_reference'] || $answer['evidence'] === ($prior?->answer['evidence'] ?? null)))
+            || ($prior !== null && $answer['evidence'] === ($prior->answer['evidence'] ?? null))
             || ($op->action === 'transfer' && !TransferRejections::matchesAccounting($op, $evidence, $answer))) {
             throw new \DomainException('This answer conflicts with the saved registrar result. Ask the registrar to check it.');
         }
