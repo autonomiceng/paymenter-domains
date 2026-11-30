@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{OrderEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,MoneyWorkSchema,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=App\Models\Role::create(['name'=>'Registrar answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
@@ -234,6 +234,7 @@ expect($changedAttempt->purchaseEvidence->conflict, 'The second plausible order 
 $corrected['attempt_hash'] = $reviewIdentity($changed->fresh());
 commerceReject(fn () => $settings->run($review($changed), $corrected, $clock->now()));
 $corrected['all_orders_reviewed'] = true;
+commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'evidence' => '   '], $clock->now()));
 $corrected['evidence'] .= ' Support reconciled order 9002 to a different request and confirmed no other order matches this attempt.';
 Illuminate\Support\Facades\Auth::setUser($staff->fresh());
 $changed = $changed->fresh();
@@ -328,7 +329,30 @@ foreach ([false, true] as $gatewayAccepted) {
         'Recovery adopts the accepted sibling despite the first status failure or holds the unaccepted allocation');
     $repair = DB::table('domains_obligation_alerts')->where('operation_id', $interrupted->id)->where('code', 'refund_repair')->whereNull('resolved_at');
     expect($repair->exists(), 'An unresolved receipt needs staff review');
-    if (!$gatewayAccepted) {
+    if ($gatewayAccepted) {
+        MoneyWorkSchema::install();
+        // Retry with the first receipt still unaccepted and contention saving the second result.
+        $firstKey = $funding['refund']['allocations'][0]['key'];
+        unset(MoneyReceiptGateway::$returns[$firstKey]);
+        $funding['receipt_return_results'][$firstKey]['state'] = 'sending';
+        $interrupted->refresh()->update(['funding' => $funding]);
+        $repair->update(['resolved_at' => $clock->now()->getTimestamp()]);
+        $deferredWrites = 0;
+        $injectContention = true;
+        $interrupted::saving(static function ($op) use ($interrupted, &$injectContention, &$deferredWrites): void {
+            if (!$injectContention || $op->id !== $interrupted->id) { return; }
+            ++$deferredWrites;
+            $cause = new PDOException('Synthetic lock wait');
+            $cause->errorInfo = ['HY000', 1205, 'Synthetic'];
+            throw new \Illuminate\Database\QueryException('sqlite', 'synthetic result save', [], $cause);
+        });
+        $refunds->retryPending($interrupted->id - 1, 1);
+        $injectContention = false;
+        same(2, $deferredWrites, 'Saving the accepted receipt exhausted the retry');
+        expect(DB::table(MoneyWorkSchema::TABLE)->where('kind', 'refund_rejected')->where('subject_id', $interrupted->id)->exists(),
+            'Contention queued the exact refund to resume');
+        expect($repair->exists(), 'A deferred sibling save preserves the repair on the stale unaccepted receipt');
+    } else {
         $correction = $answer($interrupted->fresh());
         $correction['case_reference'] = 'synthetic-final-transfer-review';
         $correction['evidence'] = 'Registrar reconciled the late pending status for this attempt and all related orders. The transfer is finally rejected. The charge and refund are settled.';

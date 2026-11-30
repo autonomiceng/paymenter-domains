@@ -419,7 +419,6 @@ final class ReceiptReturns
             return $r;
         };
         try{
-            $repair = false;
             $failure = null;
             $allocations=collect($plans)->flatMap(fn($p)=>$p['allocations'])->all();
             usort($allocations,fn($a,$b)=>isset($seen->funding['receipt_return_results'][$b['key']])<=>isset($seen->funding['receipt_return_results'][$a['key']]));
@@ -439,31 +438,35 @@ final class ReceiptReturns
                         $allowHandoff = $failure === null;
                         $handoff = $phase(static function (Operation $op, array $l) use ($plans, $a, $known, $now, $allowHandoff): array {
                             if (self::plans($op) !== $plans) { throw new \DomainException('Receipt return plan changed.'); }
-                            if (($op->funding['receipt_return_results'][$a['key']] ?? null) !== $known) { return [false, false, null]; }
+                            if (($op->funding['receipt_return_results'][$a['key']] ?? null) !== $known) { return [false, null]; }
                             self::requireReceipt($op, $l['domain'], $l['transactions']->firstWhere('id', $a['transaction_id']),
                                 $l['invoices']->firstWhere('id', $op->invoice_id), $a);
                             $money = InvoiceMoney::load($l, (int) $op->invoice_id, $a['key']);
                             $entry = collect($money['ledger'])->first(fn ($entry) => $entry['gateway_id'] === $a['gateway_id']
                                 && $entry['payment_intent_id'] === $a['receipt'] && $entry['allocation_key'] === $a['key']);
                             if ($entry) {
-                                if ($entry['state'] === 'sending') { return [false, false, null]; }
+                                if ($entry['state'] === 'sending') { return [false, null]; }
                                 $result = [...$entry, 'amount_minor' => (int) $entry['amount_minor']];
                                 if (isset($entry['return_key'])) { $result['key'] = $entry['return_key']; }
-                                return [false, false, $result];
+                                return [false, $result];
                             }
-                            if (!$allowHandoff || !self::purchaseHandoffAllowed($op, $l, $a)) { return [false, true, null]; }
+                            if (!$allowHandoff) { return [false, null]; }
+                            if (!self::purchaseHandoffAllowed($op, $l, $a)) {
+                                RefundRepairs::recordLocked($op, $l['domain'], $now->getTimestamp());
+                                return [false, null];
+                            }
                             if (InvoiceMoney::heldFor($money, $a['transaction_id'])['card'] < $a['amount_minor']) {
                                 if ($known === null) { self::release($op, $a['key'], 'receipt_changed', $l); }
-                                return [false, $money['overdrawn'], null];
+                                if ($money['overdrawn']) { RefundRepairs::recordLocked($op, $l['domain'], $now->getTimestamp()); }
+                                return [false, null];
                             }
                             if ($known === null) {
                                 self::saveResult($op, $a, ['state'=>'sending', 'amount_minor'=>$a['amount_minor'], 'at'=>$now->format(DATE_ATOM)], $l);
                             }
-                            return [true, false, null];
+                            return [true, null];
                         });
                         if ($handoff->outcome === MoneyOutcome::Deferred) { $deferred = true; break; }
-                        [$send, $needsRepair, $result] = $handoff->value;
-                        $repair = $repair || $needsRepair;
+                        [$send, $result] = $handoff->value;
                         if ($send) {
                             $result = ExtensionHelper::call($row->gateway, 'allocateReceiptReturn', [$invoice, $a['receipt'], $a['key'], $a['amount_minor']]);
                         } elseif ($result === null) {
@@ -494,12 +497,10 @@ final class ReceiptReturns
             if ($deferred) { return null; }
             $fresh=$seen->fresh();$results=$fresh->funding['receipt_return_results']??[];
             $complete=self::outstanding($fresh)===0;
-            if($complete){
-                $checked=$phase(fn(Operation $op,array $l):bool=>InvoiceMoney::load($l,(int)$fresh->invoice_id)['overdrawn']);
-                if($checked->outcome===MoneyOutcome::Deferred){$deferred=true;return null;}
-                $repair=$checked->value;
-            }
-            if(!$complete||$repair){RefundRepairs::failed($id,$now->getTimestamp());return null;}
+            if(!$complete){RefundRepairs::failed($id,$now->getTimestamp());return null;}
+            $checked=$phase(fn(Operation $op,array $l):bool=>InvoiceMoney::load($l,(int)$fresh->invoice_id)['overdrawn']);
+            if($checked->outcome===MoneyOutcome::Deferred){$deferred=true;return null;}
+            if($checked->value){RefundRepairs::failed($id,$now->getTimestamp());return null;}
             RefundRepairs::resolved($id,$now->getTimestamp());
             $new=array_filter($results,fn($r,$key)=>!in_array($seen->funding['receipt_return_results'][$key]['state']??null,['refunded','credited','released'],true),ARRAY_FILTER_USE_BOTH);
             $minor=array_sum(array_map(fn($r)=>$r['state']==='released'?$r['credit_minor']:$r['amount_minor'],$new));
