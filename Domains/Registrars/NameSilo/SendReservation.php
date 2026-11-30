@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimi
 final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation
 {
     private ?array $scope=null;
-    public function __construct(private readonly AccountBinding $binding,private readonly NameSiloLiveReservationPolicy|TestReservationPolicy $policy) {}
+    public function __construct(private readonly AccountBinding $binding,private readonly NameSiloLiveReservationPolicy|TestReservationPolicy $policy,
+        private readonly ?\Closure $acceptsSend = null) {}
     public function bindsTo(AccountBinding $binding): bool {return $this->binding->matches($binding);}
     public function run(string $feature,int $operationId,\Closure $work): mixed
     {
@@ -32,11 +33,14 @@ final class SendReservation implements \Paymenter\Extensions\Servers\Domains\Con
     }
     private static function digest(#[\SensitiveParameter] array $parameters): string
     {ksort($parameters);return hash('sha256',json_encode($parameters,JSON_THROW_ON_ERROR));}
-    public function consume(string $command,#[\SensitiveParameter] array $parameters): void
+    public function consume(string $command,#[\SensitiveParameter] array $parameters,\Closure $prepareDeadline): void
     {
         $s=$this->scope;$g=$s['grant']??null;
         if(!$g||$s['consumed']||$g!==[$command,self::digest($parameters),LiveReservations::day()]){throw new LiveReservationLimit;}
         $this->policy->requireFeature($this->binding,$s['feature']);
+        if ($this->acceptsSend !== null && !($this->acceptsSend)($s['feature'],$command)) { throw new LiveReservationLimit; }
+        $prepareDeadline();
+        if ($g[2] !== LiveReservations::day()) { throw new LiveReservationLimit; }
         $this->scope['consumed']=true;
     }
     public function unconsumed(int $operationId): bool

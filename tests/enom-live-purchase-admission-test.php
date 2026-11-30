@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, NativeCatalogue, OperationClaims, PricingRule, Runtime, RuntimeDispatch, RuntimeWork, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, LiveActivation, NativeCatalogue, OperationClaims, PricingRule, Runtime, RuntimeDispatch, RuntimeWork, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
 $liveTransferRuntime = true;
@@ -114,6 +114,35 @@ $resumeThroughQueue = static function (Operation $order, DateTimeImmutable $at) 
         config(['queue.default' => $default, 'queue.connections.database.queue' => $defaultName]);
     }
 };
+
+$wire();
+$cart = commerceCart($user);
+$name = placeholderComFixtureName('live-registration-withdrawn-at-wire-placeholder.com');
+commerceAdd($cart, $product, $name);
+commerceCheckout($user, $cart)->assertHasNoErrors();
+$withdrawnOrder = Domain::where('domain', $name)->sole()->operations()->sole();
+App\Helpers\ExtensionHelper::addPayment($withdrawnOrder->invoice_id, null, $withdrawnOrder->amount);
+$receipt = $server->settings()->where('key', LiveActivation::KEY)->sole();
+$reviewed = $receipt->value;
+$withdrew = false;
+config(['domains.provider_send_guard' => static function ($registrar, $environment, $command) use ($receipt, $reviewed, &$withdrew): void {
+    if ($command === 'Purchase') {
+        $receipt->value = json_encode(array_replace(json_decode($reviewed, true, 8, JSON_THROW_ON_ERROR), ['registration' => false]), JSON_THROW_ON_ERROR);
+        $receipt->save();
+        $withdrew = true;
+    }
+}]);
+try {
+    $run($withdrawnOrder);
+    $withdrawnOrder->refresh();
+    $actual = [$withdrew, $purchases(), $withdrawnOrder->state, $withdrawnOrder->acquisitionAttemptFacts()?->sendState->value];
+    same([true, 0, 'held', 'definitely_unsent'], $actual,
+        'Live registration withdrawal after credentials prevents Purchase and retains unsent proof '.json_encode($actual));
+} finally {
+    config(['domains.provider_send_guard' => null]);
+    $receipt->value = $reviewed;
+    $receipt->save();
+}
 
 $observed = [];
 $day = $clock->now()->modify('+2 days');

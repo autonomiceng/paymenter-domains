@@ -8,9 +8,10 @@ require_once __DIR__.'/Support/FakeRegistrar.php';
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,TransferPoller};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Money,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,Installation,LiveActivation,LiveReservations,LocalAccountEnrollment,NameSiloFeatureSettings,RegistrarBalances,RegistrarFactories,RegistrarRegistry,RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,Installation,LiveActivation,LiveReservations,LocalAccountEnrollment,NameSiloFeatureSettings,ProfileContactOperations,RegistrarBalances,RegistrarFactories,RegistrarRegistry,RegistrationProfiles,RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 function curl_init(): object {return (object)['options'=>[]];}
 function curl_setopt_array($h,array $options): bool {$h->options=array_replace($h->options,$options);return true;}
@@ -122,8 +123,55 @@ DB::table('domains_accounts')->where('id',$account->id)->update(['processing_ena
 expect(is_array($credentialCheck(true)),'Current receipt and Orders On pass the final local credential guard');
 $receipt(false);same(['register'=>false,'transfer'=>true],$ports->acquisitionGates($account),'Registration receipt Off leaves independently reviewed transfer intact');
 $deny(fn()=>$credentialCheck(true));
-// Use the engine's real request authority with a synthetic holding snapshot. No provider or queue is involved.
-$receipt();$guarded=$composition();
+$receipt();
+// Exercise the installed transports with armed grants. The guard hook runs after credentials and cURL setup.
+$liveTransport=static function(bool $forAcquisitionContact)use($composition):AdmittedTransport {
+    $ports=$composition();
+    if($forAcquisitionContact){
+        $registration=(new \ReflectionProperty($ports['acquisition'],'registration'))->getValue($ports['acquisition']);
+        $profiles=(new \ReflectionProperty($registration,'profiles'))->getValue($registration);
+        $profileOps=(new \ReflectionProperty(RegistrationProfiles::class,'operations'))->getValue($profiles);
+        $exchange=(new \ReflectionProperty(ProfileContactOperations::class,'exchange'))->getValue($profileOps)->getValue();
+    }else{
+        $exchange=(new \ReflectionProperty(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::class,'exchange'))
+            ->getValue($ports['management_protocol'])->getValue();
+    }
+    return (new \ReflectionFunction($exchange))->getClosureThis();
+};
+$purchaseParams=['domain'=>'example.com','auto_renew'=>0,'private'=>0];
+$toggleFeature=static fn(string $feature)=>static fn(bool $on)=>$save('domains_namesilo_'.$feature,['fingerprint'=>$binding->fingerprint,'enabled'=>$on]);
+$contactParams=['fn'=>'Synthetic','ln'=>'Contact'];
+$results=[];
+foreach ([
+    'registration'=>[false,'registration','registerDomain',$purchaseParams+['years'=>1],$receipt,new Money('1.00','USD')],
+    'transfer'=>[false,'transfer','transferDomain',$purchaseParams,$toggleFeature('transfer'),new Money('1.00','USD')],
+    'acquisition contact'=>[true,'management','contactAdd',$contactParams,$receipt,null],
+    'management contact'=>[false,'management','contactAdd',$contactParams,$toggleFeature('management'),null],
+] as $case=>[$forAcquisitionContact,$feature,$command,$params,$toggle,$cost]) {
+    $sendTransport=$liveTransport($forAcquisitionContact);
+    $grant=$sendTransport->reservation;$before=count($GLOBALS['liveCalls']);$withdrew=false;$refused=false;
+    config(['domains.provider_send_guard'=>static function($provider,$env,$wireCommand)use($command,$toggle,&$withdrew):void {
+        if($wireCommand===$command){$toggle(false);$withdrew=true;}
+    }]);
+    try {
+        $unconsumed=$grant->run($feature,77,static function()use($grant,$sendTransport,$command,$params,$cost,&$refused,&$withdrew):bool {
+            $grant->reserve($command,$params,$cost);
+            try {($sendTransport->exchange())('https://www.namesilo.com/apibatch',$command,$params,25000);}
+            catch (LiveReservationLimit) {$refused=true;}
+            catch (\RuntimeException $error) {
+                if(!$withdrew){throw $error;} // The fake wire rejects mutation commands after counting them.
+            }
+            return $grant->unconsumed(77);
+        });
+    } finally {
+        config(['domains.provider_send_guard'=>null]);$toggle(true);
+    }
+    $results[$case]=[$withdrew,$refused,$unconsumed,count($GLOBALS['liveCalls'])-$before];
+}
+same(array_fill_keys(['registration','transfer','acquisition contact','management contact'],[true,true,true,0]),$results,
+    'Live NameSilo acceptance withdrawn after credentials leaves each grant unconsumed with zero physical sends: '.json_encode($results));
+// Use the engine's real request authority with a synthetic holding snapshot.
+$guarded=$composition();
 $owner=77;$domain=new \Paymenter\Extensions\Servers\Domains\Models\Domain(['user_id'=>$owner,'status'=>'active']);
 $holding=['domain'=>$domain,'account'=>$account->fresh(),'server'=>$server,'staff'=>null,'service'=>new \App\Models\Service(['status'=>'active']),'cancel'=>collect()];
 $authority=new \ReflectionMethod($guarded['management'],'authority');

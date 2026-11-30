@@ -47,16 +47,27 @@ final class LiveRuntime
                 }
                 return $bindings->offerCredentials($binding,$revision);
             };
-            $transport=new AdmittedTransport($binding,$credentials);$exchange=$transport->exchange();
-            $profileTransport=new AdmittedTransport($binding,$credentials);
+            $activation=new LiveActivation(new ActivationEvidence);
+            $purchaseAccepted=static fn(AccountBinding $b,string $feature):bool=>match($feature){
+                'registration'=>$activation->registrationAccepted($b),
+                'transfer'=>NameSiloFeatureSettings::accepted($b,'transfer'),
+                default=>false,
+            };
+            $transport=new AdmittedTransport($binding,$credentials,static fn(string $feature,string $command):bool=>match($feature){
+                'registration','transfer'=>$current($binding)&&$purchaseAccepted($binding,$feature),
+                'management'=>$command!=='contactAdd'||($current($binding)&&NameSiloFeatureSettings::accepted($binding,'management')),
+                default=>true,
+            });
+            $exchange=$transport->exchange();
+            // Contact creation uses a separate reservation and the parent acquisition's accepted settings snapshot.
+            $profileTransport=new AdmittedTransport($binding,$credentials,static fn():bool=>$current($binding));
             $profiles=new RegistrationProfiles($binding,new OperationClaims($bindings,$clock),$clock,$exchange,
                 operations:new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
-            $activation=new LiveActivation(new ActivationEvidence);
-            $features=new WriteFeatures(registration:(new ActivationEvidence)->enabled($binding,'registration')&&$activation->registrationAccepted($binding),
-                transfer:NameSiloFeatureSettings::accepted($binding,'transfer'),renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),
+            $features=new WriteFeatures(registration:(new ActivationEvidence)->enabled($binding,'registration')&&$purchaseAccepted($binding,'registration'),
+                transfer:$purchaseAccepted($binding,'transfer'),renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),
                 management:NameSiloFeatureSettings::accepted($binding,'management'));
             $check=static fn(AccountBinding $b,bool $lock=false,?Query $query=null):bool=>$current($b)
-                &&($query===null||($query->action===Action::Transfer?NameSiloFeatureSettings::accepted($b,'transfer'):$activation->registrationAccepted($b)));
+                &&($query===null||$purchaseAccepted($b,$query->action===Action::Transfer?'transfer':'registration'));
             $accepted=new WriteAcceptance($binding,true,true,25,$profiles,$check);
             $renewal=new RenewalAcceptance($binding,true,true,25,localCheck:static fn($b)=>$current($b)&&NameSiloFeatureSettings::accepted($b,'renewal'));
             $registration=new Registration($binding,$profiles,$exchange);$registration->useReservation($transport->reservation);

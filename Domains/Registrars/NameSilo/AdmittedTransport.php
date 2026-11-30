@@ -13,11 +13,12 @@ final class AdmittedTransport implements DeadlineTransport
     private readonly \SensitiveParameterValue $credentials;
     private readonly NameSiloLiveReservationPolicy|TestReservationPolicy $policy;
     public readonly SendReservation $reservation;
-    public function __construct(private readonly AccountBinding $binding,#[\SensitiveParameter] \Closure $credentials)
+    public function __construct(private readonly AccountBinding $binding,#[\SensitiveParameter] \Closure $credentials,
+        ?\Closure $acceptsSend = null)
     {
         if($binding->registrarKey!=='namesilo'){throw new \InvalidArgumentException('NameSilo transport required.');}
         $this->credentials=new \SensitiveParameterValue($credentials);$this->policy=$binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?new NameSiloLiveReservationPolicy:new TestReservationPolicy;
-        $this->reservation=new SendReservation($binding,$this->policy);
+        $this->reservation=new SendReservation($binding,$this->policy,$acceptsSend);
     }
     public function send(Environment $environment,RequestContext $context,RegistrarRequest $request,#[\SensitiveParameter] string $apiKey): TransportResponse
     {return $this->sendWithin($environment,$context,$request,$apiKey,25000);}
@@ -99,13 +100,19 @@ final class AdmittedTransport implements DeadlineTransport
             $day=$write?null:(new LiveReservations($this->policy,$this->binding->environment))->reserve($this->binding);
             ProviderSendGuard::beforeSend('namesilo',$this->binding->environment->value,$command);
             $this->policy->requireFeature($this->binding,$feature);
-            $now=app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'));
-            $midnight=$now->modify('+1 day')->setTime(0,0);
-            $dayMs=intdiv(($midnight->getTimestamp()-$now->getTimestamp())*1000000-(int)$now->format('u'),1000);
-            $remaining=min($dayMs,intdiv($deadline-hrtime(true),1000000));if($remaining<1){throw new LiveReservationLimit;}
-            if(!curl_setopt_array($handle,[CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$remaining),CURLOPT_TIMEOUT_MS=>$remaining])){throw new \RuntimeException;}
-            if($write){$this->reservation->consume($command,$parameters);}elseif($day!==LiveReservations::day()){throw new LiveReservationLimit;}
-            if(hrtime(true)>=$deadline){throw new LiveReservationLimit;}
+            $prepareDeadline=static function()use($handle,$deadline):void {
+                $now=app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'));
+                $midnight=$now->modify('+1 day')->setTime(0,0);
+                $dayMs=intdiv(($midnight->getTimestamp()-$now->getTimestamp())*1000000-(int)$now->format('u'),1000);
+                $remaining=min($dayMs,intdiv($deadline-hrtime(true),1000000));if($remaining<1){throw new LiveReservationLimit;}
+                if(!curl_setopt_array($handle,[CURLOPT_CONNECTTIMEOUT_MS=>min(8000,$remaining),CURLOPT_TIMEOUT_MS=>$remaining])){throw new \RuntimeException;}
+                if(hrtime(true)>=$deadline){throw new LiveReservationLimit;}
+            };
+            if($write){$this->reservation->consume($command,$parameters,$prepareDeadline);}
+            else{
+                $prepareDeadline();
+                if($day!==LiveReservations::day()){throw new LiveReservationLimit;}
+            }
             $started = true;
             $sent=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
             if($sent===false||$status!==200){

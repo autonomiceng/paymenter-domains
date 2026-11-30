@@ -49,7 +49,7 @@ foreach (['before claim', 'before seal', 'after capacity deferral'] as $phase) {
     $priceTransfers[$phase] = $newPaidTransfer('expired '.$phase);
 }
 $cutoffOrders = [];
-foreach (['full budget', 'short budget', 'wire refusal'] as $case) {
+foreach (['full budget', 'short budget', 'wire refusal', 'acceptance withdrawn'] as $case) {
     $setTime($clock->now()->modify('+61 seconds'));
     $reset();
     Auth::setUser($staff);
@@ -158,14 +158,33 @@ foreach ($cutoffOrders as $case => $order) {
             }
         }]);
     }
+    $withdrew = false;
+    $receipt = $server->settings()->where('key', 'domains_enom_live_transfer')->sole();
+    $reviewed = $receipt->value;
+    if ($case === 'acceptance withdrawn') {
+        config(['domains.provider_send_guard' => static function ($registrar, $environment, $command) use ($receipt, &$withdrew): void {
+            if ($command === 'TP_CreateOrder') {
+                $receipt->value = 'null';
+                $receipt->save();
+                $withdrew = true;
+            }
+        }]);
+    }
     try {
         (new RunOperation($order->id))->handle(app(RuntimeWork::class));
     } finally {
         config(['domains.provider_send_guard' => null]);
+        if ($withdrew) { $receipt->value = $reviewed; $receipt->save(); }
     }
     $order->refresh();
     $facts = $order->acquisitionAttemptFacts();
     $proof = $facts ? OperationAttempts::testCapacityRefusal($facts) : null;
+    if ($case === 'acceptance withdrawn') {
+        $actual = [$withdrew, $purchases(), $order->state, $facts?->sendState->value];
+        same([true, 0, 'held', 'definitely_unsent'], $actual,
+            'Live transfer withdrawal after credentials prevents TP_CreateOrder and retains unsent proof '.json_encode($actual));
+        continue;
+    }
     $cutoffResults[$case] = [$order->state, $case === 'full budget' ? null : $order->safe_code,
         $purchases(), $facts?->sealed(), $proof !== null];
 }
