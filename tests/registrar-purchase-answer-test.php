@@ -414,6 +414,11 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
             same(3, $limiter->calls, 'The ownership read was refused at admission');
         }
     }
+    if ($partial) {
+        $wireState->orders = []; $wireState->fault = 'no-domain';
+        $clock->instant = $clock->now()->modify('+251 seconds');
+        $result = $reconcile->run($op->id);
+    }
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
     $evidence = $sealed->purchaseEvidence;
     if ([$evidence?->order['reference'] ?? null, $evidence?->order['charged_usd'] ?? null] !== ['9001', '99.00']
@@ -429,8 +434,19 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
         use Filament\Schemas\Concerns\InteractsWithSchemas;
     }))->getFlatFields(withHidden: true)['outcome']->getOptions();
     if (array_keys($outcomes) !== ['accepted']) { $failures[] = 'Staff offered a negative answer: '.$scenario; }
-    try { $settings->run($review($result), $input($result, 'not_processed'), $clock->now()); }
-    catch (DomainException) { /* A matching charge rules out an audited negative answer. */ }
+    $deny = fn () => $settings->run($review($result), $input($result, 'not_processed'), $clock->now());
+    if ($partial) {
+        $before = nativeFinancialSnapshot($result);
+        $funding = $result->funding;
+        commerceReject($deny);
+        commerceReject(fn () => $staffCredit($result));
+        expect(!PurchaseFinalAnswer::hasHistory($sealed), 'A matching charge rules out a fresh case-backed negative answer');
+        same(null, RefundProof::purchaseReturn($result->fresh(), $result->domain), 'A malformed sibling cannot create return authority');
+        same([$before, $funding], [nativeFinancialSnapshot($result), $result->fresh()->funding], 'Both refusals preserve money and funding');
+    } else {
+        try { $deny(); }
+        catch (DomainException) { /* A matching charge rules out an audited negative answer. */ }
+    }
     $after = $result->fresh();
     if ($after->state !== $result->state || isset($after->funding['refund'])) { $failures[] = 'Matching charge allowed a refund: '.$scenario; }
 }
