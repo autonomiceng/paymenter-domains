@@ -268,8 +268,10 @@ final class ResponseParser
             };
             $result[$field] = array_is_list($result[$field]) ? array_map($project, $result[$field]) : $project($result[$field]);
         }
-        $scalars = $this->scalarFields(array_diff_key($result, $records), $complete, 'Invalid registrar field shape.');
-        $result = $this->normalize(array_replace($result, $scalars), in_array($command, ['checkRegisterAvailability', 'checkTransferAvailability'], true), $complete);
+        foreach (array_diff_key($result, $records) as $value) {
+            if (!is_scalar($value) && $value !== null) { throw new \UnexpectedValueException('Invalid registrar field shape.'); }
+        }
+        $result = $this->normalize($result, in_array($command, ['checkRegisterAvailability', 'checkTransferAvailability'], true), $complete);
         return $complete === null ? $result : [...$result, 'history_complete' => $complete];
     }
 
