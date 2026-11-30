@@ -32,6 +32,7 @@ final class EnomAnswerAction
         $correction = Answers::correction($op);
         $facts = PurchaseFinalAnswer::attempt($op);
         $order = $facts?->purchaseEvidence->order;
+        $conflict = $facts?->purchaseEvidence->conflict ?? false;
         $mixed = $facts && PurchaseFinalAnswer::needsExplanation($op, $facts, $correction);
         $charge = isset($order['charged_usd']) ? 'The status check recorded USD '.$order['charged_usd'].'. ' : '';
         $refund = isset($order['credited_usd']) ? 'The status check recorded USD '.$order['credited_usd'].'. ' : '';
@@ -74,13 +75,16 @@ final class EnomAnswerAction
                                 .($order ? ' Include order '.$order['reference'].' in the reply.' : '').' Leave out passwords and keys.'
                             : 'Paste the reply from support. Leave out passwords and keys.'),
                     // One confirmation. On a transfer it also states the result and amounts are final, which the writer requires.
-                    Checkbox::make('confirmed')->label(fn($get)=>$transfer?$registrar.' support confirmed this account and request, that the transfer cannot complete later, and that the charge and refund are final'
+                    Checkbox::make($conflict ? 'all_orders_reviewed' : 'confirmed')->label(fn($get)=>$conflict && $get('outcome') !== 'accepted'
+                        ? $registrar.' support checked every order that could match this request and explained the conflicting records. The result and any amounts above are final.'
+                        : ($transfer?$registrar.' support confirmed this account and request, that the transfer cannot complete later, and that the charge and refund are final'
                             :($op->action === 'register' && $get('outcome') === 'not_processed'
                                 ? $registrar.' support confirmed there was no order or charge and this request cannot complete later'
-                                : $registrar.' support checked this account and request, including whether an order or charge was made'))->accepted()->required(),
+                                : $registrar.' support checked this account and request, including whether an order or charge was made')))->accepted()->required(),
                 ]),
-            ])->action(function(array $data)use($server,$registrar,$transfer):void{
+            ])->action(function(array $data)use($server,$registrar,$transfer,$conflict):void{
                 try{
+                    if ($conflict) { $data['confirmed'] = ($data['all_orders_reviewed'] ?? false) === true; }
                     if($transfer){$data['final_confirmed']=($data['confirmed']??false)===true;}
                     $r=new Review((int)Auth::id(),$server,null,'enom_answer',(string)($data['review_key']??''),'Recorded '.$registrar.' support answer');
                     app(StaffSettingsWrites::class)->run($r,$data);

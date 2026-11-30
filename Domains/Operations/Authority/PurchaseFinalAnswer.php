@@ -61,7 +61,8 @@ final readonly class PurchaseFinalAnswer
 
     public function matches(Operation $op, AttemptFacts $attempt): bool
     {
-        return $this->revision === $attempt->purchaseEvidence->revision && $this->belongsTo($op);
+        return $this->revision === $attempt->purchaseEvidence->revision && $this->belongsTo($op)
+            && (!$attempt->purchaseEvidence->conflict || ($this->answer['all_orders_reviewed'] ?? null) === true);
     }
 
     public function belongsTo(Operation $op): bool

@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
+use Paymenter\Extensions\Servers\Domains\Data\{OrderEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
@@ -221,15 +221,31 @@ $oldAnswer = PurchaseFinalAnswer::latest($changedAttempt);
 same([$oldAnswer->reviewedRevision + 1, $oldAnswer->revision + 1], [$oldAnswer->revision, $changedAttempt->purchaseEvidence->revision],
     'Fencing binds the answer to the resulting revision and the late refund advances it again');
 commerceReject(fn () => $settings->run($review($changed), $originalAnswer, $clock->now()));
+$writer = new OperationWriter($clock);
+$reviewedAttempt = ReconciliationEvidence::attempt($changed, $changed->domain, $binding);
+$read = DB::transaction(fn () => $writer->openRead($changedAttempt->token, $clock->now()->modify('+1 minute')));
+expect($read instanceof ReadToken, 'A matching candidate can arrive on this sealed attempt');
+same(Transition::Applied, $writer->mergePurchaseEvidence($read, $reviewedAttempt,
+    PurchaseReadFact::ambiguity(new OrderEvidence($binding, $reviewedAttempt->query, providerReference: '9002')), $clock->now()),
+    'Keep the ambiguity even though only one order fits in the summary');
+DB::transaction(fn () => $writer->closeRead($read));
+$changedAttempt = OperationAttempts::attempt($changedAttempt->token);
+expect($changedAttempt->purchaseEvidence->conflict, 'The second plausible order creates a conflict');
+$corrected['attempt_hash'] = $reviewIdentity($changed->fresh());
+commerceReject(fn () => $settings->run($review($changed), $corrected, $clock->now()));
+$corrected['all_orders_reviewed'] = true;
+$corrected['evidence'] .= ' Support reconciled order 9002 to a different request and confirmed no other order matches this attempt.';
 Illuminate\Support\Facades\Auth::setUser($staff->fresh());
 $changed = $changed->fresh();
 $correctionStamp = Review::stamp($changed->server_id, null);
 $correctionAction = \Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($changed, $correctionStamp);
 expect($correctionAction->isVisible(), 'The existing support action is offered for stale final accounting');
-$correctionAction->data([...$corrected, 'review_key' => Review::ticket($staff->id, $changed->server_id, null, 'enom_answer', $correctionStamp)])->call();
+$correctionAction->data([...array_diff_key($corrected, ['confirmed' => true]),
+    'review_key' => Review::ticket($staff->id, $changed->server_id, null, 'enom_answer', $correctionStamp)])->call();
 $newAnswer = PurchaseFinalAnswer::latest(OperationAttempts::sealed($changed->id, $step));
 same([$oldAnswer->id, $changedAttempt->purchaseEvidence->revision], [$newAnswer->replaces, $newAnswer->revision],
     'The replacement links the old audit and binds current evidence');
+same(true, $newAnswer->answer['all_orders_reviewed'], 'The audit retains the complete purchase scope');
 $equalRevision = [...$corrected, 'attempt_hash' => $reviewIdentity($changed->fresh())];
 commerceReject(fn () => $settings->run($review($changed->fresh()), $equalRevision, $clock->now()));
 same($newAnswer->id, PurchaseFinalAnswer::latest(OperationAttempts::sealed($changed->id, $step))->id,
@@ -258,12 +274,23 @@ class InterruptedTransferReceiptGateway extends MoneyReceiptGateway
 class_alias(InterruptedTransferReceiptGateway::class, 'Paymenter\\Extensions\\Gateways\\InterruptedTransferReceipt\\InterruptedTransferReceipt');
 $gateway = App\Models\Gateway::create(['extension'=>'InterruptedTransferReceipt','name'=>'Interrupted receipt fixture','type'=>'gateway','enabled'=>true]);
 $writer = new OperationWriter($clock);
-foreach ([true, false] as $gatewayAccepted) {
+foreach ([false, true] as $gatewayAccepted) {
     $label = $gatewayAccepted ? 'accepted' : 'unaccepted';
     $interrupted = $rejected('support-'.$label.'-receipt');
     App\Models\InvoiceTransaction::where('invoice_id', $interrupted->invoice_id)->update([
         'gateway_id'=>$gateway->id, 'transaction_id'=>'synthetic-'.$label.'-transfer-receipt',
+        ...($gatewayAccepted ? ['amount' => PricingRule::decimal(PricingRule::minor($interrupted->amount) - 100)] : []),
     ]);
+    if ($gatewayAccepted) {
+        App\Models\InvoiceTransaction::create(['invoice_id' => $interrupted->invoice_id, 'gateway_id' => $gateway->id,
+            'transaction_id' => 'synthetic-second-transfer-receipt', 'amount' => '1.00', 'fee' => '0.00', 'status' => 'succeeded']);
+        MoneyReceiptGateway::$onStatus = static function (): void {
+            MoneyReceiptGateway::$onStatus = static function (): void {
+                MoneyReceiptGateway::$outcome = 'refunded';
+                MoneyReceiptGateway::$lost = true;
+            };
+        };
+    }
     $originalAttempt = ReconciliationEvidence::attempt($interrupted, $interrupted->domain, $binding);
     $sealed = OperationAttempts::sealed((int) $interrupted->id, $step);
     $until = $clock->now()->modify('+1 minute');
@@ -271,7 +298,8 @@ foreach ([true, false] as $gatewayAccepted) {
     expect($read instanceof ReadToken, 'A registrar exchange starts before staff review');
     $clock->instant = $until;
     $settings->run($review($interrupted), $answer($interrupted), $clock->now());
-    MoneyReceiptGateway::$lost = $gatewayAccepted;
+    MoneyReceiptGateway::$lost = false;
+    MoneyReceiptGateway::$outcome = $gatewayAccepted ? 'pending' : 'refunded';
     InterruptedTransferReceiptGateway::$interrupt = !$gatewayAccepted;
     try {
         $staffCredit($interrupted);
@@ -281,28 +309,31 @@ foreach ([true, false] as $gatewayAccepted) {
             $error->getMessage(), 'The fixture interrupted the intended gateway phase');
     }
     $funding = $interrupted->fresh()->funding;
-    $allocation = $funding['refund']['allocations'][0];
+    $index = $gatewayAccepted ? 1 : 0;
+    $allocation = $funding['refund']['allocations'][$index];
     same('sending', $funding['receipt_return_results'][$allocation['key']]['state'], 'The immutable receipt allocation awaits recovery');
     $revision = OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision;
     same(Transition::Applied, $writer->mergePurchaseEvidence($read, $originalAttempt,
         PurchaseReadFact::transfer(TransferStatus::Pending, $originalAttempt->transferReference), $clock->now()), 'Retain the late scoped registrar reply');
     same($revision + 1, OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision, 'The late reply changes the reviewed evidence');
     $attempts = InterruptedTransferReceiptGateway::$attempts;
-    $refunds->retryPending();
+    if ($gatewayAccepted) {
+        MoneyReceiptGateway::$onStatus = static function (): never { throw new RuntimeException('Synthetic first receipt status unavailable'); };
+    }
+    $refunds->retryPending($interrupted->id - 1, 1);
     $funding = $interrupted->fresh()->funding;
     same($attempts, InterruptedTransferReceiptGateway::$attempts, 'A saved sending allocation with stale purchase authority cannot make a fresh gateway call');
-    same($allocation, $funding['refund']['allocations'][0], 'Recovery retains the original receipt allocation');
+    same($allocation, $funding['refund']['allocations'][$index], 'Recovery retains the original receipt allocation');
     same($gatewayAccepted ? 'refunded' : 'sending', $funding['receipt_return_results'][$allocation['key']]['state'],
-        'Recovery adopts the exact-key outcome or holds the unaccepted allocation');
+        'Recovery adopts the accepted sibling despite the first status failure or holds the unaccepted allocation');
     $repair = DB::table('domains_obligation_alerts')->where('operation_id', $interrupted->id)->where('code', 'refund_repair')->whereNull('resolved_at');
-    same(!$gatewayAccepted, $repair->exists(),
-        'An unaccepted return with stale purchase authority needs staff review');
+    expect($repair->exists(), 'An unresolved receipt needs staff review');
     if (!$gatewayAccepted) {
         $correction = $answer($interrupted->fresh());
         $correction['case_reference'] = 'synthetic-final-transfer-review';
         $correction['evidence'] = 'Registrar reconciled the late pending status for this attempt and all related orders. The transfer is finally rejected. The charge and refund are settled.';
         $settings->run($review($interrupted), $correction, $clock->now());
-        $refunds->retryPending();
+        $refunds->retryPending($interrupted->id - 1, 1);
         same($attempts, InterruptedTransferReceiptGateway::$attempts, 'A corrected answer alone cannot approve the outstanding payment return');
         $staffCredit($interrupted);
         $funding = $interrupted->fresh()->funding;

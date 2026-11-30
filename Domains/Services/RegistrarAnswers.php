@@ -293,7 +293,7 @@ class RegistrarAnswers
                 } else {
                     $reviewed = $facts->purchaseEvidence->revision;
                     $facts = $writer->fencePurchaseReader($facts) ?? throw new \DomainException(StaffOperationReview::CHANGED);
-                    self::requirePurchaseFinality($op, $d, $facts, $answer, $prior);
+                    self::requirePurchaseFinality($op, $d, $facts, $answer, $prior, ($input['all_orders_reviewed'] ?? null) === true);
                     $finalId = $writer->recordPurchaseFinalAnswer($facts, $reviewed, $prior, $answer)
                         ?? throw new \DomainException(StaffOperationReview::CHANGED);
                 }
@@ -325,9 +325,14 @@ class RegistrarAnswers
             $review->record(outcome: $finalId === null ? null : ['purchase_answer_id' => $finalId]);return (int)$op->id;
         });
     }
-    private static function requirePurchaseFinality(Operation $op, Domain $d, AttemptFacts $facts, array &$answer, ?PurchaseFinalAnswer $prior): void
+    private static function requirePurchaseFinality(Operation $op, Domain $d, AttemptFacts $facts, array &$answer,
+        ?PurchaseFinalAnswer $prior, bool $allOrdersReviewed): void
     {
         $evidence = $facts->purchaseEvidence;
+        if ($evidence->conflict && !$allOrdersReviewed) {
+            throw new \DomainException('Ask the registrar to explain every possible order for this request before recording the answer.');
+        }
+        if ($evidence->conflict) { $answer['all_orders_reviewed'] = true; }
         $answer['billing_reference'] = $evidence->order['reference'] ?? null;
         $cite = PurchaseFinalAnswer::billingReferenceToCite($op, $facts);
         if (PurchaseFinalAnswer::contradictsFinality($op, $d, $facts, true)
