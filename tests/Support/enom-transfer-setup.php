@@ -53,4 +53,4 @@ config(['cache.default'=>'database','session.driver'=>'database','queue.default'
 
 
 app(\Paymenter\Extensions\Servers\Domains\Services\ObservationWork::class)->enroll($server->id);
-DB::table('domains_runtime_turns')->insertOrIgnore(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'tld_cursor'=>0,'turn'=>0,'due_at'=>$clock->now()->getTimestamp()+3600,'finished_at'=>0]);
+DB::table('domains_runtime_turns')->insertOrIgnore(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'turn'=>0,'due_at'=>$clock->now()->getTimestamp()+3600,'finished_at'=>0]);

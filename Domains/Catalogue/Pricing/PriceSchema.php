@@ -32,7 +32,6 @@ final class PriceSchema extends TableSchema
                 $t->timestamp('fresh_until')->nullable();
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
-                $t->boolean('catalogue_created')->default(false);
                 $t->boolean('cost_enabled')->nullable();
                 $t->string('cost_source_unit', 32)->nullable();
                 $t->unique(['server_id', 'tld', 'action', 'term', 'currency'], $t->getTable().'_price_unique');

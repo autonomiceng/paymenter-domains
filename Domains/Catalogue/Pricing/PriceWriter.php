@@ -37,7 +37,7 @@ final class PriceWriter
             else {
                 DB::table('domains_prices')->insert([...$values, 'server_id' => $target->server_id, 'registrar_key' => $target->registrar_key,
                     'account_fingerprint' => $target->account_fingerprint, 'tld' => $target->tld, 'action' => $cost->action,
-                    'term' => $cost->term, 'currency' => 'USD', 'catalogue_created' => true]);
+                    'term' => $cost->term, 'currency' => 'USD']);
             }
             $changed = true;
         }

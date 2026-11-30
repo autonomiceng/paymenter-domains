@@ -21,9 +21,9 @@ class Domain extends Model
     protected $hidden = ['account_fingerprint', 'snapshot', 'renewal_policy', 'observation', 'provider_domain_id', 'reservation_name'];
     protected $attributes = ['billing_managed' => true, 'price_mode' => 'standard'];
 
-    protected $casts = ['provider_expires_at' => 'immutable_date', 'snapshot' => 'encrypted:array', 'capabilities' => 'array', 'last_synced_at' => 'immutable_datetime',
+    protected $casts = ['provider_expires_at' => 'immutable_date', 'snapshot' => 'encrypted:array', 'last_synced_at' => 'immutable_datetime',
         'billing_managed' => 'boolean', 'renewal_policy' => 'encrypted:array', 'observation' => 'encrypted:array',
-        'authority_generation' => 'integer', 'confirmed_revision' => 'integer', 'adoption_id' => 'integer', 'reminders' => 'array'];
+        'authority_generation' => 'integer', 'confirmed_revision' => 'integer', 'adoption_id' => 'integer'];
 
     protected static function booted(): void
     {

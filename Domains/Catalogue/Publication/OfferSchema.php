@@ -27,7 +27,6 @@ final class OfferSchema extends TableSchema
                 $t->decimal('fixed_register', 12, 2)->nullable();
                 $t->decimal('fixed_renew', 12, 2)->nullable();
                 $t->decimal('fixed_transfer', 12, 2)->nullable();
-                $t->unsignedInteger('sort_order')->default(100);
                 $t->json('registry_fields')->nullable();
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
@@ -36,8 +35,6 @@ final class OfferSchema extends TableSchema
                 $t->unsignedBigInteger('catalogue_revision')->default(0);
                 $t->json('catalogue_published_revision')->nullable();
                 $t->decimal('catalogue_retained_annual_retail', 12, 2)->nullable();
-                $t->boolean('catalogue_created')->default(false);
-                $t->json('catalogue_issues')->nullable();
                 $t->unique(['server_id', 'tld']);
             },
             'domains_sales_policies' => static function (Blueprint $t): void {

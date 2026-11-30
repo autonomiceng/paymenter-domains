@@ -142,7 +142,7 @@ try{$unpaidOp->update(['attempt'=>['test_call_refusals'=>[$forged]]]);throw new 
 expect(!isset(($unpaidOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']),'Unpaid operation retains no forged cap history');Cache::flush();
 DB::table('services')->where('id',$unpaidOp->service_id)->update(['status'=>'cancelled']);DB::table('invoices')->where('id',$unpaidOp->invoice_id)->update(['status'=>'cancelled']);
 $turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
-if(!$turn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'tld_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);$turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();}
+if(!$turn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);$turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();}
 DB::table('domains_runtime_turns')->where('id',$turn->id)->update(['operation_cursor'=>0,'domain_cursor'=>$unpaidDomain->id-1,'due_at'=>0]);
 // Daily price sync and What you sell fills are covered separately; keep both not due during local retirement.
 app(ObservationWork::class)->enroll((int)$server->id);

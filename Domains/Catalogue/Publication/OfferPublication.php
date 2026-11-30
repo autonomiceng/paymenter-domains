@@ -82,7 +82,7 @@ final class OfferPublication
     {
         if ($seeds[0]->exists || Tld::where('server_id', $binding->serverId)->where('tld', $name)->exists()) { return false; }
         DB::table('domains_tlds')->insert(['server_id' => $binding->serverId, 'registrar_key' => $binding->registrarKey,
-            'account_fingerprint' => $binding->fingerprint, 'tld' => $name, 'catalogue_created' => true,
+            'account_fingerprint' => $binding->fingerprint, 'tld' => $name,
             'catalogue_intent' => OfferState::json(new Intent)]);
         return true;
     }
