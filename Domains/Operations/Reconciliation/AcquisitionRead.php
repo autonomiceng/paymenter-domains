@@ -3,10 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, NameserverEvidence};
+use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, NameserverEvidence};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ReadToken;
-use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
 
 /** Locked snapshot for a read of the original acquisition. */
 final readonly class AcquisitionRead
@@ -15,16 +14,6 @@ final readonly class AcquisitionRead
         public ?NameserverEvidence $requestedNameservers, public bool $watch, public bool $light, public bool $followup,
         public \DateTimeImmutable $until, public ReadToken $token) {}
 
-    /** An invalid legacy envelope cannot be adopted for a read. */
-    public static function originalEvidence(Operation $op, Domain $domain, AccountBinding $binding): ?AttemptEvidence
-    {
-        try { return ReconciliationEvidence::attempt($op, $domain, $binding); }
-        catch (\DomainException|\InvalidArgumentException|\DateException $error) {
-            if ($op->acquisitionAttemptFacts()?->sealed()) { throw $error; }
-            return null;
-        }
-    }
-
     public static function requestedNameservers(Operation $op): ?NameserverEvidence
     {
         if ($op->action !== 'transfer' || $op->registrar_key !== 'namesilo' || !($op->payload['nameservers'] ?? [])) {
@@ -32,7 +21,7 @@ final readonly class AcquisitionRead
         }
         try {
             return NameserverEvidence::requested($op->payload['nameservers'], 'transfer_request',
-                new \DateTimeImmutable($op->attempt['dispatch_attempted_at']));
+                $op->acquisitionAttemptFacts()->sealedAt);
         } catch (\Throwable) {
             return null;
         }

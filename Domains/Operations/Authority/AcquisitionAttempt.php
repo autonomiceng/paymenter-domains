@@ -57,7 +57,8 @@ final readonly class AcquisitionAttempt
             $original = $rows[$origin['origin_attempt_id']]['claim']['evidence'] ?? throw new \DomainException('Original acquisition claim unavailable.');
             $origin = [...$original, 'origin_attempt_id' => $origin['origin_attempt_id']];
         }
-        if (!is_string($origin['identity'] ?? null)) { throw new \DomainException('Original acquisition identity unavailable.'); }
+        if (($current['claim']['source'] ?? null) !== 'local' || ($current['claim']['outcome'] ?? null) !== 'claimed'
+            || !is_string($origin['identity'] ?? null)) { throw new \DomainException('Original acquisition identity unavailable.'); }
         return new self($facts, $action, $current, $origin, $history);
     }
 
@@ -88,10 +89,16 @@ final readonly class AcquisitionAttempt
         return $this->rows['settlement']['evidence']['answer'] ?? $this->rows['answer']['evidence']['answer'] ?? null;
     }
 
+    public function reply(): ?array { return $this->rows['reply'] ?? null; }
+
+    public function decision(): ?array { return $this->rows['decision'] ?? null; }
+
+    public function registrationAdmission(): ?array
+    { return $this->rows['admission']['evidence']['registration_admission'] ?? null; }
+
     public function funding(): array
     {
         if (!$this->hasOriginalClaim()) { return []; }
-        if (isset($this->origin['legacy_funding'])) { return $this->origin['legacy_funding']; }
         $funding = [];
         if (array_key_exists('funding', $this->origin)) { $funding['claim'] = $this->origin['funding']; }
         if ($this->sealed() && array_key_exists('funding', $this->rows['admission']['evidence'] ?? [])) {
@@ -104,7 +111,6 @@ final readonly class AcquisitionAttempt
     {
         if (!$this->hasOriginalClaim()) { return $this->history; }
         $settlement = array_intersect_key($this->rows['settlement']['evidence'] ?? [], ['reconciliation' => true]);
-        if (isset($this->origin['legacy_attempt'])) { return [...$this->origin['legacy_attempt'], ...$settlement]; }
         $attempt = ['claim_key' => $this->origin['identity'], 'seal' => $this->sealed() ? 'sealed' : 'absent',
             'send_state' => $this->sealed() ? $this->facts->sendState->value : 'definitely_unsent'];
         if (!$this->sealed()) { return [...$attempt, ...$this->history]; }

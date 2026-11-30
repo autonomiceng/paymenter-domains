@@ -5,10 +5,11 @@ $fixtureEnding='example.com';
 require __DIR__.'/Support/registration-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Illuminate\Support\Facades\DB;
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
+use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{MoneyWorkSchema, ObservationCandidates, ObservationSchema, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{MoneyWorkSchema, ObservationCandidates, ObservationSchema, RefundProof, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
@@ -97,16 +98,33 @@ same(['rejected','sent'],[$result->attempt['execution']['disposition'],$result->
 same(['Purchase'],$calls,'Definite refusal performs one original Purchase and no ancillary send');
 same($money,$nativeMoney(),'Refusal recording preserves native invoice and payment history');
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($result,$result->domain));
-// Missing or foreign stored proof cannot authorize credit, even on a rejected-looking row.
-foreach (['missing','claim_key','account_fingerprint','operation_key'] as $changed) {
-    $foreign=clone $result; $attempt=$foreign->attempt;
-    if($changed==='missing'){unset($attempt['evidence']['registrationRefusal']);}
-    else{$attempt['evidence']['registrationRefusal']['record'][$changed]='foreign';}
-    commerceReject(fn () => $foreign->update(['attempt' => $attempt]));
-    $claimStart = $foreign->started_at; $digest = $foreign->request_fingerprint; $funding = $foreign->funding;
-    unset($foreign->id);
-    $foreign->fill(['attempt' => $attempt, 'started_at' => $claimStart, 'request_fingerprint' => $digest, 'funding' => $funding]);
-    commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireReturnable($foreign,$foreign->domain));
+// The attempt still has its seal and decision, but an inline copy cannot fill in a missing reply.
+DB::transaction(static function () use ($result): void {
+    $row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'reply'])->sole();
+    $saved = $result->fresh()->attempt;
+    $resultRow = DB::table('domains_operations')->where('id', $result->id);
+    $resultRow->update(['attempt' => Crypt::encryptString(json_encode($saved, JSON_THROW_ON_ERROR))]);
+    DB::table(OperationSchema::EVIDENCE)->where('id', $row->id)->delete();
+    try {
+        $current = $result->fresh();
+        same(null, RefundProof::purchaseReturn($current, $current->domain), 'A retired inline reply cannot authorize a sent return');
+    } finally {
+        DB::table(OperationSchema::EVIDENCE)->insert((array) $row);
+        $resultRow->update(['attempt' => null]);
+    }
+});
+foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $changed) {
+    $foreign = static function (array $proof) use ($changed): array {
+        if ($changed === 'missing') { unset($proof['evidence']['registrationRefusal']); }
+        else { $proof['evidence']['registrationRefusal']['record'][$changed] = 'foreign'; }
+        return $proof;
+    };
+    commerceReject(fn () => $result->fresh()->update(['attempt' => $foreign($result->attempt)]));
+    $restoreReply = changeAcquisitionEvidence($result, 'reply', $foreign);
+    try {
+        $current = $result->fresh();
+        same(null, RefundProof::purchaseReturn($current, $current->domain), 'Bound reply refuses '.$changed);
+    } finally { $restoreReply(); }
 }
 require __DIR__.'/Support/owner-pages.php';
 $page=$owners->present($result->domain->fresh());

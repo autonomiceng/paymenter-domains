@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 
 final class DomainReservations
@@ -67,7 +68,7 @@ final class DomainReservations
     {
         // A paid acquisition must retain its exact holding identity until timeout credit commits.
         if (in_array($operation->action, ['register','transfer'], true) && $operation->funding_basis === 'paid_invoice'
-            && ($operation->funding['refund']['to'] ?? null) !== 'account_credit') { return false; }
+            && ($operation->receiptFunding()['refund']['to'] ?? null) !== 'account_credit') { return false; }
         if ((int) $operation->authority_generation < 1 || $operation->account_fingerprint === null
             || $operation->state !== 'rejected' || $operation->confirmed_expires_at !== null
             || (int) $operation->service_id !== (int) $domain->service_id
@@ -75,20 +76,8 @@ final class DomainReservations
             || $operation->registrar_key !== $domain->registrar_key
             || $operation->account_fingerprint !== $domain->account_fingerprint
             || (int) $operation->authority_generation !== (int) $domain->authority_generation) { return false; }
-        $attempt = $operation->attempt ?? [];
-        // Missing evidence is not proof. The engine records this normalized, encrypted envelope.
-        if (($attempt['disposition'] ?? null) !== 'rejected' || ($attempt['charge'] ?? null) !== null
-            || ($attempt['order_candidates'] ?? []) !== [] || array_key_exists('actual', $operation->cost ?? [])) { return false; }
-        if (($attempt['rejection_basis'] ?? null) === 'provider_proof') {
-            return $domain->status !== 'cancelled' && ($attempt['send_state'] ?? null) === 'sent'
-                && ($attempt['charge_absent'] ?? null) === true && ($attempt['charge'] ?? null) === null
-                && ($attempt['order_candidates'] ?? []) === [] && !array_key_exists('actual', $operation->cost ?? []);
-        }
-        return ($attempt['rejection_basis'] ?? null) === 'definitely_unsent'
-            && ($attempt['send_state'] ?? null) === 'definitely_unsent'
-            && ($attempt['seal'] ?? null) === 'absent' && !array_key_exists('execution', $attempt) && !array_key_exists('dispatch_attempted_at', $attempt)
-            && !array_key_exists('provider_reference', $attempt) && $operation->provider_order_id === null
-            && !array_key_exists('execution', $operation->cost ?? [])
-            && !array_key_exists('dispatch_attempted_at', $operation->policy ?? []);
+        if ($operation->action === 'transfer' && RefundProof::transferTimeout($operation, $domain)) { return true; }
+        return OperationTerminalProof::safe($operation, $domain)
+            || ($operation->action === 'transfer' && RefundProof::purchaseReturn($operation, $domain) !== null);
     }
 }

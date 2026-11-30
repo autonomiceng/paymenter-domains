@@ -90,12 +90,8 @@ final readonly class NativePresenter
             ||array_intersect(array_keys($op->cost??[]),['actual','execution'])||array_key_exists('dispatch_attempted_at',$op->policy??[])){return false;}
         // A renewal closure is read through the renewal attempt facts: closed unsent before any seal, for this generation and invoice.
         if($op->action==='renew'){return ($renewal??RenewalAttempt::of($op))->closedBeforeSeal($op);}
-        $a=$op->attempt??[];$t=$a['terminal']??[];
-        if(($a['seal']??null)!=='absent'||($a['send_state']??null)!=='definitely_unsent'||($a['disposition']??null)!=='rejected'
-            ||($a['rejection_basis']??null)!=='definitely_unsent'||($t['operation_key']??null)!==$op->operation_key
-            ||($t['generation']??null)!==$op->authority_generation||($t['invoice_id']??null)!==$op->invoice_id
-            ||array_intersect(array_keys($a),['execution','dispatch_attempted_at'])){return false;}
-        return in_array($op->action,['register','transfer'],true)&&$op->safe_code===UnpaidAcquisitionProof::CODE&&$a===UnpaidAcquisitionProof::attempt($op);
+        return in_array($op->action,['register','transfer'],true) && $op->safe_code===UnpaidAcquisitionProof::CODE
+            && OperationTerminalProof::acquisitionAuditMatches($op, 'unpaid_closed', UnpaidAcquisitionProof::attempt($op)['terminal']) === true;
     }
     /** Read only retained local results. A capable gateway's unobserved return stays pending, never assumed credit. */
     private function outcomeMoney(array $ops,Invoice $invoice): array

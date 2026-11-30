@@ -4,14 +4,14 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, DispatchSeal, DateEvidence, Disposition, Evidence, ExecutionRecord, ExpiryPrecision, Money, PersistedExecution, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionWindow;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionWindow};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 final class ReconciliationEvidence
 {
     /** $server and $renewal: the binding's server with settings loaded and the renewal's attempt facts, for read-only callers that batch them. */
     public static function attempt(Operation $op, Domain $domain, AccountBinding $binding, ?\App\Models\Server $server = null, ?RenewalAttempt $renewal = null): AttemptEvidence
     {
-        $a = $op->attempt ?? []; $query = OperationClaims::query($op, $domain);
+        $a = $op->acquisitionAttempt()?->attempt() ?? []; $query = OperationClaims::query($op, $domain);
         // A renewal's attempt facts come from its reader. The proof saves the window start as recorded, in its stored zone.
         $renewal = $op->action === 'renew' ? $renewal ?? RenewalAttempt::of($op) : null;
         if ($renewal) {
@@ -22,7 +22,7 @@ final class ReconciliationEvidence
             $end = $renewal->windowEnd() ?? throw new \DomainException('Missing renewal window.');
         } else {
             $sealed = $op->acquisitionAttemptFacts();
-            if (!$sealed?->current || $sealed->sealedAt === null || !$op->request_fingerprint) {
+            if (!$sealed?->current || $sealed->sealedAt === null || !$sealed->requestDigest || AcquisitionAttempt::conflicts($op)) {
                 throw new \DomainException('No sealed acquisition attempt.');
             }
             $window = $op->acquisitionSealWindow() ?? throw new \DomainException('Missing sealed acquisition window.');

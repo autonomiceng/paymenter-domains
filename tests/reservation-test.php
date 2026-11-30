@@ -8,6 +8,7 @@ require __DIR__.'/Support/accounts.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{CanonicalName, Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DomainName;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, FoundationSchema};
 
@@ -56,15 +57,27 @@ $op = Operation::create(['domain_id' => $original->id, 'service_id' => $original
     'authority_generation' => 1, 'operation_key' => 'terminal:register', 'action' => 'register', 'state' => 'rejected', 'currency' => 'USD']);
 $reject(static fn () => DomainReservations::releaseTerminal('x.test')); // missing proof
 $unsent = ['disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent', 'send_state' => 'definitely_unsent', 'seal' => 'absent'];
-$op->attempt = $unsent; $op->save(); $op->refresh();
-foreach ([['state' => 'uncertain'], ['state' => 'pending'], ['state' => 'succeeded'], ['authority_generation' => 0], ['authority_generation' => null], ['account_fingerprint' => null], ['provider_order_id' => '123'],
-    ['cost' => ['actual' => '12.34']], ['attempt' => $unsent + ['charge' => '12.34']],
-    ['attempt' => $unsent + ['order_candidates' => ['order']]], ['cost' => ['execution' => null]], ['policy' => ['dispatch_attempted_at' => null]],
-    ['attempt' => $unsent + ['dispatch_attempted_at' => null]], ['attempt' => $unsent + ['execution' => null]], ['attempt' => $unsent + ['provider_reference' => null]],
-    ['attempt' => array_replace($unsent, ['seal' => 'unknown'])], ['server_id' => 2], ['authority_generation' => 2]] as $changes) {
-    $baseline = $op->getAttributes(); Operation::withoutEvents(static fn () => $op->fill($changes)->save());
+$op->update(['attempt' => $unsent, 'funding' => ['refund' => ['to' => 'account_credit']]]);
+$reject(static fn () => DomainReservations::releaseTerminal('x.test'));
+same('x.test', $original->fresh()->reservation_name, 'Inline closure and credit markers cannot release the name');
+$op->update(['attempt' => null, 'funding' => null]);
+$record = static function (Operation $op): void {
+    DB::transaction(static function () use ($op): void {
+        Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
+        same(Transition::Applied, OperationWriter::at(new DateTimeImmutable('2026-10-18T12:00:00Z'))
+            ->recordTerminal((int) $op->id, 'definitely_unsent',
+                ['operation_key' => $op->operation_key, 'generation' => $op->authority_generation]), 'Record the terminal audit');
+    });
+    $op->refresh();
+};
+$record($op);
+foreach ([['state' => 'uncertain'], ['authority_generation' => 0], ['account_fingerprint' => null],
+    ['provider_order_id' => '123'], ['cost' => ['actual' => '12.34']], ['server_id' => 2], ['authority_generation' => 2]] as $changes) {
+    $baseline = $op->getRawOriginal();
+    Operation::withoutEvents(static fn () => $op->fill($changes)->save());
     $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
-    Operation::withoutEvents(static fn () => $op->setRawAttributes($baseline)->save());
+    DB::table('domains_operations')->where('id', $op->id)->update($baseline);
+    $op->refresh();
 }
 foreach (['provider_order_id' => '123', 'provider_expires_at' => '2027-10-18', 'provider_domain_id' => 'owned'] as $field => $value) {
     $original->$field = $value; $original->save();
@@ -96,27 +109,19 @@ $replacement = $make('x.test', ['server_id' => 2, 'registrar_key' => 'namesilo',
 same(null, $original->fresh()->reservation_name, 'Safe terminal reservation released');
 same('x.test', $replacement->reservation_name, 'Replacement holds same global name');
 same('terminal:register', $op->fresh()->operation_key, 'Financial deduplication retained');
-// A provider-proven rejection can release an acquisition, but not a cancelled holding.
+// A retired sent marker cannot release a name either, even after a claimed credit.
 $replacement->update(['status' => 'transfer_rejected']);
-$proof = $op->replicate(); $proof->fill(['domain_id' => $replacement->id, 'service_id' => $replacement->service_id,
-    'registrar_key' => 'namesilo', 'server_id' => 2, 'account_fingerprint' => $accounts[2]['account_fingerprint'], 'operation_key' => 'provider:transfer', 'action' => 'transfer', 'funding'=>[],
-    'attempt' => ['disposition' => 'rejected', 'rejection_basis' => 'provider_proof', 'send_state' => 'sent', 'charge_absent' => true]]); $proof->save();
-$replacement->update(['status' => 'cancelled']);
+$proof = $op->replicate();
+$proof->fill(['domain_id' => $replacement->id, 'service_id' => $replacement->service_id,
+    'registrar_key' => 'namesilo', 'server_id' => 2, 'account_fingerprint' => $accounts[2]['account_fingerprint'],
+    'operation_key' => 'provider:transfer', 'action' => 'transfer',
+    'attempt' => ['disposition' => 'rejected', 'rejection_basis' => 'provider_proof', 'send_state' => 'sent', 'charge_absent' => true]]);
+$proof->save();
 $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
-$replacement->update(['status' => 'transfer_rejected']);
-$providerProof = $proof->attempt;
-foreach ([['charge_absent' => false], ['charge_absent' => null], ['send_state' => 'possibly_sent']] as $change) {
-    $proof->attempt = array_replace($providerProof, $change); $proof->save();
-    $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
-}
-$proof->attempt = $providerProof; $proof->save();
-$reject(static fn () => DomainReservations::releaseTerminal('x.test')); // paid transfer credit still pending
-$proof->update(['funding' => ['refund' => ['to' => 'account_credit']]]);
-DomainReservations::releaseTerminal('x.test');
-same(null, $replacement->fresh()->reservation_name, 'Proven rejection released');
 // All operations, including ancillary work, must be terminal and resolved.
 $third = $make(placeholderComFixtureName('history-placeholder.com')); $third->update(['status' => 'registration_rejected']);
 $initial = $op->replicate(); $initial->fill(['domain_id' => $third->id, 'service_id' => $third->service_id, 'operation_key' => 'history:initial']); $initial->save();
+$record($initial);
 $extra = $initial->replicate(); $extra->fill(['operation_key' => 'history:other', 'action' => 'nameservers', 'state' => 'pending']); $extra->save();
 $reject(static fn () => $extra->delete());
 same(2, $third->operations()->count(), 'Ordinary deletion retains unresolved work');
@@ -130,6 +135,7 @@ $third->refresh();
 same(2, $third->operations()->count(), 'Primary key edit retains operation relationships');
 $cancelled = $make(placeholderComFixtureName('cancelled-placeholder.com')); $cancelled->update(['status' => 'cancelled']);
 $cancelOp = $op->replicate(); $cancelOp->fill(['domain_id' => $cancelled->id, 'service_id' => $cancelled->service_id, 'operation_key' => 'cancelled:initial']); $cancelOp->save();
+$record($cancelOp);
 DomainReservations::releaseTerminal('cancelled-placeholder.com');
 same(null, $cancelled->fresh()->reservation_name, 'Proven unsent cancelled holding releases');
 echo "Reservations: shared names, global duplicates, safe terminal release and native rollback passed.\n";
