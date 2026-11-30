@@ -29,7 +29,7 @@ $d=Domain::where('domain',$name)->sole();$op=$d->operations()->sole();
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
 $op->update(['state'=>'queued']);
-same([],$op->attempt??[],'Virgin registration has no attempt');
+same([],$op->acquisitionAttempt()?->attempt()??[],'Virgin registration has no attempt');
 $nativeMoney=static fn()=>array_map(fn($table)=>DB::table($table)->orderBy('id')->get()->toJson(),['invoices','invoice_items','invoice_transactions','credits','jobs','failed_jobs']);
 $money=$nativeMoney();$count=Operation::count();
 foreach ([
@@ -60,7 +60,7 @@ foreach ([''," \n \r\n",null] as $blank) {
     same(['nameservers'=>[],'privacy'=>false],$op->fresh()->policy['owner_setup']['desired']??null,'Default nameservers saved, including repeated save');
 }
 same($count,Operation::count(),'Setup creates no operation');same($money,$nativeMoney(),'Setup leaves finance unchanged');
-same('queued',$op->fresh()->state,'Setup does not dispatch');same([],$op->fresh()->attempt??[],'No attempt or provider work');
+same('queued',$op->fresh()->state,'Setup does not dispatch');same([],$op->fresh()->acquisitionAttempt()?->attempt()??[],'No attempt or provider work');
 // A fresh registration accepts root dots, normalizes case and keeps only hostnames.
 $name=placeholderComFixtureName('owner-nameservers-dots-placeholder.com');
 $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[0],'register'),$name);commerceCheckout($user,$cart);

@@ -95,12 +95,12 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
     $op=$new(placeholderComFixtureName('balance-'.str_replace('_','-',$case).'-placeholder.com'),true,true,$case==='transfer'?'transfer':'register');$state->query=OperationClaims::query($op,$op->domain);
     config(['domains.enom_writes.registration'=>false,'domains.enom_writes.transfer'=>false]);
     $worker->operation($op->id);$held=$op->fresh();
-    same(['held','registrar_balance_insufficient','absent'],[$held->state,$held->safe_code,$held->attempt['seal']],$case.': initial shortfall is proven unsent');
+    same(['held','registrar_balance_insufficient','absent'],[$held->state,$held->safe_code,($held->acquisitionAttempt()?->attempt() ?? [])['seal']],$case.': initial shortfall is proven unsent');
     same($noticeBefore+1,$notices(),'First shortfall alerts staff once');
     $alert=App\Models\Notification::where('user_id',$staff->id)->latest('id')->firstOrFail();
     same(['Registrar balance is too low',($case==='transfer'?'Transfer':'Registration').' of '.$held->domain->domain.' is waiting for registrar funds.',route('filament.admin.resources.registrar-requests.view',['record'=>$held->id])],
         [$alert->title,$alert->body,$alert->url],$case.': one short line, linked to its request');
-    $claim=$held->attempt['claim_key'];$funding=$held->acquisitionAttempt()->claimFunding();$money=$nativeMoney();$before=$state->sends;
+    $claim=($held->acquisitionAttempt()?->attempt() ?? [])['claim_key'];$funding=$held->acquisitionAttempt()->claimFunding();$money=$nativeMoney();$before=$state->sends;
     try {
         if($case==='cutoff'){
             $saved=$clock->now();
@@ -121,7 +121,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 $advance($wait);$worker->operation($op->id);if($state->sends>$before){break;}
             }
             same($before+1,$state->sends,'A lower fresh price becomes affordable without a staff click');
-            same('3.00',$op->fresh()->attempt['authorized_cost']['amount'],'Send uses the decreased fresh price');
+            same('3.00',$op->fresh()->acquisitionAttempt()?->authorizedCost()['amount'],'Send uses the decreased fresh price');
             $worker->operation($op->id);same($before+1,$state->sends,'Price recovery cannot send twice');
         }elseif($case==='short'){
             $original=AcquisitionResult::continuation($held);
@@ -148,7 +148,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             }
             $advance(21600);$state->funds='100.00';$worker->operation($op->id);$worker->operation($op->id);
             same($before+1,$state->sends,'Funds after extended backoff still send exactly once');
-            same($claim,$op->fresh()->attempt['claim_key'],'Extended backoff retains original claim');
+            same($claim,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Extended backoff retains original claim');
         }else{
             $advance(900);$state->funds='100.00';
             if($case==='paused'){
@@ -165,8 +165,8 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 if($case==='sealed_cap'){config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true]);}
                 $state->cap=$case==='read_cap';$state->prewireCap=$case==='sealed_cap';
                 $worker->operation($op->id);
-                same(['held','write_rate_limited','absent'],[$op->fresh()->state,$op->fresh()->safe_code,$op->fresh()->attempt['seal']],'Our cap defers a proven-unsent retry');
-                same($before,$state->sends,'Cap cannot send');same($claim,$op->fresh()->attempt['claim_key'],'Cap preserves original claim');
+                same(['held','write_rate_limited','absent'],[$op->fresh()->state,$op->fresh()->safe_code,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']],'Our cap defers a proven-unsent retry');
+                same($before,$state->sends,'Cap cannot send');same($claim,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Cap preserves original claim');
                 same($clock->now()->getTimestamp()+1800,$due($op),'Cap schedules the next retry');
                 $state->cap=false;$state->prewireCap=false;$advance(1800);
             }
@@ -190,10 +190,10 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             expect($delivery !== null, 'A sent operation has a status delivery schedule');
             same([true,true],[in_array($sent,['pending','uncertain','running'],true),$wait<=$expectedDelay],$case.': the status check waits '.$wait.'s on its own pacing');
             if($case==='sent_cap'){
-                same('sealed',$op->fresh()->attempt['seal'],'A refusal after sending retains the seal');
+                same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'A refusal after sending retains the seal');
                 expect(!Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::candidate($op->fresh()),'Possibly sent work cannot retry for balance');
             }
-            same($claim,$op->fresh()->attempt['claim_key'],'Automatic retry retains original claim');
+            same($claim,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Automatic retry retains original claim');
             same($funding,$op->fresh()->acquisitionAttempt()->claimFunding(),'Automatic retry retains funding proof');
             expect(!isset($op->fresh()->policy['staff_actions']),'Automatic retry never invents staff history');
         }
@@ -235,7 +235,7 @@ $cases['stored']=static function()use($fixed,$pin,$report):void {extract($fixed)
         same('balance',$state->readers[$first]->calls[0]??null,'Stored retry reads balance first');
         expect(isset($op->fresh()->policy['balance_retry']),'Stored hold uses typed retry authority');
         expect(!isset($op->fresh()->policy['staff_actions']),'Stored retry invents no staff event');
-        if($original){same($original->attempt['claim_key'],$op->fresh()->attempt['claim_key'],'Stored claimed retry retains its original claim');}
+        if($original){same(($original->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Stored claimed retry retains its original claim');}
         }catch(Throwable $e){$failures[]=$oldCode.': '.$e->getMessage();}
     }
     $advance(61);config(['domains.enom_writes.registration'=>true]);$op=$new(placeholderComFixtureName('old-balance-low-placeholder.com'));
@@ -260,14 +260,14 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
         config(['domains.enom_writes.registration'=>false]);$state->query=OperationClaims::query($op,$op->domain);$state->funds='100.00';$state->price='6.00';$state->$edge=$broken;$noticeBefore=$notices();$before=$state->sends;
         try {
         $worker->operation($op->id);$held=$op->fresh();
-        same(['held',$code,'absent',1],[$held->state,$held->safe_code,$held->attempt['seal'],$retried($op)],$case.': refusal is proven unsent');
+        same(['held',$code,'absent',1],[$held->state,$held->safe_code,($held->acquisitionAttempt()?->attempt() ?? [])['seal'],$retried($op)],$case.': refusal is proven unsent');
         same($clock->now()->getTimestamp()+900,$due($op),$case.': first retry uses the balance backoff');
         $advance(900);$worker->operation($op->id);
         same(['held',$code,2],[$op->fresh()->state,$op->fresh()->safe_code,$retried($op)],$case.': still failing keeps its real cause');
         same($clock->now()->getTimestamp()+1800,$due($op),$case.': next retry backs off');
         $state->$edge=$healthy;$advance(1800);$worker->operation($op->id);$worker->operation($op->id);
         same($before+1,$state->sends,$case.': a healed read sends once without a click');
-        same([$held->attempt['claim_key'],$held->acquisitionAttempt()->claimFunding()],[$op->fresh()->attempt['claim_key'],$op->fresh()->acquisitionAttempt()->claimFunding()],$case.': retry keeps the original claim audit');
+        same([($held->acquisitionAttempt()?->attempt() ?? [])['claim_key'],$held->acquisitionAttempt()->claimFunding()],[($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],$op->fresh()->acquisitionAttempt()->claimFunding()],$case.': retry keeps the original claim audit');
         expect(!isset($op->fresh()->policy['staff_actions']),$case.': retry invents no staff history');
         same($noticeBefore,$notices(),$case.': a read that recovers pages nobody');
         }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}
@@ -306,7 +306,7 @@ $cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed)
         return $op->fresh();
     };
     foreach(['sends'=>[true,'pending','registration_evidence_required',1],'taken'=>[false,'held','name_unavailable',0],'read'=>[null,'held','registrar_read_failed',0]] as $case=>[$available,$end,$code,$sent]){
-        $op=$legacy('legacy-'.$case.'-placeholder.com');$claim=$op->attempt['claim_key'];$before=$state->sends;Illuminate\Support\Facades\Auth::setUser($staff);
+        $op=$legacy('legacy-'.$case.'-placeholder.com');$claim=($op->acquisitionAttempt()?->attempt() ?? [])['claim_key'];$before=$state->sends;Illuminate\Support\Facades\Auth::setUser($staff);
         try {
         $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op);
         same(['Not sent: checking this order again.',null,null,null],[$notice['title'],$notice['body'],$notice['action']??null,$notice['link']??null],$case.': waiting words claim no cause and offer no click');
@@ -315,7 +315,7 @@ $cases['legacy']=static function()use($fixed,$pin,$report):void {extract($fixed)
         $advance(839);$worker->tickOperations();
         same(1,Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id)->count(),$case.': the runtime scan wakes the due row');
         $state->available=$available;$worker->operation($op->id);$worker->operation($op->id);$state->available=true;$after=$op->fresh();
-        same([$end,$code,$sent,$claim],[$after->state,$after->safe_code,$state->sends-$before,$after->attempt['claim_key']],$case.': one look replaces the old code with the real answer');
+        same([$end,$code,$sent,$claim],[$after->state,$after->safe_code,$state->sends-$before,($after->acquisitionAttempt()?->attempt() ?? [])['claim_key']],$case.': one look replaces the old code with the real answer');
         }catch(Throwable $e){$failures[]='legacy '.$case.': '.$e->getMessage();}
     }
     // After that look this code comes only from a real acceptance check, so a new hold keeps its meaning and waits for its fix.

@@ -31,8 +31,8 @@ $wire->price = '99.00'; $decision = $check();
 same(RenewalCode::Admitted, $decision->code, 'Below-cost NameSilo renewal remains admitted');
 same('below_cost', $decision->staffAlert, 'Below-cost NameSilo renewal only alerts staff'); $wire->price = '8.95';
 $raw = $result->fresh();
-same(false, $raw->attempt['registration_admission']['premium'], 'Sealed registration retains explicit nonpremium admission');
-commerceReject(fn () => $raw->update(['attempt' => array_diff_key($raw->attempt, ['registration_admission' => true])]));
+same(false, $raw->acquisitionAttempt()?->registrationAdmission()['premium'], 'Sealed registration retains explicit nonpremium admission');
+commerceReject(fn () => $raw->update(['attempt' => array_diff_key($raw->acquisitionAttempt()?->attempt(), ['registration_admission' => true])]));
 $before = serialize(DB::table('invoices')->get());
 $ops = serialize(DB::table('domains_operations')->get());
 $check();
@@ -96,7 +96,7 @@ same(RenewalCode::Balance, $check()->code, 'Insufficient NameSilo balance refuse
 $wire->balance = '8.95';
 same(RenewalCode::Admitted, $check()->code, 'Exact NameSilo balance admits');
 // Privileged fixture edits exercise absence and contradictions; ordinary evidence edits are refused above.
-$originalAttempt = $result->fresh()->attempt;
+$originalAdmission = $result->fresh()->acquisitionAttempt()->registrationAdmission();
 foreach ([null, ['premium' => true], ['premium' => null], ['name' => 'another-placeholder.com'], ['years' => 2], ['cost' => ['amount' => '1.00', 'currency' => 'USD']]] as $change) {
     $restore = changeAcquisitionEvidence($result, 'admission', static function (array $facts) use ($change): array {
         if ($change === null) { unset($facts['registration_admission']); }
@@ -104,7 +104,7 @@ foreach ([null, ['premium' => true], ['premium' => null], ['name' => 'another-pl
         return $facts;
     });
     try {
-        if ($change === null) { commerceReject(fn () => $result->fresh()->update(['attempt' => $originalAttempt])); }
+        if ($change === null) { commerceReject(fn () => $result->fresh()->update(['attempt' => ['registration_admission' => $originalAdmission]])); }
         same(RenewalCode::Cost, $check()->code, 'Missing/contradictory local nonpremium proof refuses');
     } finally { $restore(); }
 }

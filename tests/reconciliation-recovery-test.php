@@ -25,7 +25,7 @@ foreach (['unique', 'zero', 'multiple'] as $case) {
     $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z');
     $op = $new(placeholderComFixtureName('lost-completion-'.$case.'-placeholder.com')); $failures = 0;
     Operation::updating(static function ($row) use ($op, &$failures): void {
-        if ($row->id === $op->id && array_key_exists('execution', $row->attempt ?? [])) {
+        if ($row->id === $op->id && array_key_exists('execution', $row->acquisitionAttempt()?->attempt() ?? [])) {
             $failures++; throw new RuntimeException('Synthetic returned-result persistence failure');
         }
     });
@@ -33,8 +33,8 @@ foreach (['unique', 'zero', 'multiple'] as $case) {
     try { $crashEngine->execute($op->id); expect(false, 'Both completion writes fail'); } catch (RuntimeException) {}
     same(2, $failures, 'One same-result persistence retry, without another registrar send');
     same($before + 1, $writer->calls, 'Exactly one original send');
-    $op = $op->fresh(); same('sealed', $op->attempt['seal'], 'Original seal survives both rollbacks');
-    expect(!array_key_exists('execution', $op->attempt), 'No returned execution facts persisted');
+    $op = $op->fresh(); same('sealed', ($op->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Original seal survives both rollbacks');
+    expect(!array_key_exists('execution', $op->acquisitionAttempt()?->attempt()), 'No returned execution facts persisted');
     $binding = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $op->server_id)->sole());
     HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 86400, 'enom_registration_v1'));
     $observation->name = $op->domain->domain; $observation->fault = $case === 'unique' ? '' : $case;
@@ -42,7 +42,7 @@ foreach (['unique', 'zero', 'multiple'] as $case) {
     $result = $reconcile->run($op->id);
     same($case === 'unique' ? 'succeeded' : 'uncertain', $result->state, 'Provider-only original-attempt recovery requires one proven charge');
     same($before + 1, $writer->calls, 'Recovery never replays original send');
-    same(false, array_key_exists('execution', $result->attempt), 'Recovery preserves absence of returned result');
+    same(false, array_key_exists('execution', $result->acquisitionAttempt()?->attempt()), 'Recovery preserves absence of returned result');
     if ($case !== 'unique') { same(null, $result->domain->provider_expires_at, 'Ambiguity never anchors ownership'); }
 }
 // A support answer after the bounded history window only unlocks exact reads or one payment return.
@@ -56,7 +56,7 @@ $review=static fn($op)=>new \Paymenter\Extensions\Servers\Domains\Services\Staff
 $input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::reviewIdentity($op),
     'outcome'=>$outcome,'order_reference'=>$outcome==='accepted'?'9001':'','case_reference'=>'synthetic-case-123','evidence'=>'Enom checked the exact account, domain and attempt time. Final answer as selected.','confirmed'=>true];
 foreach(['accepted','not_processed'] as $outcome){
-    [$op]=$prepare(placeholderComFixtureName('support-'.str_replace('_','-',$outcome).'-placeholder.com'),'absent');$attempt=$op->attempt;$before=$writer->calls;
+    [$op]=$prepare(placeholderComFixtureName('support-'.str_replace('_','-',$outcome).'-placeholder.com'),'absent');$attempt=$op->acquisitionAttempt()?->attempt();$before=$writer->calls;
     commerceReject(fn()=>$settings->run($review($op),$input($op,$outcome),$clock->now()));
     $clock->instant=$clock->now()->modify('+25 hours');
     // Enom reads the domain on a lost reply before staff record its answer.
@@ -65,7 +65,7 @@ foreach(['accepted','not_processed'] as $outcome){
     $bad=$input($op,$outcome);$bad['attempt_hash']=str_repeat('0',64);commerceReject(fn()=>$settings->run($r,$bad,$clock->now()));
     $role->update(['permissions'=>array_diff($permissions,['admin.domains.settings.enom_answer'])]);commerceReject(fn()=>$settings->run($r,$input($op,$outcome),$clock->now()));$role->update(['permissions'=>$permissions]);
     $settings->run($r,$input($op,$outcome),$clock->now());$op->refresh();
-    same($attempt,$op->attempt,'Support answer preserves original sealed attempt');
+    same($attempt,$op->acquisitionAttempt()?->attempt(),'Support answer preserves original sealed attempt');
     $final = $outcome === 'accepted' ? $op->acquisitionAttempt()?->answer()
         : \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($op->acquisitionAttemptFacts())?->answer;
     same($staff->id,$final['actor_id'],'Answer retains accountable staff identity');
@@ -74,7 +74,7 @@ foreach(['accepted','not_processed'] as $outcome){
     commerceReject(fn()=>$op->update(['policy'=>[...$op->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));$op->refresh();
     if($outcome==='accepted'){
         same('succeeded',$reconcile->run($op->id)->state,'Exact supported order read settles old uncertainty');
-        same('staff_answer',$op->fresh()->attempt['reconciliation']['source'],'Completion distinguishes staff evidence from a captured wire reply');
+        same('staff_answer',$op->fresh()->acquisitionAttempt()?->reconciliation()['source'],'Completion distinguishes staff evidence from a captured wire reply');
         expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority::completed($op->fresh(),$op->domain->fresh(),\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole())),'Supported completion independently reconstructs its evidence');
         expect(!in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Orders,$observation->calls,true),'Support order never searches outside the history window');
     }else{
@@ -93,7 +93,7 @@ $preflight->cost = '8.95';
 // A retained unknown order accepts only a matching support answer, never a negative answer or charge override.
 foreach (['', 'wrong-charge'] as $fault) {
     [$op] = $prepare(placeholderComFixtureName('support-captured-'.($fault ?: 'exact').'-placeholder.com'), 'captured');
-    $attempt = $op->attempt; $before = $writer->calls;
+    $attempt = $op->acquisitionAttempt()?->attempt(); $before = $writer->calls;
     commerceReject(fn() => $settings->run($review($op), $input($op, 'accepted'), $clock->now()));
     $clock->instant = $clock->now()->modify('+25 hours');
     // A saved order can be read, so staff record the registrar's answer only after a read of this exact attempt.
@@ -117,7 +117,7 @@ foreach (['', 'wrong-charge'] as $fault) {
     same('scheduled', $op->fresh()->policy['status_check']['outcome'], 'Accepted support answer clears stale read status');
     $observation->fault = $fault;
     same($fault === '' ? 'succeeded' : 'uncertain', $reconcile->run($op->id)->state, 'Support never relaxes captured order proof');
-    $original = $op->fresh()->attempt; unset($original['reconciliation']);
+    $original = $op->fresh()->acquisitionAttempt()?->attempt(); unset($original['reconciliation']);
     same($attempt, $original, 'Support retains the original unknown/sent result');
     same($before, $writer->calls, 'Captured order support never sends Purchase');
 }
@@ -207,7 +207,7 @@ same(5, $dense->fresh()->policy['history_resumption']['prior_polls'], 'The resum
 same([null, $before], [$dense->fresh()->funding['refund'] ?? null, $writer->calls], 'No order found is not a refund and nothing is sent again');
 $day->placed = true; $day->forms = []; \Illuminate\Support\Facades\Cache::flush();
 same('succeeded', $denseReconcile->run($dense->id)->state, 'The order listed later completes the registration');
-same([3, 'accepted_history', $before], [count($day->forms), $dense->fresh()->attempt['reconciliation']['source'], $writer->calls], 'Both pages and only the new order are read; no Purchase is sent');
+same([3, 'accepted_history', $before], [count($day->forms), $dense->fresh()->acquisitionAttempt()?->reconciliation()['source'], $writer->calls], 'Both pages and only the new order are read; no Purchase is sent');
 config(['domains.enom_identity.environment' => null]); $observation->reference = '9001';
 DB::transaction(fn () => HistoryAcceptances::revokeLocked($binding, \Paymenter\Extensions\Servers\Domains\Data\Action::Register));
 echo "Double completion-persistence failure recovers only unique original provider charge without replay\n"; $nativeSuccessful = true;

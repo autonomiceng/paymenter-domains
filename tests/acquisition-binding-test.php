@@ -43,7 +43,7 @@ foreach($ports as $action=>$port){
     foreach([1,2] as $pass){
         $result=$port->execute((int)$op->id);
         same('uncertain',$result->state,'Matching numeric-string account reaches the wire');
-        same('sealed',$result->attempt['seal']??null,'Enabled funded acquisition passes claim and preflight');
+        same('sealed',($result->acquisitionAttempt()?->attempt() ?? [])['seal']??null,'Enabled funded acquisition passes claim and preflight');
         same($before+1,$writes,'Repeated execution never replays the write');
     }
     expect($seen['operation']>2&&$seen['domain']>1,'Hydration covers downstream operation and domain reads');
@@ -54,7 +54,7 @@ foreach($ports as $action=>$port){
     $result=$port->execute((int)$foreign->id);
     same('held',$result->state,'Different holding account refuses at the claim boundary');
     same('claim_authority_invalid',$result->safe_code,'Normalization preserves account ownership');
-    same([],$result->attempt??[],'Wrong holding account never claims');same($before+1,$writes,'Wrong holding account never sends');
+    same([],$result->acquisitionAttempt()?->attempt()??[],'Wrong holding account never claims');same($before+1,$writes,'Wrong holding account never sends');
     $numeric=false;$wrongDomain=null;
 }
 $nativeSuccessful=true;echo "Acquisition numeric-string account bindings passed through claim and dispatch.\n";

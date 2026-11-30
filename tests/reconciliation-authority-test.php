@@ -57,7 +57,7 @@ same(null, $op->fresh()->domain->provider_expires_at, 'No partial anchor after p
 
 // An inline request with an otherwise valid claim key has no registrar-read authority.
 [$op] = $prepare(placeholderComFixtureName('legacy-adoption-refused-placeholder.com'), 'captured');
-$legacy = $op->attempt;
+$legacy = $op->acquisitionAttempt()?->attempt();
 restoreAcquisitionFixture([...$op->getRawOriginal(), 'attempt' => Crypt::encryptString(json_encode($legacy, JSON_THROW_ON_ERROR)),
     'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
     'started_at' => OperationAttempts::at($op->started_at), 'request_fingerprint' => $op->request_fingerprint]);

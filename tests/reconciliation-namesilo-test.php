@@ -18,7 +18,7 @@ same(0, $result->policy['reconciliation']['polls'], 'History lag cannot exhaust 
 $clock->instant = $clock->now()->modify('+301 seconds');
 $result = $reconcile->run($op->id); same('succeeded', $result->state, 'Accepted unique history completes no-ID native operation');
 same('901', $result->provider_order_id, 'Read-confirmed order persisted'); same('active', $result->domain->status, 'Final ownership');
-same(null, $result->attempt['registration']['order_reference'], 'Original missing order ID remains immutable');
+same(null, ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['order_reference'], 'Original missing order ID remains immutable');
 same('registration_correction_required', $result->safe_code, 'Correction work retained after financial completion');
 $before = $wire->calls; $reconcile->run($op->id); same($before, $wire->calls, 'No replay or repeated provider read after completion');
 echo "Native NameSilo no-ID accepted-history unique completion passed\n"; $nativeSuccessful = true;

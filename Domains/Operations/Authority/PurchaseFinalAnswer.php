@@ -116,7 +116,7 @@ final readonly class PurchaseFinalAnswer
             || $facts->purchaseEvidence->ownership !== 'none'
             || ($op->action === 'register' && (($facts->purchaseEvidence->order['charged_usd'] ?? '0.00') !== '0.00'
                 || isset($reply['charge']) || isset($reply['evidence']['charge'])
-                || isset($attempt->decision()['evidence']['registration']) || isset($reply['evidence']['registration'])))
+                || isset($attempt->decision()['evidence']['registration']) || isset($reply['registration']) || isset($reply['evidence']['registration'])))
             || DB::table(OperationSchema::EVIDENCE)->where([
                 'operation_id' => $token->operationId, 'attempt_id' => $token->attemptId,
             ])->where(fn ($q) => $q->whereIn('kind', ['answer', 'held', 'observation'])

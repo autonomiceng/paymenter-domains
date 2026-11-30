@@ -64,22 +64,22 @@ foreach ([...$badCounts,'refusal','contradictory','lost'] as $case) {
         echo $case.': '.json_encode(['state'=>$result->state,'return'=>$return,'service'=>App\Models\Service::findOrFail($result->service_id)->status])."\n";
         same(null,$return,'An incomplete refusal envelope cannot authorize a native payment return');
     }
-    same(['uncertain','sealed',$case==='lost'?null:'unknown','possibly_sent'],[$result->state,$result->attempt['seal'],$result->attempt['execution']['disposition']??null,
-        $result->attempt['send_state']],'Purchase error/lost reply retains uncertain sent authority: '.$case);
+    same(['uncertain','sealed',$case==='lost'?null:'unknown','possibly_sent'],[$result->state,($result->acquisitionAttempt()?->attempt() ?? [])['seal'],$result->acquisitionAttempt()?->reply()['evidence']['execution']['disposition']??null,
+        ($result->acquisitionAttempt()?->attempt() ?? [])['send_state']],'Purchase error/lost reply retains uncertain sent authority: '.$case);
     $expected=match($case){'lost'=>null,
         'missing_errors_count','empty_errors_count'=>['code'=>'541','text'=>'Validation error; failed to add; order(s)'],'padded_errcount','nested_contact_control','contact_list','contact_attributes','contact_text','contradictory','absent_count','incomplete','missing_response','zero_count','invalid_count'=>['code'=>'541','text'=>'Validation error. Failed to create order.'],
         default=>['code'=>'545','text'=>'Error 545 - Name server does not exist']};
-    $diagnostics[] = [$case, $expected, $result->attempt['evidence']['registrarReply'] ?? null];
+    $diagnostics[] = [$case, $expected, $result->acquisitionAttempt()?->reply()['evidence']['evidence']['registrarReply'] ?? null];
     same(null,$refunds->creditRejected($result->id),'Ambiguous reply cannot enter the credit path');
     commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireReturnable($result,$result->domain));
-    $saved=$result->fresh()->attempt;
+    $saved=$result->fresh()->acquisitionAttempt()?->attempt();
     $ciphertext = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'reply'])->value('evidence');
     expect(is_string($ciphertext) && !str_contains($ciphertext, 'Name server'), 'Reply is retained inside encrypted attempt storage');
     expect(!str_contains(json_encode($saved),'PRIVATE-')&&!str_contains(json_encode($saved),'owner@example.test'),'No echoed private payload retained');
     expect(!array_key_exists('registration',$saved)&&!array_key_exists('terminal',$saved),'Error is neither completion nor terminal proof');
     $engine->execute($result->id);
     same(['Purchase'],$calls,'No ancillary send or replay for Purchase error: '.$case);
-    same($saved,$result->fresh()->attempt,'Original reply is immutable on later execution');
+    same($saved,$result->fresh()->acquisitionAttempt()?->attempt(),'Original reply is immutable on later execution');
     same($money,nativeFinancialSnapshot($result),'Error/lost reply does not credit or alter invoice history');
     if(array_key_exists('evidence',$saved)){commerceReject(fn()=>$result->update(['attempt'=>array_replace($saved,['evidence'=>[]])]));}
     $restore();
@@ -103,7 +103,7 @@ same($origin->attemptId, $attempt->originId(), 'Replacement worker retains the f
 expect($origin->claimKey !== $worker->claimKey, 'Replacement worker has a distinct claim key');
 echo "Order-creation refusal recorded.\n";
 same('rejected',$result->state,'The exact failed-to-create-order envelope follows registration refusal recovery');
-same(['rejected','sent'],[$result->attempt['execution']['disposition'],$result->attempt['execution']['send_state']],
+same(['rejected','sent'],[$result->acquisitionAttempt()?->reply()['evidence']['execution']['disposition'],$result->acquisitionAttempt()?->reply()['evidence']['execution']['send_state']],
     'A registrar refusal is sent provider proof, never definitely unsent');
 same(['Purchase'],$calls,'Definite refusal performs one original Purchase and no ancillary send');
 same($money,$nativeMoney(),'Refusal recording preserves native invoice and payment history');
@@ -111,7 +111,7 @@ commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof:
 // The attempt still has its seal and decision, but an inline copy cannot fill in a missing reply.
 DB::beginTransaction();
 try {
-    DB::table('domains_operations')->where('id', $result->id)->update(['attempt' => Crypt::encryptString(json_encode($result->fresh()->attempt, JSON_THROW_ON_ERROR))]);
+    DB::table('domains_operations')->where('id', $result->id)->update(['attempt' => Crypt::encryptString(json_encode($result->fresh()->acquisitionAttempt()?->attempt(), JSON_THROW_ON_ERROR))]);
     DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'reply'])->delete();
     $current = $result->fresh();
     same(null, RefundProof::purchaseReturn($current, $current->domain), 'A retired inline reply cannot authorize a sent return');
@@ -122,7 +122,7 @@ foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $ch
         else { $proof['evidence']['registrationRefusal']['record'][$changed] = $changed === 'claim_key' ? $worker->claimKey : 'foreign'; }
         return $proof;
     };
-    commerceReject(fn () => $result->fresh()->update(['attempt' => $foreign($result->attempt)]));
+    commerceReject(fn () => $result->fresh()->update(['attempt' => $foreign($result->acquisitionAttempt()?->attempt())]));
     $restoreReply = changeAcquisitionEvidence($result, 'reply', $foreign);
     try {
         $current = $result->fresh();
@@ -174,8 +174,8 @@ same($creditBefore+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::m
     \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Credit::sum('amount')),'One exact native account credit');
 $after=$nativeMoney(); foreach(['invoices','invoice_items','invoice_transactions'] as $table){same($money[$table],$after[$table],'Original invoice history stays unchanged: '.$table);}
 same(null,$refunds->creditRejected($result->id),'Repeated recovery cannot credit twice');
-$beforeCallback=$result->fresh()->attempt; $claims->finish($result);
-same($beforeCallback,$result->fresh()->attempt,'A repeated completion callback cannot replace the refusal');
+$beforeCallback=$result->fresh()->acquisitionAttempt()?->attempt(); $claims->finish($result);
+same($beforeCallback,$result->fresh()->acquisitionAttempt()?->attempt(),'A repeated completion callback cannot replace the refusal');
 same(null,$refunds->creditRejected($result->id),'Callback retry cannot create another credit');
 $engine->execute($result->id);same(['Purchase'],$calls,'Terminal refusal never replays the original Purchase');
 same('registration_rejected',$result->domain->fresh()->status,'Existing credit recovery retains the rejected registration');

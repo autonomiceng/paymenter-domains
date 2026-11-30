@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, Operation
 $observation->billDate = '10/18/2026 6:02:00 AM'; // UTC-6 fits; LA interprets this one hour late.
 $result = $reconcile->run($op->id);
 same('succeeded', $result->state, 'Captured order local clock completes independently of an assumed provider zone');
-$proof = $result->attempt['reconciliation'];
+$proof = ($result->acquisitionAttempt()?->attempt() ?? [])['reconciliation'];
 same(['2026-10-18T06:02:00', 'local', 'enom_order_bill_date', null],
     [$proof['processed_at'], $proof['processed_precision'], $proof['processed_source'], $proof['processed_timezone']], 'Observed wall clock retains unknown zone');
 same(['8.95', '2027-10-18'], [$result->cost['actual']['amount'], $proof['expiry']], 'Exact charge and full-term expiry still required');

@@ -46,7 +46,7 @@ $render = static function ($test, string $name) use ($out, $css): void {
 foreach (['present' => ''] as $name => $domainFault) {
     [$op, $binding] = $prepare(placeholderComFixtureName('answer-'.$name.'-placeholder.com'), 'null');
     HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 60, 2592000, 'enom_registration_v1'));
-    $history->domain = $wire; $history->sent = new DateTimeImmutable($op->attempt['dispatch_attempted_at']); $observation->fault = $domainFault;
+    $history->domain = $wire; $history->sent = new DateTimeImmutable(($op->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']); $observation->fault = $domainFault;
     $clock->instant = $history->sent->modify('+25 hours'); Cache::flush(); $scheduled->run($op->id);
     $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])->mountAction('enom_answer')->set('mountedActions.0.data.outcome', 'not_processed');
     $render($page, 'enom-answer-'.$name);

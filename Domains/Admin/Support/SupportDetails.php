@@ -35,7 +35,7 @@ final class SupportDetails
         try {
             $at=match (true) {
                 $op->action==='renew' => OperationAttempts::sealed((int)$op->id,StepKey::renew())?->sealedAt,
-                AcquisitionAttempt::key($op->action)!==null => $op->acquisitionAttempt()?->sentAt(),
+                AcquisitionAttempt::key($op->action)!==null => RegistrarAnswers::readable($op) ? $op->acquisitionAttempt()?->sentAt() : null,
                 isset($op->attempt['dispatch_attempted_at']) => new \DateTimeImmutable((string)$op->attempt['dispatch_attempted_at']),
                 default => null,
             };

@@ -143,7 +143,7 @@ foreach (['cap', 'deferred', 'observed'] as $fault) {
         $money = $nativeMoney(); $writes = $writer->calls;
         $result = $dnsReconcile->run($op->id);
         same('succeeded', $result->fresh()->state, 'Registration persists proven completion after DNS '.$fault);
-        same($proof, $result->attempt['reconciliation'], 'Persisted proof is the original proof: '.$fault);
+        same($proof, ($result->acquisitionAttempt()?->attempt() ?? [])['reconciliation'], 'Persisted proof is the original proof: '.$fault);
         same(['9001', ['amount' => '8.95', 'currency' => 'USD'], '2027-10-18', '456'],
             [$result->provider_order_id, $result->cost['actual'], $result->confirmed_expires_at->format('Y-m-d'), $result->domain->fresh()->provider_domain_id], 'Persisted order, USD charge, expiry and domain ID: '.$fault);
         same($fault === 'observed' ? 'observed' : null, $result->domain->fresh()->observation['nameservers']['state'] ?? null, 'No invented observed DNS: '.$fault);

@@ -121,7 +121,7 @@ final class Labels
     /** Details the registrar did not take as ordered, from the attempt and later reads. */
     private static function corrections(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string
     {
-        try { $kinds=RegistrationDns::corrections($op,$op->policy['reconciliation']['observed_corrections']??[]); }
+        try { $kinds=[...RegistrationDns::corrections($op),...($op->policy['reconciliation']['observed_corrections']??[])]; }
         catch (\Throwable) { $kinds=[]; }
         $names=['nameservers'=>'nameservers','contacts'=>'contact details','auto_renew'=>'auto-renew','privacy'=>'WHOIS privacy'];
         if (!\Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN) { $names['privacy']='registrar details'; }

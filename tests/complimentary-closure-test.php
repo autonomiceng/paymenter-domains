@@ -44,7 +44,7 @@ $engine=new DomainOperations($claims,$preflight,$supportWriter,$clock);$writer->
 foreach(['register','transfer']as$action){
     $clock->instant=$now;
     $op=$new(placeholderComFixtureName('comp-support-'.$action.'-placeholder.com'),false,true,$action);
-    $op=$engine->execute($op->id);same('sealed',$op->attempt['seal']??null,'The support fixture retains a real sealed attempt');
+    $op=$engine->execute($op->id);same('sealed',($op->acquisitionAttempt()?->attempt() ?? [])['seal']??null,'The support fixture retains a real sealed attempt');
     if($action==='transfer'){
         // Synthetic final readback retains the reference captured by the original accepted send.
         $op->update(['policy'=>[...$op->policy,'reconciliation'=>['transfer_status'=>'rejected','reason'=>'transfer_rejection_unreconciled']]]);
@@ -52,7 +52,7 @@ foreach(['register','transfer']as$action){
     $clock->instant=$now->modify('+25 hours');expect(RegistrarAnswers::eligible($op,$clock->now()),'The original attempt is eligible for an account-specific final answer');
     // Staff record an Enom answer after a read of this attempt. This fixture has no reader, so it saves that read.
     $op->update(['policy'=>[...$op->policy,'status_check'=>['outcome'=>'awaiting_answer','at'=>$clock->now()->getTimestamp(),'attempt_identity'=>RegistrarAnswers::identity($op),'read_attempted'=>true,'facts'=>[]]]]);
-    $attempt=$op->attempt;$calls=$writer->calls;$money=$nativeMoney();
+    $attempt=$op->acquisitionAttempt()?->attempt();$calls=$writer->calls;$money=$nativeMoney();
     $review=new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record final complimentary order answer');
     $input=['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::reviewIdentity($op),'outcome'=>$action==='register'?'not_processed':'transfer_rejected',
         'order_reference'=>$action==='register'?'':'9001','case_reference'=>'synthetic-complimentary-case','evidence'=>'Registrar confirmed this account and original attempt cannot complete.',
@@ -86,7 +86,7 @@ foreach(['register','transfer']as$action){
     expect(in_array('Order closed',$events,true)&&!in_array('Refund checked',$events,true),'Actual complimentary Close order history never calls it a refund');
     same(0,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->count(),'Successful staff retry clears its failed-closure alert');
     same(['rejected',$action==='register'?'registration_rejected':'transfer_rejected','cancelled'],[$op->state,$op->domain->status,Service::findOrFail($op->service_id)->status],'The final answer closes the operation, domain and native service');
-    same($attempt,$op->attempt,'Support closure preserves the original sealed attempt');
+    same($attempt,$op->acquisitionAttempt()?->attempt(),'Support closure preserves the original sealed attempt');
     same('paid',Invoice::findOrFail($op->invoice_id)->status,'The zero receipt stays Paid');
     expect(!isset($op->funding['refund']),'No refund is invented for an account-funded order');
     // The real zero-receipt closure and its rendered page must not imply a refund is owed.

@@ -19,7 +19,7 @@ $nsNew = static function ($name) use ($product, $user) {
 $build($nsBinding, acceptance: new WriteAcceptance($nsBinding, true, true, 25,catalogue: $GLOBALS['caps']??null));
 $op = $nsNew(placeholderComFixtureName('ns-proof-missing-placeholder.com')); $result = $engine->execute($op->id); same(0, count($transport->calls), 'Missing fresh contactAdd/readback proof blocks NameSilo');
 same('held', $result->state, 'Missing profile proof refuses before seal even with a synthetic preflight');
-same('absent', $result->attempt['seal'], 'Profile refusal cannot become possibly sent');
+same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Profile refusal cannot become possibly sent');
 same('contact_profile_proof_required', $result->safe_code, 'Neutral profile hold reason');
 $bridge = $build($nsBinding); $op = $nsNew(placeholderComFixtureName('bridge-ns-placeholder.com')); $result = $engine->execute($op->id);
 same(1, count($transport->calls), 'Synthetic accepted NameSilo port called once'); same('uncertain', $result->state, 'No business completion');

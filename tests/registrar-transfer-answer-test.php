@@ -65,7 +65,7 @@ for ($read = 0; $read < 3; $read++) {
 }
 same(3, $creditedWire->details, 'Read the partial detail and both complete replies');
 same([$revisions[0] + 1, $revisions[0] + 1], array_slice($revisions, 1), 'Only filling the missing amount advances the evidence revision');
-$op=$rejected('support');$attempt=$op->attempt;$writes=$state->calls;
+$op=$rejected('support');$attempt=$op->acquisitionAttempt()?->attempt();$writes=$state->calls;
 expect(EnomAnswers::eligible($op,$clock->now()),'A rejected NameSilo transfer without an invented transfer ID can receive an audited answer');
 Illuminate\Support\Facades\Auth::setUser($staff);
 $action=\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op,Review::stamp($op->server_id,null));
@@ -109,7 +109,7 @@ commerceReject(fn()=>$staffCredit($op));
 $role->update(['permissions'=>$permissions]);
 $staffCredit($op); $op->refresh();
 same('cancelled',$op->domain->service->status,'Staff Credit closes the native service');
-same($attempt,$op->attempt,'Sent attempt remains byte-for-byte intact');
+same($attempt,$op->acquisitionAttempt()?->attempt(),'Sent attempt remains byte-for-byte intact');
 $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('transfer', 1));
 $settlement = $boundAnswers ? PurchaseFinalAnswer::latest($sealed)?->answer
     : OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement')['evidence']['answer'];

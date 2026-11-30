@@ -98,10 +98,10 @@ $failed=Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::en
 // The rehearsal's registration retry 99 bypassed events; the real creation boundary refuses that shape.
 $copy=$failed->replicate();$copy->operation_key='synthetic-invalid-close-copy';$copy->retry_number=99;
 commerceReject(fn()=>$copy->save());
-$unchanged=[$nativeMoney(),$failed->acquisitionAttempt()?->attempt(),$failed->domain->reservation_name];
+$unchanged=[$nativeMoney(),$failed->acquisitionAttempt()?->attempt(),$failed->acquisitionTerminalProof(),$failed->domain->reservation_name];
 $closing=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$failed->id]);$hiddenWithout($closing,'disposition',$failed);
 $closing->callAction('disposition')->assertNotified('Request closed')->assertSee('Request closed')->assertActionHidden('disposition');
-same($unchanged,[$nativeMoney(),$failed->fresh()->acquisitionAttempt()?->attempt(),$failed->domain->fresh()->reservation_name],'Closing real unsent proof changes no money, send evidence or reservation');
+same($unchanged,[$nativeMoney(),$failed->fresh()->acquisitionAttempt()?->attempt(),$failed->fresh()->acquisitionTerminalProof(),$failed->domain->fresh()->reservation_name],'Closing real unsent proof changes no money, send evidence or reservation');
 echo "Native disposition passed.\n";
 // Open page and old tickets cannot act after state changes, expiration, domain spoofing or role revocation.
 $stale=$held('staff-stale-placeholder.com');$open=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$stale->id]);$key=$ticket($stale,'release');

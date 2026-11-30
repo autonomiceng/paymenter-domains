@@ -36,7 +36,7 @@ same('2027-10-18', $result->domain->renewal_policy['billing_anchor']['expiry'], 
 same(null, App\Models\Service::find($op->service_id)->expires_at, 'Native annual expiry remains disabled');
 same('paid', App\Models\Invoice::find($op->invoice_id)->status, 'Invoice untouched');
 same(true, $result->policy['reconciliation']['staff_alert'], 'Corrections/changed cost alert staff');
-same('authorization_required', $result->attempt['corrections']['nameservers']['state'], 'No implicit management write');
+same('authorization_required', ($result->acquisitionAttempt()?->attempt() ?? [])['corrections']['nameservers']['state'], 'No implicit management write');
 $before = $observation->calls; $reconcile->run($op->id); same($before, $observation->calls, 'Completed operation repeats without provider calls');
 commerceReject(fn () => $result->update(['cost' => [...$result->cost, 'actual' => ['amount' => '0.00', 'currency' => 'USD']]]));
 foreach (['zero', 'multiple', 'term'] as $fault) {

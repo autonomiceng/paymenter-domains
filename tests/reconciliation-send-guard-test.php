@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Labels;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,RegistrarCheck,Runtime};
 [$op]=$prepare('send-guard.example.com');
-$attempt=$op->attempt;$money=$nativeMoney();$writes=$writer->calls;
+$attempt=$op->acquisitionAttempt()?->attempt();$money=$nativeMoney();$writes=$writer->calls;
 $observation->fault='send_guard';
 $result=$reconcile->run($op->id);
 same('enom_test_reconciliation_send_guard',$result->safe_code,'Sends OFF is not a rate cap');
@@ -23,7 +23,7 @@ $viewer=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VI
     ->assertSee('Our sending settings paused this check.')->assertDontSee('Our check limit was reached.');
 $legacy=clone $result;$legacy->safe_code='enom_test_reconciliation_call_cap';
 same('Status check paused: Enom sends are off',Labels::operationReason($legacy),'Already retained cap codes display the saved sending-switch cause');
-same([[],$attempt,$money,$writes],[$observation->calls,$result->attempt,$nativeMoney(),$writer->calls],'The switch refusal retains the sealed purchase and money without a physical read or resend');
+same([[],$attempt,$money,$writes],[$observation->calls,$result->acquisitionAttempt()?->attempt(),$nativeMoney(),$writer->calls],'The switch refusal retains the sealed purchase and money without a physical read or resend');
 // Once reads are allowed, even an inconclusive read must remove the obsolete switch reason.
 $observation->fault='info_missing';
 $result=$reconcile->run($op->id);

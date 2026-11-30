@@ -22,7 +22,7 @@ final class CorrectionProgress
     {
         return match (true) {
             $op->action === 'renew' => OperationAttempts::sealed((int) $op->id, StepKey::renew()) !== null,
-            AcquisitionAttempt::key($op->action) !== null => $op->acquisitionAttempt()?->sealed() === true,
+            AcquisitionAttempt::key($op->action) !== null => !$op->hasInlineAttempt() && $op->acquisitionAttempt()?->sealed() === true,
             default => ($op->attempt['seal'] ?? null) === 'sealed',
         };
     }

@@ -104,13 +104,9 @@ trait GuardsOperation
                 throw new \DomainException('Contact readmissions are append-only and bounded.');
             }
         }
+        \Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::guard($operation);
         self::guardAttempt($operation);
         self::guardFunding($operation);
-        $old = $operation->getOriginal('attempt') ?? [];
-        $new = $operation->attempt ?? [];
-        if (($old['seal'] ?? null) === 'sealed' && ($new['seal'] ?? null) !== 'sealed') {
-            throw new \DomainException('Dispatch seals cannot be removed.');
-        }
     }
 
     private static function guardAttempt(self $operation): void
@@ -119,7 +115,6 @@ trait GuardsOperation
         if (($old['test_call_refusals'] ?? []) !== ($new['test_call_refusals'] ?? [])) {
             throw new \DomainException('TEST call refusal history belongs to the operation attempt.');
         }
-        \Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::guard($operation);
         if (!array_key_exists('registration_admission', $old) && array_key_exists('registration_admission', $new)
             && (($old['seal'] ?? null) !== 'absent' || ($new['seal'] ?? null) !== 'sealed' || $operation->action !== 'register')) {
             throw new \DomainException('Registration admission can only be recorded at the original seal.');
@@ -132,11 +127,13 @@ trait GuardsOperation
             }
         }
         if (isset($old['claim_key']) && $operation->isDirty(['started_at', 'request_fingerprint'])) { throw new \DomainException('Original attempt identity is frozen.'); }
-        if (isset($old['reconciliation']) && $operation->isDirty(['provider_order_id', 'confirmed_expires_at', 'completed_at'])&&!\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::completionAllowed($operation)) { throw new \DomainException('Completion evidence is frozen.'); }
+        if ($operation->isDirty(['provider_order_id', 'confirmed_expires_at', 'completed_at']) && (isset($old['reconciliation']) || $operation->acquisitionAttempt()?->reconciliation() !== null)&&!\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::completionAllowed($operation)) { throw new \DomainException('Completion evidence is frozen.'); }
         if (($old['seal'] ?? null) === 'sealed' && $operation->isDirty('payload')) {
             throw new \DomainException('Sealed desired state is frozen.');
         }
-
+        if (($old['seal'] ?? null) === 'sealed' && ($new['seal'] ?? null) !== 'sealed') {
+            throw new \DomainException('Dispatch seals cannot be removed.');
+        }
     }
 
     private static function guardFunding(self $operation): void
