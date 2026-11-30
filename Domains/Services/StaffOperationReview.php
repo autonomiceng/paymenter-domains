@@ -124,9 +124,11 @@ final class StaffOperationReview
         $this->requireIdle($op);
         $history=$op->policy['staff_actions']??[];
         $actor=User::find($this->actorId);
+        $purchaseReturn = $this->action === 'credit' && $phase === 'completed' ? ReceiptReturns::purchaseReview($op, $d) : null;
         $history[]=['key'=>$t['key'],'action'=>$this->action,'phase'=>$phase,'actor_id'=>$this->actorId,'actor_name'=>$actor?(trim($actor->first_name.' '.$actor->last_name)?:'Staff #'.$actor->id):null,'reason'=>$this->reason,
             'at'=>$this->clock->now()->format(DATE_ATOM),'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,
             'before'=>$this->before,'after'=>self::state($op,$d),
+            ...($purchaseReturn === null ? [] : ['purchase_return' => $purchaseReturn]),
             ...($this->action==='recheck'&&$phase==='read_finished'&&in_array($op->action,['register','transfer','renew'],true)?['check'=>$op->policy['status_check']??['outcome'=>'unavailable']]:[]),
             // A change's check keeps its result, so History says what the registrar showed.
             ...($this->action==='recheck'&&$phase==='read_finished'&&isset($op->policy['management'])?['management_check'=>['outcome'=>match($op->state){'succeeded'=>'confirmed','rejected'=>'failed',default=>'unconfirmed'}]]:[]),...($failure?['safe_code'=>OperationFailure::code($failure)]:[])];

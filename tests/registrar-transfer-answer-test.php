@@ -4,8 +4,10 @@ declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,PricingRule,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
+use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=App\Models\Role::create(['name'=>'Registrar answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
@@ -237,14 +239,77 @@ $changed->refresh();
 same(['5.00', $changed->amount], [$changed->cost['actual']['amount'], $changed->funding['refund']['amount']],
     'A fresh audited correction retains the absorbed fee and allows the one full customer return');
 
-// Original-receipt returns use the existing idempotent gateway recovery after a lost reply.
 require __DIR__.'/Support/money-receipt.php';
-$gateway=App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Registrar receipt fixture','type'=>'gateway','enabled'=>true]);
-$original=$rejected('support-receipt');
-App\Models\InvoiceTransaction::where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-transfer-receipt']);
-$settings->run($review($original),$answer($original),$clock->now());
-$lost=false;try{$staffCredit($original);}catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'Expected lost gateway reply');$lost=true;}
-expect($lost,'Lost return reply is exercised');$refunds->retryPending();$original->refresh();
-same('original_payment',$original->funding['refund']['to'],'Gateway returns the original receipt');
-same(1,MoneyReceiptGateway::$sends,'Lost reply recovery sends one return');
+class InterruptedTransferReceiptGateway extends MoneyReceiptGateway
+{
+    public static bool $interrupt = false;
+    public static int $attempts = 0;
+
+    public function allocateReceiptReturn(App\Models\Invoice $invoice, string $receipt, string $key, int $minor): array
+    {
+        ++self::$attempts;
+        if (self::$interrupt) {
+            self::$interrupt = false;
+            throw new RuntimeException('Synthetic interruption before acceptance');
+        }
+        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
+    }
+}
+class_alias(InterruptedTransferReceiptGateway::class, 'Paymenter\\Extensions\\Gateways\\InterruptedTransferReceipt\\InterruptedTransferReceipt');
+$gateway = App\Models\Gateway::create(['extension'=>'InterruptedTransferReceipt','name'=>'Interrupted receipt fixture','type'=>'gateway','enabled'=>true]);
+$writer = new OperationWriter($clock);
+foreach ([true, false] as $gatewayAccepted) {
+    $label = $gatewayAccepted ? 'accepted' : 'unaccepted';
+    $interrupted = $rejected('support-'.$label.'-receipt');
+    App\Models\InvoiceTransaction::where('invoice_id', $interrupted->invoice_id)->update([
+        'gateway_id'=>$gateway->id, 'transaction_id'=>'synthetic-'.$label.'-transfer-receipt',
+    ]);
+    $originalAttempt = ReconciliationEvidence::attempt($interrupted, $interrupted->domain, $binding);
+    $sealed = OperationAttempts::sealed((int) $interrupted->id, $step);
+    $until = $clock->now()->modify('+1 minute');
+    $read = DB::transaction(fn () => $writer->openRead($sealed->token, $until));
+    expect($read instanceof ReadToken, 'A registrar exchange starts before staff review');
+    $clock->instant = $until;
+    $settings->run($review($interrupted), $answer($interrupted), $clock->now());
+    MoneyReceiptGateway::$lost = $gatewayAccepted;
+    InterruptedTransferReceiptGateway::$interrupt = !$gatewayAccepted;
+    try {
+        $staffCredit($interrupted);
+        throw new LogicException('Expected the gateway interruption after the '.$label.' return');
+    } catch (RuntimeException $error) {
+        same($gatewayAccepted ? 'Synthetic reply lost after acceptance' : 'Synthetic interruption before acceptance',
+            $error->getMessage(), 'The fixture interrupted the intended gateway phase');
+    }
+    $funding = $interrupted->fresh()->funding;
+    $allocation = $funding['refund']['allocations'][0];
+    same('sending', $funding['receipt_return_results'][$allocation['key']]['state'], 'The immutable receipt allocation awaits recovery');
+    $revision = OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision;
+    same(Transition::Applied, $writer->mergePurchaseEvidence($read, $originalAttempt,
+        PurchaseReadFact::transfer(TransferStatus::Pending, $originalAttempt->transferReference), $clock->now()), 'Retain the late scoped registrar reply');
+    same($revision + 1, OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision, 'The late reply changes the reviewed evidence');
+    $attempts = InterruptedTransferReceiptGateway::$attempts;
+    $refunds->retryPending();
+    $funding = $interrupted->fresh()->funding;
+    same($attempts, InterruptedTransferReceiptGateway::$attempts, 'A saved sending allocation with stale purchase authority cannot make a fresh gateway call');
+    same($allocation, $funding['refund']['allocations'][0], 'Recovery retains the original receipt allocation');
+    same($gatewayAccepted ? 'refunded' : 'sending', $funding['receipt_return_results'][$allocation['key']]['state'],
+        'Recovery adopts the exact-key outcome or holds the unaccepted allocation');
+    $repair = DB::table('domains_obligation_alerts')->where('operation_id', $interrupted->id)->where('code', 'refund_repair')->whereNull('resolved_at');
+    same(!$gatewayAccepted, $repair->exists(),
+        'An unaccepted return with stale purchase authority needs staff review');
+    if (!$gatewayAccepted) {
+        $correction = $answer($interrupted->fresh());
+        $correction['case_reference'] = 'synthetic-final-transfer-review';
+        $correction['evidence'] = 'Registrar reconciled the late pending status for this attempt and all related orders. The transfer is finally rejected. The charge and refund are settled.';
+        $settings->run($review($interrupted), $correction, $clock->now());
+        $refunds->retryPending();
+        same($attempts, InterruptedTransferReceiptGateway::$attempts, 'A corrected answer alone cannot approve the outstanding payment return');
+        $staffCredit($interrupted);
+        $funding = $interrupted->fresh()->funding;
+        same($allocation, $funding['refund']['allocations'][0], 'Staff reauthorizes the same receipt and amount');
+        same('refunded', $funding['receipt_return_results'][$allocation['key']]['state'], 'The reviewed correction returns the original payment');
+        same($attempts + 1, InterruptedTransferReceiptGateway::$attempts, 'The corrected plan hands off once');
+        expect(!$repair->exists(), 'The exact return resolves the repair');
+    }
+}
 echo "Registrar transfer support closure preserves sent attempts and returns one customer payment.\n";$nativeSuccessful=true;

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,DateEvidence,Expi
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationWriter, PurchaseFinalAnswer, RetainedAcquisition, Transition};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
 class RegistrarAnswers
 {
@@ -48,12 +48,16 @@ class RegistrarAnswers
     {
         if ($op->state !== 'rejected' || $op->safe_code !== match ($op->action) {
             'register' => 'refund_approved', 'transfer' => TransferRejections::CODE, default => null,
-        } || array_key_exists('refund', $op->receiptFunding())) { return false; }
+        }) { return false; }
         $lock = DB::transactionLevel() > 0;
         try {
+            $funding = $op->receiptFunding();
+            if (array_key_exists('refund', $funding)
+                && (($funding['refund']['to'] ?? null) !== 'original_payment' || ReceiptReturns::malformed($op)
+                    || ReceiptReturns::outstanding(ReceiptReturns::originalRefund($op)) === 0)) { return false; }
             $attempt ??= PurchaseFinalAnswer::attempt($op, $lock);
             $prior ??= $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null;
-        } catch (DecryptException|\JsonException) { return false; }
+        } catch (DecryptException|\JsonException|\DomainException) { return false; }
         return $prior?->belongsTo($op) && $prior->revision !== $attempt->purchaseEvidence->revision
             && !PurchaseFinalAnswer::contradictsFinality($op, $op->domain, $attempt, $lock);
     }
