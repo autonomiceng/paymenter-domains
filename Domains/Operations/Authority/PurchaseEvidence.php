@@ -56,12 +56,12 @@ final readonly class PurchaseEvidence
                 && $fact->reference === $attempt->transferReference && ($fact->reference !== null || $attempt->binding->registrarKey === 'namesilo'));
         } else {
             $ref = $fact->reference;
-            if ($value instanceof OrderEvidence && (!$value->query->matches($attempt->query) || !$value->binding->matches($attempt->binding))) { return $this; }
+            if (!$value->query->matches($attempt->query) || !$value->binding->matches($attempt->binding)) { return $this; }
             $captured = $attempt->providerReference !== null;
-            $date = $value?->processedAt;
+            $date = $value->processedAt;
             $fits = $date && ReconciliationEvidence::processedWithin($attempt, $date, $ref);
             if (!$captured && $date?->precision === ExpiryPrecision::Instant && !$fits) { return $this; }
-            $bound = $ref !== null && $fits && ($captured
+            $bound = !$fact->ambiguous && $ref !== null && $fits && ($captured
                 ? $ref === $attempt->providerReference && $attempt->executionFacts !== null
                 : $date->precision === ExpiryPrecision::Instant && $attempt->historyAcceptance?->covers($attempt, $at));
             if (!$bound || ($order !== null && $order['reference'] !== $ref)) {

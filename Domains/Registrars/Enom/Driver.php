@@ -278,10 +278,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id)) { return $this->neutral(new ProtocolResult('unknown', 'order_unconfirmed')); }
         $order = $this->read(ReadCommand::Order, ['OrderID' => $id], $context);
         $candidate = OrderCharge::read($attempt, $execution, $order);
-        if (!$candidate) {
-            if ($order->value('order.orderid') !== $id || !OrderCharge::unrelated($attempt, $order)) { $context->sawAmbiguity($id); }
-            return $this->neutral(new ProtocolResult('unknown', 'order_unconfirmed'));
-        }
+        if (!$candidate) { return $this->neutral(new ProtocolResult('unknown', 'order_unconfirmed')); }
         $context->sawCandidate($candidate);
         $expected = $attempt->expectedCharge;
         $difference = $expected && ($expected->currency !== 'USD' || rtrim(rtrim($expected->amount, '0'), '.') !== rtrim(rtrim($candidate->charge->amount, '0'), '.'));

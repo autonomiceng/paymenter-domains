@@ -60,7 +60,8 @@ final class RegistrarCheck
             if ($read) {
                 $writer = new OperationWriter($this->clock);
                 $live = $writer->ownsRead($read);
-                $writer->closeRead($read, $live ? $this->readOutcome : PurchaseReadOutcome::Interrupted);
+                $interrupted = !$live || $this->context?->failedExchanges();
+                $writer->closeRead($read, $interrupted ? PurchaseReadOutcome::Interrupted : $this->readOutcome);
                 if (!$live || $this->clock->now() >= $read->until) { return $op; }
             }
             if ($op->state === 'rejected' && $op->action === 'transfer' && $op->safe_code === TransferRejections::CODE) { return $op; }

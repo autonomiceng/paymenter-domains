@@ -35,6 +35,7 @@ $wire=new class($wireState) implements DeadlineTransport {
     public function sendWithin($e,$c,$r,#[SensitiveParameter] string $key,int $ms):TransportResponse{
         same(0,Illuminate\Support\Facades\DB::transactionLevel(),'Readback stays outside financial locks');$s=$this->s;$s->calls[]=$r->command;
         if ($s->during !== null) { $hook = $s->during; $s->during = null; $hook(); }
+        if ($s->fault === 'timeout' && $r->command === 'listOrders') { throw new RuntimeException('Synthetic transport timeout'); }
         $order = $r->parameters()['order_number'] ?? null;
         $reply=match($r->command){
             'orderDetails'=>$order === '9002' && $s->fault === 'incomplete' ? ['code'=>280] : [
@@ -42,7 +43,7 @@ $wire=new class($wireState) implements DeadlineTransport {
                 'order_details'=>[['description'=>($s->fault==='name'?'other.example.com':$s->name).' - registration','years_qty'=>$s->fault==='term'?'2':'1',
                     'status'=>$s->fault==='status' || $order === '9002' ? 'Credited' : 'Processed','subtotal'=>'99.00']]],
             'listOrders'=>['order'=>array_map(static fn($id)=>['order_number'=>$id],$s->orders)],
-            'getDomainInfo'=>($s->orders || $s->fault==='unowned') ? ['code'=>280] : ['created'=>'2026-10-18','expires'=>$s->fault==='expiry'?'2026-10-18':'2027-10-18','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes'],
+            'getDomainInfo'=>($s->orders || in_array($s->fault, ['unowned', 'timeout'], true)) ? ['code'=>280] : ['created'=>'2026-10-18','expires'=>$s->fault==='expiry'?'2026-10-18':'2027-10-18','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes'],
             default=>throw new LogicException('Exact support order must not enumerate history'),
         }+['code'=>300,'detail'=>'synthetic'];
         return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>$reply]));
@@ -259,6 +260,41 @@ if (property_exists($successor, 'purchaseEvidence')) {
     same($interrupted->purchaseEvidence->revision, $successor->purchaseEvidence?->revision, 'An empty successor leaves the evidence revision unchanged');
 }
 same([$before, $calls], [nativeFinancialSnapshot($op), $registration->calls], 'Read interruption leaves the holding, payment and send count unchanged');
+
+$inquiryFailures = [];
+foreach (['incomplete', 'timeout'] as $fault) {
+    $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
+    $registration->mode = 'unknown';
+    $op = $runRegistration($nsNew(placeholderComFixtureName('support-inquiry-'.$fault.'-placeholder.com')));
+    $sends = $registration->calls;
+    $clock->instant = $clock->now()->modify('+25 hours');
+    $wireState->name = $op->domain->domain; $wireState->orders = $fault === 'incomplete' ? ['9002'] : []; $wireState->fault = $fault;
+    $reconcile->run($op->id);
+    $first = OperationAttempts::sealed((int) $op->id, $step);
+    $clock->instant = $clock->now()->modify('+251 seconds');
+    $wireState->fault = $fault === 'incomplete' ? 'name' : 'unowned';
+    $op = $reconcile->run($op->id);
+    $after = OperationAttempts::sealed((int) $op->id, $step);
+    if ($fault === 'timeout') {
+        if (!$first->readUnresolved || !$after->readUnresolved || $after->readToken !== null
+            || $first->purchaseEvidence->revision < 1 || $first->purchaseEvidence->revision !== $after->purchaseEvidence->revision) {
+            $inquiryFailures[] = 'A timed-out history exchange did not leave an interrupted read for the next check';
+        }
+    } else {
+        try {
+            $settings->run($review($op), $input($op, 'not_processed'), $clock->now());
+            $staffCredit($op);
+        } catch (DomainException) {
+            $inquiryFailures[] = 'Unrelated history blocked the audited registrar answer or payment return';
+        }
+        if (($op->fresh()->funding['refund']['amount'] ?? null) !== $op->amount) {
+            $inquiryFailures[] = 'The audited answer did not allow a full payment return';
+        }
+    }
+    same($sends, $registration->calls, 'The two status checks never repeat the purchase');
+}
+expect($inquiryFailures === [], implode(PHP_EOL, $inquiryFailures));
+
 // A prior empty check allows a support answer. A later matching charge must survive missing ownership,
 // competing or unreadable order details, and a concurrent check that loses the read claim.
 $failures = [];
@@ -302,7 +338,7 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit'] as
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
     $evidence = $sealed->purchaseEvidence;
     if ([$evidence?->order['reference'], $evidence?->order['charged_usd']] !== ['9001', '99.00']
-        || ($scenario === 'incomplete' && !$evidence->conflict)) {
+        || ($scenario === 'incomplete' && $evidence->conflict)) {
         $failures[] = 'Matching charge lost: '.$scenario;
     }
     if (OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement') !== null) {

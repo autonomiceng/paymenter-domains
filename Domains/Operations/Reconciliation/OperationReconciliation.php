@@ -169,7 +169,6 @@ final class OperationReconciliation
         } catch (\Throwable) {
             $check->readOutcome = PurchaseReadOutcome::Interrupted;
         }
-        if ($check->context?->failedExchanges()) { $check->readOutcome = PurchaseReadOutcome::Interrupted; }
         $readStarted = !$read->watch || ($check->context?->exchanges() ?? 0) > 0;
         return $observed->covered ? $this->finishObserved($id, $read, $observed, $check, $readStarted)
             : $this->finishUnavailable($id, $read, $observed, $check, $readStarted, $callCapBlocked);

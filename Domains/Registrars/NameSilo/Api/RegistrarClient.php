@@ -39,7 +39,7 @@ final class RegistrarClient implements \JsonSerializable
             return new RegistrarResult(Outcome::Unknown);
         } catch (\Throwable) {
             // Do not retain/chain errors, raw response, URL or transport diagnostic text.
-            return new RegistrarResult(Outcome::Unknown);
+            return new RegistrarResult(Outcome::Unknown, transportFailed: true);
         }
     }
 

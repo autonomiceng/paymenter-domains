@@ -32,6 +32,7 @@ final class Client
         $result=$context->withinRead($this->binding, fn (int $remaining) => $this->client->getValue()->execute($request,
             $context->origin === RequestOrigin::Interactive ? WireContext::Interactive : WireContext::Background, min(25000, $remaining),
             deferOnReservationLimit: $context->deferOnReservationLimit));
+        if ($result->transportFailed) { $context->exchangeFailed(); }
         $context->requireReadSuccess($result->outcome===\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Outcome::Success); return $result;
     }
     public function __debugInfo(): array { return ['registrar' => 'namesilo']; }

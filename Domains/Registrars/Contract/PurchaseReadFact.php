@@ -8,9 +8,9 @@ use Paymenter\Extensions\Servers\Domains\Data\{DomainSnapshot, OrderEvidence, Tr
 /** A fact from a purchase parser, before it can make another request. */
 final readonly class PurchaseReadFact
 {
-    private function __construct(public DomainSnapshot|OrderEvidence|TransferStatus|null $value,
+    private function __construct(public DomainSnapshot|OrderEvidence|TransferStatus $value,
         public ?string $reference = null, public ?string $credited = null, public ?string $gross = null,
-        public bool $open = false) {}
+        public bool $open = false, public bool $ambiguous = false) {}
 
     public static function order(OrderEvidence $order, ?string $credited, ?string $gross, bool $open): self
     { return new self($order, $order->providerReference, $credited, $gross, $open); }
@@ -19,5 +19,6 @@ final readonly class PurchaseReadFact
 
     public static function transfer(TransferStatus $status, ?string $reference): self { return new self($status, $reference); }
 
-    public static function ambiguity(?string $reference): self { return new self(null, $reference); }
+    public static function ambiguity(OrderEvidence $order): self
+    { return new self($order, $order->providerReference, ambiguous: true); }
 }

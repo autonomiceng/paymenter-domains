@@ -102,7 +102,6 @@ final class History
             } catch (RequestDeadlineReached) { $outcome = 'read_budget'; $candidate = null; }
             // A validated matching charge is renewal proof even when its reply used up the deadline; it still completes nothing.
             if ($candidate) { $context->sawCandidate($candidate, open: $row['open']); }
-            elseif (!in_array($outcome, ['n', 'read_budget', 'order_open_excluded'], true)) { $context->sawAmbiguity($row['orderid']); }
             // Keep earlier validated outcomes, but never accept a reply that used up the deadline.
             if ($outcome === 'read_budget' || $context->now() >= $context->deadline) {
                 if ($prior !== null) { $orders[$row['orderid']] = $prior; }
@@ -122,7 +121,6 @@ final class History
                 try { [$outcome, $candidate] = $this->detail($attempt, $context, $row); }
                 catch (RequestDeadlineReached) { $complete = false; $refuse('read_budget'); break; }
                 if ($candidate) { $context->sawCandidate($candidate); }
-                elseif (!in_array($outcome, ['n', 'read_budget'], true)) { $context->sawAmbiguity($row['orderid']); }
                 if ($context->now() >= $context->deadline) { $complete = false; $refuse('read_budget'); break; }
                 if ($candidate) { $candidates[] = $candidate; }
                 elseif ($outcome === 'n') { $orders[$row['orderid']] = ['n', $row['signature']]; }
@@ -147,16 +145,20 @@ final class History
         // different action/term, or a bill time outside the send window in every reading, cannot be this original send. An order
         // that fits only in an unmeasured zone is neither: it keeps the scan unresolved and is never saved.
         [$match, $watch] = OrderCharge::billZones($attempt->binding->environment, $attempt->billZone);
-        $candidate = null; $other = false;
+        $candidate = $other = null;
         foreach ([...$match, ...$watch] as $zone) {
             $reading = OrderCharge::fromHistory($attempt->binding, $order, $zone, $row['open']);
-            if (!$reading || $reading->processedAt?->precision !== ExpiryPrecision::Instant) { return ['order_unreadable', null]; }
+            if (!$reading || $reading->processedAt?->precision !== ExpiryPrecision::Instant) {
+                if ($reading) { $context->sawAmbiguity($reading); }
+                return ['order_unreadable', null];
+            }
             $processed = new \DateTimeImmutable($reading->processedAt->value);
             if (!$reading->query->matches($attempt->query) || $processed < $attempt->windowStart || $processed > $attempt->windowEnd) { continue; }
-            if (!in_array($zone, $match, true)) { $other = true; continue; }
-            if ($candidate) { return ['order_unreadable', null]; }
+            if (!in_array($zone, $match, true)) { $other = $reading; continue; }
+            if ($candidate) { $context->sawAmbiguity($reading); return ['order_unreadable', null]; }
             $candidate = $reading;
         }
+        if (!$candidate && $other) { $context->sawAmbiguity($other); }
         if ($row['open']) { return [$candidate || $other ? 'order_open' : 'order_open_excluded', $candidate]; }
         return $candidate ? ['c', $candidate] : [$other ? 'other_zone_candidate' : 'n', null];
     }

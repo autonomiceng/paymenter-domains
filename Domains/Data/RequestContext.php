@@ -47,7 +47,8 @@ final class RequestContext
     private ?\Closure $purchaseObserver = null;
     public function observePurchase(\Closure $observer): void { $this->purchaseObserver = $observer; }
     public function observingPurchase(): bool { return $this->purchaseObserver !== null; }
-    public function sawAmbiguity(?string $reference = null): void { if ($this->purchaseObserver) { ($this->purchaseObserver)(PurchaseReadFact::ambiguity($reference)); } }
+    public function sawAmbiguity(OrderEvidence $order): void
+    { if ($this->purchaseObserver) { ($this->purchaseObserver)(PurchaseReadFact::ambiguity($order)); } }
     public function sawTransfer(TransferStatus $status, ?string $reference = null): void
     { if ($this->purchaseObserver && in_array($status, [TransferStatus::Pending, TransferStatus::NeedsAction], true)) { ($this->purchaseObserver)(PurchaseReadFact::transfer($status, $reference)); } }
     /** Called with each owned expiry and charge candidate as its read returns (RenewalProof saves renewal evidence). */

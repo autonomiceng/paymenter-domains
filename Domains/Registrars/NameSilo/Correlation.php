@@ -32,46 +32,47 @@ final class Correlation
                 if ($reply->outcome !== Outcome::Success) { return new Evidence; }
                 $complete = $complete && $reply->value('history_complete') === true;
                 $rows = self::rows($reply->value('order')); $ids = [];
-                if (count($rows) > 20) { $context->sawAmbiguity(); return new Evidence; }
+                if (count($rows) > 20) { return new Evidence; }
                 foreach ($rows as $row) {
                     $id = $row['order_number'] ?? null;
-                    if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id) || in_array($id, $ids, true)) { $context->sawAmbiguity(); return new Evidence; }
+                    if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id) || in_array($id, $ids, true)) { return new Evidence; }
                     $ids[] = $id;
                 }
             }
             foreach ($ids as $id) {
                 $reply = $this->client->read(Request::orderDetails($id), $context);
-                if ($reply->outcome !== Outcome::Success || $reply->value('order_number') !== $id) { $context->sawAmbiguity($id); $complete = false; continue; }
+                if ($reply->outcome !== Outcome::Success || $reply->value('order_number') !== $id) { $complete = false; continue; }
                 $complete = $complete && $reply->value('history_complete') === true;
                 $rows = self::rows($reply->value('order_details'));
-                if (!$rows || count($rows) > 200) { $context->sawAmbiguity($id); $complete = false; continue; }
+                if (!$rows || count($rows) > 200) { $complete = false; continue; }
                 foreach ($rows as $row) {
                     $label = match ($attempt->query->action) { Action::Register => 'registration', Action::Renew => 'renewal', Action::Transfer => 'transfer' };
                     if (preg_match('/^'.preg_quote($attempt->query->name, '/').' - (?i:'.$label.')$/D', $row['description'] ?? '') !== 1
                         || ($row['years_qty'] ?? null) !== (string) $attempt->query->years) {
                         try {
-                            $knownScope = preg_match('/^(.+) - ((?i:registration|renewal|transfer))$/D', $row['description'] ?? '', $parts);
-                            if (!$knownScope || CanonicalName::normalize($parts[1]) === $attempt->query->name) {
-                                $term = $row['years_qty'] ?? null;
-                                if (!$knownScope || !is_string($term) || !preg_match('/^(?:[1-9]|10)$/D', $term)
-                                    || (strcasecmp($parts[2], $label) === 0 && $term === (string) $attempt->query->years)) {
-                                    $context->sawAmbiguity($id);
-                                }
-                                $complete = false;
-                            }
-                        } catch (\InvalidArgumentException) { $context->sawAmbiguity($id); $complete = false; }
+                            if (!preg_match('/^(.+) - ((?i:registration|renewal|transfer))$/D', $row['description'] ?? '', $parts)
+                                || CanonicalName::normalize($parts[1]) === $attempt->query->name) { $complete = false; }
+                        } catch (\InvalidArgumentException) { $complete = false; }
                         continue;
                     }
                     $date = $policy?->date($reply->value('order_date'));
                     // Support binds an exact order and its otherwise unproven provider clock. Readback must agree.
                     if($attempt->execution===\Paymenter\Extensions\Servers\Domains\Data\ExecutionRecord::StaffAnswer&&$attempt->supportedOrderDate!==null){
-                        if($reply->value('order_date')!==(new \DateTimeImmutable($attempt->supportedOrderDate->value))->format('Y-m-d H:i:s')){$context->sawAmbiguity($id);$complete=false;continue;}
+                        if($reply->value('order_date')!==(new \DateTimeImmutable($attempt->supportedOrderDate->value))->format('Y-m-d H:i:s')){
+                            $context->sawAmbiguity(new OrderEvidence($attempt->binding, $attempt->query, providerReference: $id));
+                            $complete = false; continue;
+                        }
                         $date=$attempt->supportedOrderDate;
                     }
                     try { $date ??= new DateEvidence($reply->value('order_date'), ExpiryPrecision::Date, 'namesilo_order'); }
                     catch (\InvalidArgumentException|\TypeError) {} // No invented timezone for a naive timestamp.
                     if ($date?->precision === ExpiryPrecision::Instant
-                        && (new \DateTimeImmutable($date->value) < $attempt->windowStart || new \DateTimeImmutable($date->value) > $attempt->windowEnd)) { if ($attempt->providerReference !== null) { $context->sawAmbiguity($id); } $complete = false; continue; }
+                        && (new \DateTimeImmutable($date->value) < $attempt->windowStart || new \DateTimeImmutable($date->value) > $attempt->windowEnd)) {
+                        if ($attempt->providerReference !== null) {
+                            $context->sawAmbiguity(new OrderEvidence($attempt->binding, $attempt->query, providerReference: $id, processedAt: $date));
+                        }
+                        $complete = false; continue;
+                    }
                     $charge = null;
                     $credited = array_key_exists('credited_amount', $row) || array_key_exists('credited_date', $row);
                     if (($row['status'] ?? null) === 'Processed' && !$credited) {
