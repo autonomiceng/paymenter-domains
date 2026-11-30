@@ -12,7 +12,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold,DomainManagement,EnomTestRegistration,ManagementEvidence,ObservationWork,OperationFailure,OperationTerminalProof,RefundProof,StaffOperationReview,StaffOperations,StaffOperationWrites,StaffReviewRefused,StaffSyncReview,TransferInputs,TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement,EnomTestRegistration,ManagementEvidence,ObservationWork,OperationFailure,OperationTerminalProof,RefundProof,StaffOperationReview,StaffOperations,StaffOperationWrites,StaffReviewRefused,StaffSyncReview,TransferInputs,TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -141,8 +141,7 @@ final class OperationActions
             'hold'=>StaffOperationWrites::canHold($op)&&self::customerOwes($op)===null,
             'release'=>HeldRelease::offered($op,app(Clock::class)->now()),
             'refund'=>$op->state==='held'&&$op->funding_basis==='paid_invoice'
-                &&($op->action==='transfer' ? self::transferRefundOffered($op)
-                    : self::registrationRefundOffered($op)),
+                && self::refundOffered($op),
             // A closed unpaid order released its name, so Refunds can never credit it. Late money goes through the payment review.
             // Complimentary orders have no payment for the refund sweep; retry only their unfinished closure.
             'credit'=>$op->state==='rejected'&&!ReceiptReturns::settled($op)&&!ReceiptReturns::releasedUnreadable($op)&&(($op->funding_basis==='paid_invoice'&&$op->safe_code!==UnpaidAcquisitionProof::CODE)
@@ -157,25 +156,10 @@ final class OperationActions
                 :DomainManagement::canReconcile($op,app(Clock::class)->now()),
             default=>false};
     }
-    private static function registrationRefundOffered(Operation $op): bool
+    private static function refundOffered(Operation $op): bool
     {
         try {
-            if (\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt::dispositionCandidate($op)) {
-                RefundProof::requireUnsent($op, $op->domain);
-                return true;
-            }
-            return $op->safe_code !== ContactProfileHold::CODE || ContactProfileHold::unsent($op);
-        } catch (\Throwable) { return false; }
-    }
-
-    private static function transferRefundOffered(Operation $op): bool
-    {
-        try {
-            $unsent = RefundProof::paidTransferPurchaseUnsent($op);
-            if ($unsent === null) {
-                return $op->safe_code !== ContactProfileHold::CODE || ContactProfileHold::unsent($op);
-            }
-            if (!$unsent || !RefundProof::transferDispositionAvailable($op)) { return false; }
+            if ($op->action === 'transfer' && !RefundProof::transferDispositionAvailable($op)) { return false; }
             RefundProof::requireUnsent($op, $op->domain);
             return true;
         } catch (\Throwable) { return false; }
@@ -185,7 +169,10 @@ final class OperationActions
     public static function complimentaryCloseBlocked(Operation $op):bool
     {
         if($op->funding_basis!=='complimentary'||$op->state!=='rejected'||!in_array($op->action,['register','transfer'],true)){return false;}
-        try{\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireReturnable($op,$op->domain);return false;}catch(\Throwable){return true;}
+        try {
+            RefundProof::requireReturnable($op, $op->domain, $sentReason);
+            return $sentReason === null && !RefundProof::transferTimeout($op, $op->domain) && !OperationTerminalProof::safe($op, $op->domain);
+        } catch (\Throwable) { return true; }
     }
     /** A failed request with proof it ended, no end date and no earlier close. Closing records the review and changes nothing else. */
     private static function closable(Operation $op): bool

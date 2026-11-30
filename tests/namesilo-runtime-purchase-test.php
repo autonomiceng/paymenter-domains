@@ -7,11 +7,11 @@ require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use App\Models\{Credit,Role};
-use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, RetainedAcquisition};
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction,HoldingLocks,Installation,LiveReservations,OperationClaims,PricingRule,RefundProof,Refunds};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+use Paymenter\Extensions\Servers\Domains\Services\{Installation,LiveReservations,OperationClaims,PricingRule,RefundProof,Refunds};
 expect(method_exists(\Paymenter\Extensions\Servers\Domains\Contracts\RegistrationProtocol::class,'useReservation'),'Genuine acquisition protocol must bind a pre-seal reservation');
 (new Installation)->install();
 $installedFixture=true;$fixtureEnvironment=Environment::Live;
@@ -106,34 +106,26 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         commerceReject(fn () => RefundProof::requireUnsent($bad, $result->domain));
         commerceReject(fn()=>$result->update(['attempt'=>array_replace($result->attempt,['execution'=>null]) ]));$result->refresh();
         RefundProof::requireUnsent($result, $result->domain);
-        // The old writer kept the seal's possibly-sent state and recorded the local refusal separately.
-        $legacy = [...$result->attempt, 'send_state' => 'possibly_sent'];
-        restoreAcquisitionFixture([...$result->getRawOriginal(),
-            'attempt' => Crypt::encryptString(json_encode($legacy, JSON_THROW_ON_ERROR)),
-            'funding' => Crypt::encryptString(json_encode($result->funding, JSON_THROW_ON_ERROR)),
-            'started_at' => OperationAttempts::at($result->started_at), 'request_fingerprint' => $result->request_fingerprint]);
-        $clock->instant = $clock->now()->modify('+1 second');
-        $result->refresh();
-        FreshTransaction::run(static function () use ($result, $clock): void {
-            $locks = HoldingLocks::take($result->domain);
-            $locked = $locks['operations']->firstWhere('id', $result->id);
-            RefundProof::requireUnsent($locked, $locks['domain']);
-            $adopted = RetainedAcquisition::adopt($locked, new OperationWriter($clock), $clock->now());
-            expect($adopted !== null, 'The legacy local refusal adopts its original seal');
-        });
-        $result->refresh();
+        $row = DB::table('domains_operations')->where('id', $result->id);
+        $row->update(['attempt' => Crypt::encryptString(json_encode(['seal'=>'sealed','send_state'=>'possibly_sent'], JSON_THROW_ON_ERROR))]);
+        try { commerceReject(fn () => RefundProof::requireUnsent($result->fresh(), $result->domain)); }
+        finally { $row->update(['attempt' => $result->getRawOriginal('attempt')]); }
         $restore = changeAcquisitionEvidence($result, 'claim', static function (array $evidence): array {
-            unset($evidence['legacy_attempt']['execution']);
+            $evidence['identity'] = str_repeat('0', 32);
             return $evidence;
         });
         try { commerceReject(fn () => RefundProof::requireUnsent($result->fresh(), $result->domain)); }
         finally { $restore(); }
         $staff=commerceUser();$role=Role::create(['name'=>'Acquisition refunds','permissions'=>['admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
         $credit=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
-        $beforeCredit=$credit();$attempt=$result->attempt;$refunds=new Refunds($clock);
+        $beforeCredit=$credit();$token=$result->acquisitionAttemptFacts()->token;$refunds=new Refunds($clock);
+        $reply=OperationAttempts::evidence($token->operationId,$token->attemptId,'reply');
         same(['amount'=>$result->amount,'currency'=>'USD'],$refunds->refundHeld($staff,(int)$result->id,'customer_cancelled'),'Deferred sealed definitely-unsent acquisition refunds');
         same($beforeCredit+PricingRule::minor($result->amount),$credit(),'Deferred acquisition credits the paid amount once');
-        same($attempt,$result->fresh()->attempt,'Refund preserves sealed deferral audit');
+        $archived=$result->fresh()->acquisitionAttemptFacts();
+        expect($archived->token==$token && $archived->sealed() && $archived->released,'Closure retires the exact locally refused seal');
+        same($reply,OperationAttempts::evidence($token->operationId,$token->attemptId,'reply'),'Closure preserves the original local refusal');
+        same($deferrals,$result->fresh()->attempt['capacity_deferrals'],'Closure preserves the capacity deferral audit');
         same(null,$refunds->refundHeld($staff,(int)$result->id,'customer_cancelled'),'Repeated refund does not credit again');
         same($beforeCredit+PricingRule::minor($result->amount),$credit(),'Repeated refund preserves exact credit');
     }elseif($mode==='timeout'){

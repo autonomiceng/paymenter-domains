@@ -10,7 +10,9 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, Money, Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryCosts, FreshTransaction, FundsWaits, InvoiceFunding, TransferInputs, WriteHeld, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryCosts, FreshTransaction, FundsWaits, InvoiceFunding, RefundProof, TransferInputs, WriteHeld, WriteMoney};
 
 /** Ordered native and holding locks, followed by the current acquisition authority checks. */
 final readonly class AcquisitionAuthority
@@ -44,7 +46,7 @@ final readonly class AcquisitionAuthority
             || $domain->reservation_name !== $domain->domain || $domain->provider_domain_id !== null
             || $domain->provider_expires_at !== null || $domain->provider_order_id !== null || $op->provider_order_id !== null
             || $op->confirmed_expires_at !== null
-            || $all->contains(static fn ($other) => $other->id !== $op->id && (!self::resolvedOther($other)
+            || $all->contains(static fn ($other) => $other->id !== $op->id && (!self::resolvedOther($other, $domain)
                 || $other->account_fingerprint !== $op->account_fingerprint || $other->server_id !== $op->server_id
                 || $other->authority_generation !== $op->authority_generation || $other->service_id !== $op->service_id))) {
             throw new \DomainException('Acquisition authority is unavailable.');
@@ -54,13 +56,12 @@ final readonly class AcquisitionAuthority
         return $binding;
     }
 
-    private static function resolvedOther(Operation $op): bool
+    private static function resolvedOther(Operation $op, Domain $domain): bool
     {
-        // A state label alone is never proof of a safe earlier outcome.
-        return $op->state === 'rejected' && ($op->attempt['disposition'] ?? null) === 'rejected'
-            && ($op->attempt['rejection_basis'] ?? null) === 'definitely_unsent'
-            && ($op->attempt['send_state'] ?? null) === 'definitely_unsent' && AcquisitionRetryProof::unsealed($op)
-            && ($op->attempt['charge'] ?? null) === null && ($op->attempt['order_candidates'] ?? []) === [];
+        if ($op->state !== 'rejected' || !AcquisitionAttempt::key($op->action)) { return false; }
+        return OperationTerminalProof::recordedPurchase($op)
+            || (OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed
+                && (RefundProof::transferTimeout($op, $domain) || UnpaidAcquisitionProof::terminal($op, $domain)));
     }
 
     /** A fresh quote cannot expand the order's frozen spending authority. */
@@ -125,9 +126,9 @@ final readonly class AcquisitionAuthority
         if (!FundsWaits::deadlinePassed($continuation->shortfallAt, $now)) { return self::FUNDS_PROCEED; }
         if ($worker === null || $worker->token->operationId !== (int) $op->id
             || !in_array($op->state, ['running', 'uncertain'], true) || $op->completed_at !== null
-            || AcquisitionAttempt::conflicts($op) || !AcquisitionRetryProof::unsealed($op)
-            || !OperationAttempts::unsealedUnsent($worker, true)
-            || (!$worker->current && !OperationAttempts::releasedUnsent($worker, true))) {
+            || $worker->sealed()
+            || !in_array(($send = OperationAttempts::purchaseSend($op, true))->state, [PurchaseSendState::PreSeal, PurchaseSendState::Released], true)
+            || $send->latest->token != $worker->token) {
             return self::FUNDS_WAIT;
         }
         return self::retirePreSeal($op, $worker, 'registrar_balance_insufficient', $now)

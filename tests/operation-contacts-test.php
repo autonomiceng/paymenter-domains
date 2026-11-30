@@ -77,8 +77,10 @@ foreach ([false, true] as $seal) {
         $claims->seal($claimed, $preflight->inspect($claimed, $domain, $context), $clock->now());
     }
     $inject($op, ['state' => 'held', 'safe_code' => 'contact_details_required']);
+    $bound = $op->fresh()->acquisitionAttemptFacts();
     commerceReject(fn () => ContactRecovery::hold($op->id));
     commerceReject(fn () => ContactRecovery::replace($user, $op->id, 'Cannot erase a finance claim'));
+    expect($bound !== null && $op->fresh()->acquisitionAttemptFacts() == $bound, 'Refused contact recovery preserves the bound purchase attempt');
 }
 $role = Role::create(['name' => 'Synthetic contact manager', 'permissions' => ['admin.domains.manage']]);
 $staff = commerceUser(); $staff->update(['role_id' => $role->id]);

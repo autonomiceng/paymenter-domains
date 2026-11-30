@@ -92,7 +92,7 @@ final class AcquisitionResult
     private static function neverAttempted(Operation $operation): bool
     {
         $id = (int) $operation->id;
-        return !OperationAttempts::hasAttempts($id, AcquisitionAttempt::key($operation->action), true)
+        return OperationAttempts::purchaseSend($operation, true)->state === PurchaseSendState::NeverClaimed
             && ($operation->registrar_key !== 'namesilo' || !ProfileContactOperation::where('operation_id', $id)->lockForUpdate()->first(['id']));
     }
 
@@ -101,8 +101,7 @@ final class AcquisitionResult
     {
         if (!AcquisitionRetryProof::releasedForReadmission($operation, $prior, $lock)
             || !self::ownsAttempt($operation, $window, $prior, $lock)
-            || ($window->expiryReason === 'acquisition_definitely_unsent'
-                && AcquisitionAttempt::purchaseRefusal($operation, $lock) === null)) { return false; }
+            || !ContactProfileHold::allowsPurchaseDisposition($operation, $lock)) { return false; }
         return $operation->safe_code === null
             || $operation->safe_code === 'processing'
             || ($operation->safe_code === 'write_rate_limited' && AcquisitionRetryProof::deferred($prior, $lock));
@@ -137,8 +136,9 @@ final class AcquisitionResult
         $id = (int) $operation->id;
         $current = Operation::whereKey($id)->lockForUpdate()->firstOrFail();
         $row = self::row($operation, true);
-        $latest = OperationAttempts::latest($id, $key, true);
-        if ((int) $row->revision !== $expectedRevision || $latest?->token != $expectedAttempt
+        $send = OperationAttempts::purchaseSend($current, true);
+        $latest = $send->latest;
+        if ($send->state === PurchaseSendState::Unresolved || (int) $row->revision !== $expectedRevision || $latest?->token != $expectedAttempt
             || $current->transition_revision !== $operation->transition_revision || $current->state !== $operation->state
             || $current->safe_code !== $operation->safe_code || $current->completed_at !== null) {
             throw new \DomainException('Acquisition admission changed.');
@@ -172,7 +172,7 @@ final class AcquisitionResult
                 ? $contact !== null && (int) $contact->id === $expectedContact
                 : $expectedContact === null && AcquisitionRetryProof::localRecovery($operation, $now);
             if ($row->first_claim_at === null || !$latest || !$window || $window->fits($now) || $operation->state === 'queued'
-                || !OperationAttempts::replaceable($latest, $now, lock: true) || !$eligible) {
+                || !$send->replaceablePreSeal($now) || !self::ownsAttempt($operation, $window, $latest, true) || !$eligible) {
                 throw new \DomainException('The acquisition worker cannot be recovered.');
             }
             $origin = AcquisitionAdmission::tryFrom($window->origin);
@@ -186,10 +186,10 @@ final class AcquisitionResult
                 throw new \DomainException('The acquisition hold no longer permits contact correction.');
             }
         } else {
-            $refused = $admission === AcquisitionAdmission::StaffRelease
-                ? AcquisitionAttempt::purchaseRefusal($operation, true) : null;
+            $refused = $admission === AcquisitionAdmission::StaffRelease && $send->state === PurchaseSendState::LocalRefusal;
             if ($operation->state !== 'held' || $operation->lease_expires_at !== null
-                || ($refused === null && !AcquisitionRetryProof::releasedForReadmission($operation, $latest, true))) {
+                || (!$refused && !$send->releasedOrUnclaimed())
+                || !ContactProfileHold::allowsPurchaseDisposition($operation, true)) {
                 throw new \DomainException('The acquisition hold no longer permits release.');
             }
             $refusal = $admission === AcquisitionAdmission::TestCapacity
@@ -227,8 +227,8 @@ final class AcquisitionResult
             }
             $proof['approval_id'] = $approvalId;
         }
-        if (isset($refused) && $refused->current) {
-            if (OperationWriter::at($now)->releaseUnsentAcquisition($refused->token, requireUnusedGrant: false) !== Transition::Applied) {
+        if ($refused ?? false) {
+            if (OperationWriter::at($now)->releaseUnsentAcquisition($latest->token) !== Transition::Applied) {
                 throw new \DomainException('The refused purchase has changed.');
             }
             $operation->reloadAcquisitionAttempt();
@@ -265,7 +265,6 @@ final class AcquisitionResult
                 'window_ends_at' => OperationAttempts::at($now->modify('+'.ExecuteOperation::EXECUTION_SECONDS.' seconds')),
                 'transfer_input_until' => $cutoff === null ? null : OperationAttempts::at($cutoff),
                 'window_expiry_reason' => match (true) {
-                    isset($refused) => 'acquisition_definitely_unsent',
                     in_array($hold, ['namesilo_account_guard', 'registrar_price_increased'], true) => $hold,
                     $admission === AcquisitionAdmission::StaffRelease && $hold !== null && $hold !== 'processing' => $hold,
                     default => 'write_rate_limited',

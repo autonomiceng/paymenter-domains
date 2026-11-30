@@ -127,7 +127,8 @@ foreach (['failed', 'cancelled', 'succeeded'] as $state) {
 $unsent = Operation::create(['domain_id' => $pending->id, 'service_id' => $service->id, 'server_id' => $binding->serverId,
     'registrar_key' => 'enom', 'account_fingerprint' => $binding->fingerprint, 'authority_generation' => 1, 'action' => 'register',
     'operation_key' => 'synthetic-proved-unsent', 'term' => 1, 'currency' => 'USD', 'amount' => '10.00', 'state' => 'rejected',
-    'attempt' => ['seal' => 'absent', 'send_state' => 'definitely_unsent', 'disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent'], 'policy' => [], 'payload' => []]);
+    'policy' => [], 'payload' => []]);
+DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::recordUnsent($unsent, null, $clock->now()));
 same('ready', $reader->preview($target, $context)->code, 'Existing bound definitive-unsent proof may be reviewed without authority');
 $before = count($wire->calls);
 DB::transaction(function () use ($reader, $target, $context): void { try { $reader->preview($target, $context); expect(false, 'Outer transaction forbidden'); } catch (LogicException) {} });

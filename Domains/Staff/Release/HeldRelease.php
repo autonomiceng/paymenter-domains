@@ -6,9 +6,9 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,ComplimentaryInvoices,ContactDetails,ContactProfileHold,ContactRecovery,ContactSetup,EnomTestRegistration,EnomTestRenewal,EnomTestTransfer,HoldingLocks,OperationClaims,RefundProof,RenewalFunding,RenewalStop,StaffOperationReview,StaffOperationWrites,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,ComplimentaryInvoices,ContactDetails,ContactProfileHold,ContactRecovery,ContactSetup,EnomTestRegistration,EnomTestRenewal,EnomTestTransfer,FinancialAdjustments,HoldingLocks,OperationClaims,OperationFailure,OperationRefused,RefundProof,RenewalFunding,RenewalStop,StaffOperationReview,StaffOperationWrites,TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission,AcquisitionAdmissionOutcome,AcquisitionAttempt,AcquisitionLane,AcquisitionResult,AcquisitionRetryProof,OperationWriter,StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission,AcquisitionAdmissionOutcome,AcquisitionAttempt,AcquisitionLane,AcquisitionResult,AcquisitionRetryProof,OperationAttempts,OperationWriter,PurchaseSendState,StepKey};
 /** Releases a held request back to the queue. The offer and the locked writer run the same check over complete native facts. */
 final class HeldRelease
 {
@@ -63,18 +63,16 @@ final class HeldRelease
     {
         $facts=self::facts($op,$l);$proof=ReleaseDecision::decide($facts);
         if($proof instanceof ReleaseRefusal){throw new \DomainException($proof->message($facts));}
-        // The balance retry check already proved its retained claim unsent under its original shortfall reason.
         if ($proof === ReleaseProof::Unsent) {
-            if (AcquisitionAttempt::key($op->action)) {
-                if (AcquisitionAttempt::purchaseRefusal($op, \Illuminate\Support\Facades\DB::transactionLevel() > 0)) {
-                    RefundProof::requireUnsent($op, $l['domain']);
-                } else {
-                    RefundProof::requireUnsentForAdmission($op, $l['domain']);
-                }
+            $prior = RefundProof::requireUnsent($op, $l['domain'], at: $now);
+            if (AcquisitionAttempt::key($op->action)
+                && (!ContactProfileHold::allowsPurchaseDisposition($op, \Illuminate\Support\Facades\DB::transactionLevel() > 0)
+                    || (!($prior?->current && $prior->sealed()) && !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)))) {
+                throw new OperationRefused(OperationFailure::ProviderEvidence);
             }
-            else { RefundProof::requireUnsent($op, $l['domain']); }
+        } elseif ($proof === ReleaseProof::Unattempted) {
+            StaffOperationWrites::requireUnattempted($op,$l);
         }
-        elseif($proof===ReleaseProof::Unattempted){StaffOperationWrites::requireUnattempted($op,$l);}
         if(($op->action==='renew'?RenewalStop::blocksRenewal($l):$l['cancel']->contains('service_id',$op->service_id))||!in_array($l['service']->status,['pending','active'],true)) { throw new \DomainException('Service lifecycle changed.'); }
         if($op->action==='renew'){RenewalFunding::requireCurrent($op,$l);}
         else { if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l);}ContactSetup::validate($op);
@@ -105,7 +103,8 @@ final class HeldRelease
         $context=[...$context,'balanceRetry'=>OperationClaims::balanceRefusalRetryable($op),'contactRetry'=>$contactHold&&ContactProfileHold::unsent($op,retry:true)];
         // The retained contact step cannot be reopened or send different details; cancellation still uses its unsent proof.
         if($contactHold&&($blocked=ContactProfileHold::releaseBlocked($op))!==null){return new ReleaseFacts(...$context,contactBlocked:$blocked);}
-        $refused = $acquisition && AcquisitionAttempt::purchaseRefusal($op, \Illuminate\Support\Facades\DB::transactionLevel() > 0) !== null;
+        $refused = $acquisition && $code === 'acquisition_definitely_unsent'
+            && in_array(OperationAttempts::purchaseSend($op)->state, [PurchaseSendState::LocalRefusal, PurchaseSendState::Released], true);
         return new ReleaseFacts(...$context,testCallRetry:OperationClaims::testCallRefusalRetryable($op),
             accountGuardRetry:OperationClaims::accountGuardRetryable($op), purchaseRefused: $refused);
     }

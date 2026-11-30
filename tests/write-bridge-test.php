@@ -2,8 +2,13 @@
 // Synthetic admitted bridges; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/write-fixture.php';
+require_once __DIR__.'/Support/staff-panel.php';
+use App\Models\Service;
+use Illuminate\Support\Facades\Auth;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, Money, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{RegistrarFactories, RegistrarRegistry, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{Refunds, WriteAcceptance, WriteFeatures};
 $off = new WriteFeatures;
 foreach ([Action::Register, Action::Transfer, Action::Renew] as $action) { commerceReject(fn () => $off->requireEnabled($action)); }
 commerceReject(fn () => $off->requireManagement());
@@ -14,7 +19,25 @@ $stale = $new(placeholderComFixtureName('disabled-stale-placeholder.com')); $cla
 $clock->instant = $clock->now()->modify('+361 seconds'); $stale = $engine->execute($stale->id);
 same(['held', 'write_disabled', 'absent', null], [$stale->state, $stale->safe_code, $stale->attempt['seal'], $stale->lease_expires_at],
     'Disabled writes leave the expired unsealed worker in an admission hold');
-same([], $transport->calls, 'The admission hold sends nothing'); $clock->instant = $clock->now()->modify('-361 seconds');
+app()->instance(Clock::class, $clock);
+$staff = staffUser(['admin.domains.view', 'admin.domains.manage', 'admin.invoices.update']);
+$priorUser = Auth::user();
+Auth::setUser($staff);
+try {
+    expect(OperationActions::relevant('refund', $stale), 'Staff can cancel the unsent purchase');
+} finally {
+    $priorUser ? Auth::setUser($priorUser) : Auth::forgetUser();
+}
+$refunds = new Refunds($clock);
+$refunds->refundHeld($staff, $stale->id, 'staff_review');
+$stale = $stale->fresh();
+same(Service::STATUS_CANCELLED, $stale->domain->service->status, 'Cancel and refund closes the service');
+same($stale->amount, $stale->funding['refund']['amount'] ?? null, 'The full unsent purchase payment is returned');
+$returned = nativeFinancialSnapshot($stale);
+same(null, $refunds->creditRejected($stale->id), 'A retry starts no second return');
+same($returned, nativeFinancialSnapshot($stale), 'The settled return is unchanged after retry');
+same([], $transport->calls, 'Cancellation and refund leave the purchase unsent');
+$clock->instant = $clock->now()->modify('-361 seconds');
 $bridge = $build($enomBinding); $op = $new(placeholderComFixtureName('bridge-enom-placeholder.com'));
 $result = $engine->execute($op->id); same(1, count($transport->calls), 'Enom bridge called once');
 same('uncertain', $result->state, 'Bridge does not interpret outcome'); $call = $transport->calls[0];

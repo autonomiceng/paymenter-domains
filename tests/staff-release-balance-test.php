@@ -304,8 +304,6 @@ foreach(['seal','send_state','funding','extra'] as $fault){
     $unsafe->attempt=$attempt;expect(!OperationClaims::testCallRefusalRetryable($unsafe),'Price release rejects changed '.$fault.' proof');
 }
 $ceiling=$priceHeld->cost;$amount=$priceHeld->amount;$priceClaim=$priceHeld->attempt['claim_key'];$priceFunding=$priceHeld->funding['claim'];
-$unreleased=clone $priceHeld;$unreleased->state='queued';$unreleased->safe_code=null;
-expect(!OperationClaims::testCallRefusalUnsent($unreleased),'A retained price claim needs its completed release audit to readmit');
 foreach(['6.01','6.00'] as $quoteCost){
     $clock->instant=$clock->now()->modify('+600 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
     config(['domains.enom_writes.registration'=>true]);

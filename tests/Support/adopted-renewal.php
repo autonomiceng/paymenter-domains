@@ -16,11 +16,11 @@ function adoptedRenewalFixture(Environment $environment = Environment::Live, boo
 {
     config(['app.url' => 'https://domains-tests.invalid']);
     $f = adoptionHoldingFixture($environment, $retainedHistory ? static function ($f, $d): void {
-        \Paymenter\Extensions\Servers\Domains\Models\Operation::create(['domain_id' => $d->id, 'service_id' => $f['service']->id,
+        $op = \Paymenter\Extensions\Servers\Domains\Models\Operation::create(['domain_id' => $d->id, 'service_id' => $f['service']->id,
             'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint,
             'authority_generation' => $d->authority_generation, 'action' => 'register', 'operation_key' => 'retained-definitely-unsent',
-            'term' => 1, 'currency' => 'USD', 'amount' => '10.00', 'state' => 'rejected', 'policy' => [], 'payload' => [],
-            'attempt' => ['seal' => 'absent', 'send_state' => 'definitely_unsent', 'disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent']]);
+            'term' => 1, 'currency' => 'USD', 'amount' => '10.00', 'state' => 'rejected', 'policy' => [], 'payload' => []]);
+        DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::recordUnsent($op, null, $f['clock']->now()));
     } : null); extract($f);
     attachHolding($f); $bindings->setProcessing($binding->serverId, true, syntheticActivation()); $domain->refresh(); $service->update(['status' => 'active']);
     \App\Models\Setting::updateOrCreate(['key'=>'credits_auto_use','settingable_type'=>null], ['value'=>false,'type'=>'boolean']);

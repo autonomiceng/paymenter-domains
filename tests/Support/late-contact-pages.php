@@ -19,9 +19,9 @@ foreach([0,1]as$i){
     Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::hold($late->id);
     Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::hold($missing->id);
     $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);$user->unsetRelation('properties');
-    // Test uncertain evidence before restoring the explicit unsent attempt for recovery.
-    $unsent=['seal'=>'absent','send_state'=>'definitely_unsent'];$heldRaw=$late->fresh()->getRawOriginal();
-    foreach([['seal'=>'absent','send_state'=>'possibly_sent'],['seal'=>'sealed','send_state'=>'sent'],['execution'=>null]]as$attempt){
+    // The operation envelope cannot prove whether the acquisition was sent.
+    $heldRaw=$late->fresh()->getRawOriginal();
+    foreach([['seal'=>'absent','send_state'=>'definitely_unsent'],['seal'=>'absent','send_state'=>'possibly_sent'],['seal'=>'sealed','send_state'=>'sent'],['execution'=>null]]as$attempt){
         Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$late->id)->update($heldRaw);
         $late->fresh()->update(['attempt'=>$attempt]);$heldBefore=$late->fresh()->getRawOriginal();
         foreach(['show','code']as$page){
@@ -35,7 +35,6 @@ foreach([0,1]as$i){
         same($heldBefore,$late->fresh()->getRawOriginal(),'Refused recovery preserves unknown or sent attempt');
     }
     Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$late->id)->update($heldRaw);
-    $late->fresh()->update(['attempt'=>$unsent]);
     $clock->instant=$now->modify('+30 days');Carbon\Carbon::setTestNow($clock->instant);Carbon\CarbonImmutable::setTestNow($clock->instant);
     foreach(['show','setup','code']as$page){
         $html=$controller->$page($request($user),$late->domain_id)->render();
@@ -43,20 +42,15 @@ foreach([0,1]as$i){
         expect(str_contains($html,$page==='show'?'Update your details so we can finish the transfer.':'Save details and continue'),'Late contact fix remains available');
         expect(!str_contains($html,'before we continue'),'Late overview makes no continuation promise');
     }
-    $r=$request($user);$r->setMethod('POST');$r->request->set('_request_key',Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($r,'owner:'.$late->domain_id.':recovery'));
-    $session->forget('errors');$r->request->set('contact',\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($user)['registrant']);$actions->contacts($r,$late->domain_id);
-    same(null,$session->get('errors'),'Proven-unsent recovery POST succeeds');
-    same('transfer_setup_review_required',$late->fresh()->safe_code,'Proven-unsent recovery retains staff review');
-    same(1,count($late->fresh()->policy['contact_readmissions']),'Proven-unsent recovery records one audit');
-    same($unsent,$late->fresh()->attempt,'Recovery preserves explicit proven-unsent evidence');
-    // Restore the original no-attempt case for its existing cutoff and staff checks.
-    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$late->id)->update($heldRaw);
     $html=$controller->code($request($user),$missing->domain_id)->render();
     expect(!str_contains($html,'Save details and continue'),'No late correction without saved code');
     expect(str_contains($html,'The time to enter or change this auth code has passed.'),'Missing-code cutoff guidance');
     $r=$request($user);$r->setMethod('POST');$r->request->set('_request_key',Paymenter\Extensions\Servers\Domains\Http\FormKeys::issue($r,'owner:'.$late->domain_id.':recovery'));
     $before=[$state->calls,$state->reads,$late->fresh()->payload['epp'],$late->fresh()->policy['paid_at']];
+    $session->forget('errors');
     $r->request->set('contact',\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($user)['registrant']);$response=$actions->contacts($r,$late->domain_id);same(302,$response->getStatusCode(),'Real owner recovery POST redirects');
+    same(null,$session->get('errors'),'Proven-unsent recovery POST succeeds');
+    same(null,$late->fresh()->acquisitionAttemptFacts(),'Contact correction does not start a purchase attempt');
     same('held',$late->fresh()->state,'Late contact correction remains held');
     same('transfer_setup_review_required',$late->fresh()->safe_code,'POST commits a staff-review hold');
     same(1,count($late->fresh()->policy['contact_readmissions']),'POST has one audited readmission');

@@ -4,16 +4,22 @@ declare(strict_types=1);
 $fixtureEnding = 'example.com';
 require __DIR__.'/Support/operation-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, OperationTerminalProof, Refunds};
 // The synthetic catalogue explicitly supports the reserved compound ending example.com.
 $op = $new(reservedFixtureName('unsent.example.com')); [$claimed] = $claims->claim($op->id); $held = $claims->finish($claimed);
 same('held', $held->state, 'Completed unsealed worker held');
 same('pre_send_interrupted', $held->safe_code, 'Completed unsealed worker retains the expected refusal');
 $result = OperationTerminalProof::encode($claims, $op->id); same('rejected', $result->state, 'Normalized definitely-unsent terminal proof');
-$terminal = \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::evidence((int)$result->id, null, 'terminal');
+$terminal = OperationAttempts::evidence((int)$result->id, null, 'terminal');
 same('definitely_unsent', $terminal['outcome'] ?? null, 'Terminal proof belongs to the operation ledger');
 same($result->operation_key, $terminal['evidence']['operation_key'], 'Terminal proof identifies the retained operation');
 commerceReject(fn()=>DomainReservations::releaseTerminal($result->domain->domain));
+$audit = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'terminal'])->whereNull('attempt_id');
+$audit->update(['source' => 'reply']);
+try { commerceReject(fn () => (new Refunds($clock))->creditRejected($result->id)); }
+finally { $audit->update(['source' => 'local']); }
 expect((new Refunds($clock))->creditRejected($result->id)!==null,'Exact unsent account credit commits through engine');
 DomainReservations::releaseTerminal($result->domain->domain); same(null, $result->domain->fresh()->reservation_name, 'Reservation service releases proven unsent only after credit');
 foreach (['sealed', 'expired'] as $mode) {
@@ -27,33 +33,11 @@ foreach (['sealed', 'expired'] as $mode) {
     same($op->domain->domain, $op->domain->fresh()->reservation_name, 'An unresolved or expired worker cannot release the reservation');
     $clock->instant = $now;
 }
-// Missing terminal send evidence must refuse quietly in both claim shapes.
-foreach (['register','transfer'] as $action) {
-    foreach ([false,true] as $claimed) {
-        $key='synthetic-terminal-'.$action;
-        $attempt=['test_call_refusals'=>[['phase'=>'preflight','refused_at'=>$now->format(DATE_ATOM),'dispatch_attempted_at'=>null,'authorized_cost'=>null]],
-            'seal'=>'absent','send_state'=>'definitely_unsent','disposition'=>'rejected','rejection_basis'=>'definitely_unsent',
-            'terminal'=>['operation_key'=>$key,'generation'=>1]];
-        if($claimed){$attempt['claim_key']=str_repeat('a',32);}
-        $proof=new \Paymenter\Extensions\Servers\Domains\Models\Operation(['action'=>$action,'registrar_key'=>'enom','state'=>'rejected',
-            'safe_code'=>'enom_test_call_cap','authority_generation'=>1,'operation_key'=>$key,'attempt'=>$attempt,
-            'funding'=>$claimed?['claim'=>[]]:[],'cost'=>[],'policy'=>[],
-            'started_at'=>$claimed?$now:null,'request_fingerprint'=>$claimed?str_repeat('a',64):null]);
-        expect(\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::testCallRefusalUnsent($proof),'Complete terminal proof qualifies');
-        if ($action === 'register' && $claimed) {
-            $domain = $result->domain;
-            $proof->fill($domain->only(['server_id', 'service_id', 'account_fingerprint']));
-            expect(OperationTerminalProof::safe($proof, $domain), 'Registration terminal proof accepts earlier cap history');
-            $foreign = clone $proof;
-            $foreign->attempt = [...$attempt, 'terminal' => ['operation_key' => $key, 'generation' => 2]];
-            expect(!OperationTerminalProof::safe($foreign, $domain), 'Earlier cap history cannot validate a foreign terminal decision');
-        }
-        foreach ([['seal'],['send_state'],['seal','send_state']] as $missing) {
-            $broken=clone $proof;$facts=$attempt;foreach($missing as $field){unset($facts[$field]);}$broken->attempt=$facts;
-            set_error_handler(static function(int $severity,string $message,string $file,int $line):never{throw new ErrorException($message,0,$severity,$file,$line);});
-            try{same(false,\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::testCallRefusalUnsent($broken),'Missing terminal fields quietly refuse');}
-            finally{restore_error_handler();}
-        }
-    }
-}
+// Projecting a terminal envelope alone cannot replace the persisted audit.
+$forged = new \Paymenter\Extensions\Servers\Domains\Models\Operation([
+    ...$result->only(['action', 'registrar_key', 'state', 'safe_code', 'authority_generation', 'operation_key',
+        'service_id', 'server_id', 'account_fingerprint', 'domain_id']),
+    'attempt' => $result->fresh()->attempt,
+]);
+expect(!OperationTerminalProof::safe($forged, $result->domain), 'Terminal send proof requires the actual purchase ledger');
 echo "Terminal proof retains paid reservations until exact unsent credit commits\n"; $nativeSuccessful = true;

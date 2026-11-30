@@ -8,7 +8,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, ReadToken, SealTerms, StepKey, Transition, WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, ReadToken, SealTerms, StepKey, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Services\FoundationSchema;
 
 // Registry does not install the operation tables yet; this test installs them beside the foundation.
@@ -73,14 +74,24 @@ same(true, OperationAttempts::attempt($unsent)->sealed(), 'The seal survives the
 // A new acquisition needs the retired TEST refusal, but reads its own reply.
 $acquisitionId = $operation('writer-capacity-history', 'register');
 $acquisition = new StepKey('register', 1);
-$previous = $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60), ['digest' => str_repeat('a', 64)]));
-$in(fn () => $writer->seal($previous, $terms()));
+$operationRow = Operation::findOrFail($acquisitionId);
+$funding = ['invoice_id' => 1];
+$previous = $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60), ['digest' => str_repeat('a', 64), 'funding' => $funding]));
+$in(fn () => $writer->seal($previous, $terms(), ['funding' => $funding]));
+same(Transition::Applied, $in(fn () => $writer->consumeGrant($previous)), 'The purchase grant was consumed');
+same(PurchaseSendState::Unresolved, OperationAttempts::purchaseSend($operationRow)->state,
+    'A consumed purchase grant without a reply keeps the purchase unresolved');
 $refusal = ['phase' => 'purchase', 'refused_at' => $clock->now()->format(DATE_ATOM),
     'dispatch_attempted_at' => $clock->now()->format(DATE_ATOM), 'authorized_cost' => ['amount' => '8.120000', 'currency' => 'USD']];
 same(Transition::Applied, $in(fn () => $writer->refuseTestCapacity($previous, $refusal, false)), 'Local TEST refusal retires the sealed attempt');
 $current = $in(fn () => $writer->claim($acquisitionId, $acquisition, $later(60), ['digest' => str_repeat('b', 64)]));
+$decision = OperationAttempts::purchaseSend($operationRow);
+same(PurchaseSendState::PreSeal, $decision->state, 'A durable refusal permits the current pre-seal worker');
+expect($decision->latest?->token == $current, 'The decision retains the exact current worker');
 $history = DB::table(OperationSchema::EVIDENCE)->where('attempt_id', $previous->attemptId);
 (clone $history)->where('kind', 'reply')->update(['evidence' => 'unreadable']);
+same(PurchaseSendState::Unresolved, OperationAttempts::purchaseSend($operationRow)->state,
+    'Unreadable earlier send proof blocks decisions on the latest claim');
 $projected = AcquisitionAttempt::of($acquisitionId, 'register')->attempt();
 same([$current->claimKey, [$refusal]], [$projected['claim_key'], $projected['test_call_refusals']],
     'An unreadable retired reply leaves the current claim and TEST refusal history readable');

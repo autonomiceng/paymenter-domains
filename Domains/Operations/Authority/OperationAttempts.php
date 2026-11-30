@@ -6,6 +6,9 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Services\RefundProof;
 
 /** Reads steps, attempts and evidence. Callers that act on a result hold the operation lock. */
 final class OperationAttempts
@@ -51,30 +54,90 @@ final class OperationAttempts
             || !self::definitelyUnsent($attempt)) { return false; }
         $token = $attempt->token;
         $reply = self::evidence($token->operationId, $token->attemptId, 'reply', $lock);
-        return ($reply['source'] ?? null) === 'local_refusal' && ($reply['outcome'] ?? null) === 'unsent'
-            && !self::hasAcquisitionSettlementEvidence($token, $lock);
+        if (($reply['source'] ?? null) !== 'local_refusal' || ($reply['outcome'] ?? null) !== 'unsent'
+            || !is_string($reply['recorded_at'] ?? null)) { return false; }
+        $at = new \DateTimeImmutable($reply['recorded_at']);
+        $grant = $attempt->grantConsumedAt;
+        return $at >= $attempt->sealedAt && ($grant === null || $grant >= $attempt->sealedAt && $grant < $attempt->dispatchUntil && $at >= $grant)
+            && (!$attempt->released || $attempt->releasedAt >= $at)
+            && !self::hasAcquisitionSettlementEvidence($token, $lock)
+            && self::evidence($token->operationId, $token->attemptId, 'decision', $lock) === null;
     }
 
-    /** Null means there is no purchase step. Every retained attempt must independently prove no send. */
-    public static function unsentPurchase(int $operationId, StepKey $key, bool $lock = false): ?bool
+    /** Every predecessor must be released with its own negative send proof. */
+    public static function purchaseSend(Operation $op, ?bool $lock = null): PurchaseSendDecision
     {
-        $step = self::step($operationId, $key, $lock);
-        if (!$step) { return null; }
-        $rows = DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)->orderBy('ordinal')
-            ->when($lock, fn ($q) => $q->lockForUpdate())->get();
-        if ($step->current_attempt_id !== null && (int) $step->current_attempt_id !== (int) ($rows->last()->id ?? 0)) {
-            return false;
-        }
-        foreach ($rows as $row) {
-            $attempt = self::facts($operationId, $step, $row);
-            $unsent = $attempt->current
-                ? !$attempt->released && self::locallyRefused($attempt, $lock)
-                : self::releasedUnsent($attempt, $lock);
-            if (!$unsent) {
-                return false;
+        $lock ??= DB::transactionLevel() > 0;
+        $unresolved = new PurchaseSendDecision(PurchaseSendState::Unresolved);
+        $key = AcquisitionAttempt::key($op->action);
+        if (!$key || !$op->exists || !$op->id) { return $unresolved; }
+
+        try {
+            if ($op->provider_order_id !== null || $op->confirmed_expires_at !== null
+                || array_intersect_key($op->receiptFunding(), ['claim' => true, 'seal' => true])
+                || array_intersect_key($op->cost ?? [], ['actual' => true, 'execution' => true])
+                || array_key_exists('dispatch_attempted_at', $op->operationPolicy())) { return $unresolved; }
+            $id = (int) $op->id;
+            $step = $op->acquisitionStepAbsent() ? null : self::step($id, $key, $lock);
+            $rows = $step ? DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)
+                ->orderBy('ordinal')->when($lock, fn ($q) => $q->lockForUpdate())->get()->all() : [];
+            if (($step->current_attempt_id ?? null) !== null
+                && (int) $step->current_attempt_id !== (int) (end($rows)->id ?? 0)) { return $unresolved; }
+
+            $raw = $op->getAttributes();
+            if (isset($raw['started_at']) || isset($raw['request_fingerprint']) || isset($raw['lease_expires_at'])) { return $unresolved; }
+            $stored = isset($raw['attempt']) ? self::decodeEvidence($raw['attempt']) : [];
+            if (!$rows) {
+                $knownClosure = $op->state === 'rejected' && (
+                    isset($stored['transfer_timeout']) && RefundProof::transferTimeout($op, $op->domain)
+                    || $op->safe_code === UnpaidAcquisitionProof::CODE && $stored === UnpaidAcquisitionProof::attempt($op));
+                return $stored === [] || $knownClosure ? new PurchaseSendDecision(PurchaseSendState::NeverClaimed) : $unresolved;
             }
+            if ($stored !== []) { return $unresolved; }
+
+            $evidence = self::evidenceMany([$id], ['claim', 'admission', 'test_capacity', 'capacity'], $lock)[$id] ?? [];
+            $prior = $origin = null;
+            foreach ($rows as $index => $row) {
+                $facts = self::facts($id, $step, $row);
+                $proof = $evidence[$facts->token->attemptId] ?? [];
+                $claim = $proof['claim']['evidence'] ?? [];
+                $capacity = $proof['test_capacity']['evidence'] ?? null;
+                if ($facts->token->ordinal !== $index + 1 || !self::recordedLease($facts)
+                    || in_array(self::UNREADABLE, $proof, true)
+                    || ($proof['claim']['source'] ?? null) !== 'local' || ($proof['claim']['outcome'] ?? null) !== 'claimed'
+                    || ($claim['identity'] ?? null) !== $facts->token->claimKey || !is_string($proof['claim']['recorded_at'] ?? null)
+                    || ($capacity !== null && (!AcquisitionRetryProof::testCallHistory([$capacity])
+                        || $capacity['phase'] !== ($facts->sealed() ? 'purchase' : 'preflight')))
+                    || (array_key_exists('origin_attempt_id', $claim) && ($origin === null || $claim['origin_attempt_id'] !== $origin['id']))) {
+                    return $unresolved;
+                }
+                $claimed = new \DateTimeImmutable($proof['claim']['recorded_at']);
+                if ($claimed < ($prior?->releasedAt ?? $facts->claimedAt) || ($facts->released && $claimed > $facts->releasedAt)) {
+                    return $unresolved;
+                }
+                if (!isset($claim['origin_attempt_id'])) { $origin = [...$claim, 'id' => $facts->token->attemptId]; }
+                // Missing pre-seal funding blocks readmission at its funding gate. It cannot establish a send.
+                if (!is_string($origin['digest'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $origin['digest'])
+                    || (array_key_exists('funding', $origin) && !is_array($origin['funding']))
+                    || ($facts->sealed() && (!isset($origin['funding']) || $origin['digest'] !== $facts->requestDigest
+                        || ($proof['admission']['source'] ?? null) !== 'local'
+                        || ($proof['admission']['evidence']['funding'] ?? null) !== $origin['funding']))) { return $unresolved; }
+
+                if ($facts->current) {
+                    $state = $facts->sealed() ? PurchaseSendState::LocalRefusal : PurchaseSendState::PreSeal;
+                    if ($facts->released || !($facts->sealed() ? self::locallyRefused($facts, $lock) : self::unsealedUnsent($facts, $lock))) {
+                        return $unresolved;
+                    }
+                } else {
+                    if (!self::releasedUnsent($facts, $lock)) { return $unresolved; }
+                    $state = PurchaseSendState::Released;
+                }
+                $prior = $facts;
+            }
+            return new PurchaseSendDecision($state, $prior);
+        } catch (DecryptException|\JsonException|\DomainException|\ValueError|\TypeError|\DateException) {
+            return $unresolved;
         }
-        return true;
     }
 
     public static function recordedLease(AttemptFacts $attempt): bool
@@ -92,15 +155,6 @@ final class OperationAttempts
     {
         return DB::table(OperationSchema::STEPS)->where(['operation_id' => $operationId, 'step_type' => $key->type, 'sequence' => $key->sequence])
             ->when($lock, fn ($q) => $q->lockForUpdate())->first();
-    }
-
-    /** An inconsistent current pointer must not turn a claimed operation into an unattempted one. */
-    public static function hasAttempts(int $operationId, StepKey $key, bool $lock = false): bool
-    {
-        $step = self::step($operationId, $key, $lock);
-        return $step !== null && ($step->current_attempt_id !== null
-            || DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)
-                ->when($lock, fn ($q) => $q->lockForUpdate())->first(['id']) !== null);
     }
 
     /** The latest attempt, provided any current pointer names that attempt. */
@@ -202,7 +256,7 @@ final class OperationAttempts
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('e.id')->get(['e.*', 'r.recovery_count']);
         $found = [];
         foreach ($rows as $row) {
-            try { $proof = self::decoded($row); }
+            try { $proof = self::decodeEvidenceRow($row); }
             catch (DecryptException|\JsonException) { $proof = self::UNREADABLE; }
             $found[(int) $row->operation_id][] = ['kind' => $row->kind, 'attempt_id' => (int) $row->attempt_id,
                 'recovery_count' => (int) $row->recovery_count, ...$proof];
@@ -257,7 +311,7 @@ final class OperationAttempts
     {
         $row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $operationId, 'attempt_id' => $attemptId, 'kind' => $kind])
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('id')->first();
-        return $row ? self::decoded($row) : null;
+        return $row ? self::decodeEvidenceRow($row) : null;
     }
 
     /** The exact counter refusal and, after seal, the durable proof that this attempt did not reach handoff. */
@@ -291,13 +345,13 @@ final class OperationAttempts
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('id')->get();
         foreach ($rows as $row) {
             $slot = &$found[(int) $row->operation_id][(int) ($row->attempt_id ?? 0)][$row->kind];
-            if ($slot === null) { try { $slot = self::decoded($row); } catch (DecryptException|\JsonException) { $slot = self::UNREADABLE; } }
+            if ($slot === null) { try { $slot = self::decodeEvidenceRow($row); } catch (DecryptException|\JsonException) { $slot = self::UNREADABLE; } }
             unset($slot);
         }
         return $found;
     }
 
-    private static function decoded(object $row): array
+    public static function decodeEvidenceRow(object $row): array
     {
         return ['source' => $row->source, 'outcome' => $row->outcome, 'observed_at' => self::time($row->observed_at)?->format(DATE_ATOM),
             'recorded_at' => self::time($row->recorded_at)?->format(DATE_ATOM), 'evidence' => self::decodeEvidence($row->evidence)];
@@ -313,7 +367,7 @@ final class OperationAttempts
             ->join(OperationSchema::STEPS.' as s', 's.id', '=', 'a.step_id')
             ->where(['s.operation_id' => $operationId, 's.step_type' => $key->type, 's.sequence' => $key->sequence, 'e.operation_id' => $operationId, 'e.kind' => $kind])
             ->whereNotNull('a.sealed_at')->orderBy('e.id')->first(['e.source', 'e.outcome', 'e.observed_at', 'e.recorded_at', 'e.evidence']);
-        return $row ? self::decoded($row) : null;
+        return $row ? self::decodeEvidenceRow($row) : null;
     }
 
     /** Ids of these operations whose sealed attempt on the step retained evidence of one kind, in one read. */
