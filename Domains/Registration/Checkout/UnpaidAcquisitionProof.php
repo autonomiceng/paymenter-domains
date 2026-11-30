@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceBinding, InvoiceScope, RefundProof};
 /** Caller owns HoldingLocks. No transaction, status or absence of provider reads proves a send failed. */
 final class UnpaidAcquisitionProof
@@ -59,16 +60,22 @@ final class UnpaidAcquisitionProof
     {return $l['transactions']->whereIn('invoice_id',$invoices)->contains(fn($t)=>$t->status!==\App\Enums\InvoiceTransactionStatus::Failed);}
     public static function terminal(Operation $op,\Paymenter\Extensions\Servers\Domains\Models\Domain $d): bool
     {
-        return $op->safe_code===self::CODE&&$op->state==='rejected'&&$op->completed_at!==null
+        $bound = $op->safe_code===self::CODE&&$op->state==='rejected'&&$op->completed_at!==null
             &&$d->status==='cancelled'&&in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'
             &&OperationAttempts::purchaseSend($op)->state===PurchaseSendState::NeverClaimed
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_diff(array_keys($op->funding??[]),['late_credits','receipt_return_results'])
             &&!array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])&&!array_key_exists('dispatch_attempted_at',$op->policy??[])
             &&$d->provider_expires_at===null&&$d->provider_domain_id===null&&$d->provider_order_id===null
-            &&$op->attempt===self::attempt($op)&&$op->domain_id===$d->id&&$op->service_id===$d->service_id
+            &&$op->domain_id===$d->id&&$op->service_id===$d->service_id
             &&$op->server_id===$d->server_id&&$op->registrar_key===$d->registrar_key
             &&$op->account_fingerprint===$d->account_fingerprint&&$op->authority_generation>0
             &&$op->authority_generation===$d->authority_generation;
+        if (!$bound) { return false; }
+        $expected = self::attempt($op);
+        $audited = OperationTerminalProof::acquisitionAuditMatches($op, 'unpaid_closed', $expected['terminal']);
+        if ($audited !== null) { return $audited; }
+        $retained = $op->getRawOriginal('attempt');
+        return $retained !== null && OperationAttempts::decodeEvidence($retained) === $expected;
     }
     public static function attempt(Operation $op): array
     {

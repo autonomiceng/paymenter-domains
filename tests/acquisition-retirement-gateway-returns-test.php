@@ -46,4 +46,17 @@ expect(DB::table('domains_obligation_alerts')->where('operation_id',$automatic->
 same([$money[0],$money[1]],[$rows('credits'),$rows('invoice_transactions')],'Unreadable account-credit coverage moves no money');
 same($calls,[MoneyReceiptGateway::$statusCalls,MoneyReceiptGateway::$sends],'Unreadable account-credit coverage calls no gateway');
 DB::table('domains_operations')->where('id',$automatic->id)->update(['funding'=>$validRaw]);
+
+$conflict = $new(placeholderComFixtureName('closed-foreign-terminal-placeholder.com'), paid: false);
+$cancel($conflict);
+$retirement->inspect($conflict->domain_id);
+expect(UnpaidAcquisitionProof::terminal($conflict->fresh(), $conflict->domain->fresh()), 'The fixture recorded an unpaid closure');
+DB::table('domains_operation_evidence')->where('operation_id', $conflict->id)->where('kind', 'terminal')->update(['source' => 'reply']);
+App\Models\InvoiceTransaction::withoutEvents(fn () => App\Models\InvoiceTransaction::create([
+    'invoice_id' => $conflict->invoice_id, 'amount' => '1.00', 'fee' => '0.00', 'status' => 'succeeded',
+]));
+$before = [$rows('credits'), $rows('invoice_transactions'), MoneyReceiptGateway::$sends];
+expect(!in_array($conflict->domain_id, $returns->creditRetired($account), true), 'A conflicting terminal audit cannot credit a late payment');
+same($before, [$rows('credits'), $rows('invoice_transactions'), MoneyReceiptGateway::$sends], 'A conflicting terminal audit moves no money');
+same([], $conflict->fresh()->funding['late_credits'] ?? [], 'The sweep does not open a return for a conflicting terminal audit');
 $nativeSuccessful=true;

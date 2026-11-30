@@ -74,12 +74,20 @@ final class OperationTerminalProof
     {
         $lock = DB::transactionLevel() > 0;
         if ($op->state !== 'rejected' || !($send = OperationAttempts::purchaseSend($op, $lock))->releasedOrUnclaimed()) { return false; }
+        return self::acquisitionAuditMatches($op, 'definitely_unsent', [
+            'operation_key' => $op->operation_key, 'generation' => $op->authority_generation,
+        ], $send->latest?->releasedAt) === true;
+    }
+
+    /** Null means there is no operation-level audit. A conflicting audit always refuses. */
+    public static function acquisitionAuditMatches(Operation $op, string $outcome, array $evidence, ?\DateTimeImmutable $notBefore = null): ?bool
+    {
         try {
-            $proof = $op->acquisitionTerminalProof($lock);
-            return ($proof['source'] ?? null) === 'local' && ($proof['outcome'] ?? null) === 'definitely_unsent'
-                && $proof['evidence'] === ['operation_key' => $op->operation_key, 'generation' => $op->authority_generation]
-                && is_string($proof['recorded_at']) && ($send->latest === null
-                    || new \DateTimeImmutable($proof['recorded_at']) >= $send->latest->releasedAt);
+            $proof = $op->acquisitionTerminalProof(DB::transactionLevel() > 0);
+            if ($proof === []) { return null; }
+            return ($proof['source'] ?? null) === 'local' && ($proof['outcome'] ?? null) === $outcome
+                && $proof['evidence'] === $evidence && is_string($proof['recorded_at'])
+                && ($notBefore === null || new \DateTimeImmutable($proof['recorded_at']) >= $notBefore);
         } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DateException|\TypeError) { return false; }
     }
 }
