@@ -31,7 +31,7 @@ foreach(['register'=>'acquisition_definitely_unsent','nameservers'=>'management_
         'safe_code'=>$code,'attempt'=>$action==='nameservers'?['seal'=>'sealed','execution'=>null,'send_state'=>'possibly_sent']:null]);
     $id=\Illuminate\Support\Facades\DB::table('domains_operations')->insertGetId($retained->getAttributes());
     $current=Operation::findOrFail($id);
-    if($action==='register'){AcquisitionResultSchema::insert((int) $current->id);fixturePurchaseAttempt($current, $clock->now(), \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null]));}
+    if($action==='register'){AcquisitionResultSchema::insert((int) $current->id);fixturePurchaseAttempt($current, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null]));}
     // A renewal is sealed on its attempt rows, not in the retained JSON.
     if($action==='renew'){$current=sealRenewal($current);}
     $words=Labels::reason($code);$unknown=\Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::title($current);

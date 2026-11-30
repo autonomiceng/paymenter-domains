@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Labels,OneLi
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Policies\DomainPolicy;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork;
 staffPanel(); [$held,$active,$long]=staffData();
 function staffFilter($page, string $name, mixed $value) {
     // Filament 4 defers filters: exercise the same Apply action as its native form.
@@ -139,13 +140,15 @@ foreach ([null,'healthy_pending','refreshed','unresolved'] as $code) {
     same([null,'Fills in by itself within a day'],$sync(),'Running sync without a saved read shows Missing with its cause, not a failure');
 }
 DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>'2026-10-20 15:05:00']);
-same(['Oct 20, 2026, 3:05 PM UTC',null],$sync(),'Last sync shows the saved read time');
+$readAt=$held->fresh()->last_synced_at->getTimestamp();
+$syncAt=static fn()=>DomainFacts::for($held->fresh())['Last sync']['at']??null;
+same($readAt,$syncAt(),'Last sync shows the saved read time');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>null,'claim'=>str_repeat('a',32),'lease_until'=>time()+300,'tries'=>1]);
-same(['Oct 20, 2026, 3:05 PM UTC','Syncing now'],$sync(),'A claimed check is syncing now');
+same([$readAt,true],[$syncAt(),HoldingObservationWork::leased($held->fresh(),new DateTimeImmutable)],'An in-progress sync preserves the last read time');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'unmapped_reason_code']);
 expect(!str_contains(json_encode(DomainFacts::for($held->fresh())),'unmapped_reason_code'),'Unknown saved work code never echoes');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','generation'=>$held->authority_generation+1]);
-same(['Oct 20, 2026, 3:05 PM UTC',null],$sync(),'Foreign generation observation work is excluded');
+same([$readAt,null],[$syncAt(),HoldingObservationWork::currentId($held->fresh())],'Foreign work cannot replace the last read time');
 DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>null]);
 DB::table('domains_observation_work')->where('id',$work)->delete();
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('review.example')->assertCanSeeTableRecords([$held])->assertCanNotSeeTableRecords([$active,$long]);
@@ -403,8 +406,11 @@ foreach(['renewal_cancelled_unpaid'=>'renew','acquisition_cancelled_unpaid'=>'re
     DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at(new DateTimeImmutable)
         ->recordTerminal((int)$unpaid->id,$action === 'renew' ? $code : 'unpaid_closed',$action === 'renew' ? $proof : [...$proof, 'unfunded'=>true]));
     same(['Not charged',null],$cost($unpaid),'Closed unpaid request was not charged: '.$code);
-    if($action==='renew'){$unpaid=sealRenewal($unpaid);}else{restoreAcquisitionFixture($unpaid->getRawOriginal());fixturePurchaseAttempt($unpaid, new DateTimeImmutable);$unpaid->refresh();}
-    same(null,$cost($unpaid)[0],'A send attempt keeps the cost Missing: '.$code);
+    if($action==='renew'){$possible=sealRenewal($unpaid);}else{
+        $possible=$saved('possibly-sent',['action'=>'register','state'=>'rejected','safe_code'=>$code,'amount'=>'8.95']);
+        fixturePurchaseAttempt($possible,new DateTimeImmutable);$possible->refresh();
+    }
+    same(null,$cost($possible)[0],'A send attempt keeps the cost Missing: '.$code);
 }
 // A finished renewal, so the sealed authorization is read without an unconfirmed send.
 $renewal->forceFill(['state'=>'succeeded'])->saveQuietly();

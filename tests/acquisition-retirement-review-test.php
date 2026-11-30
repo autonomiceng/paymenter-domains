@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,DateEvidence,DispatchReadiness,Disposition,DomainSnapshot,DriverResult,Environment,Evidence,ExpiryPrecision,HistoryAcceptance,Money,OrderEvidence,RegistrationEvidence,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState,TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,HistoryAcceptances,ObligationAlerts,OperationClaims,OperationReconciliation,PayCheck};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 
@@ -91,7 +92,10 @@ foreach(['register','transfer'] as $action){
         if($fault==='mixed'){App\Models\Invoice::find($bad->invoice_id)->items()->create(['reference_type'=>'synthetic','price'=>'1.00','quantity'=>1,'description'=>'Synthetic additional line']);}
         if($fault==='processing'){InvoiceTransaction::create(['invoice_id'=>$bad->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'processing']);}
         if($fault==='partial'){DB::table('invoice_transactions')->where('invoice_id',$bad->invoice_id)->update(['amount'=>'1.00']);}
-        if($fault==='send'){fixturePurchaseAttempt($bad, $clock->now());}
+        if($fault==='send'){
+            $token=fixturePurchaseAttempt($bad,$clock->now());
+            DB::table(OperationSchema::ATTEMPTS)->where('id',$token->attemptId)->update(['send_state'=>SendState::DefinitelyUnsent->value]);
+        }
         if($fault==='money'){$bad->update(['funding'=>['unconfirmed_payment'=>true]]);}
         $money=$nativeMoney();$retirement->closeUnpaid((int)$bad->invoice_id,PayCheck::notice('expired'));
         $retirement->inspect($bad->domain_id);$retirement->expireUnpaid($account);$retirement->expireUnpaid($account);

@@ -33,7 +33,8 @@ same('Sync stopped. Ask staff who can resume sync.',DomainFacts::alertCause('obs
 $hidden=[];
 foreach([...array_keys(DomainStatus::STATES),'unknown'] as $status){
     DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>$status,'provider_expires_at'=>null,'last_synced_at'=>null]);
-    $html=html_entity_decode(strip_tags(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertSuccessful()->html()),ENT_QUOTES);
+    $html=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$domain->id])->assertSuccessful()->html();
+    $text=html_entity_decode(strip_tags($html),ENT_QUOTES);
     foreach(DomainFacts::ALERTS as $code=>[$row]){
         $cause=$pageCause($code);
         // Nothing syncs on an ended or departed domain, so a stopped sync is no job there. Confirming a departure resolves it.
@@ -45,7 +46,7 @@ foreach([...array_keys(DomainStatus::STATES),'unknown'] as $status){
         }
         // A departure review applies only while this current holding is fenced, never to a pending acquisition or ended domain.
         if($code===RenewalOwnership::REVIEW&&!RenewalOwnership::blocked($domain->fresh())){continue;}
-        if(!str_contains($html,$cause)||$code==='observation_review'&&!str_contains($html,'Read stopped')){$hidden[]=$code.'/'.$status;}
+        if(!str_contains($text,$cause)||$code==='observation_review'&&!str_contains(panelRowText($html,'Last sync')??'','Read stopped')){$hidden[]=$code.'/'.$status;}
     }
 }
 same([],$hidden,'No open alert may be hidden on a domain page: '.implode(', ',$hidden));

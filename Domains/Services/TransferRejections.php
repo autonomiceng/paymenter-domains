@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{PurchaseEvidence, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TransferState;
-use Paymenter\Extensions\Servers\Domains\Data\{SendState, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
 /** One finally failed transfer, with an audited account-specific answer. Never a no-send proof or retry authority. */
 final class TransferRejections
 {
@@ -18,7 +18,7 @@ final class TransferRejections
         if (RegistrarAnswers::correction($op)) { return true; }
         $attempt = $op->acquisitionAttempt();
         return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->term===1
-            &&$attempt?->sealed()&&$attempt->facts->current&&$attempt->facts->sendState!==SendState::DefinitelyUnsent&&$op->lease_expires_at===null
+            &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&$op->lease_expires_at===null
             &&($op->registrar_key==='namesilo'||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)
                 &&($op->policy['reconciliation']['transfer_status']??null)==='rejected'

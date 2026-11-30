@@ -170,7 +170,9 @@ expect(!str_contains($dnssec,'Sync this domain'),'Proved closure cannot offer a 
 $possibleSend = $op->replicate()->fill(['operation_key' => 'cancelled-possible-send', 'attempt' => null]);
 Operation::withoutEvents(fn () => $possibleSend->save());
 fixturePurchaseAttempt($possibleSend, $now);
-$cancelled->setRelation('operations', collect([$possibleSend->fresh()]));
+$possibleSend->refresh();
+same(\Paymenter\Extensions\Servers\Domains\Data\SendState::PossiblySent,$possibleSend->acquisitionAttemptFacts()?->sendState,'The grant was spent before the reply was lost');
+$cancelled->setRelation('operations', collect([$possibleSend]));
 expect(!str_contains(json_encode(\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($cancelled)),'Registration cancelled; no registrar records to check'),'Possible send cannot hide DS uncertainty');
 expect(!str_contains(json_encode(RecordFamilies::read($cancelled,$now)),'Registration cancelled; no registrar records to check'),'Possible send cannot use cancellation explanation');
 $cancelled->observation=['records'=>$r];

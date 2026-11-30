@@ -29,11 +29,11 @@ $row=static function(string $status, string $state, array $op=[]) use ($seed, &$
     return $d->fresh();
 };
 // Domain 3 two minutes after #5 was sent: created two weeks ago, sent just now, still with the registrar.
-$sent=now()->subMinutes(2)->startOfSecond();
+$sent=now()->subMinutes(2)->startOfSecond()->toImmutable();
 $d=$row('registration_pending','pending');
 $op=$d->latestAcquisition; DB::table('domains_operations')->where('id',$op->id)->update(['created_at'=>now()->subDays(14)]);
 fixturePurchaseAttempt($op, $sent, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'pending', []));
-$op=$op->fresh();
+$d->setRelation('latestAcquisition',$op=$op->fresh());
 same(null,DomainFacts::notice($d),'No amber "not confirmed" notice while the request is In progress');
 $head=DomainFacts::head($d,DomainFacts::status($d),DomainFacts::for($d));
 expect(!in_array($head['tone'],['warning','danger'],true),'The head is not amber or red during a normal send: '.$head['tone']);

@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\{DB,Event,Mail,Queue};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry,CatalogueRate};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationWriter,Transition};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, NativeServiceRefusal, OwnedDomains, PayCheck, PricingRule, Refunds, Reminders, RuntimePorts, RuntimeSchema, RuntimeWork, UnpaidHoldSetting, WriteHeld};
 
 require dirname(__DIR__).'/Domains/routes/web.php';app('router')->getRoutes()->refreshNameLookups();
@@ -34,7 +36,9 @@ $open=static fn($op)=>[Invoice::whereKey($op->invoice_id)->value('status'),$op->
 $old=$new(placeholderComFixtureName('hold-old-placeholder.com'),paid:false);
 $debit=$new(placeholderComFixtureName('hold-debit-placeholder.com'),paid:false);InvoiceTransaction::create(['invoice_id'=>$debit->invoice_id,'amount'=>$debit->amount,'fee'=>'0.00','status'=>'processing']);
 $kept=$new(placeholderComFixtureName('hold-kept-placeholder.com'),paid:false);DB::table('domains_operations')->where('id',$kept->id)->update(['state'=>'held','safe_code'=>'processing']);
-$sent=$new(placeholderComFixtureName('hold-sent-placeholder.com'),paid:false);fixturePurchaseAttempt($sent, $clock->now());
+$sent=$new(placeholderComFixtureName('hold-sent-placeholder.com'));fixturePurchaseAttempt($sent, $clock->now());
+DB::table('invoice_transactions')->where('invoice_id',$sent->invoice_id)->delete();
+DB::table('invoices')->where('id',$sent->invoice_id)->update(['status'=>'pending']);
 $later(50);
 $young=$new(placeholderComFixtureName('hold-young-placeholder.com'),paid:false);
 $later(11);$tick();
@@ -168,10 +172,17 @@ for($i=1;$i<=110;$i++){
     $batch['invoice_transactions'][]=['id'=>$paidId,'invoice_id'=>$invoiceId,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded'];
     $key='invoice-item:'.$itemId;
     $batch['domains_operations'][]=[...$copy['domains_operations'],'id'=>$opId,'operation_key'=>$key,'domain_id'=>$domainId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,
-        'policy'=>$seal([...$lateOp->policy,'checkout'=>$checkout]),'attempt'=>$seal(array_replace_recursive($lateOp->attempt,['terminal'=>['operation_key'=>$key,'invoice_id'=>$invoiceId]])),
+        'policy'=>$seal([...$lateOp->policy,'checkout'=>$checkout]),'attempt'=>null,
         'funding'=>$seal(['late_credits'=>[['payments'=>[['id'=>$paidId,'amount_minor'=>100]],'amount'=>'1.00','currency'=>'USD','to'=>'account_credit','credit_id'=>$creditId,'at'=>'2026-10-21T10:00:00+00:00']]])];
 }
 foreach($batch as $table=>$rows){foreach(array_chunk($rows,50) as $chunk){DB::table($table)->insert($chunk);}}
+DB::transaction(static function () use ($settled,$clock): void {
+    $writer=new OperationWriter($clock);
+    foreach(Operation::whereIn('domain_id',$settled)->get() as $op){
+        AcquisitionResultSchema::insert((int)$op->id);
+        same(Transition::Applied,$writer->recordTerminal((int)$op->id,'unpaid_closed',UnpaidAcquisitionProof::terminalEvidence($op)),'Record settled closure');
+    }
+});
 $repairs=static fn():int=>DB::table('domains_obligation_alerts')->where('code','refund_repair')->count();$repairsBefore=$repairs();
 // Inspecting settled history reads invoice payments and peer credits in batches, without moving money. Each domain still reads its own requests, in these two shapes only.
 $requests=['select * from domains_operations where domains_operations.domain_id = ? and domains_operations.domain_id is not null and action in (?, ?)',
