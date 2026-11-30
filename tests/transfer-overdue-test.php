@@ -43,18 +43,14 @@ $pending = function (string $label) use ($prepare, $reconcile, $observe, $clock,
     return $op;
 };
 
-// The legacy row has the original attempt-bound checked result and the old, inoperative backoff.
-$op = $pending('overdue-legacy');
+$op = $pending('overdue-proved');
 $p = $op->policy;
-unset($p['reconciliation']['last_transfer_read']);
-$p['status_check']['next_at'] = null;
 $p['reconciliation']['next_at'] = $clock->now()->modify('+30 days')->getTimestamp();
-$op->update(['policy' => $p]);
+$legacy = $p;
+unset($legacy['reconciliation']['last_transfer_read']);
+$op->update(['policy' => $legacy]);
 $now = $clock->now()->getTimestamp();
-$other = $p;
-$other['status_check']['attempt_identity'] = str_repeat('0', 64);
-$op->update(['policy' => $other]);
-same(false, TransferPolling::due($op, $now), 'A pending flag and elapsed time cannot adopt another attempt’s status');
+same(false, TransferPolling::due($op, $now), 'An inline status check cannot replace the transfer observation');
 $op->update(['policy' => $p]);
 Queue::fake();
 (new RuntimeDispatch($clock))->enqueue($op->id);
@@ -63,7 +59,7 @@ $view = static fn($op, int $now) => TransferPolling::schedule($op, $now);
 $expected = static fn($last, $result, $next, $reason) => [
     'last_read_at' => $last, 'last_result' => $result, 'next_read_at' => $next, 'stop_reason' => $reason,
 ];
-same($expected($now-86400, 'pending', $now, null), $view($op, $now), 'Legacy schedule comes from a real checked result');
+same($expected($now-86400, 'pending', $now, null), $view($op, $now), 'The recorded observation paces the transfer');
 $notice = Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::class;
 same(false, $notice::for($op, $now)['contact'] ?? true, 'A pending transfer with a scheduled check needs no support request');
 same(true, $notice::for($op, TransferPolling::cutoff($op))['contact'] ?? true, 'When automatic checks expire, support is available');

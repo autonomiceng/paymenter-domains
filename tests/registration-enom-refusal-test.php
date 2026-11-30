@@ -99,20 +99,13 @@ same(['Purchase'],$calls,'Definite refusal performs one original Purchase and no
 same($money,$nativeMoney(),'Refusal recording preserves native invoice and payment history');
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($result,$result->domain));
 // The attempt still has its seal and decision, but an inline copy cannot fill in a missing reply.
-DB::transaction(static function () use ($result): void {
-    $row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'reply'])->sole();
-    $saved = $result->fresh()->attempt;
-    $resultRow = DB::table('domains_operations')->where('id', $result->id);
-    $resultRow->update(['attempt' => Crypt::encryptString(json_encode($saved, JSON_THROW_ON_ERROR))]);
-    DB::table(OperationSchema::EVIDENCE)->where('id', $row->id)->delete();
-    try {
-        $current = $result->fresh();
-        same(null, RefundProof::purchaseReturn($current, $current->domain), 'A retired inline reply cannot authorize a sent return');
-    } finally {
-        DB::table(OperationSchema::EVIDENCE)->insert((array) $row);
-        $resultRow->update(['attempt' => null]);
-    }
-});
+DB::beginTransaction();
+try {
+    DB::table('domains_operations')->where('id', $result->id)->update(['attempt' => Crypt::encryptString(json_encode($result->fresh()->attempt, JSON_THROW_ON_ERROR))]);
+    DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'reply'])->delete();
+    $current = $result->fresh();
+    same(null, RefundProof::purchaseReturn($current, $current->domain), 'A retired inline reply cannot authorize a sent return');
+} finally { DB::rollBack(); }
 foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $changed) {
     $foreign = static function (array $proof) use ($changed): array {
         if ($changed === 'missing') { unset($proof['evidence']['registrationRefusal']); }

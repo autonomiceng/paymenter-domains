@@ -257,7 +257,7 @@ final class OperationReconciliation
             $this->authority($op, $domain, $all, $funding, $server, $account);
             $now = $this->clock->now()->getTimestamp();
             if ($this->reading($op)) { return $op; }
-            $policy = TransferFollowup::retain($op); $history = $policy['reconciliation_resumptions'] ?? [];
+            $policy = ($op->policy ?? []); $history = $policy['reconciliation_resumptions'] ?? [];
             if(TransferPolling::applies($op)&&($policy['reconciliation']['manual_check']??false)){return $op;}
             if ($review !== null && TransferPolling::followupScheduled($op, $now)) {
                 throw new StaffReviewRefused('Automatic transfer checks are still scheduled.');

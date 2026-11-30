@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 
 /** The second week observes only a known pending transfer of the original funded claim. */
@@ -13,33 +12,8 @@ final class TransferFollowup
 
     public static function observation(Operation $op): ?array
     {
-        $r = $op->policy['reconciliation'] ?? [];
-        $identity = RegistrarAnswers::identity($op);
-        if (isset($r['last_transfer_read'])) {
-            $read = $r['last_transfer_read'];
-            return ($read['identity'] ?? null) === $identity ? $read : null;
-        }
-
-        // Before separate observations were saved, only a matching, finished check dates the status.
-        $check = $op->policy['status_check'] ?? [];
-        $at = $r['read_at'] ?? null;
-        $status = $r['transfer_status'] ?? null;
-        if (($check['attempt_identity'] ?? null) !== $identity || ($check['read_attempted'] ?? false) !== true
-            || ($check['outcome'] ?? null) !== 'checked' || !is_int($at) || !isset($check['started'], $check['at'])
-            || $at < $check['started'] || $at > $check['at'] || !is_string($status) || !TransferStatus::tryFrom($status)) {
-            return null;
-        }
-        return ['at' => $at, 'result' => $status, 'identity' => $identity, 'conflict' => ($check['facts']['owned'] ?? false) === true];
-    }
-
-    /** Keep the legacy checked result when a local reservation or staff resume replaces status_check. */
-    public static function retain(Operation $op): array
-    {
-        $policy = $op->policy ?? [];
-        if ($op->action === 'transfer' && !isset($policy['reconciliation']['last_transfer_read']) && $read = self::observation($op)) {
-            $policy['reconciliation']['last_transfer_read'] = $read;
-        }
-        return $policy;
+        $read = $op->policy['reconciliation']['last_transfer_read'] ?? null;
+        return ($read['identity'] ?? null) === RegistrarAnswers::identity($op) ? $read : null;
     }
 
     public static function record(Operation $op, array $policy, int $at, string $result, bool $conflict = false): array

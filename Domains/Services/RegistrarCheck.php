@@ -35,7 +35,7 @@ final class RegistrarCheck
     public function capture(Operation $op): void
     {
         $this->identity=RegistrarAnswers::identity($op);$this->seen=$op->policy['status_check']??null;$this->started=$this->clock->now()->getTimestamp();
-        $this->order=self::nextOrder($op);$op->update(['policy'=>[...TransferFollowup::retain($op),'status_check_order'=>$this->order]]);
+        $this->order=self::nextOrder($op);$op->update(['policy'=>[...($op->policy ?? []),'status_check_order'=>$this->order]]);
     }
     private static function nextOrder(Operation $op): int { return max(0,(int)($op->policy['status_check_order']??0))+1; }
     /** A saved result is newer when it was ranked after this check, or, before order numbers existed, started no earlier. */

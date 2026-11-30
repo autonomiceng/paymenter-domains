@@ -8,7 +8,7 @@ require __DIR__.'/Support/accounts.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{CanonicalName, Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DomainName;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, FoundationSchema};
 
@@ -63,12 +63,8 @@ same('x.test', $original->fresh()->reservation_name, 'Inline closure and credit 
 DB::table('domains_operations')->where('id', $op->id)->update(['attempt' => null, 'funding' => null]);
 $op->refresh();
 $record = static function (Operation $op): void {
-    DB::transaction(static function () use ($op): void {
-        Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
-        same(Transition::Applied, OperationWriter::at(new DateTimeImmutable('2026-10-18T12:00:00Z'))
-            ->recordTerminal((int) $op->id, 'definitely_unsent',
-                ['operation_key' => $op->operation_key, 'generation' => $op->authority_generation]), 'Record the terminal audit');
-    });
+    DB::transaction(static fn () => OperationTerminalProof::recordUnsent(
+        Operation::whereKey($op->id)->lockForUpdate()->firstOrFail(), null, new DateTimeImmutable('2026-10-18T12:00:00Z')));
     $op->refresh();
 };
 $record($op);
