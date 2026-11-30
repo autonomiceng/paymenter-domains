@@ -10,6 +10,7 @@ require_once __DIR__.'/reserved-fixtures.php';
 require_once __DIR__.'/staff-tlds.php';
 require_once __DIR__.'/panel-render.php';
 require_once __DIR__.'/render-artifacts.php';
+require_once __DIR__.'/acquisition-evidence-fixture.php';
 
 use Illuminate\Support\Facades\{Auth, Route};
 use Livewire\Livewire;
@@ -36,9 +37,9 @@ $op=$newTransfer(placeholderComFixtureName('staff-transfer-look-placeholder.com'
 $sent=$clock->now()->modify('-8 days');
 $last=$clock->now()->modify('-1 day')->getTimestamp();
 $read=['transfer_status'=>'pending','reason'=>'transfer_deadline_passed','staff_alert'=>true,'read_at'=>$last,'final_check'=>'done'];
-$op->forceFill(['state'=>'uncertain','safe_code'=>'reconciliation_required','started_at'=>$sent,'created_at'=>$sent->modify('-5 minutes'),
-    'attempt'=>['seal'=>'sealed','dispatch_attempted_at'=>$sent->format(DATE_ATOM),'execution'=>['send_state'=>'sent','disposition'=>'pending']],
+$op->forceFill(['state'=>'uncertain','safe_code'=>'reconciliation_required','created_at'=>$sent->modify('-5 minutes'),
     'policy'=>['reconciliation'=>$read]])->saveQuietly();
+$op = sealTransferForPolling($op, $sent->getTimestamp(), reply: ['execution' => ['send_state' => 'sent', 'disposition' => 'pending']]);
 $op->forceFill(['policy'=>TransferFollowup::record($op, $op->policy, $last, 'pending')])->saveQuietly();
 
 writePanelPage($out.'/registrar-account.html',Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$op->server_id])->assertSuccessful());

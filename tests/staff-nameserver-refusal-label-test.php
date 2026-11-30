@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 // The affected boundary is the persisted request's staff label and native Filament page.
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
@@ -27,10 +28,10 @@ foreach(['register'=>'acquisition_definitely_unsent','nameservers'=>'management_
     $retained=new Operation(['domain_id'=>$namesilo->id,'service_id'=>$namesilo->service_id,'server_id'=>$namesilo->server_id,'registrar_key'=>'namesilo',
         'account_fingerprint'=>$namesilo->account_fingerprint,'authority_generation'=>$namesilo->authority_generation,'operation_key'=>'staff-unsent-'.$action,
         'action'=>$action,'funding_basis'=>$action==='nameservers'?'non_billable_management':'paid_invoice','currency'=>'USD','amount'=>'0.00','state'=>'held',
-        'safe_code'=>$code,'attempt'=>['seal'=>'sealed','execution'=>null,'send_state'=>'possibly_sent']]);
+        'safe_code'=>$code,'attempt'=>$action==='nameservers'?['seal'=>'sealed','execution'=>null,'send_state'=>'possibly_sent']:null]);
     $id=\Illuminate\Support\Facades\DB::table('domains_operations')->insertGetId($retained->getAttributes());
     $current=Operation::findOrFail($id);
-    if($action==='register'){AcquisitionResultSchema::insert((int) $current->id);}
+    if($action==='register'){AcquisitionResultSchema::insert((int) $current->id);fixturePurchaseAttempt($current, $clock->now(), \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null]));}
     // A renewal is sealed on its attempt rows, not in the retained JSON.
     if($action==='renew'){$current=sealRenewal($current);}
     $words=Labels::reason($code);$unknown=\Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::title($current);

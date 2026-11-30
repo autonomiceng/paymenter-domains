@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 // Full fixture: expiry has to be proven on the real operations tick and the native invoice, service and credit rows.
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/acquisition-retirement.php';
@@ -33,7 +34,7 @@ $open=static fn($op)=>[Invoice::whereKey($op->invoice_id)->value('status'),$op->
 $old=$new(placeholderComFixtureName('hold-old-placeholder.com'),paid:false);
 $debit=$new(placeholderComFixtureName('hold-debit-placeholder.com'),paid:false);InvoiceTransaction::create(['invoice_id'=>$debit->invoice_id,'amount'=>$debit->amount,'fee'=>'0.00','status'=>'processing']);
 $kept=$new(placeholderComFixtureName('hold-kept-placeholder.com'),paid:false);DB::table('domains_operations')->where('id',$kept->id)->update(['state'=>'held','safe_code'=>'processing']);
-$sent=$new(placeholderComFixtureName('hold-sent-placeholder.com'),paid:false);$sent->update(['attempt'=>['seal'=>'sealed','send_state'=>'possibly_sent']]);
+$sent=$new(placeholderComFixtureName('hold-sent-placeholder.com'),paid:false);fixturePurchaseAttempt($sent, $clock->now());
 $later(50);
 $young=$new(placeholderComFixtureName('hold-young-placeholder.com'),paid:false);
 $later(11);$tick();

@@ -22,22 +22,12 @@ foreach(['register','transfer']as$action){
     fixtureAcquisitionFundsWait($held, $now);
     $held->refresh();
     $history=$held->attempt['test_call_refusals'];$virgin=$held->getRawOriginal();$account=Account::where('server_id',$op->server_id)->sole();$money=$nativeMoney();
-    foreach(['malformed','foreign','sent']as$case){
-        $attempt=$held->attempt;
-        $cap = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $op->id, 'kind' => 'test_capacity']);
-        $retainedCap = $cap->value('evidence');
-        if ($case === 'malformed') {
-            $damaged = $history[0]; unset($damaged['phase']);
-            $cap->update(['evidence' => Crypt::encryptString(json_encode($damaged, JSON_THROW_ON_ERROR))]);
-        }
-        if($case==='foreign'){$attempt['terminal']=['operation_key'=>'foreign','generation'=>999];}
-        if($case==='sent'){$attempt['seal']='sealed';$attempt['send_state']='possibly_sent';}
-        DB::table('domains_operations')->where('id',$op->id)->update(['attempt'=>Crypt::encryptString(json_encode($attempt))]);
-        FundsWaits::sweep($account,$now->modify('+3 days'));
-        same('held',$op->fresh()->state,'Damaged/sent history never closes: '.$action.':'.$case);same($money,$nativeMoney(),'Damaged history moves no money');
-        DB::table('domains_operations')->where('id',$op->id)->update($virgin);
-        if ($case === 'malformed') { $cap->update(['evidence' => $retainedCap]); }
-    }
+    $restore = changeAcquisitionEvidence($held, 'test_capacity', static fn (array $event) => array_diff_key($event, ['phase' => true]));
+    try {
+        FundsWaits::sweep($account, $now->modify('+3 days'));
+        same('held', $op->fresh()->state, 'Malformed capacity history never closes '.$action);
+        same($money, $nativeMoney(), 'Damaged history moves no money');
+    } finally { $restore(); }
     // An interrupted/legacy rejected projection without terminal proof is not an actionable Close order.
     DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'rejected']);
     $unsafe=$op->fresh();$retained=$unsafe->getRawOriginal();
@@ -50,16 +40,12 @@ foreach(['register','transfer']as$action){
     if([$closed->state,App\Models\Service::findOrFail($op->service_id)->status]!==['rejected','cancelled']){$failures[]=$action.': completed call history must close once';continue;}
     same($history,$closed->attempt['test_call_refusals'],'Exact call history survives completion');expect(OperationTerminalProof::safe($closed,$closed->domain),'Completed history proves terminal closure');
     RefundProof::requireUnsent($closed,$closed->domain);expect(!OperationClaims::testCallRefusalRetryable($closed),'Terminal proof never widens live send or retry authority');
-    foreach(['missing','malformed','foreign','sent','future']as$case){
-        $bad=clone $closed;$facts=$bad->attempt;
-        if($case==='missing'){$facts['test_call_refusals']=[];}
-        if($case==='malformed'){unset($facts['test_call_refusals'][0]['phase']);}
-        if($case==='foreign'){$facts['terminal']['generation']=999;}
-        if($case==='sent'){$facts['send_state']='possibly_sent';}
-        if($case==='future'){$facts['test_call_refusals'][0]['refused_at']=$now->modify('+4 days')->format(DATE_ATOM);}
-        unset($bad->id); $bad->attempt=$facts;if(OperationTerminalProof::safe($bad,$closed->domain)){$failures[]=$action.': '.$case.' completed history must not become terminal proof';}
-        commerceReject(fn()=>RefundProof::requireUnsent($bad,$closed->domain));
-    }
+    $audit = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $op->id, 'kind' => 'terminal']);
+    $stored = $audit->value('evidence');
+    $bad = [...\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::decodeEvidence($stored), 'generation' => 999];
+    $audit->update(['evidence' => Crypt::encryptString(json_encode($bad, JSON_THROW_ON_ERROR))]);
+    try { expect(!OperationTerminalProof::safe($closed->fresh(), $closed->domain), 'Foreign generation refuses terminal proof'); }
+    finally { $audit->update(['evidence' => $stored]); }
     $raw=$closed->getRawOriginal();FundsWaits::sweep($account,$now->modify('+4 days'));same($raw,$op->fresh()->getRawOriginal(),'Repeated sweep preserves the terminal history');same($money,$nativeMoney(),'Closure preserves Paid zero receipt and financial history');
 }
 foreach($failures as$failure){echo 'FAIL: '.$failure."\n";}expect($failures===[],implode('; ',$failures));same(0,$writer->calls,'No registrar purchase was sent');

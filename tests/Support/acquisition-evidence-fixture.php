@@ -34,16 +34,6 @@ function changeAcquisitionEvidence(Operation $op, string $kind, Closure $change)
     return static fn () => $target->update(['evidence' => $row->evidence]);
 }
 
-/** Detached legacy evidence for advisory checks that alter one immutable field at a time. */
-function legacyAcquisitionFixture(Operation $op): Operation
-{
-    $legacy = clone $op;
-    $legacy->setRawAttributes(array_diff_key($op->getAttributes(), ['id' => true]), true);
-    $legacy->forceFill(['attempt' => $op->attempt, 'funding' => $op->funding, 'policy' => $op->policy,
-        'started_at' => $op->started_at, 'request_fingerprint' => $op->request_fingerprint, 'lease_expires_at' => $op->lease_expires_at]);
-    return $legacy;
-}
-
 /** Reset the complete claim state of one disposable order between independent fixture cases. */
 function restoreAcquisitionFixture(array $raw): void
 {
@@ -61,35 +51,47 @@ function restoreAcquisitionFixture(array $raw): void
 }
 
 
-/** Set up a disposable staff fixture with the transfer's sealed clock and optional live read reservation. */
-function sealTransferForPolling(Operation $op, int $start, ?int $readingUntil = null): Operation
+/** Fixture-only claim, seal and optional wire result, with the same records as a live worker. */
+function fixturePurchaseAttempt(Operation $op, DateTimeImmutable $start, ?WireOutcome $reply = null,
+    ?DateTimeImmutable $sealedAt = null, bool $seal = true): AttemptToken
 {
-    DB::transaction(static function () use ($op, $start, $readingUntil): void {
+    return DB::transaction(static function () use ($op, $start, $reply, $sealedAt, $seal): AttemptToken {
+        $op = Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
+        $end = ($sealedAt ?? $start)->modify('+300 seconds');
+        $digest = hash('sha256', $op->operation_key);
+        $writer = OperationWriter::at($start);
+        $token = $writer->claim((int) $op->id, AcquisitionAttempt::key($op->action), $end, ['digest' => $digest, 'funding' => []]);
+        if (!$token instanceof AttemptToken) { throw new LogicException('Could not claim the fixture purchase.'); }
+        if (!$seal) { return $token; }
+        $origin = AcquisitionAdmission::FirstClaim;
+        $authority = $writer->recordAcquisitionAdmission((int) $op->id, $origin, 1, $token, []);
+        $window = new AcquisitionWindow(1, $origin->value, null, $authority, $start, $end, null, 'write_rate_limited');
+        $terms = new SealTerms($op->transition_revision, $digest, new Money($op->amount, $op->currency), 'standard', $end);
+        $writer = OperationWriter::at($sealedAt ?? $start);
+        same(Transition::Applied, $writer->seal($token, $terms, ['window' => $window->seal(true), 'funding' => []]), 'Fixture purchase seals');
+        if ($reply?->sendState !== SendState::DefinitelyUnsent) {
+            same(Transition::Applied, $writer->consumeGrant($token), 'Fixture purchase spends its grant');
+        }
+        if ($reply) {
+            same(Transition::Applied, $writer->recordReply($token, $reply), 'Fixture purchase retains its reply');
+        }
+        return $token;
+    });
+}
+
+function sealTransferForPolling(Operation $op, int $start, ?int $readingUntil = null, ?array $reply = null): Operation
+{
+    DB::transaction(static function () use ($op, $start, $readingUntil, $reply): void {
         $op->refresh();
-        $reply = array_intersect_key($op->attempt ?? [], ['execution' => true, 'corrections' => true]);
+        $reply ??= array_intersect_key($op->attempt ?? [], ['execution' => true, 'corrections' => true]);
         restoreAcquisitionFixture(array_replace($op->getRawOriginal(), [
             'attempt' => null, 'started_at' => null, 'lease_expires_at' => null, 'request_fingerprint' => null,
         ]));
-        $at = new DateTimeImmutable('@'.$start);
-        $end = $at->modify('+300 seconds');
-        $digest = hash('sha256', $op->operation_key);
-        $writer = OperationWriter::at($at);
-        $token = $writer->claim((int) $op->id, AcquisitionAttempt::key('transfer'), $end, ['digest' => $digest]);
-        if (!$token instanceof AttemptToken) { throw new LogicException('Could not claim the fixture transfer.'); }
-        $origin = AcquisitionAdmission::FirstClaim;
-        $authority = $writer->recordAcquisitionAdmission((int) $op->id, $origin, 1, $token, []);
-        $window = new AcquisitionWindow(1, $origin->value, null, $authority, $at, $end, null, 'write_rate_limited');
-        $terms = new SealTerms($op->transition_revision, $digest, new Money($op->amount, $op->currency), 'standard', $end);
-        if ($writer->seal($token, $terms, ['window' => $window->seal(true)]) !== Transition::Applied
-            || $writer->recordReply($token, WireOutcome::reply(SendState::Sent, 'pending', $reply)) !== Transition::Applied) {
-            throw new LogicException('Could not seal the fixture transfer.');
-        }
+        $token = fixturePurchaseAttempt($op, new DateTimeImmutable('@'.$start), WireOutcome::reply(SendState::Sent, 'pending', $reply));
         if ($readingUntil !== null) {
             $until = new DateTimeImmutable('@'.$readingUntil);
             $reader = OperationWriter::at($until->modify('-120 seconds'));
-            if (!$reader->openRead($token, $until) instanceof ReadToken) {
-                throw new LogicException('Could not reserve the fixture transfer read.');
-            }
+            expect($reader->openRead($token, $until) instanceof ReadToken, 'Fixture transfer reserves a read');
         }
     });
     return $op->refresh();

@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, Ope
 use Paymenter\Extensions\Servers\Domains\Data\{AdmittedOperation, Capabilities, Capability, DispatchReadiness, Disposition, DriverResult, Evidence, Money, RequestContext, ResultReason, SendState, Support};
 use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptToken, OperationAttempts, OperationWriter, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, DomainOperations, InvoiceBinding, OperationClaims};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
@@ -65,11 +65,18 @@ $assertNoSend($op); $clock->instant = $clock->instant->modify('-276 seconds'); $
 // Frozen source dispatch-CAS scenarios: changed claim identity/state must defeat the old worker.
 foreach (['held', 'replacement'] as $change) {
     $op = $recover(); $before = $writer->calls;
-    $preflight->during = static function ($claimed) use ($change): void {
+    $preflight->during = static function ($claimed) use ($change, $clock): void {
         if ($change === 'held') { $claimed->fresh()->update(['state' => 'held', 'lease_expires_at' => null]); }
         else {
-            $a = $claimed->attempt; $a['claim_key'] = str_repeat('f', 32);
-            DB::table('domains_operations')->where('id', $claimed->id)->update(['attempt' => Illuminate\Support\Facades\Crypt::encryptString(json_encode($a)), 'started_at' => '2026-10-18 12:00:01']);
+            DB::transaction(static function () use ($claimed, $clock): void {
+                Operation::whereKey($claimed->id)->lockForUpdate()->firstOrFail();
+                $writer = OperationWriter::at($clock->now());
+                $prior = $claimed->acquisitionWorker;
+                same(Transition::Applied, $writer->releasePreSeal($prior), 'Retire the old unsealed worker');
+                $successor = $writer->claim((int) $claimed->id, AcquisitionAttempt::key($claimed->action),
+                    $clock->now()->modify('+300 seconds'), ['digest' => $claimed->request_fingerprint, 'origin_attempt_id' => $prior->attemptId]);
+                expect($successor instanceof AttemptToken, 'A different worker now owns the claim');
+            });
         }
     };
     $result = $engine->execute($op->id); same($before, $writer->calls, 'Old claim cannot dispatch after concurrent replacement');
@@ -139,20 +146,24 @@ foreach ([44, 46] as $wait) {
     $clock->instant = $entry; $preflight->during = null;
 }
 // Late same-worker facts survive expiry or another worker's stale classification without reopening authority.
-foreach (['expired', 'swept', 'replaced'] as $late) {
+foreach (['expired', 'swept'] as $late) {
     $op = $recover(); $before = $writer->calls;
     $writer->during = static function ($saved) use ($clock, $engine, $late): void {
         $clock->instant = $clock->instant->modify('+361 seconds');
-        if ($late !== 'expired') { same('uncertain', $engine->execute($saved->id)->state, 'Concurrent worker quarantines stale claim'); }
-        if ($late === 'replaced') {
-            $a = $saved->attempt; $a['claim_key'] = str_repeat('e', 32);
-            DB::table('domains_operations')->where('id', $saved->id)->update(['attempt' => Illuminate\Support\Facades\Crypt::encryptString(json_encode($a))]);
+        if ($late !== 'expired') {
+            same('uncertain', $engine->execute($saved->id)->state, 'Concurrent worker quarantines stale claim');
+            $token = $saved->acquisitionWorker;
+            $stale = new AttemptToken($token->operationId, $token->stepId, $token->attemptId, $token->ordinal, str_repeat('e', 32));
+            DB::transaction(static function () use ($saved, $clock, $stale): void {
+                Operation::whereKey($saved->id)->lockForUpdate()->firstOrFail();
+                same(Transition::Stale, OperationWriter::at($clock->now())->recordReply($stale, WireOutcome::unknown()), 'Foreign worker cannot record a late reply');
+                same(null, OperationAttempts::evidence($stale->operationId, $stale->attemptId, 'reply'), 'Only the original worker can retain the response');
+            });
         }
     };
     $result = $engine->execute($op->id); same($before + 1, $writer->calls, 'Late response never resends');
     same('uncertain', $result->state, 'Late response remains uncertain'); same('stale_claim', $result->safe_code, 'Late facts preserve quarantine');
-    same($late !== 'replaced', array_key_exists('execution', $result->attempt), 'Only matching worker may retain late evidence');
-    if ($late !== 'replaced') { expect(isset($result->attempt['evidence']), 'Late neutral facts retained'); same('unknown', $result->attempt['execution']['disposition'], 'Late normalized result retained'); }
+    same('unknown', $result->attempt['execution']['disposition'], 'The matching late worker retains its normalized result');
     $clock->instant = $clock->instant->modify('-361 seconds'); $writer->during = null; $assertNoSend($result, 'uncertain');
 }
 foreach (['consume', 'binding'] as $failure) {

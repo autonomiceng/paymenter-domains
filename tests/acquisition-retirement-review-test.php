@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 use App\Models\{InvoiceTransaction,Server};
@@ -90,7 +91,7 @@ foreach(['register','transfer'] as $action){
         if($fault==='mixed'){App\Models\Invoice::find($bad->invoice_id)->items()->create(['reference_type'=>'synthetic','price'=>'1.00','quantity'=>1,'description'=>'Synthetic additional line']);}
         if($fault==='processing'){InvoiceTransaction::create(['invoice_id'=>$bad->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'processing']);}
         if($fault==='partial'){DB::table('invoice_transactions')->where('invoice_id',$bad->invoice_id)->update(['amount'=>'1.00']);}
-        if($fault==='send'){$bad->update(['attempt'=>['seal'=>'sealed','send_state'=>'definitely_unsent']]);}
+        if($fault==='send'){fixturePurchaseAttempt($bad, $clock->now());}
         if($fault==='money'){$bad->update(['funding'=>['unconfirmed_payment'=>true]]);}
         $money=$nativeMoney();$retirement->closeUnpaid((int)$bad->invoice_id,PayCheck::notice('expired'));
         $retirement->inspect($bad->domain_id);$retirement->expireUnpaid($account);$retirement->expireUnpaid($account);

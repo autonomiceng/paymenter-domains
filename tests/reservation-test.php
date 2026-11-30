@@ -60,7 +60,8 @@ $unsent = ['disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent'
 $op->update(['attempt' => $unsent, 'funding' => ['refund' => ['to' => 'account_credit']]]);
 $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
 same('x.test', $original->fresh()->reservation_name, 'Inline closure and credit markers cannot release the name');
-$op->update(['attempt' => null, 'funding' => null]);
+DB::table('domains_operations')->where('id', $op->id)->update(['attempt' => null, 'funding' => null]);
+$op->refresh();
 $record = static function (Operation $op): void {
     DB::transaction(static function () use ($op): void {
         Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();

@@ -4,6 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
@@ -29,8 +30,11 @@ $request=\Paymenter\Extensions\Servers\Domains\Models\Operation::create(['domain
     'registrar_key'=>$pending->registrar_key,'account_fingerprint'=>$pending->account_fingerprint,'service_id'=>$pending->service_id,
     'authority_generation'=>$pending->authority_generation,'operation_key'=>'saved-purchase-refusal','action'=>'register','state'=>'uncertain',
     'safe_code'=>'reconciliation_required','currency'=>'USD','amount'=>'18.00','payload'=>[],
-    'attempt'=>['seal'=>'sealed','execution'=>['disposition'=>'unknown','send_state'=>'possibly_sent','reason'=>'unresolved','discrepancies'=>[]],
-        'evidence'=>['registrarReply'=>$purchaseReply]],'policy'=>[],'funding'=>[]]);
+    'policy'=>[],'funding'=>[]]);
+fixturePurchaseAttempt($request, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown([
+    'execution'=>['disposition'=>'unknown','send_state'=>'possibly_sent','reason'=>'unresolved','discrepancies'=>[]],
+    'evidence'=>['registrarReply'=>$purchaseReply],
+]));
 $pendingWork=DB::table('domains_observation_work')->insertGetId(['server_id'=>$pending->server_id,'account_fingerprint'=>$pending->account_fingerprint,
     'domain_id'=>$pending->id,'generation'=>$pending->authority_generation,'due_at'=>time()+60,'safe_code'=>'read_failed','tries'=>4]);
 $metadataViewer=staffUser([Staff::VIEW,Staff::METADATA]);
@@ -52,14 +56,21 @@ Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$pending->id])->a
 // Unreadable request data keeps the notice and its request link, whether reading it throws or returns unreadable.
 $rawRequest=DB::table('domains_operations')->where('id',$request->id)->first();
 foreach(['policy'=>'enom_test_reconciliation_call_cap','attempt'=>'reconciliation_required'] as $column=>$code){
-    DB::table('domains_operations')->where('id',$request->id)->update([$column=>'d09-explicit-unreadable-fixture','safe_code'=>$code]);
+    $data = $column === 'policy' ? DB::table('domains_operations')->where('id', $request->id)
+        : DB::table(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::EVIDENCE)
+            ->where(['operation_id' => $request->id, 'kind' => 'reply']);
+    $field = $column === 'policy' ? 'policy' : 'evidence';
+    $original = $data->value($field);
+    $data->update([$field => 'd09-explicit-unreadable-fixture']);
+    DB::table('domains_operations')->where('id', $request->id)->update(['safe_code' => $code]);
     $unreadablePage=Livewire::actingAs($metadataViewer)->test(ViewDomain::class,['record'=>$pending->id])->assertSuccessful()
         ->assertSee('Registration not confirmed by the registrar.')->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE)
         ->assertSee('Check request #'.$request->id)->assertDontSee('Error 545 - Name server does not exist');
     same(['err',\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource::getUrl('view',['record'=>$request->id])],$head($unreadablePage->html()),'Unreadable request data turns the notice red and keeps its request link: '.$column);
     if($column==='policy'){Livewire::actingAs($metadataViewer)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$request->id])
         ->assertSuccessful()->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE);}
-    DB::table('domains_operations')->where('id',$request->id)->update([$column=>$rawRequest->$column,'safe_code'=>$rawRequest->safe_code]);
+    $data->update([$field => $original]);
+    DB::table('domains_operations')->where('id',$request->id)->update(['safe_code'=>$rawRequest->safe_code]);
 }
 same(4,DB::table('domains_observation_work')->where('id',$pendingWork)->value('tries'),'Display preserves saved observation work');
 $pending->update(['observation'=>['record_failure'=>['identity'=>ObservationRecords::identity($pending),'code'=>'domain_not_in_account','at'=>gmdate(DATE_ATOM)]]]);
@@ -71,6 +82,7 @@ $pending->update(['observation'=>[]]);ObservationRecords::hold($pending->fresh()
 Livewire::actingAs($metadataViewer)->test(ViewDomain::class,['record'=>$pending->id])
     ->assertSee('Registrar records can sync after registration is confirmed.')->assertSee('Check request #'.$request->id);
 DB::table('domains_observation_work')->where('id',$pendingWork)->delete();
+restoreAcquisitionFixture((array) $rawRequest);
 DB::table(AcquisitionResultSchema::TABLE)->where('operation_id', $request->id)->delete();
 DB::table('domains_operations')->where('id',$request->id)->delete(); DB::table('domains_domains')->where('id',$pending->id)->delete(); Auth::setUser($viewer);
 

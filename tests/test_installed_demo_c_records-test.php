@@ -1,6 +1,7 @@
 <?php
 // Native family display over encrypted domain casts. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -167,10 +168,10 @@ $row=(new ReflectionMethod($nativePage,'row'))->invoke($nativePage,'DS records',
 $dnssec=\Filament\Schemas\Schema::make($nativePage)->components([$row])->toHtml();
 // slop-sweep: the Registrar records head says the cancellation once (asserted above), so the DS row shows only Not applicable.
 expect(str_contains($dnssec,'Not applicable')&&!str_contains($dnssec,'Registration cancelled; no registrar records to check')&&!str_contains($dnssec,'Sync this domain'),'Native staff DNSSEC agrees with proven no-send cancellation');
-DB::table('domains_operations')->where('id',$op->id)->update([
-    'attempt'=>Crypt::encryptString(json_encode(['seal'=>'sealed','send_state'=>'possibly_sent'], JSON_THROW_ON_ERROR)),
-]);
-$cancelled->setRelation('operations',collect([$op->fresh()]));
+$possibleSend = $op->replicate()->fill(['operation_key' => 'cancelled-possible-send', 'attempt' => null]);
+Operation::withoutEvents(fn () => $possibleSend->save());
+fixturePurchaseAttempt($possibleSend, $now);
+$cancelled->setRelation('operations', collect([$possibleSend->fresh()]));
 expect(!str_contains(json_encode(\Paymenter\Extensions\Servers\Domains\Presentation\DsState::staff($cancelled)),'Registration cancelled; no registrar records to check'),'Possible send cannot hide DS uncertainty');
 expect(!str_contains(json_encode(RecordFamilies::read($cancelled,$now)),'Registration cancelled; no registrar records to check'),'Possible send cannot use cancellation explanation');
 $cancelled->observation=['records'=>$r];

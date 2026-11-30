@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/staff-panel.php';
 require_once __DIR__.'/reserved-fixtures.php';
+require_once __DIR__.'/acquisition-evidence-fixture.php';
 $createTransfer = $newTransfer;
 $newTransfer = static function (string $name, int $i = 0, bool $paid = true, bool $code = true) use ($createTransfer) {
     return $createTransfer(placeholderComFixtureName($name), $i, $paid, $code);
@@ -19,11 +20,12 @@ foreach([0,1]as$i){
     Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::hold($late->id);
     Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::hold($missing->id);
     $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);$user->unsetRelation('properties');
-    // The operation envelope cannot prove whether the acquisition was sent.
     $heldRaw=$late->fresh()->getRawOriginal();
-    foreach([['seal'=>'absent','send_state'=>'definitely_unsent'],['seal'=>'absent','send_state'=>'possibly_sent'],['seal'=>'sealed','send_state'=>'sent'],['execution'=>null]]as$attempt){
-        Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$late->id)->update($heldRaw);
-        $late->fresh()->update(['attempt'=>$attempt]);$heldBefore=$late->fresh()->getRawOriginal();
+    foreach (['inline', 'possible', 'sent'] as $state) {
+        restoreAcquisitionFixture($heldRaw);
+        if ($state === 'inline') { $late->fresh()->update(['attempt' => ['seal' => 'absent', 'send_state' => 'definitely_unsent']]); }
+        else { fixturePurchaseAttempt($late, $now, $state === 'sent' ? \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'pending', []) : null); }
+        $heldBefore=$late->fresh()->getRawOriginal();
         foreach(['show','code']as$page){
             $html=$controller->$page($request($user),$late->domain_id)->render();
             expect(!str_contains($html,'Save details and continue')&&!str_contains($html,'Update your details so we can finish the transfer.'),'Unknown or sent attempt hides contact recovery');
@@ -34,7 +36,7 @@ foreach([0,1]as$i){
         expect($session->get('errors')?->getBag('default')->has('owner_action')===true,'Unknown or sent attempt refuses owner POST');
         same($heldBefore,$late->fresh()->getRawOriginal(),'Refused recovery preserves unknown or sent attempt');
     }
-    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$late->id)->update($heldRaw);
+    restoreAcquisitionFixture($heldRaw);
     $clock->instant=$now->modify('+30 days');Carbon\Carbon::setTestNow($clock->instant);Carbon\CarbonImmutable::setTestNow($clock->instant);
     foreach(['show','setup','code']as$page){
         $html=$controller->$page($request($user),$late->domain_id)->render();
@@ -58,13 +60,15 @@ foreach([0,1]as$i){
     expect(!Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant('release',$late->fresh()),'Late corrected transfer offers no impossible staff release');
     expect(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant('refund',$late->fresh()),'Late corrected transfer retains explicit credit review');
     same(['Auth code deadline passed.','danger','refund'],array_values(array_intersect_key(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($late->fresh())??[],['title'=>1,'tone'=>1,'action'=>1])),'Staff notice explains cutoff and offers Cancel and refund');
-    foreach(['succeeded','pending','sent-hold','explicit-unsent','execution-evidence','started']as$otherState){
-        $otherOp=clone$late->fresh();$otherOp->state=in_array($otherState,['sent-hold','explicit-unsent','execution-evidence','started'],true)?'held':$otherState;
-        if($otherState==='explicit-unsent'){$otherOp->attempt=['seal'=>'absent','send_state'=>'definitely_unsent'];}
-        elseif($otherState==='execution-evidence'){$otherOp->cost=[...$otherOp->cost,'execution'=>null];}
-        elseif($otherState==='started'){$otherOp->started_at=now();}
-        elseif($otherState!=='succeeded'){$otherOp->attempt=['seal'=>'sealed','send_state'=>'sent'];}
-        expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($otherOp)['cutoff'])&&(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($otherOp)['title']??null)!=='Auth code deadline passed.','Sent and completed transfers never get cutoff-credit guidance');
+    foreach (['succeeded', 'pending', 'held'] as $otherState) {
+        $otherOp = $late->fresh(); $otherOp->state = $otherState;
+        if ($otherState === 'held') {
+            $corrected = $otherOp->getRawOriginal();
+            fixturePurchaseAttempt($otherOp, $now, seal: false);
+            $otherOp->reloadAcquisitionAttempt();
+        }
+        expect(!isset(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($otherOp)['cutoff'])&&(Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($otherOp)['title']??null)!=='Auth code deadline passed.','Started and completed transfers never get cutoff-credit guidance');
+        if ($otherState === 'held') { restoreAcquisitionFixture($corrected); }
     }
     Illuminate\Support\Facades\Auth::setUser($user);
     same($before,[$state->calls,$state->reads,$late->fresh()->payload['epp'],$late->fresh()->policy['paid_at']],'Owner POST preserves code/payment and performs no dispatch/read');

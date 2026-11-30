@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Illuminate\Support\Facades\DB;
 // No event, raw cancelled fixtures model missed wake-ups and privileged bulk changes.
@@ -15,9 +16,9 @@ $cases[$case]=static function()use($fixture,$case):void{extract($fixture);
     $op=$new(placeholderComFixtureName('unpaid-'.str_replace('_','-',$case).'-placeholder.com'),paid:false);
     if(in_array($case,['partial','processing','reversed'],true)){
         App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$case==='reversed'?'-1.00':'1.00','fee'=>'0.00','status'=>$case==='processing'?'processing':'succeeded']);
-    }elseif($case==='sent'){$op->update(['attempt'=>['seal'=>'sealed','send_state'=>'possibly_sent']]);}
+    }elseif($case==='sent'){fixturePurchaseAttempt($op, $clock->now());}
     elseif($case==='null_execution'){$op->update(['attempt'=>['execution'=>null]]);}
-    elseif($case==='claim'){$op->update(['started_at'=>$clock->now(),'request_fingerprint'=>str_repeat('a',64),'attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent','claim_key'=>str_repeat('a',32)]]);}
+    elseif($case==='claim'){fixturePurchaseAttempt($op, $clock->now(), seal: false);}
     elseif($case==='provider'){$op->domain->update(['provider_order_id'=>'synthetic-provider']);}
     else{Operation::create(['domain_id'=>$op->domain_id,'service_id'=>$op->service_id,'server_id'=>$op->server_id,'registrar_key'=>$op->registrar_key,'account_fingerprint'=>$op->account_fingerprint,'authority_generation'=>1,'operation_key'=>'other:'.$op->id,'action'=>'renew','term'=>1,'state'=>'queued','amount'=>'1.00','currency'=>'USD']);}
     $cancel($op);$retirement->inspect($op->domain_id);same($op->domain->domain,$op->domain->fresh()->reservation_name,$case.' retains name');

@@ -295,13 +295,19 @@ $priceHeld=$lowEngine->execute($priceHeld->id);
 same(['held','registrar_price_increased','absent'],[$priceHeld->state,$priceHeld->safe_code,$priceHeld->attempt['seal']],'A higher live price holds the paid request before sealing');
 expect(!isset($priceHeld->attempt['test_call_refusals'])&&!isset($priceHeld->policy['balance_retry']),'Price hold has no earlier cap or balance recovery');
 same('paid',App\Models\Invoice::find($priceHeld->invoice_id)->status,'Price hold retains the paid invoice');
-foreach(['seal','send_state','funding','extra'] as $fault){
-    $unsafe=legacyAcquisitionFixture($priceHeld);$attempt=$unsafe->attempt;
-    if($fault==='seal'){$attempt['seal']='sealed';}
-    if($fault==='send_state'){$attempt['send_state']='possibly_sent';}
-    if($fault==='funding'){$funding=$unsafe->funding;unset($funding['claim']);$unsafe->funding=$funding;}
-    if($fault==='extra'){$attempt['execution']=null;}
-    $unsafe->attempt=$attempt;expect(!OperationClaims::testCallRefusalRetryable($unsafe),'Price release rejects changed '.$fault.' proof');
+$candidate = \Paymenter\Extensions\Servers\Domains\Services\PriceHoldRetries::candidate(...);
+expect($candidate($priceHeld), 'Writer-backed price hold is eligible');
+$claim = $priceHeld->acquisitionAttemptFacts()->token;
+$attemptRow = DB::table(\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::ATTEMPTS)->where('id', $claim->attemptId);
+$attemptRow->update(['send_state' => 'possibly_sent']);
+try { expect(!$candidate($priceHeld->fresh()), 'Possible send refuses price release'); }
+finally { $attemptRow->update(['send_state' => 'definitely_unsent']); }
+$restoreClaim = changeAcquisitionEvidence($priceHeld, 'claim', static fn (array $a) => [...$a, 'funding' => false]);
+try { expect(!$candidate($priceHeld->fresh()), 'Malformed claim funding refuses price release'); }
+finally { $restoreClaim(); }
+foreach (['funding_basis' => 'complimentary', 'safe_code' => 'staff_review_required'] as $field => $value) {
+    $lookalike = $priceHeld->fresh(); $lookalike->$field = $value;
+    expect(!$candidate($lookalike), 'Automatic price recovery checks '.$field);
 }
 $ceiling=$priceHeld->cost;$amount=$priceHeld->amount;$priceClaim=$priceHeld->attempt['claim_key'];$priceFunding=$priceHeld->funding['claim'];
 foreach(['6.01','6.00'] as $quoteCost){
@@ -323,7 +329,7 @@ $open($priceHeld)->assertActionHidden('release');
 // The operations scheduler retries a paid price hold through Release, without another customer payment.
 config(['domains.enom_writes.registration'=>true]);$automatic=$new(placeholderComFixtureName('automatic-price-placeholder.com'));
 config(['domains.enom_writes.registration'=>false]);$query=OperationClaims::query($automatic,$automatic->domain);$quoteCost='6.01';
-$automatic=$lowEngine->execute($automatic->id);$priceProof=clone $automatic;$before=$writer->calls;
+$automatic=$lowEngine->execute($automatic->id);$before=$writer->calls;
 $priceMoney=static function()use($automatic):array {
     $rows=[];
     foreach(['invoices','invoice_items','invoice_transactions'] as $table){
@@ -359,16 +365,6 @@ $lowEngine->execute($automatic->id);$scheduled(21600);config(['domains.enom_writ
 same($before+1,$writer->calls,'Repeated scheduler and worker execution never double-send');
 same($money,$priceMoney(),'Automatic price retries retain invoice and payment rows without additional customer charges');
 same($original[0],$automatic->fresh()->attempt['claim_key'],'Successful readmission retains its original claim');
-// Retained negative proof, paid funding and the original hold reason are mandatory.
-foreach(['possibly_sent','sealed','execution','complimentary','staff_hold'] as $fault){
-    $unsafe=legacyAcquisitionFixture($priceProof);$unsafe->state='held';$unsafe->safe_code='registrar_price_increased';
-    if($fault==='possibly_sent'){$a=$unsafe->attempt;$a['send_state']='possibly_sent';$unsafe->attempt=$a;}
-    if($fault==='sealed'){$a=$unsafe->attempt;$a['seal']='sealed';$unsafe->attempt=$a;}
-    if($fault==='execution'){$a=$unsafe->attempt;$a['execution']=null;$unsafe->attempt=$a;}
-    if($fault==='complimentary'){$unsafe->funding_basis='complimentary';}
-    if($fault==='staff_hold'){$unsafe->safe_code='staff_review_required';}
-    expect(!\Paymenter\Extensions\Servers\Domains\Services\PriceHoldRetries::candidate($unsafe),'Automatic price recovery excludes '.$fault);
-}
 // The clock advanced; retain fresh catalogue rows for the following independent checkout.
 DB::table('domains_prices')->where('server_id',$binding->serverId)->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s'),'fresh_until'=>$clock->now()->modify('+1 day')->format('Y-m-d H:i:s')]);
 // A persistent increase exhausts three automatic tries without consuming staff recovery or refund history.

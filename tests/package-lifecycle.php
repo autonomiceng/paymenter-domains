@@ -1,6 +1,7 @@
 <?php
 // Native upload, boot and retained-data acceptance; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 $lifecycleStarted=hrtime(true);
 $bootStarted=$lifecycleStarted;
 require __DIR__.'/Support/installed-app.php';
@@ -222,7 +223,8 @@ if($phase==='server-delete'){
     $entry->boot();$entry->boot();
     $user=commerceUser();$cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[0],'register'),'retained-package-placeholder.com');
     commerceCheckout($user,$cart)->assertHasNoErrors();
-    $op=Operation::sole();$op->update(['state'=>'uncertain','attempt'=>['execution'=>null],'safe_code'=>'staff_review_required']);
+    $op=Operation::sole();$op->update(['state'=>'uncertain','safe_code'=>'staff_review_required']);
+    fixturePurchaseAttempt($op, $now, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution' => null]));
     App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','transaction_id'=>'package-payment']);
     App\Models\Credit::create(['user_id'=>$user->id,'currency_code'=>'USD','amount'=>'4.25']);
     foreach($tlds as $t){$bindings->setProcessing($t->server_id,false);}
