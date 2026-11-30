@@ -9,7 +9,7 @@ final class RegistrarResult implements \JsonSerializable
 
     public function __construct(public readonly Outcome $outcome, public readonly ?int $code = null,
         #[\SensitiveParameter] array $data = [], public readonly ?RejectionScope $scope = null,
-        public readonly bool $transportFailed = false)
+        public readonly ReplyState $replyState = ReplyState::Interrupted)
     {
         $this->payload = new \SensitiveParameterValue($data);
     }

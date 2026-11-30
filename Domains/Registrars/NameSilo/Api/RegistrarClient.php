@@ -26,22 +26,24 @@ final class RegistrarClient implements \JsonSerializable
         try {
             $key = $this->credential->getValue();
             $transport = $this->transport->getValue();
-            if ($timeoutMs !== null && !$transport instanceof DeadlineTransport) { return new RegistrarResult(Outcome::Unknown); }
+            if ($timeoutMs !== null && !$transport instanceof DeadlineTransport) {
+                return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
+            }
             $response = $timeoutMs === null ? $transport->send($this->environment, $context, $request, $key)
                 : $transport->sendWithin($this->environment, $context, $request, $key, $timeoutMs);
-            if ($response->httpStatus === 200 && strlen($response->body()) <= CurlTransport::BODY_LIMIT) {
+            if ($response->httpStatus === 200) {
                 return (new ResponseParser)->parse($response->body(), $request, $key);
             }
         } catch (LiveReservationLimit) {
             // Transfer polling accounts for this refusal outside the physical read scope.
             if ($deferOnReservationLimit) { throw new LiveReservationLimit; }
-            return new RegistrarResult(Outcome::Unknown);
+            return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
         } catch (ReadNotSent) {
-            return new RegistrarResult(Outcome::Unknown);
+            return new RegistrarResult(Outcome::Unknown, replyState: ReplyState::NotSent);
         } catch (\Throwable) {
             // Do not retain/chain errors, raw response, URL or transport diagnostic text.
         }
-        return new RegistrarResult(Outcome::Unknown, transportFailed: true);
+        return new RegistrarResult(Outcome::Unknown);
     }
 
     public function jsonSerialize(): array { return ['environment' => $this->environment->value]; }

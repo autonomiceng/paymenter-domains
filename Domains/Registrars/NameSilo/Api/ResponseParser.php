@@ -35,14 +35,15 @@ final class ResponseParser
             if (!$request instanceof PurchaseMapping || !$this->validSuccess($request, $reply)) {
                 return new RegistrarResult(Outcome::Unknown, $code);
             }
-            return new RegistrarResult(Outcome::Fallback, $code, $this->sanitize($this->project($request->command, $reply), $key));
+            return new RegistrarResult(Outcome::Fallback, $code, $this->sanitize($this->project($request->command, $reply), $key),
+                replyState: ReplyState::Decoded);
         }
         if ($code !== 300) {
             // Even a documented refusal cannot erase contradictory purchase/order evidence.
             $evidence = array_intersect(['order_amount', 'order_number', 'order_details'], array_keys($reply));
             $rejected = $this->refusal($request->command, $code) && !$evidence;
             return new RegistrarResult($rejected ? Outcome::Rejected : Outcome::Unknown, $code, [],
-                $rejected ? $this->scope($code) : null);
+                $rejected ? $this->scope($code) : null, ReplyState::Decoded);
         }
         if (in_array($request->command, ['checkRegisterAvailability', 'checkTransferAvailability'], true)) {
             $reply = $this->availability($request, $reply);
@@ -53,7 +54,8 @@ final class ResponseParser
             unset($reply['expires']);
         }
         unset($reply['code'], $reply['detail'], $reply['message']);
-        return new RegistrarResult(Outcome::Success, 300, $this->sanitize($this->project($request->command, $reply), $key));
+        return new RegistrarResult(Outcome::Success, 300, $this->sanitize($this->project($request->command, $reply), $key),
+            replyState: ReplyState::Decoded);
     }
 
     /** Preserve numeric lexemes before JSON's float conversion; amounts remain exact decimal strings. */

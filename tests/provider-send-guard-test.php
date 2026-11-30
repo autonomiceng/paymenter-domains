@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,EnomTestSen
 $sends=static fn():int=>DB::table(EnomTestSendLimitSchema::SENDS)->count();
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client as NameSiloClient;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment as NsEnvironment,RequestContext as NsContext,RegistrarRequest};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment as AccountEnvironment, RequestBudget, RequestContext, RequestOrigin};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 same(1,\Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard::CONTRACT,'Deployment capability contract');
 $warnings=[];$logThrows=false;
@@ -193,6 +194,12 @@ try{NameSiloClient::readTransport()->sendWithin(NsEnvironment::Sandbox,NsContext
 expect($expired!==null,'Guard cannot spend an expired NameSilo request budget');
 same(0,$GLOBALS['nsGuardSends'],'Expired NameSilo budget sends no bytes');
 same([],$warnings,'NameSilo deadline failures outside the guard do not warn');
+$binding = new AccountBinding('namesilo', 1, AccountEnvironment::Test, 'test-account');
+$budget = new RequestBudget(1);
+$context = new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+1 second'), $budget, $clock);
+(new NameSiloClient($binding, 'SYNTHETIC-KEY'))->read(RegistrarRequest::balance(), $context);
+same([0, 0, 0, 0], [$GLOBALS['nsGuardSends'], $context->exchanges(), $context->failedExchanges(), $budget->remaining()],
+    'The guard refusal uses local admission budget without counting a failed or physical request');
 config(['domains.provider_send_guard'=>$guard]);
 foreach([fn()=>ReadAdapter::transport()->send(Environment::Test,ReadCommand::Balance,[],'synthetic-uid','SYNTHETIC-TOKEN',1000),
     fn()=>$exchange($wire,'management')($origin,'GetBalance',[],1000),

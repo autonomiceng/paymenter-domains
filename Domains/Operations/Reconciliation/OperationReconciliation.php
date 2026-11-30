@@ -151,13 +151,11 @@ final class OperationReconciliation
             if ($now < $read->until) { $check->observe($read->attempt, $facts, $observed->proof !== null); }
         } catch (ReadDeferred|LiveReservationLimit) {
             $check->deferred = 'read_limit';
-            if (!$check->context?->exchanges()) { $check->readOutcome = PurchaseReadOutcome::NoExchange; }
             if ($read->watch) {
                 return $this->deferred($id, $read->stamp, ($check->context?->exchanges() ?? 0) === 0, $read->followup, $read->token);
             }
             return Operation::findOrFail($id);
         } catch (EnomTestCallLimit $error) {
-            if (!$check->context?->exchanges()) { $check->readOutcome = PurchaseReadOutcome::NoExchange; }
             $check->deferred = $error->reason === 'send_guard' ? 'send_guard' : 'send_limit';
             // Enom’s daily guard runs after limiter admission, before the physical exchange.
             if ($read->watch){return $this->deferred($id, $read->stamp, ($check->context?->exchanges() ?? 0) === 0, $read->followup, $read->token);}

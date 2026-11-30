@@ -6,6 +6,5 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 enum PurchaseReadOutcome
 {
     case Completed;
-    case NoExchange;
     case Interrupted;
 }

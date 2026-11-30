@@ -69,9 +69,11 @@ final class RequestContext
 
     public function highestExpiry(): ?DomainSnapshot { return $this->seenDomain; }
     private int $failedExchanges = 0;
-    /** Exchanges that got no registrar reply (transport failure or timeout). A registrar error reply is not one. */
+    /** Exchanges that could not supply an attributable registrar reply. */
     public function failedExchanges(): int { return $this->failedExchanges; }
     public function exchangeFailed(): void { $this->failedExchanges++; }
+    /** A transport may prove that the current admitted exchange stopped before dispatch. */
+    public function exchangeNotSent(): void { $this->exchanges--; }
     /** Both real read clients use this scope once per physical request. */
     public function withinRead(AccountBinding $driver, \Closure $wire): mixed
     {
