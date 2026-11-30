@@ -30,7 +30,7 @@ final class ProfileContactOperations
             if(!$row){$row=ProfileOperation::writing(fn()=>ProfileOperation::create(['operation_id'=>$op->id,'user_id'=>$owner,
                 'server_id'=>$this->binding->serverId,'account_fingerprint'=>$this->binding->fingerprint,'authority_generation'=>$op->authority_generation,
                 'payload_digest'=>OperationClaims::payloadDigest($op),'state'=>'ready',
-                'attempt'=>['claim_key'=>bin2hex(random_bytes(16)),'parent_claim'=>$op->attempt['claim_key'],'seal'=>'absent','send_state'=>'definitely_unsent']]));}
+                'attempt'=>['claim_key'=>bin2hex(random_bytes(16)),'parent_claim'=>$op->acquisitionAttempt()->claimKey(),'seal'=>'absent','send_state'=>'definitely_unsent']]));}
             $this->matches($row,$op,$owner);return $row;
         });
         try {return $this->profile($op);}catch(\Throwable){} // Fresh verified evidence survives worker reconstruction.
@@ -136,7 +136,7 @@ final class ProfileContactOperations
             ||$op->server_id!==$row->server_id||$op->registrar_key!=='namesilo'
             ||$row->account_fingerprint!==$this->binding->fingerprint||$op->account_fingerprint!==$row->account_fingerprint
             ||$row->authority_generation!==$op->authority_generation||$row->payload_digest!==OperationClaims::payloadDigest($op)
-            ||($row->attempt['parent_claim']??null)!==($op->attempt['claim_key']??null)){throw new \DomainException('Profile operation authority changed.');}
+            ||($row->attempt['parent_claim']??null)!==$op->acquisitionAttempt()?->claimKey()){throw new \DomainException('Profile operation authority changed.');}
     }
     private function change(ProfileOperation $row,\Closure $changes): void
     {DB::transaction(function()use($row,$changes):void {$r=ProfileOperation::whereKey($row->id)->lockForUpdate()->firstOrFail();$data=$changes($r);if($data!==[]){$this->update($r,$data);}});}

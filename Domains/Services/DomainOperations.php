@@ -157,7 +157,7 @@ final class DomainOperations
             if (!$sealed) { return $op->fresh(); }
             $op = $sealed;
             $admitted = new AdmittedOperation($binding, $ready->query, $op->operation_key,
-                $op->attempt['claim_key'], $op->authority_generation, 'operation:'.$op->id.':seal', OperationClaims::payloadDigest($op), $ready->cost);
+                $op->acquisitionAttempt()->claimKey(), $op->authority_generation, 'operation:'.$op->id.':seal', OperationClaims::payloadDigest($op), $ready->cost);
             $this->grants[$admitted] = ['context' => $context, 'consumed' => false, 'sealed' => $op, 'ready' => $ready];
             try {
                 $response = $op->action === 'transfer' ? $this->writer->transferIn($admitted, $context) : $this->writer->register($admitted, $context);

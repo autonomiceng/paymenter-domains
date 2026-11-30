@@ -110,6 +110,10 @@ class Operation extends Model
         return $value === null ? null : $this->fromJson($this->fromEncryptedString($value));
     }
 
+    /** Unexpected inline acquisition facts can deny authority after migration to the attempt ledger. */
+    public function hasInlineAttempt(): bool
+    { return (bool) $this->decodeEvidence($this->attributes['attempt'] ?? null); }
+
     /** Receipt returns are owned by the operation, independently of claim and seal funding. */
     public function receiptFunding(): array
     {

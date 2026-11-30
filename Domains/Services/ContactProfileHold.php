@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionDispatch, AcquisitionRetryProof};
 /** A paid NameSilo order held at its contact step with nothing sent: the purchase was never sealed and the order's own
@@ -46,8 +47,9 @@ final class ContactProfileHold
     {
         if ($op->registrar_key !== 'namesilo' || AcquisitionAttempt::key($op->action) === null || $op->completed_at !== null) { return null; }
         try {
-            if (!AcquisitionRetryProof::unsealed($op) || ($op->attempt['send_state'] ?? null) !== 'definitely_unsent'
-                || !is_array($op->funding['claim'] ?? null) || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return null; }
+            $attempt = $op->acquisitionAttempt();
+            if (!AcquisitionRetryProof::unsealed($op) || $attempt?->facts->sendState !== SendState::DefinitelyUnsent
+                || $attempt->claimFunding() === null || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return null; }
             AcquisitionDispatch::requireNoSendEvidence($op);
             $row = self::row($op, $lock);
             return $row && self::bound($row, $op) && self::saved($row) ? $row : null;
@@ -83,7 +85,7 @@ final class ContactProfileHold
         return is_string($parent) && preg_match('/^[a-f0-9]{32}$/D', $parent) && $domain && $row->user_id === (int) $domain->user_id && $row->server_id === $op->server_id
             && $row->account_fingerprint === $op->account_fingerprint && $row->authority_generation === $op->authority_generation
             && $domain->authority_generation === $op->authority_generation && (!$checkPayload || $row->payload_digest === OperationClaims::payloadDigest($op))
-            && $parent === ($op->attempt['claim_key'] ?? null);
+            && $parent === $op->acquisitionAttempt()?->claimKey();
     }
 
     private static function saved(ProfileContactOperation $row): bool

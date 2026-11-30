@@ -97,6 +97,28 @@ final readonly class AcquisitionAttempt
         return $this->rows['settlement']['evidence']['answer'] ?? $this->rows['answer']['evidence']['answer'] ?? null;
     }
 
+    public function claimKey(): ?string { return $this->hasOriginalClaim() ? $this->origin['identity'] : null; }
+
+    public function claimFunding(): ?array
+    { return $this->hasOriginalClaim() ? ($this->origin['funding'] ?? null) : null; }
+
+    public function sealFunding(): ?array
+    { return $this->sealed() ? ($this->admission()['funding'] ?? null) : null; }
+
+    public function admission(): array
+    { return $this->sealed() ? ($this->rows['admission']['evidence'] ?? throw new \DomainException('Acquisition admission evidence unavailable.')) : []; }
+
+    public function transferAdmission(): ?array
+    { return $this->admission()['transfer_admission'] ?? null; }
+
+    public function authorizedCost(): ?array
+    { return $this->sealed() ? ['amount' => $this->facts->authorizedAmount, 'currency' => $this->facts->authorizedCurrency] : null; }
+
+    public function reconciliation(): ?array
+    { return $this->rows['settlement']['evidence']['reconciliation'] ?? null; }
+
+    public function history(): array { return $this->history; }
+
     public function reply(): ?array { return $this->rows['reply'] ?? null; }
 
     public function decision(): ?array { return $this->rows['decision'] ?? null; }
@@ -122,10 +144,10 @@ final readonly class AcquisitionAttempt
         $attempt = ['claim_key' => $this->originClaimKey(), 'seal' => $this->sealed() ? 'sealed' : 'absent',
             'send_state' => $this->sealed() ? $this->facts->sendState->value : 'definitely_unsent'];
         if (!$this->sealed()) { return [...$attempt, ...$this->history]; }
-        $admission = $this->rows['admission']['evidence'] ?? throw new \DomainException('Acquisition admission evidence unavailable.');
+        $admission = $this->admission();
         $admissionKey = $this->action === 'transfer' ? 'transfer_admission' : 'registration_admission';
         return [...$attempt, ...$this->history, 'dispatch_attempted_at' => $this->facts->sealedAt->format(DATE_ATOM),
-            'authorized_cost' => ['amount' => $this->facts->authorizedAmount, 'currency' => $this->facts->authorizedCurrency],
+            'authorized_cost' => $this->authorizedCost(),
             ...array_intersect_key($admission, [$admissionKey => true]), ...array_diff_key($this->rows['reply']['evidence'] ?? [], ['reason' => true]),
             ...($this->rows['decision']['evidence'] ?? []),
             ...$settlement];

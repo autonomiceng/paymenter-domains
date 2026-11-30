@@ -197,7 +197,7 @@ final class OperationClaims
                 $this->expireWindow($op, $window, $now);
                 return null;
             }
-            if ($prior->hasOriginalClaim() && ($op->request_fingerprint !== $digest || ($op->funding['claim'] ?? null) !== $paid)) {
+            if ($prior->hasOriginalClaim() && ($op->request_fingerprint !== $digest || $prior->claimFunding() !== $paid)) {
                 $op->update(['state' => 'held', 'safe_code' => 'claim_authority_invalid']);
                 AcquisitionResult::schedule($op, null, null);
                 return null;
@@ -220,7 +220,7 @@ final class OperationClaims
             [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account);
             ContactSetup::requireReady($op);
             $digest = self::digest($op, $domain);
-            if ($op->request_fingerprint !== $digest || ($op->funding['claim'] ?? null) !== $paid) {
+            if ($op->request_fingerprint !== $digest || $prior->claimFunding() !== $paid) {
                 throw new \DomainException('Recovered acquisition authority changed.');
             }
         } catch (\DomainException $failure) {}
@@ -353,10 +353,11 @@ final class OperationClaims
             }
             if (!$sealed && AcquisitionRetryProof::expiredClaim($op, $now)) { return $op; }
             $expired = $late || !$op->lease_expires_at || $op->lease_expires_at <= $now;
-            $unsent = $facts !== null && !array_key_exists('execution', $op->attempt) && $locallyUnsent
+            $hasReply = $op->acquisitionAttempt()?->reply() !== null;
+            $unsent = $facts !== null && !$hasReply && $locallyUnsent
                 && ($op->registrar_key === 'namesilo' || $op->registrar_key === 'enom' && $facts->grantConsumedAt === null)
                 && $result?->jsonSerialize() === ['disposition'=>'rejected','send_state'=>'definitely_unsent','reason'=>'unsent','discrepancies'=>[]];
-            if ($sealed && !array_key_exists('execution', $op->attempt)) {
+            if ($sealed && !$hasReply) {
                 $reply = self::replyFacts($result, $failure, $unsent);
                 $outcome = $unsent ? WireOutcome::localRefusal('transport', $reply)
                     : ($result && $result->sendState !== SendState::DefinitelyUnsent
@@ -427,7 +428,7 @@ final class OperationClaims
         return $this->locked((int)$claimed->id,function($op, $domain)use($claimed):Operation {
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if (!$worker || !AcquisitionRetryProof::unsealed($op)) { return $op; }
-            $deferrals = count($op->attempt['capacity_deferrals'] ?? []);
+            $deferrals = count($op->acquisitionAttempt()?->history()['capacity_deferrals'] ?? []);
             $op->setRelation('domain', $domain);
             $savedContact = ContactProfileHold::savedForRecovery($op, true) !== null;
             $continuation = AcquisitionResult::continuation($op, true);
@@ -460,12 +461,14 @@ final class OperationClaims
         return $this->locked((int)$claimed->id,function($op)use($claimed):?Operation {
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($worker === null || AcquisitionAttempt::key($op->action) === null) { return $op; }
-            $attempt=$op->attempt??[];$sealed=($attempt['seal']??null)==='sealed';
+            $attempt = $op->acquisitionAttempt();
+            $sealed = $attempt?->sealed();
             try { AcquisitionDispatch::requireNoSendEvidence($op); } catch (\DomainException) { return $op; }
             if($sealed) {
-                if(($attempt['send_state']??null)!=='possibly_sent'||!isset($attempt['dispatch_attempted_at'],$attempt['authorized_cost'],$attempt[$op->action==='transfer'?'transfer_admission':'registration_admission'])) { return $op; }
+                if ($worker->sendState !== SendState::PossiblySent
+                    || ($op->action === 'transfer' ? $attempt->transferAdmission() : $attempt->registrationAdmission()) === null) { return $op; }
                 if(!EnomTestCalls::purchaseUnconsumed($op->account_fingerprint,(int)$op->id)) { return null; }
-            } elseif(!AcquisitionRetryProof::unsealed($op)||($attempt['send_state']??null)!=='definitely_unsent') { return $op; }
+            } elseif(!AcquisitionRetryProof::unsealed($op)||$worker->sendState !== SendState::DefinitelyUnsent) { return $op; }
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();
             if (!$sealed && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
@@ -475,12 +478,12 @@ final class OperationClaims
 
     private function refuseTestCapacity(Operation $op, AttemptToken $token, \DateTimeImmutable $now, bool $balance): Operation
     {
-        $attempt = $op->attempt;
-        $sealed = $attempt['seal'] === 'sealed';
+        $attempt = $op->acquisitionAttempt();
+        $sealed = $attempt->sealed();
         if (!$balance && DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $op->id,
             'kind' => 'test_capacity', 'outcome' => 'fresh'])->count() >= 100) { return $op; }
         $proof = ['phase' => $sealed ? 'purchase' : 'preflight', 'refused_at' => $now->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM),
-            'dispatch_attempted_at' => $sealed ? $attempt['dispatch_attempted_at'] : null, 'authorized_cost' => $sealed ? $attempt['authorized_cost'] : null];
+            'dispatch_attempted_at' => $sealed ? $attempt->facts->sealedAt->format(DATE_ATOM) : null, 'authorized_cost' => $attempt->authorizedCost()];
         if ($this->attempts->refuseTestCapacity($token, $proof, $balance) !== Transition::Applied) { return $op; }
         $op->reloadAcquisitionAttempt();
         $reason = match (true) {
