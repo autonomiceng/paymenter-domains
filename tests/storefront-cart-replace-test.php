@@ -7,10 +7,11 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/storefront.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, RateLimiter};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, CartLines, PricingRule, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CartLines, PricingRule, Storefront};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true)); $clock ??= new FakeClock($now); app()->instance(Clock::class, $clock);
@@ -29,15 +30,46 @@ $request = static function (string $path, array $input = [], string $method = 'P
     $request = Request::create($path, $method, $input, server: ['REMOTE_ADDR' => '192.0.2.33']);
     $request->setLaravelSession($session); $request->setUserResolver(static fn () => $user); return $request;
 };
-$order = static function (string $name, string $term = '1', array $extra = []) use ($controller, $request) {
+$quote = static fn (int $term): string => (string) PricingRule::units($store->offer('com', 'register', $term)['selection']->catalogue['retail'], 2);
+$order = static function (string $name, string $term = '1', array $extra = []) use ($controller, $request, $quote) {
     $key = FormKeys::issue($request('/domains/order'), 'order:'.$name);
-    return $controller->order($request('/domains/order', ['domain' => $name, 'action' => 'register', 'term' => $term, '_request_key' => $key, ...$extra]));
+    return $controller->order($request('/domains/order', ['domain' => $name, 'action' => 'register', 'term' => $term,
+        'quoted_total' => $quote((int) $term), '_request_key' => $key, ...$extra]));
 };
 $checkKey = FormKeys::issue($request('/domains/check'), 'search');
 $check = static fn (string $name, array $extra = []) => $controller->check($request('/domains/check', ['domain' => $name, '_request_key' => $checkKey, ...$extra]));
+$binding = AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[0]->server_id)->sole());
+$revision = static fn ($account) => $ports->readOffers(new Query($account, ['com'], 'register'), Context::Staff)[0]->revision;
+$publish = static fn (string $markup) => $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true),
+    [...PricingRule::DEFAULT, 'markup' => $markup]), $revision($binding));
+$fields = static function (DOMXPath $dom): array {
+    $form = [];
+    foreach ($dom->query('//form//input[@name] | //select[@name="term"]/option[@selected]') as $field) {
+        $form[$field->getAttribute('name') ?: 'term'] = $field->getAttribute('value');
+    }
+    return $form;
+};
+$refresh = static function ($response) use ($controller, $request, $check): DOMXPath {
+    $page = $controller->search($request($response->getTargetUrl(), method: 'GET'));
+    $row = storefrontDom($page->render())->query('//li[@data-domains-result]')->item(0);
+    return storefrontDom($check($row->getAttribute('data-domain'), array_filter([
+        'term' => $row->getAttribute('data-term'), 'replace' => (string) ($page->getData()['replace']['id'] ?? ''),
+    ]))->getData(true)['html']);
+};
 $first = placeholderComFixtureName('first-placeholder.com'); $second = placeholderComFixtureName('second-placeholder.com');
-same(route('cart'), $order($first, '3')->getTargetUrl(), 'A 3-year line goes into the cart');
+$oldTotal = $quote(3);
+$publish('50.00');
+$calls = $reads->calls;
+$stale = $order($first, '3', ['quoted_total' => $oldTotal]);
+same(0, $cart->items()->count(), 'Publishing a new price before Add leaves the cart intact');
+same($calls, $reads->calls, 'A stale Add stops before checking the registrar');
+$refreshed = $refresh($stale);
+same(['3', '3300', '$33.00'], [$fields($refreshed)['term'], $fields($refreshed)['quoted_total'],
+    $refreshed->evaluate('string(//*[@data-register-total])')], 'Retry shows and submits the updated total for the same three years');
+same(route('cart'), $controller->order($request('/domains/order', $fields($refreshed)))->getTargetUrl(), 'A refreshed 3-year line goes into the cart');
 $line = $cart->items()->sole();
+same(['33.00'], json_decode($line->checkout_config[CartAdmission::PRICE], true), 'Admission records the server amount');
+expect(!array_key_exists(CartAdmission::QUOTED_TOTAL, $line->checkout_config), 'The submitted comparison is discarded');
 
 // A name already in the cart reads "In your cart" with a way there, and never asks the registrar.
 $calls = $reads->calls;
@@ -102,6 +134,9 @@ try {
 // Nothing is ordered from the current name.
 $dom = storefrontDom($check($first, ['replace' => (string) $line->id])->getData(true)['html']);
 same(0, $dom->query('//form')->length, 'No order form for the current name');
+same('$33.00', $dom->evaluate('string(//*[@data-register-total])'), 'The current line keeps its three-year total');
+$transfer = storefrontDom($check($first, ['replace' => (string) $line->id, 'mode' => 'transfer'])->getData(true)['html']);
+expect(str_contains($transfer->document->textContent, '$33.00'), 'The shared transfer result retains the current-line total');
 // A replace page whose line left the cart (another tab) stays in replace mode, so the order is refused below.
 $dom = storefrontDom($check($second, ['replace' => '999999'])->getData(true)['html']);
 same(1, $dom->query('//form//input[@type="hidden"][@name="replace"][@value="999999"]')->length, 'A line that left the cart still replaces, never adds');
@@ -117,7 +152,7 @@ $search = route('domains.domains.search', ['name' => $second, 'replace' => $line
 $reads->available = false;
 same($search, $order($second, '3', ['replace' => (string) $line->id])->getTargetUrl(), 'A refused name stays in replace mode');
 $reads->available = true;
-$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '3', 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
+$handoff = $request('/domains/order', ['domain' => $second, 'action' => 'register', 'term' => '3', 'quoted_total' => $quote(3), 'replace' => (string) $line->id, '_request_key' => FormKeys::issue($request('/domains/order'), 'order:'.$second)]);
 foreach (range(1, 10) as $hit) { RateLimiter::hit('cart-add:user:'.$user->id, 60); }
 same($search, $controller->order($handoff)->getTargetUrl(), 'A refused cart handoff stays in replace mode');
 RateLimiter::clear('cart-add:user:'.$user->id);
@@ -131,13 +166,19 @@ same([$first, 3], [$intact->checkout_config['domain'], (int) $intact->plan->bill
 // Picking it swaps the line in place after the failed-check backoff.
 Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->addSeconds(11));
 $dom = storefrontDom($check($second, ['replace' => (string) $line->id])->getData(true)['html']);
-$fields = [];
-foreach ($dom->query('//form//input[@name]') as $field) {
-    $fields[$field->getAttribute('name')] = $field->getAttribute('value');
-}
-same(route('cart'), $controller->order($request('/domains/order', $fields))->getTargetUrl(), 'The replacement form returns to the cart');
+$publish('70.00');
+$calls = $reads->calls;
+$stale = $controller->order($request('/domains/order', $fields($dom)));
+same($intact->getRawOriginal(), $line->fresh()->getRawOriginal(), 'Publishing a price before Replace leaves the current line intact');
+same($otherBefore, $other->fresh()->getRawOriginal(), 'A stale Replace leaves the other line intact');
+same($calls, $reads->calls, 'A stale Replace stops before checking the registrar');
+$refreshed = $refresh($stale);
+same(['3', '3740', '$37.40'], [$fields($refreshed)['term'], $fields($refreshed)['quoted_total'],
+    $refreshed->evaluate('string(//*[@data-register-total])')], 'Refreshed Replace shows and submits the updated three-year quote');
+same(route('cart'), $controller->order($request('/domains/order', $fields($refreshed)))->getTargetUrl(), 'The refreshed replacement returns to the cart');
 $swapped = $line->fresh();
 same([$line->id, $second, 3], [$swapped->id, $swapped->checkout_config['domain'], (int) $swapped->plan->billing_period], 'The line was replaced in place');
+same(['37.40'], json_decode($swapped->checkout_config[CartAdmission::PRICE], true), 'Replace records the current server amount');
 same($otherBefore, $other->fresh()->getRawOriginal(), 'The unrelated hosting line survives replacement unchanged');
 same(2, $cart->items()->count(), 'Replacement keeps the number of lines');
 same('in_cart', $check($second)->getData(true)['status'], 'The new name is in the cart');
@@ -149,6 +190,14 @@ foreach (['999999', (string) $other->id, 'x'] as $bogus) {
     same('That cart line changed. Check your cart and try again.', $session->get('domains_notice'), 'Unknown line says so');
     same([$second], $cart->items()->get()->pluck('checkout_config.domain')->filter()->values()->all(), 'Unknown line wrote nothing: '.$bogus);
 }
+same(route('cart'), $order($first)->getTargetUrl(), 'The old seller offers a one-year line');
+$retained = $cart->items()->get()->firstWhere('checkout_config.domain', $first);
+$nextSeller = AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[1]->server_id)->sole());
+$ports->apply(Edit::seller($nextSeller, 'com', ['register', 'transfer']), $revision($nextSeller));
+$publicOffer = $store->offer('com', 'register', 1);
+expect($publicOffer['product']->id !== $retained->product_id, 'The new seller also offers one year on its own product');
+$current = storefrontDom($check($first, ['replace' => (string) $retained->id])->getData(true)['html']);
+same('', $current->evaluate('string(//*[@data-register-total])'), 'An old seller line without an offered term shows no price');
 echo "Storefront in-cart and replace checks passed.\n";
 Illuminate\Support\Carbon::setTestNow();
 $nativeSuccessful = true;

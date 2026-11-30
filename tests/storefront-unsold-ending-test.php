@@ -6,6 +6,7 @@ require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/storefront.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter;
+use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Runtime, Storefront};
@@ -63,4 +64,19 @@ $button=$dom->query('//button[@type="submit"]')->item(0);
 same('Add to cart',trim($button?->textContent??''),'A normal check offers Add to cart');
 same(route('domains.domains.order'),$dom->query('//form')->item(0)?->getAttribute('action'),'Primary names use the cart action');
 same('primary-placeholder.com',$dom->query('//input[@name="domain"]')->item(0)?->getAttribute('value'),'Primary names submit their own domain');
+
+seedCommerceCatalogue($bindings, $ports, $now, Environment::Test, 'net', null, ['enom'], ['enom' => 'account-net']);
+$search = static fn (array $input) => $controller->search(tap(Request::create('/domains/register', 'GET', $input),
+    fn ($q) => $q->setLaravelSession(app('request')->session())));
+foreach (['www.net' => 'www.net', 'https://www.example.net/path' => 'example.net'] as $input => $domain) {
+    same($domain, $search(['name' => $input, 'tld' => 'com'])->getData()['results'][0]['domain'], 'The controller preserves the requested domain');
+}
+$refusal = $search(['name' => 'example.invalid', 'tld' => 'com']);
+$changed = $search(['name' => 'example', 'tld' => 'net']);
+same('example.net', $changed->getData()['results'][0]['domain'], 'A new ending searches the same label');
+same(null, $changed->getData()['notice'], 'A new sold ending clears the refusal');
+if (isset($argv[1])) {
+    writeRenderArtifact($argv[1].'/refused.html', $refusal->render());
+    writeRenderArtifact($argv[1].'/changed.html', $changed->render());
+}
 $nativeSuccessful = true; echo "Storefront unsold ending rows passed.\n";

@@ -217,17 +217,28 @@
     });
     document.querySelectorAll('[data-register-search]').forEach(form => {
         const name = form.elements.namedItem('name'), ending = form.elements.namedItem('tld');
-        const selectEnding = () => {
-            const domain = name.value.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
-                .replace(/[/?#][\s\S]*$/, '').replace(/^www\./, '').replace(/\.+$/, '');
+        const offered = suffix => [...ending.options].some(option => option.value === suffix);
+        const parse = () => {
+            let domain = name.value.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+                .replace(/[/?#][\s\S]*$/, '').replace(/\.+$/, '');
+            if (domain.startsWith('www.') && domain.slice(4).includes('.') && !offered(domain.slice(4))) domain = domain.slice(4);
             const dot = domain.indexOf('.');
-            if (dot < 0) return;
+            if (dot < 0) return null;
             const label = domain.slice(0, dot), suffix = domain.slice(dot + 1);
-            if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) || label.slice(2, 4) === '--') return;
-            if (![...ending.options].some(option => option.value === suffix)) return;
+            if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) || label.slice(2, 4) === '--'
+                || !/^[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(suffix)) return null;
+            return [label, suffix];
+        };
+        const selectEnding = () => {
+            const [label, suffix] = parse() ?? [];
+            if (!offered(suffix)) return;
             name.value = label;
             ending.value = suffix;
         };
+        ending.addEventListener('change', () => {
+            const parsed = parse();
+            if (parsed) name.value = parsed[0];
+        });
         name.addEventListener('input', event => { if (event.inputType === 'insertFromPaste') selectEnding(); });
         name.addEventListener('blur', selectEnding);
         form.addEventListener('submit', selectEnding);
@@ -281,7 +292,9 @@
                 const response = await fetch(list.dataset.domainsResults, {method: 'POST', credentials: 'same-origin',
                     headers: {'Content-Type': 'application/json', 'Accept': 'application/json',
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''},
-                    body: JSON.stringify({domain: row.dataset.domain, ...(list.dataset.mode === 'transfer' ? {mode: 'transfer'} : {}), _request_key: list.dataset.requestKey, ...(list.dataset.replace ? {replace: list.dataset.replace} : {}), ...(list.dataset.instead ? {instead: 1} : {})})});
+                    body: JSON.stringify({domain: row.dataset.domain, _request_key: list.dataset.requestKey,
+                        ...(list.dataset.mode === 'transfer' ? {mode: 'transfer'} : {}), ...(list.dataset.replace ? {replace: list.dataset.replace} : {}),
+                        ...(list.dataset.instead ? {instead: 1} : {}), ...(row.dataset.term ? {term: row.dataset.term} : {})})});
                 if (response.status === 429) note = 'Too many searches. Wait a minute, then retry.';
                 if (response.status === 419) note = 'This page expired. Reload to try again.';
                 if (!response.ok) throw new Error();
@@ -315,6 +328,7 @@
                 if (!select.matches('[data-register-term]')) return;
                 const row = select.closest('[data-domains-result]');
                 const quote = select.selectedOptions[0].dataset;
+                select.form.elements.namedItem('quoted_total').value = quote.cents;
                 row.querySelector('[data-register-total]').textContent = quote.total;
                 row.querySelector('[data-register-for]').textContent = quote.years;
                 const split = row.querySelector('[data-register-split]');

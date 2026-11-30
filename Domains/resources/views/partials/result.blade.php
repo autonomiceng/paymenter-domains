@@ -20,7 +20,7 @@
     if (!$registration && in_array($state, ['error', 'transfer_unconfirmed'], true)) { $statusClass = 'domains-result-label'; }
     if ($state === 'idle') { $statusClass = 'domains-checking'; }
 @endphp
-<li class="domains-result {{ ($first ?? false) ? 'is-first' : '' }}" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}">
+<li class="domains-result {{ ($first ?? false) ? 'is-first' : '' }}" data-domains-result data-domain="{{ $result['domain'] }}" data-state="{{ $state }}" @if ($state === 'idle' && isset($result['term'])) data-term="{{ $result['term'] }}" @endif>
     <div class="domains-result__name"><span>{{ $result['sld'] }}</span><wbr><span class="domains-tld">.{{ $result['tld'] }}</span>
         @if ($result['testEnvironment'] ?? false)
             @if ($registration)
@@ -32,7 +32,7 @@
     </div>
     <div class="domains-result__status"><span class="{{ $statusClass }}">{{ $label }}</span></div>
     @if ($registration && ($orderable || ($current && isset($result['price']))))
-        @include('domains::partials.registration-terms')
+        @include('domains::storefront.registration-terms')
     @else
         <div class="domains-result__price">{{ $state === 'premium' ? 'Not sold here' : '' }}</div>
     @endif
@@ -44,12 +44,9 @@
                 <input type="hidden" name="domain" value="{{ $result['domain'] }}">
                 <input type="hidden" name="action" value="{{ $state === 'available' ? 'register' : 'transfer' }}">
                 @if (count($choices) <= 1)<input type="hidden" name="term" value="{{ $result['term'] }}">@endif
+                @if ($state === 'available')<input type="hidden" name="quoted_total" value="{{ $result['facts']->totals[$result['term']] }}">@endif
                 @if (!$registration)
-                    <dl class="domains-term-rows">
-                        <div><dt>Years</dt><dd>{{ \Paymenter\Extensions\Servers\Domains\Presentation\TermChoice::years((int) $result['term']) }}</dd></div>
-                        <div><dt>Total</dt><dd class="domains-result__price"><strong>{{ $result['price'] }}</strong></dd></div>
-                        <div><dt>Annual renewal</dt><dd>{{ $result['renew'] }}/yr</dd></div>
-                    </dl>
+                    @include('domains::storefront.transfer-terms')
                 @endif
                 @if ($replace)
                     <button type="submit" class="domains-btn domains-btn--secondary" aria-label="Use {{ $result['domain'] }}{{ $replace['name'] ? ' instead of '.$replace['name'] : '' }}">Use this domain</button>
@@ -61,6 +58,8 @@
                     <button type="submit" class="domains-btn domains-btn--secondary" data-register-order aria-label="Add to cart, {{ $result['domain'] }}">Add to cart</button>
                 @endif
             </form>
+        @elseif (!$registration && $current && isset($result['price']))
+            @include('domains::storefront.transfer-terms')
         @elseif ($state === 'in_cart' && !$current)
             <a class="domains-a domains-tap" href="{{ route('cart') }}">Go to cart</a>
         @elseif (in_array($state, ['error', 'busy', 'transfer_unconfirmed'], true))

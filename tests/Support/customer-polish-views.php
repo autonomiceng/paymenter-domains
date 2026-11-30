@@ -90,8 +90,8 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
         $html = view('domains::search', $search)->render(); $dom = storefrontDom($html);
         same($test ? 1 : 0, $dom->query('//*[@class="domains-testbar"]')->length, 'D7 search all/some/none banner');
         if ($test) { expect(str_contains($html, $test === true ? $all : $some), 'D7 search uses shared exact copy'); }
-        same($test === true ? 7 : ($test === 'some' ? 1 : 0), $dom->query('//li[@data-domains-result]/div[1]//span[contains(@class,"domains-demo-tag--test")]')->length, 'D7 search tags only test results');
+        same($test === true ? 7 : ($test === 'some' ? 1 : 0), $dom->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'D7 search tags only test results');
     }
     $html = view('domains::partials.result', ['result' => [...$data['results'][0], 'testEnvironment' => true]])->render();
-    same(1, storefrontDom($html)->query('//div[1]//span[contains(@class,"domains-demo-tag--test")]')->length, 'D7 standalone AJAX partial retains test label');
+    same(1, storefrontDom($html)->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'D7 standalone AJAX partial retains test label');
 })();

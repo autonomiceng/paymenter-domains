@@ -28,6 +28,8 @@ $answers = [];
 foreach ($registrationOffers as $offer) {
     $answers[$offer['domain']] = view('domains::partials.result', ['result' => $offer])->render();
 }
+$answers['example.com'] = view('domains::partials.result',
+    ['result' => [...$registrationOffers[1], 'domain' => 'example.com', 'tld' => 'com']])->render();
 writeRenderArtifact($out.'/registration-results.json', json_encode($answers, JSON_THROW_ON_ERROR));
 $cases = [
     'partials.client-script' => [],

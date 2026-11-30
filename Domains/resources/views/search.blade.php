@@ -69,7 +69,7 @@
                 </ul>
                 <div data-register-none hidden>
                     <p>None of these names are available. <a class="domains-a domains-tap" href="#domains-name">Try another name</a></p>
-                    @include('domains::partials.ending-prices')
+                    @include('domains::storefront.ending-prices')
                 </div>
                 <p class="domains-small domains-muted domains-fine">Tax, if any, is added when you pay. All amounts in USD.
                     @if (!$replace && $guest) You’ll sign in or create an account at checkout. @endif
@@ -78,7 +78,7 @@
             </section>
         @else
             <div>
-                @include('domains::partials.ending-prices')
+                @include('domains::storefront.ending-prices')
                 <p class="domains-small domains-muted domains-fine">Tax, if any, is added when you pay. All amounts in USD.</p>
             </div>
         @endif

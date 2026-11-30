@@ -34,7 +34,7 @@ foreach (['guest' => null, 'different account' => commerceUser()] as $who => $vi
     app('request')->cookies->set('cart', $cart->ulid);
     Illuminate\Support\Facades\Cookie::flushQueuedCookies();
     $newName = placeholderComFixtureName($visitor ? 'other-owner-placeholder.com' : 'guest-owner-placeholder.com');
-    $req = Request::create('/domains/order', 'POST', ['domain' => $newName, 'action' => 'register', 'term' => '1'], server: ['REMOTE_ADDR' => '192.0.2.34']);
+    $req = Request::create('/domains/order', 'POST', ['domain' => $newName, 'action' => 'register', 'term' => '1', 'quoted_total' => '780'], server: ['REMOTE_ADDR' => '192.0.2.34']);
     $req->setLaravelSession($session); $req->setUserResolver(static fn () => $visitor);
     $req->merge(['_request_key' => FormKeys::issue($req, 'order:'.$newName)]);
     same(route('cart'), $controller->order($req)->getTargetUrl(), $who.' domain handoff succeeds');

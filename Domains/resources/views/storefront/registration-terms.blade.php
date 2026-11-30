@@ -28,7 +28,7 @@
             @foreach ($choices as $choice)
                 @php($option = $quote($choice))
                 <option value="{{ $choice }}" @selected($choice === $years)
-                    data-total="{{ $option['total'] }}" data-years="{{ $option['years'] }}" data-split="{{ $option['split'] }}" data-renewal="{{ $option['renewal'] }}">{{ TermChoice::years($choice) }}</option>
+                    data-total="{{ $option['total'] }}" data-cents="{{ $facts->totals[$choice] }}" data-years="{{ $option['years'] }}" data-split="{{ $option['split'] }}" data-renewal="{{ $option['renewal'] }}">{{ TermChoice::years($choice) }}</option>
             @endforeach
         </select>
     @else
