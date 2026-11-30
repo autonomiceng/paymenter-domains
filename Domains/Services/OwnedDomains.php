@@ -2,6 +2,7 @@
 // Enom 444f31c DomainController/DomainManager owner projection; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
@@ -71,7 +72,7 @@ final readonly class OwnedDomains
             $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
             $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',
             // With default nameservers the registration goes ahead without the owner: choosing them is optional, never Action required.
-            $d->registrar_key!=='enom'&&!isset($op->policy['owner_setup'])&&in_array($op->state,['awaiting_payment','queued'],true)&&($op->attempt??[])===[] => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
+            $d->registrar_key!=='enom'&&!isset($op->policy['owner_setup'])&&in_array($op->state,['awaiting_payment','queued'],true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
         return $invoice?->status==='paid'&&in_array($op->state,['awaiting_payment','awaiting_code','queued','running','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>isset($op->policy['status_check']['next_at']),...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!isset($op->policy['status_check']['next_at'])?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
@@ -199,8 +200,8 @@ final readonly class OwnedDomains
         try { $caps=$this->ports->forDomain($d)->capabilities(); } catch (\Throwable) {}
         $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'privacy'=>false,'defaults'=>$d->registrar_key==='enom','defaultNameservers'=>[]];
         if ($caps && $op && ($op->state!=='held'||in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true))
-            && in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true) && ($op->attempt??[])===[]
-            && $op->started_at===null && $op->request_fingerprint===null && $op->completed_at===null
+            && in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true) && AcquisitionRetryProof::virgin($op)
+            && $op->completed_at===null
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
             && in_array($d->status,['registration_pending','transfer_pending'],true)) {
             try { $defaults=NewDomainDns::forOperation($op); } catch (\Throwable) { $defaults=[]; }
@@ -221,7 +222,7 @@ final readonly class OwnedDomains
             $deadline=TransferInputs::deadline($op,$this->clock->now());
             $transfer['deadline']=$deadline?$deadline->setTimezone(new \DateTimeZone('UTC'))->format('M j, Y, H:i').' UTC':null;
             $transfer['open']=in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
-                && ($op->attempt??[])===[] && $op->started_at===null && $op->request_fingerprint===null
+                && AcquisitionRetryProof::virgin($op)
                 && (!$transfer['paid']||$deadline!==null&&$this->clock->now()<$deadline)
                 && ($op->state!=='held'||TransferInputs::holdTakesCode($op));
             $transfer['held']=!$transfer['open'];
@@ -235,7 +236,7 @@ final readonly class OwnedDomains
                 if (!$setup['contacts']) { unset($actions['setup']); }
             }
             if ($op->state==='held' && $op->safe_code==='transfer_setup_review_required') { $transfer['phase']='setup_review'; }
-            $transfer['unchecked']=($op->attempt['transfer_admission']['rdap_unchecked']??null)===true;
+            $transfer['unchecked']=($op->acquisitionAttempt()?->transferAdmission()['rdap_unchecked']??null)===true;
             $actions['code']=route('domains.domains.code',$d->id);
         }
         $progress=$d->provenance === 'adopted' ? [['label' => 'Imported', 'state' => 'Completed']] : [];

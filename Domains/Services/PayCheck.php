@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use App\Enums\InvoiceTransactionStatus as PaymentStatus;
 use App\Livewire\Invoices\Show;
 use App\Models\{Invoice,InvoiceTransaction};
@@ -130,8 +131,8 @@ class PayCheck
     private function orders(Invoice $invoice): Collection
     {
         if($invoice->status!=='pending'){return collect();}
-        return Operation::with('domain')->where('invoice_id',$invoice->id)->whereIn('action',['register','transfer'])->whereIn('state',[...self::OPEN,'held'])
-            ->orderBy('id')->get()->filter(fn($op)=>($op->attempt??[])===[]);
+        return Operation::with('domain')->withAcquisitionStep()->where('invoice_id',$invoice->id)->whereIn('action',['register','transfer'])->whereIn('state',[...self::OPEN,'held'])
+            ->orderBy('id')->get()->filter(fn($op)=>AcquisitionRetryProof::virgin($op));
     }
     /** A temporary Live opt-out stops payment without cancelling an invoice or a retained attempt. */
     private static function sellingStopped(Operation $op): bool

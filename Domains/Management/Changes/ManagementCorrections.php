@@ -20,7 +20,7 @@ final class ManagementCorrections
             || !in_array($d->status, ['registration_pending','transfer_pending','active'], true) || !in_array($l['service']->status, ['pending','active'], true)
             || (!in_array($op->action, ['register','transfer'], true)&&!($op->action==='renew'&&$action==='auto_renew_off')) || !in_array($op->state, ['pending','uncertain','succeeded'], true)
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
-            || !CorrectionProgress::sealed($op) || isset($op->funding['refund']) || isset($op->attempt['transfer_terminal'])) { return false; }
+            || !CorrectionProgress::sealed($op) || isset($op->funding['refund']) || ($op->action === 'transfer' && $op->acquisitionTerminalProof() !== [])) { return false; }
         foreach($l['operations'] as $peer){
             if($peer->id>$op->id&&isset($peer->policy['management'])&&!isset($peer->policy['management']['correction'])
                 &&DomainManagement::capability($peer->action)===DomainManagement::capability($action)){
@@ -40,7 +40,7 @@ final class ManagementCorrections
                 if (($contacts[$role] ?? null) !== ($input['contact'] ?? null)) { $same = false; }
             }
         } elseif (in_array($action, ['privacy_enable','privacy_disable'], true)) {
-            $privacy = $op->action === 'transfer' ? ($op->attempt['transfer_admission']['privacy'] ?? null) : ($desired['privacy'] ?? false);
+            $privacy = $op->action === 'transfer' ? ($op->acquisitionAttempt()?->transferAdmission()['privacy'] ?? null) : ($desired['privacy'] ?? false);
             $same = is_bool($privacy) && $privacy === ($action === 'privacy_enable');
         } else { $same = $action === 'auto_renew_off'; }
         if (!$same) { throw new \DomainException('Correction differs from frozen acquisition input.'); }

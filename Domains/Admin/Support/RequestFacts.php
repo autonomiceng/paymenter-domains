@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, TransferPoll
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus,State};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane, AcquisitionResult};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestManagement, EnomTestRegistration, ManagementEvidence, OperationClaims, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
@@ -64,7 +64,10 @@ final class RequestFacts
                     $out['contact_recovery']=self::CONTACT_RECOVERY[$error->getMessage()]??'Customer details need a check before this can go on.';
                 }
             }
-            $p=$op->policy??[]; $a=$op->attempt??[]; $f=$op->funding??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
+            $purchase=AcquisitionAttempt::key($op->action)!==null;
+            $a=$purchase?$op->acquisitionAttempt()?->attempt()??[]:$op->attempt??[];
+            $p=$op->policy??[]; $f=$op->funding??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
+            $untouched=$r?$r->untouched():$a===[]&&(!$purchase||!$op->hasInlineAttempt());
             if($op->state==='held'&&$op->safe_code===ContactProfileHold::CODE
                 &&($blocked=ContactProfileHold::releaseBlocked($op))!==null){
                 $out['contact_recovery']=$blocked;
@@ -79,7 +82,7 @@ final class RequestFacts
             }
             if (array_key_exists('auto_pay',$f)) { $out['auto_pay']=Labels::autoPay($f['auto_pay_result']??$f['auto_pay']); }
             $codeMissing=$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op)==='code';
-            if ($op->state==='held' && ($op->safe_code==='transfer_setup_review_required'||$codeMissing) && ($op->attempt??[])===[] && OperationActions::transferCutoff($op)) {
+            if ($op->state==='held' && ($op->safe_code==='transfer_setup_review_required'||$codeMissing) && AcquisitionRetryProof::virgin($op) && OperationActions::transferCutoff($op)) {
                 try {
                     \Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($op,$op->domain);
                     $out['cutoff']='Auth code deadline passed.';
@@ -160,7 +163,7 @@ final class RequestFacts
                 // Credit needs proof the request was never sent, so neither has a cost to miss.
                 if ($actual===null&&$op->state==='rejected'&&(array_key_exists('refund',$f)||array_key_exists('late_credits',$f))) { [$actual,$quote]=['Not charged',null]; }
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
-                $unsent=$actual===null&&(($r?$r->untouched():$a===[])&&$op->started_at===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
+                $unsent=$actual===null&&($untouched&&$op->started_at===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
                     &&in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
                     ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&ContactProfileHold::unsent($op));
                 if ($unsent) {
@@ -174,8 +177,8 @@ final class RequestFacts
                     }
                 }
                 // An unpaid request closed with its unsent proof never cost anything.
-                $closedUnsent=$op->state==='rejected'&&in_array($op->safe_code,['renewal_cancelled_unpaid',UnpaidAcquisitionProof::CODE],true)&&($r?$r->closedUnsent():($a['send_state']??null)==='definitely_unsent')&&!array_key_exists('dispatch_attempted_at',$p);
-                if ($actual===null&&($closedUnsent||($op->state==='cancelled'&&($r?$r->untouched():$a===[])&&$op->started_at===null))) { [$actual,$quote]=['Not charged',null]; }
+                $closedUnsent=$op->state==='rejected'&&in_array($op->safe_code,['renewal_cancelled_unpaid',UnpaidAcquisitionProof::CODE],true)&&($r?$r->closedUnsent():$purchase&&UnpaidAcquisitionProof::terminal($op,$domain??$op->domain))&&!array_key_exists('dispatch_attempted_at',$p);
+                if ($actual===null&&($closedUnsent||($op->state==='cancelled'&&$untouched&&$op->started_at===null))) { [$actual,$quote]=['Not charged',null]; }
                 if ($paid||isset($c['actual'])) {
                     $out['cost']=$actual??($unknown&&$quote!==null?'Not confirmed':null);
                     $out['cost_sub']=$out['registrar_refund'] ?? $quote ?? ($actual===null ? 'No cost recorded. Check at the registrar.' : null);

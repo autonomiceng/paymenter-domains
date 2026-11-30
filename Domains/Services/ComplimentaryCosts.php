@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationWriter, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, AcquisitionRetryProof, OperationWriter, StepKey};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** A price increase never expands an issued account grant without an audited staff approval. */
 final class ComplimentaryCosts
@@ -64,9 +64,14 @@ final class ComplimentaryCosts
         if($op->state!=='held'||$op->safe_code!=='registrar_price_increased'||!$review){return false;}
         try{return WriteMoney::compare((string)$review['amount'],self::cap($op,(string)$review['usual']))>0;}catch(\Throwable){return true;}
     }
-    /** No seal and no reply recorded. A renewal reads its attempt facts; any seal value other than absent refuses. */
-    private static function unsealed(Operation $op):bool
-    {return $op->action==='renew'?RenewalAttempt::of($op)->unsealed():($op->attempt['seal']??'absent')==='absent'&&!isset($op->attempt['execution']);}
+    private static function unsealed(Operation $op): bool
+    {
+        return match (true) {
+            $op->action === 'renew' => RenewalAttempt::of($op)->unsealed(),
+            AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::unsealed($op),
+            default => ($op->attempt['seal'] ?? 'absent') === 'absent' && !isset($op->attempt['execution']),
+        };
+    }
     public static function approve(int $id,User $actor,string $amount,string $reason,Clock $clock):void
     {
         OperationClaims::outside();$seed=Operation::findOrFail($id)->domain;$reason=trim($reason);

@@ -11,7 +11,7 @@ final class ReconciliationEvidence
     /** $server and $renewal: the binding's server with settings loaded and the renewal's attempt facts, for read-only callers that batch them. */
     public static function attempt(Operation $op, Domain $domain, AccountBinding $binding, ?\App\Models\Server $server = null, ?RenewalAttempt $renewal = null): AttemptEvidence
     {
-        $a = $op->acquisitionAttempt()?->attempt() ?? []; $query = OperationClaims::query($op, $domain);
+        $purchase = $op->acquisitionAttempt(); $query = OperationClaims::query($op, $domain);
         // A renewal's attempt facts come from its reader. The proof saves the window start as recorded, in its stored zone.
         $renewal = $op->action === 'renew' ? $renewal ?? RenewalAttempt::of($op) : null;
         if ($renewal) {
@@ -31,10 +31,11 @@ final class ReconciliationEvidence
             $dispatch = $sealed->sealedAt;
         }
         if ($dispatch < $start || $dispatch > $end) { throw new \DomainException('Invalid original window.'); }
+        $a = $purchase?->reply()['evidence'] ?? [];
         $record = $renewal?->replyRecord() ?? (!array_key_exists('execution', $a) ? ExecutionRecord::Absent : ($a['execution'] === null ? ExecutionRecord::RecordedNull : ExecutionRecord::Recorded));
         $reply = $renewal ? $renewal->reply() : $a['execution'] ?? null;
         $mode = $renewal?->mode();
-        $registration = $renewal ? $renewal->acceptance() : ($a['registration'] ?? null);
+        $registration = $renewal ? $renewal->acceptance() : ($purchase?->decision()['evidence']['registration'] ?? null);
         $raw = $op->action === 'renew' ? $registration : ($a['evidence']['registration'] ?? null);
         $ref = $registration['order_reference'] ?? $raw['orderReference'] ?? null;
         foreach ([$registration, $raw] as $facts) {
@@ -58,12 +59,13 @@ final class ReconciliationEvidence
             $ref=$answer['order_reference'];$record=ExecutionRecord::StaffAnswer;
             $execution=new PersistedExecution($binding,$query,$op->operation_key,Disposition::Accepted,SendState::Sent,$ref,$mode);
         }
-        $cost = $renewal ? $renewal->authorizedCost() : (($cost = $a['authorized_cost'] ?? null) ? new Money($cost['amount'], $cost['currency']) : null);
+        $cost = $renewal ? $renewal->authorizedCost() : (($cost = $purchase?->authorizedCost()) ? new Money($cost['amount'], $cost['currency']) : null);
+        $admission = $op->action === 'transfer' ? $purchase?->transferAdmission() : null;
         return new AttemptEvidence($binding, $query, $op->operation_key, $op->authority_generation, $record, $execution ? SendState::Sent : SendState::PossiblySent,
             $dispatch, $end, expectedCharge: $cost,
             seal: DispatchSeal::Sealed, providerReference: $ref, expectedExpiry: $op->expected_expires_at ? new DateEvidence($op->expected_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'original_expected') : null,
-            beforeExpiry: in_array($op->action, ['renew', 'transfer'], true) && ($op->base_expires_at || ($a['transfer_admission']['base_expiry'] ?? null)) ? new DateEvidence($op->action === 'transfer' ? $a['transfer_admission']['base_expiry'] : $op->base_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'acquisition_base') : null, executionFacts: $execution, historyAcceptance: $execution && $ref !== null ? null : HistoryAcceptances::load($binding, $query->action, $server), transferReference: $op->action === 'transfer' ? ($a['evidence']['transferReference'] ?? null) : null,
-            expectedPrivacy: $op->action === 'transfer' && is_bool($a['transfer_admission']['privacy'] ?? null) ? $a['transfer_admission']['privacy'] : null,
+            beforeExpiry: in_array($op->action, ['renew', 'transfer'], true) && ($op->base_expires_at || ($admission['base_expiry'] ?? null)) ? new DateEvidence($op->action === 'transfer' ? $admission['base_expiry'] : $op->base_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'acquisition_base') : null, executionFacts: $execution, historyAcceptance: $execution && $ref !== null ? null : HistoryAcceptances::load($binding, $query->action, $server), transferReference: $op->action === 'transfer' ? ($a['evidence']['transferReference'] ?? null) : null,
+            expectedPrivacy: $op->action === 'transfer' && is_bool($admission['privacy'] ?? null) ? $admission['privacy'] : null,
             supportedOrderDate: $binding->registrarKey==='namesilo'&&($answer['outcome']??null)==='accepted'
                 ?new DateEvidence($answer['processed_at'],ExpiryPrecision::Instant,'namesilo_support_order',(new \DateTimeImmutable($answer['processed_at']))->getTimezone()->getName()):null,
             historyScan: \Paymenter\Extensions\Servers\Domains\Data\HistoryScan::load($op->policy['history_scan'] ?? null),

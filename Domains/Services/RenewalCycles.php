@@ -8,7 +8,7 @@ use App\Models\{Invoice, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -294,7 +294,11 @@ final readonly class RenewalCycles
     /** No registrar attempt. Native funding must still be checked before admission. */
     public static function registrarVirgin(Operation $op): bool
     {
-        $untouched = $op->action === 'renew' ? RenewalAttempt::of($op)->untouched() : ($op->attempt ?? []) === [];
+        $untouched = match (true) {
+            $op->action === 'renew' => RenewalAttempt::of($op)->untouched(),
+            AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::virgin($op),
+            default => ($op->attempt ?? []) === [],
+        };
         return $untouched && ($op->cost ?? []) === [] && FinancialAdjustments::registrarUnattemptedFunding($op)
             && $op->provider_order_id === null && $op->confirmed_expires_at === null && $op->started_at === null && $op->request_fingerprint === null
             && !array_key_exists('dispatch_attempted_at', $op->policy ?? []);

@@ -13,7 +13,7 @@ final readonly class RuntimeDispatch
     public function __construct(private Clock $clock) {}
     public static function matchesHolding(Operation $op, ?Domain $domain, ?Account $account): bool
     {
-        return $domain && !$domain->adoptionPending() && !($op->attempt['legacy_retained'] ?? false) && $account
+        return $domain && !$domain->adoptionPending() && $account
             && $account->account_fingerprint === $op->account_fingerprint && $domain->account_fingerprint === $op->account_fingerprint
             && $domain->authority_generation === $op->authority_generation;
     }

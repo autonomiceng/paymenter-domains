@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAuthority;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionResult};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionResult,AcquisitionRetryProof};
 /** Explicit local writers. Never clears attempt evidence, sends a request or releases paid uncertainty. */
 final class StaffOperationWrites
 {
@@ -59,8 +59,12 @@ final class StaffOperationWrites
     /** The request was never attempted and nothing was sent. */
     public static function requireUnattempted(Operation $op,array $l): void
     {
-        // A renewal reads its attempt through the renewal attempt reader in registrarVirgin.
-        if(($op->action==='renew'?!RenewalCycles::registrarVirgin($op):($op->attempt??[])!==[])||$op->started_at!==null||$op->request_fingerprint!==null||$op->completed_at!==null
+        $unattempted = match (true) {
+            $op->action === 'renew' => RenewalCycles::registrarVirgin($op),
+            AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::virgin($op),
+            default => ($op->attempt ?? []) === [],
+        };
+        if(!$unattempted||$op->started_at!==null||$op->request_fingerprint!==null||$op->completed_at!==null
             ||$op->lease_expires_at!==null||!FinancialAdjustments::registrarUnattemptedFunding($op)) { throw new \DomainException('An original attempt cannot be readmitted.'); }
         RefundProof::requireUnsent($op,$l['domain']);
     }

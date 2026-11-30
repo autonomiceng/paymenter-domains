@@ -173,10 +173,8 @@ final class AcquisitionRetryProof
     }
     public static function unsealed(Operation $op): bool
     {
-        $a = $op->attempt ?? [];
-        return (!array_key_exists('seal', $a) || $a['seal'] === 'absent')
-            && !array_key_exists('dispatch_attempted_at', $a) && !array_key_exists('execution', $a)
-            && !array_key_exists('provider_reference', $a) && $op->provider_order_id === null
+        return !$op->hasInlineAttempt() && !$op->acquisitionAttempt()?->sealed()
+            && $op->provider_order_id === null
             && !array_key_exists('execution', $op->cost ?? []) && !array_key_exists('actual', $op->cost ?? [])
             && !array_key_exists('dispatch_attempted_at', $op->policy ?? []);
     }

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use App\Models\{CartItem,Invoice,Service,User};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,NativeIntent,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{InvoiceOutcome,OwnedDomain};
@@ -75,9 +76,7 @@ final readonly class NativePresenter
             ||$op->authority_generation!==$d->authority_generation||$op->account_fingerprint!==$d->account_fingerprint
             ||!in_array($d->status,['registration_pending','transfer_pending','cancelled'],true)
             ||$d->provider_domain_id!==null||$d->provider_order_id!==null||$d->provider_expires_at!==null
-            ||($op->attempt??[])!==[]||$op->started_at!==null||$op->completed_at!==null||$op->request_fingerprint!==null
-            ||$op->lease_expires_at!==null||$op->provider_order_id!==null||$op->confirmed_expires_at!==null
-            ||array_intersect(['claim','seal','refund','refund_authorization'],array_keys($op->funding??[]))){return false;}
+            ||!AcquisitionRetryProof::virgin($op)||$op->completed_at!==null||array_key_exists('refund_authorization',$op->receiptFunding())){return false;}
         if($d->service->status==='cancelled'||$d->service->cancellation){return true;}
         $intent=NativeIntent::where('service_id',$op->service_id)->value('kind');
         return $intent==='cancellation'||($intent!==null&&isset($op->policy['native_acquisition_closure']));

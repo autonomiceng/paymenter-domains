@@ -109,12 +109,14 @@ final readonly class PurchaseFinalAnswer
     public static function contradictsFinality(Operation $op, Domain $d, AttemptFacts $facts, bool $lock = false): bool
     {
         $token = $facts->token;
-        return $op->provider_order_id !== null || $op->confirmed_expires_at !== null
+        $attempt = $op->acquisitionAttempt();
+        $reply = $attempt?->reply()['evidence'] ?? [];
+        return $op->hasInlineAttempt() || !$attempt || $attempt->facts->token != $token || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || $d->provider_order_id !== null || $d->provider_domain_id !== null || $d->provider_expires_at !== null
             || $facts->purchaseEvidence->ownership !== 'none'
             || ($op->action === 'register' && (($facts->purchaseEvidence->order['charged_usd'] ?? '0.00') !== '0.00'
-                || isset($op->attempt['charge']) || isset($op->attempt['evidence']['charge'])
-                || isset($op->attempt['registration']) || isset($op->attempt['evidence']['registration'])))
+                || isset($reply['charge']) || isset($reply['evidence']['charge'])
+                || isset($attempt->decision()['evidence']['registration']) || isset($reply['evidence']['registration'])))
             || DB::table(OperationSchema::EVIDENCE)->where([
                 'operation_id' => $token->operationId, 'attempt_id' => $token->attemptId,
             ])->where(fn ($q) => $q->whereIn('kind', ['answer', 'held', 'observation'])

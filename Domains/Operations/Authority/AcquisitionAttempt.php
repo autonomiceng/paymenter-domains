@@ -90,6 +90,8 @@ final readonly class AcquisitionAttempt
 
     public function sealed(): bool { return $this->facts->sealed() && !$this->facts->released; }
 
+    public function sentAt(): ?\DateTimeImmutable { return $this->sealed() ? $this->facts->sealedAt : null; }
+
     public function digest(): ?string { return $this->hasOriginalClaim() && is_string($this->origin['digest'] ?? null) ? $this->origin['digest'] : null; }
 
     public function answer(): ?array
@@ -135,7 +137,7 @@ final readonly class AcquisitionAttempt
         if (!$this->sealed()) { return [...$attempt, ...$this->history]; }
         $admission = $this->admission();
         $admissionKey = $this->action === 'transfer' ? 'transfer_admission' : 'registration_admission';
-        return [...$attempt, ...$this->history, 'dispatch_attempted_at' => $this->facts->sealedAt->format(DATE_ATOM),
+        return [...$attempt, ...$this->history, 'dispatch_attempted_at' => $this->sentAt()->format(DATE_ATOM),
             'authorized_cost' => $this->authorizedCost(),
             ...array_intersect_key($admission, [$admissionKey => true]), ...array_diff_key($this->rows['reply']['evidence'] ?? [], ['reason' => true]),
             ...($this->rows['decision']['evidence'] ?? []),

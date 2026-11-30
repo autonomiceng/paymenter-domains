@@ -211,7 +211,7 @@ final class ObligationAlerts
             $reconciled=(bool)($r['staff_alert']??false); $renewed=(bool)($e['staff_alert']??false);
             if(!$reconciled&&!$renewed){return false;}
             $sealed=$op->action==='renew'?RenewalAttempt::of($op)->authorizedCost():null;
-            $authorized=$op->action==='renew'?($sealed?['amount'=>$sealed->amount,'currency'=>$sealed->currency]:null):($op->attempt['authorized_cost']??null);
+            $authorized=$op->action==='renew'?($sealed?['amount'=>$sealed->amount,'currency'=>$sealed->currency]:null):(in_array($op->action,['register','transfer'],true)?$op->acquisitionAttempt()?->authorizedCost():$op->attempt['authorized_cost']??null);
             $actual=$op->cost['actual']??null;
             if(!is_array($authorized)||!is_array($actual)){return $reconciled&&($r['reason']??null)==='actual_charge_changed'
                 ||$renewed&&in_array($e['reason']??null,['actual_cost_overrun','actual_charge_changed'],true);}
@@ -231,11 +231,8 @@ final class ObligationAlerts
     {
         $review=$op->policy['reconciliation']??[];
         if($op->action!=='register'||$op->state!=='succeeded'||($review['reason']??null)!=='correction_required'){return false;}
-        $attempt=$op->attempt??[];$sections=[];
-        foreach([$attempt['corrections']??[],$attempt['evidence']['registration']['corrections']??[],$review['observed_corrections']??[]] as $list){
-            $list=(array)$list;array_push($sections,...(array_is_list($list)?$list:array_keys($list)));
-        }
-        foreach(array_unique($sections) as $section){
+        $sections=RegistrationDns::corrections($op,$review['observed_corrections']??[]);
+        foreach($sections as $section){
             if(!$operations->contains(fn(Operation $peer)=>$peer->state==='succeeded'&&($peer->policy['management']['correction_link']['section']??null)===$section
                 &&ManagementCorrections::resolvedFor($peer,$op,$d))){return false;}
         }

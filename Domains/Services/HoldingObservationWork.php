@@ -318,7 +318,7 @@ final class HoldingObservationWork
             DB::table('domains_observation_work')->where('id',$job->id)->where('claim',$job->claim)->update([
                 ...DepartureChecks::schedule($d,$now),'claim'=>null,'lease_until'=>0,'tries'=>0]);return;
         }
-        $pending=$code==='healthy_pending'; $start=$d->operations()->where('action','transfer')->where('authority_generation',$d->authority_generation)->orderBy('id')->get()->first(fn($o)=>($o->attempt['seal']??null)==='sealed'&&in_array($o->state,['pending','uncertain','held'],true))?->started_at;
+        $pending=$code==='healthy_pending'; $start=$d->operations()->where('action','transfer')->where('authority_generation',$d->authority_generation)->orderBy('id')->get()->first(fn($o)=>$o->acquisitionAttempt()?->sealed()&&in_array($o->state,['pending','uncertain','held'],true))?->started_at;
         $startAt=$start instanceof \DateTimeInterface?$start->getTimestamp():($start===null?null:(new \DateTimeImmutable($start))->getTimestamp());
         $within=$pending&&$startAt!==null&&$now<$startAt+7*86400;
         // A closed record gate still completed the ordinary core read. Keep its own code so stale-family discovery cannot wake it early.

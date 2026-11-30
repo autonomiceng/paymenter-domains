@@ -21,7 +21,7 @@ final class EnomAnswerAction
     /** Unreadable saved attempt data never offers Not processed, nor does a renewal a check already saw charged or extended. */
     private static function accepted(Operation $op,?RenewalAttempt $renewal): bool
     {return !Answers::readable($op)||Answers::capturedReference($op)!==null||Answers::acquisitionProof($op)
-        ||($op->action==='renew'?($renewal??RenewalAttempt::of($op))->acceptance()!==null:isset($op->attempt['registration'])||isset($op->attempt['renewal']))&&!Answers::stoppedOrder($op)
+        ||($op->action==='renew'?($renewal??RenewalAttempt::of($op))->acceptance()!==null:isset($op->acquisitionAttempt()?->decision()['evidence']['registration']))&&!Answers::stoppedOrder($op)
         ||$op->action==='renew'&&Answers::stoppedOrder($op)&&Answers::renewalProof($op,$op->domain()->firstOrFail());}
     /** One request's answer. The stamp is the settings review the page opened on. Step 1 is what support said, step 2 the ticket.
      * $renewal: the renewal's attempt facts the page already read. */
@@ -52,7 +52,7 @@ final class EnomAnswerAction
                         :($correction ? ['not_processed'=>'Not processed: no order and no charge'] : (self::accepted($op,$renewal)
                             ? ['accepted'=>'Processed: support confirmed the order number']
                             : ['accepted'=>'Processed: '.$registrar.' made the order','not_processed'=>'Not processed: no order and no charge']))),
-                    TextInput::make('order_reference')->default(fn()=>$transfer?($op->attempt['evidence']['transferReference']??null):(Answers::capturedReference($op)??($unproven?$op->provider_order_id:null)))->label(fn($get)=>$get('outcome')==='transfer_rejected'&&$op->registrar_key==='enom'?'Enom transfer number':'Order number')
+                    TextInput::make('order_reference')->default(fn()=>$transfer?($op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference']??null):(Answers::capturedReference($op)??($unproven?$op->provider_order_id:null)))->label(fn($get)=>$get('outcome')==='transfer_rejected'&&$op->registrar_key==='enom'?'Enom transfer number':'Order number')
                         ->helperText(fn($get)=>$get('outcome')==='not_processed'?'Leave blank when there was no order.':'As support gave it. Saving it sends no new order.')->maxLength(20)
                         // The saved order number is not sent with a Not processed answer; the answer keeps it from the request.
                         ->visible(fn($get)=>!($get('outcome')==='not_processed'&&$unproven)),
