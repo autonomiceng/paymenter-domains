@@ -289,6 +289,7 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     $op = $runRegistration($nsNew(placeholderComFixtureName('support-inquiry-'.$fault.'-placeholder.com')));
     $before = nativeFinancialSnapshot($op);
     $sends = $registration->calls;
+    $gap = $fault !== 'term';
     $prior = OperationAttempts::sealed((int) $op->id, $step)->purchaseEvidence->revision;
     $clock->instant = $clock->now()->modify('+25 hours');
     $wireState->name = $op->domain->domain; $wireState->orders = []; $wireState->fault = 'no-domain';
@@ -299,6 +300,10 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     same([false, null, $prior], [$clean->readUnresolved, $clean->readToken, $clean->purchaseEvidence->revision],
         'An attributable refusal and empty history leave the sealed attempt current');
     $funding = $op->funding;
+    if ($gap) {
+        $earlierReview = $review($op);
+        $earlierAnswer = $input($op, 'not_processed');
+    }
     $wireState->orders = match ($fault) {
         'incomplete'=>['9002'], 'missing-term', 'list-limit', 'non-exact-name', 'term'=>['9001'], default=>[],
     };
@@ -324,7 +329,6 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     $op = $reconcile->run($op->id);
     same(['listOrders', 'getDomainInfo'], $wireState->calls, 'The successor reads an explicit empty history and the same refusal');
     $after = OperationAttempts::sealed((int) $op->id, $step);
-    $gap = $fault !== 'term';
     $revision = $prior + (int) $gap;
     if ([$first->readUnresolved, $first->readToken, $first->purchaseEvidence->revision,
         $after->readUnresolved, $after->readToken, $after->purchaseEvidence->revision, $after->purchaseEvidence->conflict]
@@ -333,6 +337,28 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     }
     same([$before, $funding, $sends], [nativeFinancialSnapshot($op), $op->funding, $registration->calls],
         'Status checks preserve the holding, payment, funding and purchase send count');
+    if ($gap) {
+        $refusals = [fn () => $settings->run($earlierReview, $earlierAnswer, $clock->now())];
+        if ($fault === 'missing-order') {
+            $current = [...$input($op, 'not_processed'), 'evidence'=>'Registrar checked the incomplete order history and confirmed no purchase.'];
+            $refusals[] = fn () => $settings->run($review($op), [...$current, 'case_reference'=>''], $clock->now());
+            $refusals[] = fn () => $staffCredit($op);
+        }
+        foreach ($refusals as $refuse) {
+            commerceReject($refuse);
+            expect(!PurchaseFinalAnswer::hasHistory($after), 'The refusal leaves the attempt without a staff answer');
+            same(null, RefundProof::purchaseReturn($op->fresh(), $op->domain), 'The refusal leaves no return authority');
+            same([$before, $funding], [nativeFinancialSnapshot($op), $op->fresh()->funding], 'The refusal leaves money and funding unchanged');
+        }
+    }
+    if ($fault === 'missing-order') {
+        $settings->run($review($op), $current, $clock->now());
+        $staffCredit($op);
+        same($op->amount, $op->fresh()->funding['refund']['amount'] ?? null, 'An explained current answer allows the full return once');
+        $settled = nativeFinancialSnapshot($op);
+        commerceReject(fn () => $staffCredit($op));
+        same($settled, nativeFinancialSnapshot($op), 'Repeating Staff Credit leaves the completed return intact');
+    }
     if ($fault === 'incomplete') {
         try {
             $settings->run($review($op), $input($op, 'not_processed'), $clock->now());
