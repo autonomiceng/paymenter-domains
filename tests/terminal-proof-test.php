@@ -27,33 +27,11 @@ foreach (['sealed', 'expired'] as $mode) {
     same($op->domain->domain, $op->domain->fresh()->reservation_name, 'An unresolved or expired worker cannot release the reservation');
     $clock->instant = $now;
 }
-// Missing terminal send evidence must refuse quietly in both claim shapes.
-foreach (['register','transfer'] as $action) {
-    foreach ([false,true] as $claimed) {
-        $key='synthetic-terminal-'.$action;
-        $attempt=['test_call_refusals'=>[['phase'=>'preflight','refused_at'=>$now->format(DATE_ATOM),'dispatch_attempted_at'=>null,'authorized_cost'=>null]],
-            'seal'=>'absent','send_state'=>'definitely_unsent','disposition'=>'rejected','rejection_basis'=>'definitely_unsent',
-            'terminal'=>['operation_key'=>$key,'generation'=>1]];
-        if($claimed){$attempt['claim_key']=str_repeat('a',32);}
-        $proof=new \Paymenter\Extensions\Servers\Domains\Models\Operation(['action'=>$action,'registrar_key'=>'enom','state'=>'rejected',
-            'safe_code'=>'enom_test_call_cap','authority_generation'=>1,'operation_key'=>$key,'attempt'=>$attempt,
-            'funding'=>$claimed?['claim'=>[]]:[],'cost'=>[],'policy'=>[],
-            'started_at'=>$claimed?$now:null,'request_fingerprint'=>$claimed?str_repeat('a',64):null]);
-        expect(\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::testCallRefusalUnsent($proof),'Complete terminal proof qualifies');
-        if ($action === 'register' && $claimed) {
-            $domain = $result->domain;
-            $proof->fill($domain->only(['server_id', 'service_id', 'account_fingerprint']));
-            expect(OperationTerminalProof::safe($proof, $domain), 'Registration terminal proof accepts earlier cap history');
-            $foreign = clone $proof;
-            $foreign->attempt = [...$attempt, 'terminal' => ['operation_key' => $key, 'generation' => 2]];
-            expect(!OperationTerminalProof::safe($foreign, $domain), 'Earlier cap history cannot validate a foreign terminal decision');
-        }
-        foreach ([['seal'],['send_state'],['seal','send_state']] as $missing) {
-            $broken=clone $proof;$facts=$attempt;foreach($missing as $field){unset($facts[$field]);}$broken->attempt=$facts;
-            set_error_handler(static function(int $severity,string $message,string $file,int $line):never{throw new ErrorException($message,0,$severity,$file,$line);});
-            try{same(false,\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::testCallRefusalUnsent($broken),'Missing terminal fields quietly refuse');}
-            finally{restore_error_handler();}
-        }
-    }
-}
+// Projecting a terminal envelope alone cannot replace the persisted audit.
+$forged = new \Paymenter\Extensions\Servers\Domains\Models\Operation([
+    ...$result->only(['action', 'registrar_key', 'state', 'safe_code', 'authority_generation', 'operation_key',
+        'service_id', 'server_id', 'account_fingerprint', 'domain_id']),
+    'attempt' => $result->fresh()->attempt,
+]);
+expect(!OperationTerminalProof::safe($forged, $result->domain), 'Terminal send proof requires the actual purchase ledger');
 echo "Terminal proof retains paid reservations until exact unsent credit commits\n"; $nativeSuccessful = true;

@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 
 use App\Models\{Credit, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
@@ -25,14 +26,13 @@ trait CreditsRejectedRequests
                 return;
             }
             if ($op->state !== 'held' || array_key_exists('refund', $op->funding ?? [])) { throw new \DomainException('Only held unpaid-to-provider requests may be closed.'); }
-            $refused = RefundProof::requireUnsent($op, $l['domain']); RefundPayment::requireCurrent($op, $l);
-            $testUnsent=OperationClaims::testCallRefusalUnsent($op);
-            $claimedUnsent=($refused !== null || $op->action==='transfer')
-                && OperationTerminalProof::unsentClaim($op,$l['domain'],$l['operations']);
-            if ($op->action === 'transfer' && (($op->attempt ?? []) !== [] || $op->safe_code === 'transfer_not_registered')&&!$testUnsent&&!$claimedUnsent) {
-                throw new \DomainException('A fresh registry404 disposition is unavailable; retain this hold.');
-            }
-            $audit = ['actor_id' => $staffId, 'reason' => $reason, 'at' => $this->clock->now()->format(DATE_ATOM),
+            $now = $this->clock->now();
+            $purchase = in_array($op->action, ['register', 'transfer'], true);
+            $prior = $purchase ? OperationTerminalProof::requireClosable($op, $l['domain'], $l['operations'], $now)
+                : RefundProof::requireUnsent($op, $l['domain']);
+            RefundPayment::requireCurrent($op, $l);
+            if ($purchase) { OperationTerminalProof::recordUnsent($op, $prior, $now); }
+            $audit = ['actor_id' => $staffId, 'reason' => $reason, 'at' => $now->format(DATE_ATOM),
                 'operation_key' => $op->operation_key, 'generation' => $op->authority_generation];
             // Retain the decision if credit fails; retryPending independently rechecks funding and negative proof.
             ContactRecovery::financialDisposition($op, ['state' => 'rejected', 'safe_code' => 'refund_approved',
@@ -40,10 +40,6 @@ trait CreditsRejectedRequests
             // The customer pending-refund step belongs only to this paid held-order cancellation, never a zero receipt or registrar refusal.
             if(in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'){
                 $op->update(['policy'=>[...($op->policy??[]),'held_order_refund'=>true]]);
-            }
-            if (in_array($op->action,['register','transfer'],true)&&(($op->attempt??[])===[]||$claimedUnsent||($op->action==='transfer'&&$testUnsent))) {
-                OperationTerminalProof::recordUnsent($op, $l['domain'], $this->clock->now());
-                if($claimedUnsent&&!OperationTerminalProof::safe($op,$l['domain'])){throw new \DomainException('Terminal identity mismatch.');}
             }
             AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
                 $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$this->clock->now());
@@ -100,14 +96,11 @@ trait CreditsRejectedRequests
             || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) { return $this->creditLate($op, $l, $review); }
         if (!$op || $op->state !== 'rejected' || array_key_exists('refund', $op->funding ?? [])) { if($review){throw new \DomainException('No pending account credit. Reload this page.');} return null; }
         if(RenewalRetries::resolved($op,$l['domain'])){$review?->record($l);return null;} // Its paid debt belongs to the proved retry, not a refund.
-        $refused = RefundProof::requireReturnable($op, $l['domain'], $sentReason);
+        $prior = RefundProof::requireReturnable($op, $l['domain'], $sentReason);
         $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
             && in_array($op->action, ['register', 'transfer'], true);
         // Existing receipt plans resume above. A registrar answer alone never starts a paid purchase return.
         if ($staffRequired && !$review) { return null; }
-        if ($refused !== null && !OperationTerminalProof::safe($op, $l['domain'])) {
-            throw new \DomainException('No retained purchase disposition.');
-        }
         $approved = $op->funding['refund_authorization'] ?? null;
         if (array_key_exists('refund_authorization', $op->funding ?? []) && (!is_array($approved)
             || array_keys($approved) !== ['actor_id', 'reason', 'at', 'operation_key', 'generation']
@@ -116,8 +109,17 @@ trait CreditsRejectedRequests
             || $approved['operation_key'] !== $op->operation_key || $approved['generation'] !== $op->authority_generation)) {
             throw new \DomainException('Refund authorization identity changed.');
         }
-        if ($op->action === 'transfer' && $sentReason !== TransferRejections::CODE && !RefundProof::transferTimeout($op, $l['domain']) && !OperationTerminalProof::safe($op, $l['domain'])) { throw new \DomainException('Transfer timeout proof required.'); }
-        if (!$approved && !$staffRequired && !RefundProof::transferTimeout($op, $l['domain']) && !RefundProof::retired($op, $l['domain']) && !PrivacyRetirement::safe($op, $l['domain']) && !OperationTerminalProof::safe($op, $l['domain'])) {
+        $timeout = RefundProof::transferTimeout($op, $l['domain']);
+        $terminal = !$timeout && OperationTerminalProof::safe($op, $l['domain']);
+        if ($op->action === 'transfer' && $sentReason !== TransferRejections::CODE && !$timeout && !$terminal) {
+            throw new \DomainException('Transfer timeout proof required.');
+        }
+        // Older staff-approved registrations retained the staff audit without a separate terminal row.
+        $approvedReturn = $approved && ($op->action !== 'register' || ($sentReason !== null || $terminal
+            || (!$prior?->current && $op->safe_code === 'refund_approved'
+                && OperationAttempts::evidence((int) $op->id, null, 'terminal', lock: true) === null)));
+        if (!$approvedReturn && !$staffRequired && !$timeout && !$terminal
+            && !RefundProof::retired($op, $l['domain']) && !PrivacyRetirement::safe($op, $l['domain'])) {
             throw new \DomainException('No retained refund disposition.');
         }
         if($op->funding_basis==='complimentary'){

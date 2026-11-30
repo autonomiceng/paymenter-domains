@@ -4,6 +4,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\BalanceRetry;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -28,7 +29,7 @@ final class AcquisitionRetryProof
     {
         return $op->state === 'held' && in_array($op->safe_code, self::INTERRUPTED_HOLDS, true)
             && $op->completed_at === null && $op->lease_expires_at === null
-            && ($prior = self::unsealedClaim($op)) !== null && OperationAttempts::releasedUnsent($prior);
+            && ($send = OperationAttempts::purchaseSend($op))->state === PurchaseSendState::Released && !$send->latest->sealed();
     }
 
     public static function localRecovery(Operation $op, \DateTimeImmutable $now): bool
@@ -38,25 +39,13 @@ final class AcquisitionRetryProof
 
     public static function recoverableClaim(Operation $op, \DateTimeImmutable $now): bool
     {
-        $prior = self::unsealedClaim($op);
-        return $prior !== null && OperationAttempts::replaceable($prior, $now);
+        return OperationAttempts::purchaseSend($op)->replaceablePreSeal($now);
     }
 
-    private static function unsealedClaim(Operation $op): ?AttemptFacts
+    public static function releasedForReadmission(Operation $op, ?AttemptFacts $prior = null, ?bool $lock = null): bool
     {
-        $prior = $op->acquisitionAttemptFacts();
-        return $prior && !$prior->sealed() && !AcquisitionAttempt::conflicts($op) && self::unsealed($op) ? $prior : null;
-    }
-
-    /** The latest purchase attempt must prove its own release before another worker can claim. */
-    public static function releasedForReadmission(Operation $op, ?AttemptFacts $prior = null, bool $lock = false): bool
-    {
-        $key = AcquisitionAttempt::key($op->action);
-        if (!$key || AcquisitionAttempt::conflicts($op)) { return false; }
-        $id = (int) $op->id;
-        $prior ??= OperationAttempts::latest($id, $key, $lock);
-        return $prior ? OperationAttempts::releasedUnsent($prior, $lock)
-            : !OperationAttempts::hasAttempts($id, $key, $lock);
+        $send = OperationAttempts::purchaseSend($op, $lock);
+        return $send->releasedOrUnclaimed() && ($prior === null || $send->latest?->token == $prior->token);
     }
 
     /** Orders paused before a first claim or suspended a continuing purchase admission. */
@@ -64,7 +53,7 @@ final class AcquisitionRetryProof
     {
         if ($op->state !== 'held' || $op->safe_code !== 'processing' || AcquisitionAttempt::key($op->action) === null
             || ($op->action === 'transfer' && !TransferInputs::validCode($op->payload['epp'] ?? null))) { return false; }
-        $lock = \Illuminate\Support\Facades\DB::transactionLevel() > 0;
+        $lock = DB::transactionLevel() > 0;
         $continuation = AcquisitionResult::continuation($op, $lock);
         if ($continuation?->lane !== null
             && !in_array($continuation->lane, [AcquisitionLane::Purchase, AcquisitionLane::BalancePurchase], true)) { return false; }
@@ -96,11 +85,6 @@ final class AcquisitionRetryProof
             || self::testCallHistory($attempt['test_call_refusals']));
     }
 
-    /** A fresh cap refusal can leave history alone, without a claim to prove the purchase was unsent. */
-    public static function testCallHistoryOnly(array $attempt): bool
-    {
-        return !isset($attempt['claim_key']) && array_key_exists('test_call_refusals', $attempt);
-    }
     public static function deferred(AttemptFacts $attempt, bool $lock = false): bool
     {
         $token = $attempt->token;
@@ -139,9 +123,10 @@ final class AcquisitionRetryProof
             && (in_array($op->safe_code, BalanceRetries::INITIAL_CODES, true) || $released || $rateHold || $review || BalanceRetries::legacyHold($op));
         $queued = $op->state === 'queued' && in_array($op->safe_code, [null, 'write_rate_limited'], true) && $released;
         if (!$held && !$queued) { return false; }
-        $proof=clone $op;$proof->state='held';$proof->safe_code='registrar_balance_insufficient';
-        try { RefundProof::requireUnsentForAdmission($proof, $op->domain); return true; }
-        catch (\Throwable) { return false; }
+        try {
+            RefundProof::requireUnsent($op, $op->domain);
+            return ContactProfileHold::allowsPurchaseDisposition($op, DB::transactionLevel() > 0);
+        } catch (\Throwable) { return false; }
     }
     /** A held NameSilo purchase can open a new window once its old worker is fenced. */
     public static function catalogueRetry(Operation $op): bool
@@ -160,15 +145,15 @@ final class AcquisitionRetryProof
         }
         if (self::capacityRetry($op)) { return true; }
         // A worker can exhaust the account guard's Release window before it reaches purchase.
-        $lock = \Illuminate\Support\Facades\DB::transactionLevel() > 0;
+        $lock = DB::transactionLevel() > 0;
         $prior = $op->acquisitionAttemptFacts();
         return $prior !== null && !$prior->sealed() && self::releasedForReadmission($op, $prior, $lock)
             && AcquisitionResult::window($op, $lock)?->reason === $op->safe_code;
     }
     public static function virgin(Operation $op): bool
     {
-        return ($op->attempt ?? []) === [] && $op->acquisitionAttemptFacts() === null && !AcquisitionAttempt::conflicts($op)
-            && !array_key_exists('refund', $op->funding ?? []) && self::unsealed($op);
+        return OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed && ($op->attempt ?? []) === []
+            && !array_key_exists('refund', $op->receiptFunding());
     }
     public static function testCallHistory(mixed $history): bool
     {
@@ -209,14 +194,14 @@ final class AcquisitionRetryProof
             || $op->completed_at !== null || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || $op->safe_code !== ($op->action === 'transfer' ? 'enom_test_transfer_call_cap' : 'enom_test_call_cap')
             || AcquisitionAttempt::conflicts($op) || !self::testCallRetryFunding($op)) { return null; }
-        $latest = OperationAttempts::latest((int) $op->id, $key, $lock);
-        return $latest === null ? null : OperationAttempts::testCapacityRefusal($latest, $lock);
+        $send = OperationAttempts::purchaseSend($op, $lock);
+        return $send->state === PurchaseSendState::Released ? OperationAttempts::testCapacityRefusal($send->latest, $lock) : null;
     }
 
     /** Staff may release the present cap refusal or a present, definitely-unsent preflight hold. */
     public static function testCallRefusalRetryable(Operation $op): bool
     {
-        $lock = \Illuminate\Support\Facades\DB::transactionLevel() > 0;
+        $lock = DB::transactionLevel() > 0;
         if (in_array($op->safe_code, self::TEST_CAPACITY_CODES, true)) { return self::currentTestRefusal($op, $lock) !== null; }
         if ($op->state !== 'held' || $op->registrar_key !== 'enom' || !in_array($op->safe_code, self::TEST_CALL_HOLDS, true)
             || $op->lease_expires_at !== null || $op->completed_at !== null
@@ -248,67 +233,14 @@ final class AcquisitionRetryProof
         return FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true);
     }
 
-    /** Completed negative proof only; never used to claim, send or release a live worker. */
-    public static function testCallRefusalTerminal(Operation $op): bool
-    {
-        if($op->state!=='rejected'||$op->completed_at===null||$op->safe_code!=='registrar_balance_insufficient'
-            ||!self::testCallHistory($op->attempt['test_call_refusals']??null)||empty($op->attempt['test_call_refusals'])){return false;}
-        foreach($op->attempt['test_call_refusals']as$event){if(new \DateTimeImmutable($event['refused_at'])>$op->completed_at){return false;}}
-        $proof=clone $op;$proof->completed_at=null;
-        return self::testCallRefusalUnsent($proof);
-    }
-
-    /** Prior cap refusals or a released price hold retain strict negative proof through unsealed readmission. */
-    public static function testCallRefusalUnsent(Operation $op): bool
-    {
-        $a=$op->attempt??[];$f=FinancialAdjustments::registrarFunding($op);$history=array_key_exists('test_call_refusals',$a)?$a['test_call_refusals']:[];
-        $priceHold=$op->state==='held'&&$op->safe_code==='registrar_price_increased';
-        $priceRelease=$op->state==='queued'&&AcquisitionResult::window($op)?->reason==='registrar_price_increased';
-        $holdCodes=[...BalanceRetries::REVIEW_CODES,...self::TEST_CALL_HOLDS];
-        if(!in_array($op->action,['register','transfer'],true)||$op->registrar_key!=='enom'||!self::settledRefusalHistory($a)||(!$history&&!$priceHold&&!$priceRelease)||!self::unsealed($op)
-            ||$op->lease_expires_at!==null||$op->provider_order_id!==null||$op->confirmed_expires_at!==null||$op->completed_at!==null
-            ||array_key_exists('actual',$op->cost??[])||array_key_exists('execution',$op->cost??[])||array_key_exists('dispatch_attempted_at',$op->policy??[])
-            ||array_diff(array_keys($f),['claim','seal','refund_authorization','refund','dispute_holds','financial_adjustments'])||array_key_exists('seal',$f)) { return false; }
-        $held = $op->state === 'held' && (in_array($op->safe_code, $holdCodes, true)
-            || ($op->action === 'transfer' && $op->safe_code === 'transfer_setup_review_required'
-                && ($attempt = $op->acquisitionAttemptFacts()) !== null
-                && OperationAttempts::testCapacityRefusal($attempt, \Illuminate\Support\Facades\DB::transactionLevel() > 0) !== null));
-        $queued=$op->state==='queued'&&in_array($op->safe_code,[null,'write_rate_limited'],true);
-        $approved=$op->state==='rejected'&&$op->safe_code==='refund_approved';
-        $terminal=$op->state==='rejected'&&(in_array($op->safe_code,$holdCodes,true)||$approved)
-            &&($a['disposition']??null)==='rejected'&&($a['rejection_basis']??null)==='definitely_unsent'
-            &&($a['terminal']??null)===['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation];
-        if(!$held&&!$queued&&!$approved&&!$terminal) { return false; }
-        if($approved) {
-            $auth=$f['refund_authorization']??null;
-            if(!is_array($auth)||array_keys($auth)!==['actor_id','reason','at','operation_key','generation']||!is_int($auth['actor_id']??null)
-                ||$auth['actor_id']<1||!is_string($auth['reason']??null)||!preg_match('/^[a-z][a-z0-9_]{4,63}$/D',$auth['reason'])
-                ||!is_string($auth['at']??null)||$auth['operation_key']!==$op->operation_key||$auth['generation']!==$op->authority_generation) { return false; }
-        }
-        $unclaimedKeys=self::LOCAL_REFUSAL_HISTORY;
-        if($terminal){$unclaimedKeys=[...$unclaimedKeys,'seal','send_state','disposition','rejection_basis','terminal'];}
-        if(!isset($a['claim_key'])) {
-            $deferrals=$a['capacity_deferrals']??[];
-            return !array_diff(array_keys($a),$unclaimedKeys)&&$op->started_at===null&&$op->request_fingerprint===null
-                &&($terminal?(($a['seal']??null)==='absent'&&($a['send_state']??null)==='definitely_unsent'):(!array_key_exists('seal',$a)&&!array_key_exists('send_state',$a)))&&!array_key_exists('claim',$f)&&!array_key_exists('seal',$f)
-                &&count($deferrals)<=5;
-        }
-        $allowed=['claim_key','seal','send_state',...self::LOCAL_REFUSAL_HISTORY];
-        if($terminal){$allowed[]='disposition';$allowed[]='rejection_basis';$allowed[]='terminal';}
-        return isset($a['claim_key'],$a['seal'],$a['send_state'])&&is_string($a['claim_key'])&&preg_match('/^[a-f0-9]{32}$/D',$a['claim_key'])
-            &&$a['seal']==='absent'&&$a['send_state']==='definitely_unsent'&&$op->started_at!==null
-            &&is_string($op->request_fingerprint)&&preg_match('/^[a-f0-9]{64}$/D',$op->request_fingerprint)
-            &&is_array($f['claim']??null)&&!array_diff(array_keys($a),$allowed);
-    }
-
     /** Same local proof for the advisory offer and locked readmission; never grants spending. */
     public static function balanceAdmissionReason(Operation $op,?array $facts=null): ?string
     {
         if (AcquisitionAttempt::key($op->action) === null) { return 'balance_retry_authority_changed'; }
         try {
             BalanceRetry::from($op);
-            $proof=clone $op;$proof->state='held';$proof->safe_code='registrar_balance_insufficient';
-            RefundProof::requireUnsentForAdmission($proof, $op->domain);
+            if (!self::releasedForReadmission($op) || !self::testCallRetryFunding($op)) { return 'pre_send_interrupted'; }
+            RefundProof::requireUnsent($op, $op->domain);
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'pre_send_interrupted';}
         try {
             if(!app(AccountBindings::class)->configurationAvailable((int)$op->server_id)){return 'balance_retry_authority_changed';}

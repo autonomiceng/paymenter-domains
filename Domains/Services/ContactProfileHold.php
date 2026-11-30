@@ -55,15 +55,15 @@ final class ContactProfileHold
     }
 
     /** A purchase disposition must account for the order's contact evidence when a row exists. */
-    public static function allowsPurchaseDisposition(Operation $op, bool $lock = false): bool
+    public static function allowsPurchaseDisposition(Operation $op, bool $lock = false, bool $forReturn = false): bool
     {
         if ($op->registrar_key !== 'namesilo') { return true; }
         try {
             $row = self::row($op, $lock);
-            if (!$row) { return true; }
-            if (!self::bound($row, $op)) { return false; }
+            if (!$row) { return $op->safe_code !== self::CODE; }
+            if (!self::bound($row, $op, checkPayload: !$forReturn || self::saved($row))) { return false; }
             $a = $row->attempt;
-            return self::saved($row)
+            return (self::saved($row) && $op->safe_code !== self::CODE)
                 || ($row->state === 'ready' && ($a['seal'] ?? null) === 'absent'
                     && ($a['send_state'] ?? null) === 'definitely_unsent' && !isset($a['worker_key']) && !isset($a['dispatch_at']) && !isset($a['provider_id']))
                 || ($row->state === 'unsent' && ($a['execution'] ?? null) === 'definitely_unsent'
@@ -76,13 +76,13 @@ final class ContactProfileHold
         return ProfileContactOperation::where('operation_id', $op->id)->when($lock, fn ($q) => $q->lockForUpdate())->first();
     }
 
-    private static function bound(ProfileContactOperation $row, Operation $op): bool
+    private static function bound(ProfileContactOperation $row, Operation $op, bool $checkPayload = true): bool
     {
         $domain = $op->domain;
         $parent = $row->attempt['parent_claim'] ?? null;
         return is_string($parent) && preg_match('/^[a-f0-9]{32}$/D', $parent) && $domain && $row->user_id === (int) $domain->user_id && $row->server_id === $op->server_id
             && $row->account_fingerprint === $op->account_fingerprint && $row->authority_generation === $op->authority_generation
-            && $domain->authority_generation === $op->authority_generation && $row->payload_digest === OperationClaims::payloadDigest($op)
+            && $domain->authority_generation === $op->authority_generation && (!$checkPayload || $row->payload_digest === OperationClaims::payloadDigest($op))
             && $parent === ($op->attempt['claim_key'] ?? null);
     }
 

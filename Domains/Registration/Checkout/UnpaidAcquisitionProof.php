@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceBinding, InvoiceScope, RefundProof};
 /** Caller owns HoldingLocks. No transaction, status or absence of provider reads proves a send failed. */
 final class UnpaidAcquisitionProof
@@ -29,7 +30,7 @@ final class UnpaidAcquisitionProof
             throw new \DomainException('This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
         }
         InvoiceBinding::requireIdentity($op,$d,$s,$invoice,$item,$l['product']);
-        if($op->started_at!==null||$op->request_fingerprint!==null||$op->lease_expires_at!==null
+        if(OperationAttempts::purchaseSend($op)->state!==PurchaseSendState::NeverClaimed
             ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null
             ||array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])
             ||array_key_exists('dispatch_attempted_at',$op->policy??[])){
@@ -59,7 +60,7 @@ final class UnpaidAcquisitionProof
     public static function terminal(Operation $op,\Paymenter\Extensions\Servers\Domains\Models\Domain $d): bool
     {
         return in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'
-            &&$op->started_at===null&&$op->request_fingerprint===null&&$op->lease_expires_at===null
+            &&OperationAttempts::purchaseSend($op)->state===PurchaseSendState::NeverClaimed
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_diff(array_keys($op->funding??[]),['late_credits','receipt_return_results'])
             &&!array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])&&!array_key_exists('dispatch_attempted_at',$op->policy??[])
             &&$d->status==='cancelled'&&$d->provider_expires_at===null&&$d->provider_domain_id===null&&$d->provider_order_id===null

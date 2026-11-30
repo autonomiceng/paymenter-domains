@@ -90,14 +90,14 @@ final readonly class OperationWriter
     }
 
     /** Retire a purchase only after the ledger proves the sealed attempt never reached the wire. */
-    public function releaseUnsentAcquisition(AttemptToken $token, bool $requireUnusedGrant = true): Transition
+    public function releaseUnsentAcquisition(AttemptToken $token): Transition
     {
         self::requireTransaction();
         $facts = OperationAttempts::attempt($token, true);
         $now = $this->clock->now();
         if (!$facts?->current || $facts->released || $facts->claimedAt === null || $now < $facts->claimedAt
-            || $requireUnusedGrant && $facts->grantConsumedAt !== null
-            || !DB::table(OperationSchema::STEPS)->where('id', $token->stepId)->whereIn('step_type', ['register', 'transfer'])->exists()
+            || !DB::table(OperationSchema::STEPS)->where(['id' => $token->stepId, 'sequence' => 1])
+                ->whereIn('step_type', ['register', 'transfer'])->exists()
             || !OperationAttempts::locallyRefused($facts, lock: true)) { return Transition::Stale; }
 
         $this->release($facts, $now);

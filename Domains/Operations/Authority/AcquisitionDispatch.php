@@ -21,7 +21,8 @@ final readonly class AcquisitionDispatch
         return $this->authority->locked((int) $claimed->id, function ($op, $domain, $all, $funding, $server, $account) use ($claimed, $ready, $entry, $preflight, $writer, $wire): ?Operation {
             $attempt = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($attempt === null) { return null; }
-            if (!AcquisitionRetryProof::unsealed($op)) {
+            $send = OperationAttempts::purchaseSend($op, true);
+            if ($send->state !== PurchaseSendState::PreSeal || $send->latest->token != $attempt->token) {
                 $this->authority->expire($op);
                 return null;
             }
@@ -35,8 +36,8 @@ final readonly class AcquisitionDispatch
                 if ($op->registrar_key === 'namesilo' && $op->contactRecheckSince() !== null && !$savedContact) {
                     throw new WriteHeld(ContactProfileHold::CODE);
                 }
-                if ($savedContact && ($op->funding['claim'] ?? null) !== $paid) {
-                    throw new \DomainException('Contact funding changed.');
+                if (($op->funding['claim'] ?? null) !== $paid) {
+                    throw new \DomainException('Acquisition claim funding changed.');
                 }
                 ContactSetup::requireReady($op);
                 $preflight?->requireAtSeal($op, $domain, $ready);
@@ -60,6 +61,9 @@ final readonly class AcquisitionDispatch
                 }
                 $ready->requireCurrent($binding, AcquisitionAuthority::query($op, $domain), AcquisitionAuthority::payloadDigest($op), $now);
                 if (!$window->fits($now)) { throw new WriteHeld($window->blockedReason($now)); }
+                if (!AcquisitionResult::ownsAttempt($op, $window, $attempt, true)) {
+                    throw new \DomainException('The acquisition window has changed.');
+                }
                 $lastSend = min($window->effectiveEnd(),
                     $entry->setTimezone(new \DateTimeZone('UTC'))->modify('+'.(ExecuteOperation::EXECUTION_SECONDS - ExecuteOperation::FINISH_SECONDS).' seconds'));
                 $dispatchUntil = min($lastSend, $ready->validUntil, $wire?->deadline ?? $lastSend, $cutoff ?? $lastSend);

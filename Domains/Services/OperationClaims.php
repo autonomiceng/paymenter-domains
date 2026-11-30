@@ -225,9 +225,11 @@ final class OperationClaims
             }
         } catch (\DomainException $failure) {}
         $now = $this->clock->now();
-        if (!OperationAttempts::replaceable($prior->facts, $now, lock: true)) { return null; }
+        $send = OperationAttempts::purchaseSend($op, true);
+        if (!$send->replaceablePreSeal($now) || $send->latest->token != $prior->facts->token) { return null; }
         $window = $continuation->window;
         $transferExpired = ExecutionWindow::pastTransferCutoff($op, $now);
+        if ($window !== null && !AcquisitionResult::ownsAttempt($op, $window, $send->latest, true)) { return null; }
         if ($window && !$window->fits($now) && $failure === null && !$transferExpired) {
             $admission = $contact === null ? AcquisitionAdmission::WorkerRecovery : AcquisitionAdmission::SavedContactRecovery;
             $outcome = AcquisitionResult::admit($op, $admission, $continuation->revision, $prior->facts->token, $this->clock,
@@ -509,7 +511,7 @@ final class OperationClaims
                 !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
             if ($expired || AcquisitionRetryProof::interruptedHold($op)) {
                 $prior ??= AcquisitionAttempt::of((int) $op->id, $op->action, true);
-                if ($prior && !AcquisitionAttempt::conflicts($op)) {
+                if ($prior) {
                     $this->holdRecovered($op, $prior, ExecutionWindow::pastTransferCutoff($op, $now) ? 'transfer_setup_review_required' : $reason, $now);
                 }
             } elseif ($op->state === 'running') {
@@ -582,8 +584,6 @@ final class OperationClaims
     public static function balanceRefusalRetryable(Operation $op): bool { return AcquisitionRetryProof::balanceRefusalRetryable($op); }
     public static function accountGuardRetryable(Operation $op): bool { return AcquisitionRetryProof::accountGuardRetryable($op); }
     public static function testCallRefusalRetryable(Operation $op): bool { return AcquisitionRetryProof::testCallRefusalRetryable($op); }
-    public static function testCallRefusalTerminal(Operation $op): bool { return AcquisitionRetryProof::testCallRefusalTerminal($op); }
-    public static function testCallRefusalUnsent(Operation $op): bool { return AcquisitionRetryProof::testCallRefusalUnsent($op); }
     public static function localDeferrals(array $attempt): bool { return AcquisitionRetryProof::localDeferrals($attempt); }
     public static function payloadDigest(Operation $op): string { return AcquisitionAuthority::payloadDigest($op); }
     public static function query(Operation $op, Domain $domain): Query { return AcquisitionAuthority::query($op, $domain); }
