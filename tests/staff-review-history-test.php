@@ -64,7 +64,7 @@ foreach(range(4,23) as $i){$detail->assertSee('History reason '.$i);}
 expect(str_contains($detail->html(),'&lt;b&gt;Stored staff&lt;/b&gt;'),'Stored actor display name is escaped');
 same(24,count(StaffReviewHistory::rows($op->fresh())),'Every retained entry is a History row');
 // The system's own steps show too, in time order, and a staff Cancelled is not repeated.
-$story=$new(placeholderComFixtureName('staff-history-sent-placeholder.com'));
+$story=$new(placeholderComFixtureName('staff-history-sent-placeholder.com'),action:'transfer');
 $story->forceFill(['state'=>'rejected','safe_code'=>'provider_rejected','created_at'=>'2026-10-18 11:00:00','completed_at'=>'2026-10-18 13:00:00'])->saveQuietly();
 $base = $story->getRawOriginal();
 $claimAt = new DateTimeImmutable('2026-10-18T12:15:00Z');

@@ -77,7 +77,6 @@ final class DomainReservations
             || $operation->account_fingerprint !== $domain->account_fingerprint
             || (int) $operation->authority_generation !== (int) $domain->authority_generation) { return false; }
         if ($operation->action === 'transfer' && RefundProof::transferTimeout($operation, $domain)) { return true; }
-        return OperationTerminalProof::safe($operation, $domain)
-            || ($operation->action === 'transfer' && RefundProof::purchaseReturn($operation, $domain) !== null);
+        return OperationTerminalProof::safe($operation, $domain);
     }
 }

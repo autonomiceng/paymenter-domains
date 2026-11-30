@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
 $out=$argv[1]??'';
 expect(is_dir($out)&&is_writable($out),'Output directory argument required');
-staffPanel(); [$held,$active,$long]=staffData();
+staffPanel(); [$held,$active,$long]=staffData(ordinaryCompleted:true);
 // Notice links lead to Registrars, so its route is registered too.
 $setupPanel=\Filament\Facades\Filament::getPanel('admin');
 \Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($setupPanel->getPath())->middleware($setupPanel->getMiddleware())
@@ -24,17 +24,18 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new 
 [$first,$done]=Operation::orderBy('id')->get()->all();
 DB::table('domains_operations')->update(['created_at'=>'2026-10-20 15:05:00']);
 // Request #1 is not sent for a real cause; the other states are copies of it.
-DB::table('domains_operations')->where('id',$first->id)->update(['safe_code'=>'configuration_unavailable','attempt'=>null]);
+restoreAcquisitionFixture([...$first->fresh()->getRawOriginal(),'safe_code'=>'configuration_unavailable','attempt'=>null]);
 $copy=static function(string $key,array $set,array $model=[])use($first): Operation {
     $op=$first->fresh()->replicate(); $op->operation_key='render-'.$key; $op->save();
     DB::table('domains_operations')->where('id',$op->id)->update($set);
     if ($model) { Operation::find($op->id)->forceFill($model)->saveQuietly(); }
     return Operation::find($op->id);
 };
-$pending=$copy('pending',['state'=>'pending','safe_code'=>null,'started_at'=>'2026-10-20 15:06:00']);
+$pending=sealTransferForPolling($copy('pending',['state'=>'pending','safe_code'=>null]),strtotime('2026-10-20T15:06:00Z'));
 $hold=['key'=>'r1','action'=>'hold','phase'=>'completed','actor_id'=>1,'actor_name'=>'Ada Admin','reason'=>'Put on hold','at'=>'2026-10-21T09:00:00+00:00'];
 $review=$copy('review',['state'=>'held','safe_code'=>'staff_review_required'],['policy'=>['staff_actions'=>[$hold]]]);
-$unknown=$copy('unconfirmed',['state'=>'uncertain','safe_code'=>null,'funding_basis'=>'paid_invoice','started_at'=>now()->subHours(73)]);
+$unknown=$copy('unconfirmed',['state'=>'uncertain','safe_code'=>null,'funding_basis'=>'paid_invoice']);
+fixturePurchaseAttempt($unknown,new DateTimeImmutable('-73 hours'));
 $refunded=$copy('refunded',['state'=>'rejected','safe_code'=>'terminal_unsent','funding_basis'=>'paid_invoice'],
     ['policy'=>['staff_actions'=>[$hold,['key'=>'r2','action'=>'refund','phase'=>'completed','actor_id'=>1,'actor_name'=>'Ada Admin',
         'reason'=>'Customer cancelled before sending','at'=>'2026-10-21T10:00:00+00:00']]],'funding'=>['refund'=>['to'=>'account_credit']]]);

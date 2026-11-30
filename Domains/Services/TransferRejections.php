@@ -62,7 +62,7 @@ final class TransferRejections
             || !is_string($reference) || !preg_match('/^[1-9][0-9]{0,19}$/D', $reference)
             || ($answer['billing_reference'] ?? null) !== ($order['reference'] ?? null)
             || ($op->registrar_key === 'enom'
-                ? $reference !== ($op->attempt['evidence']['transferReference'] ?? null)
+                ? $reference !== ($op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'] ?? null)
                 : TransferState::read($answer['transfer_status'] ?? null) !== TransferStatus::Rejected
                     || ($order && $reference !== $order['reference']))) { return false; }
         try {

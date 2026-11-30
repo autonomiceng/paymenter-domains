@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,RequestFacts,Staf
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResultSchema;
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 staffPanel();[, $d]=staffData(true);$actor=staffUser([Staff::VIEW]);Auth::setUser($actor);
 $op=Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,
     'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'staff-refused-nameservers',
@@ -40,6 +41,8 @@ foreach(['register'=>'acquisition_definitely_unsent','nameservers'=>'management_
     $current->safe_code='reconciliation_required';
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$id)->update(['safe_code'=>$current->safe_code]);
     same($unknown,RequestFacts::for($current)['outcome'],'A sealed '.$action.' attempt without unsent proof remains unknown');
-    Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$id])->assertSee($unknown);
+    $page=Livewire\Livewire::actingAs($actor)->test(ViewOperation::class,['record'=>$id]);
+    if($action==='register'){$page->assertSeeInOrder(['History',RequestStatus::UNCONFIRMED,'Request created']);}
+    else{$page->assertSee($unknown);}
 }
 $nativeSuccessful=true;echo "Staff nameserver refusal label gives one consistent next step.\n";

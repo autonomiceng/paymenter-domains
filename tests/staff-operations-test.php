@@ -32,7 +32,8 @@ Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[2]->id])-
 $costs=staffUser([Staff::VIEW,Staff::COSTS]);
 Livewire::actingAs($costs)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSee('Ask NameSilo support for a refund');
 // No orders-paused line names WHOIS privacy, a product we don't sell.
-Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[0]->id])->assertSee('NameSilo has not confirmed this transfer.')
+Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[0]->id])
+    ->assertSeeInOrder(['History',\Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::UNCONFIRMED,'Request created'])
     ->assertDontSee('WHOIS privacy');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSuccessful()->assertDontSee('WHOIS privacy');
 same(['Request #'.$ops[0]->id.' unconfirmed'],PaidUncertainty::for($held),'Account-wide hold names the request');

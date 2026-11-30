@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, RegistrarFacts, RequestFacts, Staff, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
-staffPanel(); [$held,$active,$long]=staffData();
+staffPanel(); [$held,$active,$long]=staffData(ordinaryCompleted:true);
 // Notice links lead to the account page or Registrars, so their routes are registered too.
 $setupPanel=\Filament\Facades\Filament::getPanel('admin');
 \Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($setupPanel->getPath())->middleware($setupPanel->getMiddleware())
@@ -63,7 +63,7 @@ $filter('action',['transfer'])->assertCountTableRecords(3);
 $filter('server_id',[$active->server_id])->assertCanSeeTableRecords([$doneOp])->assertCountTableRecords(1);
 
 // Request #1: held on a real cause. The heading, its recovery link and history stay visible.
-DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>'configuration_unavailable','attempt'=>null]);
+restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'safe_code'=>'configuration_unavailable','attempt'=>null]);
 $manager=staffUser([Staff::VIEW,'admin.domains.manage',...array_map(StaffOperationReview::permission(...),array_keys(StaffOperationReview::ACTIONS))]); Auth::setUser($manager);
 $page=Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSuccessful();
 $customer = staffUser([]);
@@ -149,16 +149,19 @@ same([],array_intersect_key(RequestFacts::for($queued),['invoice'=>1,'cost'=>1,'
 Auth::setUser($manager);
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['action'=>'transfer','state'=>'held','funding_basis'=>$heldOp->funding_basis]);
 
-// Pending: no notice, no Sent to registrar row.
+// The pending request is within its transfer window and displays the recorded send time.
 restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(), 'state'=>'pending', 'safe_code'=>null]);
-sealTransferForPolling($heldOp, strtotime('2026-10-20T15:06:00Z'));
-Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->label())->assertSee('Sent to registrar')->assertSeeHtml('2026-10-20T15:06:00+00:00');
+$sent = new DateTimeImmutable('-5 minutes', new DateTimeZone('UTC'));
+sealTransferForPolling($heldOp, $sent->getTimestamp());
+Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking->label())->assertSee('Sent to registrar')->assertSeeHtml($sent->format(DATE_ATOM));
 
-// Paid and unconfirmed: the notice names the registrar and how long new orders have been paused.
-DB::table('domains_operations')->where('id',$heldOp->id)->update(['state'=>'uncertain','funding_basis'=>'paid_invoice']);
+// After a lost reply a separate attempt is uncertain, with its own Check status action.
+restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'state'=>'uncertain','funding_basis'=>'paid_invoice']);
+fixturePurchaseAttempt($heldOp,$sent);
 Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSee('Use Check status to ask the registrar for the result.')->assertDontSee('has not confirmed this transfer')
     ->assertDontSee('WHOIS privacy')->assertSee('Check status')
     ->assertDontSee('Release hold')->assertDontSee('Account spending holds')->assertDontSee('Paid outcome review');
+restoreAcquisitionFixture($heldOp->fresh()->getRawOriginal());
 
 // Completed: Completed pill, no notice and no More menu.
 $done=Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$doneOp->id]);
@@ -169,7 +172,7 @@ $done->assertDontSee('More')->assertDontSee('Registrar completion confirmed');
 $manager->role->update(['permissions'=>[...$manager->role->permissions,Staff::COSTS]]);
 $policy=['staff_actions'=>[['key'=>'k1','action'=>'hold','phase'=>'completed','actor_id'=>1,'actor_name'=>'Ada Admin','reason'=>'Customer asked to wait','at'=>'2026-10-21T09:00:00+00:00'],
     ['key'=>'k2','action'=>'refund','phase'=>'completed','actor_id'=>1,'reason'=>'Customer cancelled','at'=>'2026-10-21T10:00:00+00:00'],['broken']]];
-DB::table('domains_operations')->where('id',$longOp->id)->update(['state'=>'rejected','funding_basis'=>'paid_invoice','safe_code'=>'terminal_unsent']);
+restoreAcquisitionFixture([...$longOp->fresh()->getRawOriginal(),'state'=>'rejected','funding_basis'=>'paid_invoice','safe_code'=>'terminal_unsent']);
 Operation::find($longOp->id)->forceFill(['policy'=>$policy,'funding'=>['refund'=>['to'=>'account_credit']]])->saveQuietly();
 $rows=StaffReviewHistory::rows(Operation::find($longOp->id));
 same(['Put on hold','Cancelled','Staff action'],array_column($rows,'event'),'History event names');

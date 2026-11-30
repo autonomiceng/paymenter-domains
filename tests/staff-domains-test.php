@@ -169,8 +169,9 @@ same(['No credit added','credit'],[RequestFacts::for($review)['refund'],RequestF
 // A failed request reads Failed for customer and staff. The step points at the failed request.
 staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['failed'])->assertCanSeeTableRecords([$long]);
 same('Request failed. Check request #'.$review->id.'.',DomainFacts::status($long->fresh())['step'],'Failed request step on a pending transfer');
-$review->funding=['refund'=>null]; expect(!RefundCandidates::matches($review,$review->funding),'Even null credit marker excludes uncredited interpretation');
-$review->funding=[]; $review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review,[]),'Sent rejection is not an unsent credit candidate');
+$claimFunding=$review->funding;
+$review->funding=[...$claimFunding,'refund'=>null]; expect(!RefundCandidates::matches($review,$review->funding),'Even null credit marker excludes uncredited interpretation');
+$review->funding=$claimFunding; $review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review,$claimFunding),'Sent rejection is not an unsent credit candidate');
 DB::table('domains_operations')->where('id',$review->id)->update(['safe_code'=>'transfer_provider_rejected']);
 same([$long->id],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::registrarRejected(Domain::query())->pluck('id')->all(),'Registrar rejected query');
 $review->safe_code='transfer_code_timeout'; $review->funding_basis='complimentary';
@@ -202,8 +203,8 @@ foreach(['provider exception: secret','<script>secret</script>',"read_failed\nse
     same('Missing. Check the request history.',Labels::reason($invalid),'Invalid reason strings remain hidden');
 }
 same('Missing ('.str_repeat('a',64).'). Check the request history.',Labels::reason(str_repeat('a',64)),'Safe code length boundary remains visible');
-$op->safe_code='transfer_provider_rejected'; $op->funding=['refund'=>['private'=>'PRIVATE-CREDIT']];
-same('NameSilo has not confirmed this transfer.',RequestFacts::notice($op)['title'],'Unknown outcome notice precedes the hold cause');
+$op->safe_code='transfer_provider_rejected'; $op->funding=[...$op->funding,'refund'=>['private'=>'PRIVATE-CREDIT']];
+same('recheck',RequestFacts::notice($op)['action'],'The unknown transfer offers a check of the original attempt');
 expect(!isset(RequestFacts::for($op)['registrar_refund']),'Registrar refund shows only once the request failed or was cancelled');
 $op->state='rejected'; $facts=RequestFacts::for($op);
 same('Ask NameSilo support for a refund',$facts['registrar_refund'],'NameSilo manual refund indicator');
@@ -430,7 +431,7 @@ foreach(['register','transfer'] as $action){
 }
 $renewal->action='renew'; Auth::setUser($viewer);
 expect(!array_key_exists('cost',RequestFacts::for($renewal)),'Renewal authorization requires staff cost rights');
-$op->attempt=['seal'=>'sealed','management_reads'=>[['confirmed'=>true]]];
+$op->attempt=[...$op->attempt,'management_reads'=>[['confirmed'=>true]]];
 $op->policy=['management'=>['correction_link'=>['operation_key'=>'missing']]];
 expect(!isset(RequestFacts::for($op)['correction']),'Correction state is internal and never shown');
 $metadataUser=staffUser([Staff::VIEW,Staff::METADATA]); Auth::setUser($metadataUser);

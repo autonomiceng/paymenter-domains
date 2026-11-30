@@ -53,7 +53,8 @@ final readonly class AcquisitionAttempt
         }
         $current = $rows[$facts->token->attemptId] ?? [];
         $claim = $current['claim'] ?? [];
-        if (($claim['source'] ?? null) !== 'local' || ($claim['outcome'] ?? null) !== 'claimed') {
+        if (($claim['source'] ?? null) !== 'local' || ($claim['outcome'] ?? null) !== 'claimed'
+            || ($claim['evidence']['identity'] ?? null) !== $facts->token->claimKey) {
             throw new \DomainException('Acquisition claim evidence unavailable.');
         }
         $origin = $claim['evidence'];
@@ -88,7 +89,7 @@ final readonly class AcquisitionAttempt
 
     public function sealed(): bool { return $this->facts->sealed() && !$this->facts->released; }
 
-    public function digest(): ?string { return $this->hasOriginalClaim() ? $this->origin['digest'] : null; }
+    public function digest(): ?string { return $this->hasOriginalClaim() && is_string($this->origin['digest'] ?? null) ? $this->origin['digest'] : null; }
 
     public function answer(): ?array
     {
