@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Decision, Eva
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, PriceSnapshot, RenewalPrice};
+use Paymenter\Extensions\Servers\Domains\Services\{RegistryInputs, TransferPrecheck};
 
 /** Server-only mapping evidence. Never accepts posted prices or synthesizes cost/row identity. */
 final readonly class ReadOffer implements \JsonSerializable
@@ -70,10 +71,14 @@ final readonly class ReadOffer implements \JsonSerializable
     public function closed(): bool
     { return $this->snapshot !== null && $this->query !== null && (new Evaluator)->closed($this->snapshot, $this->query); }
 
-    public function mayRequestQuote(): bool
+    public function transferOpen(mixed $savedEndings, \DateTimeImmutable $now): bool
     {
-        return $this->snapshot?->accountReady && !$this->closed()
-            && in_array(1, $this->snapshot->facts?->terms['transfer'] ?? [], true);
+        $facts = $this->snapshot?->facts;
+        $registrar = $this->binding->registrarKey; $tld = $this->decision->tld;
+        return $this->snapshot?->accountReady && !$this->closed() && $facts?->fresh($now)
+            && in_array(1, $facts->terms['transfer'] ?? [], true)
+            && RegistryInputs::supported($registrar, $tld, $facts->registryFields)
+            && TransferPrecheck::acceptsEnding($registrar, $tld, $savedEndings, enomDefault: true);
     }
 
     /** Server-only native list fence; saved retail alone never grants a purchase. */

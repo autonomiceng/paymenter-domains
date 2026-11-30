@@ -164,7 +164,7 @@ const {chromium} = require('playwright');
         await Promise.all([page.waitForURL(support, {timeout: 5000}), ticket.click()]);
         await page.goto('http://localhost/transfer-refused');
         await page.getByRole('status').filter({hasText: 'We don’t offer transfers for .net domains.'}).waitFor();
-        assert.equal(await page.getByRole('button', {name: /Transfer quote-placeholder/}).count(), 0);
+        assert.equal(await page.locator('[data-domains-results], form input[name=action]').count(), 0);
         console.log('Transfer quote reaches support and a refused ending preserves its reason.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

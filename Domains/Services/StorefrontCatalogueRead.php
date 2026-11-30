@@ -3,17 +3,30 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
+use Paymenter\Extensions\Servers\Domains\Presentation\TransferWay;
+
 /** One invocation's active public display. Checkout independently rechecks every selection. */
 final class StorefrontCatalogueRead
 {
     private ?array $offers = null;
-    private array $transferRequests = [];
-    public function __construct(private readonly ?array $wanted, private readonly ?AcquisitionOffers $catalogue) {}
+    private array $transferOpen = [];
+    public function __construct(private readonly SellerPolicies $sellers, private readonly NativeCatalogue $native,
+        private readonly \Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock, private readonly ?array $wanted = null,
+        private readonly ?AcquisitionOffers $catalogue = null) {}
 
-    public function mayRequestTransfer(string $ending): bool
+    public function transfersOn(string $ending): bool
     {
-        try { $this->read($ending); } catch (\Throwable) { return false; }
-        return ($this->transferRequests[$ending] ?? false) && !isset($this->offers[$ending]['transfer:1']);
+        try { $this->offer($ending, 'transfer', 1); return true; }
+        catch (\DomainException) { return false; }
+    }
+
+    public function transfer(string $ending): array
+    {
+        try {
+            $offer = $this->read($ending)[$ending]['transfer:1'] ?? null;
+            if (isset($this->transferOpen[$ending])) { return [$offer ? TransferWay::Online : TransferWay::ByRequest, $offer]; }
+        } catch (\Throwable) { /* Unavailable catalogue has no public transfer route. */ }
+        return [TransferWay::Off, null];
     }
 
     public function offer(string $ending, string $action, int $term): array
@@ -23,8 +36,7 @@ final class StorefrontCatalogueRead
 
     private function read(string $ending): array
     {
-        $catalogue = $this->catalogue ?? \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class)
-            ?? throw new \DomainException(FreshInstallation::MESSAGE);
-        return $this->offers ??= $catalogue->display($this->wanted ?? [$ending], $this->transferRequests);
+        return $this->offers ??= ($this->catalogue ?? \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class)
+            ?? throw new \DomainException(FreshInstallation::MESSAGE))->display($this->wanted ?? [$ending], $this->transferOpen);
     }
 }

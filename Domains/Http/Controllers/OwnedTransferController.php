@@ -12,9 +12,9 @@ final readonly class OwnedTransferController
     public function __construct(private Storefront $storefront) {}
     public function show(Request $request)
     {
-        $rows = array_column($this->storefront->endings(), null, 'tld');
-        $endings = array_filter($rows, static fn ($row) => TransferWay::of($row) !== TransferWay::Off);
-        $online = array_filter($endings, static fn ($row) => TransferWay::of($row) === TransferWay::Online);
+        $rows = array_column($this->storefront->catalogueEndings(), null, 'tld');
+        $endings = array_filter($rows, static fn ($row) => isset($row['transfer']) || ($row['transfersOn'] ?? false));
+        $online = array_filter($endings, static fn ($row) => $row['transfer'] !== null);
         $names = array_keys($endings);
         $raw = $request->query('name');
         $raw = is_string($raw) ? substr($raw, 0, 300) : '';
@@ -26,21 +26,15 @@ final readonly class OwnedTransferController
         if ($error === null && $requested !== '' && !isset($endings[$requested])) {
             $ending = strlen($requested) <= 190 && preg_match('/^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*$/D', $requested)
                 ? $requested : null;
-            if ($ending !== null && !isset($rows[$ending]) && $this->storefront->transferRequestable($ending)) {
-                $endings[$ending] = ['tld' => $ending, 'transfersOn' => true];
-            } else {
-                $error = TransferWay::refusal($ending).' Contact support for help transferring this domain.';
-            }
+            $error = TransferWay::refusal($ending).' Contact support for help transferring this domain.';
         }
 
         $preferred = isset($endings[$requested]) ? $requested : StorefrontController::defaultEnding(array_keys($online) ?: $names);
         $sld = $parsed['sld']; $selected = $endings[$preferred] ?? [];
-        $way = TransferWay::of($selected);
-        $quote = $error === null && $way === TransferWay::ByRequest && ($requested !== '' || $sld !== null);
-        $quoteName = $quote && $sld !== null ? $sld.'.'.$preferred : null;
-        $results = $sld !== null && $error === null && $way === TransferWay::Online
+        $quote = $error === null && $selected && $selected['transfer'] === null;
+        $results = $sld !== null && $error === null && isset($selected['transfer'])
             ? [['domain' => $sld.'.'.$preferred, 'sld' => $sld, 'tld' => $preferred, 'status' => 'idle', 'testEnvironment' => $selected['testEnvironment']]] : [];
-        return view('domains::transfer', compact('endings', 'online', 'rows', 'preferred', 'sld', 'error', 'quote', 'quoteName', 'results') + [
+        return view('domains::transfer', compact('endings', 'online', 'rows', 'preferred', 'sld', 'error', 'quote', 'results') + [
             'name' => $raw, 'testEnvironment' => $this->storefront->testEnvironment($rows), 'checkKey' => FormKeys::issue($request, 'search'),
         ]);
     }

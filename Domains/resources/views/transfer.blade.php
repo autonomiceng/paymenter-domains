@@ -21,13 +21,13 @@
     <div class="domains-notice__tx">
         @if (!$online && $error)
             <p>{{ $error }}</p>
-            @include('domains::storefront.transfer-support', ['class' => 'domains-a domains-tap'])
-        @elseif ($desk)
-            <p><strong>{{ $quoteName ?? 'Transfers by request' }}</strong></p>
+            @if ($desk)<a class="domains-a domains-tap" href="{{ $desk }}">Contact support</a>@endif
+        @elseif ($quote && $desk)
+            <p><strong>{{ $sld !== null ? $sld.'.'.$preferred : 'Transfers by request' }}</strong></p>
             <p>{{ \Paymenter\Extensions\Servers\Domains\Presentation\TransferWay::QUOTE_NOTE }}</p>
             @include('domains::storefront.transfer-support', ['class' => 'domains-btn domains-btn--primary'])
         @else
-            <p>Online transfers aren’t open for this ending.</p>
+            <p>Transfers aren’t available right now.</p>
         @endif
         @if (!$online && collect($rows)->contains(fn ($row) => (bool) $row['terms']))
             <p><a class="domains-a domains-tap" href="{{ route('domains.domains.search') }}">Register a new domain instead</a></p>
@@ -57,7 +57,7 @@
 <x-slot:rail>
 <x-domains::customer.section id="domains-transfer-prices" title="Transfer prices">
 <div class="domains-tablewrap"><table class="domains-tbl domains-pricelist"><thead><tr><th scope="col">TLD</th><th scope="col" class="domains-end">Transfer (adds 1 year)</th></tr></thead><tbody>
-@foreach ($rows as $ending)<tr><th scope="row" class="domains-domain domains-mono">.{{ $ending['tld'] }}@if ($ending['testEnvironment'] ?? false){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th><td class="domains-end domains-num">@include('domains::storefront.transfer-price', ['row' => $ending, 'linkToTransfer' => true])</td></tr>@endforeach
+@foreach ($rows as $ending)<tr><th scope="row" class="domains-domain domains-mono">.{{ $ending['tld'] }}@if ($ending['testEnvironment'] ?? false){{ \Paymenter\Extensions\Servers\Domains\Support\DemoData::label(false, true) }}@endif</th><td class="domains-end domains-num">@include('domains::storefront.transfer-price', ['row' => $ending])</td></tr>@endforeach
 </tbody></table></div><p class="domains-panel__b domains-small domains-muted">All amounts in USD. Prices plus tax where applicable.</p>
 </x-domains::customer.section>
 </x-slot:rail>

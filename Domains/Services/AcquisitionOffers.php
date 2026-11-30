@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
+use App\Models\{Server, Setting};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, OfferState, Pricing, Query, Retail, Revision, CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock};
@@ -211,10 +212,10 @@ final class AcquisitionOffers
     }
 
     /** Per-invocation display only. Shared evaluator and batched native mapping, never cart authority. */
-    public function display(array $endings, ?array &$transferRequests = null): array
+    public function display(array $endings, ?array &$transferOpen = null): array
     {
         $generation = CatalogueActivation::generation(); $result = [];
-        foreach ($this->eligibleRows($endings, transferRequests: $transferRequests) as $offer) {
+        foreach ($this->eligibleRows($endings, transferOpen: $transferOpen) as $offer) {
             extract($offer);
             if (($mismatch = self::nativePriceMismatch($product, $plan, $price->retail)) !== null) {
                 try {
@@ -272,7 +273,7 @@ final class AcquisitionOffers
     }
 
     /** Evaluate every catalogue-supported acquisition term under the current public gates. */
-    private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferRequests = null): \Generator
+    private function eligibleRows(array $endings, ?int $serverId = null, ?array &$transferOpen = null): \Generator
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Display requires unlocked reads.'); }
         $policies = SalesPolicy::whereIn('tld', $endings)->when($serverId !== null, static fn ($q) => $q->where('server_id', $serverId))->get();
@@ -280,16 +281,20 @@ final class AcquisitionOffers
         $accounts = Account::whereIn('server_id', $ids)->get()->keyBy('server_id');
         $tlds = Tld::whereIn('server_id', $ids)->whereIn('tld', $endings)->get()->keyBy(static fn ($t) => $t->server_id.':'.$t->tld);
         $native = $this->native->displayBatch($tlds->all());
+        $settings = $transferOpen === null ? null : Setting::where('settingable_type', (new Server)->getMorphClass())
+            ->whereIn('settingable_id', $ids)->where('key', TransferPrecheck::ENDINGS_KEY)->get()->keyBy('settingable_id');
+        $now = app(Clock::class)->now();
         foreach ($policies->groupBy('server_id') as $id => $group) {
             try {
                 $b = AccountBindings::binding($accounts[$id]);
                 $credential = $this->bindings->offerCredentialRevision($b);
+                try { $savedEndings = $settings?->get($id)?->value; }
+                catch (\Throwable) { $savedEndings = ''; }
                 foreach (array_chunk($group->pluck('tld')->all(), 500) as $names) {
                     foreach ($this->ports->displayBatch([new Query($b, $names, 'register')])[0] as $name => $rows) {
                         $tld = $tlds[$id.':'.$name] ?? null;
-                        // A quote is a support enquiry for a configured ending. A deliberate staff stop still applies.
-                        if ($transferRequests !== null && ($rows['transfer:1'] ?? null)?->mayRequestQuote()) {
-                            $transferRequests[$name] = true;
+                        if ($settings !== null && ($rows['transfer:1'] ?? null)?->transferOpen($savedEndings, $now)) {
+                            $transferOpen[$name] = true;
                         }
                         foreach ($rows as $key => $row) {
                             if ($key === 'renew:1') { continue; }

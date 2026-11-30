@@ -1,12 +1,11 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @php
     use Paymenter\Extensions\Servers\Domains\Presentation\{Reader, State, TransferWay};
-    $way = TransferWay::of($row);
 @endphp
-@if ($way === TransferWay::Online)
+@if (isset($row['transfer']))
     {{ $row['transfer'] }}
-@elseif ($way === TransferWay::ByRequest)
-    @if (($linkToTransfer ?? false) && \Illuminate\Support\Facades\Route::has('domains.domains.transfer'))
+@elseif ($row['transfersOn'] ?? false)
+    @if (\Illuminate\Support\Facades\Route::has('domains.domains.transfer'))
         <a class="domains-a" href="{{ route('domains.domains.transfer', ['tld' => $row['tld']]) }}">By request</a>
     @else
         By request

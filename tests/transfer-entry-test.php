@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/owned.php';
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,StorefrontController};
 use Paymenter\Extensions\Servers\Domains\Services\{Storefront,CheckoutEligibility};
 // Exercise the installed customer adapter with independent local TEST deployment and transfer review premises.
@@ -60,10 +61,10 @@ same(['com',null],[$data['preferred'],$data['error']],'Non-string TLD input is i
 // Remove only the online price. Staff still accept the ending, so this is a quote request.
 $product = $native->product($tlds[0], 'transfer');
 $product->plans()->sole()->prices()->toBase()->update(['price' => 999]);
-Illuminate\Support\Facades\Cache::flush();
+Cache::flush();
 config(['settings.tickets_disabled' => true, 'domains.support_url' => 'mailto:support@example.net']);
-$show = static function (string $name) use ($store): string {
-    $request = Request::create('/domains/transfer', 'GET', ['name' => $name]);
+$show = static function (?string $name = null) use ($store): string {
+    $request = Request::create('/domains/transfer', 'GET', $name === null ? [] : ['name' => $name]);
     $request->setLaravelSession(app('request')->session());
     return (new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store))->show($request)->render();
 };
@@ -72,19 +73,38 @@ $pricing = storefrontDom(view('domains::pricing', ['rows' => $store->endings(), 
 same(1, $pricing->query('//tr[@data-tld="com"]/td[@data-label="Transfer"]//a[@href="'.route('domains.domains.transfer', ['tld' => 'com']).'"]')->length,
     'The price list leads to the same ending-specific transfer request');
 $quote = $show('quote-placeholder.com');
-$refused = $show('quote-placeholder.net');
+$refused = $show('example.net');
 same(1, storefrontDom($quote)->query('//a[@href="mailto:support@example.net"]')->length, 'An unpriced transfer uses the configured support destination');
 same(0, storefrontDom($quote)->query('//form[.//input[@name="action"]]|//*[@data-domains-results]')->length,
     'Quote requests have no purchase or registrar check');
 expect(str_contains($refused, 'We don’t offer transfers for .net domains.'), 'A refused ending keeps its reason when there are no online offers');
+$setting = App\Models\Server::findOrFail($binding->serverId)->settings()->where('key', 'domains_transfer_endings')->sole();
+$setting->update(['value' => 'net']);
+$reason = 'We don’t offer transfers for .com domains.';
+$refusals = static function () use ($search, $request, $show, $store, $reason): array {
+    $price = storefrontDom($search->pricing($request)->render())->query('//tr[@data-tld="com"]/td[@data-label="Transfer"]')->item(0);
+    $entry = storefrontDom($show('quote-placeholder.com'))->query('//*[@role="status"]')->item(0);
+    $lookup = $store->check('quote-placeholder.com', true);
+    return [str_contains($price?->textContent ?? '', $reason), str_contains($entry?->textContent ?? '', $reason),
+        $lookup['status'], $lookup['message']];
+};
+$mismatchedPrice = $refusals();
+$nativePrice = $product->plans()->sole()->prices()->sole()->getRawOriginal();
+DB::table('prices')->where('id', $nativePrice['id'])->delete();
+Cache::flush();
+$missingPrice = $refusals();
+DB::table('prices')->insert($nativePrice);
+$setting->update(['value' => 'com']);
+
 $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::seller($binding, 'com', ['transfer']),
     $ports->readOffers($query, \Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 $product->plans()->sole()->prices()->toBase()->update(['price' => 999]);
-Illuminate\Support\Facades\Cache::flush();
+Cache::flush();
 same([], $store->endings(), 'A request alone does not publish a price-list offer');
 $quoteOnly = storefrontDom($show('quote-placeholder.com'));
 same(1, $quoteOnly->query('//a[@href="mailto:support@example.net"]')->length, 'A transfer-only ending can still request a quote');
 same('transfer_quote', $store->check('quote-placeholder.com', true)['status'], 'The transfer check offers the same quote fallback');
+$genericQuote = storefrontDom($show())->query('//a[@href="mailto:support@example.net"]')->length;
 if ($out = $argv[1] ?? null) {
     config(['settings.tickets_disabled' => false]);
     if (!\Illuminate\Support\Facades\Route::has('tickets.create')) {
@@ -97,4 +117,10 @@ if ($out = $argv[1] ?? null) {
     writeRenderArtifact($out.'/transfer-refused.html', $refused);
     writeRenderArtifact($out.'/transfer-support.json', json_encode(route('tickets.create'), JSON_THROW_ON_ERROR));
 }
+config(['settings.tickets_disabled' => true]);
+$bindings->setProcessing($binding->serverId, false);
+$pausedQuote = storefrontDom($show())->query('//a[@href="mailto:support@example.net"]')->length;
+$refusedEverywhere = [true, true, 'transfer_refused', $reason];
+same([$refusedEverywhere, $refusedEverywhere, 1, 0], [$mismatchedPrice, $missingPrice, $genericQuote, $pausedQuote],
+    'An excluded ending has one refusal across Prices, Transfer and lookup, and the generic ticket requires a ready quote-only seller');
 $nativeSuccessful=true;echo "Transfer entry links follow the public offer.\n";

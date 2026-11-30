@@ -21,12 +21,16 @@ class Storefront
         private readonly CheckoutEligibility $eligibility, private readonly Clock $clock) {}
 
     private function reader(?array $endings = null): StorefrontCatalogueRead
-    { return new StorefrontCatalogueRead($endings, $this->catalogue()); }
+    { return new StorefrontCatalogueRead($this->sellers, $this->native, $this->clock, $endings, $this->catalogue()); }
 
     private function cache(): StorefrontCatalogueCache
     { $offers = $this->catalogue(); return new StorefrontCatalogueCache($this->clock, $offers ? $offers->cacheFence(...) : null); }
 
     public function endings(): array
+    { return array_values(array_filter($this->catalogueEndings(), static fn ($row) => $row['terms'] || $row['transfer'] !== null)); }
+
+    /** The transfer entry also needs endings sold only by request. */
+    public function catalogueEndings(): array
     {
         return $this->cache()->remember(function (): array {
             $rows = $this->catalogueRows(); $tests = $this->testEndings($rows);
@@ -45,8 +49,7 @@ class Storefront
         $endings = SalesPolicy::where('transfer_enabled', true)->orderBy('tld')->pluck('tld')->all();
         $read = $this->reader($endings);
         foreach ($endings as $ending) {
-            try { $read->offer($ending, 'transfer', 1); return true; }
-            catch (\Throwable) { /* A held ending does not rule out a later transfer offer. */ }
+            if ($read->transfer($ending)[0] === TransferWay::Online) { return true; }
         }
         return false;
     }
@@ -97,18 +100,14 @@ class Storefront
         $rows = []; $read = $this->reader($endings);
         foreach ($endings as $ending) {
             $offers = $this->registerOffers($read, $ending); $terms = TermFacts::of($offers)?->years() ?? [];
-            $register = $offers[1]['price'] ?? null; $chosen = reset($offers) ?: null; $transfer = null;
-            try { $offer = $read->offer($ending, 'transfer', 1); $chosen ??= $offer; $transfer = $offer['price']; } catch (\Throwable) {}
-            if (!$terms && $transfer === null) { continue; }
-            $requestable = $transfer === null && $read->mayRequestTransfer($ending);
-            $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'transfer' => $transfer,
-                'transfersOn' => $transfer !== null || $requestable, 'renew' => $chosen['renew'], 'terms' => $terms];
+            [$way, $offer] = $read->transfer($ending);
+            if (!$terms && $way === TransferWay::Off) { continue; }
+            $register = $offers[1]['price'] ?? null; $chosen = reset($offers) ?: $offer;
+            $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'transfer' => $offer['price'] ?? null,
+                'transfersOn' => $way !== TransferWay::Off, 'renew' => $chosen['renew'] ?? null, 'terms' => $terms];
         }
         return $rows;
     }
-
-    public function transferRequestable(string $ending): bool
-    { return $this->reader()->mayRequestTransfer($ending); }
 
     public function testEnvironment(array $rows): bool|string
     {
@@ -132,14 +131,14 @@ class Storefront
         $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
             'testEnvironment' => $this->testEndings([['tld' => $ending]]) !== []];
         if ($transferOnly) { $base['transferPage'] = true; }
-        $read = $this->reader(); $transfer = null;
-        try { $transfer = $read->offer($ending, 'transfer', 1); } catch (\Throwable) {}
+        $read = $this->reader();
+        [$way, $transfer] = $read->transfer($ending);
         // A taken name on Register links to the transfer search when we transfer the ending. It depends on the ending
         // only, so a local reservation still gets the same response.
-        if (!$transferOnly && $transfer && TransferPrecheck::endingOpen($transfer['selection'])) { $base['transferEnding'] = true; }
+        if (!$transferOnly && $way === TransferWay::Online) { $base['transferEnding'] = true; }
         if (Domain::where('reservation_name', $name)->exists()) { return $transferOnly ? $this->transferRefusal($base, 'local_unavailable') : $base; }
-        if ($transferOnly && !$transfer) {
-            return TransferWay::of(['transfersOn' => $read->mayRequestTransfer($ending)]) === TransferWay::ByRequest
+        if ($transferOnly && $way !== TransferWay::Online) {
+            return $way === TransferWay::ByRequest
                 ? [...$base, 'status' => 'transfer_quote', 'message' => TransferWay::QUOTE_NOTE] : $this->transferRefusal($base, 'ending');
         }
         $offers = $this->registerOffers($read, $ending);
@@ -214,7 +213,7 @@ class Storefront
             'transfer_previous_lock' => 'This domain was transferred less than '.$days[1].' days ago.'.$until,
             'transfer_not_registered' => 'This domain isn’t registered. Check the spelling, or register it here.',
             'local_unavailable' => 'This domain cannot be transferred here. Contact support for help.',
-            'ending', 'Transfer ending is not accepted.' => TransferWay::refusal(),
+            'ending', 'Transfer ending is not accepted.' => TransferWay::refusal($base['tld']),
             'transfer_pending' => 'A transfer is already in progress. Wait for it to finish, then try again.',
             'transfer_redemption' => 'This domain is in redemption. Restore it at your current registrar before transferring it.',
             'transfer_pending_delete' => 'This domain is pending deletion. Contact your current registrar about recovery before transferring it.',
