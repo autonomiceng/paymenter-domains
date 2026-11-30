@@ -1,5 +1,5 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering.
+// Timing limits adapted from Enom 444f31c Jobs/ExecuteOperation.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Jobs;
 use Illuminate\Bus\Queueable;
@@ -9,6 +9,15 @@ use Illuminate\Queue\{InteractsWithQueue,SerializesModels};
 final class RunOperation implements ShouldQueue,ShouldBeUnique
 {
     use Dispatchable,InteractsWithQueue,Queueable,SerializesModels;
+
+    public const REQUEST_SECONDS = 25;
+    public const REQUEST_LIMIT = 10;
+    public const EXECUTION_SECONDS = self::REQUEST_LIMIT * self::REQUEST_SECONDS + 50;
+    // Reserve evidence persistence and its domain/operation lock waits before the worker alarm.
+    public const FINISH_SECONDS = 30;
+    public const CLEANUP_SECONDS = 60;
+    public const LEASE_SECONDS = self::EXECUTION_SECONDS + self::CLEANUP_SECONDS;
+
     public int $uniqueFor=900;
     public function uniqueId(): string
     {
@@ -16,7 +25,7 @@ final class RunOperation implements ShouldQueue,ShouldBeUnique
         return 'domains-operation-'.$this->operationId.($revision === null ? '' : '-'.$revision);
     }
     public int $tries=1;
-    public int $timeout=ExecuteOperation::EXECUTION_SECONDS;
+    public int $timeout=self::EXECUTION_SECONDS;
     public bool $failOnTimeout=true;
     public function __construct(public readonly int $operationId, public readonly ?int $continuationRevision = null) {}
     /** A wake requests work against current authority, regardless of its queue deduplication revision. */

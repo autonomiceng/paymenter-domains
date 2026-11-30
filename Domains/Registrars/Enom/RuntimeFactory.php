@@ -36,7 +36,7 @@ final class RuntimeFactory
         return [
             'route'=>$route,
             'batch_route'=>$test||\Paymenter\Extensions\Servers\Domains\Services\EnomLive::enabled($binding,'catalogue'),
-            'interval_seconds'=>\Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::REQUEST_SECONDS,
+            'interval_seconds'=>\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::REQUEST_SECONDS,
         ];
     }
 

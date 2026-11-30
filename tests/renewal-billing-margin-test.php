@@ -44,5 +44,5 @@ same('awaiting_payment', $low->state, 'Below-cost obligation remains billable');
 same('below_cost', $next->domain->fresh()->observation['renewal_price_alert']['code'], 'Fresh below-cost margin alerts staff');
 same($bill->id, $billing->invoice($next->domain_id)->id, 'Repeated scheduled run is idempotent');
 foreach ([App\Jobs\Server\CreateJob::class, App\Jobs\Server\UnsuspendJob::class,
-    Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::class] as $job) { Queue::assertNotPushed($job); }
+    Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class] as $job) { Queue::assertNotPushed($job); }
 echo "Below-cost native renewal billing passed\n"; $nativeSuccessful=true;

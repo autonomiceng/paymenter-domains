@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, Clock, OperationPreflight, SealPreflight, WriteGate};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, Disposition, DriverResult, Money, RejectionBasis, ResultReason, SendState, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, AcquisitionResult, AcquisitionRetryProof, OperationAttempts};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
@@ -109,7 +109,7 @@ final class DomainOperations
             && (in_array($route->state, ['queued', 'awaiting_payment', 'awaiting_code'], true)
                 || AcquisitionRetryProof::localRecovery($route, $this->clock->now()) && !ContactProfileHold::savedForRecovery($route));
         if($guardBeforeClaim){
-            try{$this->writer->guardAccount($this->clock,$entry->modify('+'.(ExecuteOperation::EXECUTION_SECONDS-ExecuteOperation::FINISH_SECONDS).' seconds'));}
+            try{$this->writer->guardAccount($this->clock,$entry->modify('+'.(RunOperation::EXECUTION_SECONDS-RunOperation::FINISH_SECONDS).' seconds'));}
             catch(ReadDeferred){return $route->fresh();}
             catch(WriteHeld $held){return $this->claims->holdUnclaimed($id,$held->reason);}
         }
@@ -119,11 +119,11 @@ final class DomainOperations
         $result = null;
         try {
             if($testPurchase!==null){$binding->requireMatch($testPurchase);}
-            $deadline = $entry->modify('+'.(ExecuteOperation::EXECUTION_SECONDS - ExecuteOperation::FINISH_SECONDS).' seconds');
+            $deadline = $entry->modify('+'.(RunOperation::EXECUTION_SECONDS - RunOperation::FINISH_SECONDS).' seconds');
             if (!$guardBeforeClaim && !$balanceRetry && $this->writer instanceof RegistrationBridge && $op->contactRecheckSince() !== null) {
                 $this->writer->guardAccount($this->clock, $deadline);
             }
-            $context = new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget($op->action === 'transfer' ? 12 : ExecuteOperation::REQUEST_LIMIT), $this->clock, Runtime::limiter());
+            $context = new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget($op->action === 'transfer' ? 12 : RunOperation::REQUEST_LIMIT), $this->clock, Runtime::limiter());
             $purchasePreflight = $this->preflight instanceof RegistrationPreflight || $this->preflight instanceof TransferPreflight;
             $ready = $purchasePreflight
                 ? $this->preflight->inspectFunds($op, $domain, $context)
@@ -140,7 +140,7 @@ final class DomainOperations
             if ($context->budget->remaining() < 1) { throw new \DomainException('No dispatch request budget remains.'); }
             // Each physical call has its own 25-second cap. Sealing must not spend that call's time.
             $now = $this->clock->now();
-            $requestUntil = $now->modify('+'.ExecuteOperation::REQUEST_SECONDS.' seconds');
+            $requestUntil = $now->modify('+'.RunOperation::REQUEST_SECONDS.' seconds');
             $window = AcquisitionResult::window($op) ?? throw new \DomainException('Missing acquisition window.');
             $cutoff = $op->action === 'transfer' ? TransferInputs::deadline($op, $now) : null;
             if ($op->action === 'transfer' && ($cutoff === null || min($cutoff, $window->inputCutoff ?? $cutoff) < $requestUntil)) {

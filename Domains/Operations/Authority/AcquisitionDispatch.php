@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, SealPreflight, WriteGate};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DispatchReadiness, RequestContext, SendState};
-use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactSetup, OperationClaims, ProfileAuthorityMismatch,
     ReadDeferred, RuntimeIneligible, RuntimeReason, TransferInputs, WriteAcceptance, WriteHeld};
@@ -52,7 +52,7 @@ final readonly class AcquisitionDispatch
             $reason = null;
             try {
                 if ($failure) { throw $failure; }
-                $requestUntil = $now->modify('+'.ExecuteOperation::REQUEST_SECONDS.' seconds');
+                $requestUntil = $now->modify('+'.RunOperation::REQUEST_SECONDS.' seconds');
                 $cutoff = $op->action === 'transfer' ? TransferInputs::deadline($op, $now) : null;
                 $window = $continuation->window ?? throw new \DomainException('Missing acquisition window.');
                 if ($op->action === 'transfer' && ($cutoff === null || min($cutoff, $window->inputCutoff ?? $cutoff) < $requestUntil)) {
@@ -65,10 +65,10 @@ final readonly class AcquisitionDispatch
                     throw new \DomainException('The acquisition window has changed.');
                 }
                 $lastSend = min($window->effectiveEnd(),
-                    $entry->setTimezone(new \DateTimeZone('UTC'))->modify('+'.(ExecuteOperation::EXECUTION_SECONDS - ExecuteOperation::FINISH_SECONDS).' seconds'));
+                    $entry->setTimezone(new \DateTimeZone('UTC'))->modify('+'.(RunOperation::EXECUTION_SECONDS - RunOperation::FINISH_SECONDS).' seconds'));
                 $dispatchUntil = min($lastSend, $ready->validUntil, $wire?->deadline ?? $lastSend, $cutoff ?? $lastSend);
                 if ($ready->observedAt < $window->start || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain)
-                    || !$op->lease_expires_at || $op->lease_expires_at < $now->modify('+'.(ExecuteOperation::REQUEST_SECONDS + ExecuteOperation::CLEANUP_SECONDS).' seconds')
+                    || !$op->lease_expires_at || $op->lease_expires_at < $now->modify('+'.(RunOperation::REQUEST_SECONDS + RunOperation::CLEANUP_SECONDS).' seconds')
                     || $dispatchUntil < $requestUntil) {
                     throw new \DomainException('Insufficient dispatch lease or changed request.');
                 }

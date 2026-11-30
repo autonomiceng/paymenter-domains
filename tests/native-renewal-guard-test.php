@@ -131,5 +131,5 @@ $refuseSave(['price' => $service->fresh()->calculatePrice()], $priceRefusal);
 same('9.99', RetailLine::decimal($service->fresh()->price), 'Coupon/plan-null zero cannot create complimentary renewal');
 same($coupon->id, (int) $service->fresh()->coupon_id, 'Coupon usage association retained');
 foreach ([App\Jobs\Server\CreateJob::class, App\Jobs\Server\UnsuspendJob::class,
-    Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::class] as $job) { Queue::assertNotPushed($job); }
+    Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class] as $job) { Queue::assertNotPushed($job); }
 echo "Native admin recalc/save, tax, config, annual mapping, coupon and lifecycle guards passed\n"; $nativeSuccessful = true;

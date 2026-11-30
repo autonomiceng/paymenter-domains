@@ -7,7 +7,7 @@ use Illuminate\Queue\{QueueManager, Worker, WorkerOptions};
 use Illuminate\Queue\Connectors\DatabaseConnector;
 use Illuminate\Support\Facades\{Auth, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
-use Paymenter\Extensions\Servers\Domains\Jobs\{ExecuteOperation, RunOperation};
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
 use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, NativeCatalogue, OperationClaims, PricingRule, Runtime, RuntimeDispatch, RuntimeWork, StaffOperationReview, StaffOperations};
@@ -135,7 +135,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     Auth::setUser($staff);
     installedOfferEvidence($binding, $clock, true);
     // Let the seal commit, then end the job before the transport consumes its grant.
-    $atSeal = static fn () => $setTime($clock->now()->modify('+'.ExecuteOperation::EXECUTION_SECONDS.' seconds'));
+    $atSeal = static fn () => $setTime($clock->now()->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'));
     $run($order);
     $order->refresh();
     same(['held', 'acquisition_definitely_unsent', 0, null], [$order->state, $order->safe_code, $purchases(),

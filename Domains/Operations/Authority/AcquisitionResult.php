@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation, ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactRecovery, ContactStepRetries, TransferInputs};
 
@@ -262,7 +262,7 @@ final class AcquisitionResult
                 'window_reason' => $hold,
                 'window_authority_id' => $authorityId,
                 'window_started_at' => OperationAttempts::at($now),
-                'window_ends_at' => OperationAttempts::at($now->modify('+'.ExecuteOperation::EXECUTION_SECONDS.' seconds')),
+                'window_ends_at' => OperationAttempts::at($now->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds')),
                 'transfer_input_until' => $cutoff === null ? null : OperationAttempts::at($cutoff),
                 'window_expiry_reason' => match (true) {
                     in_array($hold, ['namesilo_account_guard', 'registrar_price_increased'], true) => $hold,

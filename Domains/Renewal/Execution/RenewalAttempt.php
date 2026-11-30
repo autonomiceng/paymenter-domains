@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, Money, SendState};
-use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationAttempts, StepKey};
 use Paymenter\Extensions\Servers\Domains\Services\FundsWaits;
@@ -137,7 +137,7 @@ final readonly class RenewalAttempt
     /** End of the sealed attempt's registrar read window, in UTC: the attempt start plus the execution limit; null when never sealed. */
     public function windowEnd(): ?\DateTimeImmutable
     {
-        return $this->sealed ? $this->startedAt?->setTimezone(new \DateTimeZone('UTC'))->modify('+'.ExecuteOperation::EXECUTION_SECONDS.' seconds') : null;
+        return $this->sealed ? $this->startedAt?->setTimezone(new \DateTimeZone('UTC'))->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds') : null;
     }
 
     /** True when a check of this sealed attempt retained a positive registrar observation. */

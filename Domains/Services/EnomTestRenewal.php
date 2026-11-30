@@ -17,7 +17,7 @@ final class EnomTestRenewal
         return 'Deployment allows TEST renewal. Review TEST renewal acceptance below, keep annual renewal accepted for each TLD, and enable processing separately. Renewal billing and owner renewal requests are separate server settings set by the deployment. Late renewal has a separate account switch. Redemption needs support.';
     }
     public static function protocol(?AccountBinding $b=null): array
-    { return ['route'=>$b?->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?EnomLive::route():'https://resellertest.enom.com/interface.asp','command'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand::Renew->value,'interval'=>\Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::REQUEST_SECONDS]; }
+    { return ['route'=>$b?->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?EnomLive::route():'https://resellertest.enom.com/interface.asp','command'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand::Renew->value,'interval'=>\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::REQUEST_SECONDS]; }
     public static function accepted(AccountBinding $b): bool
     { if($b->registrarKey==='namesilo'){return NameSiloFeatureSettings::accepted($b,'renewal');}
         return self::enabled($b)&&($b->environment!==\Paymenter\Extensions\Servers\Domains\Data\Environment::Live||EnomLiveActivation::current($b))&&self::stored($b);

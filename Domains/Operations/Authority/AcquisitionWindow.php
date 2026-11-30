@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
-use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Services\TransferFollowup;
 
 final readonly class AcquisitionWindow
@@ -27,12 +27,12 @@ final readonly class AcquisitionWindow
     public function fits(\DateTimeImmutable $now): bool
     {
         return $this->start <= $now
-            && $now->modify('+'.ExecuteOperation::REQUEST_SECONDS.' seconds') <= $this->effectiveEnd();
+            && $now->modify('+'.RunOperation::REQUEST_SECONDS.' seconds') <= $this->effectiveEnd();
     }
 
     public function blockedReason(\DateTimeImmutable $now): string
     {
-        return $this->inputCutoff !== null && $now->modify('+'.ExecuteOperation::REQUEST_SECONDS.' seconds') > $this->inputCutoff
+        return $this->inputCutoff !== null && $now->modify('+'.RunOperation::REQUEST_SECONDS.' seconds') > $this->inputCutoff
             ? 'transfer_setup_review_required' : $this->expiryReason;
     }
 
