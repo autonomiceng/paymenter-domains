@@ -128,7 +128,8 @@ trait GuardsOperation
         }
         if (isset($old['claim_key']) && $operation->isDirty(['started_at', 'request_fingerprint'])) { throw new \DomainException('Original attempt identity is frozen.'); }
         if ($operation->isDirty(['provider_order_id', 'confirmed_expires_at', 'completed_at']) && (isset($old['reconciliation']) || $operation->acquisitionAttempt()?->reconciliation() !== null)&&!\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::completionAllowed($operation)) { throw new \DomainException('Completion evidence is frozen.'); }
-        if (($old['seal'] ?? null) === 'sealed' && $operation->isDirty('payload')) {
+        if (($old['seal'] ?? null) === 'sealed' && $operation->isDirty('payload')
+            && !\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::clearingCode($operation)) {
             throw new \DomainException('Sealed desired state is frozen.');
         }
         if (($old['seal'] ?? null) === 'sealed' && ($new['seal'] ?? null) !== 'sealed') {

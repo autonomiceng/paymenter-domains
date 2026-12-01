@@ -64,23 +64,17 @@ final class ComplimentaryCosts
         if($op->state!=='held'||$op->safe_code!=='registrar_price_increased'||!$review){return false;}
         try{return WriteMoney::compare((string)$review['amount'],self::cap($op,(string)$review['usual']))>0;}catch(\Throwable){return true;}
     }
-    private static function unsealed(Operation $op): bool
-    {
-        return match (true) {
-            $op->action === 'renew' => RenewalAttempt::of($op)->unsealed(),
-            AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::unsealed($op),
-            default => ($op->attempt['seal'] ?? 'absent') === 'absent' && !isset($op->attempt['execution']),
-        };
-    }
     public static function approve(int $id,User $actor,string $amount,string $reason,Clock $clock):void
     {
         OperationClaims::outside();$seed=Operation::findOrFail($id)->domain;$reason=trim($reason);
         FreshTransaction::run(static function()use($seed,$id,$actor,$amount,$reason,$clock):void {
             $l=HoldingLocks::take($seed,(int)$actor->id);$op=$l['operations']->firstWhere('id',$id);
             $staff=$l['staff'];$review=$op?->policy['complimentary_cost_review']??null;
+            $purchase = $op && AcquisitionAttempt::key($op->action) !== null;
             if(!$staff?->hasPermission('admin.domains.fund')||!$staff->hasPermission('admin.domains.manage')||!$staff->hasPermission('admin.domains.costs')||$reason===''||strlen($reason)>500
                 ||!$review||$review['amount']!==$amount||!self::unapproved($op)||!isset($op->policy['account_complimentary'])
-                ||!self::unsealed($op)||isset($op->cost['actual'])){throw new \DomainException('Current unsent registrar cost approval required.');}
+                ||!($purchase ? AcquisitionRetryProof::unsealed($op) : $op->action === 'renew' && RenewalAttempt::of($op)->unsealed())
+                ||isset($op->cost['actual'])){throw new \DomainException('Current unsent registrar cost approval required.');}
             ComplimentaryAccounts::require($op->policy['account_complimentary'],(int)$l['domain']->user_id);
             $approve = static fn (\DateTimeImmutable $at): int => (int) DB::table('domains_complimentary_approvals')->insertGetId([
                 'operation_id'=>$id, 'actor_id'=>$staff->id, 'amount'=>$amount, 'reason'=>$reason,
@@ -93,7 +87,7 @@ final class ComplimentaryCosts
                     'before'=>['state'=>'held','reason'=>'registrar_price_increased'],'after'=>['state'=>'queued','reason'=>null]]];
                 return $op->update(['state'=>'queued','safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy]);
             };
-            if (AcquisitionAttempt::key($op->action)) {
+            if ($purchase) {
                 AcquisitionResult::admit($op, AcquisitionAdmission::CostApproval, AcquisitionResult::revision($op),
                     $op->acquisitionAttemptFacts()?->token, $clock, $queue, approve: $approve)->requireApplied();
             } else {

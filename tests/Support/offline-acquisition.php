@@ -1,9 +1,43 @@
 <?php
 // Real action ports with explicitly supplied offline exchanges. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionPort,AcquisitionPorts,OperationClaims,Rdap,RegistrationProfiles,TransferPrecheck,WriteAcceptance,WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionPort,AcquisitionPorts,OperationClaims,ProfileContactOperations,Rdap,RegistrationProfiles,TransferPrecheck,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
+final class OfflineProfileReservation implements WriteReservation
+{
+    public ?int $active=null;
+    public bool $reserved=false;
+    public bool $consumed=false;
+    public function __construct(private readonly AccountBinding $binding){}
+    public function bindsTo(AccountBinding $binding):bool{return $this->binding->matches($binding);}
+    public function run(string $feature,int $id,Closure $work):mixed
+    {
+        expect(in_array($feature,['registration_contact','transfer_contact'],true),'Contact creation owns acquisition authority');
+        expect($this->active===null,'No nested profile send scope');
+        $this->active=$id;$this->reserved=$this->consumed=false;
+        try{return $work();}finally{$this->active=null;}
+    }
+    public function reserve(string $command,#[SensitiveParameter] array $parameters,?Money $cost=null):void
+    {
+        same('contactAdd',$command,'Only creation reserves');
+        same(null,$cost,'Profile creation has no monetary spend');
+        $this->reserved=true;
+    }
+    public function unconsumed(int $id):bool{return $this->active===$id&&$this->reserved&&!$this->consumed;}
+}
+function offlineRegistrationProfiles(AccountBinding $binding,OperationClaims $claims,Clock $clock,Closure $exchange):RegistrationProfiles
+{
+    $reservation=new OfflineProfileReservation($binding);
+    $wire=static function(string $origin,string $command,#[SensitiveParameter] array $parameters,int $timeout)use($reservation,$exchange):string {
+        if($command==='contactAdd'){
+            expect($reservation->active!==null&&$reservation->unconsumed($reservation->active),'Contact creation consumes its own live grant');
+            $reservation->consumed=true;
+        }
+        return $exchange($origin,$command,$parameters,$timeout);
+    };
+    return new RegistrationProfiles($binding,$claims,$clock,$exchange,operations:new ProfileContactOperations($binding,$claims,$clock,$reservation,$wire));
+}
 function offlineAcquisition(AccountBinding $binding,AccountBindings $bindings,Clock $clock,WriteFeatures $features,
     Closure $exchange,?TransferPrecheck $precheck=null):AcquisitionPorts
 {

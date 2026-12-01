@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, 
 final class TransferInputs
 {
     private static bool $writing = false;
+    private static ?Operation $clearing = null;
     private const OPEN = ['awaiting_payment', 'awaiting_code', 'queued', 'held'];
     public function __construct(private readonly Clock $clock, private readonly Refunds $refunds) {}
     public static function validCode(#[\SensitiveParameter] mixed $code): bool
@@ -55,15 +56,47 @@ final class TransferInputs
         try { $at = new \DateTimeImmutable($saved); } catch (\Throwable) { return false; }
         return $at->format(DATE_ATOM) === $saved && $at >= $op->created_at && $at < $deadline;
     }
+    public static function neverEntered(#[\SensitiveParameter] Operation $op): bool
+    {
+        return !isset($op->payload['epp']) && !array_key_exists('code_saved_at', $op->policy ?? [])
+            && !array_key_exists('code_cleared', $op->policy ?? []);
+    }
+
+    /** Called by the terminal writer after it has recorded its proof, in the same locked transaction. */
+    public static function clearTerminalCode(#[\SensitiveParameter] Operation $op): void
+    {
+        if ($op->action !== 'transfer' || !isset($op->payload['epp'])) { return; }
+        if (DB::transactionLevel() < 1 || !in_array($op->getRawOriginal('state'), ['succeeded', 'rejected'], true)) {
+            throw new \LogicException('Clearing a transfer code requires a locked terminal decision.');
+        }
+        $payload = $op->payload;
+        unset($payload['epp']);
+        self::$clearing = $op;
+        try {
+            if (!$op->update(['payload' => $payload, 'policy' => [...($op->policy ?? []), 'code_cleared' => true]])) {
+                throw new \DomainException('Transfer code could not be cleared.');
+            }
+        } finally { self::$clearing = null; }
+    }
+
+    public static function clearingCode(#[\SensitiveParameter] Operation $op): bool
+    {
+        return self::$clearing === $op && ($op->policy['code_cleared'] ?? null) === true
+            && $op->payload === array_diff_key($op->getOriginal('payload'), ['epp' => true]);
+    }
+
     public static function guard(#[\SensitiveParameter] Operation $op): void
     {
         if ($op->action !== 'transfer') { return; }
         $before = $op->getOriginal('policy') ?? []; $after = $op->policy ?? [];
+        $clearing = self::clearingCode($op);
         if ((array_key_exists('paid_at', $before) && ($after['paid_at'] ?? null) !== $before['paid_at'])
+            || (!$clearing && array_intersect_key($after, ['code_cleared' => true]) !== array_intersect_key($before, ['code_cleared' => true]))
+            || (($before['code_cleared'] ?? null) === true && $op->isDirty('payload'))
             || (!self::$writing && (($after['code_saved_at'] ?? null) !== ($before['code_saved_at'] ?? null)
                 || array_key_exists('code_saved_at', $after) !== array_key_exists('code_saved_at', $before)
                 || array_key_exists('paid_at', $after) !== array_key_exists('paid_at', $before)
-                || ($op->payload['epp'] ?? null) !== ($op->getOriginal('payload')['epp'] ?? null)))) {
+                || (!$clearing && ($op->payload['epp'] ?? null) !== ($op->getOriginal('payload')['epp'] ?? null))))) {
             throw new \DomainException('Transfer inputs require the owner input authority.');
         }
     }
@@ -153,7 +186,7 @@ final class TransferInputs
             self::open($op, $l); $this->payment($op, $l);
             $now = $this->clock->now();
             $deadline = self::deadline($op, $now);
-            if (!$deadline || $now < $deadline || ($op->payload['epp'] ?? null) !== null) { return false; }
+            if (!$deadline || $now < $deadline || !self::neverEntered($op)) { return false; }
             if (OperationWriter::at($now)->recordTerminal((int) $op->id, 'transfer_timeout', [
                 'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'deadline' => $deadline->format(DATE_ATOM),
             ]) !== Transition::Applied) { throw new \DomainException('Terminal proof already recorded.'); }

@@ -117,6 +117,7 @@ final class FundsWaits
                 if($current->funding_basis==='complimentary'){ComplimentaryInvoices::require($current,$l);}else{RefundPayment::requireCurrent($current,$l);}
                 OperationTerminalProof::recordUnsent($current, $prior, $now);
                 $current->update(['state'=>'rejected','safe_code'=>'registrar_balance_insufficient','completed_at'=>$now]);
+                TransferInputs::clearTerminalCode($current);
                 AcquisitionRetirement::retainClosure($current,$l['transactions']->where('invoice_id',$current->invoice_id),
                     $l['invoices']->firstWhere('id',$current->invoice_id)?->status,$now);
                 $l['domain']->update(['status'=>$current->action==='transfer'?'transfer_rejected':'registration_rejected']);

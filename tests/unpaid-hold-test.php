@@ -79,7 +79,12 @@ $alerts=static fn($op)=>DB::table('domains_obligation_alerts')->where('domain_id
 $closed=static fn($op)=>[Invoice::whereKey($op->invoice_id)->value('status'),Service::whereKey($op->service_id)->value('status'),$op->domain->fresh()->reservation_name];
 $shut=static function($op)use($retirement):void {$retirement->closeUnpaid((int)$op->invoice_id,PayCheck::notice('expired'));};
 foreach(['register','transfer'] as $action){
-    $late=$new(placeholderComFixtureName('late-'.$action.'-placeholder.com'),paid:false,action:$action);$before=$cash();$sent=$mails();$shut($late);
+    $late=$new(placeholderComFixtureName('late-'.$action.'-placeholder.com'),paid:false,action:$action);$before=$cash();$sent=$mails();
+    $hadCode = isset($late->payload['epp']);
+    $shut($late);
+    if ($action === 'transfer') {
+        expect($hadCode && !array_key_exists('epp', $late->fresh()->payload), 'Unpaid closure clears the saved code');
+    }
     ExtensionHelper::addPayment($late->invoice_id,null,amount:$late->amount);$tick();$tick();
     same(['cancelled','cancelled',null],$closed($late),$action.': the invoice stays closed, nothing starts and the name stays free');
     same($plus($before,$late->amount),$cash(),$action.': a full late payment becomes credit once');

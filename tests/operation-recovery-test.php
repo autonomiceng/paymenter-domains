@@ -9,7 +9,7 @@ use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, OperationPreflight};
 use Paymenter\Extensions\Servers\Domains\Data\{AdmittedOperation, Capabilities, Capability, DispatchReadiness, Disposition, DriverResult, Evidence, Money, RequestContext, ResultReason, SendState, Support};
-use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptToken, OperationAttempts, OperationWriter, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, DomainOperations, InvoiceBinding, OperationClaims};
@@ -101,7 +101,7 @@ foreach ([175, 244, 245] as $elapsed) {
     $preflight->during = static fn () => $clock->instant = $clock->instant->modify('+'.$elapsed.' seconds');
     same('uncertain', $engine->execute($op->id)->state, 'Bounded slow preflight retains dispatch lease');
     same($before + 1, $writer->calls, 'Full request boundary permits one send: '.$elapsed);
-    same($now->modify('+'.(ExecuteOperation::EXECUTION_SECONDS-ExecuteOperation::FINISH_SECONDS).' seconds')->format(DATE_ATOM), $writer->context->deadline->format(DATE_ATOM), 'Dispatch deadline leaves the finish margin');
+    same($now->modify('+'.(RunOperation::EXECUTION_SECONDS-RunOperation::FINISH_SECONDS).' seconds')->format(DATE_ATOM), $writer->context->deadline->format(DATE_ATOM), 'Dispatch deadline leaves the finish margin');
     $clock->instant = $clock->instant->modify('-'.$elapsed.' seconds'); $preflight->during = null;
 }
 // Refusing the last request leaves an unsealed, recoverable operation with its funding intact.

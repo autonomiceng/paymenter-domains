@@ -57,7 +57,9 @@ try { $transport->sendRegistration($forged, $call['context'], [], 'https://inval
 commerceReject(fn () => $bridge->transferIn($call['op'], $call['context'])); commerceReject(fn () => $bridge->renew($call['op'], $call['context']));
 same(1, count($transport->calls), 'Descriptors, clones, contexts and other methods confer no authority');
 $transport->fail = true; $build($enomBinding); $op = $new(placeholderComFixtureName('bridge-lost-placeholder.com')); $result = $engine->execute($op->id); $transport->fail = false;
-same(null, ($result->acquisitionAttempt()?->attempt() ?? [])['execution'], 'Thrown transport retains recorded-null uncertainty'); same('uncertain', $result->state, 'No retry on transport exception');
+$reply = $result->acquisitionAttempt()?->reply()['evidence'] ?? [];
+expect(array_key_exists('execution', $reply) && $reply['execution'] === null, 'Thrown transport retains recorded-null uncertainty');
+same('uncertain', $result->state, 'No retry on transport exception');
 $nativeBeforeReplay = nativeFinancialSnapshot($op);
 $engine->execute($op->id); same(2, count($transport->calls), 'No replay');
 same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');

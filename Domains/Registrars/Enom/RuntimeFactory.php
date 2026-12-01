@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestTransfer,OperationClaims,RenewalAcceptance,Runtime,RuntimeComposition,TransferPrecheck,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestRegistration,EnomTestTransfer,OperationClaims,RenewalAcceptance,Runtime,RuntimeComposition,TransferPrecheck,WriteAcceptance,WriteFeatures};
 
 /** Deployment opt-in only. Exchanges remain private inside the genuine engine-bound protocols. */
 final class RuntimeFactory
@@ -36,7 +36,7 @@ final class RuntimeFactory
         return [
             'route'=>$route,
             'batch_route'=>$test||\Paymenter\Extensions\Servers\Domains\Services\EnomLive::enabled($binding,'catalogue'),
-            'interval_seconds'=>\Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::REQUEST_SECONDS,
+            'interval_seconds'=>\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::REQUEST_SECONDS,
         ];
     }
 
@@ -101,6 +101,10 @@ final class RuntimeFactory
                 \Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard::beforeSend('enom',$this->binding->environment->value,$named->value);
                 // Counted before the last deadline check, so DB time cannot stretch the deadline.
                 \Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::admit($this->binding->environment,$uid,$named->value);
+                if ($purchase && $this->binding->environment === Environment::Live
+                    && !($role === 'transfer' ? EnomTestTransfer::accepted($this->binding) : EnomTestRegistration::sellable($this->binding))) {
+                    throw new EnomTestCallLimit;
+                }
                 $timeoutMs=intdiv($deadline-hrtime(true),1000000);
                 if($timeoutMs<1){
                     throw new EnomTestCallLimit;

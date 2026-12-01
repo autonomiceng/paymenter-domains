@@ -48,7 +48,8 @@ foreach ($boundaryCases as $change) {
         }; }
         $before = count($transport->calls); $result = $engine->execute($op->id);
         same($before, count($transport->calls), 'Post-seal '.$change.' refuses transport'); same('uncertain', $result->state, 'Sealed refusal preserves uncertainty');
-        expect(array_key_exists('execution', $result->acquisitionAttempt()?->attempt()), 'Sealed refusal records execution null');
+        $attempt = $result->acquisitionAttempt()?->reply()['evidence'] ?? [];
+        expect(array_key_exists('execution', $attempt) && $attempt['execution'] === null, 'Sealed refusal records execution null');
         if ($change === 'pause') { $bindings->setProcessing($op->server_id, true, syntheticActivation()); }
         if ($change === 'acceptance') { fixtureObserveOfferFacts($enomBinding, ['com' => ['register' => [1, 3], 'renew' => [1], 'transfer' => [1], 'registry' => true, 'renewal_safe' => true]]); }
         if ($change === 'lease') { $clock->instant = $beforeClock; }

@@ -5,9 +5,9 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';require __DIR__.'/Support/staff-panel.php';staffPanel();app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 use Illuminate\Support\Facades\{Cache,Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,EnomTestSendLimit,EnomTestSendLimitSchema,FundsWaits,HolderPricing,NativeDomainGuard,OperationClaims,OperationTerminalProof,RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,EnomTestSendLimit,EnomTestSendLimitSchema,FundsWaits,HolderPricing,NativeDomainGuard,OperationTerminalProof,RefundProof};
 EnomTestSendLimitSchema::install();(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
 $staff=commerceUser();$staff->update(['role_id'=>App\Models\Role::create(['name'=>'History closure','permissions'=>['admin.domains.fund','admin.domains.view','admin.domains.manage','admin.invoices.update','admin.domains.operations.credit']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Synthetic history closure',$clock);$failures=[];
@@ -39,7 +39,7 @@ foreach(['register','transfer']as$action){
     FundsWaits::sweep($account,$now->modify('+3 days'));$closed=$op->fresh();
     if([$closed->state,App\Models\Service::findOrFail($op->service_id)->status]!==['rejected','cancelled']){$failures[]=$action.': completed call history must close once';continue;}
     same($history,($closed->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals'],'Exact call history survives completion');expect(OperationTerminalProof::safe($closed,$closed->domain),'Completed history proves terminal closure');
-    RefundProof::requireUnsent($closed,$closed->domain);expect(!OperationClaims::testCallRefusalRetryable($closed),'Terminal proof never widens live send or retry authority');
+    RefundProof::requireUnsent($closed,$closed->domain);expect(!AcquisitionRetryProof::testCallRefusalRetryable($closed),'Terminal proof never widens live send or retry authority');
     $audit = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $op->id, 'kind' => 'terminal']);
     $stored = $audit->value('evidence');
     $bad = [...\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::decodeEvidence($stored), 'generation' => 999];

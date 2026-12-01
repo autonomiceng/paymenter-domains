@@ -61,6 +61,8 @@ foreach (['premium','unknown','funds','reverse','rules','profile','rdap404','cha
         same(0, App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->count(), 'No pre-existing credit hides a missing refund');
         $act($r,'refund');$terminal=$r->fresh();same('rejected',$terminal->state,'Cancel closes a claimed, unsealed, unsent transfer');
         expect(OperationTerminalProof::safe($terminal,$terminal->domain),'Cancel ends on the locked terminal proof');
+        expect(isset($r->payload['epp']) && !array_key_exists('epp', $terminal->payload), 'Unsent closure clears the code kept during the hold');
+        same($r->request_fingerprint, $terminal->request_fingerprint, 'Unsent closure keeps the original claim fingerprint');
         same(($r->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($terminal->acquisitionAttempt()?->attempt() ?? [])['claim_key'],'Cancel keeps the original claim audit');
         $credit = App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->sole();
         same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount), \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$credit->amount), 'One exact retained account credit');

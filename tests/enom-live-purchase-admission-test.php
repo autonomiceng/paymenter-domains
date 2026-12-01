@@ -7,10 +7,10 @@ use Illuminate\Queue\{QueueManager, Worker, WorkerOptions};
 use Illuminate\Queue\Connectors\DatabaseConnector;
 use Illuminate\Support\Facades\{Auth, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
-use Paymenter\Extensions\Servers\Domains\Jobs\{ExecuteOperation, RunOperation};
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, NativeCatalogue, OperationClaims, PricingRule, Runtime, RuntimeDispatch, RuntimeWork, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, LiveActivation, NativeCatalogue, OperationClaims, PricingRule, Runtime, RuntimeDispatch, RuntimeWork, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
 $liveTransferRuntime = true;
@@ -115,6 +115,35 @@ $resumeThroughQueue = static function (Operation $order, DateTimeImmutable $at) 
     }
 };
 
+$wire();
+$cart = commerceCart($user);
+$name = placeholderComFixtureName('live-registration-withdrawn-at-wire-placeholder.com');
+commerceAdd($cart, $product, $name);
+commerceCheckout($user, $cart)->assertHasNoErrors();
+$withdrawnOrder = Domain::where('domain', $name)->sole()->operations()->sole();
+App\Helpers\ExtensionHelper::addPayment($withdrawnOrder->invoice_id, null, $withdrawnOrder->amount);
+$receipt = $server->settings()->where('key', LiveActivation::KEY)->sole();
+$reviewed = $receipt->value;
+$withdrew = false;
+config(['domains.provider_send_guard' => static function ($registrar, $environment, $command) use ($receipt, $reviewed, &$withdrew): void {
+    if ($command === 'Purchase') {
+        $receipt->value = json_encode(array_replace(json_decode($reviewed, true, 8, JSON_THROW_ON_ERROR), ['registration' => false]), JSON_THROW_ON_ERROR);
+        $receipt->save();
+        $withdrew = true;
+    }
+}]);
+try {
+    $run($withdrawnOrder);
+    $withdrawnOrder->refresh();
+    $actual = [$withdrew, $purchases(), $withdrawnOrder->state, $withdrawnOrder->acquisitionAttemptFacts()?->sendState->value];
+    same([true, 0, 'held', 'definitely_unsent'], $actual,
+        'Live registration withdrawal after credentials prevents Purchase and retains unsent proof '.json_encode($actual));
+} finally {
+    config(['domains.provider_send_guard' => null]);
+    $receipt->value = $reviewed;
+    $receipt->save();
+}
+
 $observed = [];
 $day = $clock->now()->modify('+2 days');
 foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-scheduler', 'orders-job', 'orders-expired',
@@ -135,7 +164,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     Auth::setUser($staff);
     installedOfferEvidence($binding, $clock, true);
     // Let the seal commit, then end the job before the transport consumes its grant.
-    $atSeal = static fn () => $setTime($clock->now()->modify('+'.ExecuteOperation::EXECUTION_SECONDS.' seconds'));
+    $atSeal = static fn () => $setTime($clock->now()->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'));
     $run($order);
     $order->refresh();
     same(['held', 'acquisition_definitely_unsent', 0, null], [$order->state, $order->safe_code, $purchases(),

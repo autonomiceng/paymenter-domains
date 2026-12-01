@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, SealPreflight, WriteGate};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, BalanceRetry, DispatchReadiness, DriverResult,
     Money, Query, RequestContext, SendFailure, SendState};
-use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult,
     AcquisitionRetryProof, AcquisitionWindow, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, Transition, WireOutcome};
@@ -146,7 +146,7 @@ final class OperationClaims
             if ($continuation->lane !== null && !$continuation->due($now)) { return null; }
             $transferExpired = ExecutionWindow::pastTransferCutoff($op, $now);
             $entryExpired = $startedAt !== null
-                && ($startedAt > $now || $startedAt < $now->modify('-'.ExecuteOperation::EXECUTION_SECONDS.' seconds'));
+                && ($startedAt > $now || $startedAt < $now->modify('-'.RunOperation::EXECUTION_SECONDS.' seconds'));
             if ($first && $failure === null && $contactReady && !$transferExpired && !$entryExpired) {
                 $digest = self::digest($op, $domain);
                 $outcome = AcquisitionResult::admit($op, AcquisitionAdmission::FirstClaim, $revision, null, $this->clock,
@@ -316,7 +316,7 @@ final class OperationClaims
     {
         $system = BalanceRetry::from($op);
         $policy = $op->policy;
-        $lease = $now->modify('+'.ExecuteOperation::LEASE_SECONDS.' seconds');
+        $lease = $now->modify('+'.RunOperation::LEASE_SECONDS.' seconds');
         $start = $now;
         $origin = ['digest' => $digest, 'funding' => $paid];
         if ($prior?->hasOriginalClaim()) {
@@ -579,13 +579,6 @@ final class OperationClaims
         ?SealPreflight $preflight, WriteAcceptance $acceptance): array
     { return $this->dispatch->verifySend($sealed, $admitted, $context, $ready, $preflight, $acceptance); }
 
-    public const TEST_CALL_HOLDS = AcquisitionRetryProof::TEST_CALL_HOLDS;
-    public static function ordersOffHold(Operation $op): bool { return AcquisitionRetryProof::ordersOffHold($op); }
-    public static function ordersOffReturns(Operation $op, ?\Closure $facts = null): bool { return AcquisitionRetryProof::ordersOffReturns($op, $facts); }
-    public static function balanceAdmissionReason(Operation $op, ?array $facts = null): ?string { return AcquisitionRetryProof::balanceAdmissionReason($op, $facts); }
-    public static function balanceRefusalRetryable(Operation $op): bool { return AcquisitionRetryProof::balanceRefusalRetryable($op); }
-    public static function accountGuardRetryable(Operation $op): bool { return AcquisitionRetryProof::accountGuardRetryable($op); }
-    public static function testCallRefusalRetryable(Operation $op): bool { return AcquisitionRetryProof::testCallRefusalRetryable($op); }
     public static function payloadDigest(Operation $op): string { return AcquisitionAuthority::payloadDigest($op); }
     public static function query(Operation $op, Domain $domain): Query { return AcquisitionAuthority::query($op, $domain); }
     public static function digest(Operation $op, Domain $domain): string { return AcquisitionAuthority::digest($op, $domain); }

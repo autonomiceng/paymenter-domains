@@ -173,7 +173,9 @@ $lost=Domain::where('domain',$lostName)->sole()->operations()->sole();App\Helper
 $request=Illuminate\Http\Request::create('/code','POST',['transfer_code'=>'Another:Case + %']);$request->setUserResolver(fn()=>$user);app(TransferInputs::class)->submitCode($request,$lost->id);
 $reset();$GLOBALS['enomWire']['reply']=static function(array $p)use($setupReply):string {$reply=$setupReply($p);return $p['Command']==='TP_CreateOrder'?'<interface-response><Command>TP_CreateOrder</Command><ErrCount>0</ErrCount><Done>true</Done><UnknownOrder>7002</UnknownOrder></interface-response>':$reply;};
 app(RuntimeWork::class)->operation($lost->id);same('uncertain',$lost->fresh()->state,'Unknown Live acknowledgement is uncertain');
-same(null,($lost->fresh()->acquisitionAttempt()?->attempt() ?? [])['transfer_reference']??null,'Unknown acknowledgement cannot invent a reference');
+$reply = $lost->fresh()->acquisitionAttempt()?->reply();
+expect($reply !== null, 'Unknown acknowledgement retains its reply');
+same(null, $reply['evidence']['evidence']['transferReference'] ?? null, 'Unknown acknowledgement cannot invent a reference');
 same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn(array $p)=>$p['Command']==='TP_CreateOrder')),'Unknown acknowledgement still represents one physical send');
 $reset();app(RuntimeWork::class)->operation($lost->id);same('uncertain',$lost->fresh()->state,'Unknown acknowledgement never completes by guess');expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Unknown acknowledgement cannot charge twice');
 // Another worker can reserve after admission; only the atomic physical guard can preserve checkout headroom.

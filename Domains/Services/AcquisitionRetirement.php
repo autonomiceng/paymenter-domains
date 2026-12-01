@@ -109,6 +109,7 @@ final readonly class AcquisitionRetirement
         $op->update(['state'=>'rejected','safe_code'=>UnpaidAcquisitionProof::CODE,'completed_at'=>$this->clock->now(),
             'policy'=>[...($op->policy??[]),'unpaid_retirement'=>$audit]]);
         $d->update(['status'=>'cancelled']);
+        TransferInputs::clearTerminalCode($op);
         DomainReservations::releaseUnfunded($l);
         DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
     }

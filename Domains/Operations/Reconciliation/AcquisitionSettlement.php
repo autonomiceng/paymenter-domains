@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HoldingObservationWork, InvoiceFunding,
-    ObservationProjection, RegistrationDns, RenewalStop, WriteMoney};
+    ObservationProjection, RegistrationDns, RenewalStop, TransferInputs, WriteMoney};
 
 /** Native paid completion and holding assignment commit with the original read settlement. */
 final class AcquisitionSettlement
@@ -41,5 +41,7 @@ final class AcquisitionSettlement
             'observation' => ObservationProjection::acquired($domain, $op->operation_key, $nameservers), 'last_synced_at' => $now]);
         HoldingObservationWork::queueInitial($domain,$now);
         ComplimentaryInvoices::complete($op);
+        // The registrar exchange has returned. Its remaining status update uses the sealed attempt.
+        TransferInputs::clearTerminalCode($op);
     }
 }

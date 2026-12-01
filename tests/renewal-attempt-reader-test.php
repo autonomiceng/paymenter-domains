@@ -7,7 +7,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\SupportDetails;
 use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, Money, SendState};
-use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema, OperationWriter, SealTerms, StepKey, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -79,7 +79,7 @@ expect(is_string($f->claimKey()) && preg_match('/^[a-f0-9]{32}$/D', $f->claimKey
 expect(WriteMoney::compare($cost->amount, '8.12') === 0, 'Authorized cost');
 same(['2026-11-25T12:00:00+00:00', 'UTC'], [$f->sentAt()->format(DATE_ATOM), $f->sentAt()->getTimezone()->getName()], 'Seal time in UTC');
 same($start->getTimestamp(), $f->windowStart()->getTimestamp(), 'The read window starts at the seal time');
-same([$start->modify('+'.ExecuteOperation::EXECUTION_SECONDS.' seconds')->format(DATE_ATOM), 'UTC'], [$f->windowEnd()->format(DATE_ATOM), $f->windowEnd()->getTimezone()->getName()], 'The read window ends after the execution limit, in UTC');
+same([$start->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds')->format(DATE_ATOM), 'UTC'], [$f->windowEnd()->format(DATE_ATOM), $f->windowEnd()->getTimezone()->getName()], 'The read window ends after the execution limit, in UTC');
 same([ExecutionRecord::Absent, null, null, null, null], [$f->replyRecord(), $f->reply(), $f->acceptance(), $f->readProof(), $f->sendFailure()], 'No reply, acceptance or proof yet');
 same([$start->getTimestamp(), str_repeat('d', 64), null], [$f->claimedAt()->getTimestamp(), $f->requestDigest(), $facts[$never]->claimedAt()], 'The sealed attempt claim time and request digest');
 

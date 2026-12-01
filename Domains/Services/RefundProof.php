@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFundingLedger;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Payment-return proof. Sent finality never grants definitely-unsent proof or retry authority. */
@@ -85,7 +85,7 @@ final class RefundProof
         if ($a === [] && $op->started_at === null && $op->request_fingerprint === null && !array_intersect_key($f, ['claim' => true, 'seal' => true])) {
             return null;
         }
-        $allowed = ['claim_key', 'seal', 'send_state', 'disposition', 'rejection_basis', 'terminal', 'capacity_deferrals'];
+        $allowed = ['seal', 'send_state', 'disposition', 'rejection_basis', 'terminal'];
         if (array_key_exists('management_claim', $a)) {
             $allowed = [...$allowed, 'management_claim', 'management_deferrals'];
             if (!ManagementEvidence::deferrals($a) || !is_string($a['management_claim']) || !preg_match('/^[a-f0-9]{32}$/D', $a['management_claim'])
@@ -96,13 +96,7 @@ final class RefundProof
         if (($a['seal'] ?? null) !== 'absent' || ($a['send_state'] ?? null) !== 'definitely_unsent'
             || (array_key_exists('disposition', $a) && $a['disposition'] !== 'rejected')
             || (array_key_exists('rejection_basis', $a) && $a['rejection_basis'] !== 'definitely_unsent')
-            || (isset($a['claim_key']) && (!$op->started_at || !$op->request_fingerprint))
-            || array_key_exists('seal', $f) || (array_key_exists('claim', $f) && (!isset($a['claim_key']) || !is_array($f['claim'])))
-            || (array_key_exists('claim_key', $a) && (!is_string($a['claim_key']) || !preg_match('/^[a-f0-9]{32}$/D', $a['claim_key'])
-                || !in_array($op->safe_code, [...BalanceRetries::REVIEW_CODES,'namesilo_account_guard', 'pre_send_interrupted', 'seal_authority_invalid',
-                    'nameservers_required', 'write_acceptance_required', 'write_rate_limited', 'refund_approved', 'usd_balance_required',
-                    'enom_test_setup_required', ...ContactProfileHold::HOLDS, ...WriteHeld::UNSENT_REFUSALS], true)))
-            || !AcquisitionRetryProof::localDeferrals($a) || array_diff(array_keys($a), $allowed)
+            || array_intersect_key($f, ['claim' => true, 'seal' => true]) || array_diff(array_keys($a), $allowed)
             || (array_key_exists('terminal', $a) && (($a['terminal']['operation_key'] ?? null) !== $op->operation_key
                 || ($a['terminal']['generation'] ?? null) !== $op->authority_generation))) {
             throw new \DomainException('Unresolved attempt facts prevent refund.');
@@ -178,7 +172,7 @@ final class RefundProof
         $at = $op->completed_at->toDateTimeImmutable();
         $deadline = TransferInputs::deadline($op, $at);
         return $deadline !== null && $at >= $deadline
-            && ($op->payload['epp'] ?? null) === null
+            && TransferInputs::neverEntered($op)
             && OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed
             && OperationTerminalProof::acquisitionAuditMatches($op, 'transfer_timeout', [
                 'operation_key' => $op->operation_key, 'generation' => $d->authority_generation, 'deadline' => $deadline->format(DATE_ATOM),

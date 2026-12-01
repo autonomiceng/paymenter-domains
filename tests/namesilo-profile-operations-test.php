@@ -15,7 +15,7 @@ $grants=new class($binding) implements WriteReservation {
     public function __construct(private AccountBinding $binding){}
     public function bindsTo(AccountBinding $b):bool{return $this->binding->matches($b);}
     public function run(string $feature,int $id,Closure $work):mixed {
-        same('management',$feature,'Contact creation owns management authority');expect($this->active===null,'No nested profile send scope');
+        same('registration_contact',$feature,'Registration contact creation owns its parent action scope');expect($this->active===null,'No nested profile send scope');
         $this->active=$id;$this->reserved=false;$this->consumed=false;try{return $work();}finally{$this->active=null;}
     }
     public function reserve(string $command,#[SensitiveParameter] array $parameters,?Money $cost=null):void {

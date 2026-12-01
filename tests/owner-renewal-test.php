@@ -235,7 +235,7 @@ foreach([[new RuntimeIneligible(RuntimeReason::SpendingPaused),OwnerRenewalContr
     [new RuntimeException('Renewal term exceeds the registry horizon.'),OwnerRenewalController::UNAVAILABLE]] as [$error,$copy]){same($copy,OwnerRenewalController::refusal($error),'Owner copy for '.$error->getMessage());}
 foreach([[null,'This domain already has a renewal invoice for a different term. Pay that invoice, or contact support to change it.'],['cancelled',OwnerRenewalController::CANCELLED],
     ['review','This renewal is under review. Contact support if you need an update on this renewal.']] as [$state,$copy]){same($copy,OwnerRenewalController::refusal(new DomainException('Existing renewal obligation requires review.'),$state),'Issued cycle copy for '.($state??'term'));}
-foreach([Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::class,App\Jobs\Server\CreateJob::class] as $job){Queue::assertNotPushed($job);}
+foreach([Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,App\Jobs\Server\CreateJob::class] as $job){Queue::assertNotPushed($job);}
 // Money that lands on a closed early invoice: the customer page says where it went.
 $setting('domains_manual_renewals_enabled',true);$retire=new RenewalCycles($bindings,$clock);$refunds=new Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
 $domain=$creditedSource->domain()->firstOrFail();

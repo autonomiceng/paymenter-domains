@@ -101,7 +101,7 @@ final class PaidUncertainty
         $start = $op->started_at?->getTimestamp();
         $deadline = $op->action === 'transfer'
             ? \Paymenter\Extensions\Servers\Domains\Services\TransferPolling::deadline($op)
-            : ($op->lease_expires_at?->getTimestamp() ?? ($start === null ? null : $start + \Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::LEASE_SECONDS));
+            : ($op->lease_expires_at?->getTimestamp() ?? ($start === null ? null : $start + \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS));
         return $deadline !== null && $now >= $deadline ? State::Delayed : State::Checking;
     }
     public static function title(Operation $op): string

@@ -20,7 +20,7 @@ same('active', $s->fresh()->status, 'Native Active means paid before registratio
 same(null, $s->fresh()->expires_at, 'Native payment cannot annualize the purchased term');
 same($ownedBefore,serialize([$original->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()]),'Native payment does not complete or rewrite owned registration');
 Queue::assertPushed(App\Jobs\Server\CreateJob::class,1);
-Queue::assertNotPushed(Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::class); Queue::fake();
+Queue::assertNotPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class); Queue::fake();
 same('succeeded', $reconcile->run($original->id)->state, 'Provider evidence alone confirms owned registration');
 $d->refresh(); same('active', $s->fresh()->status, 'Confirmed registration active');
 same(['expiry' => '2027-10-18', 'issue' => '2027-09-27', 'due' => '2027-10-11'], DomainBilling::calendar($d), '21/7 calendar uses confirmed expiry');

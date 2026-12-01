@@ -12,7 +12,7 @@ final class EnomTestTransfer
     public static function enabled(AccountBinding $b): bool
     { if($b->registrarKey==='namesilo'){return NameSiloFeatureSettings::enabled($b,'transfer');} return EnomLive::enabled($b,'transfer')||(self::deploymentEnabled()&&TestCatalogue::testDeployment($b)&&TestCatalogue::enabled($b)); }
     public static function protocol(?AccountBinding $b=null): array
-    { return ['route'=>$b?->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?EnomLive::route():'https://resellertest.enom.com/interface.asp','command'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand::Transfer->value,'interval'=>\Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::REQUEST_SECONDS]; }
+    { return ['route'=>$b?->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?EnomLive::route():'https://resellertest.enom.com/interface.asp','command'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand::Transfer->value,'interval'=>\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::REQUEST_SECONDS]; }
     public static function accepted(AccountBinding $b): bool
     { if($b->registrarKey==='namesilo'){return NameSiloFeatureSettings::accepted($b,'transfer');}
         return self::enabled($b)&&($b->environment!==\Paymenter\Extensions\Servers\Domains\Data\Environment::Live||EnomLiveActivation::current($b))&&self::stored($b);

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
     OperationClaims, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RenewalRetries,
-    StaffFinancialRights, StaffOperationReview, StaffReviewRefused, TransferRejections};
+    StaffFinancialRights, StaffOperationReview, StaffReviewRefused, TransferInputs, TransferRejections};
 
 trait CreditsRejectedRequests
 {
@@ -36,6 +36,7 @@ trait CreditsRejectedRequests
             // Retain the decision if credit fails; retryPending independently rechecks funding and negative proof.
             ContactRecovery::financialDisposition($op, ['state' => 'rejected', 'safe_code' => 'refund_approved',
                 'funding' => [...($op->funding ?? []), 'refund_authorization' => $audit]]);
+            if ($purchase) { TransferInputs::clearTerminalCode($op); }
             // The customer pending-refund step belongs only to this paid held-order cancellation, never a zero receipt or registrar refusal.
             if(in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'){
                 $op->update(['policy'=>[...($op->policy??[]),'held_order_refund'=>true]]);

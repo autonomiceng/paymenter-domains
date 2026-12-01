@@ -10,6 +10,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AcquisitionResultSchema, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
 
 class Operation extends Model
 {
@@ -322,7 +323,8 @@ class Operation extends Model
             $this->reloadAcquisitionAttempt();
             self::loadAcquisitionAttempts([$this], lock: true);
             $attempt = $this->acquisition($this->original);
-            if (($attempt && ($inline || $funding || $identity || ($payload && $attempt->sealed())))
+            $sealedPayloadChange = $payload && $attempt?->sealed() && !TransferInputs::clearingCode($this);
+            if (($attempt && ($inline || $funding || $identity || $sealedPayloadChange))
                 || ($inline && $this->acquisitionTerminalProof(true) !== [])) {
                 throw new \DomainException('Acquisition authority belongs to its operation attempt.');
             }

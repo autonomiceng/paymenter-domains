@@ -36,7 +36,8 @@ final class ProfileContactOperations
         try {return $this->profile($op);}catch(\Throwable){} // Fresh verified evidence survives worker reconstruction.
         $worker=null;
         try {
-            return $this->reservation->run('management',(int)$row->id,function()use($row,$op,$ctx,$contact,$parameters,&$worker):ContactProfile {
+            $feature=match($op->action){'register'=>'registration_contact','transfer'=>'transfer_contact'};
+            return $this->reservation->run($feature,(int)$row->id,function()use($row,$op,$ctx,$contact,$parameters,&$worker):ContactProfile {
                 try {
                     if($row->state==='ready'){$this->create($row,$op,$ctx,$parameters,$worker);}
                     elseif($row->state==='sealed'&&new \DateTimeImmutable($row->attempt['lease_until'])<=$this->clock->now()){
@@ -48,6 +49,7 @@ final class ProfileContactOperations
                 }catch(\Throwable $e){
                     $this->change($row,function($r)use($worker):array {
                         if($worker===null||$r->state!=='sealed'||($r->attempt['worker_key']??null)!==$worker){return [];}
+                        // The matching worker can prove no send while its grant is still unconsumed.
                         $unsent=$this->reservation->unconsumed((int)$r->id);
                         return ['state'=>$unsent?'unsent':'uncertain','attempt'=>[...$r->attempt,'execution'=>$unsent?'definitely_unsent':'unknown']];
                     });

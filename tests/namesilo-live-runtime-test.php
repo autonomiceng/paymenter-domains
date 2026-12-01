@@ -4,14 +4,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
-require_once __DIR__.'/Support/FakeRegistrar.php';
-use App\Models\Server;
-use Illuminate\Support\Facades\DB;
+use App\Models\{Credit, Role, Server, Service};
+use Illuminate\Support\Facades\{Auth, DB};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,TransferPoller};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,Installation,LiveActivation,LiveReservations,LocalAccountEnrollment,NameSiloFeatureSettings,RegistrarBalances,RegistrarFactories,RegistrarRegistry,RuntimePorts};
-use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Money,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,ProfileContactOperation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,ContactStepRetries,Installation,LiveActivation,LiveReservations,LocalAccountEnrollment,OperationClaims,OperationFailure,OperationRefused,PricingRule,RegistrarBalances,RegistrarFactories,RegistrarRegistry,RuntimePorts,StaffOperationReview,StaffOperations,StaffReviewRefused,WriteHeld};
 function curl_init(): object {return (object)['options'=>[]];}
 function curl_setopt_array($h,array $options): bool {$h->options=array_replace($h->options,$options);return true;}
 function curl_getinfo($h,int $option): int {return 200;}
@@ -23,9 +23,15 @@ function curl_exec($h): bool {
     same($GLOBALS['liveExpectedKey'],$p['key']??null,'Each physical request uses the current synthetic credential');
     same('www.namesilo.com',$url['host'],'Live composition uses the fixed Live origin');
     same('/apibatch/',substr($url['path'],0,10),'Daily reads declare background routing');
-    expect(in_array($command,['getAccountBalance','getDomainInfo','checkTransferStatus'],true),'This read fixture must never mutate');
+    $GLOBALS['finishFinalCheck']?->__invoke();
     if($GLOBALS['liveFail']??false){throw new \RuntimeException('Synthetic lost reply');}
+    if(in_array($command,['contactAdd','contactList'],true)&&isset($GLOBALS['liveProfileReply'])){
+        unset($p['key'],$p['version'],$p['type']);
+        $body=($GLOBALS['liveProfileReply'])('https://ote.namesilo.com/apibatch',$command,$p,25000);
+        return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
+    }
     $reply=match($command){
+        'registerDomain','transferDomain','contactAdd'=>[],
         'getAccountBalance'=>['balance'=>'123.45'],
         'getDomainInfo'=>['created'=>'2026-01-01','expires'=>'2027-01-01','status'=>'Active','locked'=>'Yes','private'=>'No','auto_renew'=>'No',
             'nameservers'=>[['nameserver'=>'ns1.example.net','position'=>1],['nameserver'=>'ns2.example.net','position'=>2]]],
@@ -34,17 +40,33 @@ function curl_exec($h): bool {
     $body=json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'success',...$reply]],JSON_THROW_ON_ERROR);
     return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
 }
-(new Installation)->install();
-$clock=new FakeClock(new \DateTimeImmutable('2026-11-02T12:00:00Z'));app()->instance(Clock::class,$clock);
-config(['app.url'=>'https://billing.example.com','domains.namesilo_account.environment'=>'live',
-    'domains.namesilo_sandbox_enrollment.enabled'=>false]);
+(new Installation)->install();$installedFixture=true;$fixtureEnvironment=Environment::Live;
+config(['app.url'=>'https://billing.example.com']);
+require __DIR__.'/Support/namesilo-registration-fixture.php';
+$profileReply=$exchange;$registration->mode='300';
+\Carbon\Carbon::setTestNow($clock->now());\Carbon\CarbonImmutable::setTestNow($clock->now());
+$orders=[];
+foreach(['register','transfer'] as $action){
+    foreach($action==='register'?['allowed','withdrawn','lost']:['allowed','withdrawn'] as $scenario){
+        $cart=commerceCart($user);
+        commerceAdd($cart,$native->product($tlds[1],$action),placeholderComFixtureName('live-'.$action.'-'.$scenario.'-placeholder.com'));
+        commerceCheckout($user,$cart)->assertHasNoErrors();
+        $op=Domain::latest('id')->firstOrFail()->operations()->sole();
+        DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
+        \App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
+        if($action==='transfer'){
+            $request=\Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']);
+            $request->setUserResolver(fn()=>$user);$transfers->submitCode($request,$op->id);
+        }
+        $orders[$action][$scenario]=$op->id;
+    }
+}
+config(['domains.namesilo_account.environment'=>'live','domains.namesilo_sandbox_enrollment.enabled'=>false]);
 $registry=new RegistrarRegistry;expect(RegistrarFactories::bootstrap($registry),'Built-in local enrollment registered');
 $bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
-$server=Server::create(['name'=>'Synthetic Live runtime','type'=>'server','extension'=>'Domains','enabled'=>true]);
-$identity=LocalAccountEnrollment::PREFIX.'live-runtime';
-$account=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','environment'=>'live','stable_identity'=>$identity]));
-Account::withVerifiedBindingWrite(fn()=>$account->update(['live_site'=>'https://billing.example.com']));
-$binding=AccountBindings::binding($account);$credentials=['api_key'=>'placeholder-live-key'];
+$server=Server::findOrFail($binding->serverId);$account=Account::where('server_id',$server->id)->sole();
+DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);$account->refresh();
+$identity=$account->stable_identity;$credentials=['api_key'=>'placeholder-live-key'];
 $GLOBALS['liveExpectedKey']=$credentials['api_key'];
 $save=static function(string $key,array|string $value)use($server):void {
     $server->settings()->updateOrCreate(['key'=>$key],['encrypted'=>true,'type'=>'string','value'=>is_array($value)?json_encode($value,JSON_THROW_ON_ERROR):$value]);
@@ -56,14 +78,14 @@ $store=static function(array $credentials)use($save,$binding,$identity):void {
 };
 $store($credentials);
 $history=['timezone'=>'UTC','lag'=>60,'retention'=>86400];
-$evidence=['fingerprint'=>$binding->fingerprint,'site'=>'https://billing.example.com','confirmed_on'=>'2026-10-20',
+$evidence=['fingerprint'=>$binding->fingerprint,'site'=>'https://billing.example.com','confirmed_on'=>'2026-10-10',
     'reference'=>'OFFLINE synthetic answer','sha256'=>hash('sha256','OFFLINE synthetic answer'),'currency'=>'USD','complete_history'=>true,
     'history'=>['registration'=>$history,'renewal'=>$history,'transfer'=>$history],
     'portal_controls'=>['reject_invalid_contacts'=>true,'restore_disabled'=>true,'auto_replenishment_disabled'=>true]];
 config(['domains.namesilo_live'=>['site'=>'https://billing.example.com','catalogue'=>true,'registration'=>true,'transfer'=>true,'renewal'=>true,'management'=>true,
     'runtime_revision'=>'OFFLINE-v1','accounts'=>[$identity=>['fingerprint'=>$binding->fingerprint,'currency'=>'USD','balance_funding'=>true,
         'daily_call_cap'=>100,'daily_spend_limit_usd'=>'20.00','evidence'=>$evidence]]]]);
-$GLOBALS['liveCalls']=[];$ports=new RuntimePorts;app()->instance(RuntimePorts::class,$ports);
+$GLOBALS['liveCalls']=[];$GLOBALS['finishFinalCheck']=null;$ports=new RuntimePorts;app()->instance(RuntimePorts::class,$ports);
 // Report both missing installation seams on the base, before testing their retained guards.
 $missing=[];
 if(!$ports->registered($account)||!$ports->accepted($account)){$missing[]='Built-in Live runtime must compose the existing engines before activation';}
@@ -122,8 +144,154 @@ DB::table('domains_accounts')->where('id',$account->id)->update(['processing_ena
 expect(is_array($credentialCheck(true)),'Current receipt and Orders On pass the final local credential guard');
 $receipt(false);same(['register'=>false,'transfer'=>true],$ports->acquisitionGates($account),'Registration receipt Off leaves independently reviewed transfer intact');
 $deny(fn()=>$credentialCheck(true));
-// Use the engine's real request authority with a synthetic holding snapshot. No provider or queue is involved.
-$receipt();$guarded=$composition();
+$receipt();
+// Exercise the installed transports with armed grants. The guard hook runs after credentials and cURL setup.
+$profilesFor=static function()use($composition) {
+    $runtime=$composition();
+    $registration=(new \ReflectionProperty($runtime['acquisition'],'registration'))->getValue($runtime['acquisition']);
+    return (new \ReflectionProperty($registration,'profiles'))->getValue($registration);
+};
+$liveTransport=static function()use($composition):AdmittedTransport {
+    $runtime=$composition();
+    $exchange=(new \ReflectionProperty(\Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol::class,'exchange'))
+        ->getValue($runtime['management_protocol'])->getValue();
+    return (new \ReflectionFunction($exchange))->getClosureThis();
+};
+$purchaseParams=['domain'=>'example.com','auto_renew'=>0,'private'=>0];
+$toggleFeature=static fn(string $feature)=>static fn(bool $on)=>$save('domains_namesilo_'.$feature,['fingerprint'=>$binding->fingerprint,'enabled'=>$on]);
+$contactParams=['fn'=>'Synthetic','ln'=>'Contact'];
+$finalCheck=false;$queryCount=0;$withdrawOn=null;$withdraw=null;
+DB::listen(static function($query)use(&$finalCheck,&$queryCount,&$withdrawOn,&$withdraw):void {
+    if($finalCheck&&str_starts_with($query->sql,'select')&&in_array(LocalAccountEnrollment::KEY,$query->bindings,true)
+        &&++$queryCount===$withdrawOn){
+        $finalCheck=false;$withdraw(false);
+    }
+});
+$GLOBALS['finishFinalCheck']=static function()use(&$finalCheck):void {$finalCheck=false;};
+$send=static function(string $feature,string $command,array $params,?Money $cost,callable $hook)use($liveTransport):array {
+    $sendTransport=$liveTransport();$grant=$sendTransport->reservation;$before=count($GLOBALS['liveCalls']);$refused=false;
+    config(['domains.provider_send_guard'=>static function($provider,$env,$wireCommand)use($command,$hook):void {
+        if($wireCommand===$command){$hook();}
+    }]);
+    try {
+        $unconsumed=$grant->run($feature,77,static function()use($grant,$sendTransport,$command,$params,$cost,&$refused):bool {
+            $grant->reserve($command,$params,$cost);
+            try {($sendTransport->exchange())('https://www.namesilo.com/apibatch',$command,$params,25000);}
+            catch (LiveReservationLimit) {$refused=true;}
+            return $grant->unconsumed(77);
+        });
+    } finally {config(['domains.provider_send_guard'=>null]);}
+    return [$refused,$unconsumed,count($GLOBALS['liveCalls'])-$before];
+};
+$arm=static function()use(&$finalCheck,&$queryCount):void {$queryCount=0;$finalCheck=true;};
+$results=[];
+foreach ([
+    'registration'=>['registerDomain',$purchaseParams+['years'=>1],$receipt,new Money('1.00','USD')],
+    'transfer'=>['transferDomain',$purchaseParams,$toggleFeature('transfer'),new Money('1.00','USD')],
+    'management'=>['contactAdd',$contactParams,$toggleFeature('management'),null],
+] as $feature=>[$command,$params,$toggle,$cost]) {
+    if($feature==='management'){$receipt(false);$toggleFeature('transfer')(false);}
+    $results[$feature.' before final check']=$send($feature,$command,$params,$cost,static fn()=>$toggle(false));
+    $toggle(true);
+    // Measure the last credential query on this route, then withdraw there during a fresh final check.
+    same([false,false,1],$send($feature,$command,$params,$cost,$arm),'Current '.$feature.' reaches the wire');
+    $finalCheck=false;expect($queryCount>0,'Final credential queries ran for '.$feature);
+    $withdrawOn=$queryCount;$withdraw=$toggle;
+    $results[$feature.' during final check']=$send($feature,$command,$params,$cost,$arm);
+    $finalCheck=false;same($withdrawOn,$queryCount,'Withdrawal ran during the final credential query for '.$feature);
+    $withdrawOn=null;$toggle(true);
+    if($feature==='management'){$receipt();$toggleFeature('transfer')(true);}
+}
+$claims=new OperationClaims($bindings,$clock,$caps);
+$staff=commerceUser();
+$staff->update(['role_id'=>Role::create(['name'=>'Purchase returns','permissions'=>[
+    'admin.domains.view','admin.domains.manage','admin.invoices.update',
+    StaffOperationReview::permission('refund'),StaffOperationReview::permission('release'),
+]])->id]);
+Auth::login($staff);
+$staffOperations=new StaffOperations($clock);
+$creditMinor=static fn():int=>PricingRule::minor((string)(Credit::where('user_id',$user->id)
+    ->where('currency_code','USD')->value('amount')??'0.00'));
+$refundTicket=static fn(Operation $op):string=>StaffOperationReview::ticket(
+    $staff->id,$op->domain_id,$op->id,'refund',StaffOperationReview::stamp($op,$op->domain),$clock);
+$cancel=static fn(Operation $op,string $ticket)=>$staffOperations->run(
+    $staff,$op->domain_id,$op->id,'refund',$ticket,'Customer requested cancellation');
+$closedResults=$expectedClosures=[];
+$GLOBALS['liveProfileReply']=$profileReply;
+foreach($orders as $action=>$scenarios){
+    $parent=$action==='register'?$receipt:$toggleFeature('transfer');
+    // Acquisition contacts accept the parent action with the other acquisition and staff Management Off.
+    $other=$action==='register'?$toggleFeature('transfer'):$receipt;
+    $other(false);$toggleFeature('management')(false);
+    foreach($scenarios as $scenario=>$id){
+        $profiles=$profilesFor();$claim=$claims->claim($id);
+        expect($claim!==null,'A funded '.$action.' receives its installed parent claim');
+        $before=count($GLOBALS['liveCalls']);$held=null;
+        config(['domains.provider_send_guard'=>static function($provider,$env,$command)use($arm):void {if($command==='contactAdd'){$arm();}}]);
+        $GLOBALS['liveFail']=$scenario==='lost';
+        try{$profiles->prepare($claim[0],$context());}catch(WriteHeld $error){$held=$error->reason;}
+        finally{$finalCheck=false;unset($GLOBALS['liveFail']);config(['domains.provider_send_guard'=>null]);}
+        $row=ProfileContactOperation::where('operation_id',$id)->sole();
+        $physical=array_slice($GLOBALS['liveCalls'],$before);
+        if($scenario==='allowed'){
+            same([null,'verified',['contactAdd','contactList']],[$held,$row->state,$physical],'Funded '.$action.' uses its own acceptance for contact creation: '.json_encode([$held,$row->state,$physical]));
+            expect($queryCount>0,'Acquisition contact ran final credential queries');
+            $withdrawOn=$queryCount;$withdraw=$parent;
+            continue;
+        }
+        if($scenario==='withdrawn'){
+            same($withdrawOn,$queryCount,'Withdrawal ran during the final credential query for '.$action.' contact');
+            $results[$action.' contact during final check']=[$held,$row->state,$row->attempt['execution']??null,$physical];
+            $withdrawOn=null;
+            $parent(true);
+        }else{
+            same(['uncertain','unknown',['contactAdd']],[$row->state,$row->attempt['execution']??null,$physical],
+                'A lost reply after consuming the contact grant leaves the contact unresolved');
+        }
+        expect(isset($row->attempt['dispatch_at']),'Both contact outcomes retain the dispatch timestamp');
+        $op=$claims->finish($claim[0],holdReason:$held);
+        same(['held','contact_profile_proof_required',false],[$op->state,$op->safe_code,$op->acquisitionAttemptFacts()?->sealed()],
+            'The contact failure holds the funded purchase without sealing it');
+        expect(!OperationActions::relevant('release',$op)&&!ContactStepRetries::readmit($op->id,$clock),
+            'A terminal contact cannot be readmitted after acceptance is restored');
+        $offered=OperationActions::relevant('refund',$op);
+        $creditBefore=$creditMinor();$ticket=$refundTicket($op);$refusal=null;
+        try{$cancel($op,$ticket);}catch(OperationRefused $e){$refusal=$e->reason;}
+        $current=$op->fresh();
+        if($scenario==='lost'){
+            same([false,OperationFailure::ProviderEvidence,'held',0],[$offered,$refusal,$current->state,$creditMinor()-$creditBefore],
+                'Staff cannot close or return payment after a possibly sent contact');
+        }else{
+            if($refusal===null){
+                try{$cancel($current,$ticket);throw new \LogicException('A completed cancellation ticket cannot replay');}
+                catch(StaffReviewRefused){}
+            }
+            $return=$current->funding['refund']??[];
+            $closedResults[$action]=[$offered,$refusal?->value,$current->state,$current->domain->status,
+                Service::findOrFail($current->service_id)->status,$return['amount']??null,$return['currency']??null,
+                $return['to']??null,$creditMinor()-$creditBefore,array_key_exists('epp',$current->payload)];
+            $expectedClosures[$action]=[true,null,'rejected',$action==='register'?'registration_rejected':'transfer_rejected',
+                Service::STATUS_CANCELLED,$op->amount,'USD','account_credit',PricingRule::minor($op->amount),false];
+        }
+        same($physical,array_slice($GLOBALS['liveCalls'],$before),'Staff disposition and retry checks make no extra registrar calls');
+        same($row->attempt,$row->fresh()->attempt,'Staff disposition retains the original contact evidence');
+    }
+    $parent(true);$other(true);$toggleFeature('management')(true);
+}
+unset($GLOBALS['liveProfileReply']);$GLOBALS['finishFinalCheck']=null;
+$expected=array_fill_keys([
+    'registration before final check','registration during final check','transfer before final check','transfer during final check',
+    'management before final check','management during final check',
+],[true,true,0]);
+$expected+=array_fill_keys(['register contact during final check','transfer contact during final check'],
+    ['contact_profile_proof_required','unsent','definitely_unsent',[]]);
+same($expectedClosures,$closedResults,'Unconsumed contact grants allow one exact staff return for each funded purchase');
+same($expected,$results,'Live withdrawal leaves grants unconsumed and contacts definitely unsent: '.json_encode($results));
+$toggleFeature('transfer')(false);
+same(TransferStatus::Pending,$reader->pollTransfer($attempt,$context())->result()->evidence()->transfer,'Transfer withdrawal retains bound recovery polling');
+$toggleFeature('transfer')(true);
+// Use the engine's real request authority with a synthetic holding snapshot.
+$guarded=$composition();
 $owner=77;$domain=new \Paymenter\Extensions\Servers\Domains\Models\Domain(['user_id'=>$owner,'status'=>'active']);
 $holding=['domain'=>$domain,'account'=>$account->fresh(),'server'=>$server,'staff'=>null,'service'=>new \App\Models\Service(['status'=>'active']),'cancel'=>collect()];
 $authority=new \ReflectionMethod($guarded['management'],'authority');

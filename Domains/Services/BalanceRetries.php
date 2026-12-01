@@ -17,7 +17,6 @@ final class BalanceRetries
     public const INITIAL_CODES=[...self::BALANCE_CODES,...self::READ_CODES];
     /** Old builds saved failed reads and taken names under this code too, so a claimed hold proves nothing until one fresh look. */
     public const LEGACY_CODE='write_acceptance_required';
-    public const RELEASE_CODES=[...self::INITIAL_CODES,self::LEGACY_CODE];
     public const REVIEW_CODES=['balance_retry_funding_changed','balance_retry_authority_changed','balance_retry_setup_changed'];
     public const CODES=[...self::INITIAL_CODES,...self::REVIEW_CODES,'write_rate_limited','processing'];
     public const MESSAGE='Not sent: registrar balance is too low. Add funds. It will send automatically once funds are available.';
@@ -44,7 +43,7 @@ final class BalanceRetries
     }
     private static function reads(Operation $op): int {return (int)($op->policy['read_retries']??0);}
     public static function candidate(Operation $op): bool
-    { return self::pending($op)&&OperationClaims::balanceAdmissionReason($op)===null; }
+    { return self::pending($op)&&AcquisitionRetryProof::balanceAdmissionReason($op)===null; }
     private static function supported(Operation $op): bool
     {
         return $op->action==='register'||$op->action==='transfer'&&$op->registrar_key==='enom'
@@ -55,7 +54,7 @@ final class BalanceRetries
     {
         if ((!in_array($op->safe_code, [...self::INITIAL_CODES, ...self::REVIEW_CODES, 'write_rate_limited'], true)
                 && !self::legacyHold($op))
-            || !self::supported($op) || !OperationClaims::balanceRefusalRetryable($op)) { return false; }
+            || !self::supported($op) || !AcquisitionRetryProof::balanceRefusalRetryable($op)) { return false; }
         $retry=BalanceRetry::held($op,$now,$cost);
         // Tries cannot bound reads: a long balance wait says nothing about read health, and a balance answer proves it.
         $reads=self::reads($op);$read=in_array($op->safe_code,self::READ_CODES,true)||$reads>0&&$op->safe_code==='write_rate_limited';

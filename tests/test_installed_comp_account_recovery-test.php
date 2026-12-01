@@ -42,7 +42,9 @@ $check('staff releases and engine re-admits the same funded term',function()use(
     commerceReject(fn()=>$staffWrites->run($staff,$op->domain_id,$op->id,'release',$ticket,'Replay refused'));
     $claim=$claims->claim($op->id);expect($claim!==null,'The normal engine re-admits the existing complimentary term');
     same('complimentary',$claim[0]->acquisitionAttempt()->claimFunding()['basis'],'Re-admission retains the audited complimentary basis');
-    expect($claim[0]->acquisitionAttempt()?->reply()===null,'Re-admission grants no provider send');
+    $attempt = $claim[0]->acquisitionAttempt();
+    same(false, $attempt?->sealed(), 'Re-admission grants no provider send');
+    same(null, $attempt->reply(), 'Re-admission records no provider reply');
     $claims->finish($claim[0],holdReason:'registrar_balance_insufficient');
 });
 same($before,$money(),'Setup/release/re-admission do not collect money or change the receipt');

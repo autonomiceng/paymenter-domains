@@ -377,7 +377,7 @@ expect(ContactStepRetries::readmit($paused->id,$clock),'The order goes back to t
 $window=AcquisitionResult::window($paused->fresh());
 expect($window!==null,'The retry has a saved window');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
-$clock->instant=$clock->now()->modify('+'.(Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation::EXECUTION_SECONDS+60).' seconds');
+$clock->instant=$clock->now()->modify('+'.(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::EXECUTION_SECONDS+60).' seconds');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 $held=$execute($paused->fresh());Auth::login($staff);
 same(['held','write_rate_limited'],[$held->state,$held->safe_code],'The elapsed contact retry holds');

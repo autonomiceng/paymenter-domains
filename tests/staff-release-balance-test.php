@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,CostUnit,Disposition,DriverResult,Environment,Evidence,HistoryAcceptance,Money,QuoteEvidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,BalanceSchema,EnomTestRegistration,EnomTestSendLimitSchema,RegistrarRegistry,DomainOperations,HistoryAcceptances,OperationClaims,RenewalAuthority,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,BalanceSchema,EnomTestRegistration,EnomTestSendLimitSchema,RegistrarRegistry,DomainOperations,HistoryAcceptances,OperationClaims,RenewalAuthority,RuntimeWork,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 // These independent recovery cases span days; arrange dated synthetic facts/costs for that window.
@@ -59,9 +60,10 @@ foreach(['usd_balance_required','enom_test_transfer_usd_balance_required'] as $c
     same('Not sent. Orders are off for this account.',\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::notice($op->domain->fresh())['title'],'Domain banner shares the paused words');
     Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations::class)->assertSee('Orders are off for this account')->assertDontSee('earlier balance check');
     commerceReject(fn()=>$run($op,'release'));
-    same('held',$engine->execute($op->id)->state,'Paused stored hold cannot send');
+    app(RuntimeWork::class)->operation((int)$op->id);
+    same('held',$op->fresh()->state,'Paused stored hold cannot send');
     DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
-    same(null,OperationClaims::balanceAdmissionReason($op->fresh()),'Current balance retry authority is valid: '.OperationClaims::balanceAdmissionReason($op->fresh()));
+    same(null,AcquisitionRetryProof::balanceAdmissionReason($op->fresh()),'Current balance retry authority is valid: '.AcquisitionRetryProof::balanceAdmissionReason($op->fresh()));
     $open($op)->assertSee('Not sent. It will retry automatically.')->assertDontSee('Open account')->assertActionHidden('release');
     commerceReject(fn()=>$run($op,'release'));
     DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
@@ -94,11 +96,12 @@ $originalClaim=$result->acquisitionAttempt()->claimKey();$funds='100.00';
 $clock->instant=$clock->now()->modify('+1 day');
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 // An unrelated refusal still needs a person; automatic retry grants no blanket recovery.
+expect($claims->readmitBalance((int)$low->id),'Due balance retry opens a new preflight window');
 $available=false;$result=$lowEngine->execute($low->id);
 same(['held','name_unavailable',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'Changed availability keeps its own unsent hold');
 same($before,$writer->calls,'Changed availability sends nothing');
 $noAudit=clone $result;$noAudit->policy=array_diff_key($result->policy,['balance_retry'=>true,'staff_actions'=>true]);
-expect(OperationClaims::balanceRefusalRetryable($noAudit),'The stored balance admission survives loss of the old audit fields');
+expect(AcquisitionRetryProof::balanceRefusalRetryable($noAudit),'The stored balance admission survives loss of the old audit fields');
 $restoreBalance=nativeFixtureCheckpoint();$balanceQuery=$query;
 try {
     config(['domains.enom_writes.registration'=>true]);
@@ -107,13 +110,13 @@ try {
     $query=OperationClaims::query($unrelated,$unrelated->domain);
     $unrelated=$lowEngine->execute($unrelated->id);
     same(['held','name_unavailable',false],[$unrelated->state,$unrelated->safe_code,$unrelated->acquisitionAttempt()->sealed()],'A first claim can encounter the same refusal');
-    expect(!OperationClaims::balanceRefusalRetryable($unrelated),'An unrelated unsent claim needs its original recovery path');
+    expect(!AcquisitionRetryProof::balanceRefusalRetryable($unrelated),'An unrelated unsent claim needs its original recovery path');
 } finally {
     $query=$balanceQuery;
     $restoreBalance();
 }
 $wrongReason=clone $result;$wrongReason->safe_code='claim_authority_invalid';
-expect(!OperationClaims::balanceRefusalRetryable($wrongReason),'Balance history cannot bypass an authority refusal');
+expect(!AcquisitionRetryProof::balanceRefusalRetryable($wrongReason),'Balance history cannot bypass an authority refusal');
 $available=true;$funds='100.00';$clock->instant=$clock->now()->modify('+600 seconds');
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $open($result)->assertActionVisible('release')->callAction('release')->assertNotified('Hold released');
@@ -131,7 +134,8 @@ $open($result)->assertActionHidden('release')->assertSee('Not sent. Orders are o
 $clock->instant=$clock->now()->modify('+1800 seconds');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 config(['domains.enom_writes.registration'=>false]);
-$result=$lowEngine->execute($low->id);
+$claims->readmitOrdersOff((int)$low->id);
+$result=$low->fresh();
 same(['held','name_unavailable',$before],[$result->state,$result->safe_code,$writer->calls],'An expired Staff Release restores its saved hold without sending');
 $open($result)->assertActionVisible('release')->callAction('release')->assertHasNoActionErrors();
 same('queued',$result->fresh()->state,'The second reviewed Release admits the request');
@@ -140,7 +144,7 @@ same($originalClaim,$result->acquisitionAttempt()->claimKey(),'Reviewed recovery
 same(['availability','quote','balance'],end($readers)->calls,'Reviewed recovery repeats the fresh preflight');
 same($before+1,$writer->calls,'A fresh reviewed Release sends once');
 $lowEngine->execute($low->id);same($before+1,$writer->calls,'Repeated execution never sends twice');
-expect(!OperationClaims::balanceRefusalRetryable($result),'Sealed or uncertain outcome cannot enter balance recovery');
+expect(!AcquisitionRetryProof::balanceRefusalRetryable($result),'Sealed or uncertain outcome cannot enter balance recovery');
 // A send recovered a day later must still reconcile its own order, charge and billing anchor.
 HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_registration_v1'));
 $observation->name=$low->domain->domain;$observation->billDate=$clock->now()->setTimezone(new DateTimeZone('America/Denver'))->format('m/d/Y g:i:s A');$observation->calls=[];
@@ -275,7 +279,11 @@ same('registrars',$paused['link'],'A retrying read held by Orders off links to t
 same('orders',RequestFacts::SWITCH_LINKS[$paused['link_label']]??null,'The recovery label and destination refer to the same switch');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 commerceReject(fn()=>$run($result,'release'));
-foreach(range(2,BalanceRetries::READ_LIMIT) as $i){$step();$result=$lowEngine->execute($failed->id);}
+foreach(range(2,BalanceRetries::READ_LIMIT) as $i){
+    $step();
+    expect($claims->readmitBalance((int)$failed->id),'Due failed read is readmitted for preflight');
+    $result=$lowEngine->execute($failed->id);
+}
 same(['held','registrar_read_failed',BalanceRetries::READ_LIMIT],[$result->state,$result->safe_code,$result->policy['read_retries']],'Retries stop at the limit');
 same($before,$writer->calls,'Retried reads never send');
 $open($result)->assertSee("Not sent: couldn't read from the registrar")->assertDontSee('It will retry automatically')->assertSee(BalanceRetries::READ_STOPPED)->assertActionVisible('release');
@@ -405,6 +413,7 @@ $clock->instant=$clock->now()->modify('+900 seconds');Carbon\Carbon::setTestNow(
 config(['domains.enom_writes.registration'=>true]);
 $current=fixtureOfferFacts($binding);$endings=$current->endings;$endings['com']['register']=[3];
 fixtureObserveOfferFacts($binding,$endings);
+expect($claims->readmitBalance((int)$legacy->id),'Due pre-claim check enters preflight');
 $legacy=$lowEngine->execute((int)$legacy->id);
 same(['held','write_acceptance_required',null,[]],[$legacy->state,$legacy->safe_code,$legacy->started_at,$legacy->acquisitionAttempt()?->attempt()??[]],'Acceptance gate stops before a claim');
 $retry=$legacy->policy['balance_retry'];same(null,$retry['claim_key'],'Retained retry has no purchase claim');
