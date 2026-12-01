@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. A pending order says where its payment stands, the same on the list and the page, and History says why a change failed.
 declare(strict_types=1);
+$fixtureRegistrars=['namesilo','enom'];
 require __DIR__.'/Support/operation-fixture.php';require __DIR__.'/Support/storefront.php';
 require __DIR__.'/Support/money-receipt.php';
 use App\Models\Invoice;
@@ -57,7 +58,9 @@ same(['paid','setup_required'],$next(OwnedDomains::order($d(),$op(['state'=>'hel
 $noCode=OwnedDomains::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','state'=>'awaiting_payment']),$invoice('paid'));
 same(['paid','awaiting_code'],$next($noCode),'A paid transfer still needs its auth code');
 same('Auth code needed',StatusPill::of(...OwnedDomains::orderStatus(['awaiting_payment',null],$d(['status'=>'transfer_pending']),$noCode))['reason'],'Paid transfer never says Invoice not paid');
-$noSetup=OwnedDomains::order($d(['registrar_key'=>'namesilo']),$op(['state'=>'awaiting_payment']),$invoice('paid'));
+$ownerSetup=$new('paid-setup-placeholder.com',paid:false);
+$setupDomain=$ownerSetup->domain;
+$noSetup=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_required'],$next($noSetup),'Paid, and setup is still the owner\'s');
 same('Finish setup',StatusPill::of(...OwnedDomains::orderStatus(['awaiting_payment',null],$d(),$noSetup))['reason'],'Paid setup never says Invoice not paid');
 same(['registration_pending',null],OwnedDomains::orderStatus(['awaiting_payment',null],$d(),['state'=>'paid','next'=>null]),'Paid with nothing left is pending');
@@ -96,12 +99,14 @@ same(DomainListRow::afterTransfer(),DomainListRow::orderExpires(['state'=>'paid'
 same(['Complimentary. Finish setup to start the registration.',DomainListRow::AFTER_TRANSFER],[DomainListRow::orderExpires(['state'=>'paid','kind'=>'registration','next'=>'setup_required','complimentary'=>true],null)['cause'],DomainListRow::orderExpires(['state'=>'paid','kind'=>'transfer','next'=>'awaiting_code','complimentary'=>true],null)['value']],'Complimentary Expires names no payment');
 same(null,DomainPage::notice($owned(['state'=>'paid','kind'=>'registration','next'=>'setup_required']),'/tickets/create'),'Never says nothing to do while a step is left');
 // A paid NameSilo registration with default nameservers goes ahead by itself: choosing nameservers is optional, never Action required.
-$optional=OwnedDomains::order($d(['registrar_key'=>'namesilo']),$op(['registrar_key'=>'namesilo','state'=>'queued','payload'=>['nameservers'=>['ns1.provider.example','ns2.provider.example']]]),$invoice('paid'));
+$ownerSetup->state='queued';
+$needed=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
+$ownerSetup->payload=[...$ownerSetup->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example']];
+$optional=OwnedDomains::order($setupDomain,$ownerSetup,$invoice('paid'));
 same(['paid','setup_optional'],[$optional['state'],$optional['next']],'Default nameservers make setup optional');
 same('registration_pending',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$optional)[0],'Optional setup keeps Pending registration');
 same('Paid. We’re starting the registration. You can choose nameservers before it’s sent.',DomainListRow::orderExpires($optional,'/tickets/create')['cause'],'Expires says the choice is optional');
 same('Paid. We’re finishing the registration. There’s nothing you need to do.',DomainPage::notice($owned($optional),'/tickets/create')['text'],'Without the setup link the paid notice shows');
-$needed=OwnedDomains::order($d(['registrar_key'=>'namesilo']),$op(['registrar_key'=>'namesilo','state'=>'queued']),$invoice('paid'));
 same('setup_required',OwnedDomains::orderStatus(['awaiting_payment',null],$d(['registrar_key'=>'namesilo']),$needed)[0],'Without default nameservers the owner must still finish setup');
 $notice=DomainPage::notice($owned($paid),'/tickets/create');
 same('Paid. We’re finishing the registration. There’s nothing you need to do.',$notice['text'],'Paid notice says it plainly');
