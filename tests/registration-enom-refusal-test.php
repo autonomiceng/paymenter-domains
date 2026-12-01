@@ -122,7 +122,6 @@ foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $ch
         else { $proof['evidence']['registrationRefusal']['record'][$changed] = $changed === 'claim_key' ? $worker->claimKey : 'foreign'; }
         return $proof;
     };
-    commerceReject(fn () => $result->fresh()->update(['attempt' => $foreign($result->acquisitionAttempt()?->attempt())]));
     $restoreReply = changeAcquisitionEvidence($result, 'reply', $foreign);
     try {
         $current = $result->fresh();

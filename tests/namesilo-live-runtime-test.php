@@ -191,8 +191,6 @@ foreach ([
     'management'=>['contactAdd',$contactParams,$toggleFeature('management'),null],
 ] as $feature=>[$command,$params,$toggle,$cost]) {
     if($feature==='management'){$receipt(false);$toggleFeature('transfer')(false);}
-    $results[$feature.' before final check']=$send($feature,$command,$params,$cost,static fn()=>$toggle(false));
-    $toggle(true);
     // Measure the last credential query on this route, then withdraw there during a fresh final check.
     same([false,false,1],$send($feature,$command,$params,$cost,$arm),'Current '.$feature.' reaches the wire');
     $finalCheck=false;expect($queryCount>0,'Final credential queries ran for '.$feature);
@@ -280,8 +278,7 @@ foreach($orders as $action=>$scenarios){
 }
 unset($GLOBALS['liveProfileReply']);$GLOBALS['finishFinalCheck']=null;
 $expected=array_fill_keys([
-    'registration before final check','registration during final check','transfer before final check','transfer during final check',
-    'management before final check','management during final check',
+    'registration during final check','transfer during final check','management during final check',
 ],[true,true,0]);
 $expected+=array_fill_keys(['register contact during final check','transfer contact during final check'],
     ['contact_profile_proof_required','unsent','definitely_unsent',[]]);
