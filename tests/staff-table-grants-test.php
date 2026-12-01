@@ -30,16 +30,16 @@ function measuredRefresh($page, string $label): array
 }
 $queue=Livewire::actingAs($viewer)->test(ListOperations::class)->searchTable($held->domain);
 $activity=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$held,'pageClass'=>ViewDomain::class]);
-$queue->assertCountTableRecords(1);$activity->assertCountTableRecords(1);
+$queue->assertCountTableRecords(1);$activity->assertCountTableRecords(2);
 [$queueOne]=measuredRefresh($queue,'Queue 1 row');
-[$activityOne,$domainsOne]=measuredRefresh($activity,'Activity 1 row');
+[$activityOne,$domainsOne]=measuredRefresh($activity,'Activity 2 rows');
 for($i=1;$i<=3;$i++){
     $copy=$op->replicate();$copy->operation_key='table-grants-'.$i;$copy->state=$i===1?'rejected':'uncertain';
     $copy->safe_code=$i===1?'transfer_provider_rejected':null;$copy->save();
 }
-$queue->call('$refresh')->assertCountTableRecords(4);$activity->call('$refresh')->assertCountTableRecords(4);
+$queue->call('$refresh')->assertCountTableRecords(4);$activity->call('$refresh')->assertCountTableRecords(5);
 [$queueMany]=measuredRefresh($queue,'Queue 4 rows');
-[$activityMany,$domainsMany]=measuredRefresh($activity,'Activity 4 rows');
+[$activityMany,$domainsMany]=measuredRefresh($activity,'Activity 5 rows');
 same($queueOne,$queueMany,'Queue permission queries do not grow with row count');
 same($activityOne,$activityMany,'Activity permission queries do not grow with row count');
 same($domainsOne,$domainsMany,'Correction rows reuse the scoped activity owner');

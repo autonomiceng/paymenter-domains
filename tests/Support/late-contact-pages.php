@@ -21,10 +21,10 @@ foreach([0,1]as$i){
     Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::hold($missing->id);
     $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);$user->unsetRelation('properties');
     $heldRaw=$late->fresh()->getRawOriginal();
-    foreach (['inline', 'possible', 'sent'] as $state) {
+    foreach (['inline', 'possible', 'sent'] as $attemptState) {
         restoreAcquisitionFixture($heldRaw);
-        if ($state === 'inline') { $late->fresh()->update(['attempt' => ['seal' => 'absent', 'send_state' => 'definitely_unsent']]); }
-        else { fixturePurchaseAttempt($late, $now, $state === 'sent' ? \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'pending', []) : null); }
+        if ($attemptState === 'inline') { $late->fresh()->update(['attempt' => ['seal' => 'absent', 'send_state' => 'definitely_unsent']]); }
+        else { fixturePurchaseAttempt($late, $now, $attemptState === 'sent' ? \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'pending', []) : null); }
         $heldBefore=$late->fresh()->getRawOriginal();
         foreach(['show','code']as$page){
             $html=$controller->$page($request($user),$late->domain_id)->render();
