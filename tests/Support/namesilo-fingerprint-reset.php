@@ -2,9 +2,10 @@
 // Synthetic account review fixture; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/../native-app.php';require __DIR__.'/staff-tlds.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,NameSiloAccountGuard,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 // Default-contact reset belongs to retained provider-identity accounts, never local enrollment.
 $f=commerceFixture(nameSiloLocal:false);extract($f);tldPanel();Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
@@ -45,9 +46,9 @@ $clock=new class implements Paymenter\Extensions\Servers\Domains\Contracts\Clock
 };
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(AccountBindings::class,$bindings);app()->instance(ReadLimiter::class,new AccountReadBudget(app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class),48));
-$setExpected=static fn(string $email)=>$server->settings()->updateOrCreate(['key'=>NameSiloAccountGuard::EXPECTED],['encrypted'=>true,'type'=>'string','value'=>$email]);
+$setExpected=static fn(string $email)=>$server->settings()->updateOrCreate(['key'=>Accounts::NAMESILO_EXPECTED_CONTACT],['encrypted'=>true,'type'=>'string','value'=>$email]);
 $before=['binding'=>$binding->fingerprint,'contact_id'=>'900','email'=>'old@example.com'];
-$server->settings()->create(['key'=>NameSiloAccountGuard::PIN,'encrypted'=>true,'type'=>'string','value'=>json_encode($before,JSON_THROW_ON_ERROR)]);
+$server->settings()->create(['key'=>Accounts::NAMESILO_CONTACT_PIN,'encrypted'=>true,'type'=>'string','value'=>json_encode($before,JSON_THROW_ON_ERROR)]);
 $setExpected('new@example.com');
 $actor=staffUser(['admin.domains.view','admin.domains.manage']);Illuminate\Support\Facades\Auth::setUser($actor);
 $domain=Paymenter\Extensions\Servers\Domains\Models\Domain::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,

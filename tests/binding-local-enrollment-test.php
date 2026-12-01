@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native binding coverage.
 declare(strict_types=1);
 require __DIR__.'/Support/binding-local.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
@@ -9,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Dis
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainReservations, FoundationSchema, RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
-use Paymenter\Extensions\Servers\Domains\Services\{LocalAccountEnrollment, StaffAuditSchema, StaffSettingsReview, NameSiloAccountGuard};
+use Paymenter\Extensions\Servers\Domains\Services\{LocalAccountEnrollment, StaffAuditSchema, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox;
 foreach ([10, 11, 12] as $id) { Server::forceCreate(['id' => $id, 'name' => 'Local registrar', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]); }
@@ -115,7 +116,7 @@ $guardClock = new \Paymenter\Extensions\Servers\Domains\Data\SystemClock;
 $guardContext = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($localBinding,
     \Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive, $guardClock->now()->modify('+10 seconds'),
     new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1), $guardClock);
-NameSiloAccountGuard::check($localBinding, $guardContext, static fn () => throw new RuntimeException('Default contact must not be read for local enrollment'));
+Accounts::checkNameSiloAccount($localBinding, $guardContext, static fn () => throw new RuntimeException('Default contact must not be read for local enrollment'));
 same(1, $guardContext->budget->remaining(), 'Local Live account guard needs no default email acceptance');
 $local->setProcessing(10, true, syntheticActivation());
 $rotated = $local->configure(10, 'namesilo', Environment::Live, ['api_key' => 'placeholder-key-two'], $review(10));

@@ -134,7 +134,6 @@
   "Registrars\\NameSilo\\ReadRuntime",
   "Services\\EnomTestRegistration",
   "Services\\EnomTestTransfer",
-  "Services\\NameSiloAccountGuard",
   "Services\\NameSiloSandbox"
  ],
  "Services/AcquisitionPort.php": [
@@ -272,8 +271,7 @@
   "Registrars\\NameSilo\\Glue"
  ],
  "Services/NameSiloAccountReset.php": [
-  "Registrars\\NameSilo\\Driver",
-  "Services\\NameSiloAccountGuard"
+  "Registrars\\NameSilo\\Driver"
  ],
  "Services/NameSiloFeatureSettings.php": [
   "Registrars\\NameSilo\\ActivationEvidence",

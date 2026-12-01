@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{RegistrationComman
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment as NameSiloEnvironment, Outcome, PurchaseMapping, ResponseParser as NameSiloParser};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit, EnomTestWriteReservation, NameSiloAccountGuard, OperationClaims, ReadDeferred, RenewalAcceptance, WriteFeatures, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit, EnomTestWriteReservation, OperationClaims, ReadDeferred, RenewalAcceptance, WriteFeatures, WriteHeld};
 /** Named bounded protocol port; default composition supplies no sender. One call consumes one live grant, in the
  * final transport callback. The registrar command comes from that grant: the caller's descriptor only names it. */
 final class RenewalWriter implements AdmittedRegistrarDriver
@@ -38,7 +38,7 @@ final class RenewalWriter implements AdmittedRegistrarDriver
     { $this->exchange = new \SensitiveParameterValue($exchange); }
     public function guardAccount(RequestContext $context): void
     {
-        if($this->binding->registrarKey==='namesilo'){NameSiloAccountGuard::check($this->binding,$context,$this->exchange->getValue());}
+        if($this->binding->registrarKey==='namesilo'){Accounts::checkNameSiloAccount($this->binding,$context,$this->exchange->getValue());}
     }
     public function requirePolicy(AccountBinding $binding, WriteFeatures $features, RenewalAcceptance $accepted): void
     {

@@ -29,7 +29,7 @@ final readonly class NameSiloAccountReset
     }
     private static function pinned(Server $server,bool $lock=false): array
     {
-        $q=$server->settings()->where('key',NameSiloAccountGuard::PIN);if($lock){$q->lockForUpdate();}$s=$q->first();
+        $q=$server->settings()->where('key',Accounts::NAMESILO_CONTACT_PIN);if($lock){$q->lockForUpdate();}$s=$q->first();
         if(!$s||!$s->encrypted){throw new \DomainException('No saved NameSilo account to replace.');}
         try {
             $v=json_decode($s->value,true,8,JSON_THROW_ON_ERROR);
@@ -41,7 +41,7 @@ final readonly class NameSiloAccountReset
     }
     private static function expected(Server $server,bool $lock=false): string
     {
-        $q=$server->settings()->where('key',NameSiloAccountGuard::EXPECTED);if($lock){$q->lockForUpdate();}
+        $q=$server->settings()->where('key',Accounts::NAMESILO_EXPECTED_CONTACT);if($lock){$q->lockForUpdate();}
         try{return Accounts::nameSiloDefaultContactEmail($q->first()?->value);}catch(\Throwable){throw new \DomainException('Set the Expected default contact email before accepting this account.');}
     }
     private function live(int $id): array
@@ -88,7 +88,7 @@ final readonly class NameSiloAccountReset
             $keys=DB::table(StaffSettingsReview::KEYS)->where('server_id',$id)->where('review_key',$review['key']);
             if((clone $keys)->lockForUpdate()->exists()){throw new \DomainException('This account review was already used.');}
             DB::table(StaffSettingsReview::KEYS)->insert(['server_id'=>$id,'review_key'=>$review['key'],'expires_at'=>$review['until']]);
-            $pin=$s->settings()->where('key',NameSiloAccountGuard::PIN)->lockForUpdate()->sole();
+            $pin=$s->settings()->where('key',Accounts::NAMESILO_CONTACT_PIN)->lockForUpdate()->sole();
             $pin->encrypted=true;$pin->value=json_encode($review['live'],JSON_THROW_ON_ERROR);$pin->save();
             StaffSettingsReview::append($s,['key'=>$review['key'],'actor_id'=>(int)$u->id,'at'=>$this->clock->now()->format(DATE_ATOM),
                 'action'=>self::LABEL,'reason'=>$reason,'phase'=>'completed','input'=>[],'tld_id'=>null,

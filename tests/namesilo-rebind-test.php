@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/namesilo-enrollment-wire.php';
 require __DIR__.'/Support/staff-tlds.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -14,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Installation,LiveReservations,LocalAccountEnrollment,NameSiloAccountGuard,NameSiloSandbox,RegistrarRegistry,Runtime,RuntimePorts,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Installation,LiveReservations,LocalAccountEnrollment,NameSiloSandbox,RegistrarRegistry,Runtime,RuntimePorts,StaffSettingsReview as Review,StaffSettingsWrites};
 function curl_init(): object {return new \stdClass;}
 function curl_setopt_array($h,array $options): bool {$GLOBALS['rebindOptions']=array_replace($GLOBALS['rebindOptions']??[],$options);return true;}
 function curl_getinfo($h,int $option): int {return 200;}
@@ -91,7 +92,7 @@ $clock=app(Clock::class);$context=static fn()=>new RequestContext($binding,Reque
 $registry->requireDomainReads('namesilo'); // Normal verification must recognize the composed TEST holding reader.
 $reader=$bindings->reader($server->id);$result=$reader->readDomain('example.com',$context())->evidence()->domain;
 same(['example.com',true],[$result?->name,$result?->owned],'Same account reads its domain after authentication');
-NameSiloAccountGuard::check($binding,$context(),static fn()=>throw new \RuntimeException('Authenticated local lineage must not need a default-contact read'));
+Accounts::checkNameSiloAccount($binding,$context(),static fn()=>throw new \RuntimeException('Authenticated local lineage must not need a default-contact read'));
 $usage=static fn()=>(new LiveReservations(new TestReservationPolicy,Environment::Test))->usage($binding);
 same(['used'=>1,'spend_micros'=>0],$usage(),'Domain read consumes the same TEST budget and no spend');
 // The demo's retained transfer fixture returns provider code 200: composition cannot claim ownership.
