@@ -2,6 +2,7 @@
 // Account reset service; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-fingerprint-reset.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 // The installed account page no longer offers the retained default-contact reset.
@@ -20,7 +21,7 @@ same($reads,$wire->calls,'Missing reason sends no fresh submit read');
 // The fixture clock advances as staff types a reason, beyond the shared one-second read interval.
 $clock->instant=$clock->now()->modify('+2 seconds');
 $reset->accept($server->id,$review,'Default contact changed after staff review');
-$pin=$server->settings()->where('key',Paymenter\Extensions\Servers\Domains\Services\NameSiloAccountGuard::PIN)->sole();
+$pin=$server->settings()->where('key',Accounts::NAMESILO_CONTACT_PIN)->sole();
 same(['binding'=>$binding->fingerprint,'contact_id'=>'901','email'=>'new@example.com'],json_decode($pin->value,true,8,JSON_THROW_ON_ERROR),'Explicit staff acceptance replaces the encrypted fingerprint');
 expect($pin->encrypted&&!str_contains($pin->getRawOriginal('value'),'new@example.com'),'New fingerprint stays encrypted at rest');
 $history=static fn()=>array_values(array_filter(Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::historyRows($server),static fn($row)=>$row['action']===Paymenter\Extensions\Servers\Domains\Services\NameSiloAccountReset::LABEL));
@@ -31,7 +32,7 @@ same($before,$audit['before']['fingerprint'],'Audit retains pinned values');same
 same('new@example.com',$audit['after']['fingerprint']['email'],'Audit retains accepted email');
 same($heldBefore,$held->fresh()->getRawOriginal(),'Held request and all attempt/funding evidence stay unchanged');
 Illuminate\Support\Facades\Queue::assertNothingPushed();
-$guardKey=Paymenter\Extensions\Servers\Domains\Services\NameSiloAccountGuard::PIN;
+$guardKey=Accounts::NAMESILO_CONTACT_PIN;
 
 $reject=static function(Closure $run,string $message):void {
     try{$run();expect(false,'Expected refusal: '.$message);}catch(DomainException $e){same($message,$e->getMessage(),'Specific refusal');}
@@ -43,7 +44,7 @@ $accept=static function(string $ticket)use($advance,$reset,$server):void {$advan
 $checkGuard=static function()use($advance,$wire,$binding,$clock):void {
     $advance();$ctx=new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Interactive,
         $clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock,app(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class));
-    Paymenter\Extensions\Servers\Domains\Services\NameSiloAccountGuard::check($binding,$ctx,fn()=>$wire->body());
+    Accounts::checkNameSiloAccount($binding,$ctx,fn()=>$wire->body());
 };
 $checkGuard();
 $wire->id=901;
