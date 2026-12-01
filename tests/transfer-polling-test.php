@@ -59,7 +59,7 @@ while($clock->now()->getTimestamp()<TransferPolling::deadline($op)){
 }
 $calls=count($observe->calls);$r=$reconcile->run($op->id);expect(count($observe->calls)>$calls,'Expiry performs a final bounded check');same('transfer_deadline_passed',$r->policy['reconciliation']['reason'],'Original seven-day deadline surfaces one exception');
 same(true,$r->policy['reconciliation']['staff_alert'],'Deadline is visible');same(null,$r->completed_at,'Timeout never invents finality');
-same(null,$refunds->creditRejected($r->id),'Deadline never grants a refund');same(null,$r->attempt['transfer_terminal']??null,'Deadline is not negative proof');
+same(null,$refunds->creditRejected($r->id),'Deadline never grants a refund');same(null,$r->acquisitionTerminalProof() ?: null,'Deadline is not negative proof');
 $calls=count($observe->calls);$clock->instant=$clock->now()->modify('+1 day');$r=$reconcile->run($r->id);same(['checkTransferStatus'],array_slice($observe->calls,$calls),'Overdue pending needs only the daily status read');
 foreach($reads as $start){expect(count(array_filter($reads,fn($at)=>$at>=$start&&$at<$start+86400))<=4,'At most four automatic passes per rolling day');}
 same(16,count($reads),'Seven-day watch has sixteen automatic passes');

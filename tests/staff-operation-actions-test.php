@@ -55,8 +55,8 @@ $page->unmountAction()->mountAction('refund')->setActionData(['reason'=>"Review\
 $submit=$page->unmountAction()->mountAction('refund')->instance()->getMountedAction()->getModalSubmitAction();
 same(['submit','danger'],[$submit?->getName(),$submit?->getColor()],'Cancel and refund confirms with a red submit button');
 $page->unmountAction();
-$key=$ticket($op,'release'); $before=$op->attempt; $run($op,'release',$key);
-same('queued',$op->fresh()->state,'Unattempted hold queues through explicit writer'); same($before,$op->fresh()->attempt,'No attempt reset');
+$key=$ticket($op,'release'); $before=$op->acquisitionAttempt()?->attempt(); $run($op,'release',$key);
+same('queued',$op->fresh()->state,'Unattempted hold queues through explicit writer'); same($before,$op->fresh()->acquisitionAttempt()?->attempt(),'No attempt reset');
 $audit=$op->fresh()->policy['staff_actions'][0]; same($staff->id,$audit['actor_id'],'Current staff audited');
 same('held',$audit['before']['state'],'Before retained');same('queued',$audit['after']['state'],'After retained');
 commerceReject(fn()=>$run($op,'release',$key));
@@ -98,10 +98,10 @@ $failed=Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::en
 // The rehearsal's registration retry 99 bypassed events; the real creation boundary refuses that shape.
 $copy=$failed->replicate();$copy->operation_key='synthetic-invalid-close-copy';$copy->retry_number=99;
 commerceReject(fn()=>$copy->save());
-$unchanged=[$nativeMoney(),$failed->attempt,$failed->domain->reservation_name];
+$unchanged=[$nativeMoney(),$failed->acquisitionAttempt()?->attempt(),$failed->domain->reservation_name];
 $closing=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$failed->id]);$hiddenWithout($closing,'disposition',$failed);
 $closing->callAction('disposition')->assertNotified('Request closed')->assertSee('Request closed')->assertActionHidden('disposition');
-same($unchanged,[$nativeMoney(),$failed->fresh()->attempt,$failed->domain->fresh()->reservation_name],'Closing real unsent proof changes no money, send evidence or reservation');
+same($unchanged,[$nativeMoney(),$failed->fresh()->acquisitionAttempt()?->attempt(),$failed->domain->fresh()->reservation_name],'Closing real unsent proof changes no money, send evidence or reservation');
 echo "Native disposition passed.\n";
 // Open page and old tickets cannot act after state changes, expiration, domain spoofing or role revocation.
 $stale=$held('staff-stale-placeholder.com');$open=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$stale->id]);$key=$ticket($stale,'release');
@@ -129,10 +129,10 @@ DB::table('domains_observation_work')->updateOrInsert($work,['server_id'=>$d->se
 $hiddenWithout(Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$sent->domain_id]),'resume_observation',$sent);
 foreach(['uncertain','pending','held','rejected'] as $stateName){
     $sent->update(['state'=>$stateName,'safe_code'=>$stateName==='held'?'transfer_needs_action':'transfer_provider_rejected']);
-    $before=[$sent->fresh()->attempt,$sent->fresh()->funding,$sent->domain->fresh()->reservation_name,$credit()];
+    $before=[$sent->fresh()->acquisitionAttempt()?->attempt(),$sent->fresh()->funding,$sent->domain->fresh()->reservation_name,$credit()];
     $view=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$sent->id]);
     foreach(['hold','release','refund','credit','disposition','replacement'] as $action){$view->assertActionHidden($action);commerceReject(fn()=>$run($sent->fresh(),$action));}
-    same($before,[$sent->fresh()->attempt,$sent->fresh()->funding,$sent->domain->fresh()->reservation_name,$credit()],'No UI action releases, credits or erases unknown/sent evidence');
+    same($before,[$sent->fresh()->acquisitionAttempt()?->attempt(),$sent->fresh()->funding,$sent->domain->fresh()->reservation_name,$credit()],'No UI action releases, credits or erases unknown/sent evidence');
 }
 // Read actions leave ten audit entries available for financial/disposition recovery.
 $headroom=$held('staff-audit-headroom-placeholder.com');$history=array_fill(0,90,['key'=>'synthetic-prior']);$headroom->update(['policy'=>[...$headroom->policy,'staff_actions'=>$history]]);

@@ -46,14 +46,14 @@ $runRegistration = static function (Operation $op) use (&$engine, $registration)
 };
 $assertRetained = static function ($result, array $corrections): void {
     same('pending', $result->state, 'Accepted purchase awaits unique charge');
-    same(true, $result->attempt['registration']['accepted'], 'Durable acceptance');
-    same('awaiting_unique_charge', $result->attempt['registration']['financial_completion'], 'Slice22 correlation outstanding');
-    same($corrections, array_keys($result->attempt['corrections']), 'Durable separately authorized correction work');
-    foreach ($result->attempt['corrections'] as $work) { same(['state' => 'authorization_required', 'readback_required' => true], $work, 'No implicit correction send'); }
+    same(true, ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['accepted'], 'Durable acceptance');
+    same('awaiting_unique_charge', ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['financial_completion'], 'Slice22 correlation outstanding');
+    same($corrections, array_keys(($result->acquisitionAttempt()?->attempt() ?? [])['corrections']), 'Durable separately authorized correction work');
+    foreach (($result->acquisitionAttempt()?->attempt() ?? [])['corrections'] as $work) { same(['state' => 'authorization_required', 'readback_required' => true], $work, 'No implicit correction send'); }
     same($result->domain->domain, $result->domain->reservation_name, 'Reservation retained');
     same('registration_pending', $result->domain->status, 'No expiry or active financial anchor yet');
     same(null, $result->cost['actual'] ?? null, 'Purchase amount never silently accepted as actual cost');
     same('paid', App\Models\Invoice::find($result->invoice_id)->status, 'Native paid invoice retained');
-    commerceReject(fn () => $result->update(['attempt' => array_replace($result->attempt, ['registration' => null])])); $result->refresh();
+    commerceReject(fn () => $result->update(['attempt' => array_replace($result->acquisitionAttempt()?->attempt(), ['registration' => null])])); $result->refresh();
 };
 $bindingFor = static fn ($i) => \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[$i]->server_id)->sole());

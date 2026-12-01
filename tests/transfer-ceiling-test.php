@@ -23,7 +23,7 @@ foreach (['enom', 'namesilo'] as $i => $registrar) {
         $writes = array_values(array_intersect($state->calls, ['TP_CreateOrder', 'transferDomain']));
         if ($refuseAt !== null) {
             same([], $writes, 'Above-ceiling transfer never calls transferIn: '.$registrar.' '.$case);
-            same(['held', 'registrar_price_increased', 'absent'], [$r->state, $r->safe_code, $r->attempt['seal']], 'Same unsent price hold as registration: '.$registrar.' '.$case.' / '.$r->safe_code);
+            same(['held', 'registrar_price_increased', 'absent'], [$r->state, $r->safe_code, ($r->acquisitionAttempt()?->attempt() ?? [])['seal']], 'Same unsent price hold as registration: '.$registrar.' '.$case.' / '.$r->safe_code);
             same($refuseAt, $state->reads, 'Each fresh observation enforces the ceiling');
         } else {
             same([$i === 0 ? 'TP_CreateOrder' : 'transferDomain'], $writes, 'In-ceiling transfer sends once: '.$r->state.' / '.$r->safe_code);

@@ -44,7 +44,7 @@ require_once __DIR__.'/staff-panel.php';
         $op=$new($name);resetWire($captured?['reply'=>$reply]:['timeout'=>true]);$worker->operation($op->id);$op->refresh();
         same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn($form)=>($form['Command']??null)==='Purchase')),'Recovery begins with exactly one monetary send');
         same($captured?'pending':'uncertain',$op->state,'Only acknowledgement or uncertainty retained after send');
-        $s->name=$name;$s->bill=(new DateTimeImmutable($op->attempt['dispatch_attempted_at']))->modify('+1 second')->setTimezone(new DateTimeZone('America/Denver'))->format('n/j/Y g:i:s A');
+        $s->name=$name;$s->bill=(new DateTimeImmutable(($op->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']))->modify('+1 second')->setTimezone(new DateTimeZone('America/Denver'))->format('n/j/Y g:i:s A');
         $s->fault='unique';$s->calls=[];$clock->at=$clock->at->modify('+301 seconds');
         Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
         $auth->setProcessing($binding->serverId,false);Cache::flush();return $op;
@@ -94,7 +94,7 @@ require_once __DIR__.'/staff-panel.php';
     same(0,$op->fresh()->policy['reconciliation']['polls'],'Staff resume resets bounded read polling');
     $staffWork->run($staff,$op->domain_id,$op->id,'recheck',$review('recheck'),'Reviewed synthetic charge evidence');
     $op->refresh();$d=$op->domain()->firstOrFail();same('succeeded',$op->state,'Unique accepted synthetic charge completes uncertain attempt');
-    same('accepted_history',$op->attempt['reconciliation']['source'],'Missing original ID completes only through accepted history');
+    same('accepted_history',$op->acquisitionAttempt()?->reconciliation()['source'],'Missing original ID completes only through accepted history');
     same(['amount'=>'99.00','currency'=>'USD'],$op->cost['actual'],'Actual charged cost retained');
     expect(PricingRule::minor((string)$op->amount)<9900,'Fixture retail is below recovered charge');same('below_cost',$op->policy['reconciliation']['reason'],'Recovered below-cost charge alerts staff without holding completion');same(true,$op->policy['reconciliation']['staff_alert'],'Below-cost recovery alerts staff');same('actual_charge_changed',$op->safe_code,'Matching authorized charge has no discrepancy code');same('901',$op->provider_order_id,'Recovered original order retained');
     same('2027-10-18',$d->provider_expires_at->format('Y-m-d'),'Owned expiry retained with unique charge');same('active',$d->status,'Unique proof ends customer processing');
@@ -105,7 +105,7 @@ require_once __DIR__.'/staff-panel.php';
     // A captured original ID bypasses history, even with history acceptance revoked.
     DB::transaction(fn()=>HistoryAcceptances::revokeLocked($binding,Action::Register));
     $captured=$prepare(placeholderComFixtureName('captured-charge-placeholder.com'),true);$rebuild()->run($captured->id);$captured->refresh();
-    same('succeeded',$captured->state,'Captured order recovers with history closed');same('captured_order',$captured->attempt['reconciliation']['source'],'Captured proof provenance retained');
+    same('succeeded',$captured->state,'Captured order recovers with history closed');same('captured_order',$captured->acquisitionAttempt()?->reconciliation()['source'],'Captured proof provenance retained');
     same(8,count($s->calls),'Captured completion uses bounded proof reads and one nameserver read');same(1,count(array_filter($s->calls,fn($c)=>$c==='GetOrderDetail')),'Captured original order read exactly once');same('GetDNS',$s->calls[array_key_last($s->calls)],'Nameservers are read only after completion proof');expect(!in_array('GetOrderList',$s->calls,true),'Captured ID never searches account history');
     $capturedDomain=$captured->domain()->firstOrFail();same(['ns1.provider.example','ns2.provider.example'],$capturedDomain->observation['nameservers']['nameservers']??null,'Captured completion stores observed nameservers');
     // Funding is checked both before provider reads and again before completion.

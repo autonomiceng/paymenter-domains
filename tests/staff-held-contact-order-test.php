@@ -70,7 +70,7 @@ $heldOrder=static function(string $name)use($nsNew,$grants,$execute,$sent,$clock
     $grants->cap=true;$before=[$sent->contactAdd,$sent->registerDomain];
     $held=$execute($op);$grants->cap=false;
     same(['held','contact_profile_proof_required'],[$held->state,$held->safe_code],'The order holds at its contact step');
-    same(['absent','definitely_unsent'],[$held->attempt['seal'],$held->attempt['send_state']],'The purchase was never sealed');
+    same(['absent','definitely_unsent'],[($held->acquisitionAttempt()?->attempt() ?? [])['seal'],($held->acquisitionAttempt()?->attempt() ?? [])['send_state']],'The purchase was never sealed');
     same('ready',ProfileContactOperation::where('operation_id',$op->id)->sole()->state,'The contact step never sent');
     same($before,[$sent->contactAdd,$sent->registerDomain],'Nothing went to NameSilo');
     $clock->instant=$clock->now()->modify('+60 seconds');
@@ -164,7 +164,7 @@ foreach([
 // while Cancel and refund stays, and the gate preserves the contact retry already scheduled.
 $paused=$heldOrder('held-contact-paused-release-placeholder.com');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
-$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$paused->attempt];
+$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$paused->acquisitionAttempt()?->attempt()];
 $pausedActions=$actions($paused,$costStaff);
 same([true,true,true,false],[$pausedActions['release']->isVisible(),$pausedActions['release']->isDisabled(),$pausedActions['refund']->isVisible(),$pausedActions['refund']->isDisabled()],'The request page waits Release for Orders and keeps Cancel and refund');
 Auth::login($costStaff);same([['release',true],['refund',false]],$heldControls($paused->domain->fresh()),'The domain page waits Release for Orders and keeps Cancel and refund on the held order row');
@@ -186,7 +186,7 @@ same($savedRetry->dueAt, AcquisitionResult::continuation($paused->fresh())->dueA
 $clock->instant = $clock->now()->setTimestamp($savedRetry->dueAt);
 expect(ContactStepRetries::readmit($paused->id,$clock),'It goes back by itself once the saved contact retry is due');
 same(['queued',null],[$paused->fresh()->state,$paused->fresh()->safe_code],'Orders on puts the order back in the queue');
-same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$paused->fresh()->attempt],'Nothing was sent and money and unsent proof are kept');
+same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$paused->fresh()->acquisitionAttempt()?->attempt()],'Nothing was sent and money and unsent proof are kept');
 same('Not charged yet',RequestFacts::for($paused->fresh())['cost'],'The unsent order back in the queue has no missing registrar charge');
 // Held again at its contact step: the domain history shows each hold the request History shows, in order.
 $grants->cap=true;$execute($paused->fresh());$grants->cap=false;
@@ -212,7 +212,7 @@ expect(str_contains($restricted,'Once sent, it can\'t be taken back.'),'The send
 Auth::login($staff);
 $key=$ticket($op,'release');$run($op,'release',$key);
 same(['queued',null],[$op->fresh()->state,$op->fresh()->safe_code],'Release clears the hold');
-same($op->attempt,$op->fresh()->attempt,'Release keeps the unsent claim');
+same($op->acquisitionAttempt()?->attempt(),$op->fresh()->acquisitionAttempt()?->attempt(),'Release keeps the unsent claim');
 $history=$op->fresh()->policy['staff_actions'];$audit=end($history);
 same(['release','contact_profile_proof_required','queued'],[$audit['action'],$audit['before']['reason'],$audit['after']['state']],'Release writes one audit row');
 $refused(fn()=>$run($op->fresh(),'release',$key),'A double click on Release is refused',$changed);
@@ -317,13 +317,13 @@ echo "Both actions are refused once anything reached NameSilo.\n";
 $op=$resetHeld();
 $payload=$op->payload;$payload['contacts']['registrant']['first_name']='Changed';
 \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['payload'=>$payload]));$op=$op->fresh();
-$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->attempt];
+$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt()];
 expect(!HeldRelease::offered($op,$clock->now()),'Changed order details cannot release the saved contact step');
 expect(OperationActions::relevant('refund',$op),'A changed unsent order can still be cancelled and refunded');
 same([false,true,ContactProfileHold::RETRY_BLOCKED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),RequestFacts::notice($op->fresh())['body']??null],'The page offers only Cancel and refund and says why');
 $refused(fn()=>$run($op,'release'),'The writer also refuses changed details','The contact step cannot be retried with these order details. Cancel and refund this order.');
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'Changed details stay held');
-same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->attempt],'Refused release changes no money or send evidence');
+same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->acquisitionAttempt()?->attempt()],'Refused release changes no money or send evidence');
 echo "Changed details cannot release a saved contact step.\n";
 
 // A completed unsent contact step cannot run again, even though its saved order details still match.
@@ -333,12 +333,12 @@ ProfileContactOperation::writing(fn()=>$row->update(['state'=>'sealed','attempt'
     'seal'=>'sealed','send_state'=>'possibly_sent','worker_key'=>str_repeat('a',32),'lease_until'=>$clock->now()->format(DATE_ATOM)]]));
 ProfileContactOperation::writing(fn()=>$row->update(['state'=>'unsent','attempt'=>[...$row->attempt,'execution'=>'definitely_unsent']]));
 same(OperationClaims::payloadDigest($op),$row->fresh()->payload_digest,'The ended contact step still matches the order details');
-$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->attempt,$row->fresh()->attempt];
+$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt(),$row->fresh()->attempt];
 same([false,true,ContactProfileHold::RETRY_ENDED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),RequestFacts::notice($op->fresh())['body']??null],'The page names the ended step without blaming unchanged details');
 try{$run($op,'release');throw new LogicException('An ended contact step cannot be released');}
 catch(DomainException $error){same('This contact step has ended and cannot be retried. Cancel and refund this order.',$error->getMessage(),'The writer names the ended step without blaming unchanged details');}
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'The ended contact step stays held');
-same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->attempt,$row->fresh()->attempt],'An ended contact step changes no money or send evidence');
+same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->acquisitionAttempt()?->attempt(),$row->fresh()->attempt],'An ended contact step changes no money or send evidence');
 echo "An ended contact step does not blame unchanged order details.\n";
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {
@@ -359,12 +359,12 @@ same(['queued',null],[$paused->fresh()->state,$paused->fresh()->safe_code],'Orde
 $clock->instant=$clock->now()->modify('+30 seconds');$resent=$execute($paused->fresh());
 same([$before[0]+1,$before[1]+1],[$sent->contactAdd,$sent->registerDomain],'The resumed order sends once');
 // The retry keeps the first claim's start, so History and the Sent row take the time it was really sent.
-$sentAt=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time(new DateTimeImmutable($resent->attempt['dispatch_attempted_at']));
+$sentAt=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time(new DateTimeImmutable(($resent->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']));
 expect($sentAt!==Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time($resent->started_at),'The retried send is later than the first claim');
 $timeline=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::timeline($resent,Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::rows($resent));
 $sentRows=array_values(array_filter($timeline,fn($r)=>$r['event']===Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::SENT));
 same([$sentAt],array_column($sentRows,'time'),'History has one Sent to registrar entry at the retried send');
-expect(new DateTimeImmutable($resent->attempt['dispatch_attempted_at'])>$releasedAt,'The send comes after the release that queued it');
+expect(new DateTimeImmutable(($resent->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at'])>$releasedAt,'The send comes after the release that queued it');
 same($sentAt,Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time(Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::sentAt($resent)),'The Sent to registrar row shows the retried send');
 echo "Orders off at the contact step resumes when Orders are on.\n";
 

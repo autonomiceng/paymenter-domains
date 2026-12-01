@@ -17,18 +17,18 @@ foreach (['register'=>$closed,'transfer'=>$closedReverse] as $action=>$disabled)
     $disabled->operation($blocked); $result=$blocked->fresh();
     same('held',$result->state,'Disabled '.$action.' action refuses execution');
     same('write_disabled',$result->safe_code,'Disabled action names its exact gate');
-    same([],$result->attempt??[],'Disabled action stays unclaimed and unsealed');
+    same([],$result->acquisitionAttempt()?->attempt()??[],'Disabled action stays unclaimed and unsealed');
     same($before,[$state->reads,$state->rdap,$state->writes],'Disabled action performs zero provider reads or writes');
 }
 // Corruption must be refused by the selector before an engine can claim or read.
-$op=$new(placeholderComFixtureName('route-guards-placeholder.com'),'register');$attempt=$op->attempt;$readCount=$state->reads;
+$op=$new(placeholderComFixtureName('route-guards-placeholder.com'),'register');$attempt=$op->acquisitionAttempt()?->attempt();$readCount=$state->reads;
 $refused(fn()=>$transferPort->execute($op->id),'Acquisition operation binding changed.');
 foreach(['account_fingerprint'=>str_repeat('f',64),'server_id'=>$other->serverId,'registrar_key'=>'namesilo'] as $field=>$value){
     $original=$op->getRawOriginal($field);DB::table('domains_operations')->where('id',$op->id)->update([$field=>$value]);
     $refused(fn()=>$registrationPort->execute($op->id),'Acquisition operation binding changed.');
     DB::table('domains_operations')->where('id',$op->id)->update([$field=>$original]);
 }
-same([$attempt,$readCount,[]],[$op->fresh()->attempt,$state->reads,$state->writes],'Route refusal leaves no claim, reads or sends');
+same([$attempt,$readCount,[]],[$op->fresh()->acquisitionAttempt()?->attempt(),$state->reads,$state->writes],'Route refusal leaves no claim, reads or sends');
 DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'renew','cost'=>Illuminate\Support\Facades\Crypt::encryptString('[]')]);
 $refused(fn()=>$composition['acquisition']->execute($op->id),'Acquisition action unavailable.');
 $ports->operation($op->fresh());same('renewal_acceptance_required',$op->fresh()->safe_code,'Renewal reaches its independent disabled gate');

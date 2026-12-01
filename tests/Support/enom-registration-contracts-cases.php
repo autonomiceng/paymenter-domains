@@ -136,10 +136,10 @@ $unpaidDomain=Domain::where('domain','unpaid-test-placeholder.com')->sole();$unp
 same('unpaid-test-placeholder.com',$unpaidDomain->reservation_name,'Native checkout creates the domain reservation');
 same('awaiting_payment',$unpaidOp->state,'Native checkout creates its awaiting-payment operation');
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($unpaidOp->id);
-same($before,count($GLOBALS['enomWire']['forms']),'Unpaid registration makes no Enom requests');expect(!isset($unpaidOp->fresh()->attempt['claim_key']),'Unpaid registration receives no worker claim');
+same($before,count($GLOBALS['enomWire']['forms']),'Unpaid registration makes no Enom requests');expect(!isset(($unpaidOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key']),'Unpaid registration receives no worker claim');
 $forged=['phase'=>'preflight','refused_at'=>$clock->now()->format(DATE_ATOM),'dispatch_attempted_at'=>null,'authorized_cost'=>null];
 try{$unpaidOp->update(['attempt'=>['test_call_refusals'=>[$forged]]]);throw new LogicException('Refusal history cannot be added outside a cap reset.');}catch(DomainException){}
-expect(!isset($unpaidOp->fresh()->attempt['test_call_refusals']),'Unpaid operation retains no forged cap history');Cache::flush();
+expect(!isset(($unpaidOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']),'Unpaid operation retains no forged cap history');Cache::flush();
 DB::table('services')->where('id',$unpaidOp->service_id)->update(['status'=>'cancelled']);DB::table('invoices')->where('id',$unpaidOp->invoice_id)->update(['status'=>'cancelled']);
 $turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
 if(!$turn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'tld_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);$turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();}

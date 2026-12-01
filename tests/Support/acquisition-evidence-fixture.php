@@ -83,7 +83,7 @@ function sealTransferForPolling(Operation $op, int $start, ?int $readingUntil = 
 {
     DB::transaction(static function () use ($op, $start, $readingUntil, $reply): void {
         $op->refresh();
-        $reply ??= array_intersect_key($op->attempt ?? [], ['execution' => true, 'corrections' => true]);
+        $reply ??= array_intersect_key($op->acquisitionAttempt()?->attempt() ?? [], ['execution' => true, 'corrections' => true]);
         restoreAcquisitionFixture(array_replace($op->getRawOriginal(), [
             'attempt' => null, 'started_at' => null, 'lease_expires_at' => null, 'request_fingerprint' => null,
         ]));

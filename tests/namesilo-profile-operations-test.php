@@ -54,7 +54,7 @@ foreach(['ok','unsent','lost','readfail','cap'] as $case){
     if($case==='ok'){$profiles->prepare($op,$context());}else{$refuse(fn()=>$profiles->prepare($op,$context()));}
     $row=ProfileContactOperation::where('operation_id',$op->id)->sole();
     same(match($case){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain','readfail'=>'created','cap'=>'ready'},$row->state,'Durable profile outcome');
-    same(1,Operation::where('domain_id',$op->domain_id)->count(),'No domain-operation child rows');same('absent',$op->fresh()->attempt['seal'],'Profile work cannot seal a purchase');
+    same(1,Operation::where('domain_id',$op->domain_id)->count(),'No domain-operation child rows');same(false,$op->fresh()->acquisitionAttemptFacts()?->sealed(),'Profile work cannot seal a purchase');
     same($money,$nativeMoney(),'Profile work preserves native money and jobs');
     same(in_array($case,['unsent','cap'],true)?0:1,$writes-$before,'One creation or proven zero physical mutation');
     if($case==='ok'){

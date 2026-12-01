@@ -84,18 +84,18 @@ $lowRegistry->register('enom',['token'],new class implements AccountVerifier {pu
 $lowBindings=new AccountBindings($lowRegistry);
 $lowEngine=new DomainOperations($claims,new RegistrationPreflight($lowBindings,new WriteFeatures(registration:true),new WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null)),$writer,$clock);$writer->engine=$lowEngine;
 $before=$writer->calls;$result=$lowEngine->execute($low->id);
-same(['held','registrar_balance_insufficient','absent'],[$result->state,$result->safe_code,$result->attempt['seal']],'Low funds holds before the seal');
+same(['held','registrar_balance_insufficient',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'Low funds holds before the seal');
 same($before,$writer->calls,'Low funds cannot send');
 $open($result)->assertSee('Not sent: registrar balance is too low. Add funds.')->assertSee('It will send automatically once funds are available.')->assertActionHidden('release')->assertDontSee('Check balance');
 expect(str_contains(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($result->domain->fresh())['step']??'','It will send automatically once funds are available.'),'Domain list shares automatic retry words');
 commerceReject(fn()=>$run($result,'release'));
 same('held',$result->fresh()->state,'A stale staff action cannot bypass automatic backoff');
-$originalClaim=$result->attempt['claim_key'];$funds='100.00';
+$originalClaim=$result->acquisitionAttempt()->claimKey();$funds='100.00';
 $clock->instant=$clock->now()->modify('+1 day');
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 // An unrelated refusal still needs a person; automatic retry grants no blanket recovery.
 $available=false;$result=$lowEngine->execute($low->id);
-same(['held','name_unavailable','absent'],[$result->state,$result->safe_code,$result->attempt['seal']],'Changed availability keeps its own unsent hold');
+same(['held','name_unavailable',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'Changed availability keeps its own unsent hold');
 same($before,$writer->calls,'Changed availability sends nothing');
 $noAudit=clone $result;$noAudit->policy=array_diff_key($result->policy,['balance_retry'=>true,'staff_actions'=>true]);
 expect(OperationClaims::balanceRefusalRetryable($noAudit),'The stored balance admission survives loss of the old audit fields');
@@ -106,7 +106,7 @@ try {
     config(['domains.enom_writes.registration'=>false]);
     $query=OperationClaims::query($unrelated,$unrelated->domain);
     $unrelated=$lowEngine->execute($unrelated->id);
-    same(['held','name_unavailable','absent'],[$unrelated->state,$unrelated->safe_code,$unrelated->attempt['seal']],'A first claim can encounter the same refusal');
+    same(['held','name_unavailable',false],[$unrelated->state,$unrelated->safe_code,$unrelated->acquisitionAttempt()->sealed()],'A first claim can encounter the same refusal');
     expect(!OperationClaims::balanceRefusalRetryable($unrelated),'An unrelated unsent claim needs its original recovery path');
 } finally {
     $query=$balanceQuery;
@@ -136,7 +136,7 @@ same(['held','name_unavailable',$before],[$result->state,$result->safe_code,$wri
 $open($result)->assertActionVisible('release')->callAction('release')->assertHasNoActionErrors();
 same('queued',$result->fresh()->state,'The second reviewed Release admits the request');
 $result=$lowEngine->execute($low->id);
-same($originalClaim,$result->attempt['claim_key'],'Reviewed recovery preserves the original unsent claim');
+same($originalClaim,$result->acquisitionAttempt()->claimKey(),'Reviewed recovery preserves the original unsent claim');
 same(['availability','quote','balance'],end($readers)->calls,'Reviewed recovery repeats the fresh preflight');
 same($before+1,$writer->calls,'A fresh reviewed Release sends once');
 $lowEngine->execute($low->id);same($before+1,$writer->calls,'Repeated execution never sends twice');
@@ -149,13 +149,13 @@ $result=$reconcile->run($low->id);
 same('succeeded',$result->state,'One-day balance recovery completes through original-attempt reconciliation');
 same('8.95',$result->cost['actual']['amount'],'Recovered purchase retains its proven charge');
 expect(RenewalAuthority::completed($result,$result->domain,$binding),'Recovered purchase has a valid billing anchor');
-same($originalClaim,$result->attempt['claim_key'],'Completion keeps the original claim identity');
+same($originalClaim,$result->acquisitionAttempt()->claimKey(),'Completion keeps the original claim identity');
 $lowEngine->execute($low->id);same($before+1,$writer->calls,'Completion and duplicate execution never resend');
 $foreign=clone $result;$policy=$foreign->policy;$policy['balance_retry']['generation']++;
 $foreign->policy=$policy;
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($foreign,$foreign->domain,$binding));
 $outside=clone $result;$policy=$outside->policy;
-$policy['balance_retry']['window_at']=(new DateTimeImmutable($result->attempt['dispatch_attempted_at']))->modify('+1 second')->format(DATE_ATOM);
+$policy['balance_retry']['window_at']=$result->acquisitionAttempt()->sentAt()->modify('+1 second')->format(DATE_ATOM);
 $outside->policy=$policy;
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($outside,$outside->domain,$binding));
 // Changed proof stops sending; scheduled local checks resume only after the exact original proof matches.
@@ -257,8 +257,8 @@ same('queued',$unclaimed->fresh()->state,'Pre-claim repair returns to the existi
 $step=static function()use($clock):void {$clock->instant=$clock->now()->modify('+21600 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());};
 $step();config(['domains.enom_writes.registration'=>true]);$failed=$new(placeholderComFixtureName('truth-read-placeholder.com'));config(['domains.enom_writes.registration'=>false]);
 $query=OperationClaims::query($failed,$failed->domain);$funds='100.00';$available=null;$before=$writer->calls;
-$result=$lowEngine->execute($failed->id);$claim=$result->attempt['claim_key'];$paid=$result->acquisitionAttempt()->claimFunding();
-same(['held','registrar_read_failed','absent'],[$result->state,$result->safe_code,$result->attempt['seal']],'A failed read is proven unsent');
+$result=$lowEngine->execute($failed->id);$claim=$result->acquisitionAttempt()->claimKey();$paid=$result->acquisitionAttempt()->claimFunding();
+same(['held','registrar_read_failed',false],[$result->state,$result->safe_code,$result->acquisitionAttempt()->sealed()],'A failed read is proven unsent');
 $failedPage=$open($result);
 $failedPage->assertSee("Not sent: couldn't read from the registrar. It will retry automatically.")->assertActionHidden('release');
 Illuminate\Support\Facades\Auth::setUser($staff);$nextTry=\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($result)->dueAt;
@@ -282,7 +282,7 @@ $open($result)->assertSee("Not sent: couldn't read from the registrar")->assertD
 $step();$available=true;$open($result)->callAction('release')->assertNotified('Hold released');
 $result=$lowEngine->execute($failed->id);
 expect($before!==$writer->calls,'Release after exhausted retries sends');
-same([$claim,$paid],[$result->attempt['claim_key'],$result->acquisitionAttempt()->claimFunding()],'Release keeps the original claim audit');
+same([$claim,$paid],[$result->acquisitionAttempt()->claimKey(),$result->acquisitionAttempt()->claimFunding()],'Release keeps the original claim audit');
 // A stored check may be admitted before an acceptance gate closes; it still needs no purchase claim to cancel.
 // The retry clock now spans multiple days. Simulate scheduled cost sync before a new checkout.
 DB::table('domains_prices')->where('server_id',$binding->serverId)->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s'),'fresh_until'=>$clock->now()->modify('+1 day')->format('Y-m-d H:i:s')]);
@@ -292,8 +292,8 @@ config(['domains.enom_writes.registration'=>true]);$priceHeld=$new(placeholderCo
 config(['domains.enom_writes.registration'=>false]);
 $query=OperationClaims::query($priceHeld,$priceHeld->domain);$funds='100.00';$quoteCost='6.01';$before=$writer->calls;
 $priceHeld=$lowEngine->execute($priceHeld->id);
-same(['held','registrar_price_increased','absent'],[$priceHeld->state,$priceHeld->safe_code,$priceHeld->attempt['seal']],'A higher live price holds the paid request before sealing');
-expect(!isset($priceHeld->attempt['test_call_refusals'])&&!isset($priceHeld->policy['balance_retry']),'Price hold has no earlier cap or balance recovery');
+same(['held','registrar_price_increased',false],[$priceHeld->state,$priceHeld->safe_code,$priceHeld->acquisitionAttempt()->sealed()],'A higher live price holds the paid request before sealing');
+expect(!isset($priceHeld->acquisitionAttempt()?->history()['test_call_refusals'])&&!isset($priceHeld->policy['balance_retry']),'Price hold has no earlier cap or balance recovery');
 same('paid',App\Models\Invoice::find($priceHeld->invoice_id)->status,'Price hold retains the paid invoice');
 $candidate = \Paymenter\Extensions\Servers\Domains\Services\PriceHoldRetries::candidate(...);
 expect($candidate($priceHeld), 'Writer-backed price hold is eligible');
@@ -309,17 +309,17 @@ foreach (['funding_basis' => 'complimentary', 'safe_code' => 'staff_review_requi
     $lookalike = $priceHeld->fresh(); $lookalike->$field = $value;
     expect(!$candidate($lookalike), 'Automatic price recovery checks '.$field);
 }
-$ceiling=$priceHeld->cost;$amount=$priceHeld->amount;$priceClaim=$priceHeld->attempt['claim_key'];$priceFunding=$priceHeld->acquisitionAttempt()->claimFunding();
+$ceiling=$priceHeld->cost;$amount=$priceHeld->amount;$priceClaim=$priceHeld->acquisitionAttempt()->claimKey();$priceFunding=$priceHeld->acquisitionAttempt()->claimFunding();
 foreach(['6.01','6.00'] as $quoteCost){
     $clock->instant=$clock->now()->modify('+600 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
     config(['domains.enom_writes.registration'=>true]);
     $open($priceHeld)->assertActionVisible('release')->callAction('release')->assertNotified('Hold released');
     config(['domains.enom_writes.registration'=>false]);
     $priceHeld=$lowEngine->execute($priceHeld->id);
-    same([$priceClaim,$priceFunding],[$priceHeld->attempt['claim_key'],$priceHeld->acquisitionAttempt()->claimFunding()],'Price retry retains the original claim and funding proof');
+    same([$priceClaim,$priceFunding],[$priceHeld->acquisitionAttempt()->claimKey(),$priceHeld->acquisitionAttempt()->claimFunding()],'Price retry retains the original claim and funding proof');
     same($ceiling['estimated'],$priceHeld->cost['estimated'],'Release retains the frozen cost ceiling');same($amount,$priceHeld->amount,'Release retains the customer total');
     if($quoteCost==='6.01'){
-        same(['held','registrar_price_increased','absent'],[$priceHeld->state,$priceHeld->safe_code,$priceHeld->attempt['seal']],'Release cannot bypass an unchanged higher quote');
+        same(['held','registrar_price_increased',false],[$priceHeld->state,$priceHeld->safe_code,$priceHeld->acquisitionAttempt()->sealed()],'Release cannot bypass an unchanged higher quote');
         same($before,$writer->calls,'Higher quote sends nothing after release');
     }
 }
@@ -338,7 +338,7 @@ $priceMoney=static function()use($automatic):array {
     }
     return $rows;
 };$money=$priceMoney();
-$original=[$automatic->attempt['claim_key'],$automatic->acquisitionAttempt()->claimFunding(),$automatic->cost,$automatic->amount];
+$original=[$automatic->acquisitionAttempt()->claimKey(),$automatic->acquisitionAttempt()->claimFunding(),$automatic->cost,$automatic->amount];
 $runtime=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
 $scheduled=static function(int $seconds)use($clock,$runtime):void {
     $clock->instant=$clock->now()->modify('+'.$seconds.' seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
@@ -351,7 +351,7 @@ same('queued',$automatic->fresh()->state,'The scheduler automatically releases t
 config(['domains.enom_writes.registration'=>false]);$automatic=$lowEngine->execute($automatic->id);
 same(['held','registrar_price_increased'],[$automatic->state,$automatic->safe_code],'A still higher quote returns to its price hold');
 same($before,$writer->calls,'An automatic retry never sends at the higher quote');
-same($original,[$automatic->attempt['claim_key'],$automatic->acquisitionAttempt()->claimFunding(),$automatic->cost,$automatic->amount],'Automatic recovery retains the original frozen purchase proof');
+same($original,[$automatic->acquisitionAttempt()->claimKey(),$automatic->acquisitionAttempt()->claimFunding(),$automatic->cost,$automatic->amount],'Automatic recovery retains the original frozen purchase proof');
 $quoteCost='6.00';DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 $scheduled(3600);same('held',$automatic->fresh()->state,'Orders off prevents automatic price release');
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
@@ -364,7 +364,7 @@ same($before+1,$writer->calls,'The automatic retry sends once after the price fa
 $lowEngine->execute($automatic->id);$scheduled(21600);config(['domains.enom_writes.registration'=>false]);$lowEngine->execute($automatic->id);
 same($before+1,$writer->calls,'Repeated scheduler and worker execution never double-send');
 same($money,$priceMoney(),'Automatic price retries retain invoice and payment rows without additional customer charges');
-same($original[0],$automatic->fresh()->attempt['claim_key'],'Successful readmission retains its original claim');
+same($original[0],$automatic->fresh()->acquisitionAttempt()->claimKey(),'Successful readmission retains its original claim');
 // The clock advanced; retain fresh catalogue rows for the following independent checkout.
 DB::table('domains_prices')->where('server_id',$binding->serverId)->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s'),'fresh_until'=>$clock->now()->modify('+1 day')->format('Y-m-d H:i:s')]);
 // A persistent increase exhausts three automatic tries without consuming staff recovery or refund history.
@@ -406,7 +406,7 @@ config(['domains.enom_writes.registration'=>true]);
 $current=fixtureOfferFacts($binding);$endings=$current->endings;$endings['com']['register']=[3];
 fixtureObserveOfferFacts($binding,$endings);
 $legacy=$lowEngine->execute((int)$legacy->id);
-same(['held','write_acceptance_required',null,[]],[$legacy->state,$legacy->safe_code,$legacy->started_at,$legacy->attempt??[]],'Acceptance gate stops before a claim');
+same(['held','write_acceptance_required',null,[]],[$legacy->state,$legacy->safe_code,$legacy->started_at,$legacy->acquisitionAttempt()?->attempt()??[]],'Acceptance gate stops before a claim');
 $retry=$legacy->policy['balance_retry'];same(null,$retry['claim_key'],'Retained retry has no purchase claim');
 $beforeCredit=$credit();$beforeSend=$writer->calls;$refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);
 $refunds->refundHeld($staff,(int)$legacy->id,'acceptance_unavailable');$legacy=$legacy->fresh();
@@ -416,7 +416,7 @@ same($retry,$legacy->policy['balance_retry'],'Closing retains immutable retry hi
 same((float)$beforeCredit+(float)$legacy->amount,(float)$credit(),'Pre-claim cancellation credits the paid order');
 $refunds->creditRejected((int)$legacy->id);same((float)$beforeCredit+(float)$legacy->amount,(float)$credit(),'Pre-claim credit is idempotent');
 $lowEngine->execute((int)$legacy->id);same($beforeSend,$writer->calls,'Closed retry cannot send');
-$foreign=clone $legacy;$attempt=$foreign->attempt;$attempt['terminal']['generation']++;
+$foreign=clone $legacy;$attempt=['terminal'=>$foreign->acquisitionTerminalProof()['evidence']];$attempt['terminal']['generation']++;
 commerceReject(fn()=>$foreign->update(['attempt'=>$attempt]));
 $dirty=clone $legacy;$dirty->cost=[...$dirty->cost,'actual'=>null];commerceReject(fn()=>$dirty->save());
 echo "Automatic balance recovery, manual acceptance recovery and shared reconciliation windows passed.\n";

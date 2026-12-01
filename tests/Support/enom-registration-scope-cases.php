@@ -45,7 +45,7 @@ $heldRead=$limiter->acquire($binding,RequestOrigin::Background);$before=count($G
 $worker->operation($sealedLimitOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Saturated account read slot defers before provider traffic');
 same('queued',$sealedLimitOp->fresh()->state,'Local read-capacity refusal remains retryable');
-same(1,count($sealedLimitOp->fresh()->attempt['capacity_deferrals']??[]),'First claim retains its bounded capacity deferral');
+same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'First claim retains its bounded capacity deferral');
 $limiter->release($binding,RequestOrigin::Background,$heldRead);Cache::flush();
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
 DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);
@@ -59,7 +59,7 @@ $GLOBALS['enomWire']['during']=static function(array $form)use($clock,$sealedLim
     if(($form['Command']??null)!=='GetBalance'){return;}
     $GLOBALS['enomWire']['during']=null;
     $GLOBALS['enomWire']['before']=static function()use($clock,$sealedLimitOp):void {
-        same('sealed',$sealedLimitOp->fresh()->attempt['seal']??null,'Limit hook runs after the paid operation is sealed');
+        same('sealed',($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']??null,'Limit hook runs after the paid operation is sealed');
         config(['domains.enom_test_sends_per_day'=>enomTestSendCount()]);
     };
 };
@@ -67,9 +67,9 @@ $worker->operation($sealedLimitOp->id);
 unset($GLOBALS['enomWire']['before']);$GLOBALS['enomWire']['during']=null;config(['domains.enom_test_sends_per_day'=>500]);
 same(['Check','PE_GetProductPrice','GetBalance'],array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),'Limit reached after seal refuses before Purchase enters cURL');
 same(['held','enom_test_call_cap'],[$sealedLimitOp->fresh()->state,$sealedLimitOp->fresh()->safe_code],'Post-seal unsent limit refusal becomes a retryable cap hold');
-same('purchase',$sealedLimitOp->fresh()->attempt['test_call_refusals'][0]['phase']??null,'Post-seal refusal is recorded as Purchase phase');
-same(1,count($sealedLimitOp->fresh()->attempt['capacity_deferrals']??[]),'Purchase cap retains earlier bounded capacity deferrals');
-expect(!isset($sealedLimitOp->fresh()->attempt['claim_key'],$sealedLimitOp->fresh()->attempt['seal'],$sealedLimitOp->fresh()->attempt['execution']),'Refusal clears seal and execution evidence');
+same('purchase',$sealedLimitOp->fresh()->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase']??null,'Post-seal refusal is recorded as Purchase phase');
+same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'Purchase cap retains earlier bounded capacity deferrals');
+expect(!isset(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['execution']),'Refusal clears seal and execution evidence');
 same([$sealedLimitUsed+3,$sealedPurchases],[enomTestSendCount(),enomTestSendCount('Purchase')],'Preflights stay counted; the refused Purchase records no attempt');
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 expect(Paymenter\Extensions\Servers\Domains\Services\OperationClaims::testCallRefusalRetryable($sealedLimitOp->fresh()),'Post-seal unsent refusal passes the staff release guard');
@@ -78,7 +78,7 @@ $sealedRelease=Paymenter\Extensions\Servers\Domains\Services\StaffOperationRevie
     Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($sealedLimitOp->fresh(),$sealedDomain),$clock);
 app(Paymenter\Extensions\Servers\Domains\Services\StaffOperations::class)->run($staff,(int)$sealedDomain->id,(int)$sealedLimitOp->id,'release',$sealedRelease,'The send limit refusal was verified as unsent');
 same('queued',$sealedLimitOp->fresh()->state,'Staff can release the post-seal unsent cap hold');
-same(1,count($sealedLimitOp->fresh()->attempt['capacity_deferrals']??[]),'Release preserves capacity deferrals alongside refusal history');
+same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'Release preserves capacity deferrals alongside refusal history');
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
 DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);
 DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$sealedLimitOp->id]);DB::table('domains_runtime_operations')->where('operation_id',$sealedLimitOp->id)->update(['due_at'=>0]);

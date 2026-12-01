@@ -62,7 +62,7 @@ foreach(StaffOperationReview::ACTIONS as $action=>$label){
     $page->call('$refresh');$render($page,'modal-'.$action);
     if($action==='refund'){$page->setActionData(['reason'=>'no'])->callMountedAction()->assertHasActionErrors(['reason'=>'min']);$page->call('$refresh');$render($page,'refusal-reason');}
 }
-$attempt=$release->attempt;expect(($attempt??[])===[],'Release fixture has no attempt evidence');
+$attempt=$release->acquisitionAttempt()?->attempt();expect(($attempt??[])===[],'Release fixture has no attempt evidence');
 $page=Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$release->id])
     ->assertActionVisible('release')->assertSee('Release hold');
 $render($page,'operation-release');
@@ -76,7 +76,7 @@ expect(str_contains($html,StaffOperationReview::CHANGED)&&str_contains($html,'up
 Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$release->id])->assertActionVisible('release')
     ->callAction('release')->assertNotified('Hold released')->assertActionNotMounted('release');
 same('queued',$release->fresh()->state,'Fresh release queues the unsent funded request without a modal');
-same($attempt,$release->fresh()->attempt,'Release retains the unsent attempt');
+same($attempt,$release->fresh()->acquisitionAttempt()?->attempt(),'Release retains the unsent attempt');
 // Every action that opens a confirmation has its wording, the same text its live dialog shows.
 foreach(['approve_charge','disposition','refund','credit','replacement'] as $action){expect(is_string($rows[$action]['description'])&&$rows[$action]['description']!=='','Confirmation wording: '.$action);}
 writeRenderArtifact($out.'/strings.json',json_encode($rows,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE));

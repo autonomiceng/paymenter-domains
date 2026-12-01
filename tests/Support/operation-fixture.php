@@ -118,7 +118,7 @@ $writer = new class($clock,$caps??null) implements AdmittedRegistrarDriver, \Pay
         if ($this->consume) { $this->engine->consume($op, $context, new \Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($op->binding, true, true, 25, static fn () => true,catalogue:$this->caps)); commerceReject(fn () => $this->engine->consume($op, $context, new \Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($op->binding, true, true, 25, static fn () => true,catalogue:$this->caps))); }
         $context->claimRead($context->binding); $this->calls++; $this->last = $op; $this->context = $context;
         $saved = Operation::where('operation_key', $op->operationKey)->sole();
-        same('sealed', $saved->attempt['seal'], 'Seal durably committed before writer');
+        same('sealed', ($saved->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Seal durably committed before writer');
         expect($saved->acquisitionAttempt()?->sealFunding() !== null, 'Native funding checked again at seal');
         if ($this->during) { ($this->during)($saved); }
         if ($this->fail) { throw new RuntimeException('Synthetic response lost after send'); }

@@ -39,7 +39,7 @@ $restore = changeAcquisitionEvidence($completed, 'admission', static function (a
 });
 try {
     Cache::flush(); same(RenewalCode::Cost,$admit->check($request)->code,'No ordinary proof means Cost, never inferred from Active');
-    commerceReject(fn()=>$completed->fresh()->update(['attempt'=>$completed->attempt]));
+    commerceReject(fn()=>$completed->fresh()->update(['attempt'=>$completed->acquisitionAttempt()?->attempt()]));
 } finally { $restore(); }
 App\Models\Server::find($completed->server_id)->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null); $invoice=$billing->invoice($completed->domain_id,$user);

@@ -4,12 +4,17 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\LiveReservations;
 Operation::updating(static function(Operation $op):void {
-    // A renewal seals on its attempt row in the save that starts it running; other writes seal in their JSON record.
-    $sealing=$op->action==='renew'?$op->getOriginal('state')!=='running'&&$op->state==='running'
-        :($op->getOriginal('attempt')['seal']??'absent')!=='sealed'&&($op->attempt['seal']??null)==='sealed';
-    if((int)$op->id===($GLOBALS['nsOperation']??null)&&$sealing){
+    if ((int)$op->id!==($GLOBALS['nsOperation']??null)) { return; }
+    $sealing=match (true) {
+        $op->action==='renew' => $op->getOriginal('state')!=='running'&&$op->state==='running',
+        AcquisitionAttempt::key($op->action)!==null => $op->isDirty('transition_revision')&&($facts=$op->acquisitionAttemptFacts())?->sealed()
+            && $facts->operationRevision===$op->transition_revision,
+        default => ($op->getOriginal('attempt')['seal']??'absent')!=='sealed'&&($op->attempt['seal']??null)==='sealed',
+    };
+    if($sealing){
         expect($GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact durable reservation must exist before engine seal is saved');
     }
 });
@@ -20,8 +25,9 @@ function curl_exec($h): bool {
     $cmd=basename(parse_url($url,PHP_URL_PATH));$GLOBALS['nsPhysical'][]=$cmd;
     if(AdmittedTransport::feature($cmd)!=='catalogue'){
         $op=Operation::findOrFail($GLOBALS['nsOperation']);$renewal=$op->action==='renew'?\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op):null;
-        same('sealed',$renewal?($renewal->sealed()?'sealed':'absent'):$op->attempt['seal'],'Durable engine seal precedes physical send');
-        expect($renewal?$renewal->sentAt()!==null:isset($op->attempt['dispatch_attempted_at']),'Dispatch marker precedes physical send');
+        $purchase=AcquisitionAttempt::key($op->action)!==null;
+        same(true,$renewal?$renewal->sealed():($purchase?$op->acquisitionAttempt()?->sealed():($op->attempt['seal']??null)==='sealed'),'Durable engine seal precedes physical send');
+        expect($renewal?$renewal->sentAt()!==null:($purchase?$op->acquisitionAttempt()?->sentAt()!==null:isset($op->attempt['dispatch_attempted_at'])),'Dispatch marker precedes physical send');
         same(false,$GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact grant consumed at physical handoff');
         if($op->funding_basis==='paid_invoice'){$funded = $op->action === 'renew' ? \Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFundingLedger::funded($op) : ($op->acquisitionAttempt()?->sealFunding() !== null);
             expect($funded,'Native funding sealed before paid send');}

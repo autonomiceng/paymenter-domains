@@ -26,13 +26,13 @@ foreach(['register','transfer','register'] as $i=>$action){
     $worker->operation($op->id);
     $monetaryForms = array_filter($GLOBALS['enomWire']['forms'], static fn($form) => in_array($form['Command'] ?? null, ['Purchase', 'TP_CreateOrder', 'Extend'], true));
     same(1,count($monetaryForms),'One authenticated monetary send: '.json_encode([
-        'state'=>$op->fresh()->state,'safe_code'=>$op->fresh()->safe_code,'attempt'=>$op->fresh()->attempt,
+        'state'=>$op->fresh()->state,'safe_code'=>$op->fresh()->safe_code,'attempt'=>$op->fresh()->acquisitionAttempt()?->attempt(),
         'used'=>DB::table(Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimitSchema::SENDS)->count(),
         'commands'=>array_column($GLOBALS['enomWire']['forms'],'Command'),
         'config'=>[config('domains.enom_identity.environment'),config('domains.enom_catalogue.enabled'),config('domains.enom_writes.registration')],
     ]));
     $formsAfterDispatch = count($GLOBALS['enomWire']['forms']);
-    same($action==='register'?'pending':'uncertain',$op->fresh()->state,'Acknowledgement never completes acquisition');same('sealed',$op->fresh()->attempt['seal'],'Actual paid operation sealed');if($action==='register'){$registered=$op->fresh();}
+    same($action==='register'?'pending':'uncertain',$op->fresh()->state,'Acknowledgement never completes acquisition');same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Actual paid operation sealed');if($action==='register'){$registered=$op->fresh();}
     $freshPorts=installedRuntimePorts();$freshPorts->register($binding->fingerprint,$auth->enomRuntimeFactory($binding,$clock,$features,$accepted,$renewalAccepted,$precheck));
     Cache::flush();(new RuntimeWork($clock,$freshPorts))->operation($op->id);same($formsAfterDispatch,count($GLOBALS['enomWire']['forms']),'Reconstructed worker never replays');
     expect(DB::table('domains_read_budgets')->where('server_id',$binding->serverId)->value('used')>=1,'Physical send counted');
@@ -40,6 +40,6 @@ foreach(['register','transfer','register'] as $i=>$action){
 $clock->at=$clock->at->modify('+61 seconds');Cache::flush();$op=$new(placeholderComFixtureName('lost-after-send-placeholder.com'));resetWire(['timeout'=>true]);$worker->operation($op->id);
 same('uncertain',$op->fresh()->state,'Timeout after send remains uncertain');same(1,count($GLOBALS['enomWire']['forms']),'Timeout sends once');
 Cache::flush();$worker->operation($op->id);same(1,count($GLOBALS['enomWire']['forms']),'Timeout never replayed');
-expect(!str_contains(json_encode($op->fresh()->attempt),'SYNTHETIC-WIRE-TOKEN'),'No credentials retained in outcome');
+expect(!str_contains(json_encode($op->fresh()->acquisitionAttempt()?->attempt()),'SYNTHETIC-WIRE-TOKEN'),'No credentials retained in outcome');
 echo "Installed exchange acquisition routing passed.\n";
 require __DIR__.'/runtime-enom-held.php';
