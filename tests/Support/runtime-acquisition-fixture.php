@@ -2,12 +2,13 @@
 // Fresh ZIP composition and native paid work; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
+require_once __DIR__.'/offline-acquisition.php';
 require __DIR__.'/commerce.php';require __DIR__.'/native-commerce.php';
 use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Capabilities,CostUnit,Disposition,DriverResult,Environment,Evidence,Money,QuoteEvidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionPort, AcquisitionPorts, CartAdmission, CheckoutEligibility, InvoiceBinding, NativeCatalogue, OperationClaims, PriceCatalogue, Rdap, Refunds, RegistrarRegistry, RegistrationProfiles, RenewalAcceptance, RuntimeComposition, RuntimePorts, RuntimeWork, SellerPolicies, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionPort, AcquisitionPorts, CartAdmission, CheckoutEligibility, InvoiceBinding, NativeCatalogue, OperationClaims, PriceCatalogue, Rdap, Refunds, RegistrarRegistry, RenewalAcceptance, RuntimeComposition, RuntimePorts, RuntimeWork, SellerPolicies, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Registration,Transfer,Management};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 expect(!is_link(base_path('extensions/Servers/Domains')),'Acquisition tests use extracted ZIP bytes');
@@ -73,7 +74,7 @@ $transferPort=AcquisitionPort::transfer($binding,$freshBindings,$clock,$features
 foreach([
     AcquisitionPort::transfer($binding,$freshBindings,$clock,new WriteFeatures(true,true),$accepted,$transfer,$precheck),
     AcquisitionPort::transfer($binding,$freshBindings,$clock,$features,new WriteAcceptance($binding,true,true,25,catalogue: $GLOBALS['caps']??null),$transfer,$precheck),
-    AcquisitionPort::transfer($binding,$freshBindings,$clock,$features,$accepted,$transfer,$precheck,new RegistrationProfiles($binding,new OperationClaims($bindings,$clock),$clock,$offline)),
+    AcquisitionPort::transfer($binding,$freshBindings,$clock,$features,$accepted,$transfer,$precheck,offlineRegistrationProfiles($other,new OperationClaims($bindings,$clock),$clock,$offline)),
 ] as $differentPolicy){$refused(fn()=>new AcquisitionPorts($binding,$registrationPort,$differentPolicy),'Acquisition policy objects differ.');}
 $refused(fn()=>AcquisitionPort::registration($binding,$freshBindings,$clock,$features,$accepted,$transfer),'Registration protocol action mismatch.');
 try { AcquisitionPort::transfer($binding,$freshBindings,$clock,$features,$accepted,$register,$precheck);throw new RuntimeException('Expected typed transfer refusal'); }
@@ -85,13 +86,13 @@ $refused(fn()=>AcquisitionPort::registration(new AccountBinding('unavailable',1,
 $refused(fn()=>AcquisitionPort::registration($other,$freshBindings,$clock,$features,$accepted,$register),'Registration policy composition is unavailable.');
 $refused(fn()=>RuntimeComposition::make($binding,$freshBindings,$clock,$features,$accepted,$renewAccepted,$precheck,$register,$transfer,$offline,new Management($other,$offline)),'Runtime management binding changed.');
 // NameSilo requires one exact profile object across acceptance, both preflights and protocols.
-$profiles=new RegistrationProfiles($other,new OperationClaims($bindings,$clock),$clock,$offline);
+$profiles=offlineRegistrationProfiles($other,new OperationClaims($bindings,$clock),$clock,$offline);
 $nsAccept=new WriteAcceptance($other,true,true,25,$profiles,catalogue: $GLOBALS['caps']??null);
 $nsRegistration=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Registration($other,$profiles,$offline);
 $nsTransfer=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Transfer($other,$profiles,$offline);
 $nsSelector=new AcquisitionPorts($other,AcquisitionPort::registration($other,$bindings,$clock,$features,$nsAccept,$nsRegistration,$profiles),
     AcquisitionPort::transfer($other,$bindings,$clock,$features,$nsAccept,$nsTransfer,$precheck,$profiles));
-$wrongProfiles=new RegistrationProfiles($other,new OperationClaims($bindings,$clock),$clock,$offline);
+$wrongProfiles=offlineRegistrationProfiles($other,new OperationClaims($bindings,$clock),$clock,$offline);
 $refused(fn()=>AcquisitionPort::registration($other,$bindings,$clock,$features,$nsAccept,$nsRegistration,$wrongProfiles),'Registration policy composition is unavailable.');
 $refused(fn()=>AcquisitionPort::transfer($other,$bindings,$clock,$features,$nsAccept,$nsTransfer,$precheck,$wrongProfiles),'Registration policy composition is unavailable.');
 $ports=installedRuntimePorts();$ports->register($binding->fingerprint,fn()=>$composition);app()->instance(RuntimePorts::class,$ports);

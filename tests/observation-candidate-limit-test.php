@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationProjection,ObservationSchema,ObservationWork,OwnerRecords,ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 require_once __DIR__.'/Support/staff-panel.php';
-\Paymenter\Extensions\Servers\Domains\Services\DnsTemplatesSchema::install();
+\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplatesSchema::install();
 // The combined child-host limit is a specific hold; reducing its sources makes retry work.
 [$d,$driver]=$holding('candidate-limit-placeholder.com');
 // The registration fixture rewinds the clock; isolate this case from earlier quota windows.

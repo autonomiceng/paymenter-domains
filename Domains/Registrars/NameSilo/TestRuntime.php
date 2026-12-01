@@ -34,8 +34,8 @@ final class TestRuntime
             $exchange=$transport->exchange();
             // The order's contact is created inside the purchase's registration or transfer scope, so it needs its own send grant.
             $profileTransport=new AdmittedTransport($binding,$credentials);
-            $profiles=new RegistrationProfiles($binding,new OperationClaims($bindings,$clock),$clock,$exchange,
-                operations:new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
+            $profiles=new RegistrationProfiles($binding,
+                new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
             $features=new WriteFeatures(registration:self::enabled($binding,'registration'),transfer:NameSiloFeatureSettings::accepted($binding,'transfer'),
                 renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),management:NameSiloFeatureSettings::accepted($binding,'management'));
             $check=static function(AccountBinding $current)use($binding,$bindings,$revision,$settings):bool {

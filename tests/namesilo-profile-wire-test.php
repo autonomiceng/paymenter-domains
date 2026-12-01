@@ -60,8 +60,13 @@ foreach(['ok','unsent','lost','badread','readfail','drift'] as $mode){
         if($command==='contactAdd'){throw new \RuntimeException('Synthetic profile prewire refusal');}
     }:null]);
     $features=new WriteFeatures(registration:true);
-    $profileOps=new ProfileContactOperations($binding,$claims,$clock,$profileTransport->reservation,$profileTransport->exchange());
-    $profiles=new RegistrationProfiles($binding,$claims,$clock,static fn()=>throw new \LogicException('No legacy profile sender'),operations:$profileOps);
+    $authority=[];
+    $profileOps=new ProfileContactOperations($binding,$claims,$clock,$profileTransport->reservation,$profileTransport->exchange(),
+        static function(string $stage,bool $passed)use(&$authority):void {
+            same(0,DB::transactionLevel(),'Contact diagnostics run outside locks');
+            $authority[$stage]=$passed;
+        });
+    $profiles=new RegistrationProfiles($binding,$profileOps);
     $accepted=new WriteAcceptance($binding,true,true,25,$profiles,catalogue: $GLOBALS['caps']??null);$fresh=new RegistrationPreflight($freshBindings,$features,$accepted,$profiles);
     $protocol=new Registration($binding,$profiles,$purchaseTransport->exchange());$protocol->useReservation($purchaseTransport->reservation);
     $bridge=new Writer($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);$engine=new DomainOperations($claims,$fresh,$bridge,$clock);
@@ -69,6 +74,8 @@ foreach(['ok','unsent','lost','badread','readfail','drift'] as $mode){
     $row=ProfileContactOperation::where('operation_id',$op->id)->sole();
     same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain',default=>'created'},$row->state,'Durable physical profile outcome');
     same($mode==='ok'?'pending':'held',$result->state,'Only proven profile reaches purchase');
+    same(match($mode){'ok'=>['before'=>true,'after'=>true],'drift'=>['before'=>true,'after'=>false],
+        default=>['before'=>true]},$authority,'Receipt distinguishes authority drift from unreadable proof');
     same($mode==='unsent'?0:1,count(array_filter($GLOBALS['profilePhysical'],static fn($c)=>$c==='contactAdd')),'At most one physical contact creation');
     same($mode==='ok'?1:0,count(array_filter($GLOBALS['profilePhysical'],static fn($c)=>$c==='registerDomain')),'Only successful proof consumes purchase grant');
     same($before['spend_micros']+($mode==='ok'?6000000:0),$ledger->usage($binding)['spend_micros'],'Profile creation reserves a call but no spend');

@@ -28,8 +28,13 @@ foreach(['{"sell":','"invalid"',OfferState::json(['sell'=>[]]),OfferState::json(
     expect($refused,'Unreadable intent still refuses publication');
     same($before,StaffCommands::stamp($binding->serverId),'Refused publication preserves all saved state');
 }
+$healthy = $tlds[0]->fresh();
+$facts = $source->page(collect([$healthy, $broken->fresh()]));
+same(false, $facts[$healthy->id]['own'], 'The readable comparison uses default pricing');
+expect($facts[$broken->id]['unreadable'] && $facts[$broken->id]['pricing'] !== $facts[$healthy->id]['pricing'],
+    'Unreadable pricing is distinct from the confirmed default');
 // Bad account defaults are the account's problem: TLD pricing stays readable, sales stop and holders keep their renewal price.
-DB::table('domains_tlds')->where('id',$broken->id)->delete();$healthy=$tlds[0]->fresh();
+DB::table('domains_tlds')->where('id',$broken->id)->delete();
 $renewal=static fn(array $fact):?string=>collect($fact['prices'])->first(fn($p)=>$p['action']==='renew'&&$p['term']===1)['retail']??null;
 $retained=$renewal($source->page(collect([$healthy]))[$healthy->id]);expect($retained!==null,'Fixture has a saved holder renewal price');
 $savedDefaults=OfferState::decode(DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults'));

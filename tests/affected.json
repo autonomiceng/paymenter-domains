@@ -21,6 +21,10 @@
     "composer.lock"
   ],
   "explicit": {
+    "Domains/Http/Controllers/OwnedTransferController.php": ["tests/test_registration_browser.py"],
+    "Domains/Http/Controllers/StorefrontController.php": ["tests/test_registration_browser.py"],
+    "Domains/Presentation/TermFacts.php": ["tests/test_registration_browser.py"],
+    "Domains/resources/views/storefront/registration-terms.blade.php": ["tests/test_registration_browser.py"],
     "Domains/Management/Changes/ManagementAuthority.php": ["tests/management-deadline-test.php", "tests/management-read-contention-test.php", "tests/management-send-recovery-test.php", "tests/management-durable-sequence-test.php"],
     "Domains/Management/Records/DnsTemplateWrites.php": ["tests/staff-dns-template-controls-test.php", "tests/site-dns-default-test.php", "tests/template-recovery-test.php"],
     "Domains/Operations/Authority/PurchaseEvidence.php": ["tests/reconciliation-captured-test.php", "tests/reconciliation-history-test.php", "tests/reconciliation-authority-test.php"],
@@ -33,6 +37,9 @@
     "Domains/Money/Native/MoneyLockContext.php": ["tests/refund-contention-test.php"],
     "tests/staff-tld-pricing-render.php": ["tests/staff-sales-setup-action-test.php"],
     "tests/Support/refund-browser-kernel.php": ["tests/test_staff_refund_browser.py"],
+    "tests/order-contact-form-test.php": ["tests/test_registration_browser.py"],
+    "tests/storefront-unsold-ending-test.php": ["tests/test_registration_browser.py"],
+    "tests/transfer-entry-test.php": ["tests/test_registration_browser.py"],
     "Domains/Data/RequestContext.php": ["tests/enom-history-scan-test.php", "tests/renewal-history-deadline-proof-test.php"],
     "Domains/Services/StaffSettingsReview.php": ["tests/renewal-answer-retained-proof-test.php"],
     "Domains/Services/HoldingLocks.php": ["tests/renewal-worker-contention-test.php", "tests/renewal-proof-observed-test.php"],
@@ -113,6 +120,7 @@
     "tests/Support/enom-transfer-arrival-cases.php": ["tests/test_installed_package_enom_transfer.py"],
     "tests/Support/enom-transfer-preflight-cases.php": ["tests/test_installed_package_enom_transfer.py"],
     "tests/Support/runtime-acquisition-dispatch.php": ["tests/test_installed_package_acquisition.py"],
+    "tests/Support/runtime-acquisition-fixture.php": ["tests/test_installed_package_acquisition.py"],
     "tests/Support/runtime-acquisition-guards.php": ["tests/test_installed_package_acquisition.py"],
     "tests/contract/offline.php": ["tests/test_runner.py"],
     "tests/Support/renewal-holding.php": [

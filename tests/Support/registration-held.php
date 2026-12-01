@@ -1,6 +1,7 @@
 <?php
 // Installed-package default authority acceptance; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/offline-acquisition.php';
 require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/commerce.php';require __DIR__.'/native-commerce.php';require __DIR__.'/staff-panel.php';
 use App\Models\{Currency,Server};
@@ -8,7 +9,7 @@ use Illuminate\Support\Facades\{DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{Action,AdmittedOperation,Environment,Money,Query,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, NativeCatalogue, OperationClaims, RegistrationProfiles, RuntimePorts, RuntimeWork, SellerPolicies, StaffSettingsReview as Review, StaffSettingsWrites, Storefront, WriteAcceptance, WriteFeatures, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, NativeCatalogue, OperationClaims, RuntimePorts, RuntimeWork, SellerPolicies, StaffSettingsReview as Review, StaffSettingsWrites, Storefront, WriteAcceptance, WriteFeatures, WriteHeld};
 PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
 $entry=new Paymenter\Extensions\Servers\Domains\Domains;$entry->boot();
 same([],app(Storefront::class)->endings(),'Fresh installed catalogue exposes no registration offers');
@@ -89,7 +90,7 @@ app(RuntimeWork::class)->operation($op->id);same($before,$op->fresh()->getRawOri
 commerceReject(fn()=>$ports->operation($op));Queue::assertNothingPushed();
 // Hit the real writer entry with an adversarial descriptor: the default feature must refuse first.
 $features=new WriteFeatures;$exchange=static fn()=>throw new RuntimeException('Default features must precede all wire calls');
-$profiles=new RegistrationProfiles($binding,app(OperationClaims::class),app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class),$exchange);
+$profiles=offlineRegistrationProfiles($binding,app(OperationClaims::class),app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class),$exchange);
 $protocol=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Registration($binding,$profiles,$exchange);
 $writer=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Writer($binding,$features,new WriteAcceptance($binding,catalogue: $GLOBALS['caps']??null),static fn()=>throw new RuntimeException('Default features must precede engine resolution'),$protocol);
 $admitted=new AdmittedOperation($binding,new Query($queuedName,Action::Register,1),'operation','claim',1,'funding',str_repeat('a',64),new Money('6.00','USD'));

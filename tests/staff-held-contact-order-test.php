@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts,Staff};
-use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
@@ -35,14 +35,7 @@ $refused=static function(callable $work,string $label,string $message):void {
 $changed='This request changed. Reload the page and try again.';$original='This hold requires its original recovery or evidence path.';
 
 // The order's own contact grant, as the installed runtime gives it: a local cap refusal stops before any send.
-$grants=new class($binding) implements WriteReservation {
-    public ?int $active=null;public bool $reserved=false;public bool $consumed=false;public bool $cap=false;public ?Closure $fail=null;
-    public function __construct(private AccountBinding $binding){}
-    public function bindsTo(AccountBinding $b):bool{return $this->binding->matches($b);}
-    public function run(string $feature,int $id,Closure $work):mixed{$this->active=$id;$this->reserved=$this->consumed=false;try{return $work();}finally{$this->active=null;}}
-    public function reserve(string $command,#[SensitiveParameter] array $parameters,?Money $cost=null):void{if($this->fail){($this->fail)();}if($this->cap){throw new RuntimeException('Synthetic local cap');}$this->reserved=true;}
-    public function unconsumed(int $id):bool{return $this->active===$id&&$this->reserved&&!$this->consumed;}
-};
+$grants=new OfflineProfileReservation($binding);
 $sent=(object)['contactAdd'=>0,'registerDomain'=>0,'readFails'=>false];
 $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,$grants):string {
     if($command==='contactAdd'){$grants->consumed=true;$sent->contactAdd++;}
@@ -52,8 +45,7 @@ $wire=static function($origin,$command,$parameters,$timeout)use($exchange,$sent,
 };
 $compose=static function()use($binding,$claims,$clock,$grants,$wire,$freshBindings,&$engine):DomainOperations {
     $features=new WriteFeatures(registration:true);
-    $profiles=new RegistrationProfiles($binding,$claims,$clock,static fn()=>throw new LogicException('The older direct sender must not run'),
-        operations:new ProfileContactOperations($binding,$claims,$clock,$grants,$wire));
+    $profiles=new RegistrationProfiles($binding,new ProfileContactOperations($binding,$claims,$clock,$grants,$wire));
     $acceptance=new WriteAcceptance($binding,true,true,25,$profiles,catalogue:$GLOBALS['caps']??null);
     $protocol=new NameSilo\Registration($binding,$profiles,$wire);
     $bridge=new NameSilo\Writer($binding,$features,$acceptance,static function()use(&$engine){return $engine;},$protocol);

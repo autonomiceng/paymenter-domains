@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{ContactProfile,Operation,ProfileContactOperation as ProfileOperation};
 use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactProfiles;
 /** One contactAdd, then read-only recovery by its durably returned ID. Explicit injection only. */
@@ -12,7 +12,8 @@ final class ProfileContactOperations
 {
     private readonly \SensitiveParameterValue $exchange;
     public function __construct(private readonly AccountBinding $binding,private readonly OperationClaims $claims,
-        private readonly Clock $clock,private readonly WriteReservation $reservation,#[\SensitiveParameter] \Closure $exchange)
+        private readonly Clock $clock,private readonly WriteReservation $reservation,#[\SensitiveParameter] \Closure $exchange,
+        #[\SensitiveParameter] private readonly ?\Closure $diagnostic=null)
     {
         if($binding->registrarKey!=='namesilo'||!$reservation->bindsTo($binding)){throw new \DomainException('Profile transport binding unavailable.');}
         $this->exchange=new \SensitiveParameterValue($exchange);
@@ -32,7 +33,7 @@ final class ProfileContactOperations
                 'payload_digest'=>OperationClaims::payloadDigest($op),'state'=>'ready',
                 'attempt'=>['claim_key'=>bin2hex(random_bytes(16)),'parent_claim'=>$op->acquisitionAttempt()->claimKey(),'seal'=>'absent','send_state'=>'definitely_unsent']]));}
             $this->matches($row,$op,$owner);return $row;
-        });
+        },'before');
         try {return $this->profile($op);}catch(\Throwable){} // Fresh verified evidence survives worker reconstruction.
         $worker=null;
         try {
@@ -108,7 +109,7 @@ final class ProfileContactOperations
         $id=$row->attempt['provider_id'];
         $body=$ctx->withinRead($this->binding,fn($remaining)=>$this->exchange('contactList',['contact_id'=>$id],$remaining));
         RegistrationProfiles::requireReadback(self::reply($body,'contactList'),$parameters,$id);
-        $this->authority($op,fn(int $owner)=>$this->matches($row,$op,$owner));
+        $this->authority($op,fn(int $owner)=>$this->matches($row,$op,$owner),'after');
         // Fixed proof bytes make a crash after recording but before linking idempotent.
         $profile=ContactProfiles::recordCreated($this->binding,(int)$row->user_id,$id,$contact,false,
             ['operation'=>$op->operation_key,'payload'=>$row->payload_digest,'observed_at'=>$row->attempt['received_at']]);
@@ -130,15 +131,24 @@ final class ProfileContactOperations
             ||($details['registration_proof']??null)!==['operation'=>$op->operation_key,'payload'=>$row->payload_digest,'observed_at'=>$row->attempt['received_at']]){throw new \DomainException('Profile ownership proof unavailable.');}
         return $profile;
     }
-    private function authority(Operation $op,\Closure $work): mixed
-    {return $this->claims->withProfileAuthority($op,function($binding,$owner)use($work){$this->binding->requireMatch($binding);return $work($owner);});}
+    private function authority(Operation $op,\Closure $work,?string $stage=null): mixed
+    {
+        try {
+            $result=$this->claims->withProfileAuthority($op,function($binding,$owner)use($work){$this->binding->requireMatch($binding);return $work($owner);});
+        }catch(ProfileAuthorityMismatch|AccountBindingMismatch $error){
+            if($stage!==null&&$this->diagnostic!==null){($this->diagnostic)($stage,false);}
+            throw $error;
+        }
+        if($stage!==null&&$this->diagnostic!==null){($this->diagnostic)($stage,true);}
+        return $result;
+    }
     private function matches(ProfileOperation $row,Operation $op,int $owner): void
     {
         if($row->operation_id!==(int)$op->id||$row->user_id!==$owner||$row->server_id!==$this->binding->serverId
             ||$op->server_id!==$row->server_id||$op->registrar_key!=='namesilo'
             ||$row->account_fingerprint!==$this->binding->fingerprint||$op->account_fingerprint!==$row->account_fingerprint
             ||$row->authority_generation!==$op->authority_generation||$row->payload_digest!==OperationClaims::payloadDigest($op)
-            ||($row->attempt['parent_claim']??null)!==$op->acquisitionAttempt()?->claimKey()){throw new \DomainException('Profile operation authority changed.');}
+            ||($row->attempt['parent_claim']??null)!==$op->acquisitionAttempt()?->claimKey()){throw new ProfileAuthorityMismatch('Profile operation authority changed.');}
     }
     private function change(ProfileOperation $row,\Closure $changes): void
     {DB::transaction(function()use($row,$changes):void {$r=ProfileOperation::whereKey($row->id)->lockForUpdate()->firstOrFail();$data=$changes($r);if($data!==[]){$this->update($r,$data);}});}

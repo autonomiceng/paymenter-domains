@@ -199,6 +199,7 @@ same(false, GuardedTransport::durableRegistration(['registration' => ['accepted'
 if (getenv('OTE_SELF_TEST_NATIVE')) {
     foreach (glob($output.'/*attempt-private*.json') as $private) { unlink($private); }
     putenv('NAMESILO_SANDBOX_API_KEY=offline-secret-token');
+    $registrationCost = '6.00'; $renewalCost = '8.95';
     $state = (object) ['profile' => [], 'locked' => 'Yes', 'expiry' => gmdate('Y-m-d', strtotime('+1 year')), 'record' => false, 'renewed' => false];
     $scenario = (string) getenv('OTE_SELF_TEST_SCENARIO'); $profileRead = str_starts_with($scenario, 'profile-read');
     if ($scenario === 'profile-read-claim') {
@@ -210,7 +211,8 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
         });
     }
     $wire = new GuardedTransport('offline-secret-token', !$profileRead, $output,
-        static function ($command, $p) use ($state, &$wire, &$op): TransportResponse {
+        static function ($command, $p) use ($state, &$wire, &$op, $registrationCost, $renewalCost): TransportResponse {
+            $historyCost = $state->renewed ? $renewalCost : $registrationCost;
             $r = ['code' => 300, 'detail' => 'synthetic'];
             if ($command === 'contactAdd') { $state->profile = $p; $r['contact_id'] = '101'; }
             elseif ($command === 'contactList') {
@@ -228,9 +230,9 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
                 if ($scenario === 'profile-read-malformed') { unset($r['code']); }
                 if ($scenario === 'profile-read-transport') { throw new RuntimeException('Synthetic read failure'); }
             } elseif ($command === 'getAccountBalance') { $r['balance'] = '100.00'; }
-            elseif ($command === 'getPrices') { $r['com'] = $r['net'] = ['registration' => '8.95', 'renew' => '8.95', 'transfer' => '8.95']; }
+            elseif ($command === 'getPrices') { $r['com'] = $r['net'] = ['registration' => $registrationCost, 'renew' => $renewalCost, 'transfer' => '8.95']; }
             elseif ($command === 'checkRegisterAvailability') {
-                foreach (explode(',', $p['domains']) as $name) { $r['available'][] = ['domain' => $name, 'price' => 8.95, 'premium' => 0, 'duration' => 1, 'renew' => 9.95]; }
+                foreach (explode(',', $p['domains']) as $name) { $r['available'][] = ['domain' => $name, 'price' => (float) $registrationCost, 'premium' => 0, 'duration' => 1, 'renew' => 9.95]; }
                 if (count($r['available']) === 1) {
                     $row = $r['available'][0];
                     if (getenv('OTE_SELF_TEST_SCENARIO') === 'missing-premium') { unset($row['premium']); }
@@ -239,7 +241,7 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
                 }
             } elseif ($command === 'registerDomain' || $command === 'renewDomain') {
                 if ($command === 'renewDomain' && getenv('OTE_SELF_TEST_SCENARIO') === 'renewal-transport-failure') { throw new RuntimeException('offline-secret-token'); }
-                $r += ['message' => 'synthetic', 'domain' => $p['domain'], 'order_amount' => '8.95'];
+                $r += ['message' => 'synthetic', 'domain' => $p['domain'], 'order_amount' => $command === 'renewDomain' ? $renewalCost : $registrationCost];
                 if ($command === 'registerDomain' && getenv('OTE_SELF_TEST_SCENARIO') === 'malformed-registration') { unset($r['order_amount']); }
                 if ($command === 'registerDomain' && str_starts_with((string) getenv('OTE_SELF_TEST_SCENARIO'), 'unknown-')) { $r = ['code' => null, 'detail' => null]; }
                 if ($command === 'renewDomain') { $state->renewed = true; $state->expiry = (new DateTimeImmutable($state->expiry))->modify('+1 year')->format('Y-m-d'); }
@@ -249,12 +251,12 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
                     'private' => 'No', 'auto_renew' => 'No', 'traffic_type' => 'Custom DNS', 'email_verification_required' => 'No', 'portfolio' => '', 'forward_url' => 'N/A', 'forward_type' => 'N/A', 'nameservers' => [['nameserver' => 'ns1.namesilo.com', 'position' => 1], ['nameserver' => 'ns2.namesilo.com', 'position' => 2]],
                     'contact_ids' => array_fill_keys(['registrant','administrative','technical','billing'], '101')];
                 if (getenv('OTE_SELF_TEST_SCENARIO') === 'unknown-absent') { $r = ['code' => 200, 'detail' => 'synthetic']; }
-            } elseif ($command === 'listOrders') { $r['order'] = [['order_number' => '901', 'order_date' => gmdate('Y-m-d H:i:s'), 'method' => 'Account Funds', 'total' => '8.95']];
+            } elseif ($command === 'listOrders') { $r['order'] = [['order_number' => '901', 'order_date' => gmdate('Y-m-d H:i:s'), 'method' => 'Account Funds', 'total' => $historyCost]];
                 if (getenv('OTE_SELF_TEST_SCENARIO') === 'unknown-absent') { $r['order'] = []; }
             }
             elseif ($command === 'orderDetails') {
-                $r += ['order_number' => '901', 'order_date' => gmdate('Y-m-d H:i:s'), 'method' => 'Account Funds', 'total' => '8.95',
-                    'order_details' => [['description' => $wire->domain.' - '.($state->renewed ? 'Renewal' : 'Registration'), 'years_qty' => '1', 'price' => '8.95', 'subtotal' => getenv('OTE_SELF_TEST_SCENARIO') === 'malformed-registration' ? '9.95' : '8.95', 'status' => 'Processed']]];
+                $r += ['order_number' => '901', 'order_date' => gmdate('Y-m-d H:i:s'), 'method' => 'Account Funds', 'total' => $historyCost,
+                    'order_details' => [['description' => $wire->domain.' - '.($state->renewed ? 'Renewal' : 'Registration'), 'years_qty' => '1', 'price' => $historyCost, 'subtotal' => getenv('OTE_SELF_TEST_SCENARIO') === 'malformed-registration' ? '9.95' : $historyCost, 'status' => 'Processed']]];
             } elseif ($command === 'domainUnlock') { $state->locked = 'No'; }
             elseif ($command === 'domainLock') { $state->locked = 'Yes'; }
             elseif ($command === 'removeAutoRenewal') { $r['code'] = 251; }

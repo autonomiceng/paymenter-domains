@@ -2,15 +2,16 @@
 // Synthetic Enom 444f31c registration/follow-up scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/operation-fixture.php';
+require_once __DIR__.'/offline-acquisition.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainOperations, OperationClaims, RegistrarRegistry, RegistrationProfiles, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainOperations, OperationClaims, RegistrarRegistry, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 \Paymenter\Extensions\Servers\Domains\Services\ContactProfileSchema::install();
-$registration = (object) ['query' => null, 'calls' => [], 'reads' => [], 'purchases' => [], 'mode' => '', 'profile' => [], 'id' => 100, 'diagnostics' => []];
+$registration = (object) ['query' => null, 'calls' => [], 'reads' => [], 'purchases' => [], 'mode' => '', 'profile' => [], 'id' => 100];
 $registry = new RegistrarRegistry;
 $verifier = new class implements AccountVerifier {
     public function verify(Environment $e, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
@@ -28,10 +29,9 @@ foreach (['enom', 'namesilo'] as $key) {
     }:null);
 }
 $freshBindings = new AccountBindings($registry);
-$makeEngine = static function ($binding, $exchange, ?WriteFeatures $features = null) use (&$engine, &$bridge, &$protocol, &$fresh, &$acceptance, &$profiles, $claims, $freshBindings, $clock, $registration) {
+$makeEngine = static function ($binding, $exchange, ?WriteFeatures $features = null) use (&$engine, &$bridge, &$protocol, &$fresh, &$acceptance, &$profiles, $claims, $freshBindings, $clock) {
     $features ??= new WriteFeatures(registration: true);
-    $profiles = new RegistrationProfiles($binding, $claims, $clock, $exchange,
-        static function (string $predicate, bool $passed) use ($registration): void { $registration->diagnostics[$predicate] = $passed; });
+    $profiles = $binding->registrarKey === 'namesilo' ? offlineRegistrationProfiles($binding, $claims, $clock, $exchange) : null;
     $acceptance = new WriteAcceptance($binding, true, true, 25, $profiles,catalogue: $GLOBALS['caps']??null);
     $fresh = new RegistrationPreflight($freshBindings, $features, $acceptance, $profiles);
     $class = 'Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($binding->registrarKey === 'enom' ? 'Enom' : 'NameSilo').'\\';

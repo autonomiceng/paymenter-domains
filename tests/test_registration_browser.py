@@ -15,19 +15,17 @@ def main():
         for fixture_script in ('client-script-render.php', 'storefront-unsold-ending-test.php', 'order-contact-form-test.php', 'transfer-entry-test.php'):
             subprocess.run([str(ROOT/'scripts/php-test'), f'tests/{fixture_script}', temporary],
                            cwd=ROOT, check=True, timeout=30)
-        for width in (390, 1440):
-            subprocess.run(['node', '-e', r'''
+        subprocess.run(['node', '-e', r'''
 const assert = require('node:assert/strict');
 const {existsSync, readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {chromium} = require('playwright');
 (async () => {
     const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || undefined});
-    try {
-        const context = await browser.newContext({permissions: ['clipboard-read', 'clipboard-write']});
+    const checkViewport = async (width) => {
+        const context = await browser.newContext({viewport: {width, height: 900}, permissions: ['clipboard-read', 'clipboard-write']});
         const page = await context.newPage();
         page.setDefaultTimeout(5000);
-        await page.setViewportSize({width: Number(process.argv[2]), height: 900});
         const checkUrl = '/check';
         const fixture = process.argv[1];
         const answers = JSON.parse(readFileSync(join(fixture, 'registration-results.json')));
@@ -39,7 +37,7 @@ const {chromium} = require('playwright');
             if (request.method() === 'GET') {
                 const url = new URL(request.url());
                 if (url.pathname === '/livewire.js') {
-                    return route.fulfill({contentType: 'text/javascript', path: join(process.argv[3], 'vendor/livewire/livewire/dist/livewire.esm.js')});
+                    return route.fulfill({contentType: 'text/javascript', path: join(process.argv[2], 'vendor/livewire/livewire/dist/livewire.esm.js')});
                 }
                 if (url.href === support) {
                     return route.fulfill({body: 'Support'});
@@ -166,9 +164,13 @@ const {chromium} = require('playwright');
         await page.getByRole('status').filter({hasText: 'We don’t offer transfers for .net domains.'}).waitFor();
         assert.equal(await page.locator('[data-domains-results], form input[name=action]').count(), 0);
         console.log('Transfer quote reaches support and a refused ending preserves its reason.');
+        await context.close();
+    };
+    try {
+        for (const width of [390, 1440]) await checkViewport(width);
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });
-''', temporary, str(width), str(fixture)], cwd=ROOT, check=True, timeout=30)
+''', temporary, str(fixture)], cwd=ROOT, check=True, timeout=60)
 
 
 if __name__ == '__main__':

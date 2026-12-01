@@ -4,26 +4,12 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{ContactProfile,Operation,ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,ProfileContactOperations,ProfileContactSchema,RegistrationProfiles,WriteHeld};
 expect(is_file(dirname(__DIR__).'/Domains/Services/ProfileContactOperations.php'),'Profile creation needs its own durable authority ledger');
 ProfileContactSchema::install();ProfileContactSchema::verify();
-$grants=new class($binding) implements WriteReservation {
-    public ?int $active=null;public bool $reserved=false;public bool $consumed=false;public bool $cap=false;public int $reservations=0;
-    public function __construct(private AccountBinding $binding){}
-    public function bindsTo(AccountBinding $b):bool{return $this->binding->matches($b);}
-    public function run(string $feature,int $id,Closure $work):mixed {
-        same('registration_contact',$feature,'Registration contact creation owns its parent action scope');expect($this->active===null,'No nested profile send scope');
-        $this->active=$id;$this->reserved=false;$this->consumed=false;try{return $work();}finally{$this->active=null;}
-    }
-    public function reserve(string $command,#[SensitiveParameter] array $parameters,?Money $cost=null):void {
-        same('contactAdd',$command,'Only creation reserves');same(null,$cost,'Profile creation has no monetary spend');
-        if($this->cap){throw new RuntimeException('Synthetic local cap');}$this->reserved=true;$this->reservations++;
-    }
-    public function unconsumed(int $id):bool{return $this->active===$id&&$this->reserved&&!$this->consumed;}
-};
+$grants=new OfflineProfileReservation($binding,'registration_contact');
 $mode='ok';$writes=0;$reads=0;$nativeExchange=$exchange;$afterReply=null;
 $profileExchange=static function($origin,$command,$parameters,$timeout)use(&$mode,&$writes,&$reads,$grants,$nativeExchange,&$afterReply):string {
     same(0,DB::transactionLevel(),'No profile wire work under locks');
@@ -40,7 +26,7 @@ $profileExchange=static function($origin,$command,$parameters,$timeout)use(&$mod
 };
 $makeProfiles=static function()use($binding,$claims,$clock,$grants,$profileExchange):RegistrationProfiles {
     $ops=new ProfileContactOperations($binding,$claims,$clock,$grants,$profileExchange);
-    return new RegistrationProfiles($binding,$claims,$clock,static fn()=>throw new LogicException('Legacy profile sender must not run'),operations:$ops);
+    return new RegistrationProfiles($binding,$ops);
 };
 $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+240 seconds'),new RequestBudget(12),$clock);
 $claim=static function(string $name)use($nsNew,$claims):Operation {

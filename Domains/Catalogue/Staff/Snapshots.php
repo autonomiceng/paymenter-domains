@@ -50,13 +50,19 @@ final class Snapshots
         $chosen=$invalidRule?null:$chosen;
         [$label,$refreshed]=self::label($t,$reason,$stopped,$facts,$selected,$sellers,$unreadable,$prices,$queue,$policy,$accountNames);
         $error=['invalid_rule_kind'=>$ruleKind];
+        $pricing = match (true) {
+            $unreadable => 'Pricing unreadable',
+            !$own => 'Default pricing',
+            ($raw['pricing_rule']['mode'] ?? null) === 'fixed' => 'Fixed price',
+            default => 'Custom markup',
+        };
         return ['selected'=>(bool)$selected,'invalid_rule'=>$invalidRule,...$error,
             'refresh'=>$refreshed,
             'prices'=>$prices,'acquisition'=>$sold,'sales'=>['label'=>$chosen?'For sale':'Not for sale','tone'=>$chosen?'success':(!$invalidRule&&TldFacts::unsupported($label)?'warning':'gray'),'reason'=>$chosen?null:($invalidRule?TldFacts::ruleProblem($error):$label)],
             'checking_sales'=>!$chosen&&!$invalidRule&&$selected&&$label===TldFacts::TERMS_CHECKING,
             'seller'=>isset($sellers[$t->tld])?(int)$sellers[$t->tld]:null,'holders'=>$holders,
             'demo'=>\Paymenter\Extensions\Servers\Domains\Support\DemoData::is($account),'intent'=>array_intersect_key(get_object_vars($unreadable?new Intent:OfferState::intent($t,$badDefaults?[]:$d)),array_flip(['sell','longest','transfers','stops','defaultTransfers','salesPaused'])),'defaults'=>self::publicDefaults($d,$grants->costs),
-            'unreadable'=>$unreadable,'own'=>$own,'pricing'=>!$own?'Default pricing':(($raw['pricing_rule']['mode']??null)==='fixed'?'Fixed price':'Custom markup'),'offers'=>$all,'facts'=>$facts];
+            'unreadable'=>$unreadable,'own'=>$own,'pricing'=>$pricing,'offers'=>$all,'facts'=>$facts];
     }
     /** The row's saved settings and whether its pricing rule can be used. */
     private static function rule(Tld $t,array $d,bool $badDefaults,array &$pricingOnce): array

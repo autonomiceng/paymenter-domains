@@ -107,7 +107,6 @@ final readonly class RuntimeWork
                     if(Operation::whereKey($work->subject_id)->exists()){$this->enqueue((int)$work->subject_id);}MoneyDecisions::done($work);
                 }
             },(int)$a->server_id);
-            $this->attempt('history_contract',fn()=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\TestOrderHistory::upgrade($a),(int)$a->server_id);
             $ops=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)->where('id','>',$row->operation_cursor)
                 ->where(fn($q)=>$q->whereIn('state',['awaiting_payment','awaiting_code','queued','pending','uncertain','running'])
                     ->orWhere(fn($held)=>$held->where('state','held')->whereExists(fn($result)=>$result

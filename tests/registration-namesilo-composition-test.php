@@ -15,7 +15,7 @@ $ctx = new RequestContext($binding, RequestOrigin::Background, $clock->now()->mo
 $before = $registration->calls; commerceReject(fn () => $attacker->attack($protocol, $forged, $ctx)); same($before, $registration->calls, 'NameSilo sibling guard makes zero calls');
 foreach (['different', 'missing', 'closure', 'account', 'registrar'] as $mode) {
     $features = new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(registration: true); $makeEngine($binding, $exchange, $features);
-    $other = new \Paymenter\Extensions\Servers\Domains\Services\RegistrationProfiles($binding, $claims, $clock, $exchange);
+    $other = offlineRegistrationProfiles($binding, $claims, $clock, $exchange);
     if ($mode === 'different') { $protocol = new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Registration($binding, $other, $exchange); }
     if ($mode === 'account') { $protocol = new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Registration(new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding('namesilo', $binding->serverId, $binding->environment, 'other-account'), $profiles, $exchange); }
     if ($mode === 'registrar') { $protocol = new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration($bindingFor(0), $exchange); }

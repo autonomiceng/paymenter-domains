@@ -4,6 +4,7 @@
 declare(strict_types=1);
 // Presenter ownership/editor assertions run in their own manifest file; reuse only real native checkout setup.
 require __DIR__.'/Support/runtime-native-holdings.php';$nativeSuccessful=false;require __DIR__.'/Support/reminder-mail.php';require __DIR__.'/Support/FakeWriter.php';
+require_once __DIR__.'/Support/offline-acquisition.php';
 use Illuminate\Support\Facades\{DB,Mail,Queue};
 use Paymenter\Extensions\Servers\Domains\Services\{Runtime, RuntimeWork, RuntimePorts, OperationClaims, OperationReconciliation, DomainOperations, DomainManagement, RenewalAuthority, RenewalAcceptance, WriteFeatures, RegistrarRegistry, AccountBindings, ReminderSchedules, Reminders, DomainBilling, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -29,7 +30,7 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     $authority=new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null);$accept=new RenewalAcceptance($b,true,true,25);$renewal=new RenewalExecution($bindings,$authority,new RenewalAdmission($authority,$bindings,$accept,$clock),$accept,$features,$clock);
     $protocolClass='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($b->registrarKey==='enom'?'Enom':'NameSilo').'\\Management';$protocol=new $protocolClass($b,static fn()=>throw new LogicException('No management transport in lifecycle acceptance'));
     $noExchange=static fn()=>throw new LogicException('No acquisition exchange in reconciliation fixture');
-    $profiles=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationProfiles($b,$claims,$clock,$noExchange);
+    $profiles=$b->registrarKey==='namesilo'?offlineRegistrationProfiles($b,$claims,$clock,$noExchange):null;
     $writeAccept=new \Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($b,true,true,25,$profiles,catalogue: $GLOBALS['caps']??null);
     $namespace='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($b->registrarKey==='enom'?'Enom':'NameSilo').'\\';
     $registration=$b->registrarKey==='enom'?new ($namespace.'Registration')($b,$noExchange):new ($namespace.'Registration')($b,$profiles,$noExchange);
