@@ -369,4 +369,56 @@ foreach ([false, true] as $gatewayAccepted) {
         expect(!$repair->exists(), 'The exact return resolves the repair');
     }
 }
+// A NameSilo completion without a transfer ID can arrive after staff fence the read.
+$late = $rejected('support-late-completion', true);
+App\Models\InvoiceTransaction::where('invoice_id', $late->invoice_id)->update([
+    'gateway_id' => $gateway->id, 'transaction_id' => 'synthetic-late-namesilo-receipt',
+]);
+same('rejected', $late->policy['reconciliation']['transfer_status'], 'The earlier check records the rejection');
+$clock->instant = new DateTimeImmutable('@'.(TransferPolling::cutoff($late) - 2));
+$observe->status = 'Transfer Completed';
+$observe->fault = 'owner';
+$observe->calls = [];
+$answered = null;
+$observe->during = static function () use (&$answered, $late, $step, $clock, $settings, $review, $answer): void {
+    $until = OperationAttempts::sealed($late->id, $step)->readUntil;
+    same($clock->now()->getTimestamp() + 2, $until?->getTimestamp(), 'The status exchange starts just before the read expires');
+    $clock->instant = $until;
+    $settings->run($review($late), [...$answer($late), 'charge' => '7.00', 'registrar_refund' => '1.05'], $clock->now());
+    $closed = $late->fresh();
+    $facts = OperationAttempts::sealed($closed->id, $step);
+    $final = PurchaseFinalAnswer::latest($facts);
+    expect(TransferRejections::proved($closed, $closed->domain), 'The final case authorizes Staff Credit before the status returns');
+    same([$final->reviewedRevision + 1, $final->revision, null],
+        [$final->revision, $facts->purchaseEvidence->revision, $facts->readToken], 'The answer fences the expired read');
+    $answered = [$closed, $facts->purchaseEvidence, $final];
+};
+$cashBefore = [$credit(), MoneyReceiptGateway::$sends, InterruptedTransferReceiptGateway::$attempts];
+MoneyReceiptGateway::$lost = false;
+$finished = $reconcile->run($late->id);
+expect($answered !== null, 'Staff answered before the late completion returned');
+same(['checkTransferStatus'], $observe->calls, 'The expired read cannot make subsequent history or ownership exchanges');
+[$closed, $before, $final] = $answered;
+same([$closed->state, $closed->policy, $closed->funding], [$finished->state, $finished->policy, $finished->funding],
+    'The fenced reader leaves the recorded rejection and funding intact');
+$refused = false;
+try { $staffCredit($finished); }
+catch (DomainException) { $refused = true; }
+$handoffs = InterruptedTransferReceiptGateway::$attempts - $cashBefore[2];
+same(0, $handoffs, 'Unexpected gateway handoffs after late NameSilo completion: '.$handoffs);
+same([$cashBefore, true, null], [[$credit(), MoneyReceiptGateway::$sends, InterruptedTransferReceiptGateway::$attempts], $refused,
+    $finished->fresh()->funding['refund'] ?? null], 'Staff Credit refuses the stale answer without moving funds');
+$after = OperationAttempts::sealed($finished->id, $step)->purchaseEvidence;
+same([true, $before->revision + 1, $before->order, 'none'],
+    [$after->transferSeenCompleted, $after->revision, $after->order, $after->ownership],
+    'Only the scoped completion advances the evidence revision');
+$corrected = [...$answer($finished->fresh()), 'charge' => '7.00', 'registrar_refund' => '1.05'];
+commerceReject(fn () => $settings->run($review($finished), [...$corrected, 'case_reference' => ''], $clock->now()));
+$corrected['evidence'] = 'Registrar reviewed the completed status in this case and confirmed it came from an older transfer. This attempt was rejected and the recorded refund has settled.';
+$settings->run($review($finished), $corrected, $clock->now());
+$replacement = PurchaseFinalAnswer::latest(OperationAttempts::sealed($finished->id, $step));
+same([$final->id, $after->revision], [$replacement->replaces, $replacement->revision], 'A case explaining the status can replace the stale answer');
+expect(TransferRejections::proved($finished->fresh(), $finished->domain), 'The replacement restores reviewed rejection authority');
+same($cashBefore, [$credit(), MoneyReceiptGateway::$sends, InterruptedTransferReceiptGateway::$attempts], 'Recording the replacement does not move funds');
+
 echo "Registrar transfer support closure preserves sent attempts and returns one customer payment.\n";$nativeSuccessful=true;

@@ -51,8 +51,7 @@ final class RequestContext
     { if ($this->purchaseObserver) { ($this->purchaseObserver)(PurchaseReadFact::ambiguity($order)); } }
     public function sawTransfer(TransferStatus $status, ?string $reference = null): void
     {
-        if ($this->purchaseObserver && (in_array($status, [TransferStatus::Pending, TransferStatus::NeedsAction], true)
-            || ($status === TransferStatus::Completed && $reference !== null))) {
+        if ($this->purchaseObserver && in_array($status, [TransferStatus::Pending, TransferStatus::NeedsAction, TransferStatus::Completed], true)) {
             ($this->purchaseObserver)(PurchaseReadFact::transfer($status, $reference));
         }
     }
