@@ -12,18 +12,13 @@ $assertTransferDispatch(1);
 // A saved contact from the original claim still binds an unsent refund after clearing the transfer code.
 ProfileContactSchema::install();
 $op = $newTransfer(placeholderComFixtureName('transfer-saved-contact-return-placeholder.com'), 1);
-$makeTransfer(1);
+$makeTransfer(1, durableContact: true);
 $state->funds = '1.00';
 $held = $engine->execute($op->id);
 same(['held', 'registrar_balance_insufficient'], [$held->state, $held->safe_code], 'The transfer remains unsent and refundable');
-$profile = ProfileContactOperation::writing(fn () => ProfileContactOperation::create([
-    'operation_id' => $held->id, 'user_id' => $user->id, 'server_id' => $held->server_id,
-    'account_fingerprint' => $held->account_fingerprint, 'authority_generation' => $held->authority_generation,
-    'state' => 'created', 'payload_digest' => OperationClaims::payloadDigest($held),
-    'attempt' => ['parent_claim' => $held->attempt['claim_key'], 'seal' => 'sealed', 'send_state' => 'possibly_sent',
-        'worker_key' => str_repeat('a', 32), 'dispatch_at' => $clock->now()->format(DATE_ATOM),
-        'received_at' => $clock->now()->format(DATE_ATOM), 'provider_id' => '123'],
-]));
+$profile = ProfileContactOperation::where('operation_id', $held->id)->sole();
+same(['verified', $held->acquisitionAttempt()->claimKey(), OperationClaims::payloadDigest($held)],
+    [$profile->state, $profile->attempt['parent_claim'], $profile->payload_digest], 'The durable contact binds the held transfer claim');
 $role = App\Models\Role::create(['name' => 'Transfer returns', 'permissions' => ['admin.domains.manage', 'admin.invoices.update']]);
 $staff = commerceUser();
 $staff->update(['role_id' => $role->id]);

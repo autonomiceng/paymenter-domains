@@ -224,7 +224,7 @@ foreach($orders as $action=>$scenarios){
         }else{
             same($withdrawOn,$queryCount,'Withdrawal ran during the final credential query for '.$action.' contact');
             $results[$action.' contact during final check']=[$held,$row->state,$row->attempt['execution']??null,$physical];
-            same('absent',$claim[0]->fresh()->attempt['seal'],'Acquisition contact never seals the purchase');
+            same(false,$claim[0]->fresh()->acquisitionAttemptFacts()?->sealed(),'Acquisition contact never seals the purchase');
             $withdrawOn=null;
         }
     }
