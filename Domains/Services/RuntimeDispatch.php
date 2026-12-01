@@ -37,12 +37,9 @@ final readonly class RuntimeDispatch
                 DB::afterCommit(static fn () => RunOperation::dispatch($id, $revision));
                 return;
             }
-        } elseif (!$this->current($op)) { return; }
-        $instant=$this->clock->now();
-        $cutoffRecovery=ExecutionWindow::pastTransferCutoff($op,$instant)&&AcquisitionRetryProof::interruptedHold($op);
-        if($op->state==='held'&&!$cutoffRecovery&&!ManagementEvidence::recoverable($op)&&!RenewalRetries::candidate($op)&&!TransferPolling::applies($op)
-            &&(!(AcquisitionRetryProof::localRecovery($op,$instant)||ContactProfileHold::forReadmission($op,$instant))||!Account::where('server_id',$op->server_id)->value('processing_enabled'))){return;}
-        $now=$instant->getTimestamp();
+        } elseif (!$this->current($op) || ($op->state === 'held'
+            && !ManagementEvidence::recoverable($op) && !RenewalRetries::candidate($op))) { return; }
+        $now=$this->clock->now()->getTimestamp();
         if(!TransferPolling::due($op,$now)){return;}
         $due=DB::transaction(function()use($id,$op,$now,$force):bool {
             DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$id]);

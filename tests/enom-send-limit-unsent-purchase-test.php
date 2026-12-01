@@ -3,11 +3,12 @@
 declare(strict_types=1);
 require __DIR__.'/Support/registration-fixture.php';
 require __DIR__.'/Support/enom-wire.php';
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestSendLimit, EnomTestSendLimitSchema, EnomTestTransfer, OperationClaims, Rdap, RenewalAcceptance, Runtime, StaffOperationReview, StaffOperations, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestSendLimit, EnomTestSendLimitSchema, EnomTestTransfer, Rdap, RenewalAcceptance, Runtime, StaffOperationReview, StaffOperations, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 app()->instance(Clock::class,$clock);app()->instance(Runtime::class,new Runtime);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new AccountReadBudget($clock));
@@ -51,7 +52,7 @@ same($before,$sends('Purchase'),'Refused Purchase records no attempt');
 same(['held','enom_test_call_cap'],[$result->state,$result->safe_code],'Limit refusal of the sealed Purchase is held, not unknown');
 same('purchase',$result->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase'],'Refusal keeps the sealed unsent proof');
 expect(!array_key_exists('execution',$result->acquisitionAttempt()?->attempt())&&!array_key_exists('dispatch_attempted_at',$result->acquisitionAttempt()?->attempt()),'Refusal keeps no possible-send evidence');
-expect(OperationClaims::testCallRefusalRetryable($result),'Proven-unsent refusal can be released');
+expect(AcquisitionRetryProof::testCallRefusalRetryable($result),'Proven-unsent refusal can be released');
 require __DIR__.'/Support/staff-panel.php';staffPanel();
 $staff=staffUser(['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('release')]);
 $release=static function($op)use($staff,$clock):void {
@@ -78,7 +79,7 @@ same(1,$purchaseForms(),'The Purchase was handed to cURL');
 expect($result->state!=='held'&&$result->safe_code!=='enom_test_call_cap','A refusal after the Purchase left is not held as unsent');
 same(['sealed','possibly_sent'],[($result->acquisitionAttempt()?->attempt() ?? [])['seal']??null,($result->acquisitionAttempt()?->attempt() ?? [])['send_state']??null],'The sent Purchase stays possibly sent');
 expect(!array_key_exists('test_call_refusals',$result->acquisitionAttempt()?->attempt()),'No unsent refusal is recorded after the send');
-expect(!OperationClaims::testCallRefusalRetryable($result),'A possibly sent Purchase cannot be released for resend');
+expect(!AcquisitionRetryProof::testCallRefusalRetryable($result),'A possibly sent Purchase cannot be released for resend');
 $state=$result->state;
 try{$release($result->fresh());}catch(\Throwable){}
 same($state,$sent->fresh()->state,'Staff release does not requeue a possibly sent Purchase');

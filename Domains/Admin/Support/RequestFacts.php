@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus,State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestManagement, EnomTestRegistration, ManagementEvidence, OperationClaims, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestManagement, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
 use Paymenter\Extensions\Servers\Domains\Data\ExecutionRecord;
@@ -366,7 +366,7 @@ final class RequestFacts
             if ($on&&$op->safe_code==='processing'&&ContactStepRetries::candidate($op)) { return 'Not sent. It retries by itself, so Release hold is optional.'; }
         }
         if (BalanceRetries::pending($op)) {
-            $reason=OperationClaims::balanceAdmissionReason($op);
+            $reason=AcquisitionRetryProof::balanceAdmissionReason($op);
             if(self::heldByOrders($reason,$op,$read(),$accounts)){return 'Not sent. '.self::ORDERS_OFF;}
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
             if(in_array($op->safe_code,BalanceRetries::READ_CODES,true)){return Labels::reason($op->safe_code).'. It will retry automatically.';}
@@ -378,20 +378,20 @@ final class RequestFacts
         if ($op->state!=='queued' && !($op->state==='held' && in_array($op->safe_code,['processing','usd_balance_required','enom_test_transfer_usd_balance_required'],true))) { return null; }
         $account=$read();$on=self::ordersOn($op,$account,$accounts);
         if ($account && !$on && $op->safe_code === 'processing'
-            && AcquisitionResult::window($op) !== null && OperationClaims::ordersOffHold($op)) {
+            && AcquisitionResult::window($op) !== null && AcquisitionRetryProof::ordersOffHold($op)) {
             return 'Not sent. '.self::ORDERS_OFF;
         }
         // Orders off held this and they are on now, so that is no longer the reason.
         $ordersBack=$op->state==='held'&&$op->safe_code==='processing'&&$on;
         $owes=OperationActions::customerOwes($op,$release['invoices']??null);
         if (!$account || $owes!==null) { return $ordersBack?($owes==='payment'?'Not sent. Customer has not paid the invoice.':'Not sent. Customer has not added the auth code.'):null; }
-        if ($ordersBack && OperationClaims::ordersOffReturns($op)) { return 'Not sent. It will retry automatically.'; }
+        if ($ordersBack && AcquisitionRetryProof::ordersOffReturns($op)) { return 'Not sent. It will retry automatically.'; }
         // Orders off stops all queued work (RuntimeWork), for any request and whether or not it could send once they are on.
         $stopped=$op->state==='queued'&&!$on?'Not sent. '.self::ORDERS_OFF:($ordersBack?'Not sent. This hold can’t be released. Cancel and refund it.':null);
         if(ManagementEvidence::retryable($op)){return $stopped??'This change has already started and cannot be put on hold. It will retry automatically.';}
         if ($release!==null) { return $stopped; }
         $review=clone $op;
-        if ($review->state==='queued') { $review->state='held';$review->safe_code=OperationClaims::balanceRefusalRetryable($op)?'registrar_balance_insufficient':'staff_review_required'; }
+        if ($review->state==='queued') { $review->state='held';$review->safe_code=AcquisitionRetryProof::balanceRefusalRetryable($op)?'registrar_balance_insufficient':'staff_review_required'; }
         try {
             HeldRelease::require($review,HeldRelease::readFacts($op),app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now());
             if (($op->registrar_key==='enom'&&EnomTestRegistration::localHoldReason(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account),$op)!==null)
@@ -503,7 +503,7 @@ final class RequestFacts
         }
         if (($until=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::until($op))!==null) { return self::repeatWait($op,$until); }
         if ($op->state==='held'&&$op->safe_code==='management_unconfirmed'&&ManagementEvidence::idle($op)) { return self::unsent($op); }
-        $review=BalanceRetries::pending($op)?OperationClaims::balanceAdmissionReason($op)
+        $review=BalanceRetries::pending($op)?AcquisitionRetryProof::balanceAdmissionReason($op)
             :(in_array($op->safe_code,BalanceRetries::REVIEW_CODES,true)?$op->safe_code:null);
         if(BalanceRetries::pending($op)&&self::heldByOrders($review,$op,RequestReads::account($op)['account'])){$review=null;}
         if($op->state==='held'&&$review==='pre_send_interrupted'){return ['title'=>rtrim(Labels::reason($review),'.').'.','body'=>'Check status before retrying or cancelling this request.','tone'=>'warning','action'=>'recheck'];}
@@ -539,7 +539,7 @@ final class RequestFacts
             if($recovery['blocked']!==null&&!BalanceRetries::pending($op)){$body=$recovery['blocked'];}
             elseif ($next!==null) {
                 // The title already says it retries by itself (readyMessage), so no staff step follows the optional release.
-                $automatic=$op->safe_code==='processing'&&$account?->processing_enabled&&(OperationClaims::ordersOffReturns($op)||ContactStepRetries::candidate($op));
+                $automatic=$op->safe_code==='processing'&&$account?->processing_enabled&&(AcquisitionRetryProof::ordersOffReturns($op)||ContactStepRetries::candidate($op));
                 $body=$body===null?$next.($automatic?'':' '.$recovery['body']):$next.' '.$body;
             }
             elseif(!BalanceRetries::pending($op)){$body??=$recovery['body'];}

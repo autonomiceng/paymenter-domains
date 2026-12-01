@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,ComplimentaryInvoices,ContactDetails,ContactProfileHold,ContactRecovery,ContactSetup,EnomTestRegistration,EnomTestRenewal,EnomTestTransfer,FinancialAdjustments,HoldingLocks,OperationClaims,OperationFailure,OperationRefused,RefundProof,RenewalFunding,RenewalStop,StaffOperationReview,StaffOperationWrites,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,ComplimentaryInvoices,ContactDetails,ContactProfileHold,ContactRecovery,ContactSetup,EnomTestRegistration,EnomTestRenewal,EnomTestTransfer,FinancialAdjustments,HoldingLocks,OperationFailure,OperationRefused,RefundProof,RenewalFunding,RenewalStop,StaffOperationReview,StaffOperationWrites,TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission,AcquisitionAdmissionOutcome,AcquisitionAttempt,AcquisitionLane,AcquisitionResult,AcquisitionRetryProof,OperationAttempts,OperationWriter,PurchaseSendState,StepKey};
 /** Releases a held request back to the queue. The offer and the locked writer run the same check over complete native facts. */
@@ -97,15 +97,15 @@ final class HeldRelease
             'deployment'=>$acquisition&&($op->action==='transfer'?EnomTestTransfer::deploymentEnabled():EnomTestRegistration::deploymentEnabled()),
             'renewalCap'=>$op->action==='renew'&&$op->registrar_key==='enom'&&$code===ReleaseDecision::RENEWAL_CAP&&$account
                 &&in_array($account->environment,['test','live'],true)&&EnomTestRenewal::enabled(AccountBindings::binding($account))];
-        $review=in_array($code,BalanceRetries::REVIEW_CODES,true)?OperationClaims::balanceAdmissionReason($op,$l):null;
+        $review=in_array($code,BalanceRetries::REVIEW_CODES,true)?AcquisitionRetryProof::balanceAdmissionReason($op,$l):null;
         if($review!==null){return new ReleaseFacts(...$context,balanceReview:$review);}
         $contactHold=in_array($code,ContactProfileHold::HOLDS,true);
-        $context=[...$context,'balanceRetry'=>OperationClaims::balanceRefusalRetryable($op),'contactRetry'=>$contactHold&&ContactProfileHold::unsent($op,retry:true)];
+        $context=[...$context,'balanceRetry'=>AcquisitionRetryProof::balanceRefusalRetryable($op),'contactRetry'=>$contactHold&&ContactProfileHold::unsent($op,retry:true)];
         // The retained contact step cannot be reopened or send different details; cancellation still uses its unsent proof.
         if($contactHold&&($blocked=ContactProfileHold::releaseBlocked($op))!==null){return new ReleaseFacts(...$context,contactBlocked:$blocked);}
         $refused = $acquisition && $code === 'acquisition_definitely_unsent'
             && in_array(OperationAttempts::purchaseSend($op)->state, [PurchaseSendState::LocalRefusal, PurchaseSendState::Released], true);
-        return new ReleaseFacts(...$context,testCallRetry:OperationClaims::testCallRefusalRetryable($op),
-            accountGuardRetry:OperationClaims::accountGuardRetryable($op), purchaseRefused: $refused);
+        return new ReleaseFacts(...$context,testCallRetry:AcquisitionRetryProof::testCallRefusalRetryable($op),
+            accountGuardRetry:AcquisitionRetryProof::accountGuardRetryable($op), purchaseRefused: $refused);
     }
 }

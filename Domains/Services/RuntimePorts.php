@@ -82,7 +82,7 @@ final class RuntimePorts
             elseif(in_array($op->state,['pending','uncertain','running'],true)){$ports['renewal_completion']->run((int)$op->id);}
         }elseif(in_array($op->action,['register','transfer'],true)){
             $now = app(Clock::class)->now();
-            if(in_array($op->state,['queued','awaiting_payment','awaiting_code'],true)||BalanceRetries::candidate($op)
+            if(in_array($op->state,['queued','awaiting_payment','awaiting_code'],true)
                 ||AcquisitionRetryProof::expiredClaim($op,$now)
                 ||$a->processing_enabled&&(AcquisitionRetryProof::localRecovery($op,$now)||ContactProfileHold::forReadmission($op,$now))){
                 if($missing=NativePaidHooks::serviceMissing()){HookDiagnostics::deferred((int)$op->id,$missing);return;}

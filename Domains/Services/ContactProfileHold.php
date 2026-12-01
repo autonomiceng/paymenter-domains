@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,ProfileContactOperation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionDispatch, AcquisitionRetryProof};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionDispatch, AcquisitionRetryProof, OperationAttempts};
 /** A paid NameSilo order held at its contact step with nothing sent: the purchase was never sealed and the order's own
  * contact creation is still waiting or proved unsent. Callers hold the operation locks; the contact row is read under them. */
 final class ContactProfileHold
@@ -35,7 +35,7 @@ final class ContactProfileHold
     }
     public static function forReadmission(Operation $op, \DateTimeImmutable $now, bool $lock = false): ?ProfileContactOperation
     {
-        if (!AcquisitionRetryProof::recoverableClaim($op, $now)) { return null; }
+        if (!OperationAttempts::purchaseSend($op)->replaceablePreSeal($now)) { return null; }
         if ($op->state === 'held' && !in_array($op->safe_code, self::RECOVERY_HOLDS, true)) { return null; }
         if ($op->state === 'held' && $op->safe_code === 'registrar_read_failed'
             && ($op->policy['read_retries'] ?? 0) >= BalanceRetries::READ_LIMIT) { return null; }

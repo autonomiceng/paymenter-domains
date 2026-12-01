@@ -579,13 +579,6 @@ final class OperationClaims
         ?SealPreflight $preflight, WriteAcceptance $acceptance): array
     { return $this->dispatch->verifySend($sealed, $admitted, $context, $ready, $preflight, $acceptance); }
 
-    public const TEST_CALL_HOLDS = AcquisitionRetryProof::TEST_CALL_HOLDS;
-    public static function ordersOffHold(Operation $op): bool { return AcquisitionRetryProof::ordersOffHold($op); }
-    public static function ordersOffReturns(Operation $op, ?\Closure $facts = null): bool { return AcquisitionRetryProof::ordersOffReturns($op, $facts); }
-    public static function balanceAdmissionReason(Operation $op, ?array $facts = null): ?string { return AcquisitionRetryProof::balanceAdmissionReason($op, $facts); }
-    public static function balanceRefusalRetryable(Operation $op): bool { return AcquisitionRetryProof::balanceRefusalRetryable($op); }
-    public static function accountGuardRetryable(Operation $op): bool { return AcquisitionRetryProof::accountGuardRetryable($op); }
-    public static function testCallRefusalRetryable(Operation $op): bool { return AcquisitionRetryProof::testCallRefusalRetryable($op); }
     public static function payloadDigest(Operation $op): string { return AcquisitionAuthority::payloadDigest($op); }
     public static function query(Operation $op, Domain $domain): Query { return AcquisitionAuthority::query($op, $domain); }
     public static function digest(Operation $op, Domain $domain): string { return AcquisitionAuthority::digest($op, $domain); }

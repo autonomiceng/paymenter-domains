@@ -56,11 +56,6 @@ final class DomainOperations
         if (ExecutionWindow::pastTransferCutoff($route, $entry) && ($expired || AcquisitionRetryProof::interruptedHold($route))) {
             return $this->claims->holdUnclaimed($id, 'transfer_setup_review_required');
         }
-        if (AcquisitionRetryProof::ordersOffHold($route)) {
-            $this->claims->readmitOrdersOff($id);
-            $route->refresh();
-        }
-        if(BalanceRetries::pending($route)){if(!$this->claims->readmitBalance($id)){return $route->fresh();}$route=$route->fresh();}
         if ($route->action === 'transfer' && !TransferInputs::validCode($route->payload['epp'] ?? null)) {
             return $expired ? $this->claims->holdUnclaimed($id, 'transfer_setup_review_required') : $route;
         }

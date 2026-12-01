@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmissionOutcome, AcquisitionLane,AcquisitionResult};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, AcquisitionAdmissionOutcome, AcquisitionLane,AcquisitionResult};
 /** Retry a paid, unsent acquisition through Release. The normal preflight still enforces both frozen price limits. */
 final class PriceHoldRetries
 {
@@ -13,7 +13,7 @@ final class PriceHoldRetries
     public static function candidate(Operation $op): bool
     {
         return $op->state==='held'&&$op->safe_code==='registrar_price_increased'&&$op->funding_basis==='paid_invoice'
-            &&in_array($op->action,['register','transfer'],true)&&OperationClaims::testCallRefusalRetryable($op);
+            &&in_array($op->action,['register','transfer'],true)&&AcquisitionRetryProof::testCallRefusalRetryable($op);
     }
     public static function schedule(Operation $op, \DateTimeImmutable $now): bool
     {

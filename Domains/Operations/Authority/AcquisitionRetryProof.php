@@ -20,7 +20,7 @@ final class AcquisitionRetryProof
     public static function expiredClaim(Operation $op, \DateTimeImmutable $now): bool
     {
         return $op->completed_at === null && ($op->state === 'running' || ($op->state === 'uncertain' && $op->safe_code === 'stale_claim'))
-            && self::recoverableClaim($op, $now);
+            && OperationAttempts::purchaseSend($op)->replaceablePreSeal($now);
     }
 
     /** These feature and account holds can be checked again after the worker was fenced. */
@@ -33,12 +33,7 @@ final class AcquisitionRetryProof
 
     public static function localRecovery(Operation $op, \DateTimeImmutable $now): bool
     {
-        return self::expiredClaim($op, $now) || self::interruptedHold($op) || self::catalogueRetry($op);
-    }
-
-    public static function recoverableClaim(Operation $op, \DateTimeImmutable $now): bool
-    {
-        return OperationAttempts::purchaseSend($op)->replaceablePreSeal($now);
+        return self::expiredClaim($op, $now) || self::interruptedHold($op);
     }
 
     public static function releasedForReadmission(Operation $op, ?AttemptFacts $prior = null, ?bool $lock = null): bool
@@ -104,7 +99,8 @@ final class AcquisitionRetryProof
             || $op->completed_at!==null || !self::releasedForReadmission($op)) { return false; }
         try {
             $attempt = $op->acquisitionAttempt();
-            if (!self::testCallRetryFunding($op) || ($attempt?->claimKey() !== null && $attempt->claimFunding() === null)) { return false; }
+            if (!FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)
+                || ($attempt?->claimKey() !== null && $attempt->claimFunding() === null)) { return false; }
             $window = AcquisitionResult::window($op);
             $retry = BalanceRetry::from($op);
             // The old admission is negative-send proof for staff even after automatic ownership ends.
@@ -189,9 +185,9 @@ final class AcquisitionRetryProof
     {
         $key = AcquisitionAttempt::key($op->action);
         if (!$key || $op->registrar_key !== 'enom' || $op->state !== 'held' || $op->lease_expires_at !== null
-            || $op->completed_at !== null || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
+            || $op->completed_at !== null
             || $op->safe_code !== ($op->action === 'transfer' ? 'enom_test_transfer_call_cap' : 'enom_test_call_cap')
-            || AcquisitionAttempt::conflicts($op) || !self::testCallRetryFunding($op)) { return null; }
+            || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return null; }
         $send = OperationAttempts::purchaseSend($op, $lock);
         return $send->state === PurchaseSendState::Released ? OperationAttempts::testCapacityRefusal($send->latest, $lock) : null;
     }
@@ -203,7 +199,7 @@ final class AcquisitionRetryProof
         if (in_array($op->safe_code, self::TEST_CAPACITY_CODES, true)) { return self::currentTestRefusal($op, $lock) !== null; }
         if ($op->state !== 'held' || $op->registrar_key !== 'enom' || !in_array($op->safe_code, self::TEST_CALL_HOLDS, true)
             || $op->lease_expires_at !== null || $op->completed_at !== null
-            || $op->provider_order_id !== null || $op->confirmed_expires_at !== null || !self::testCallRetryFunding($op) || !self::unsealed($op)) {
+            || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true) || !self::unsealed($op)) {
             return false;
         }
         $prior = $op->acquisitionAttemptFacts();
@@ -225,19 +221,14 @@ final class AcquisitionRetryProof
             && self::releasedForReadmission($op, $prior, $lock);
     }
 
-    /** A retained claim is allowed only because the TEST proof below establishes it was unsealed. */
-    public static function testCallRetryFunding(Operation $op): bool
-    {
-        return FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true);
-    }
-
     /** Same local proof for the advisory offer and locked readmission; never grants spending. */
     public static function balanceAdmissionReason(Operation $op,?array $facts=null): ?string
     {
         if (AcquisitionAttempt::key($op->action) === null) { return 'balance_retry_authority_changed'; }
         try {
             BalanceRetry::from($op);
-            if (!self::releasedForReadmission($op) || !self::testCallRetryFunding($op)) { return 'pre_send_interrupted'; }
+            if (!self::releasedForReadmission($op)
+                || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return 'pre_send_interrupted'; }
             RefundProof::requireUnsent($op, $op->domain);
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'pre_send_interrupted';}
         try {
