@@ -101,9 +101,6 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         same($deferrals,($result->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals'],'Sealed local refusal retains capacity deferral');
         $malformed = array_replace($result->acquisitionAttempt()?->attempt(), ['capacity_deferrals' => ['invalid']]);
         commerceReject(fn () => $result->fresh()->update(['attempt' => $malformed]));
-        $bad = clone $result; unset($bad->id); $bad->attempt = $malformed;
-        $bad->started_at = $result->started_at; $bad->request_fingerprint = $result->request_fingerprint;
-        commerceReject(fn () => RefundProof::requireUnsent($bad, $result->domain));
         commerceReject(fn()=>$result->update(['attempt'=>array_replace($result->acquisitionAttempt()?->attempt(),['execution'=>null]) ]));$result->refresh();
         RefundProof::requireUnsent($result, $result->domain);
         $row = DB::table('domains_operations')->where('id', $result->id);

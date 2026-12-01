@@ -61,7 +61,9 @@ same('succeeded', $result->state, 'Accepted NameSilo TEST registration completes
 same('901', $result->provider_order_id, 'Order found in the history is saved');
 same('active', $result->domain->status, 'Domain becomes active');
 same('8.95', $result->cost['actual']['amount'] ?? null, 'Confirmed charge recorded');
-same(null, ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['order_reference'], 'Original reply stays without an order number');
+$registration = $result->acquisitionAttempt()?->reply()['evidence']['evidence']['registration'] ?? [];
+expect(array_key_exists('orderReference', $registration), 'Original registration reply is retained');
+same(null, $registration['orderReference'], 'Original reply stays without an order number');
 same(0, App\Models\Server::find($binding->serverId)->settings()->where('key', HistoryAcceptances::KEY)->count(), 'No history setting was saved');
 $before = $wire->calls; $reconcile->run($op->id); same($before, $wire->calls, 'No read after completion');
 // The built-in values apply only to TEST NameSilo registrations.

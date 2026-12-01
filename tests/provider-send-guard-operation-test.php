@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Labels;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestSendLimitSchema, EnomTestRegistration, OperationClaims, Rdap, RenewalAcceptance, Runtime, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -72,6 +73,11 @@ foreach(['write_rate_limited','renewal_rate_limited'] as $code){
 $attributes=[];
 foreach(array_keys($historyOperation->getAttributes()) as $attribute){$attributes[$attribute]=$historyOperation->getAttribute($attribute);}
 expect(!str_contains(json_encode($attributes,JSON_THROW_ON_ERROR),'PRIVATE-DEPLOYMENT-REASON'),'No persisted operation or staff History attribute retains the private guard message');
+$ciphertexts = DB::table(OperationSchema::EVIDENCE)->where('operation_id', $historyOperation->id)->pluck('evidence');
+foreach ($ciphertexts as $ciphertext) {
+    $evidence = OperationAttempts::decodeEvidence($ciphertext);
+    expect(!str_contains(json_encode($evidence, JSON_THROW_ON_ERROR), 'PRIVATE-DEPLOYMENT-REASON'), 'Persisted ledger evidence excludes the private guard message');
+}
 same($money,$nativeMoney(),'Guard refusal changes no native money');
 // Staff can release this held request and dispatch later without replacing its financial obligation.
 require __DIR__.'/Support/staff-panel.php';staffPanel();
