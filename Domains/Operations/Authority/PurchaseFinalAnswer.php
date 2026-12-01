@@ -78,7 +78,7 @@ final readonly class PurchaseFinalAnswer
     /** Enom uses separate transfer and billing references. A registration must explain any observed order. */
     public static function billingReferenceToCite(Operation $op, AttemptFacts $facts): ?string
     {
-        return $op->action === 'register' || $op->registrar_key === 'enom'
+        return $op->action === 'register' || $op->registrar_key === 'enom' || count($facts->purchaseEvidence->creditTotals()) > 1
             ? ($facts->purchaseEvidence->order['reference'] ?? null) : null;
     }
 

@@ -6,19 +6,19 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
-use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, DomainSnapshot, ExpiryPrecision, OrderEvidence, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, DomainSnapshot, ExpiryPrecision, OrderEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
 
 final readonly class PurchaseEvidence
 {
-    /** @param ?array{reference:string, charged_usd:?string, credited_usd:?string, seen_open:bool} $order */
+    /** @param ?array{reference:string, charged_usd:?string, credited_usd:string|list<string>|null, seen_open:bool} $order */
     private function __construct(public int $revision = 0, public ?array $order = null, public bool $transferSeenOpen = false,
         public string $ownership = 'none', public bool $conflict = false, public bool $transferSeenCompleted = false) {}
 
     public static function load(?string $stored): ?self
     {
         if ($stored === null) { return new self; }
-        try { $v = json_decode(Crypt::decryptString($stored), true, 4, JSON_THROW_ON_ERROR); }
+        try { $v = json_decode(Crypt::decryptString($stored), true, 5, JSON_THROW_ON_ERROR); }
         catch (DecryptException|\JsonException) { return null; }
         $order = $v['order'] ?? null;
         if (!is_array($v) || array_keys(array_diff_key($v, ['transfer_seen_completed' => true])) !== ['revision', 'order', 'transfer_seen_open', 'ownership', 'conflict']
@@ -27,12 +27,24 @@ final readonly class PurchaseEvidence
             || !in_array($v['ownership'], ['none', 'owned', 'expected_expiry'], true)
             || ($order !== null && (!is_array($order) || array_keys($order) !== ['reference', 'charged_usd', 'credited_usd', 'seen_open']
                 || !is_string($order['reference']) || !preg_match('/^[A-Za-z0-9_.:-]{1,128}$/D', $order['reference'])
-                || !is_bool($order['seen_open']) || !self::decimal($order['charged_usd']) || !self::decimal($order['credited_usd'])))) { return null; }
+                || !is_bool($order['seen_open']) || !self::decimal($order['charged_usd'])
+                || !self::credits($order['credited_usd'], $v['conflict'])))) { return null; }
         return new self($v['revision'], $order, $v['transfer_seen_open'], $v['ownership'], $v['conflict'], $v['transfer_seen_completed'] ?? false);
     }
 
     private static function decimal(mixed $amount): bool
     { return $amount === null || (is_string($amount) && preg_match('/^(?:0|[1-9][0-9]{0,17})\.[0-9]{2}(?:[0-9]{0,3}[1-9])?$/D', $amount)); }
+
+    private static function credits(mixed $amount, bool $conflict): bool
+    {
+        if (!is_array($amount)) { return self::decimal($amount); }
+        if (!$conflict || !array_is_list($amount) || count($amount) < 2) { return false; }
+        foreach ($amount as $value) { if ($value === null || !self::decimal($value)) { return false; } }
+        return count(array_unique($amount)) === count($amount);
+    }
+
+    /** @return list<string> */
+    public function creditTotals(): array { return (array) ($this->order['credited_usd'] ?? null); }
 
     public function positive(): bool
     { return $this->order !== null || $this->transferSeenOpen || $this->transferSeenCompleted || $this->ownership !== 'none' || $this->conflict; }
@@ -76,6 +88,14 @@ final readonly class PurchaseEvidence
                 if ($amount === null || !preg_match('/^(?:0|[1-9][0-9]{0,17})\.[0-9]{1,6}$/D', $amount)) { continue; }
                 [$whole, $fraction] = explode('.', $amount);
                 $amount = $whole.'.'.str_pad(rtrim($fraction, '0'), 2, '0');
+                // A bound transfer can report different credit totals. Keep them with the matching gross charge.
+                if ($field === 'credited_usd' && $attempt->query->action === Action::Transfer) {
+                    $totals = (array) $order[$field];
+                    if ($incompatible || in_array($amount, $totals, true)) { continue; }
+                    $order[$field] = $totals === [] ? $amount : [...$totals, $amount];
+                    $incompatible = $totals !== [];
+                    continue;
+                }
                 if ($order[$field] !== null && $order[$field] !== $amount) { $incompatible = true; }
                 $order[$field] ??= $amount;
             }

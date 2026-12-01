@@ -35,7 +35,8 @@ final class EnomAnswerAction
         $conflict = $facts?->purchaseEvidence->conflict ?? false;
         $mixed = $facts && PurchaseFinalAnswer::needsExplanation($op, $facts, $correction);
         $charge = isset($order['charged_usd']) ? 'The status check recorded USD '.$order['charged_usd'].'. ' : '';
-        $refund = isset($order['credited_usd']) ? 'The status check recorded USD '.$order['credited_usd'].'. ' : '';
+        $totals = $facts?->purchaseEvidence->creditTotals() ?? [];
+        $refund = $totals === [] ? '' : 'Status checks recorded USD '.implode(' and USD ', $totals).'. ';
         return Action::make('enom_answer')->label(self::button($op))->modalHeading(self::label($op))->color('gray')
             // While an automatic check is scheduled the system can still read the result itself, so staff wait for it before asking support.
             ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('enom_answer'))&&Answers::ready($op,app(Clock::class)->now())&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::scheduled($op))

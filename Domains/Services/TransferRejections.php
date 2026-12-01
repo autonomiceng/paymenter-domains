@@ -66,9 +66,10 @@ final class TransferRejections
         try {
             $charge = PricingRule::units($answer['charge'] ?? '', 2);
             $refund = PricingRule::units($answer['registrar_refund'] ?? '', 2);
+            $totals = $evidence->creditTotals();
             return $refund <= $charge && ($answer['absorbed_fee'] ?? null) === PricingRule::decimal($charge - $refund)
                 && (($order['charged_usd'] ?? null) === null || WriteMoney::compare($order['charged_usd'], $answer['charge']) === 0)
-                && (($order['credited_usd'] ?? null) === null || WriteMoney::compare($order['credited_usd'], $answer['registrar_refund']) === 0);
+                && ($totals === [] || in_array(PricingRule::decimal($refund), $totals, true));
         } catch (\InvalidArgumentException|\TypeError) { return false; }
     }
 

@@ -33,6 +33,7 @@ $observe->status = 'Transfer Rejected';
 $observe->fault = 'owner';
 $creditedWire = new class($wire) implements \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DeadlineTransport {
     public int $details = 0;
+    public string $credit = '2.00';
     public function __construct(private readonly object $wire) {}
     public function send($e, $c, $r, #[SensitiveParameter] string $key): \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse
     { throw new LogicException; }
@@ -42,7 +43,7 @@ $creditedWire = new class($wire) implements \Paymenter\Extensions\Servers\Domain
         if ($r->command !== 'orderDetails') { return $response; }
         $data = json_decode($response->body(), true, flags: JSON_THROW_ON_ERROR);
         $data['reply']['order_details'][0]['status'] = 'Credited';
-        $data['reply']['order_details'][0]['credited_amount'] = '2.00';
+        $data['reply']['order_details'][0]['credited_amount'] = $this->credit;
         if (++$this->details === 1) { unset($data['reply']['order_details'][0]['subtotal']); }
         return new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse(200, json_encode($data, JSON_THROW_ON_ERROR));
     }
@@ -193,29 +194,32 @@ unset($observe->missingExpiry);
 same($closedSnapshot, $snapshot($finished), 'The late check leaves the rejection, schedule and refund unchanged');
 same(null, OperationAttempts::sealed((int) $late->id, $step)->readToken, 'The late check releases its read');
 
-// A late settled registrar refund changes the reviewed accounting before Staff Credit.
+// A second settled total for the same registrar order changes the accounting before Staff Credit.
 $changed = $rejected('support-late-refund', true);
 $clock->instant = new DateTimeImmutable('@'.TransferPolling::schedule($changed, $clock->now()->getTimestamp())['next_read_at']);
 $observe->fault = 'owner';
+$changed = $creditedRead->run($changed->id);
+same('2.00', OperationAttempts::sealed($changed->id, $step)->purchaseEvidence->order['credited_usd'], 'The first read recorded a partial credit on order 9001');
+$clock->instant = new DateTimeImmutable('@'.TransferPolling::schedule($changed, $clock->now()->getTimestamp())['next_read_at']);
+$creditedWire->credit = '4.00';
 $creditTicket = $originalAnswer = null;
 $observe->during = $finishAfterAnswer = static function () use (
     &$finishAfterAnswer, &$creditTicket, &$originalAnswer, $changed, $observe, $clock, $settings, $review, $answer, $staff, $step
 ): void {
     if (end($observe->calls) !== 'orderDetails') { $observe->during = $finishAfterAnswer; return; }
     $clock->instant = OperationAttempts::sealed($changed->id, $step)->readUntil;
-    $originalAnswer = [...$answer($changed), 'charge' => '7.00', 'registrar_refund' => '0.00'];
+    $originalAnswer = [...$answer($changed), 'charge' => '7.00', 'registrar_refund' => '2.00'];
     $settings->run($review($changed), $originalAnswer, $clock->now());
     $op = $changed->fresh();
     $creditTicket = StaffOperationReview::ticket($staff->id, $op->domain_id, $op->id, 'credit', StaffOperationReview::stamp($op, $op->domain), $clock);
 };
 $beforeCredit = $credit();
 $changed = $creditedRead->run($changed->id);
-same('2.00', OperationAttempts::sealed($changed->id, $step)->purchaseEvidence->order['credited_usd'], 'Late wire facts retain the settled refund');
 commerceReject(fn () => (new StaffOperations($clock))->run($staff, $changed->domain_id, $changed->id, 'credit', $creditTicket, 'Return the confirmed failed transfer'));
 commerceReject(fn () => $staffCredit($changed));
 same([$beforeCredit, null], [$credit(), $changed->fresh()->funding['refund'] ?? null], 'New registrar accounting prevents both old and fresh credit reviews of the stale answer');
-$corrected = [...$answer($changed), 'charge' => '7.00', 'registrar_refund' => '2.00',
-    'evidence' => 'Registrar confirmed this attempt and order 9001. The earlier reply missed the USD 2.00 refund, which has now settled against the USD 7.00 charge. The transfer cannot complete.'];
+$corrected = [...$answer($changed), 'charge' => '7.00', 'registrar_refund' => '4.00',
+    'evidence' => 'Registrar confirmed order 9001 against the exact attempt. USD 4.00 was finally settled against the USD 7.00 charge, including the earlier USD 2.00 credit. The transfer cannot complete.'];
 $changedAttempt = OperationAttempts::sealed($changed->id, $step);
 $oldAnswer = PurchaseFinalAnswer::latest($changedAttempt);
 same([$oldAnswer->reviewedRevision + 1, $oldAnswer->revision + 1], [$oldAnswer->revision, $changedAttempt->purchaseEvidence->revision],
@@ -225,6 +229,11 @@ $writer = new OperationWriter($clock);
 $reviewedAttempt = ReconciliationEvidence::attempt($changed, $changed->domain, $binding);
 $read = DB::transaction(fn () => $writer->openRead($changedAttempt->token, $clock->now()->modify('+1 minute')));
 expect($read instanceof ReadToken, 'A matching candidate can arrive on this sealed attempt');
+$order = new OrderEvidence($binding, $reviewedAttempt->query, providerReference: '9001',
+    processedAt: $reviewedAttempt->historyAcceptance->date('2026-10-18 05:00:01'));
+same(Transition::Applied, $writer->mergePurchaseEvidence($read, $reviewedAttempt,
+    PurchaseReadFact::order($order, '5.00', '8.00', false), $clock->now()),
+    'Record an incompatible pair on the same order');
 same(Transition::Applied, $writer->mergePurchaseEvidence($read, $reviewedAttempt,
     PurchaseReadFact::ambiguity(new OrderEvidence($binding, $reviewedAttempt->query, providerReference: '9002')), $clock->now()),
     'Keep the ambiguity even though only one order fits in the summary');
@@ -234,6 +243,9 @@ expect($changedAttempt->purchaseEvidence->conflict, 'The second plausible order 
 $corrected['attempt_hash'] = $reviewIdentity($changed->fresh());
 commerceReject(fn () => $settings->run($review($changed), $corrected, $clock->now()));
 $corrected['all_orders_reviewed'] = true;
+commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'registrar_refund' => '5.00',
+    'evidence' => 'Support confirmed order 9001 and a USD 5.00 refund against a USD 8.00 charge. The transfer cannot complete.'], $clock->now()));
+commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'registrar_refund' => '3.00'], $clock->now()));
 foreach (['   ', "\u{00a0}\u{00a0}"] as $blankExplanation) {
     commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'evidence' => $blankExplanation], $clock->now()));
 }
@@ -253,10 +265,23 @@ $equalRevision = [...$corrected, 'attempt_hash' => $reviewIdentity($changed->fre
 commerceReject(fn () => $settings->run($review($changed->fresh()), $equalRevision, $clock->now()));
 same($newAnswer->id, PurchaseFinalAnswer::latest(OperationAttempts::sealed($changed->id, $step))->id,
     'At most one final answer is retained per evidence revision');
+$read = DB::transaction(fn () => $writer->openRead($changedAttempt->token, $clock->now()->modify('+1 minute')));
+expect($read instanceof ReadToken, 'The sealed attempt can receive historical observations');
+foreach (['2.00', '4.00'] as $reported) {
+    same(Transition::Applied, $writer->mergePurchaseEvidence($read, $reviewedAttempt,
+        PurchaseReadFact::order($order, $reported, '7.00', false), $clock->now()), 'Replay a previously recorded total');
+}
+DB::transaction(fn () => $writer->closeRead($read));
+$summary = OperationAttempts::attempt($changedAttempt->token)->purchaseEvidence;
+same([['2.00', '4.00'], $newAnswer->revision], [$summary->creditTotals(), $summary->revision],
+    'Known totals remain in evidence without invalidating the reconciled case');
 $staffCredit($changed);
 $changed->refresh();
-same(['5.00', $changed->amount], [$changed->cost['actual']['amount'], $changed->funding['refund']['amount']],
+same(['3.00', $changed->amount], [$changed->cost['actual']['amount'], $changed->funding['refund']['amount']],
     'A fresh audited correction retains the absorbed fee and allows the one full customer return');
+same(null, $refunds->creditRejected($changed->id), 'Recovery never returns the corrected payment twice');
+same(PricingRule::minor($beforeCredit) + PricingRule::minor($changed->amount), PricingRule::minor($credit()),
+    'The corrected case increases the native balance by the original payment once');
 
 require __DIR__.'/Support/money-receipt.php';
 class InterruptedTransferReceiptGateway extends MoneyReceiptGateway
