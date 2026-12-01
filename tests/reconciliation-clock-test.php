@@ -56,15 +56,16 @@ foreach (['too-late', 'too-early', 'wrong-id', 'history'] as $fault) {
 }
 // The full proof arrived in time, but settlement lost the race with the deadline while under lock.
 [$op] = $prepare(reservedFixtureName('expired-charge-proof.example.com'));
-DB::listen(static function ($query) use ($clock): void {
-    if (str_starts_with($query->sql, 'insert into') && str_contains($query->sql, OperationSchema::EVIDENCE)
-        && in_array('observation', $query->bindings, true)) {
-        $clock->instant = $clock->now()->modify('+'.OperationReconciliation::READ_SECONDS.' seconds');
+$until = $clock->now()->modify('+'.OperationReconciliation::READ_SECONDS.' seconds');
+DB::listen(static function ($query) use ($clock, $until, $observation): void {
+    if (str_starts_with($query->sql, 'update "'.OperationSchema::ATTEMPTS.'" set "purchase_evidence"')
+        && in_array(ReadCommand::Order, $observation->calls, true) && $clock->now() < $until) {
+        $clock->instant = $until;
     }
 });
 $result = $reconcile->run($op->id);
 same('pending', $result->state, 'Expired read does not settle the purchase');
-$charge = OperationAttempts::sealedEvidence($op->id, new StepKey('register', 1), 'acquisition_charge');
-same(['exact', '9001', '8.95'], [$charge['outcome'] ?? null, $charge['evidence']['orders'][0]['reference'] ?? null,
-    $charge['evidence']['orders'][0]['amount'] ?? null], 'A timely matching charge survives expiry before settlement');
+$sealed = OperationAttempts::sealed($op->id, new StepKey('register', 1));
+same([true, '9001', '8.95'], [$sealed->readUnresolved, $sealed->purchaseEvidence->order['reference'],
+    $sealed->purchaseEvidence->order['charged_usd']], 'A timely matching charge survives expiry before settlement');
 echo "Captured-order clock bounds and retained anchors passed\n"; $nativeSuccessful = true;

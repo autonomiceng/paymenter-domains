@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{CurlTransport, DeadlineTransport, Environment as WireEnvironment,
-    RegistrarClient, RegistrarRequest, RegistrarResult, RequestContext as WireContext};
+    Outcome, RegistrarClient, RegistrarRequest, RegistrarResult, ReplyState, RequestContext as WireContext};
 use Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard;
 
 /** @internal Only an accepted AccountBindings reader factory may bind credentials. No identity probe exists here. */
@@ -29,10 +29,19 @@ final class Client
     }
     public function read(RegistrarRequest $request, #[\SensitiveParameter] RequestContext $context): RegistrarResult
     {
-        $result=$context->withinRead($this->binding, fn (int $remaining) => $this->client->getValue()->execute($request,
-            $context->origin === RequestOrigin::Interactive ? WireContext::Interactive : WireContext::Background, min(25000, $remaining),
-            deferOnReservationLimit: $context->deferOnReservationLimit));
-        $context->requireReadSuccess($result->outcome===\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Outcome::Success); return $result;
+        $result = $context->withinRead($this->binding, function (int $remaining) use ($request, $context): RegistrarResult {
+            $wireContext = $context->origin === RequestOrigin::Interactive ? WireContext::Interactive : WireContext::Background;
+            $result = $this->client->getValue()->execute($request, $wireContext, min(25000, $remaining),
+                deferOnReservationLimit: $context->deferOnReservationLimit);
+            match ($result->replyState) {
+                ReplyState::NotSent => $context->exchangeNotSent(),
+                ReplyState::Interrupted => $context->exchangeFailed(),
+                ReplyState::Decoded => null,
+            };
+            return $result;
+        });
+        $context->requireReadSuccess($result->outcome === Outcome::Success);
+        return $result;
     }
     public function __debugInfo(): array { return ['registrar' => 'namesilo']; }
     public function __serialize(): array { throw new \LogicException('Registrar clients cannot be serialized.'); }

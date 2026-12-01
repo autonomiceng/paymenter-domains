@@ -23,6 +23,42 @@ $rejected=static function($label,$charged=false)use($prepare,$observe,$reconcile
     $op=$prepare($label);$observe->status='Transfer Rejected';$observe->fault=$charged?'rejectcharge':'reject';
     return $reconcile->run($op->id);
 };
+$credited = $prepare('support-credited-fee');
+$observe->status = 'Transfer Rejected';
+$observe->fault = 'owner';
+$creditedWire = new class($wire) implements \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DeadlineTransport {
+    public int $details = 0;
+    public function __construct(private readonly object $wire) {}
+    public function send($e, $c, $r, #[SensitiveParameter] string $key): \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse
+    { throw new LogicException; }
+    public function sendWithin($e, $c, $r, #[SensitiveParameter] string $key, int $ms): \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse
+    {
+        $response = $this->wire->sendWithin($e, $c, $r, $key, $ms);
+        if ($r->command !== 'orderDetails') { return $response; }
+        $data = json_decode($response->body(), true, flags: JSON_THROW_ON_ERROR);
+        $data['reply']['order_details'][0]['status'] = 'Credited';
+        $data['reply']['order_details'][0]['credited_amount'] = '2.00';
+        if (++$this->details === 1) { unset($data['reply']['order_details'][0]['subtotal']); }
+        return new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse(200, json_encode($data, JSON_THROW_ON_ERROR));
+    }
+};
+$creditedRegistry = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$creditedRegistry->register('namesilo', ['token'], $verifier, fn ($b, $c) => new
+    \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Driver(new
+        \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client($b, $c['token'], $creditedWire), ['renew'], $clock), authenticator: $verifier);
+$creditedRead = new \Paymenter\Extensions\Servers\Domains\Services\OperationReconciliation($claims, new AccountBindings($creditedRegistry), $clock);
+$revisions = [];
+for ($read = 0; $read < 3; $read++) {
+    $creditedRead->run($credited->id);
+    $summary = OperationAttempts::sealed($credited->id, new StepKey('transfer', 1))->purchaseEvidence;
+    same(['9001', $read === 0 ? null : '7.00', '2.00', false],
+        [$summary->order['reference'], $summary->order['charged_usd'], $summary->order['credited_usd'], $summary->conflict],
+        'A credited line retains amounts independently');
+    $revisions[] = $summary->revision;
+    $clock->instant = $clock->now()->modify('+6 hours');
+}
+same(3, $creditedWire->details, 'Read the partial detail and both complete replies');
+same([$revisions[0] + 1, $revisions[0] + 1], array_slice($revisions, 1), 'Only filling the missing amount advances the evidence revision');
 $op=$rejected('support');$attempt=$op->attempt;$writes=$state->calls;
 expect(EnomAnswers::eligible($op,$clock->now()),'A rejected NameSilo transfer without an invented transfer ID can receive an audited answer');
 Illuminate\Support\Facades\Auth::setUser($staff);
@@ -100,8 +136,9 @@ foreach ([true, false] as $checkFirst) {
     expect($read instanceof ReadToken, 'The pending transfer owns the check before the answer');
     $clock->instant = $until;
     if ($checkFirst) {
+        $beforeCheck = $charged->fresh()->policy['status_check'];
         $checked = $check->finish($charged, $read);
-        expect(isset($checked->policy['status_check']['next_at']), 'A check that finishes before the answer can schedule another read');
+        same($beforeCheck, $checked->policy['status_check'], 'An expired check cannot publish a new status');
     }
     $settings->run($review($charged), $answer($charged), $clock->now());
     $closed = $charged->fresh();
@@ -114,7 +151,7 @@ foreach ([true, false] as $checkFirst) {
             'A check finishing after the rejected transfer writes no status or schedule');
     }
 }
-// A timely ownership reply can wait for its finishing lock while staff close the transfer.
+// An ownership reply can arrive after expiry while staff close the transfer.
 $late = $rejected('support-late-ownership', true);
 $step = new StepKey('transfer', 1);
 $sealed = OperationAttempts::sealed((int) $late->id, $step);
@@ -126,14 +163,14 @@ $observe->fault = 'rejectowned';
 $observe->calls = [];
 $armed = true;
 $closedSnapshot = null;
-DB::connection()->beforeExecuting(static function (string $sql, array $bindings, $db) use (
-    &$armed, &$closedSnapshot, $late, $step, $observe, $clock, $settings, $review, $answer, $snapshot, $staffCredit
+$observe->during = $closeOnOwnership = static function () use (
+    &$closeOnOwnership, &$armed, &$closedSnapshot, $late, $step, $observe, $clock, $settings, $review, $answer, $snapshot, $staffCredit
 ): void {
-    if (!$armed || $db->transactionLevel() !== 0 || !in_array('getDomainInfo', $observe->calls, true)
-        || !str_starts_with($sql, 'select * from "domains_operations"') || $bindings !== [$late->id]) { return; }
+    if (end($observe->calls) !== 'getDomainInfo') { $observe->during = $closeOnOwnership; return; }
     $armed = false;
+    $observe->missingExpiry = true;
     $until = OperationAttempts::sealed((int) $late->id, $step)->readUntil;
-    expect($until !== null && $until > $clock->now(), 'The ownership reply arrived before the read expired');
+    expect($until !== null && $until > $clock->now(), 'The ownership exchange starts before the read expires');
     $clock->instant = $until;
     $settings->run($review($late), $answer($late), $clock->now());
     $staffCredit($late);
@@ -141,11 +178,12 @@ DB::connection()->beforeExecuting(static function (string $sql, array $bindings,
     expect(TransferRejections::proved($closed, $closed->domain) && isset($closed->funding['refund']),
         'Staff settle the rejection and return the payment before the check takes its finishing lock');
     $closedSnapshot = $snapshot($closed);
-});
+};
 $finished = $reconcile->run($late->id);
-expect(!$armed, 'The staff answer ran between the ownership reply and the finishing lock');
-same(null, OperationAttempts::evidence((int) $late->id, $sealed->token->attemptId, 'observation'),
-    'A check finishing after the final rejection adds no ownership evidence');
+expect(!$armed, 'Staff answered before the late ownership reply returned');
+same('owned', OperationAttempts::attempt($sealed->token)->purchaseEvidence->ownership,
+    'Late ownership without expiry is retained on the original attempt after staff answered');
+unset($observe->missingExpiry);
 same($closedSnapshot, $snapshot($finished), 'The late check leaves the rejection, schedule and refund unchanged');
 same(null, OperationAttempts::sealed((int) $late->id, $step)->readToken, 'The late check releases its read');
 

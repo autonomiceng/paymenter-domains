@@ -146,6 +146,17 @@ foreach ([[Action::Register, 'Registration', '6.99'], [Action::Renew, 'Renewal',
     same(1, count($facts->candidates), 'OTE title-case '.$label.' is a candidate');
     same($amount, $facts->candidates[0]->charge?->amount, 'OTE item subtotal retained');
     same(false, $facts->historyComplete, 'Observed row does not accept history semantics');
+    if ($action === Action::Renew) {
+        $detail = &$wire->fixtures['orderDetails']['reply'];
+        $date = $detail['order_date'];
+        $detail['order_date'] = ['value' => $date];
+        $read = $context();
+        $facts = $driver->reconcile($observed, $read)->result()->evidence();
+        same([], $facts->candidates, 'A malformed order date cannot turn a prior charge into renewal evidence');
+        expect($read->failedExchanges() > 0, 'An unreadable order header interrupts the read');
+        $detail['order_date'] = $date;
+        unset($detail);
+    }
     foreach (['example.com.evil - '.$label, 'EXAMPLE.COM - '.$label, 'example.com - '.$label.' extra',
         'example.com - '.($action === Action::Register ? 'Renewal' : 'Registration')] as $description) {
         $wire->fixtures['orderDetails']['reply']['order_details'][0]['description'] = $description;

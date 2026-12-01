@@ -98,17 +98,16 @@ final class History
             $prior = $orders[$row['orderid']] ?? null;
             $read++; unset($orders[$row['orderid']]);
             try {
-                if ($row['open'] ?? false) { $outcome = $this->otherDomain($attempt, $context, $row) ? 'n' : 'order_open'; $candidate = null; }
-                else { [$outcome, $candidate] = $this->detail($attempt, $context, $row); }
+                [$outcome, $candidate] = $this->detail($attempt, $context, $row);
             } catch (RequestDeadlineReached) { $outcome = 'read_budget'; $candidate = null; }
             // A validated matching charge is renewal proof even when its reply used up the deadline; it still completes nothing.
-            if ($outcome === 'c' && $candidate) { $context->sawCandidate($candidate); }
+            if ($candidate) { $context->sawCandidate($candidate, open: $row['open']); }
             // Keep earlier validated outcomes, but never accept a reply that used up the deadline.
             if ($outcome === 'read_budget' || $context->now() >= $context->deadline) {
                 if ($prior !== null) { $orders[$row['orderid']] = $prior; }
                 $complete = false; $refuse('read_budget'); break;
             }
-            if (!in_array($outcome, ['n', 'c'], true)) { $complete = false; $refuse($outcome); continue; }
+            if (!in_array($outcome, ['n', 'c'], true)) { $complete = false; $refuse($row['open'] ? 'order_open' : $outcome); continue; }
             $validated = [$outcome, $row['signature']];
             if (($known[$row['orderid']] ?? null) !== $validated) { $added++; }
             $orders[$row['orderid']] = $validated;
@@ -121,7 +120,7 @@ final class History
                 if ($context->now() >= $context->deadline) { $complete = false; $refuse('read_budget'); break; }
                 try { [$outcome, $candidate] = $this->detail($attempt, $context, $row); }
                 catch (RequestDeadlineReached) { $complete = false; $refuse('read_budget'); break; }
-                if ($outcome === 'c' && $candidate) { $context->sawCandidate($candidate); }
+                if ($candidate) { $context->sawCandidate($candidate); }
                 if ($context->now() >= $context->deadline) { $complete = false; $refuse('read_budget'); break; }
                 if ($candidate) { $candidates[] = $candidate; }
                 elseif ($outcome === 'n') { $orders[$row['orderid']] = ['n', $row['signature']]; }
@@ -137,31 +136,36 @@ final class History
     {
         $id = $row['orderid'];
         $order = $this->client->read(ReadCommand::Order, ['OrderID'=>$id], $context);
+        if ($row['open'] && self::otherDomain($attempt, $order, $row)) { return ['n', null]; }
         if ($order->status !== 'success') { return ['detail_unavailable', null]; }
-        if (!self::supported($order) || $order->value('order.orderid') !== $id) { return ['detail_unsupported', null]; }
+        if (!self::supported($order, $row['open']) || $order->value('order.orderid') !== $id) { return ['detail_unsupported', null]; }
         if ($order->value('order.orderdate') !== null && self::localClock($order->value('order.orderdate')) != self::localClock($row['orderdate'])) { return ['order_date_changed', null]; }
-        if (OrderCharge::unrelated($attempt, $order)) { return ['n', null]; }
+        if (!$row['open'] && OrderCharge::unrelated($attempt, $order)) { return ['n', null]; }
         // Every bill zone reading must be a valid instant (named-zone DST; ambiguous or missing local times refuse). A validated
         // different action/term, or a bill time outside the send window in every reading, cannot be this original send. An order
         // that fits only in an unmeasured zone is neither: it keeps the scan unresolved and is never saved.
         [$match, $watch] = OrderCharge::billZones($attempt->binding->environment, $attempt->billZone);
-        $candidate = null; $other = false;
+        $candidate = $other = null;
         foreach ([...$match, ...$watch] as $zone) {
-            $reading = OrderCharge::fromHistory($attempt->binding, $order, $zone);
-            if (!$reading || $reading->processedAt?->precision !== ExpiryPrecision::Instant) { return ['order_unreadable', null]; }
+            $reading = OrderCharge::fromHistory($attempt->binding, $order, $zone, $row['open']);
+            if (!$reading || $reading->processedAt?->precision !== ExpiryPrecision::Instant) {
+                if ($reading) { $context->sawAmbiguity($reading); }
+                return ['order_unreadable', null];
+            }
             $processed = new \DateTimeImmutable($reading->processedAt->value);
             if (!$reading->query->matches($attempt->query) || $processed < $attempt->windowStart || $processed > $attempt->windowEnd) { continue; }
-            if (!in_array($zone, $match, true)) { $other = true; continue; }
-            if ($candidate) { return ['order_unreadable', null]; }
+            if (!in_array($zone, $match, true)) { $other = $reading; continue; }
+            if ($candidate) { $context->sawAmbiguity($reading); return ['order_unreadable', null]; }
             $candidate = $reading;
         }
+        if (!$candidate && $other) { $context->sawAmbiguity($other); }
+        if ($row['open']) { return [$candidate || $other ? 'order_open' : 'order_open_excluded', $candidate]; }
         return $candidate ? ['c', $candidate] : [$other ? 'other_zone_candidate' : 'n', null];
     }
     /** True only when the exact order's detail positively names a different canonical domain on every item. */
-    private function otherDomain(AttemptEvidence $attempt, RequestContext $context, array $row): bool
+    private static function otherDomain(AttemptEvidence $attempt, ProtocolResult $order, array $row): bool
     {
         $id = $row['orderid'];
-        $order = $this->client->read(ReadCommand::Order, ['OrderID'=>$id], $context);
         $items = $order->value('order.orderdetail');
         if ($order->status !== 'success' || $order->value('order.orderid') !== $id || !is_array($items) || !$items
             || self::localClock($order->value('order.orderdate')) != self::localClock($row['orderdate'])) { return false; }
@@ -243,7 +247,7 @@ final class History
         return $date && $date->format('Y-m-d H:i:s') === $text ? $date : null;
     }
     /** Observed detail metadata is scalar; bundles, adjustments and unknown nesting stay unsupported. */
-    private static function supported(ProtocolResult $order): bool
+    private static function supported(ProtocolResult $order, bool $open): bool
     {
         $header = $order->value('order'); $items = $order->value('order.orderdetail');
         $metadata = ['ccrefnum', 'adjusttoaccount', 'certs', 'orderstatus', 'taxamount', 'statusdesc', 'orderdate'];
@@ -252,7 +256,7 @@ final class History
         foreach ($header as $key=>$value) {
             if ($key !== 'orderdetail' && (!is_string($value) || strlen($value) > 512)) { return false; }
         }
-        foreach (['adjusttoaccount'=>[''], 'certs'=>['False'], 'orderstatus'=>['6'], 'taxamount'=>['$0.00', '0.00'], 'statusdesc'=>['Successful']] as $key=>$values) {
+        foreach (['adjusttoaccount'=>[''], 'certs'=>['False'], 'taxamount'=>['$0.00', '0.00'], ...($open ? [] : ['orderstatus'=>['6'], 'statusdesc'=>['Successful']])] as $key=>$values) {
             if (isset($header[$key]) && !in_array($header[$key], $values, true)) { return false; }
         }
         if (isset($header['orderdate']) && !self::localClock($header['orderdate'])) { return false; }

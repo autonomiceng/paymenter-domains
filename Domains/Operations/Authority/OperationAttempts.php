@@ -204,7 +204,7 @@ final class OperationAttempts
         $attempts = [];
         foreach ($rows as $row) {
             $id = (int) $row->step_operation_id;
-            $step = (object) ['id' => $row->step_id, 'current_attempt_id' => $row->step_current_attempt_id];
+            $step = (object) ['id' => $row->step_id, 'current_attempt_id' => $row->step_current_attempt_id, 'step_type' => $row->step_type];
             $attempts[$id] ??= [
                 'facts' => self::facts($id, $step, $row), 'action' => $row->step_type,
                 'start' => $row->fresh_capacity_refusal === null ? self::time($row->claimed_at) : null,
@@ -221,11 +221,11 @@ final class OperationAttempts
             ->whereIn('s.operation_id', $operationIds)->where(['s.step_type' => 'management', 's.sequence' => 1])
             ->where(fn ($q) => $q->whereNull('s.current_attempt_id')->orWhereColumn('a.id', 's.current_attempt_id'))
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderByDesc('a.ordinal')
-            ->get(['a.*', 's.operation_id as step_operation_id', 's.current_attempt_id as step_current_attempt_id']);
+            ->get(['a.*', 's.operation_id as step_operation_id', 's.current_attempt_id as step_current_attempt_id', 's.step_type']);
         $attempts = [];
         foreach ($rows as $row) {
             $id = (int) $row->step_operation_id;
-            $step = (object) ['id' => $row->step_id, 'current_attempt_id' => $row->step_current_attempt_id];
+            $step = (object) ['id' => $row->step_id, 'current_attempt_id' => $row->step_current_attempt_id, 'step_type' => $row->step_type];
             $attempts[$id] ??= self::facts($id, $step, $row);
         }
         return $attempts;
@@ -279,10 +279,10 @@ final class OperationAttempts
         if (!$operationIds) { return []; }
         $rows = DB::table(OperationSchema::STEPS.' as s')->join(OperationSchema::ATTEMPTS.' as a', 'a.step_id', '=', 's.id')
             ->whereIn('s.operation_id', $operationIds)->where(['s.step_type' => $key->type, 's.sequence' => $key->sequence])
-            ->whereNotNull('a.sealed_at')->get(['a.*', 's.operation_id as step_operation_id', 's.current_attempt_id as step_current_attempt_id']);
+            ->whereNotNull('a.sealed_at')->get(['a.*', 's.operation_id as step_operation_id', 's.current_attempt_id as step_current_attempt_id', 's.step_type']);
         $sealed = [];
         foreach ($rows as $row) {
-            $step = (object) ['id' => $row->step_id, 'current_attempt_id' => $row->step_current_attempt_id];
+            $step = (object) ['id' => $row->step_id, 'current_attempt_id' => $row->step_current_attempt_id, 'step_type' => $row->step_type];
             $sealed[(int) $row->step_operation_id] = self::facts((int) $row->step_operation_id, $step, $row);
         }
         return $sealed;
@@ -301,8 +301,9 @@ final class OperationAttempts
     /** A negative answer must see any retained proof, even if its payload is unreadable. */
     public static function hasAcquisitionSettlementEvidence(AttemptToken $token, bool $lock = false, bool $unsealed = false): bool
     {
-        return DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $token->operationId, 'attempt_id' => $token->attemptId])
-            ->whereIn('kind', ['observation', 'acquisition_charge', 'held', 'settlement', 'answer', ...($unsealed ? ['admission', 'reply', 'decision'] : [])])
+        return self::attempt($token, $lock)?->purchaseEvidence?->positive() !== false
+            || DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $token->operationId, 'attempt_id' => $token->attemptId])
+            ->whereIn('kind', ['observation', 'held', 'settlement', 'answer', ...($unsealed ? ['admission', 'reply', 'decision'] : [])])
             ->when($lock, fn ($q) => $q->lockForUpdate())->first(['id']) !== null;
     }
 
@@ -387,7 +388,7 @@ final class OperationAttempts
         if (!$operationIds) { return []; }
         $steps = DB::table(OperationSchema::STEPS)->whereIn('operation_id', $operationIds)->orderBy('id')->get();
         $attempts = DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', $steps->pluck('id'))->orderBy('id')->get();
-        return [$steps->map(fn ($s) => (array) $s)->all(), $attempts->map(fn ($a) => (array) $a)->all()];
+        return [$steps->map(fn ($s) => (array) $s)->all(), $attempts->map(fn ($a) => array_diff_key((array) $a, ['purchase_evidence' => true]))->all()];
     }
 
     private static function facts(int $operationId, object $step, object $row): AttemptFacts
@@ -397,7 +398,8 @@ final class OperationAttempts
             self::recordedTime($row->claim_until), self::time($row->sealed_at), $row->operation_revision === null ? null : (int) $row->operation_revision,
             $row->request_digest, SendState::from($row->send_state), self::time($row->grant_consumed_at), $row->authorized_amount,
             $row->authorized_currency, $row->mode, $row->read_token, self::time($row->read_until), (bool) $row->read_unresolved,
-            self::recordedTime($row->claimed_at), self::recordedTime($row->released_at), self::recordedTime($row->dispatch_until));
+            self::recordedTime($row->claimed_at), self::recordedTime($row->released_at), self::recordedTime($row->dispatch_until),
+            $step->step_type, property_exists($row, 'purchase_evidence') ? PurchaseEvidence::load($row->purchase_evidence) : null);
     }
 
     /**

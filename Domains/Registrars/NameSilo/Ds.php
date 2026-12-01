@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult, ReplyState};
 
 /** Pure, dormant DS parsing. Recognized wire formats do not establish registry support. */
 final class Ds
@@ -70,7 +70,7 @@ final class Ds
             }
             $reply = self::reply($body, $mapping->command);
             if (array_diff(array_keys($reply), ['code', 'detail'])) { return new RegistrarResult(Outcome::Unknown, 300); }
-            return new RegistrarResult(Outcome::Success, 300);
+            return new RegistrarResult(Outcome::Success, 300, replyState: ReplyState::Decoded);
         } catch (\Throwable) { return new RegistrarResult(Outcome::Unknown); }
     }
 

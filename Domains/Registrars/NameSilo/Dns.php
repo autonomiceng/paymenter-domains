@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, RegistrarResult, ReplyState};
 
 /** Pure, dormant DNS mapping. No discovery caller, transport, grant or edit capability. */
 final class Dns
@@ -68,7 +68,7 @@ final class Dns
                 }
                 $facts['record_id'] = $id;
             }
-            return new RegistrarResult(Outcome::Success, 300, $facts);
+            return new RegistrarResult(Outcome::Success, 300, $facts, replyState: ReplyState::Decoded);
         } catch (\Throwable) { return new RegistrarResult(Outcome::Unknown); }
     }
 

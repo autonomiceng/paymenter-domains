@@ -7,9 +7,10 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomBillZone
     Runtime, StaffOperationReview, StaffReviewRefused, TransferFollowup, TransferPolling, TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Contracts\TransferPoller;
-use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, Evidence, RequestBudget, RequestContext, RequestOrigin, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
+use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, Evidence, HistoryScan, RequestBudget, RequestContext, RequestOrigin, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, ReadToken};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, PurchaseReadOutcome, ReadToken, Transition};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferObservation;
@@ -48,7 +49,8 @@ final class OperationReconciliation
                 $binding = $this->authority($op, $domain, $all, $funding, $server, $account, $followup);
                 $attempt = AcquisitionRead::originalEvidence($op, $domain, $binding);
                 $sealed = AcquisitionAttempt::of((int) $op->id, $op->action, true);
-                if (!$attempt || !$sealed?->sealed()) {
+                if (!$attempt || !$sealed?->sealed() || $sealed->facts->sendState === SendState::DefinitelyUnsent
+                    || $sealed->facts->requestDigest !== $op->request_fingerprint) {
                     $this->unresolved($op, RegistrarCheck::ADOPTION_REFUSED);
                     $check->adoptionRefused = true;
                     return null;
@@ -97,19 +99,27 @@ final class OperationReconciliation
         } catch (\Throwable $error) {
             FreshTransaction::run(function () use ($id, $read): void {
                 Operation::whereKey($id)->lockForUpdate()->firstOrFail();
-                $this->attempts->closeRead($read);
+                $this->attempts->closeRead($read, PurchaseReadOutcome::Interrupted);
             });
             throw $error;
         }
     }
 
-    private function exchange(AcquisitionRead $read, RegistrarCheck $check, array &$seen): Evidence
+    private function exchange(AcquisitionRead $read, RegistrarCheck $check): Evidence
     {
         $attempt = $read->attempt;
         $limiter = $read->watch ? new TransferReadBudget($this->clock, Runtime::limiter()) : null;
         $context = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $read->until,
             new RequestBudget(25), $this->clock, $limiter ?? Runtime::limiter(), deferOnReservationLimit: $read->watch);
-        if ($attempt->query->action->value === 'register') { AcquisitionObservation::collect($context, $seen); }
+        $context->observePurchase(function (PurchaseReadFact $fact) use ($read, $attempt): void {
+            try {
+                if ($this->attempts->mergePurchaseEvidence($read->token, $attempt, $fact, $this->clock->now()) !== Transition::Applied) {
+                    throw new \DomainException('Purchase seal changed.');
+                }
+            } catch (\Throwable $error) {
+                throw new PurchaseEvidenceFailed('Purchase evidence was not saved.', previous: $error);
+            }
+        });
         $work = function () use ($read, $attempt, $context) {
             $reader = $this->bindings->reader($attempt->binding->serverId);
             if ($read->followup) {
@@ -131,36 +141,35 @@ final class OperationReconciliation
     private function readCaptured(int $id, RegistrarCheck $check, AcquisitionRead $read): Operation
     {
         $observed = new AcquisitionObservation();
-        $callCapBlocked = false; $seen = [];
+        $callCapBlocked = false;
         try {
-            $facts = $this->exchange($read, $check, $seen);
+            $facts = $this->exchange($read, $check);
             // Scan progress is reusable after the deadline. Positive proof still needs an in-time read.
             $now = $this->clock->now();
             $observed = $now < $read->until ? AcquisitionObservation::from($read, $facts, $now)
-                : AcquisitionObservation::partial($read, $seen, $facts->historyScan);
+                : new AcquisitionObservation($facts->historyScan);
             if ($now < $read->until) { $check->observe($read->attempt, $facts, $observed->proof !== null); }
         } catch (ReadDeferred|LiveReservationLimit) {
             $check->deferred = 'read_limit';
             if ($read->watch) {
                 return $this->deferred($id, $read->stamp, ($check->context?->exchanges() ?? 0) === 0, $read->followup, $read->token);
             }
-            AcquisitionObservation::partial($read, $seen)->retainAfterInterruption($read, $this->attempts);
             return Operation::findOrFail($id);
         } catch (EnomTestCallLimit $error) {
             $check->deferred = $error->reason === 'send_guard' ? 'send_guard' : 'send_limit';
             // Enom’s daily guard runs after limiter admission, before the physical exchange.
             if ($read->watch){return $this->deferred($id, $read->stamp, ($check->context?->exchanges() ?? 0) === 0, $read->followup, $read->token);}
             $callCapBlocked = true;
-        } catch (\Throwable) {} // Safe retained alert; transport/contract failures do not manufacture facts.
-        if ($observed->facts === null && $seen) { $observed = AcquisitionObservation::partial($read, $seen, $observed->scan); }
-        $readStarted=!$read->watch||($check->context?->exchanges() ?? 0) > 0;
-        try {
-            return $observed->covered ? $this->finishObserved($id, $read, $observed, $check, $readStarted)
-                : $this->finishUnavailable($id, $read, $observed, $check, $readStarted, $callCapBlocked);
-        } catch (\Throwable $error) {
-            $observed->retainAfterInterruption($read, $this->attempts);
-            throw $error;
+        } catch (PurchaseEvidenceFailed) {
+            $check->readOutcome = PurchaseReadOutcome::Interrupted;
+            $check->discard();
+            return Operation::findOrFail($id);
+        } catch (\Throwable) {
+            $check->readOutcome = PurchaseReadOutcome::Interrupted;
         }
+        $readStarted = !$read->watch || ($check->context?->exchanges() ?? 0) > 0;
+        return $observed->covered ? $this->finishObserved($id, $read, $observed, $check, $readStarted)
+            : $this->finishUnavailable($id, $read, $observed, $check, $readStarted, $callCapBlocked);
     }
 
     private function finishUnavailable(int $id, AcquisitionRead $read, AcquisitionObservation $observed, RegistrarCheck $check,
@@ -172,13 +181,8 @@ final class OperationReconciliation
         $historyRead=!$callCapBlocked&&$attempt->query->action->value!=='transfer'&&$attempt->replyLost()
             &&($attempt->historyAcceptance?->covers($attempt,$this->clock->now())??false)&&($check->context?->exchanges()??0)>0;
         if (!$callCapBlocked) {
-            return $this->claims->locked($id,function($op,$domain,$all,$funding,$server,$account)use ($read, $readStarted, $historyRead, $attempt, $check, $scan, $observed):Operation {
-                $observed->retainOwnership($op, $domain, $account, $read, $this->attempts);
-                $matches = $this->matchesRead($op, $domain, $read->stamp, $read->token);
-                if ($matches || $op->action === 'register') {
-                    $observed->retainCharge($op, $read, $this->attempts);
-                }
-                if (!$matches) { return $op; }
+            return $this->claims->locked($id,function($op,$domain)use ($read, $readStarted, $historyRead, $attempt, $check, $scan):Operation {
+                if (!$this->matchesRead($op, $domain, $read->stamp, $read->token, $scan)) { return $op; }
                 $policy=TransferPolling::finished($op->policy,$readStarted);
                 if ($read->watch && $readStarted) {
                     $result = $read->followup && ($check->context?->completedReads() ?? 0) > 0 ? 'unknown' : 'unavailable';
@@ -198,8 +202,7 @@ final class OperationReconciliation
                 $op->update(['policy'=>$policy]);return $op;
             });
         }
-        return $this->claims->locked($id, function ($op, $domain) use ($read, $check, $observed): Operation {
-            $observed->retainCharge($op, $read, $this->attempts);
+        return $this->claims->locked($id, function ($op, $domain) use ($read, $check): Operation {
             if (!$this->matchesRead($op, $domain, $read->stamp, $read->token)) { return $op; }
             $policy = $op->policy;
             $policy['reconciliation']['staff_alert'] = true;
@@ -214,24 +217,16 @@ final class OperationReconciliation
         return $this->claims->locked($id, function ($op, $domain, $all, $funding, $server, $account) use ($read, $observation, $check, $readStarted): Operation {
             $attempt = $read->attempt;
             $token = $read->token;
-            $observation->retainOwnership($op, $domain, $account, $read, $this->attempts);
-            if (!$this->matchesRead($op, $domain, $read->stamp, $token)) {
-                if ($op->action === 'register') { $observation->retainCharge($op, $read, $this->attempts); }
-                return $op;
-            }
+            if (!$this->matchesRead($op, $domain, $read->stamp, $token, $observation->scan)) { return $op; }
             try {
                 $binding = $this->authority($op, $domain, $all, $funding, $server, $account, $read->followup);
                 $contract = self::contract(ReconciliationEvidence::attempt($op, $domain, $binding));
                 $binding->requireMatch($attempt->binding);
             } catch (\Throwable) {
-                if ($op->action === 'register') { $observation->retainCharge($op, $read, $this->attempts); }
-                if(TransferPolling::applies($op)){$p=TransferPolling::finished($op->policy,$readStarted);$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';$op->update(['policy'=>$p]);}
+                if ($this->attempts->ownsRead($token) && TransferPolling::applies($op)){$p=TransferPolling::finished($op->policy,$readStarted);$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';$op->update(['policy'=>$p]);}
                 return $op;
             }
-            if ((!$observation->proof && $contract === $read->contract) || ($contract !== $read->contract && $op->action === 'register')) {
-                $observation->retainCharge($op, $read, $this->attempts);
-            }
-            if ($contract !== $read->contract) { return $op; }
+            if ($contract !== $read->contract || !$this->attempts->ownsRead($token)) { return $op; }
             $policy = TransferPolling::finished($op->policy,$readStarted); $policy['reconciliation']['polls'] = ($policy['reconciliation']['polls'] ?? 0) + 1; $check->counted = true;
             if ($observation->scan) { $policy['history_scan'] = $observation->scan->saved(); }
             $policy['reconciliation']['staff_alert']=true;
@@ -248,10 +243,6 @@ final class OperationReconciliation
                 $policy['reconciliation']['reason'] = $op->action==='transfer' ? ($observation->chargeAnomaly?'transfer_charge_unexpected':($transfer===TransferStatus::Unknown?'transfer_status_unavailable':'transfer_completion_unconfirmed'))
                     : ($policy['reconciliation']['polls'] >= self::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved');
                 $op->update(['policy' => $policy]); return $op;
-            }
-            if (!$this->attempts->ownsRead($token)) {
-                $observation->retainCharge($op, $read, $this->attempts);
-                return $op;
             }
             AcquisitionSettlement::complete($op, $domain, $funding, $read, $observation, $policy, $this->attempts, $this->clock->now());
             return $op;
@@ -310,10 +301,14 @@ final class OperationReconciliation
             ?? (($op->policy['reconciliation']['reading_until'] ?? 0) > $now->getTimestamp());
     }
 
-    private function matchesRead(Operation $op, Domain $domain, string $stamp, ReadToken $token): bool
+    private function matchesRead(Operation $op, Domain $domain, string $stamp, ReadToken $token, ?HistoryScan $scan = null): bool
     {
-        return $this->eligible($op) && AcquisitionRead::stamp($op, $domain) === $stamp
-            && $this->attempts->ownsRead($token, allowExpired: true);
+        if (!$this->eligible($op) || AcquisitionRead::stamp($op, $domain) !== $stamp) { return false; }
+        if ($this->attempts->ownsRead($token)) { return true; }
+        if ($scan && $this->attempts->ownsRead($token, allowExpired: true)) {
+            $op->update(['policy' => [...$op->policy, 'history_scan' => $scan->saved()]]);
+        }
+        return false;
     }
 
     private function eligible(Operation $op): bool

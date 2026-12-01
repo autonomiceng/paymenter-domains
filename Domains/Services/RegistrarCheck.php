@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,ReadToken,RetainedAcquisition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,PurchaseReadOutcome,ReadToken,RetainedAcquisition};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
 final class RegistrarCheck
@@ -15,6 +15,7 @@ final class RegistrarCheck
     public const ADOPTION_REFUSED = 'attempt_adoption_refused';
 
     public ?RequestContext $context = null;
+    public PurchaseReadOutcome $readOutcome = PurchaseReadOutcome::Completed;
     public bool $adoptionRefused = false;
     public ?string $deferred = null;
     public ?string $awaitingAnswer = null;
@@ -58,8 +59,10 @@ final class RegistrarCheck
             $op = Operation::whereKey($result->id)->lockForUpdate()->firstOrFail();
             if ($read) {
                 $writer = new OperationWriter($this->clock);
-                if (!$writer->ownsRead($read, allowExpired: true)) { return $op; }
-                $writer->closeRead($read);
+                $live = $writer->ownsRead($read);
+                $interrupted = !$live || $this->context?->failedExchanges();
+                $writer->closeRead($read, $interrupted ? PurchaseReadOutcome::Interrupted : $this->readOutcome);
+                if (!$live || $this->clock->now() >= $read->until) { return $op; }
             }
             if ($op->state === 'rejected' && $op->action === 'transfer' && $op->safe_code === TransferRejections::CODE) { return $op; }
             if ($this->identity===null || !hash_equals($this->identity,RegistrarAnswers::identity($op))) { return $op; }

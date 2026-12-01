@@ -293,7 +293,9 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
     private function transferStatus(AttemptEvidence $attempt,RequestContext $context): TransferStatus
     {
         if($attempt->query->action===Action::Transfer && is_string($attempt->transferReference) && preg_match('/^[1-9][0-9]{0,19}$/D',$attempt->transferReference)){
-            return TransferState::read($attempt,$this->read(ReadCommand::Transfer,['TransferOrderID'=>$attempt->transferReference],$context));
+            $status = TransferState::read($attempt,$this->read(ReadCommand::Transfer,['TransferOrderID'=>$attempt->transferReference],$context));
+            $context->sawTransfer($status, $attempt->transferReference);
+            return $status;
         }
         return TransferStatus::Unknown;
     }

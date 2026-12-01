@@ -35,22 +35,34 @@ final class ResponseParser
             if (!$request instanceof PurchaseMapping || !$this->validSuccess($request, $reply)) {
                 return new RegistrarResult(Outcome::Unknown, $code);
             }
-            return new RegistrarResult(Outcome::Fallback, $code, $this->sanitize($this->project($request->command, $reply), $key));
+            return new RegistrarResult(Outcome::Fallback, $code, $this->sanitize($this->project($request->command, $reply), $key),
+                replyState: ReplyState::Decoded);
         }
         if ($code !== 300) {
             // Even a documented refusal cannot erase contradictory purchase/order evidence.
-            $evidence = array_intersect(['order_amount', 'order_number', 'order_details'], array_keys($reply));
+            $financialRead = in_array($request->command, ['listOrders', 'orderDetails', 'getDomainInfo'], true);
+            $evidence = array_intersect(['order_amount', 'order_number', 'order_details'], array_keys($reply))
+                || ($financialRead && array_key_exists('order', $reply));
             $rejected = $this->refusal($request->command, $code) && !$evidence;
+            // An unclassified list reply provides no usable history, even without order fields.
+            $interrupted = ($financialRead && $evidence) || ($request->command === 'listOrders' && !$rejected);
             return new RegistrarResult($rejected ? Outcome::Rejected : Outcome::Unknown, $code, [],
-                $rejected ? $this->scope($code) : null);
+                $rejected ? $this->scope($code) : null, $interrupted ? ReplyState::Interrupted : ReplyState::Decoded);
         }
         if (in_array($request->command, ['checkRegisterAvailability', 'checkTransferAvailability'], true)) {
             $reply = $this->availability($request, $reply);
         }
         if ($request->command === 'contactList') { $reply['default_contact'] = DefaultContact::fromReply($reply); }
         if (!$this->validSuccess($request, $reply)) { return new RegistrarResult(Outcome::Unknown, 300); }
+        // Associative decoding collapses an empty object and an explicit empty order list.
+        if ($request->command === 'listOrders' && $reply['order'] === []
+            && !is_array(json_decode($body, false, 24)->reply->order)) { return new RegistrarResult(Outcome::Unknown, 300); }
+        if ($request instanceof RegistrarRequest && $request->allowMissingExpiry && !is_string($reply['expires'] ?? null)) {
+            unset($reply['expires']);
+        }
         unset($reply['code'], $reply['detail'], $reply['message']);
-        return new RegistrarResult(Outcome::Success, 300, $this->sanitize($this->project($request->command, $reply), $key));
+        return new RegistrarResult(Outcome::Success, 300, $this->sanitize($this->project($request->command, $reply), $key),
+            replyState: ReplyState::Decoded);
     }
 
     /** Preserve numeric lexemes before JSON's float conversion; amounts remain exact decimal strings. */
@@ -150,8 +162,8 @@ final class ResponseParser
                 count(array_intersect(['available', 'unavailable', 'invalid'], array_keys($reply))) > 0
                 && $this->collections($reply, ['available', 'unavailable', 'invalid']),
             'getPrices' => $this->prices($reply),
-            'getDomainInfo' => isset($reply['created'], $reply['expires'], $reply['status'])
-                && is_string($reply['created']) && is_string($reply['expires']) && is_string($reply['status'])
+            'getDomainInfo' => is_string($reply['created'] ?? null) && is_string($reply['status'] ?? null)
+                && (is_string($reply['expires'] ?? null) || ($request instanceof RegistrarRequest && $request->allowMissingExpiry))
                 && $this->flags($reply),
             'checkTransferStatus' => is_string($reply['date'] ?? null) && is_string($reply['status'] ?? null) && is_string($reply['message'] ?? null),
             'contactList' => is_array($reply['default_contact'] ?? null),
@@ -238,10 +250,8 @@ final class ResponseParser
             return $result;
         }
         $result = array_intersect_key($reply, array_flip($fields));
-        if (in_array($command, ['listOrders', 'orderDetails'], true)) {
-            $allowed = $command === 'listOrders' ? ['order'] : ['order_number', 'order_date', 'method', 'total', 'order_details'];
-            $result['history_complete'] = !array_diff(array_keys($reply), ['code', 'detail', 'message', ...$allowed]);
-        }
+        $complete = in_array($command, ['listOrders', 'orderDetails'], true)
+            ? !array_diff(array_keys($reply), ['code', 'detail', 'message', ...$fields]) : null;
         $records = [
             'default_contact' => ['contact_id', 'email'],
             'available' => ['domain', 'price', 'premium', 'duration'], 'unavailable' => ['domain'], 'invalid' => ['domain'],
@@ -253,18 +263,18 @@ final class ResponseParser
         foreach ($records as $field => $allowed) {
             if (!array_key_exists($field, $result)) { continue; }
             if (!is_array($result[$field])) { throw new \UnexpectedValueException('Invalid registrar collection shape.'); }
-            $project = function (array $record) use ($field, $allowed, &$result): array {
-                if (in_array($field, ['order', 'order_details'], true) && array_diff(array_keys($record), $allowed)) { $result['history_complete'] = false; }
-                return $this->scalarFields(array_intersect_key($record, array_flip($allowed)));
+            $project = function (mixed $record) use ($allowed, &$complete): ?array {
+                if (!is_array($record)) { return $this->unreadable($complete, 'Invalid registrar record shape.'); }
+                if ($complete !== null && array_diff(array_keys($record), $allowed)) { $complete = false; }
+                return $this->scalarFields(array_intersect_key($record, array_flip($allowed)), $complete, 'Invalid registrar record shape.');
             };
             $result[$field] = array_is_list($result[$field]) ? array_map($project, $result[$field]) : $project($result[$field]);
         }
-        foreach ($result as $field => $value) {
-            if (!isset($records[$field]) && !is_scalar($value) && $value !== null) {
-                throw new \UnexpectedValueException('Invalid registrar field shape.');
-            }
+        foreach (array_diff_key($result, $records) as $value) {
+            if (!is_scalar($value) && $value !== null) { throw new \UnexpectedValueException('Invalid registrar field shape.'); }
         }
-        return $this->normalize($result, in_array($command, ['checkRegisterAvailability', 'checkTransferAvailability'], true));
+        $result = $this->normalize($result, in_array($command, ['checkRegisterAvailability', 'checkTransferAvailability'], true), $complete);
+        return $complete === null ? $result : [...$result, 'history_complete' => $complete];
     }
 
     private function identifier(mixed $value): ?string
@@ -273,31 +283,39 @@ final class ResponseParser
             ? (string) $value : null;
     }
 
-    private function normalize(array $values, bool $availability = false): array
+    private function normalize(array $values, bool $availability = false, ?bool &$complete = null): array
     {
         $amounts = ['registration', 'transfer', 'renew', 'balance', 'price', 'order_amount', 'total', 'subtotal', 'credited_amount'];
         foreach ($values as $field => &$value) {
-            if (is_array($value)) { $value = $this->normalize($value, $availability); continue; }
+            if (is_array($value)) { $value = $this->normalize($value, $availability, $complete); continue; }
             if (in_array($field, $amounts, true)) {
                 if (!($availability && $field === 'price' ? $this->availabilityAmount($value) : $this->amount($value))) {
-                    throw new \UnexpectedValueException('Invalid registrar amount.');
+                    $value = $this->unreadable($complete, 'Invalid registrar amount.'); continue;
                 }
                 [$whole, $fraction] = array_pad(explode('.', str_replace(',', '', $value), 2), 2, '');
                 $value = (ltrim($whole, '0') ?: '0').'.'.str_pad($fraction, 2, '0');
             } elseif ($field === 'order_number') {
-                $value = $this->identifier($value) ?? throw new \UnexpectedValueException('Invalid order identifier.');
+                $value = $this->identifier($value) ?? $this->unreadable($complete, 'Invalid order identifier.');
             }
         }
         unset($value);
         return $values;
     }
 
-    private function scalarFields(array $record): array
+    private function scalarFields(array $record, ?bool &$complete, string $message): array
     {
-        foreach ($record as $value) {
-            if (!is_scalar($value) && $value !== null) { throw new \UnexpectedValueException('Invalid registrar record shape.'); }
+        foreach ($record as $field => $value) {
+            if (!is_scalar($value) && $value !== null) { $record[$field] = $this->unreadable($complete, $message); }
         }
         return $record;
+    }
+
+    /** Retain usable history fields and row positions while marking the reply incomplete. */
+    private function unreadable(?bool &$complete, string $message): null
+    {
+        if ($complete === null) { throw new \UnexpectedValueException($message); }
+        $complete = false;
+        return null;
     }
 
     /** Drop diagnostics and recursively remove credential variants and URL queries from retained fields. */

@@ -35,14 +35,31 @@ $wire=new class($wireState) implements DeadlineTransport {
     public function sendWithin($e,$c,$r,#[SensitiveParameter] string $key,int $ms):TransportResponse{
         same(0,Illuminate\Support\Facades\DB::transactionLevel(),'Readback stays outside financial locks');$s=$this->s;$s->calls[]=$r->command;
         if ($s->during !== null) { $hook = $s->during; $s->during = null; $hook(); }
+        if ($s->fault === 'timeout' && $r->command === 'listOrders') { throw new RuntimeException('Synthetic transport timeout'); }
+        if ($s->fault === 'http-timeout' && $r->command === 'listOrders') { return new TransportResponse(504, ''); }
+        if ($s->fault === 'invalid-reply' && $r->command === 'listOrders') { return new TransportResponse(200, '<html>Upstream error</html>'); }
         $order = $r->parameters()['order_number'] ?? null;
         $reply=match($r->command){
-            'orderDetails'=>$order === '9002' && $s->fault === 'incomplete' ? ['code'=>280] : [
+            'orderDetails'=>$s->fault === 'detail-280' || ($order === '9002' && $s->fault === 'incomplete') ? ['code'=>280] : [
                 'order_number'=>$s->fault==='id'?'9002':$order,'order_date'=>$s->fault==='time'?'2026-10-18 05:00:02':'2026-10-18 05:00:01','total'=>'99.00',
-                'order_details'=>[['description'=>($s->fault==='name'?'other.example.com':$s->name).' - registration','years_qty'=>$s->fault==='term'?'2':'1',
-                    'status'=>$s->fault==='status' || $order === '9002' ? 'Credited' : 'Processed','subtotal'=>'99.00']]],
-            'listOrders'=>['order'=>array_map(static fn($id)=>['order_number'=>$id],$s->orders)],
-            'getDomainInfo'=>($s->orders || $s->fault==='unowned') ? ['code'=>280] : ['created'=>'2026-10-18','expires'=>$s->fault==='expiry'?'2026-10-18':'2027-10-18','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes'],
+                'order_details'=>[['description'=>match ($s->fault) {
+                    'name'=>'other.example.com', 'non-exact-name'=>strtoupper($s->name), default=>$s->name,
+                }.' - registration','status'=>$s->fault==='status' || $order === '9002' ? 'Credited' : 'Processed','subtotal'=>'99.00']
+                    + ($s->fault === 'missing-term' ? [] : ['years_qty'=>$s->fault === 'term' ? '2' : '1']),
+                    ...($s->fault === 'partial-detail' ? [['description'=>'unrelated.example - registration', 'status'=>'Processed', 'subtotal'=>null]] : [])]],
+            'listOrders'=>match ($s->fault) {
+                'empty-object'=>['order'=>(object) []],
+                'evidence-280'=>['code'=>280,'order'=>[['order_number'=>'9004']]],
+                'list-280'=>['code'=>280],
+                'missing-order'=>['order'=>[['total'=>'99.00']]],
+                'partial-list'=>['order'=>[['order_number'=>'9001'], ['order_number'=>'invalid']]],
+                default=>['order'=>array_map(static fn($id)=>['order_number'=>$id],$s->orders)],
+            },
+            'getDomainInfo'=>match(true) {
+                in_array($s->fault, ['no-domain', 'missing-order', 'empty-object', 'evidence-280', 'list-280'], true) => ['code'=>200],
+                (bool)$s->orders, in_array($s->fault, ['unowned', 'timeout', 'http-timeout', 'invalid-reply'], true) => ['code'=>280],
+                default => ['created'=>'2026-10-18','expires'=>$s->fault==='expiry'?'2026-10-18':'2027-10-18','status'=>'Active','auto_renew'=>'No','private'=>'No','locked'=>'Yes'],
+            },
             default=>throw new LogicException('Exact support order must not enumerate history'),
         }+['code'=>300,'detail'=>'synthetic'];
         return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>$reply]));
@@ -178,8 +195,12 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
     }
     if($outcome==='accepted'){
         $a=ReconciliationEvidence::attempt($op,$op->domain,$binding);same(ExecutionRecord::StaffAnswer,$a->execution,'Exact order carries staff provenance');
-        foreach(['id','name','term','status','time','expiry'] as $fault){
+        foreach(['detail-280','id','name','term','status','time','expiry'] as $fault){
             $wireState->fault=$fault;$r=$reconcile->run($op->id);expect(in_array($r->state,['pending','uncertain'],true),'A support answer never overrides mismatching readback: '.$fault);
+            if ($fault === 'detail-280') {
+                $detail = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
+                same([false, null], [$detail->readUnresolved, $detail->readToken], 'An opaque reply on an exact order can be retried without a persistent gap');
+            }
             $p=$r->policy;$p['reconciliation']['polls']=0;$r->update(['policy'=>$p]);
         }
         $wireState->fault='';$r=$reconcile->run($op->id);same('succeeded',$r->state,'Exact supported order and owned full term resolve absent history');
@@ -224,10 +245,112 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
     }
     $engine->execute($op->id);same($calls,$registration->calls,'Support never repeats registerDomain');
 }
+// A failed evidence write interrupts this read even if its successor finishes inside the history window.
+$clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
+$registration->mode = 'unknown';
+$op = $runRegistration($nsNew(placeholderComFixtureName('interrupted-evidence-placeholder.com')));
+$calls = $registration->calls;
+$before = nativeFinancialSnapshot($op);
+HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 172800, 'namesilo_registration_v1'));
+$clock->instant = $clock->now()->modify('+48 hours -300 seconds');
+$wireState->name = $op->domain->domain; $wireState->calls = []; $wireState->orders = ['9001']; $wireState->fault = '';
+$failedWrite = false;
+DB::connection()->beforeExecuting(static function (string $sql, array $bindings) use (&$failedWrite): void {
+    if (!$failedWrite && ((str_starts_with($sql, 'insert into "domains_operation_evidence"') && in_array('acquisition_charge', $bindings, true))
+        || str_starts_with($sql, 'update "domains_operation_attempts" set "purchase_evidence"'))) {
+        $failedWrite = true;
+        throw new RuntimeException('Synthetic purchase evidence storage failure');
+    }
+});
+try { $reconcile->run($op->id); }
+catch (RuntimeException $error) { same('Synthetic purchase evidence storage failure', $error->getMessage(), 'The intended write failed'); }
+$interruptedCalls = $wireState->calls;
+$step = new StepKey('register', 1);
+$interrupted = OperationAttempts::sealed((int) $op->id, $step);
+$clock->instant = $clock->now()->modify('+251 seconds');
+$wireState->calls = []; $wireState->orders = []; $wireState->fault = 'unowned';
+$reconcile->run($op->id);
+$successor = OperationAttempts::sealed((int) $op->id, $step);
+expect($failedWrite, 'The matching order reached the failing evidence write');
+same(['listOrders', 'orderDetails'], $interruptedCalls, 'Failed evidence storage stops before ownership readback');
+same('listOrders', $wireState->calls[0] ?? null, 'An empty successor reads inside the history window');
+same([true, null], [$successor->readUnresolved, $successor->readToken], 'An empty successor preserves the interrupted read gap');
+if (property_exists($successor, 'purchaseEvidence')) {
+    expect(($interrupted->purchaseEvidence?->revision ?? 0) > 0, 'The interrupted read advances the evidence revision');
+    same($interrupted->purchaseEvidence->revision, $successor->purchaseEvidence?->revision, 'An empty successor leaves the evidence revision unchanged');
+}
+same([$before, $calls], [nativeFinancialSnapshot($op), $registration->calls], 'Read interruption leaves the holding, payment and send count unchanged');
+
+$inquiryFailures = [];
+foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-order',
+    'empty-object', 'missing-term', 'evidence-280', 'list-limit', 'non-exact-name', 'list-280', 'term'] as $fault) {
+    $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
+    $registration->mode = 'unknown';
+    $op = $runRegistration($nsNew(placeholderComFixtureName('support-inquiry-'.$fault.'-placeholder.com')));
+    $before = nativeFinancialSnapshot($op);
+    $sends = $registration->calls;
+    $prior = OperationAttempts::sealed((int) $op->id, $step)->purchaseEvidence->revision;
+    $clock->instant = $clock->now()->modify('+25 hours');
+    $wireState->name = $op->domain->domain; $wireState->orders = []; $wireState->fault = 'no-domain';
+    $wireState->calls = [];
+    $op = $reconcile->run($op->id);
+    $clean = OperationAttempts::sealed((int) $op->id, $step);
+    same(['listOrders', 'getDomainInfo'], $wireState->calls, 'The initial check reads an explicit empty history and a domain refusal');
+    same([false, null, $prior], [$clean->readUnresolved, $clean->readToken, $clean->purchaseEvidence->revision],
+        'An attributable refusal and empty history leave the sealed attempt current');
+    $funding = $op->funding;
+    $wireState->orders = match ($fault) {
+        'incomplete'=>['9002'], 'missing-term', 'list-limit', 'non-exact-name', 'term'=>['9001'], default=>[],
+    };
+    $wireState->fault = $fault;
+    $wireState->calls = [];
+    if ($fault === 'list-limit') {
+        app()->instance(Runtime::class, new stdClass);
+        app()->instance(ReadLimiter::class, $limiter = new WireLimit(1));
+    }
+    try { $reconcile->run($op->id); }
+    finally {
+        if ($fault === 'list-limit') {
+            app()->offsetUnset(Runtime::class);
+            app()->offsetUnset(ReadLimiter::class);
+            same([['listOrders'], 2, 1], [$wireState->calls, $limiter->calls, $limiter->released],
+                'The read allowance admits the list and defers its listed order detail');
+        }
+    }
+    if ($fault === 'missing-order') { same(['listOrders', 'getDomainInfo'], $wireState->calls, 'Unusable history was read before the attributable domain refusal'); }
+    $first = OperationAttempts::sealed((int) $op->id, $step);
+    $clock->instant = $clock->now()->modify('+251 seconds');
+    $wireState->orders = []; $wireState->fault = 'no-domain'; $wireState->calls = [];
+    $op = $reconcile->run($op->id);
+    same(['listOrders', 'getDomainInfo'], $wireState->calls, 'The successor reads an explicit empty history and the same refusal');
+    $after = OperationAttempts::sealed((int) $op->id, $step);
+    $gap = $fault !== 'term';
+    $revision = $prior + (int) $gap;
+    if ([$first->readUnresolved, $first->readToken, $first->purchaseEvidence->revision,
+        $after->readUnresolved, $after->readToken, $after->purchaseEvidence->revision, $after->purchaseEvidence->conflict]
+        !== [$gap, null, $revision, $gap, null, $revision, false]) {
+        $inquiryFailures[] = "History exchange $fault did not preserve the expected gap and revision";
+    }
+    same([$before, $funding, $sends], [nativeFinancialSnapshot($op), $op->funding, $registration->calls],
+        'Status checks preserve the holding, payment, funding and purchase send count');
+    if ($fault === 'incomplete') {
+        try {
+            $settings->run($review($op), $input($op, 'not_processed'), $clock->now());
+            $staffCredit($op);
+        } catch (DomainException) {
+            $inquiryFailures[] = 'Unrelated history blocked the audited registrar answer or payment return';
+        }
+        if (($op->fresh()->funding['refund']['amount'] ?? null) !== $op->amount) {
+            $inquiryFailures[] = 'The audited answer did not allow a full payment return';
+        }
+    }
+}
+expect($inquiryFailures === [], implode(PHP_EOL, $inquiryFailures));
+
 // A prior empty check allows a support answer. A later matching charge must survive missing ownership,
 // competing or unreadable order details, and a concurrent check that loses the read claim.
 $failures = [];
-foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit'] as $scenario) {
+foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'partial-list', 'partial-detail'] as $scenario) {
     $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
     $registration->mode = 'unknown';
     $op = $runRegistration($nsNew(placeholderComFixtureName('support-charge-'.$scenario.'-placeholder.com')));
@@ -240,7 +363,8 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit'] as
     $policy['reconciliation']['polls'] = OperationReconciliation::POLL_LIMIT - 1;
     $op->update(['policy'=>$policy]);
     $complete = in_array($scenario, ['overlap', 'status-change'], true);
-    $wireState->orders = $complete || $scenario === 'read-limit' ? ['9001'] : ['9001','9002'];
+    $partial = in_array($scenario, ['partial-list','partial-detail'], true);
+    $wireState->orders = $complete || $partial || $scenario === 'read-limit' ? ['9001'] : ['9001','9002'];
     $wireState->fault = $scenario;
     if ($scenario === 'overlap') {
         $wireState->during = static function () use ($op, $reconcile, &$failures): void {
@@ -265,11 +389,12 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit'] as
         }
     }
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
-    $charge = OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'acquisition_charge');
-    $match = $complete ? 'exact' : 'ambiguous';
-    if (($charge['outcome'] ?? null) !== $match || array_column($charge['evidence']['orders'] ?? [], 'reference') !== ['9001']) {
+    $evidence = $sealed->purchaseEvidence;
+    if ([$evidence?->order['reference'] ?? null, $evidence?->order['charged_usd'] ?? null] !== ['9001', '99.00']
+        || ($scenario === 'incomplete' && $evidence->conflict)) {
         $failures[] = 'Matching charge lost: '.$scenario;
     }
+    if ($partial && !$sealed->readUnresolved) { $failures[] = 'Malformed sibling did not leave a gap: '.$scenario; }
     if (OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement') !== null) {
         $failures[] = 'Charge alone settled the registration: '.$scenario;
     }

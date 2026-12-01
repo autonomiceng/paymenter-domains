@@ -5,16 +5,30 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\{Crypt, DB};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
+use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, SendState};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Services\FreshTransaction;
 
 trait WritesOperationEvidence
 {
-    public function recordAcquisitionCharges(ReadToken $read, AcquisitionChargeMatch $match, array $orders, \DateTimeImmutable $observedAt): Transition
+    public function mergePurchaseEvidence(ReadToken $read, AttemptEvidence $original, PurchaseReadFact $fact, \DateTimeImmutable $observedAt): Transition
     {
-        self::requireTransaction();
-        if ($observedAt >= $read->until || !$this->ownsRead($read, allowExpired: true)) { return Transition::Stale; }
-        $a = $read->attempt;
-        return $this->append($a->operationId, $a->attemptId, 'acquisition_charge', 'registrar_read',
-            $match->value, ['orders'=>$orders], 'charge:'.$match->value, $observedAt) ? Transition::Applied : Transition::Stale;
+        return FreshTransaction::run(function () use ($read, $original, $fact, $observedAt): Transition {
+            $token = $read->attempt;
+            $op = Operation::whereKey($token->operationId)->lockForUpdate()->first();
+            $sealed = OperationAttempts::attempt($token, true);
+            if (!$sealed?->sealed() || $sealed->sendState === SendState::DefinitelyUnsent || $sealed->requestDigest === null
+                || $sealed->requestDigest !== $read->requestDigest || $sealed->sealedAt != $original->windowStart
+                || $sealed->stepType !== $original->query->action->value || !$op || $op->operation_key !== $original->operationKey
+                || $observedAt < $sealed->sealedAt) { return Transition::Stale; }
+            $summary = $sealed->purchaseEvidence ?? throw new \DomainException('Unreadable purchase evidence.');
+            $merged = $summary->merge($original, $fact, $observedAt);
+            if ($merged !== $summary) {
+                DB::table(OperationSchema::ATTEMPTS)->where('id', $token->attemptId)->update(['purchase_evidence' => $merged->encrypted()]);
+            }
+            return Transition::Applied;
+        });
     }
 
     /**

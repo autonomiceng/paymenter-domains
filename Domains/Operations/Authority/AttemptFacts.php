@@ -13,7 +13,7 @@ final readonly class AttemptFacts
         public ?string $requestDigest, public SendState $sendState, public ?\DateTimeImmutable $grantConsumedAt,
         public ?string $authorizedAmount, public ?string $authorizedCurrency, public ?string $mode,
         public ?string $readToken, public ?\DateTimeImmutable $readUntil, public bool $readUnresolved, public ?\DateTimeImmutable $claimedAt,
-        public ?\DateTimeImmutable $releasedAt, public ?\DateTimeImmutable $dispatchUntil) {}
+        public ?\DateTimeImmutable $releasedAt, public ?\DateTimeImmutable $dispatchUntil, public string $stepType, public ?PurchaseEvidence $purchaseEvidence) {}
 
     public function sealed(): bool { return $this->sealedAt !== null; }
 
