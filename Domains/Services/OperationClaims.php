@@ -8,8 +8,8 @@ use App\Models\Server;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, SealPreflight, WriteGate};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, BalanceRetry, DispatchReadiness, DriverResult,
-    Money, Query, RequestContext, SendFailure, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, BalanceRetry, DispatchReadiness, Disposition, DriverResult,
+    Money, Query, RequestContext, ResultReason, SendFailure, SendState};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult,
@@ -176,31 +176,26 @@ final class OperationClaims
                 self::recordHold($op, $now);
                 return null;
             }
-            if ($failure !== null) {
+            $holdInvalidAuthority = static function () use ($op): null {
                 $op->update(['state' => 'held', 'safe_code' => 'claim_authority_invalid']);
                 AcquisitionResult::schedule($op, null, null);
                 return null;
-            }
+            };
+            if ($failure !== null) { return $holdInvalidAuthority(); }
             if (!$contactReady) {
                 // The contact service owns its transaction and rechecks payment/identity after commit.
                 DB::afterCommit(static fn () => ContactRecovery::hold((int) $op->id));
                 return null;
             }
             // The worker still has its entry budget.
-            if ($entryExpired) {
-                $op->update(['state' => 'held', 'safe_code' => 'claim_authority_invalid']);
-                AcquisitionResult::schedule($op, null, null);
-                return null;
-            }
+            if ($entryExpired) { return $holdInvalidAuthority(); }
             $digest = self::digest($op, $domain);
             if (!$window->fits($now)) {
                 $this->expireWindow($op, $window, $now);
                 return null;
             }
             if ($prior->hasOriginalClaim() && ($op->request_fingerprint !== $digest || $prior->claimFunding() !== $paid)) {
-                $op->update(['state' => 'held', 'safe_code' => 'claim_authority_invalid']);
-                AcquisitionResult::schedule($op, null, null);
-                return null;
+                return $holdInvalidAuthority();
             }
             $this->startWorker($op, $prior, $digest, $paid, $now, ContactProfileHold::savedForRecovery($op, true) !== null, $window);
             return [$op, $domain, $binding];
@@ -356,7 +351,9 @@ final class OperationClaims
             $hasReply = $op->acquisitionAttempt()?->reply() !== null;
             $unsent = $facts !== null && !$hasReply && $locallyUnsent
                 && ($op->registrar_key === 'namesilo' || $op->registrar_key === 'enom' && $facts->grantConsumedAt === null)
-                && $result?->jsonSerialize() === ['disposition'=>'rejected','send_state'=>'definitely_unsent','reason'=>'unsent','discrepancies'=>[]];
+                && $result?->disposition === Disposition::Rejected
+                && $result->sendState === SendState::DefinitelyUnsent
+                && $result->reason === ResultReason::Unsent;
             if ($sealed && !$hasReply) {
                 $reply = self::replyFacts($result, $failure, $unsent);
                 $outcome = $unsent ? WireOutcome::localRefusal('transport', $reply)
