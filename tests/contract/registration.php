@@ -2,12 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use OteContract\GuardedTransport;
-use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Environment, ExecutionRecord, Query, RequestBudget, RequestContext, RequestOrigin, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, Registration, Writer};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\RegistrarRequest;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainOperations, OperationClaims, RegistrarRegistry, RegistrationProfiles, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, OperationClaims, RegistrationProfiles, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 
 // Native funding/account identity/catalogue policy are synthetic and disposable. No real account
@@ -32,13 +31,9 @@ Illuminate\Support\Facades\DB::table('invoices')->where('id', $op->invoice_id)->
 App\Models\InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']);
 $op->update(['payload' => $op->payload + ['nameservers' => ['ns1.namesilo.com', 'ns2.namesilo.com'], 'privacy' => false]]);
 $binding = $bindingFor(1);
-$registry = new RegistrarRegistry;
-$verifier = new class implements AccountVerifier {
-    public function verify(Environment $e, #[SensitiveParameter] array $c): string { return $c['token']; }
-};
-$registry->register('namesilo', ['token'], $verifier, static fn ($b, $c) =>
-    new Driver(new Client($b, (string) getenv('NAMESILO_SANDBOX_API_KEY'), $wire), ['register', 'renew'], $clock, 120));
-$realBindings = new AccountBindings($registry); $claims = new OperationClaims($realBindings, $clock);
+$registry->registerBoundReader($binding, static fn ($bound) =>
+    new Driver(new Client($bound, (string) getenv('NAMESILO_SANDBOX_API_KEY'), $wire), ['register', 'renew'], $clock, 120));
+$claims = new OperationClaims($freshBindings, $clock);
 $profileParameters = []; $profileId = null;
 $authority = static function () use ($claims, &$op, $binding): bool {
     try { [$current] = $claims->profileAuthority($op); $binding->requireMatch($current); return true; }
@@ -93,7 +88,7 @@ $features = new WriteFeatures(registration: true);
 $profiles = offlineRegistrationProfiles($binding, $claims, $clock, $exchange,
     static fn (string $stage, bool $passed) => $wire->check('profile_authority_'.$stage, $passed));
 $acceptance = new WriteAcceptance($binding, true, true, 25, $profiles,catalogue: $GLOBALS['caps']??null);
-$preflight = new RegistrationPreflight($realBindings, $features, $acceptance, $profiles);
+$preflight = new RegistrationPreflight($freshBindings, $features, $acceptance, $profiles);
 $protocol = new Registration($binding, $profiles, $exchange);
 $bridge = new Writer($binding, $features, $acceptance, static function () use (&$engine) { return $engine; }, $protocol);
 $engine = new DomainOperations($claims, $preflight, $bridge, $clock);
@@ -104,7 +99,7 @@ $wire->check('registration_engine_state', $result->state);
 $wire->check('profile_proof_retained', $profiles->hasProof($result));
 $wire->check('profile_hold_category', $result->safe_code === 'contact_profile_proof_required' ? 'contact_profile_proof_required'
     : ($result->state === 'held' ? 'other_hold' : 'none'));
-$registered = GuardedTransport::durableRegistration($result->fresh()->acquisitionAttempt()?->attempt(), $wire->domain);
+$registered = GuardedTransport::durableRegistration($result->fresh()->acquisitionAttempt()?->attempt() ?? [], $wire->domain);
 $wire->authorizeRenewal($registered);
 $wire->check('registration', $registered ? 'accepted_via_real_admitted_protocol'
     : ($wire->attempted('registerDomain') ? 'unresolved_possibly_sent' : 'blocked_before_purchase'));
