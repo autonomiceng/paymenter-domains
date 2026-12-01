@@ -30,8 +30,7 @@ final class FeedQueue
         DB::transaction(function () use ($b, $edit): void {
             Server::whereKey($b->serverId)->lockForUpdate()->firstOrFail();
             Account::where('server_id', $b->serverId)->lockForUpdate()->sole(); $this->fence($b); $this->account($b);
-            DB::table('domains_observation_queues')->insertOrIgnore(['server_id' => $b->serverId, 'account_fingerprint' => $b->fingerprint,
-                'offer_queue_created' => true]);
+            DB::table('domains_observation_queues')->insertOrIgnore(['server_id' => $b->serverId, 'account_fingerprint' => $b->fingerprint]);
             $q = DB::table('domains_observation_queues')->where('server_id', $b->serverId);
             $row = (clone $q)->lockForUpdate()->firstOrFail();
             if ($row->account_fingerprint !== $b->fingerprint) { throw new \DomainException('Offer queue binding changed.'); }

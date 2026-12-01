@@ -52,8 +52,7 @@ same($before,$rows(),'Invalid fee leaves publications alone');same(['percent'=>'
 // Default followers republish while an ordinary own rule on the same account stays unchanged.
 $writer->run(pricingReview($u->id),pricingForm($feeRule),$now);
 $writer->run($review('remove_override',$t->id),[],$now);
-$own=$t->fresh()->replicate();$own->fill(['tld'=>'net','use_default_rule'=>false,'pricing_mode'=>'markup_percent','markup'=>'30','round_up'=>'none',
-    'catalogue_intent'=>OfferState::json([...OfferState::decode($own->catalogue_intent),'pricing_rule'=>PricingRule::DEFAULT])])->save();
+$own=$t->fresh()->replicate();$own->fill(['tld'=>'net','catalogue_intent'=>OfferState::json([...OfferState::decode($own->catalogue_intent),'pricing_rule'=>PricingRule::DEFAULT])])->save();
 foreach(Price::where(['server_id'=>$t->server_id,'tld'=>'com'])->get() as $p){$copy=$p->replicate();$copy->tld='net';$copy->save();}
 $ownRows=static fn()=>Price::where(['server_id'=>$t->server_id,'tld'=>'net'])->orderBy('id')->get()->map(fn($p)=>$p->getRawOriginal())->all();
 $ordinaryBefore=$ownRows();$followerBefore=$prices->current($t->server_id,$t->account_fingerprint,'com','register',1,'USD',$now);
@@ -90,8 +89,7 @@ same(['percent'=>'12.00','fixed'=>'1.00'],CardFee::read(),'Committed fee survive
 fixtureBusinessChoice('domains_pricing_default_rule',$default);
 // An unreadable saved fee can be repaired through the full native form, including fee-mode rules.
 pinStaffClock($now);app()->instance(StaffSettingsWrites::class,$writer);
-$own->update(['pricing_mode'=>'markup_fee_percent','markup'=>'100',
-    'catalogue_intent'=>OfferState::json([...OfferState::decode($own->catalogue_intent),'pricing_rule'=>PricingRule::validate([...PricingRule::DEFAULT,'mode'=>'markup_fee_percent','markup'=>'100','card_fee'=>CardFee::NONE])])]);
+$own->update(['catalogue_intent'=>OfferState::json([...OfferState::decode($own->catalogue_intent),'pricing_rule'=>PricingRule::validate([...PricingRule::DEFAULT,'mode'=>'markup_fee_percent','markup'=>'100','card_fee'=>CardFee::NONE])])]);
 fixtureBusinessChoice(CardFee::KEY,'unreadable','string');
 $brokenFee=fixtureBusinessRaw(CardFee::KEY);$before=$rows();$historyBefore=Review::historyRows($server);$keysBefore=DB::table(Review::KEYS)->count();
 $display=new \Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));

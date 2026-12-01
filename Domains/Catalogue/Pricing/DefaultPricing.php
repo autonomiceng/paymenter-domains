@@ -58,7 +58,7 @@ final class DefaultPricing
             $a=$accounts[$t->server_id]??null;
             if($a===null||$t->account_fingerprint!==$a->account_fingerprint||$t->registrar_key!==$a->registrar_key){continue;}
             // Read the saved rule independently of the new fee; unreadable rules keep their TLD warning.
-            try{$own=Pricing::own($t,CardFee::NONE);
+            try{$own=Pricing::own($t);
                 if($own!==null){PricingRule::validate([...$own,'card_fee'=>CardFee::NONE]);}}
             catch(\DomainException|\InvalidArgumentException){continue;}
             if($own!==null&&$own['mode']!=='markup_fee_percent'){continue;}
@@ -95,7 +95,7 @@ final class DefaultPricing
             $b=AccountBindings::binding($a);
             // Target discovery precedes this turn. Recheck after acquiring its writer mutexes.
             $this->writer->withGuard(static function()use($id,$target,&$pricingChanged):void {
-                if(Pricing::own(Tld::findOrFail($id),CardFee::NONE)!==$target['own']){
+                if(Pricing::own(Tld::findOrFail($id))!==$target['own']){
                     $pricingChanged=true;throw new \DomainException('TLD pricing changed during publication.');
                 }
             })->apply(Edit::republish($b,$t->tld),OfferState::revision($t,OfferState::decode($a->catalogue_defaults),DB::table('domains_sales_policies')->where('tld',$t->tld)->first()));
@@ -103,7 +103,7 @@ final class DefaultPricing
         }catch(\Throwable $error){
             // Cost preflight can fail before the locked check.
             if(!$pricingChanged){
-                try{$pricingChanged=Pricing::own(Tld::findOrFail($id),CardFee::NONE)!==$target['own'];}
+                try{$pricingChanged=Pricing::own(Tld::findOrFail($id))!==$target['own'];}
                 catch(\Throwable){/* Preserve the original publication failure when current pricing cannot be read. */}
             }
             if($pricingChanged){return;}

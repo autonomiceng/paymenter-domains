@@ -31,7 +31,7 @@ same(['Check','PE_GetProductPrice','GetBalance','Purchase'],$purchaseCommands,'T
 same($usedBeforePurchasePath+4,enomTestSendCount(),'Only preflight and Purchase reserve four call units before completion proof');
 $before=count($GLOBALS['enomWire']['forms']);$GLOBALS['testRegisteredName']=$op->domain->domain;
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
-if(!$runtimeTurn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'tld_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);$runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();}
+if(!$runtimeTurn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);$runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();}
 DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);
 DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$op->id]);DB::table('domains_runtime_operations')->where('operation_id',$op->id)->update(['due_at'=>0]);
 Cache::flush();Queue::fake();app(RuntimeWork::class)->tick();
@@ -54,8 +54,8 @@ same($queuedBefore,$queued,'General observation creates no queued domain reads')
 same([[(int)$op->domain_id,0]],array_map(fn(array $r)=>[(int)$r['domain_id'],(int)$r['tries']],$queued),'Only the untried activation read of the new domain is queued');
 same($before,count($GLOBALS['enomWire']['forms']),'Observation tick sends no Enom reads');same($usedBeforePoll,enomTestSendCount(),'Observation tick reserves no Enom calls');
 $turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
-if(!$turn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'tld_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);}
-else{DB::table('domains_runtime_turns')->where('id',$turn->id)->update(['operation_cursor'=>0,'domain_cursor'=>0,'tld_cursor'=>0,'due_at'=>0]);}
+if(!$turn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);}
+else{DB::table('domains_runtime_turns')->where('id',$turn->id)->update(['operation_cursor'=>0,'domain_cursor'=>0,'due_at'=>0]);}
 DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$unpaidOp->id]);DB::table('domains_runtime_operations')->where('operation_id',$unpaidOp->id)->update(['attempts'=>0,'due_at'=>0]);
 $usedBeforePoll=enomTestSendCount();$before=count($GLOBALS['enomWire']['forms']);Cache::flush();Queue::fake();app(RuntimeWork::class)->tick();
 Queue::assertNotPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$unpaidOp->id);

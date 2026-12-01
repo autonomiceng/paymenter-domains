@@ -174,7 +174,7 @@ final class SellTable
         if($this->hiddenWarnings!==null){return $this->hiddenWarnings;}
         $this->facts();$count=0;$rows=[];$causes=[];
         Tld::whereIn('id',($this->warningRows)()->select('id'))
-            ->select(['id','server_id','tld','catalogue_intent','use_default_rule','pricing_mode','markup','round_up','fixed_register','fixed_renew','fixed_transfer'])
+            ->select(['id','server_id','tld','catalogue_intent'])
             ->chunkById(500,function($chunk)use(&$count,&$rows,&$causes):void {
                 $hidden=$chunk->reject(fn(Tld $t)=>isset($this->rowTlds[$t->server_id.':'.$t->tld]))->keyBy(fn(Tld $t)=>$t->server_id.':'.$t->tld);
                 foreach($this->source()->omissionCauses($hidden) as $key=>$cause){

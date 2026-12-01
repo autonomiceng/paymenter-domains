@@ -2,7 +2,7 @@
 // Adapted from Enom 444f31c Services/Catalogue{,Runtime}.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Pricing};
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
@@ -17,11 +17,8 @@ final class PricingRules
     public function rule(Tld $tld, bool $lock = false, ?array $fee = null): array
     {
         // Locks keep their order: the TLD's account first, then the business-wide rows.
-        if ($tld->use_default_rule || $lock) { $this->server((int) $tld->server_id, $lock, false); }
-        if ($tld->use_default_rule) { return $this->defaultRule($lock, $fee); }
-        return PricingRule::validate(['mode' => $tld->pricing_mode, 'markup' => $tld->markup ?? '0', 'round_up' => $tld->round_up,
-            'fixed' => ['register' => $tld->fixed_register, 'renew' => $tld->fixed_renew, 'transfer' => $tld->fixed_transfer],
-            ...($tld->pricing_mode === 'markup_fee_percent' ? ['card_fee' => $fee ?? CardFee::read($lock)] : [])]);
+        if ($lock || !Pricing::hasOwn($tld)) { $this->boundServer((int) $tld->server_id, $lock); }
+        return Pricing::rule($tld, fee: $fee, lock: $lock);
     }
 
     /** One default for the whole business. Each account still publishes its own retail table from it. */
@@ -44,14 +41,13 @@ final class PricingRules
         StorefrontCatalogueCache::invalidateAfterCommit();
     }
 
-    private function server(int $id, bool $lock = false, bool $requireEnabled = true): Server
+    private function boundServer(int $id, bool $lock): void
     {
         $query = Server::whereKey($id); if ($lock) { $query->lockForUpdate(); }
         $server = $query->firstOrFail();
         $account = Account::where('server_id', $id); if ($lock) { $account->lockForUpdate(); }
-        if ($server->extension !== 'Domains' || ($requireEnabled && !$server->enabled) || !$account->first()) {
+        if ($server->extension !== 'Domains' || !$account->first()) {
             throw new \DomainException('Bound Domains account required.');
         }
-        return $server;
     }
 }

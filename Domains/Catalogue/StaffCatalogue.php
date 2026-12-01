@@ -139,7 +139,7 @@ final class StaffCatalogue
             'enabled'=>($raw['sell']??$d['defaultSell']??true)&&($raw['stops']??[])!==['register','renew','transfer'],
             default=>($key==='renew'||!($raw['salesPaused']??false))&&!in_array($key,$raw['stops']??[],true)&&($key!=='transfer'||($raw['transfers']??$d['defaultTransfers']??false))};
     }
-    public function own(Tld $t): bool {Staff::requireView();try{return Pricing::hasOwn($t);}catch(\Throwable){return !$t->use_default_rule;}}
+    public function own(Tld $t): ?bool {Staff::requireView();try{return Pricing::hasOwn($t);}catch(\JsonException|\TypeError){return null;}}
     public function rule(int $server): array
     {
         $grants=Staff::requireView();$d=OfferState::decode(Account::where('server_id',$server)->sole()->catalogue_defaults);
@@ -260,10 +260,10 @@ final class StaffCatalogue
         $state=self::pricingState();$fee=$state['fee'];$default=$state['default'];
         foreach($tlds->chunk(100) as $chunk){$page=$this->pageFor($chunk,$grants);$settings=[];$bound=null;
             foreach($chunk as $t){$s=$page[$t->id];$id=(int)$t->server_id;$own=$s['own'];
-                if($filter==='default'&&$own||$filter==='own'&&!$own){continue;}
+                if($filter==='default'&&$own===true||$filter==='own'&&$own===false){continue;}
                 if(!isset($settings[$id])){$a=Account::where('server_id',$id)->sole();$d=OfferState::decode($a->catalogue_defaults);$settings[$id]=[$d,Server::whereKey($id)->value('name')];}
                 [$d,$name]=$settings[$id];$accounts[$id]=$name;
-                $identity=['id'=>(int)$t->id,'tld'=>'.'.$t->tld,'server_id'=>$id,'account'=>$name,'years'=>$years,'pricing'=>$own?'Custom':'Default','currency'=>'USD'];
+                $identity=['id'=>(int)$t->id,'tld'=>'.'.$t->tld,'server_id'=>$id,'account'=>$name,'years'=>$years,'pricing'=>match($own){true=>'Custom',false=>'Default',null=>null},'currency'=>'USD'];
                 if(($cause=self::pricingCause($t,$state,$s['unreadable']))!==null){
                     $skipped[]=[...$identity,'cause'=>$cause];$key=in_array($cause,['custom_rule','unreadable'],true)?$id.':'.$t->tld:$cause;
                     $warnings[$key]??=['server_id'=>$id,'account'=>$name,'cause'=>$cause,'tlds'=>[]];

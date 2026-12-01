@@ -207,11 +207,10 @@ $upgrade = $setup->preview($id, ['com'], $default);
 same('ready', $upgrade['rows']['com']['status'], 'An unquoted retained term cannot block the rule upgrade');
 $setup->save($id, ['com'], $default, $upgrade['review_key'], $reason);
 same(2, $unused->prices()->count(), 'Both unused native rows are untouched');
-// Changing registrar with Keep preserves the native legacy own rule and both holder prices.
+// Changing registrar with Keep preserves the saved own rule and both holder prices.
 $raw = OfferState::decode($other->fresh()->catalogue_intent);
-unset($raw['pricing_rule']);
-DB::table('domains_tlds')->where('id', $other->id)->update(['use_default_rule'=>false, 'pricing_mode'=>'markup_amount',
-    'markup'=>'2.00','round_up'=>'none','catalogue_intent'=>OfferState::json($raw),'catalogue_retained_annual_retail'=>'35.00']);
+$raw['pricing_rule'] = ['mode'=>'markup_amount','markup'=>'2.00','round_up'=>'none'];
+DB::table('domains_tlds')->where('id', $other->id)->update(['catalogue_intent'=>OfferState::json($raw),'catalogue_retained_annual_retail'=>'35.00']);
 $weak = staffUser([Staff::VIEW,Staff::POLICY,Review::permission('seller')]);
 Auth::setUser($weak);
 commerceReject(fn () => $setup->preview($id, ['com'], $default));
@@ -264,7 +263,7 @@ same($collisionBefore, $collision->fresh()->getAttributes(), 'The refused siblin
 DB::table('products')->where('id', $collision->id)->delete();
 $outgoing->update(['cost_source_unit'=>$unit]);
 same(['com'], $result['rows'], 'Seller-only actor switches the one reviewed suffix');
-same(false, array_key_exists('pricing_rule',OfferState::decode($other->fresh()->catalogue_intent)), 'Keep preserves legacy rule representation');
+same($raw['pricing_rule'], Pricing::own($other->fresh()), 'Keep preserves the saved rule');
 same('35.00', $other->fresh()->catalogue_retained_annual_retail, 'New seller retains holder annual');
 same($oldAnnual, $target->fresh()->catalogue_retained_annual_retail, 'Outgoing seller retains holder annual');
 $switch = collect(Review::historyRows(Server::findOrFail($id)))->where('reason', $switchReason)->sole();

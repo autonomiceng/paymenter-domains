@@ -58,7 +58,7 @@ $case('D03 legacy TEST blocker',function()use($t){
     $row=AccountChecklist::runtime($legacy);same('This account uses the old balance-only TEST connection. Connect an authenticated TEST account.',$row['cause'],'Staff sees exact blocker');
 });
 $case('B06 invalid fixed rule page and modal',function()use($t,$actor){
-    DB::table('domains_tlds')->where('id',$t->id)->update(['use_default_rule'=>false,'pricing_mode'=>'fixed','catalogue_intent'=>OfferState::json(['pricing_rule'=>['mode'=>'fixed','markup'=>'0.00','round_up'=>'none','fixed'=>['register'=>'0.00','renew'=>'0.00','transfer'=>'0.00']]])]);
+    DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>OfferState::json(['pricing_rule'=>['mode'=>'fixed','markup'=>'0.00','round_up'=>'none','fixed'=>['register'=>'0.00','renew'=>'0.00','transfer'=>'0.00']]])]);
     $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id]);expect(str_contains($page->html(),'Invalid fixed price rule')&&str_contains($page->html(),'Not set'),'Invalid rule is explained with Edit prices');
     $page->mountAction('override')->assertActionMounted('override')->call('$refresh');$modal=$page->effects['partials']['action-modals.0']??'';expect(str_contains($modal,'Invalid fixed price rule')&&str_contains($modal,'Missing'),'Invalid rule is explicitly explained inside the repair modal');
 });

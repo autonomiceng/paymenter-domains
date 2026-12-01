@@ -26,9 +26,10 @@ $ids=Product::orderBy('id')->pluck('id')->all();$calls=$reads->calls;
 $result=$save('20.00');same([],$result['failed'],'Global save publishes current costs on every account');expect($result['published']>=2,'Both independent accounts publish');
 foreach(['com'=>'$26.00','net'=>'$25.00'] as $name=>$shown){same($shown,$storefront->offer($name,'register',1)['price'],'Every account uses the global form rule');}
 same('20.00',(new PricingRules)->defaultRule()['markup'],'Only shared rule store changes');same(['percent'=>'3.00','fixed'=>'0.30'],CardFee::read(),'Only shared card fee is used');
-// The F51 migration preserves saved legacy TLD overrides, even after their earlier conversion.
-$legacyIntent=OfferState::decode($com->fresh()->catalogue_intent);unset($legacyIntent['pricing_rule']);
-DB::table('domains_tlds')->where('id',$com->id)->update(['catalogue_intent'=>OfferState::json($legacyIntent),'use_default_rule'=>false,'pricing_mode'=>'fixed','fixed_register'=>'12.00','fixed_renew'=>'13.00','fixed_transfer'=>'14.00']);
+// A saved TLD override keeps its own prices when the business default changes.
+$intent=OfferState::decode($com->fresh()->catalogue_intent);
+$intent['pricing_rule']=['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'12.00','renew'=>'13.00','transfer'=>'14.00']];
+DB::table('domains_tlds')->where('id',$com->id)->update(['catalogue_intent'=>OfferState::json($intent)]);
 $commands->publish($com->id);$own=$com->fresh()->getRawOriginal();$save('30.00');
 same('$12.00',$storefront->offer('com','register',1)['price'],'Saved TLD own rule survives global save');same('$35.00',$storefront->offer('net','register',1)['price'],'Other account follows new global default');
 same($own,$com->fresh()->getRawOriginal(),'Global save leaves own-rule intent, retail and revisions untouched');

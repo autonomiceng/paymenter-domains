@@ -31,7 +31,6 @@ final class FoundationSchema extends TableSchema
                 $t->date('provider_expires_at')->nullable();
                 $t->string('provider_order_id', 128)->nullable();
                 $t->longText('snapshot')->nullable();
-                $t->json('capabilities')->nullable();
                 $t->timestamp('last_synced_at')->nullable();
                 $t->string('provider_domain_id', 128)->nullable();
                 $t->boolean('billing_managed')->default(true);
@@ -40,7 +39,6 @@ final class FoundationSchema extends TableSchema
                 $t->unsignedBigInteger('authority_generation')->default(0);
                 $t->unsignedBigInteger('confirmed_revision')->default(0);
                 $t->string('price_mode', 32)->default('standard');
-                $t->longText('reminders')->nullable();
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
                 $t->string('provenance', 32)->nullable();

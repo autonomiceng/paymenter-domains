@@ -11,8 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRule,PricingRu
 extract(offerCommerceFixture());tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $source=new StaffCatalogue($ports,$clock);
-$broken=$tlds[0]->fresh()->replicate();$intent=OfferState::decode($broken->catalogue_intent);unset($intent['pricing_rule']);
-$broken->fill(['tld'=>'invalid','catalogue_intent'=>OfferState::json($intent),'use_default_rule'=>false,'pricing_mode'=>'fixed','fixed_register'=>null,'fixed_renew'=>null,'fixed_transfer'=>null])->save();
+$broken=$tlds[0]->fresh()->replicate();$intent=OfferState::decode($broken->catalogue_intent);$intent['pricing_rule']=['mode'=>'fixed','round_up'=>'none'];
+$broken->fill(['tld'=>'invalid','catalogue_intent'=>OfferState::json($intent)])->save();
 $before=$broken->fresh()->getRawOriginal();$failures=[];
 $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings,static fn()=>null);
 $review=static fn()=>new Review($actor->id,Review::ALL_ACCOUNTS,null,'default_pricing',Review::ticket($actor->id,Review::ALL_ACCOUNTS,null,'default_pricing',StaffCommands::stamp(Review::ALL_ACCOUNTS)), 'Change the default while retaining unreadable own pricing');
@@ -36,7 +36,7 @@ same($before,$broken->fresh()->getRawOriginal(),'Converted unreadable rule and p
 // A readable saved fee rule must still veto a new fee that makes its price impossible.
 $saved=$tlds[0]->fresh()->replicate();$own=[...PricingRule::DEFAULT,'mode'=>'markup_fee_percent','markup'=>'100.00','card_fee'=>CardFee::DEFAULT];
 $savedIntent=[...OfferState::decode($saved->catalogue_intent),'pricing_rule'=>$own];
-$saved->fill(['tld'=>'savedfee','catalogue_intent'=>OfferState::json($savedIntent),'use_default_rule'=>false])->save();
+$saved->fill(['tld'=>'savedfee','catalogue_intent'=>OfferState::json($savedIntent)])->save();
 $stamp=StaffCommands::stamp(Review::ALL_ACCOUNTS);$refused=false;
 try{$commands->run($review(),['mode'=>'markup_amount','markup'=>'30.00','round_up'=>'none','fee_percent'=>'50.00','fee_fixed'=>'0.30']);}
 catch(InvalidArgumentException $error){same('This percentage cannot cover the card fee. Lower the markup or card fee.',$error->getMessage(),'Readable saved rule rejects the conflicting fee');$refused=true;}

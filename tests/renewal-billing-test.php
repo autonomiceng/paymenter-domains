@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/reconciliation-fixture.php';
 use App\Models\{Invoice, Service};
 use Illuminate\Support\Facades\{Artisan, DB, Queue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, NativeDomainGuard, StaffSettingsReview, StaffSettingsWrites};
 
@@ -86,7 +87,9 @@ same(null, $renewal->items->sole()->reference_id, 'Renewal has no native service
 same(1, (int) $s->fresh()->plan->billing_period, 'Native service remains annual');
 same(null, $s->fresh()->expires_at, 'Billing never changes native expiry');
 // Publish below-cost renewal retail deliberately; issued debt remains unchanged.
-$tld = $tlds[0]->fresh(); $tld->update(['use_default_rule' => false, 'pricing_mode' => 'fixed', 'fixed_renew' => '1.00', 'fixed_register' => '20.00', 'fixed_transfer' => '20.00']);
+$tld = $tlds[0]->fresh(); $intent = OfferState::decode($tld->catalogue_intent);
+$intent['pricing_rule'] = ['mode' => 'fixed', 'round_up' => 'none', 'fixed' => ['register' => '20.00', 'renew' => '1.00', 'transfer' => '20.00']];
+$tld->update(['catalogue_intent' => OfferState::json($intent)]);
 activeFixtureRepublish($prices,$tld);
 $holderBinding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
 $renewQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($holderBinding,['com'],'renew');

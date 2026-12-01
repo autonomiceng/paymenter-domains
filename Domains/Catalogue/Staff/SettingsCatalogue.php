@@ -18,12 +18,14 @@ final class SettingsCatalogue
     public static function ruleKind(Tld $t): string
     {
         $intent=OfferState::decode($t->catalogue_intent);
-        return !Pricing::hasOwn($t)?'default':match($intent['pricing_rule']['mode']??$t->pricing_mode){'fixed'=>'fixed','markup_percent','markup_amount','markup_fee_percent'=>'markup',default=>'pricing'};
+        return !isset($intent['pricing_rule'])?'default':match($intent['pricing_rule']['mode']??null){'fixed'=>'fixed','markup_percent','markup_amount','markup_fee_percent'=>'markup',default=>'pricing'};
     }
     public static function usesDefault(?int $tld): bool
     {
         $catalogue=StaffCatalogue::routed();
-        return $catalogue!==null?!$catalogue->own(Tld::findOrFail($tld)):(Tld::find($tld)?->use_default_rule??true);
+        if($catalogue!==null){return $catalogue->own(Tld::findOrFail($tld))===false;}
+        $row=Tld::find($tld);
+        try{return $row===null||!Pricing::hasOwn($row);}catch(\JsonException|\TypeError){return false;}
     }
     public static function setting(?int $tld,string $key,string $column): mixed
     { return StaffCatalogue::routed()?->setting(Tld::findOrFail($tld),$key)??Tld::findOrFail($tld)->$column; }

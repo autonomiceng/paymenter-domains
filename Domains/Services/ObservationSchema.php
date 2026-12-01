@@ -25,13 +25,6 @@ final class ObservationSchema extends TableSchema
                 $t->id();
                 $t->unsignedBigInteger('server_id')->unique();
                 $t->string('account_fingerprint', 64);
-                $t->unsignedBigInteger('catalogue_cursor')->default(0);
-                $t->unsignedBigInteger('catalogue_due')->default(0);
-                $t->string('catalogue_claim', 32)->nullable();
-                $t->unsignedBigInteger('catalogue_lease')->default(0);
-                $t->string('catalogue_hold', 32)->nullable();
-                $t->unsignedInteger('catalogue_resumes')->default(0);
-                $t->text('catalogue_audit')->nullable();
                 $t->unsignedBigInteger('cursor')->default(0);
                 $t->unsignedBigInteger('turn')->default(0);
                 $t->unsignedBigInteger('refund_cursor')->default(0);
@@ -43,7 +36,6 @@ final class ObservationSchema extends TableSchema
                 $t->unsignedBigInteger('offer_feed_succeeded_at')->nullable();
                 $t->unsignedBigInteger('offer_feed_failed_at')->nullable();
                 $t->string('offer_feed_failure', 64)->nullable();
-                $t->boolean('offer_queue_created')->default(false);
                 $t->json('offer_work')->nullable();
                 $t->string('offer_claim', 64)->nullable();
                 $t->unsignedBigInteger('offer_lease')->default(0);
