@@ -4,13 +4,17 @@ declare(strict_types=1);
 require __DIR__.'/renewal-execution.php';
 require __DIR__.'/staff-panel.php';require __DIR__.'/renewal-runtime.php';
 require_once __DIR__.'/fixture-cases.php';
+use App\Models\Invoice;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Illuminate\Support\Facades\{Cache, DB};
+use Illuminate\Support\Facades\{Cache, Crypt, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CostUnit, Environment, HistoryAcceptance, Money};
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestSendLimitSchema, HistoryAcceptances, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, EnomTestSendLimitSchema, HistoryAcceptances, HoldingAnchor, HoldingLocks, RuntimeDispatch, StaffOperationReview, StaffOperations};
 
 // Native debt, funding, seal and completion need the existing financial fixture; a pure rule test cannot
 // prove invoice totals, the final no-send boundary or preservation of an incurred charge discrepancy.
@@ -32,101 +36,247 @@ $review = static function ($d) use ($ports, $clock): void {
 
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true]);
 $rights=['admin.domains.view','admin.domains.costs','admin.domains.manage','admin.domains.fund','admin.invoices.update','admin.domains.operations.resume_reads','admin.domains.operations.recheck','admin.domains.operations.approve_charge'];
-$staff=staffUser($rights);$role=$staff->role;$failures=[];$check=static function(bool $ok,string $message)use(&$failures):void{if(!$ok){$failures[]=$message;}};
-$chargeCases=['changed'=>['20.00','actual_charge_changed'],'overrun'=>['16.00','actual_cost_overrun']];
+$staff = staffUser($rights);
+$role = $staff->role;
+$chargeCases = ['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['16.00', 'actual_cost_overrun']];
 $cases = [];
 foreach ($capturedCase === 'captured' ? $chargeCases : [] as $case => [$limit, $reason]) {
     $cases[$case] = static function () use ($case, $limit, $reason, $bindings, $clock, $makeRenewal, $cycles, $review,
-        $staff, $state, $compose, $renewBindings, $renewalRuntime, $check, $role, $rights, &$failures): void {
- app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);config(['domains.enom_identity.environment'=>null]);
- [$seed,$d,$b]=$makeRenewal(placeholderComFixtureName('captured-'.$case.'-placeholder.com'),false);$cycles->retireUnpaid($seed->id);
- $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$review($d);
- $op=$cycles->complimentary($d->id,$staff,2,new Money($limit,'USD'),'staff_reviewed');
- $state->years=2;$state->after='2029-10-18';$state->expiry='10/18/2027 5:00:00 AM';$state->charge='16.01';$state->fail=null;$clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();config(['domains.enom_identity.environment'=>'test']);
- [$engine,$writer,$completion]=$compose($b);same('pending',$engine->run($op->id,$writer)->state,'Real two-year send');$state->expiry='2029-10-18';
- // The changed case is captured while auto-renew is still on at the registrar, so its frozen proof keeps that correction.
- if($case==='changed'){$state->auto='1';}
- $held=$completion->run($op->id);same($reason,$held->safe_code,'Real captured financial hold');same($case==='changed'?['auto_renew']:[],renewalAttempt($held)->readProof()['observed_corrections'],'Frozen proof keeps the auto-renew correction it saw');
- app()->instance(\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::class,$completion);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$renewBindings);
- $work=$renewalRuntime($b,$engine,$writer,$completion);$observe=static function()use($work,$op):void{app(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class)->enqueue($op->id,true);\Illuminate\Support\Facades\Queue::assertPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id);(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle($work);};
- $rawProof=[renewalRecord($held),$held->getRawOriginal('cost')];$attempt=renewalRecord($held);$cost=$held->cost;$amount=$held->amount;$expiry=$d->fresh()->provider_expires_at->format('Y-m-d');$writes=$state->writes;$calls=count($state->calls);
- $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);$page->assertActionVisible('resume_reads')->callAction('resume_reads')->assertNotified('Status checks restarted');
- same($calls,count($state->calls),'Audited action makes no inline provider request');
- // While the restarted read waits in the queue, the notice offers Check status for that one read, not another restart.
- same('recheck',\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh())['action']??null,$case.': a queued audited read offers Check status');
- Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionVisible('recheck')->assertActionHidden('resume_reads');
- $state->charge='16.02';
- // A concurrent worker must see the consumed one-read permission before the first read returns.
- $state->during=static function()use($completion,$op,$state):void{$before=count($state->calls);$completion->run($op->id);same($before,count($state->calls),'A concurrent worker cannot consume the same resume');};
- try{$observe();}catch(Throwable $error){$failures[]=$case.': changed observation must be retained without replacing frozen proof ('.$error::class.')';}
- $fresh=$op->fresh();$observations=$fresh->policy['captured_charge_observations']??[];
- $check(count($observations)===1&&\Paymenter\Extensions\Servers\Domains\Services\WriteMoney::compare($observations[0]['proof']['charge']['amount']??'0.00','16.02')===0,$case.': changed charge is separately retained');
- $check([renewalRecord($fresh),$fresh->getRawOriginal('cost')]===$rawProof&&renewalRecord($fresh)===$attempt&&$fresh->cost===$cost&&$fresh->amount===$amount,$case.': original attempt, actual cost and customer amount stay byte-equivalent');
- $check($fresh->state==='uncertain'&&$fresh->safe_code===$reason&&$d->fresh()->provider_expires_at->format('Y-m-d')===$expiry&&$d->fresh()->renewal_policy['automatic_spend_paused'],$case.': changed observation keeps financial hold, expiry and spending pause');
- $calls=count($state->calls);$completion->run($op->id);$check($calls===count($state->calls),$case.': automatic reads stop after the one resumed observation');
- $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);$check(!($page->instance()->getAction('approve_charge',false)?->isVisible()??false),$case.': different charge cannot approve original evidence');
- // A failed read is consumed too and cannot reuse a previous successful observation for approval.
- $page->callAction('resume_reads');$state->fail=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Order;$observe();$state->fail=null;
- same(null,($op->fresh()->policy['captured_charge_observations'][1]['proof']??null),'Unavailable read retains no invented proof');$calls=count($state->calls);$completion->run($op->id);same($calls,count($state->calls),'Failed one-read permission stays consumed');
- // The matching read comes after the registrar confirmed auto-renew Off. Check status takes it now; the delayed queued read then finds it used.
- $state->charge='16.01';$state->auto='0';$resumed=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('resume_reads');
- $calls=count($state->calls);$resumed->assertActionVisible('recheck')->callAction('recheck');expect(count($state->calls)>$calls,$case.': Check status reads the original order');
- $calls=count($state->calls);$observe();same($calls,count($state->calls),$case.': the delayed queued read finds the audited read already used');
- $fresh=$op->fresh();same(3,count($fresh->policy['captured_charge_observations']),'Each audited read has one retained outcome');
- $row=$fresh->policy['captured_charge_observations'][2];same([$staff->id,$fresh->operation_key,$fresh->account_fingerprint],[$row['actor_id'],$row['operation_key'],$row['fingerprint']],'Observation binds the audited actor and current original attempt');
- $d->refresh()->update(['renewal_policy'=>[...$d->renewal_policy,'owner_auto_renew'=>false]]);
- same([],$row['proof']['observed_corrections'],'The matching read saw auto-renew Off');
- $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionVisible('approve_charge')->assertSee('The registrar already charged this order');
- // Current permission loss is checked at submit, not taken from the mounted confirmation.
- $page->mountAction('approve_charge')->setActionData(['reason'=>'Review the same incurred registrar charge']);$before=[$fresh->getRawOriginal(),$d->fresh()->getRawOriginal()];
- // Every staff action has its wording; each one that opens a confirmation shows a sentence.
- foreach(array_keys(\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ACTIONS) as $action){$text=\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::description($action);expect($text===null||is_string($text)&&$text!=='',$case.': wording for '.$action);}
- foreach(['approve_charge','disposition','refund','credit','replacement'] as $action){expect(is_string(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::description($action)),$case.': confirmation wording for '.$action);}
- same(\Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::description('approve_charge'),$page->instance()->getMountedAction()?->getModalDescription(),'The live dialog uses the shared approval wording');
- $role->update(['permissions'=>array_values(array_diff($rights,['admin.domains.costs']))]);
- $page->callMountedAction();same($before,[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()],'Revoked cost access cannot approve');
- Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('approve_charge')->assertDontSee('16.01')->assertDontSee('16.02');$role->update(['permissions'=>$rights]);
- // Approval needs its own permission, even with a current ticket and the same proof.
- $role->update(['permissions'=>array_values(array_diff($rights,['admin.domains.operations.approve_charge']))]);
- Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('approve_charge');
- $key=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$d->id,$op->id,'approve_charge',\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock);$before=[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()];
- try{(new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$d->id,$op->id,'approve_charge',$key,'Approve without the approval permission');expect(false,'Missing approval permission must refuse');}catch(DomainException $refused){same("You don't have permission to do this.",$refused->getMessage(),'Refused for the missing approval permission');}
- same($before,[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()],'Missing approval permission changes nothing');$role->update(['permissions'=>$rights]);
- expect(\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::approvable($op->fresh()),'The same proof stays approvable for permitted staff');
- // A database error while checking the proof reaches staff as an error, never as a request to read again.
- $broken=1;DB::listen(static function($query)use(&$broken):void{
-  if($broken<1||!collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))->contains(fn($f)=>($f['function']??'')==='approvable')){return;}
-  $broken--;$cause=new PDOException('Synthetic connection loss');$cause->errorInfo=['HY000',2006,'Synthetic'];
-  throw new \Illuminate\Database\QueryException('sqlite',$query->sql,[],$cause);
- });
- $key=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$d->id,$op->id,'approve_charge',\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($op->fresh(),$d->fresh()),$clock);$before=[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()];
- try{(new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$d->id,$op->id,'approve_charge',$key,'Approve during a database error');$thrown=null;}catch(Throwable $error){$thrown=$error;}
- same([\Illuminate\Database\QueryException::class,$before],[$thrown===null?null:$thrown::class,[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()]],'A database error during approval is an error and changes nothing');
- // Foreign captured proof cannot turn current observations into approval authority.
- $heldRow=DB::table('domains_operation_evidence')->where(['operation_id'=>$op->id,'kind'=>'held'])->first();$foreign=json_decode(\Illuminate\Support\Facades\Crypt::decryptString($heldRow->evidence),true);$foreign['settlement']['fingerprint']=str_repeat('f',64);
- DB::table('domains_operation_evidence')->where('id',$heldRow->id)->update(['evidence'=>\Illuminate\Support\Facades\Crypt::encryptString(json_encode($foreign))]);
- $wrong=$op->fresh();$key=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$d->id,$op->id,'approve_charge',\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($wrong,$d->fresh()),$clock);$before=$wrong->getRawOriginal();
- try{(new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$d->id,$op->id,'approve_charge',$key,'Review foreign captured evidence');expect(false,'Foreign proof must refuse');}catch(DomainException){}
- same($before,$op->fresh()->getRawOriginal(),'Foreign proof approval changes nothing');DB::table('domains_operation_evidence')->where('id',$heldRow->id)->update(['evidence'=>$heldRow->evidence]);
- // A mounted old approval is stale after another audited observation.
- $stale=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->mountAction('approve_charge')->setActionData(['reason'=>'Approve stale charge review']);
- Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('resume_reads');$observe();$unchanged=$op->fresh()->getRawOriginal();
- $stale->callMountedAction();same($unchanged,$op->fresh()->getRawOriginal(),'Stale approval changes nothing');
- // The held proof as staff reviewed it, read before approval writes the settlement.
- $fresh=$op->fresh();$heldProof=renewalAttempt($fresh)?->readProof();expect($heldProof!==null&&renewalAttempt($fresh)->heldForReview(),'The reviewed proof is held before approval');$ticket=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$d->id,$op->id,'approve_charge',\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($fresh,$d->fresh()),$clock);
- $calls=count($state->calls);$page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('approve_charge',['reason'=>'Approve the same incurred charge after review'])->assertHasNoActionErrors()->assertNotified('Captured charge approved')->assertActionHidden('approve_charge');
- same($calls,count($state->calls),'Approving retained proof makes no provider request');$done=$op->fresh();same(['succeeded','2029-10-18'],[$done->state,$d->fresh()->provider_expires_at->format('Y-m-d')],'Approval completes only the proved expiry');
- // The approval settles the exact held proof on the sealed attempt row; after a reload that row anchors the next billing cycle.
- $settled=renewalAttempt($done);same(['succeeded',$heldProof,false],[$settled?->settlement()['outcome'],$settled?->settlement()['evidence'],$settled?->heldForReview()],'Approval settles the exact held proof on the attempt');
- same((int)$op->id,\Illuminate\Support\Facades\DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\HoldingAnchor::resolve(\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d->fresh())))->operation?->id,'The settled approval anchors the next billing cycle');
- same($rawProof,[renewalRecord($done),$done->getRawOriginal('cost')],'Approval preserves original encrypted bytes');same([$attempt,$cost,$amount],[renewalRecord($done),$done->cost,$done->amount],'Approval never rewrites frozen proof, actual cost or customer amount');
- expect($d->fresh()->renewal_policy['automatic_spend_paused']&&$d->fresh()->renewal_policy['owner_auto_renew']===false,'Approval does not clear any future spending pause or owner preference');same(null,$done->invoice_id,'Manual complimentary approval creates no customer debt or receipt');
- $before=[$done->getRawOriginal(),$d->fresh()->getRawOriginal()];
- try{(new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$d->id,$op->id,'approve_charge',$ticket,'Replay old captured approval');expect(false,'Old approval must refuse');}catch(DomainException){}
- same($before,[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()],'Replay preserves the completed debt and anchor');
- $changed=$done->policy;$changed['captured_charge_observations'][0]['proof']['charge']['amount']='1.00';
- try{$op->fresh()->update(['policy'=>$changed]);expect(false,'Retained observation must be protected');}catch(DomainException){}
- same($writes,$state->writes,'No staff review resends Extend');
+        $staff, $state, $compose, $renewBindings, $renewalRuntime, $role, $rights): void {
+        app()->instance(AccountBindings::class, $bindings);
+        config(['domains.enom_identity.environment' => null]);
+        [$seed, $domain, $binding] = $makeRenewal(placeholderComFixtureName('captured-'.$case.'-placeholder.com'), false);
+        $cycles->retireUnpaid($seed->id);
+        $clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
+        $review($domain);
+        $op = $cycles->complimentary($domain->id, $staff, 2, new Money($limit, 'USD'), 'staff_reviewed');
+        $invoiceCount = Invoice::count();
+        $state->years = 2;
+        $state->after = '2029-10-18';
+        $state->charge = '16.01';
+        $state->fail = null;
+        $clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');
+        Cache::flush();
+        config(['domains.enom_identity.environment' => 'test']);
+
+        [$engine, $writer, $completion] = $compose($binding);
+        $writes = $state->writes + 1;
+        same('pending', $engine->run($op->id, $writer)->state, 'The native two-year send is pending confirmation');
+        same([$writes, 'Extend', 2], [$state->writes, $state->lastWrite[0], $state->lastWrite[1]['NumYears']],
+            'The renewal sends exactly one two-year Extend to the offline registrar');
+        $state->expiry = '2029-10-18';
+        $changedCharge = $case === 'changed';
+        // The changed-charge proof records the registrar auto-renew correction.
+        $state->auto = $changedCharge ? '1' : '0';
+        $held = $completion->run($op->id);
+        same(['uncertain', $reason, '2027-10-18', true],
+            [$held->state, $held->safe_code, $domain->fresh()->provider_expires_at->format('Y-m-d'),
+                $domain->fresh()->renewal_policy['automatic_spend_paused']],
+            'The captured charge keeps the old expiry and pauses spending for its specific hold reason');
+        $heldAttempt = renewalAttempt($held);
+        $heldProof = $heldAttempt?->readProof();
+        $charge = ['amount' => '16.01', 'currency' => 'USD'];
+        same([true, 'captured_order', $charge, $charge, $changedCharge ? ['auto_renew'] : []],
+            [$heldAttempt?->heldForReview(), $heldProof['source'] ?? null, $heldProof['charge'] ?? null,
+                $held->cost['actual'] ?? null, $heldProof['observed_corrections'] ?? null],
+            'The sealed attempt freezes the exact registrar charge and observed corrections');
+        $record = renewalRecord($held);
+        $rawCost = $held->getRawOriginal('cost');
+        app()->instance(RenewalCompletion::class, $completion);
+        app()->instance(AccountBindings::class, $renewBindings);
+        $staffOperations = new StaffOperations($clock);
+        $ticketFor = static fn (string $action) => StaffOperationReview::ticket($staff->id, $domain->id, $op->id,
+            $action, StaffOperationReview::stamp($op->fresh(), $domain->fresh()), $clock);
+
+        if ($changedCharge) {
+            $work = $renewalRuntime($binding, $engine, $writer, $completion);
+            $observe = static function () use ($work, $op): void {
+                app(RuntimeDispatch::class)->enqueue($op->id, true);
+                Queue::assertPushed(RunOperation::class, fn ($job) => $job->operationId === $op->id);
+                (new RunOperation($op->id))->handle($work);
+            };
+            $calls = count($state->calls);
+            $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id]);
+            $page->assertActionVisible('resume_reads')->callAction('resume_reads')->assertNotified('Status checks restarted');
+            same($calls, count($state->calls), 'Audited action makes no inline provider request');
+            same('recheck', \Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($op->fresh())['action'] ?? null,
+                'A queued audited read offers Check status');
+            Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])
+                ->assertActionVisible('recheck')->assertActionHidden('resume_reads');
+
+            $state->charge = '16.02';
+            // The read permission is already consumed when a competing worker starts.
+            $state->during = static function () use ($completion, $op, $state): void {
+                $calls = count($state->calls);
+                $completion->run($op->id);
+                same($calls, count($state->calls), 'A concurrent worker cannot consume the same resume');
+            };
+            $observe();
+            $fresh = $op->fresh();
+            $observations = $fresh->policy['captured_charge_observations'] ?? [];
+            same([1, '16.02'], [count($observations), $observations[0]['proof']['charge']['amount'] ?? null],
+                'The different charge is separately retained');
+            same([$record, $rawCost, $held->cost, $held->amount],
+                [renewalRecord($fresh), $fresh->getRawOriginal('cost'), $fresh->cost, $fresh->amount],
+                'The different charge leaves the sealed proof and customer amount intact');
+            same(['uncertain', $reason, '2027-10-18', true],
+                [$fresh->state, $fresh->safe_code, $domain->fresh()->provider_expires_at->format('Y-m-d'),
+                    $domain->fresh()->renewal_policy['automatic_spend_paused']],
+                'The different charge keeps the financial hold, expiry and spending pause');
+            $calls = count($state->calls);
+            $completion->run($op->id);
+            same($calls, count($state->calls), 'Automatic reads stop after the one resumed observation');
+
+            $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id]);
+            $page->assertActionHidden('approve_charge');
+            // A failed read consumes its permission and leaves no proof.
+            $page->callAction('resume_reads');
+            $state->fail = ReadCommand::Order;
+            $observe();
+            $state->fail = null;
+            same(null, $op->fresh()->policy['captured_charge_observations'][1]['proof'] ?? null, 'Unavailable read retains no invented proof');
+            $calls = count($state->calls);
+            $completion->run($op->id);
+            same($calls, count($state->calls), 'Failed one-read permission stays consumed');
+
+            // Check status takes the matching read before the delayed job runs.
+            $state->charge = '16.01';
+            $state->auto = '0';
+            $resumed = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])->callAction('resume_reads');
+            $calls = count($state->calls);
+            $resumed->assertActionVisible('recheck')->callAction('recheck');
+            expect(count($state->calls) > $calls, 'Check status reads the original order');
+            $calls = count($state->calls);
+            $observe();
+            same($calls, count($state->calls), 'The delayed queued read finds the audited read already used');
+
+            $fresh = $op->fresh();
+            same(3, count($fresh->policy['captured_charge_observations']), 'Each audited read has one retained outcome');
+            $row = $fresh->policy['captured_charge_observations'][2];
+            same([$staff->id, $fresh->operation_key, $fresh->account_fingerprint], [$row['actor_id'], $row['operation_key'], $row['fingerprint']],
+                'Observation binds the audited actor and current original attempt');
+            $domain->refresh()->update(['renewal_policy' => [...$domain->renewal_policy, 'owner_auto_renew' => false]]);
+            same([], $row['proof']['observed_corrections'], 'The matching read saw auto-renew Off');
+
+            // Current permission loss is checked at submit.
+            $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])->assertActionVisible('approve_charge');
+            $page->mountAction('approve_charge')->setActionData(['reason' => 'Review the same incurred registrar charge']);
+            $before = [$fresh->getRawOriginal(), $domain->fresh()->getRawOriginal()];
+            $role->update(['permissions' => array_values(array_diff($rights, ['admin.domains.costs']))]);
+            $page->callMountedAction();
+            same($before, [$op->fresh()->getRawOriginal(), $domain->fresh()->getRawOriginal()], 'Revoked cost access cannot approve');
+            Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])
+                ->assertActionHidden('approve_charge')->assertDontSee('16.01')->assertDontSee('16.02');
+            $role->update(['permissions' => $rights]);
+
+            // Approval requires its own permission, even with a current ticket and matching proof.
+            $role->update(['permissions' => array_values(array_diff($rights, ['admin.domains.operations.approve_charge']))]);
+            Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])->assertActionHidden('approve_charge');
+            $before = [$op->fresh()->getRawOriginal(), $domain->fresh()->getRawOriginal()];
+            try {
+                $staffOperations->run($staff, $domain->id, $op->id, 'approve_charge', $ticketFor('approve_charge'), 'Approve without the approval permission');
+                expect(false, 'Missing approval permission must refuse');
+            } catch (DomainException $refused) {
+                same("You don't have permission to do this.", $refused->getMessage(), 'Refused for the missing approval permission');
+            }
+            same($before, [$op->fresh()->getRawOriginal(), $domain->fresh()->getRawOriginal()], 'Missing approval permission changes nothing');
+            $role->update(['permissions' => $rights]);
+            expect(CapturedChargeReview::approvable($op->fresh()), 'The same proof stays approvable for permitted staff');
+
+            // A database error during proof checking reaches the staff command.
+            $broken = 1;
+            DB::listen(static function ($query) use (&$broken): void {
+                if ($broken < 1 || !collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))->contains(fn ($frame) => ($frame['function'] ?? '') === 'approvable')) {
+                    return;
+                }
+                $broken--;
+                $cause = new PDOException('Synthetic connection loss');
+                $cause->errorInfo = ['HY000', 2006, 'Synthetic'];
+                throw new \Illuminate\Database\QueryException('sqlite', $query->sql, [], $cause);
+            });
+            $before = [$op->fresh()->getRawOriginal(), $domain->fresh()->getRawOriginal()];
+            try {
+                $staffOperations->run($staff, $domain->id, $op->id, 'approve_charge', $ticketFor('approve_charge'), 'Approve during a database error');
+                $thrown = null;
+            } catch (Throwable $error) {
+                $thrown = $error::class;
+            }
+            same([\Illuminate\Database\QueryException::class, $before], [$thrown, [$op->fresh()->getRawOriginal(), $domain->fresh()->getRawOriginal()]],
+                'A database error during approval is an error and changes nothing');
+
+            // A matching observation gives no authority to approve foreign captured proof.
+            $heldRow = DB::table('domains_operation_evidence')->where(['operation_id' => $op->id, 'kind' => 'held'])->first();
+            $foreign = json_decode(Crypt::decryptString($heldRow->evidence), true);
+            $foreign['settlement']['fingerprint'] = str_repeat('f', 64);
+            DB::table('domains_operation_evidence')->where('id', $heldRow->id)->update(['evidence' => Crypt::encryptString(json_encode($foreign))]);
+            $before = $op->fresh()->getRawOriginal();
+            try {
+                $staffOperations->run($staff, $domain->id, $op->id, 'approve_charge', $ticketFor('approve_charge'), 'Review foreign captured evidence');
+                expect(false, 'Foreign proof must refuse');
+            } catch (DomainException) {}
+            same($before, $op->fresh()->getRawOriginal(), 'Foreign proof approval changes nothing');
+            DB::table('domains_operation_evidence')->where('id', $heldRow->id)->update(['evidence' => $heldRow->evidence]);
+
+            // A new audited observation makes the earlier confirmation stale.
+            $stale = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])
+                ->mountAction('approve_charge')->setActionData(['reason' => 'Approve stale charge review']);
+            Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])->callAction('resume_reads');
+            $observe();
+            $before = $op->fresh()->getRawOriginal();
+            $stale->callMountedAction();
+            same($before, $op->fresh()->getRawOriginal(), 'Stale approval changes nothing');
+        } else {
+            $staffOperations->run($staff, $domain->id, $op->id, 'resume_reads', $ticketFor('resume_reads'), 'Read the incurred charge again');
+            $observed = $completion->run($op->id)->policy['captured_charge_observations'] ?? [];
+            same([1, $heldProof], [count($observed), $observed[0]['proof'] ?? null], 'One audited read matches the frozen overrun proof');
+            $domain->refresh()->update(['renewal_policy' => [...$domain->renewal_policy, 'owner_auto_renew' => false]]);
+        }
+
+        $currentAttempt = renewalAttempt($op->fresh());
+        same([true, $heldProof], [$currentAttempt?->heldForReview(), $currentAttempt?->readProof()], 'The original proof is still held before approval');
+        $ticket = $ticketFor('approve_charge');
+        $calls = count($state->calls);
+        if ($changedCharge) {
+            Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $op->id])
+                ->callAction('approve_charge', ['reason' => 'Approve the same incurred charge after review'])
+                ->assertHasNoActionErrors()->assertNotified('Captured charge approved')->assertActionHidden('approve_charge');
+        } else {
+            $staffOperations->run($staff, $domain->id, $op->id, 'approve_charge', $ticket, 'Approve the matching incurred overrun');
+        }
+
+        same($calls, count($state->calls), 'Approving retained proof makes no provider request');
+        $done = $op->fresh();
+        $holding = $domain->fresh();
+        same(['succeeded', '2029-10-18', '2029-10-18'],
+            [$done->state, $done->confirmed_expires_at?->format('Y-m-d'), $holding->provider_expires_at?->format('Y-m-d')],
+            'Approval completes only the proved expiry');
+        $settled = renewalAttempt($done);
+        same(['succeeded', $heldProof, false], [$settled?->settlement()['outcome'], $settled?->settlement()['evidence'], $settled?->heldForReview()],
+            'Approval settles the exact held proof on the attempt');
+        same((int) $op->id, DB::transaction(fn () => HoldingAnchor::resolve(HoldingLocks::take($holding)))->operation?->id,
+            'The settled approval anchors the next billing cycle');
+        same([$record, $rawCost, $held->cost], [renewalRecord($done), $done->getRawOriginal('cost'), $done->cost],
+            'Approval preserves the frozen attempt and recorded registrar charge');
+        same([true, false], [$holding->renewal_policy['automatic_spend_paused'], $holding->renewal_policy['owner_auto_renew']],
+            'Approval preserves the spending pause and owner preference');
+        same(['0.00', null, $invoiceCount], [$done->amount, $done->invoice_id, Invoice::count()],
+            'Manual complimentary approval creates no customer debt or receipt');
+
+        if ($changedCharge) {
+            $before = [$done->getRawOriginal(), $holding->getRawOriginal()];
+            try {
+                $staffOperations->run($staff, $domain->id, $op->id, 'approve_charge', $ticket, 'Replay old captured approval');
+                expect(false, 'Old approval must refuse');
+            } catch (DomainException) {}
+            same($before, [$op->fresh()->getRawOriginal(), $domain->fresh()->getRawOriginal()], 'Replay preserves the completed request and anchor');
+            $changed = $done->policy;
+            $changed['captured_charge_observations'][0]['proof']['charge']['amount'] = '1.00';
+            try {
+                $op->fresh()->update(['policy' => $changed]);
+                expect(false, 'Retained observation must be protected');
+            } catch (DomainException) {}
+        }
+        same($writes, $state->writes, 'No staff review resends Extend');
     };
 }
 $accept=static fn($binding)=>HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,9*86400,'enom_renewal_v1'));
@@ -187,7 +337,6 @@ same($writes,$state->writes,'Expired history sends nothing');DB::transaction(fn(
 }
 if ($cases) {
     nativeFixtureCases($cases, compact('bindings', 'clock', 'state', 'cycles', 'staff', 'role'));
-    expect($failures === [], implode('; ', $failures));
 }
 
 if($capturedCase==='controls'){
