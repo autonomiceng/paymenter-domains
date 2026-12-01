@@ -339,7 +339,8 @@ foreach ([false, true] as $gatewayAccepted) {
     $funding = $interrupted->fresh()->funding;
     $index = $gatewayAccepted ? 1 : 0;
     $allocation = $funding['refund']['allocations'][$index];
-    same('sending', $funding['receipt_return_results'][$allocation['key']]['state'], 'The immutable receipt allocation awaits recovery');
+    $sending = $funding['receipt_return_results'][$allocation['key']];
+    same('sending', $sending['state'], 'The immutable receipt allocation awaits recovery');
     $revision = OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision;
     same(Transition::Applied, $writer->mergePurchaseEvidence($read, $originalAttempt,
         PurchaseReadFact::transfer(TransferStatus::Pending, $originalAttempt->transferReference), $clock->now()), 'Retain the late scoped registrar reply');
@@ -362,12 +363,17 @@ foreach ([false, true] as $gatewayAccepted) {
         $firstKey = $funding['refund']['allocations'][0]['key'];
         unset(MoneyReceiptGateway::$returns[$firstKey]);
         $funding['receipt_return_results'][$firstKey]['state'] = 'sending';
-        $interrupted->refresh()->update(['funding' => $funding]);
+        $funding['receipt_return_results'][$allocation['key']] = $sending;
+        // Rewind the synthetic local save while the fake gateway still has the accepted return.
+        $interrupted->funding = $funding;
+        DB::table($interrupted->getTable())->where('id', $interrupted->id)
+            ->update(['funding' => $interrupted->getAttributes()['funding']]);
         $repair->update(['resolved_at' => $clock->now()->getTimestamp()]);
         $deferredWrites = 0;
         $injectContention = true;
-        $interrupted::saving(static function ($op) use ($interrupted, &$injectContention, &$deferredWrites): void {
-            if (!$injectContention || $op->id !== $interrupted->id) { return; }
+        $interrupted::saving(static function ($op) use ($interrupted, $allocation, &$injectContention, &$deferredWrites): void {
+            if (!$injectContention || $op->id !== $interrupted->id
+                || ($op->funding['receipt_return_results'][$allocation['key']]['state'] ?? null) !== 'refunded') { return; }
             ++$deferredWrites;
             $cause = new PDOException('Synthetic lock wait');
             $cause->errorInfo = ['HY000', 1205, 'Synthetic'];
@@ -376,6 +382,10 @@ foreach ([false, true] as $gatewayAccepted) {
         $refunds->retryPending($interrupted->id - 1, 1);
         $injectContention = false;
         same(2, $deferredWrites, 'Saving the accepted receipt exhausted the retry');
+        $funding = $interrupted->fresh()->funding;
+        same([$allocation, $sending, $attempts], [$funding['refund']['allocations'][$index],
+            $funding['receipt_return_results'][$allocation['key']], InterruptedTransferReceiptGateway::$attempts],
+            'Contention retained the accepted allocation for reconciliation without a new handoff');
         expect(DB::table(MoneyWorkSchema::TABLE)->where('kind', 'refund_rejected')->where('subject_id', $interrupted->id)->exists(),
             'Contention queued the exact refund to resume');
         expect($repair->exists(), 'A deferred sibling save preserves the repair on the stale unaccepted receipt');

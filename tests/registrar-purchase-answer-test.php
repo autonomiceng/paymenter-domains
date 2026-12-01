@@ -439,10 +439,7 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
         expect(!PurchaseFinalAnswer::hasHistory($sealed), 'A matching charge rules out a fresh case-backed negative answer');
         same(null, RefundProof::purchaseReturn($result->fresh(), $result->domain), 'A malformed sibling cannot create return authority');
         same([$before, $funding], [nativeFinancialSnapshot($result), $result->fresh()->funding], 'Both refusals preserve money and funding');
-    } else {
-        try { $deny(); }
-        catch (DomainException) { /* A matching charge rules out an audited negative answer. */ }
-    }
+    } else { commerceReject($deny); }
     $after = $result->fresh();
     if ($after->state !== $result->state || isset($after->funding['refund'])) { $failures[] = 'Matching charge allowed a refund: '.$scenario; }
 }
