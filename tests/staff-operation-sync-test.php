@@ -17,7 +17,7 @@ $run($check,'recheck');
 $preflight->cost='8.95';
 
 // Proven completion with retained execution/seal closes every operation-scoped action.
-expect(($check->fresh()->attempt['execution']??null)!==null,'Completed fixture retains a known send response');
+expect(($check->fresh()->acquisitionAttempt()?->reply()['evidence']['execution']??null)!==null,'Completed fixture retains a known send response');
 $closed=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$check->id])->assertDontSee('More')
     ->assertSee('Completed')->assertDontSee('has not confirmed');
 $notice=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::notice($check->fresh());

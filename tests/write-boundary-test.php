@@ -33,7 +33,7 @@ foreach ($boundaryCases as $change) {
                 'lease' => $clock->instant = $op->fresh()->lease_expires_at->toDateTimeImmutable(),
                 'reference', 'charge', 'candidates' => (static function () use ($change, $op) {
                     $current = $op->fresh(); $key = ['reference' => 'provider_reference', 'charge' => 'charge', 'candidates' => 'order_candidates'][$change];
-                    $current->update(['attempt' => [...$current->attempt, $key => null]]);
+                    $current->update(['attempt' => [...$current->acquisitionAttempt()?->attempt(), $key => null]]);
                 })(),
                 'refund' => (static function () use ($op) { $current = $op->fresh(); $current->update(['funding' => [...$current->funding, 'refund' => null]]); })(),
                 'cost' => (static function () use ($op) { $current = $op->fresh(); $current->update(['cost' => [...$current->cost, 'actual' => null]]); })(),
@@ -48,7 +48,7 @@ foreach ($boundaryCases as $change) {
         }; }
         $before = count($transport->calls); $result = $engine->execute($op->id);
         same($before, count($transport->calls), 'Post-seal '.$change.' refuses transport'); same('uncertain', $result->state, 'Sealed refusal preserves uncertainty');
-        expect(array_key_exists('execution', $result->attempt), 'Sealed refusal records execution null');
+        expect(array_key_exists('execution', $result->acquisitionAttempt()?->attempt()), 'Sealed refusal records execution null');
         if ($change === 'pause') { $bindings->setProcessing($op->server_id, true, syntheticActivation()); }
         if ($change === 'acceptance') { fixtureObserveOfferFacts($enomBinding, ['com' => ['register' => [1, 3], 'renew' => [1], 'transfer' => [1], 'registry' => true, 'renewal_safe' => true]]); }
         if ($change === 'lease') { $clock->instant = $beforeClock; }

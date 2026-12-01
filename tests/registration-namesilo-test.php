@@ -14,7 +14,7 @@ $nameSiloModes = ['300', '301', '302', 'amount', 'badns', 'mismatch',
     'remove', 'stillon', 'badexpiry', 'rereadfail', 'lost', 'unknown',
     'default', 'wrongcontact', 'authoritydrift', 'hyphenphone', 'wrongphone', 'missingphone'];
 $paid = $nsNew(placeholderComFixtureName('ns-registration-placeholder.com'));
-same(['awaiting_payment', null, 'paid'], [$paid->state, $paid->attempt, App\Models\Invoice::find($paid->invoice_id)->status], 'The shared order is paid and has no attempt yet');
+same(['awaiting_payment', null, 'paid'], [$paid->state, $paid->acquisitionAttempt()?->attempt(), App\Models\Invoice::find($paid->invoice_id)->status], 'The shared order is paid and has no attempt yet');
 $paid = $paid->id;
 foreach ($nameSiloModes as $mode) {
     $cases[$mode] = static function () use ($mode, $pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $assertRetained, $ownerPage, $clock, $user, &$engine, &$profiles): void {
@@ -25,7 +25,7 @@ foreach ($nameSiloModes as $mode) {
             if ($mode === 'authoritydrift') {
                 same(['authority_before' => true, 'authority_after' => false], $registration->diagnostics, 'Actual original claim snapshot detects policy drift');
             }
-            same('held', $result->state, 'Invalid profile proof holds'); same('absent', $result->attempt['seal'], 'No purchase seal on invalid proof');
+            same('held', $result->state, 'Invalid profile proof holds'); same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'No purchase seal on invalid proof');
             same(['contactAdd', 'contactList'], $registration->calls, 'Default/mismatched profile never reaches purchase'); return;
         }
         if ($mode === 'unknown') {
@@ -53,9 +53,9 @@ foreach ($nameSiloModes as $mode) {
                 same(['ns2.provider.example', 'ns1.provider.example'], $fact['nameservers'] ?? null, 'Valid first domain-info nameservers survive unrelated readback errors');
                 same('observed', $fact['state'] ?? null, 'First domain-info nameservers retain observed provenance');
             }
-            same(null, $result->attempt['registration']['order_reference'], 'No fabricated NameSilo order ID');
-            same($mode === 'amount' ? null : '99.00', $result->attempt['charge']['amount'] ?? null, 'Charge observation retained without accepting actual cost');
-            same('6.00', $result->attempt['authorized_cost']['amount'], 'No retail cost floor at dispatch');
+            same(null, ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['order_reference'], 'No fabricated NameSilo order ID');
+            same($mode === 'amount' ? null : '99.00', $result->acquisitionAttempt()?->reply()['evidence']['charge']['amount'] ?? null, 'Charge observation retained without accepting actual cost');
+            same('6.00', $result->acquisitionAttempt()?->authorizedCost()['amount'], 'No retail cost floor at dispatch');
         }
         if (in_array($mode, ['remove', 'stillon'], true)) {
             same(['contactAdd', 'contactList', 'registerDomain', 'getDomainInfo', 'removeAutoRenewal', 'getDomainInfo'], $registration->calls, 'Removal followed by fresh readback');

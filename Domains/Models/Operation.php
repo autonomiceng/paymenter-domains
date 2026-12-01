@@ -56,7 +56,7 @@ class Operation extends Model
     {
         return Attribute::make(
             get: function (?string $value, array $row) use ($field): ?array {
-                return $this->projectEvidence($field, $value, $row);
+                return $this->readEvidence($field, $value, $row);
             },
             set: function (?array $value) use ($field): ?string {
                 $value = $this->keepManagementEvidence($field, $value);
@@ -65,27 +65,13 @@ class Operation extends Model
         );
     }
 
-    private function projectEvidence(string $field, ?string $value, array $row): ?array
+    private function readEvidence(string $field, ?string $value, array $row): ?array
     {
         if ($field === 'attempt' && ($row['action'] ?? null) === 'renew') { return []; }
         if ($field === 'attempt' && ($management = $this->managementAttempt())) { return $management->attempt; }
         $stored = $this->decodeEvidence($value);
-        $projection = $field === 'attempt'
-            ? array_replace($this->acquisition($row)?->attempt() ?? [], $this->acquisitionTerminal($row))
-            : $this->managementProjection($field);
-        return $projection ? array_replace($stored ?? [], $projection) : $stored;
-    }
-
-    private function acquisitionTerminal(array $row): array
-    {
-        if (!isset($row['id']) || ($row['state'] ?? null) !== 'rejected' || !AcquisitionAttempt::key($row['action'] ?? '')) { return []; }
-        $proof = $this->acquisitionTerminalProof();
-        if ($proof === OperationAttempts::UNREADABLE) {
-            throw new \Illuminate\Contracts\Encryption\DecryptException('Acquisition terminal proof is unreadable.');
-        }
-        $terminal = in_array($proof['outcome'] ?? null, ['definitely_unsent', 'unpaid_closed'], true) ? $proof['evidence'] : null;
-        return $terminal === null ? [] : ['seal'=>'absent', 'send_state'=>'definitely_unsent', 'disposition'=>'rejected',
-            'rejection_basis'=>'definitely_unsent', 'terminal'=>$terminal];
+        $management = $this->managementProjection($field);
+        return $management ? array_replace($stored ?? [], $management) : $stored;
     }
 
     /** The first terminal audit. Locked callers load it under the operation lock or read it with a lock here. */
@@ -124,7 +110,7 @@ class Operation extends Model
     {
         if ($this->validatingUpdate && in_array($key, ['attempt', 'funding', 'policy'], true)) {
             // The save checks compare both versions against the same retained attempt.
-            return $this->projectEvidence($key, Arr::get($this->original, $key, $default), $this->original);
+            return $this->readEvidence($key, Arr::get($this->original, $key, $default), $this->original);
         }
         return parent::getOriginal($key, $default);
     }

@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 $pending=$prepare(placeholderComFixtureName('offer-paid-transfer-placeholder.com'));
 $observe->fault='pending'; $waiting=$reconcile->run($pending->id);
 same('transfer_pending',$waiting->domain->status,'Paid transfer remains pending without invented completion');
-same('7001',$waiting->attempt['evidence']['transferReference'],'Pending transfer keeps its acknowledged reference');
+same('7001',$waiting->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'],'Pending transfer keeps its acknowledged reference');
 $clock->instant=$now; $uncertain=$newTransfer(placeholderComFixtureName('offer-uncertain-transfer-placeholder.com')); $makeTransfer(); $state->mode='lost';
 same('uncertain',$engine->execute($uncertain->id)->state,'Lost transfer reply retains uncertain attempt');
 $frozen=static function(): string {

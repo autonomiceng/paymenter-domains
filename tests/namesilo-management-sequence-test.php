@@ -142,7 +142,7 @@ $GLOBALS['nsReply']=static function($cmd,$p)use($managementExchange):string {
     return $body;
 };
 $money=static fn()=>array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),['invoices','invoice_items','invoice_transactions','credits','jobs','failed_jobs']);
-$before=$money();$usage=nsUsage($binding);$purchase=$original->attempt;
+$before=$money();$usage=nsUsage($binding);$purchase=$original->acquisitionAttempt()?->attempt();
 $op=$submit($d,$driver,'contacts',['role'=>'registrant','contact'=>$original->payload['contacts']['registrant']]);
 $stage=$d->operations()->where('action','contact_profile')->sole();$GLOBALS['nsOperation']=$stage->id;
 same('queued',$management->run($op->id,$driver,RequestOrigin::Background)->state,'Profile creation owns its own admitted call and write slot');
@@ -154,7 +154,7 @@ same('succeeded',$management->run($op->id,$driver,RequestOrigin::Background)->st
 same(['contactAdd','contactDomainAssociate'],array_values(array_filter($GLOBALS['nsPhysical'],static fn($c)=>AdmittedTransport::feature($c)!=='catalogue')),'Only two admitted mutations');
 same($usage['used']+9,nsUsage($binding)['used'],'Every physical read and each separate mutation counts once');
 same($usage['spend_micros'],nsUsage($binding)['spend_micros'],'Contact changes authorize no monetary spend');
-same($before,$money(),'No invoice, credit, payment or queue mutation');same($purchase,$original->fresh()->attempt,'The acquisition seal is never borrowed');
+same($before,$money(),'No invoice, credit, payment or queue mutation');same($purchase,$original->fresh()->acquisitionAttempt()?->attempt(),'The acquisition seal is never borrowed');
 $physical=$GLOBALS['nsPhysical'];$management->run($op->id,$driver,RequestOrigin::Background);
 same($physical,$GLOBALS['nsPhysical'],'Completed sequence has no physical replay');
 [$d,,$original]=$holding('proven-unsent');$ms->route='apibatch';

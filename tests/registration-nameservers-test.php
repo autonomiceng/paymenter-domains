@@ -36,13 +36,13 @@ foreach (['enom', 'namesilo'] as $index => $registrar) {
         $result = $engine->execute($op->id);
         if ($case === 'valid') {
             same($before[0] + 1, $writer->calls, $registrar.' valid payload reaches the synthetic wire');
-            same('sealed', $result->attempt['seal'], $registrar.' valid payload seals as before');
+            same('sealed', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], $registrar.' valid payload seals as before');
         } else {
             same('held', $result->state, $registrar.' '.$case.' holds');
             same($case === 'privacy-first' ? 'order_not_supported' : 'nameservers_required', $result->safe_code,
                 $registrar.' '.$case.' retains the specific refusal instead of pre_send_interrupted');
-            same('absent', $result->attempt['seal'], $registrar.' invalid setup is unsealed');
-            expect(!array_key_exists('execution', $result->attempt), $registrar.' invalid setup has no execution');
+            same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], $registrar.' invalid setup is unsealed');
+            expect(!array_key_exists('execution', $result->acquisitionAttempt()?->attempt()), $registrar.' invalid setup has no execution');
             same($before, [$writer->calls, $registration->reads], $registrar.' invalid setup has zero wire calls or preflight reads');
         }
         same($money, $nativeMoney(), $registrar.' setup validation preserves native finance');

@@ -96,7 +96,7 @@ foreach($orders as [$route,$mode,$id]){
     $row=ProfileContactOperation::where('operation_id',$id)->first();
     same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain','differentroles'=>null,default=>'created'},$row?->state,'Distinct contact outcomes stay distinct');
     same(match($mode){'unsent','differentroles'=>[],'lost'=>['contactAdd'],default=>['contactAdd','contactList']},$GLOBALS['profilePhysical'],'Only the required contact calls reach the TEST wire');
-    same('absent',$op->fresh()->attempt['seal'],'Contact work never seals or sends the purchase');
+    same('absent',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Contact work never seals or sends the purchase');
 }
 config(['domains.provider_send_guard'=>null]);
 same("Not sent: couldn't confirm the order's contact at NameSilo. The customer's details passed our checks.",

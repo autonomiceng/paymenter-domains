@@ -14,10 +14,10 @@ foreach ($preseal as $key => $op) {
         $current->update([$field => [...$current->$field, $key => null]]);
     };
     $result = $engine->execute($op->id); same('held', $result->state, 'Evidence added during reads refuses seal');
-    same('absent', $result->attempt['seal'], 'Presence of null evidence blocks seal'); same([], $transport->calls, 'No preseal evidence send');
+    same(false, $result->acquisitionAttempt()->sealed(), 'Presence of null evidence blocks seal'); same([], $transport->calls, 'No preseal evidence send');
 }
 $preflight->during = null;
 $bridge = $build($enomBinding); Cache::put('domains-write-slot:'.$enomBinding->fingerprint, true, 60);
 $result = $engine->execute($rate->id); same($rate->state, $result->state, 'Rate refusal preserves retryable unclaimed state'); same(null, $result->safe_code, 'Write contention is not a permanent hold');
-same(null, $result->attempt, 'Rate refusal burns no claim or seal'); same([], $transport->calls, 'Rate budget has zero wire calls');
+same(null, $result->acquisitionAttempt(), 'Rate refusal burns no claim or seal'); same([], $transport->calls, 'Rate budget has zero wire calls');
 echo "Sealed bridge current authority checks passed\n"; $nativeSuccessful = true;

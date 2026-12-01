@@ -27,7 +27,7 @@ foreach (['sealed', 'expired'] as $mode) {
     if ($mode === 'sealed') { $op = $engine->execute($op->id); }
     else { [$claimed] = $claims->claim($op->id); $clock->instant = $clock->now()->modify('+361 seconds'); $op = $claims->finish($claimed); }
     $expected = $mode === 'sealed' ? ['uncertain', 'reconciliation_required', 'sealed'] : ['running', null, 'absent'];
-    same($expected, [$op->state, $op->safe_code, $op->attempt['seal']], $mode.' worker is still awaiting the next job');
+    same($expected, [$op->state, $op->safe_code, ($op->acquisitionAttempt()?->attempt() ?? [])['seal']], $mode.' worker is still awaiting the next job');
     commerceReject(fn () => OperationTerminalProof::encode($claims, $op->id));
     commerceReject(fn () => DomainReservations::releaseTerminal($op->domain->domain));
     same($op->domain->domain, $op->domain->fresh()->reservation_name, 'An unresolved or expired worker cannot release the reservation');
@@ -37,7 +37,7 @@ foreach (['sealed', 'expired'] as $mode) {
 $forged = new \Paymenter\Extensions\Servers\Domains\Models\Operation([
     ...$result->only(['action', 'registrar_key', 'state', 'safe_code', 'authority_generation', 'operation_key',
         'service_id', 'server_id', 'account_fingerprint', 'domain_id']),
-    'attempt' => $result->fresh()->attempt,
+    'attempt' => [...$result->fresh()->acquisitionAttempt()->attempt(), 'terminal' => $terminal['evidence']],
 ]);
 expect(!OperationTerminalProof::safe($forged, $result->domain), 'Terminal send proof requires the actual purchase ledger');
 echo "Terminal proof retains paid reservations until exact unsent credit commits\n"; $nativeSuccessful = true;

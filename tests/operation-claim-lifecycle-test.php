@@ -26,7 +26,7 @@ foreach (['register', 'transfer'] as $action) {
                 [App\Models\Service::find($op->service_id)->status, App\Models\Service::find($op->service_id)->expires_at,
                     $result->domain->status, $result->domain->reservation_name, $result->domain->provider_expires_at, $result->confirmed_expires_at],
                 'M7 '.$scenario.' retains lifecycle, reservation and unconfirmed expiry');
-            $attempt = $result->attempt ?? [];
+            $attempt = $result->acquisitionAttempt()?->attempt() ?? [];
             same([$phase === 'before_claim' ? null : 'absent', false, false, null],
                 [$attempt['seal'] ?? null, array_key_exists('execution', $attempt), array_key_exists('refund', $result->funding ?? []), $result->completed_at],
                 'M7 '.$scenario.' has no seal, execution, credit or terminal disposition');

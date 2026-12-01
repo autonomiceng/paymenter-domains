@@ -81,7 +81,7 @@ same($before,count($state->calls),'Closed transfer entry performs no provider I/
 DB::table('domains_sales_policies')->update(['transfer_enabled'=>true]);
 Illuminate\Support\Facades\Cache::flush();
 $unchecked=$newTransfer(placeholderComFixtureName('owner-unchecked-placeholder.com'));$makeTransfer();$state->rdapUnknown=true;$sealed=$engine->execute($unchecked->id);$state->rdapUnknown=false;
-same(true,$sealed->attempt['transfer_admission']['rdap_unchecked'],'Real sealed attempt retains unchecked provenance');
+same(true,$sealed->acquisitionAttempt()->transferAdmission()['rdap_unchecked'],'Real sealed attempt retains unchecked provenance');
 $dto=$owners->present($sealed->domain);expect($dto->transfer['unchecked']&&!$dto->transfer['open'],'Sealed provenance survives the closed editor');
 storefrontViews();$calls=$state->calls;$html=$controller->code($request($user),$sealed->domain_id)->render();
 expect(str_contains($html,'<dt>Expires</dt><dd>Shows when the transfer finishes</dd>'),'Real presenter-to-Blade preserves unchecked provenance: Expires says when it shows');

@@ -24,12 +24,12 @@ foreach (['different', 'missing', 'closure', 'account', 'registrar'] as $mode) {
     $bridge = new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Writer($binding, $features, $acceptance, static function () use (&$engine) { return $engine; }, $protocol);
     $engine = new \Paymenter\Extensions\Servers\Domains\Services\DomainOperations($claims, $fresh, $bridge, $clock);
     $op = $nsNew(placeholderComFixtureName('profile-composition-'.$mode.'-placeholder.com')); $before = $registration->calls;
-    commerceReject(fn () => $engine->execute($op->id)); same(null, $op->fresh()->attempt, 'Profile composition refused before claim');
+    commerceReject(fn () => $engine->execute($op->id)); same(null, $op->fresh()->acquisitionAttempt()?->attempt(), 'Profile composition refused before claim');
     same($before, $registration->calls, 'Mismatched profile composition makes zero calls');
 }
 $makeEngine($binding, $exchange); $op = $nsNew(placeholderComFixtureName('missing-servers-placeholder.com')); $before = $registration->calls;
 $result = $engine->execute($op->id); same($op->state, $result->state, 'Missing desired setup remains editable before claim');
-same(null, $result->attempt, 'Missing desired servers consume no acquisition attempt');
+same(null, $result->acquisitionAttempt()?->attempt(), 'Missing desired servers consume no acquisition attempt');
 same($op->safe_code, $result->safe_code, 'No unrecoverable hold is invented before owner setup');
 same($before, $registration->calls, 'No profile or purchase without desired servers');
 $nativeSuccessful=true;echo "Native NameSilo registration scenario passed.\n";

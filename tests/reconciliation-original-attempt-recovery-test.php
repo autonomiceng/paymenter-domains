@@ -12,8 +12,8 @@ foreach (['late', 'absent', 'null'] as $mode) {
     $clock->instant = new DateTimeImmutable('2026-10-18T12:06:01Z');
     if ($mode !== 'late') { HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 86400, 'enom_registration_v1')); }
     $result = $reconcile->run($op->id); same('succeeded', $result->state, 'Late facts/read-only provider history recover original unique attempt');
-    if ($mode === 'absent') { expect(!array_key_exists('execution', $result->attempt), 'Recovery never fabricates missing execution'); }
-    if ($mode === 'null') { same(null, $result->attempt['execution'], 'Recorded-null distinction preserved'); }
+    if ($mode === 'absent') { expect(!array_key_exists('execution', $result->acquisitionAttempt()?->attempt()), 'Recovery never fabricates missing execution'); }
+    if ($mode === 'null') { same(null, ($result->acquisitionAttempt()?->attempt() ?? [])['execution'], 'Recorded-null distinction preserved'); }
     if ($mode === 'null') {
         $afterRecovery = [$observation->calls, $preflight->calls, $writer->calls]; $money = $nativeMoney();
         $retained = [$result->operation_key, $result->getRawOriginal(), $result->domain->getRawOriginal()];

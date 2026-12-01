@@ -35,7 +35,7 @@ $bridge=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Writer($bindin
 $engine=new \Paymenter\Extensions\Servers\Domains\Services\DomainOperations($claims,$fresh,$bridge,$clock);
 Cache::forget('domains-write-slot:'.$binding->fingerprint);
 $events=[];config(['domains.provider_send_guard'=>static function($registrar,$environment,$command,$at)use(&$events,$op):void {
-    same('sealed',$op->fresh()->attempt['seal'],'Guard runs after durable financial seal');
+    same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Guard runs after durable financial seal');
     $events[]=[$registrar,$environment,$command];throw new RuntimeException('PRIVATE-DEPLOYMENT-REASON');
 }]);
 resetWire();$money=$nativeMoney();$result=$runRegistration($op);
@@ -43,16 +43,16 @@ same([['enom','test','Purchase']],$events,'Guard sees exact physical purchase');
 same([],$GLOBALS['enomWire']['forms'],'Refused physical Purchase sends nothing');
 same('held',$result->state,'Refused operation is held, never unknown');
 same('enom_test_call_cap',$result->safe_code,'Existing not-sent failure reaches caller');
-same('purchase',$result->attempt['test_call_refusals'][0]['phase'],'Not-sent proof retained for sealed refusal');
-expect(!array_key_exists('execution',$result->attempt)&&!array_key_exists('dispatch_attempted_at',$result->attempt),'Refusal retains no possible-send evidence');
+same('purchase',$result->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase'],'Not-sent proof retained for sealed refusal');
+expect(!array_key_exists('execution',$result->acquisitionAttempt()?->attempt())&&!array_key_exists('dispatch_attempted_at',$result->acquisitionAttempt()?->attempt()),'Refusal retains no possible-send evidence');
 // Staff History reads this same operation row; the refusal writes no separate staff audit.
 $historyOperation=DomainQueries::operations($op->domain->fresh())->whereKey($op->id)->sole();
 expect($historyOperation->id>0,'Staff History contains a persisted request');
 same([$op->id,$op->domain_id,$op->service_id,$op->operation_key],
     [$historyOperation->id,$historyOperation->domain_id,$historyOperation->service_id,$historyOperation->operation_key],'Staff History retains the exact funded request');
 same(['register','held','enom_test_call_cap'],[$historyOperation->action,$historyOperation->state,$historyOperation->safe_code],'Staff History retains the not-sent refusal');
-same(1,count($historyOperation->attempt['test_call_refusals']),'Persisted refusal evidence is nonempty and singular');
-$refusal=$historyOperation->attempt['test_call_refusals'][0];
+same(1,count(($historyOperation->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']),'Persisted refusal evidence is nonempty and singular');
+$refusal=$historyOperation->acquisitionAttempt()?->history()['test_call_refusals'][0];
 same(['purchase',$clock->now()->format(DATE_ATOM),['amount'=>'6.00','currency'=>'USD']],
     [$refusal['phase'],$refusal['refused_at'],$refusal['authorized_cost']],'Persisted refusal retains the purchase time and authorized USD cost');
 expect(is_string($refusal['dispatch_attempted_at'])&&$refusal['dispatch_attempted_at']!=='','Persisted refusal retains the prior seal time');

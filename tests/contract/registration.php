@@ -46,7 +46,7 @@ $authority = static function () use ($claims, &$op, $binding): bool {
 };
 $wire->purchaseAuthorization(static function (string $command) use (&$op) {
     if ($command !== 'registerDomain') { throw new RuntimeException('Registration authorization only.'); }
-    $cost = $op->fresh()->attempt['authorized_cost'] ?? [];
+    $cost = $op->fresh()->acquisitionAttempt()?->authorizedCost() ?? [];
     return new \Paymenter\Extensions\Servers\Domains\Data\Money($cost['amount'] ?? '', $cost['currency'] ?? '');
 });
 $exchange = static function ($origin, $command, $parameters, $ms) use ($wire, &$profileParameters, &$profileId): string {

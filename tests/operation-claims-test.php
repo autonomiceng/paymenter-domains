@@ -18,18 +18,18 @@ $cases['claims'] = static function () use ($new, $engine, $writer, $assertNoSend
     $op = $new('ordinary.example.com'); $result = $engine->execute($op->id);
     same('uncertain', $result->state, 'Unknown response holds obligation'); same('ordinary.example.com', $result->domain->reservation_name, 'Unknown holds name');
     same('99.00', $writer->last->authorizedCost->amount, 'Known cost above paid retail is allowed: no dispatch margin floor');
-    same('possibly_sent', $result->attempt['execution']['send_state'], 'Normalized execution retained');
+    same('possibly_sent', $result->acquisitionAttempt()?->reply()['evidence']['execution']['send_state'], 'Normalized execution retained');
     $assertNoSend($result, 'uncertain'); commerceReject(fn () => $engine->consume($writer->last, $writer->context, new WriteAcceptance($writer->last->binding,catalogue: $GLOBALS['caps']??null)));
     $forged = clone $writer->last; commerceReject(fn () => $engine->consume($forged, $writer->context, new WriteAcceptance($forged->binding,catalogue: $GLOBALS['caps']??null)));
     foreach (['execution', 'dispatch_attempted_at', 'claim_key', 'seal'] as $key) {
-        $attempt = $result->attempt; unset($attempt[$key]); commerceReject(fn () => $result->fresh()->update(['attempt' => $attempt]));
+        $attempt = $result->acquisitionAttempt()?->attempt(); unset($attempt[$key]); commerceReject(fn () => $result->fresh()->update(['attempt' => $attempt]));
     }
 };
 $cases['attempt-authority'] = static function () use ($new, $engine, $writer): void {
     foreach (['register', 'transfer'] as $action) {
         $op = $new('ledger-'.$action.'.example.com', action: $action);
         $stale = $op->fresh();
-        same([], $stale->attempt ?? [], 'The earlier instance has no attempt yet');
+        same([], $stale->acquisitionAttempt()?->attempt() ?? [], 'The earlier instance has no attempt yet');
         $before = $writer->calls;
         $result = $engine->execute($op->id)->fresh();
         $payload = $result->payload;
@@ -49,7 +49,7 @@ $cases['attempt-authority'] = static function () use ($new, $engine, $writer): v
 $cases['possibly-sent-capacity-retry'] = static function () use ($new, $claims, $clock): void {
     $op = $new('capacity-prior-send.example.com');
     [$claimed] = $claims->claim($op->id);
-    $attempt = [...$claimed->attempt, 'send_state' => 'possibly_sent',
+    $attempt = [...$claimed->acquisitionAttempt()?->attempt(), 'send_state' => 'possibly_sent',
         'capacity_deferrals' => [$clock->now()->format(DATE_ATOM)]];
     restoreAcquisitionFixture([...$claimed->getRawOriginal(), 'state' => 'queued', 'safe_code' => 'write_rate_limited',
         'attempt' => Crypt::encryptString(json_encode($attempt, JSON_THROW_ON_ERROR)),
@@ -77,7 +77,7 @@ $cases['capacity-deferral-limit'] = static function () use ($new, $claims, $cloc
         [$worker] = $claims->claim($op->id);
         $op = $claims->defer($worker);
     }
-    same(['held', null, 6, true], [$op->state, $op->lease_expires_at, count($op->attempt['capacity_deferrals']),
+    same(['held', null, 6, true], [$op->state, $op->lease_expires_at, count(($op->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']),
         OperationAttempts::releasedUnsent($op->acquisitionAttemptFacts())], 'Capacity refusal retires the worker without exceeding six deferrals');
 };
 $cases['stale-claim-evidence'] = static function () use ($new, $engine, $preflight, $writer): void {
@@ -86,15 +86,15 @@ $cases['stale-claim-evidence'] = static function () use ($new, $engine, $preflig
     $staleAttempt = $op->fresh();
     $staleFunding = Operation::withAcquisitionStep()->findOrFail($op->id);
     same('queued', $staleAttempt->state, 'The stale model predates the claim');
-    same([], $staleAttempt->attempt ?? [], 'The stale attempt projection is empty');
-    same([], $staleFunding->attempt ?? [], 'The stale funding writer has no attempt');
+    same([], $staleAttempt->acquisitionAttempt()?->attempt() ?? [], 'The stale snapshot has no recorded attempt');
+    same([], $staleFunding->acquisitionAttempt()?->attempt() ?? [], 'The stale funding writer has no attempt');
     $originalReader = clone $staleAttempt;
 
     $refused = [];
     $readsCurrentClaim = false;
     $preflight->during = static function (Operation $claimed) use ($staleAttempt, $staleFunding, $originalReader, &$refused, &$readsCurrentClaim): void {
-        $claimKey = $claimed->attempt['claim_key'];
-        $readsCurrentClaim = ($originalReader->getOriginal('attempt')['claim_key'] ?? null) === $claimKey;
+        $claimKey = ($claimed->acquisitionAttempt()?->attempt() ?? [])['claim_key'];
+        $readsCurrentClaim = $originalReader->fresh()->acquisitionAttempt()?->claimKey() === $claimKey;
         foreach ([
             [$staleAttempt, 'attempt', ['claim_key' => str_repeat('a', 32)]],
             [$staleFunding, 'funding', ['claim' => []]],
@@ -141,7 +141,7 @@ $cases['inherited-refund-snapshot'] = static function () use ($new, $engine): vo
             $locks = HoldingLocks::take($holding);
             $locked = $locks['operations']->firstWhere('id', $op->id);
             commerceReject(fn () => RefundProof::requireUnsent($locked, $locks['domain']));
-            same('possibly_sent', $locked->attempt['execution']['send_state'], 'The holding retains the current attempt under core locks');
+            same('possibly_sent', $locked->acquisitionAttempt()?->reply()['evidence']['execution']['send_state'], 'The holding retains the current attempt under core locks');
         });
     } finally { $connection->setQueryGrammar($original); }
 };
@@ -175,9 +175,9 @@ $cases['funds-cutoff'] = static function () use ($new, $engine, $preflight, $clo
 };
 $cases['send-outcomes'] = static function () use ($new, $engine, $preflight, $writer, $assertNoSend): void {
     $op = $new('preseal.example.com'); $preflight->fail = true; $result = $assertNoSend($op); $preflight->fail = false;
-    same('absent', $result->attempt['seal'], 'Failure before seal retains absent marker'); expect(!array_key_exists('execution', $result->attempt), 'Preseal execution stays absent');
+    same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Failure before seal retains absent marker'); expect(!array_key_exists('execution', $result->acquisitionAttempt()?->attempt()), 'Preseal execution stays absent');
     $op = $new('postseal.example.com'); $writer->fail = true; $result = $engine->execute($op->id); $writer->fail = false;
-    same('uncertain', $result->state, 'Lost response is uncertain'); expect(array_key_exists('execution', $result->attempt) && $result->attempt['execution'] === null, 'Postseal recorded-null differs from absent');
+    same('uncertain', $result->state, 'Lost response is uncertain'); expect(array_key_exists('execution', $result->acquisitionAttempt()?->attempt()) && ($result->acquisitionAttempt()?->attempt() ?? [])['execution'] === null, 'Postseal recorded-null differs from absent');
     $assertNoSend($result, 'uncertain');
     $op = $new('ack.example.com'); $writer->disposition = Disposition::Accepted; same('uncertain', $engine->execute($op->id)->state, 'Ack is not business completion'); $writer->disposition = Disposition::Unknown;
 };

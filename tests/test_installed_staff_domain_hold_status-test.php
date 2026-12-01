@@ -89,11 +89,11 @@ DB::table('domains_accounts')->update(['processing_enabled'=>true]);
 $paused=$new(placeholderComFixtureName('orders-held-release-placeholder.com'),action:'transfer');
 $paused->update(['state'=>'held','safe_code'=>'processing']);
 DB::table('domains_accounts')->where('server_id',$paused->server_id)->update(['processing_enabled'=>false]);
-$money=$nativeMoney();$attempt=$paused->attempt;
+$money=$nativeMoney();$attempt=$paused->acquisitionAttempt()?->attempt();
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$paused->id])->assertActionVisible('release')->assertActionEnabled('release')
     ->callAction('release')->assertHasNoActionErrors()->assertNotified('Hold released');
 same(['queued',null],[$paused->fresh()->state,$paused->fresh()->safe_code],'An Orders hold releases into the queue while Orders is off');
-same([$money,$attempt,0],[$nativeMoney(),$paused->fresh()->attempt,$state->writes],'Orders hold release preserves money and no-send proof');
+same([$money,$attempt,0],[$nativeMoney(),$paused->fresh()->acquisitionAttempt()?->attempt(),$state->writes],'Orders hold release preserves money and no-send proof');
 // A queued paid renewal needs the same Orders-on instruction in its header and Activity.
 DB::table('domains_accounts')->update(['processing_enabled'=>true]);
 [$renewal,$renewalDomain]=$makeRenewal(placeholderComFixtureName('orders-renewal-placeholder.com'));

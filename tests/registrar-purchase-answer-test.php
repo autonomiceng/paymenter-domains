@@ -72,7 +72,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
     $outcome = $scenario === 'accepted' ? 'accepted' : 'not_processed';
     $clock->instant=new DateTimeImmutable('2026-10-18T12:00:00Z');$makeEngine($binding,$exchange);
     $registration->mode=$outcome==='accepted'?'300':'unknown';
-    $op=$runRegistration($nsNew(placeholderComFixtureName('support-'.str_replace('_','-',$scenario).'-placeholder.com')));$attempt=$op->attempt;$calls=$registration->calls;
+    $op=$runRegistration($nsNew(placeholderComFixtureName('support-'.str_replace('_','-',$scenario).'-placeholder.com')));$attempt=$op->acquisitionAttempt()?->attempt();$calls=$registration->calls;
     $wireState->name=$op->domain->domain;$wireState->calls=[];$wireState->fault=$outcome==='not_processed'?'unowned':'';
     commerceReject(fn()=>$settings->run($review($op),$input($op,$outcome),$clock->now()));
     $clock->instant=$clock->now()->modify('+25 hours');
@@ -85,7 +85,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
     $reconcile->run($op->id);$op->refresh();
     same('listOrders',$wireState->calls[0]??null,'One status check read the order history');expect(!in_array('registerDomain',$wireState->calls,true),'A status check never sends');
     expect(RegistrarCheck::attempted($op),'The status check is saved for this attempt');
-    same(null,$op->attempt['reconciliation']??null,'An empty order history settles nothing');
+    same(null,($op->acquisitionAttempt()?->attempt() ?? [])['reconciliation']??null,'An empty order history settles nothing');
     if ($scenario === 'inline_claim') {
         // Restore the retired inline format with a saved check for the same otherwise valid claim.
         restoreAcquisitionFixture([...$op->getRawOriginal(),
@@ -180,7 +180,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
     }
     $before = nativeFinancialSnapshot($op);
     $settings->run($review($op),$input($op,$outcome),$clock->now());$op->refresh();
-    same($attempt,$op->attempt,'Answer never changes the original sent attempt');
+    same($attempt,$op->acquisitionAttempt()?->attempt(),'Answer never changes the original sent attempt');
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
     $kind = $outcome === 'accepted' ? 'answer' : PurchaseFinalAnswer::KIND;
     same($outcome, OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, $kind)['outcome'] ?? null,
@@ -200,7 +200,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
             $p=$r->policy;$p['reconciliation']['polls']=0;$r->update(['policy'=>$p]);
         }
         $wireState->fault='';$r=$reconcile->run($op->id);same('succeeded',$r->state,'Exact supported order and owned full term resolve absent history');
-        same(['9001','staff_answer','99.00'],[$r->provider_order_id,$r->attempt['reconciliation']['source'],$r->cost['actual']['amount']],'Read charge and supported order retained');
+        same(['9001','staff_answer','99.00'],[$r->provider_order_id,$r->acquisitionAttempt()?->reconciliation()['source'],$r->cost['actual']['amount']],'Read charge and supported order retained');
         expect(RenewalAuthority::completed($r,$r->domain,$binding),'Completion independently reconstructs exact support time and order');
         expect(!in_array('listOrders',$wireState->calls,true),'No unsupported historical search');
     }else{

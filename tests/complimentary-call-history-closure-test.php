@@ -18,10 +18,10 @@ foreach(['register','transfer']as$action){
     config(['domains.enom_test_sends_per_day'=>DB::table(EnomTestSendLimitSchema::SENDS)->count()]);
     $preflight->during=static fn()=>EnomTestSendLimit::admit(Environment::Test,'account-enom','Check');
     $held=$engine->execute($op->id);$preflight->during=null;
-    same('held',$held->state,'Real Enom counter refusal holds the claimed '.$action);expect(isset($held->attempt['test_call_refusals'][0]),'Engine retains real call refusal history');
+    same('held',$held->state,'Real Enom counter refusal holds the claimed '.$action);expect(isset($held->acquisitionAttempt()?->history()['test_call_refusals'][0]),'Engine retains real call refusal history');
     fixtureAcquisitionFundsWait($held, $now);
     $held->refresh();
-    $history=$held->attempt['test_call_refusals'];$virgin=$held->getRawOriginal();$account=Account::where('server_id',$op->server_id)->sole();$money=$nativeMoney();
+    $history=($held->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals'];$virgin=$held->getRawOriginal();$account=Account::where('server_id',$op->server_id)->sole();$money=$nativeMoney();
     $restore = changeAcquisitionEvidence($held, 'test_capacity', static fn (array $event) => array_diff_key($event, ['phase' => true]));
     try {
         FundsWaits::sweep($account, $now->modify('+3 days'));
@@ -38,7 +38,7 @@ foreach(['register','transfer']as$action){
     DB::table('domains_operations')->where('id',$op->id)->update($virgin);
     FundsWaits::sweep($account,$now->modify('+3 days'));$closed=$op->fresh();
     if([$closed->state,App\Models\Service::findOrFail($op->service_id)->status]!==['rejected','cancelled']){$failures[]=$action.': completed call history must close once';continue;}
-    same($history,$closed->attempt['test_call_refusals'],'Exact call history survives completion');expect(OperationTerminalProof::safe($closed,$closed->domain),'Completed history proves terminal closure');
+    same($history,($closed->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals'],'Exact call history survives completion');expect(OperationTerminalProof::safe($closed,$closed->domain),'Completed history proves terminal closure');
     RefundProof::requireUnsent($closed,$closed->domain);expect(!OperationClaims::testCallRefusalRetryable($closed),'Terminal proof never widens live send or retry authority');
     $audit = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $op->id, 'kind' => 'terminal']);
     $stored = $audit->value('evidence');

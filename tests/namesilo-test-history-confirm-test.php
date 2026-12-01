@@ -23,7 +23,7 @@ $sealed = $claims->seal($claimed, $preflight->inspect($claimed, $domain, $ctx), 
 // NameSilo accepted the order; the follow-up read showed its default nameservers. The reply has no order number.
 $claims->finish($sealed, new DriverResult($binding, Disposition::AcceptedWithDiscrepancy, SendState::Sent, ResultReason::Fallback,
     new Evidence(registration: new RegistrationEvidence(OperationClaims::query($op, $domain), null, null, null, ['nameservers'])), [Discrepancy::Nameservers]));
-$sent = new DateTimeImmutable($op->fresh()->attempt['dispatch_attempted_at']);
+$sent = new DateTimeImmutable(($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']);
 $wire = new class implements DeadlineTransport {
     public int $calls = 0; public string $date = ''; public string $expiry = '';
     public function send(WireEnvironment $e, WireContext $c, RegistrarRequest $r, string $key): TransportResponse { throw new LogicException; }
@@ -61,7 +61,7 @@ same('succeeded', $result->state, 'Accepted NameSilo TEST registration completes
 same('901', $result->provider_order_id, 'Order found in the history is saved');
 same('active', $result->domain->status, 'Domain becomes active');
 same('8.95', $result->cost['actual']['amount'] ?? null, 'Confirmed charge recorded');
-same(null, $result->attempt['registration']['order_reference'], 'Original reply stays without an order number');
+same(null, ($result->acquisitionAttempt()?->attempt() ?? [])['registration']['order_reference'], 'Original reply stays without an order number');
 same(0, App\Models\Server::find($binding->serverId)->settings()->where('key', HistoryAcceptances::KEY)->count(), 'No history setting was saved');
 $before = $wire->calls; $reconcile->run($op->id); same($before, $wire->calls, 'No read after completion');
 // The built-in values apply only to TEST NameSilo registrations.

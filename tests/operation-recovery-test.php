@@ -45,7 +45,7 @@ foreach ($recoveryCases as $phase) {
         $calls = $writer->calls;
         $result = $engine->execute($op->id);
         same($calls + 1, $writer->calls, 'Readmission gives the fresh worker one send');
-        same('sealed', $result->attempt['seal'], 'Only the replacement can seal');
+        same('sealed', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Only the replacement can seal');
         same($claimed->acquisitionAttempt()->claimFunding(), $result->acquisitionAttempt()->claimFunding(), 'Readmission preserves frozen funding');
         expect(OperationAttempts::attempt($claimed->acquisitionWorker)->released, 'Readmission retires the original worker');
     }
@@ -57,7 +57,7 @@ foreach ([false, true] as $fail) {
     $preflight->during = static fn () => $clock->instant = $clock->instant->modify('+361 seconds');
     $result = $assertNoSend($op, 'running');
     same(null, $result->safe_code, 'An expired unsealed worker cannot leave a purchase reconciliation hold');
-    same('absent', $result->attempt['seal'], 'Expired worker cannot seal');
+    same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Expired worker cannot seal');
     $clock->instant = $clock->instant->modify('-361 seconds'); $preflight->during = null; $preflight->fail = false;
 }
 $op = $recover(); $preflight->during = static fn () => $clock->instant = $clock->instant->modify('+276 seconds');
@@ -85,11 +85,11 @@ foreach (['held', 'replacement'] as $change) {
 // A failed seal write rolls back the marker and permits no send.
 $op = $recover(); $failSeal = true;
 Operation::updating(static function ($current) use ($op, &$failSeal): void {
-    if ($failSeal && $current->id === $op->id && ($current->attempt['seal'] ?? null) === 'sealed') {
+    if ($failSeal && $current->id === $op->id && (($current->acquisitionAttempt()?->attempt() ?? [])['seal'] ?? null) === 'sealed') {
         $failSeal = false; throw new RuntimeException('Synthetic seal persistence failure');
     }
 });
-$result = $assertNoSend($op); expect(!$failSeal, 'Seal persistence fault injected'); same('absent', $result->attempt['seal'], 'Rolled-back seal remains absent');
+$result = $assertNoSend($op); expect(!$failSeal, 'Seal persistence fault injected'); same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Rolled-back seal remains absent');
 $op = $recover();
 Operation::create(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,
     'registrar_key' => $op->registrar_key, 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1,
@@ -110,9 +110,9 @@ foreach ([246, 275] as $elapsed) {
     $preflight->during = static fn () => $clock->instant = $clock->instant->modify('+'.$elapsed.' seconds');
     $result = $assertNoSend($op);
     same('pre_send_interrupted', $result->safe_code, 'Finish headroom refusal uses the current pre-send hold');
-    same('absent', $result->attempt['seal'], 'Deadline refusal cannot seal');
-    same('definitely_unsent', $result->attempt['send_state'], 'Deadline refusal is recoverable without send evidence');
-    expect(!array_key_exists('execution', $result->attempt), 'Unsent deadline refusal records no execution');
+    same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Deadline refusal cannot seal');
+    same('definitely_unsent', ($result->acquisitionAttempt()?->attempt() ?? [])['send_state'], 'Deadline refusal is recoverable without send evidence');
+    expect(!array_key_exists('execution', $result->acquisitionAttempt()?->attempt()), 'Unsent deadline refusal records no execution');
     same($money, $nativeMoney(), 'Deadline refusal preserves native funding');
     $clock->instant = $clock->instant->modify('-'.$elapsed.' seconds'); $preflight->during = null;
 }
@@ -126,7 +126,7 @@ $preflight->during = static function ($op, $domain, $context) use ($clock, $entr
 $engine->execute($op->id);
 same(true, $readStopped, 'Preflight requests share the worker finish cap');
 same($before, $writer->calls, 'Exhausted preflight cannot dispatch');
-same('absent', $op->fresh()->attempt['seal'], 'Exhausted preflight stays unsealed');
+same('absent', ($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Exhausted preflight stays unsealed');
 $clock->instant = $entry; $preflight->during = null;
 // Simulate waiting on the claim's first locking read, before started_at is sampled.
 $waiting = false; $wait = 0;
@@ -142,7 +142,7 @@ foreach ([44, 46] as $wait) {
     same($entry->modify('+'.$wait.' seconds')->format(DATE_ATOM), $result->started_at->format(DATE_ATOM), 'Claim wait precedes durable start');
     same($before + ($wait === 44 ? 1 : 0), $writer->calls, 'Claim lock wait consumes the worker window');
     same($wait === 44 ? 'uncertain' : 'held', $result->state, 'Claim wait keeps the ordinary safe outcome');
-    if ($wait === 46) { same('absent', $result->attempt['seal'], 'Claim wait refuses before seal'); }
+    if ($wait === 46) { same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Claim wait refuses before seal'); }
     $clock->instant = $entry; $preflight->during = null;
 }
 // Late same-worker facts survive expiry or another worker's stale classification without reopening authority.
@@ -163,13 +163,13 @@ foreach (['expired', 'swept'] as $late) {
     };
     $result = $engine->execute($op->id); same($before + 1, $writer->calls, 'Late response never resends');
     same('uncertain', $result->state, 'Late response remains uncertain'); same('stale_claim', $result->safe_code, 'Late facts preserve quarantine');
-    same('unknown', $result->attempt['execution']['disposition'], 'The matching late worker retains its normalized result');
+    same('unknown', $result->acquisitionAttempt()?->reply()['evidence']['execution']['disposition'], 'The matching late worker retains its normalized result');
     $clock->instant = $clock->instant->modify('-361 seconds'); $writer->during = null; $assertNoSend($result, 'uncertain');
 }
 foreach (['consume', 'binding'] as $failure) {
     $op = $recover(); $writer->consume = $failure !== 'consume'; $writer->wrongBinding = $failure === 'binding';
     $result = $engine->execute($op->id); same('uncertain', $result->state, 'Invalid bridge result cannot complete');
-    expect(array_key_exists('execution', $result->attempt) && $result->attempt['execution'] === null, 'Rejected bridge result stays recorded-null');
+    expect(array_key_exists('execution', $result->acquisitionAttempt()?->attempt()) && ($result->acquisitionAttempt()?->attempt() ?? [])['execution'] === null, 'Rejected bridge result stays recorded-null');
     $writer->consume = true; $writer->wrongBinding = false;
 }
 commerceReject(fn () => clone $engine); commerceReject(fn () => serialize($engine));

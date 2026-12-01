@@ -60,12 +60,12 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
 $driver=new Management($binding,$transport->exchange());$driver->useReservation($transport->reservation);
 $GLOBALS['nsReply']=static fn($c,$p)=>$managementExchange('https://ote.namesilo.com/apibatch',$c,$p,25000);
 $original->update(['policy'=>[...$original->policy,'reconciliation'=>['observed_corrections'=>['auto_renew']]]]);
-$purchase=$original->fresh()->attempt;$purchaseCalls=$state->calls;$before=nsUsage($binding);$financial=$money();
+$purchase=$original->fresh()->acquisitionAttempt()?->attempt();$purchaseCalls=$state->calls;$before=nsUsage($binding);$financial=$money();
 $correction=CorrectionWork::produce($d,$management,$driver);same('auto_renew_off',$correction->action,'Producer creates separately authorized auto-renew work');
 expect($correction->id!==$original->id,'Correction owns another ledger row');same($original->operation_key,$correction->policy['management']['correction'],'Exact funded parent authorizes correction');
 $GLOBALS['nsOperation']=$correction->id;
 same('succeeded',$management->run($correction->id,$driver,RequestOrigin::Background)->state,'Fresh false readback completes separate auto-renew operation');
-same(['removeAutoRenewal'],$physicalWrites(),'Correction never reuses or repeats purchase');same($purchaseCalls,$state->calls,'Original transfer never replays');same($purchase,$original->fresh()->attempt,'Original purchase seal/evidence unchanged');
+same(['removeAutoRenewal'],$physicalWrites(),'Correction never reuses or repeats purchase');same($purchaseCalls,$state->calls,'Original transfer never replays');same($purchase,$original->fresh()->acquisitionAttempt()?->attempt(),'Original purchase seal/evidence unchanged');
 same($before['used']+3,nsUsage($binding)['used'],'Correction owns its call reservation');same($before['spend_micros'],nsUsage($binding)['spend_micros'],'Correction cannot reserve purchase spend');same($financial,$money(),'Correction never invoices or returns acquisition money');
 $again=CorrectionWork::produce($d,$management,$driver);expect($again===null||$again->id!==$correction->id,'Completed auto-renew correction converges');
 $sent=$physicalWrites();$management->run($correction->id,$driver,RequestOrigin::Background);same($sent,$physicalWrites(),'Completed correction has no mutation replay');

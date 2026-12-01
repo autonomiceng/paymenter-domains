@@ -22,7 +22,7 @@ foreach (['reversal', 'generation', 'reservation', 'owner', 'pause', 'payload', 
                 'cancel' => App\Models\ServiceCancellation::create(['service_id' => $domain->service_id, 'reason' => 'Synthetic', 'type' => 'end_of_period']),
             };
         };
-        $result = $assertNoSend($op); same('absent', $result->attempt['seal'], 'Authority changes block final seal');
+        $result = $assertNoSend($op); same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Authority changes block final seal');
         $preflight->during = null; if ($change === 'pause') {
             $bindings->setProcessing($op->server_id,true,syntheticActivation());
             $b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole());

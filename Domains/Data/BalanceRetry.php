@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Services\{OperationTerminalProof,RefundProof};
 /** Bounded system authority, separate from staff history. It never replaces original claim/funding evidence. */
 final readonly class BalanceRetry
@@ -18,7 +19,9 @@ final readonly class BalanceRetry
             ||$r['claim_key']!==($op->acquisitionAttempt()?->claimKey())||$r['claim_key']!==null&&(!is_string($r['claim_key'])||!preg_match('/^[a-f0-9]{32}$/D',$r['claim_key']))
             ||$r['request_fingerprint']!==$op->request_fingerprint||$r['request_fingerprint']!==null&&(!is_string($r['request_fingerprint'])||!preg_match('/^[a-f0-9]{64}$/D',$r['request_fingerprint']))
             ||!is_int($r['tries'])||$r['tries']<0||$r['tries']>1000000){throw new \DomainException('Invalid balance retry authority.');}
-        $terminal = $op->state === 'rejected' && $op->acquisitionTerminalProof() !== [];
+        $audit = $op->state === 'rejected' ? $op->acquisitionTerminalProof() : [];
+        if ($audit === OperationAttempts::UNREADABLE) { throw new \DomainException('Invalid balance retry terminal proof.'); }
+        $terminal = in_array($audit['outcome'] ?? null, ['definitely_unsent', 'unpaid_closed'], true);
         // Stored pre-claim checks acquire identity only through the normal first claim.
         if($r['claim_key']===null?($op->started_at!==null||$op->request_fingerprint!==null||$op->hasInlineAttempt()||$op->acquisitionAttemptFacts()!==null
             ||$terminal&&!self::unclaimedTerminal($op)

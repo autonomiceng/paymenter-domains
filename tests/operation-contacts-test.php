@@ -32,7 +32,7 @@ foreach (['flags', 'registry', 'contacts', 'schema'] as $bad) {
     $held = $assertNoSend($op);
     same($bad === 'schema' ? 'registry_details_unsupported' : 'contact_details_required', $held->safe_code, 'Contacts gate holds through recovery authority');
     same($before, $preflight->calls, 'Refused contacts never reach provider preflight');
-    same([], $held->attempt ?? [], 'Refused contacts acquire no claim or seal');
+    same([], $held->acquisitionAttempt()?->attempt() ?? [], 'Refused contacts acquire no claim or seal');
     same(null, $held->request_fingerprint, 'Refused contacts acquire no request digest');
     same(null, $held->started_at, 'Refused contacts never start');
     same(null, $held->lease_expires_at, 'Refused contacts acquire no lease');
@@ -65,7 +65,7 @@ $preflight->during = static function ($claimed) use ($inject): void {
 };
 $result = $assertNoSend($op); $preflight->during = null;
 same('seal_authority_invalid', $result->safe_code, 'Invalid postclaim contacts refuse final seal');
-same('absent', $result->attempt['seal'], 'Refused final seal never opens a grant');
+same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Refused final seal never opens a grant');
 // Real claimed and sealed rows cannot be readmitted even if somebody relabels them contact-held.
 foreach ([false, true] as $seal) {
     $op = $new($seal ? 'contacts-sealed-recovery-placeholder.com' : 'contacts-claimed-recovery-placeholder.com');

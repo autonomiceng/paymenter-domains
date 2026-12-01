@@ -10,7 +10,7 @@ $exchange=static function($origin,$command,$parameters,$timeout)use(&$calls):str
 $makeEngine($binding,$exchange);$op=$new(placeholderComFixtureName('seal-time-placeholder.com'));
 $advanced=false;
 Paymenter\Extensions\Servers\Domains\Models\Operation::updated(static function($saved)use($op,$clock,&$advanced):void {
-    if(!$advanced&&$saved->id===$op->id&&($saved->attempt['seal']??null)==='sealed'){$advanced=true;$clock->instant=$clock->now()->modify('+2 seconds');}
+    if(!$advanced&&$saved->id===$op->id&&(($saved->acquisitionAttempt()?->attempt() ?? [])['seal']??null)==='sealed'){$advanced=true;$clock->instant=$clock->now()->modify('+2 seconds');}
 });
 $result=$runRegistration($op);
 expect($advanced,'Test includes two seconds spent sealing after preflight');

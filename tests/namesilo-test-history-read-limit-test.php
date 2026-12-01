@@ -23,7 +23,7 @@ $sealed = $claims->seal($claimed, $preflight->inspect($claimed, $domain, $ctx), 
 // NameSilo accepted the order; the follow-up read showed its default nameservers. The reply has no order number.
 $claims->finish($sealed, new DriverResult($binding, Disposition::AcceptedWithDiscrepancy, SendState::Sent, ResultReason::Fallback,
     new Evidence(registration: new RegistrationEvidence(OperationClaims::query($op, $domain), null, null, null, ['nameservers'])), [Discrepancy::Nameservers]));
-$sent = new DateTimeImmutable($op->fresh()->attempt['dispatch_attempted_at']);
+$sent = new DateTimeImmutable(($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']);
 $wire = new class implements DeadlineTransport {
     public int $calls = 0; public string $date = ''; public string $expiry = '';
     public function send(WireEnvironment $e, WireContext $c, RegistrarRequest $r, string $key): TransportResponse { throw new LogicException; }

@@ -14,10 +14,10 @@ foreach ([Action::Register, Action::Transfer, Action::Renew] as $action) { comme
 commerceReject(fn () => $off->requireManagement());
 $bridge = $build($enomBinding, $off); $op = $new(placeholderComFixtureName('write-disabled-placeholder.com'));
 $result = $engine->execute($op->id); same('held', $result->state, 'Disabled writes hold'); same('write_disabled', $result->safe_code, 'Neutral reason');
-same(null, $result->attempt, 'Disabled write creates no attempt'); same(0, $preflight->calls, 'Disabled gate blocks read transport too'); same([], $transport->calls, 'No write transport');
+same(null, $result->acquisitionAttempt()?->attempt(), 'Disabled write creates no attempt'); same(0, $preflight->calls, 'Disabled gate blocks read transport too'); same([], $transport->calls, 'No write transport');
 $stale = $new(placeholderComFixtureName('disabled-stale-placeholder.com')); $claims->claim($stale->id);
 $clock->instant = $clock->now()->modify('+361 seconds'); $stale = $engine->execute($stale->id);
-same(['held', 'write_disabled', 'absent', null], [$stale->state, $stale->safe_code, $stale->attempt['seal'], $stale->lease_expires_at],
+same(['held', 'write_disabled', 'absent', null], [$stale->state, $stale->safe_code, ($stale->acquisitionAttempt()?->attempt() ?? [])['seal'], $stale->lease_expires_at],
     'Disabled writes leave the expired unsealed worker in an admission hold');
 app()->instance(Clock::class, $clock);
 $staff = staffUser(['admin.domains.view', 'admin.domains.manage', 'admin.invoices.update']);
@@ -57,7 +57,7 @@ try { $transport->sendRegistration($forged, $call['context'], [], 'https://inval
 commerceReject(fn () => $bridge->transferIn($call['op'], $call['context'])); commerceReject(fn () => $bridge->renew($call['op'], $call['context']));
 same(1, count($transport->calls), 'Descriptors, clones, contexts and other methods confer no authority');
 $transport->fail = true; $build($enomBinding); $op = $new(placeholderComFixtureName('bridge-lost-placeholder.com')); $result = $engine->execute($op->id); $transport->fail = false;
-same(null, $result->attempt['execution'], 'Thrown transport retains recorded-null uncertainty'); same('uncertain', $result->state, 'No retry on transport exception');
+same(null, ($result->acquisitionAttempt()?->attempt() ?? [])['execution'], 'Thrown transport retains recorded-null uncertainty'); same('uncertain', $result->state, 'No retry on transport exception');
 $nativeBeforeReplay = nativeFinancialSnapshot($op);
 $engine->execute($op->id); same(2, count($transport->calls), 'No replay');
 same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');

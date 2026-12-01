@@ -158,7 +158,7 @@ $readJob=DB::table('domains_observation_work')->insertGetId(['server_id'=>$op->s
     'domain_id'=>$readDomain->id,'generation'=>$op->authority_generation,'phase'=>'holding','safe_code'=>'read_unavailable','tries'=>5,'due_at'=>0]);
 $ticket=static fn($actor)=>StaffOperationReview::ticket((int)$actor->id,(int)$readDomain->id,(int)$op->id,'resume_observation',StaffOperationReview::stamp($op->fresh(),$readDomain->fresh()),$clock);
 $resume=static fn($actor,$ticket)=>app(StaffOperations::class)->run($actor,(int)$readDomain->id,(int)$op->id,'resume_observation',$ticket,'Synthetic holding sync recovery');
-$frozenHolding=[$op->fresh()->attempt,$op->fresh()->funding,$op->fresh()->cost,$op->fresh()->amount];
+$frozenHolding=[$op->fresh()->acquisitionAttempt()?->attempt(),$op->fresh()->funding,$op->fresh()->cost,$op->fresh()->amount];
 $resume($staff,$ticket($staff));
 $job=DB::table('domains_observation_work')->where('id',$readJob)->sole();
 same([1,0,null,null,$clock->now()->getTimestamp()],[(int)$job->resumes,(int)$job->tries,$job->safe_code,$job->claim,(int)$job->due_at],'Active Resume sync resets stopped reads immediately');
@@ -169,7 +169,7 @@ same($clock->now()->getTimestamp(),Paymenter\Extensions\Servers\Domains\Services
 same(1,(int)DB::table('domains_observation_work')->where('id',$readJob)->value('resumes'),'An already queued read needs no second staff resume');
 same(1,count(array_filter($op->fresh()->policy['staff_actions'],static fn($a)=>$a['action']==='resume_observation')),'The accepted resume retains staff audit');
 same(1,count($readDomain->fresh()->observation['resumptions']),'The accepted resume retains holding audit');
-same($frozenHolding,[$op->fresh()->attempt,$op->fresh()->funding,$op->fresh()->cost,$op->fresh()->amount],'Resume cannot change frozen financial evidence');
+same($frozenHolding,[$op->fresh()->acquisitionAttempt()?->attempt(),$op->fresh()->funding,$op->fresh()->cost,$op->fresh()->amount],'Resume cannot change frozen financial evidence');
 DB::table('domains_observation_work')->where('id',$readJob)->update(['safe_code'=>'read_unavailable','tries'=>5]);
 $withoutPermission=commerceUser();commerceReject(fn()=>$resume($withoutPermission,$ticket($withoutPermission)));
 $stale=$ticket($staff);$readDomain->fresh()->update(['observation'=>[...$readDomain->fresh()->observation,'synthetic_review_change'=>true]]);

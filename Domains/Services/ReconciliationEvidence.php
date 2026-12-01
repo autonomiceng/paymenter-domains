@@ -35,7 +35,7 @@ final class ReconciliationEvidence
         $record = $renewal?->replyRecord() ?? (!array_key_exists('execution', $a) ? ExecutionRecord::Absent : ($a['execution'] === null ? ExecutionRecord::RecordedNull : ExecutionRecord::Recorded));
         $reply = $renewal ? $renewal->reply() : $a['execution'] ?? null;
         $mode = $renewal?->mode();
-        $registration = $renewal ? $renewal->acceptance() : ($purchase?->decision()['evidence']['registration'] ?? null);
+        $registration = $renewal ? $renewal->acceptance() : ($purchase?->decision()['evidence']['registration'] ?? $a['registration'] ?? null);
         $raw = $op->action === 'renew' ? $registration : ($a['evidence']['registration'] ?? null);
         $ref = $registration['order_reference'] ?? $raw['orderReference'] ?? null;
         foreach ([$registration, $raw] as $facts) {

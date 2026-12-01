@@ -19,7 +19,7 @@ $makeEngine($binding, $exchange); $op = $new('composition.example.com');
 commerceReject(fn () => $bridge->requireComposition($fresh, new WriteFeatures(registration: true), $acceptance, $protocol));
 commerceReject(fn () => $bridge->requireComposition($fresh, new WriteFeatures(registration: true), new WriteAcceptance($binding, true, true, 25,catalogue: $GLOBALS['caps']??null), $protocol));
 $engine = new DomainOperations($claims, $preflight, $bridge, $clock);
-commerceReject(fn () => $engine->execute($op->id)); same(null, $op->fresh()->attempt, 'Synthetic preflight cannot authorize protocol');
+commerceReject(fn () => $engine->execute($op->id)); same(null, $op->fresh()->acquisitionAttempt()?->attempt(), 'Synthetic preflight cannot authorize protocol');
 try { $engine->consume($forged, $ctx, null); expect(false, 'Null acceptance prohibited'); } catch (TypeError) {}
 // A non-bridge writer cannot route a real protocol through an otherwise valid engine grant.
 $features = new WriteFeatures(registration: true); $makeEngine($binding, $exchange, $features);

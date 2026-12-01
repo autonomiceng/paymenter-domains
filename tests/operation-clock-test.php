@@ -35,10 +35,10 @@ try {
         $preflight->during = static fn () => $clock->instant = $entry->setTimezone(new DateTimeZone('UTC'))
             ->modify('+'.$elapsed.' seconds')->setTimezone(new DateTimeZone('America/Los_Angeles'));
         $result = $engine->execute($op->id);
-        same($before + ($elapsed === 245 ? 1 : 0), $writer->calls, 'Fall-back cannot extend the last-send boundary: '.json_encode([$elapsed,$result->state,$result->safe_code,$result->attempt]));
+        same($before + ($elapsed === 245 ? 1 : 0), $writer->calls, 'Fall-back cannot extend the last-send boundary: '.json_encode([$elapsed,$result->state,$result->safe_code,$result->acquisitionAttempt()?->attempt()]));
         if ($elapsed === 245) {
             same($entry->getTimestamp() + 270, $writer->context->deadline->getTimestamp(), 'Fall-back dispatch leaves finish reserve');
-        } else { same('absent', $result->attempt['seal'], 'Fall-back refuses unsealed after the elapsed boundary');
+        } else { same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Fall-back refuses unsealed after the elapsed boundary');
             same('pre_send_interrupted', $result->safe_code, 'Fall-back refuses because the finish margin is exhausted'); }
         $preflight->during = null;
     }

@@ -22,7 +22,7 @@ expect(($acquisition->policy['reconciliation']['reason']??null)==='below_cost'&&
 $charged=static function(string $amount)use($acquisition):void{
     Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$acquisition->id)->update(['cost'=>Illuminate\Support\Facades\Crypt::encryptString(json_encode([...$acquisition->fresh()->cost,'actual'=>['amount'=>$amount,'currency'=>'USD']]))]);
 };
-$authorized=(string)($acquisition->attempt['authorized_cost']['amount']??'');expect($authorized!=='','The fixture registration keeps its authorized charge');
+$authorized=(string)($acquisition->acquisitionAttempt()?->authorizedCost()['amount']??'');expect($authorized!=='','The fixture registration keeps its authorized charge');
 $charged(number_format((float)$authorized+21,2,'.',''));
 ObligationAlerts::record($d->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$acquisition->id);
 Cache::flush();

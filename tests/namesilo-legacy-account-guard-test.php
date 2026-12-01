@@ -23,7 +23,7 @@ $held=static function()use($binding,$context,$exchange,$op,$finance):void {
     try{NameSiloAccountGuard::check($binding,$context(),$exchange);expect(false,'Invalid legacy account must refuse');}
     catch(WriteHeld $error){same('namesilo_account_guard',$error->reason,'Legacy refusal retains the typed guard reason');}
     same($finance,nativeFinancialSnapshot($op),'Legacy guard refusal preserves all native and financial state');
-    expect(!isset($op->fresh()->attempt['dispatch_attempted_at']),'Legacy guard creates no possible-send seal');
+    expect(!isset(($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Legacy guard creates no possible-send seal');
 };
 nameSiloGuardExpected($binding,'expected@example.com');
 $handler=new class extends \Monolog\Handler\AbstractHandler {

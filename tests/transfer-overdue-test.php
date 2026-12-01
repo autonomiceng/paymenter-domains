@@ -26,8 +26,8 @@ $pending = function (string $label) use ($prepare, $reconcile, $observe, $clock,
     config(['domains.enom_writes.transfer' => false]);
     $op = $prepare(placeholderComFixtureName($label.'-placeholder.com'));
     config(['domains.enom_writes.transfer' => true, 'domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true]);
-    $observe->charge = $op->attempt['authorized_cost']['amount'];
-    $observe->billDate = (new DateTimeImmutable($op->attempt['dispatch_attempted_at']))->setTimezone(new DateTimeZone('America/Denver'))
+    $observe->charge = $op->acquisitionAttempt()->authorizedCost()['amount'];
+    $observe->billDate = $op->acquisitionAttempt()->sentAt()->setTimezone(new DateTimeZone('America/Denver'))
         ->modify('+1 second')->format('m/d/Y g:i:s A');
     HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 16*86400, 'enom_transfer_v1'));
     $observe->fault = 'pending';

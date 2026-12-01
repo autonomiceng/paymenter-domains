@@ -70,7 +70,7 @@ same('6.00', $fresh->inspect($op, $op->domain, $ctx())->cost->amount, 'Frozen ho
 // Revoke durable acceptance during reads; seal must refuse with zero wire calls.
 $build($enomBinding); $engine = new DomainOperations($claims, $fresh, $proxy, $clock); $state->revoke = true;
 $result = $engine->execute($op->id); same('held', $result->state, 'Acceptance checked again at seal');
-same('absent', $result->attempt['seal'], 'Revoked acceptance never seals'); same([], $transport->calls, 'No send after seal-time revocation');
+same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Revoked acceptance never seals'); same([], $transport->calls, 'No send after seal-time revocation');
 $production = new RegistrarRegistry; RegistrarFactories::install($production, $verifier, $verifier);
 same(['uid', 'token'], $production->credentialKeys('enom'), 'Production Enom schema'); same(['api_key'], $production->credentialKeys('namesilo'), 'Production NameSilo schema');
 [$verified] = $production->verify('namesilo', 999, Environment::Test, ['api_key' => 'synthetic']);

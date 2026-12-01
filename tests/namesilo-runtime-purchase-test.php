@@ -45,7 +45,7 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
     $GLOBALS['purchaseReply']=static function($command,$p)use($mode,$exchange,$registration,$binding,$transport):string {
         if($command==='registerDomain'){
             $op=Operation::where('operation_key',$GLOBALS['purchaseOperation'])->sole();
-            same('sealed',$op->attempt['seal'],'Durable engine seal precedes physical handoff');
+            same('sealed',($op->acquisitionAttempt()?->attempt() ?? [])['seal'],'Durable engine seal precedes physical handoff');
             expect($op->acquisitionAttempt()?->sealFunding() !== null,'Exact native funding sealed');
             same(false,$transport->reservation->unconsumed((int)$op->id),'Grant consumed immediately before physical send');
             same('https://www.namesilo.com/apibatch/registerDomain',strtok($GLOBALS['purchaseOptions'][CURLOPT_URL],'?'),'Fixed Live batch purchase route');
@@ -69,7 +69,7 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
     if($mode==='unsent'){
         config(['domains.provider_send_guard'=>static function()use($registration):void {
             $op=Operation::where('operation_key',$GLOBALS['purchaseOperation'])->sole();
-            if(($op->attempt['seal']??null)==='sealed'){throw new \RuntimeException('Synthetic local guard refusal');}
+            if((($op->acquisitionAttempt()?->attempt() ?? [])['seal']??null)==='sealed'){throw new \RuntimeException('Synthetic local guard refusal');}
         }]);
     }
 };
@@ -86,25 +86,25 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         $claim=$claims->claim((int)$op->id);expect($claim!==null,'Funded acquisition can claim before capacity deferral');
         $deferred=$claims->defer($claim[0]);
         same('queued',$deferred->state,'Capacity deferral permits retry');
-        $deferrals=[$clock->now()->format(DATE_ATOM)];same($deferrals,$deferred->attempt['capacity_deferrals'],'Real deferral records timestamp history');
+        $deferrals=[$clock->now()->format(DATE_ATOM)];same($deferrals,($deferred->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals'],'Real deferral records timestamp history');
     }
     $result=$runRegistration($op);
     $after=$ledger->usage($binding);$writes=count(array_filter($GLOBALS['physical'],static fn($c)=>$c==='registerDomain'));
     same($money,$nativeMoney(),'Execution preserves native invoices, payments, credits and jobs');
     if($mode==='success'){
         same('pending',$result->state,'Accepted purchase retained: '.$result->state.':'.($result->safe_code??'none').':'.implode(',',$GLOBALS['physical']).':'.implode(',',$registration->calls));same(1,$writes,'One physical purchase');
-        same(['auto_renew'],array_keys($result->attempt['corrections']),'Auto-renew needs separately authorized work');
+        same(['auto_renew'],array_keys(($result->acquisitionAttempt()?->attempt() ?? [])['corrections']),'Auto-renew needs separately authorized work');
         expect(!in_array('removeAutoRenewal',$GLOBALS['physical'],true),'Purchase grant never performs cleanup mutation');
     }elseif($mode==='unsent'){
         same(['held','acquisition_definitely_unsent'],[$result->state,$result->safe_code],'Local sealed refusal retains definitely-unsent result');
-        same('sealed',$result->attempt['seal'],'Seal never reset for retry');same(0,$writes,'Local refusal has zero physical purchase');
-        same($deferrals,$result->attempt['capacity_deferrals'],'Sealed local refusal retains capacity deferral');
-        $malformed = array_replace($result->attempt, ['capacity_deferrals' => ['invalid']]);
+        same('sealed',($result->acquisitionAttempt()?->attempt() ?? [])['seal'],'Seal never reset for retry');same(0,$writes,'Local refusal has zero physical purchase');
+        same($deferrals,($result->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals'],'Sealed local refusal retains capacity deferral');
+        $malformed = array_replace($result->acquisitionAttempt()?->attempt(), ['capacity_deferrals' => ['invalid']]);
         commerceReject(fn () => $result->fresh()->update(['attempt' => $malformed]));
         $bad = clone $result; unset($bad->id); $bad->attempt = $malformed;
         $bad->started_at = $result->started_at; $bad->request_fingerprint = $result->request_fingerprint;
         commerceReject(fn () => RefundProof::requireUnsent($bad, $result->domain));
-        commerceReject(fn()=>$result->update(['attempt'=>array_replace($result->attempt,['execution'=>null]) ]));$result->refresh();
+        commerceReject(fn()=>$result->update(['attempt'=>array_replace($result->acquisitionAttempt()?->attempt(),['execution'=>null]) ]));$result->refresh();
         RefundProof::requireUnsent($result, $result->domain);
         $row = DB::table('domains_operations')->where('id', $result->id);
         $row->update(['attempt' => Crypt::encryptString(json_encode(['seal'=>'sealed','send_state'=>'possibly_sent'], JSON_THROW_ON_ERROR))]);
@@ -125,7 +125,7 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         $archived=$result->fresh()->acquisitionAttemptFacts();
         expect($archived->token==$token && $archived->sealed() && $archived->released,'Closure retires the exact locally refused seal');
         same($reply,OperationAttempts::evidence($token->operationId,$token->attemptId,'reply'),'Closure preserves the original local refusal');
-        same($deferrals,$result->fresh()->attempt['capacity_deferrals'],'Closure preserves the capacity deferral audit');
+        same($deferrals,($result->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals'],'Closure preserves the capacity deferral audit');
         same(null,$refunds->refundHeld($staff,(int)$result->id,'customer_cancelled'),'Repeated refund does not credit again');
         same($beforeCredit+PricingRule::minor($result->amount),$credit(),'Repeated refund preserves exact credit');
     }elseif($mode==='timeout'){
@@ -133,7 +133,7 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         commerceReject(fn()=>RefundProof::requireUnsent($result,$result->domain));
     }else{
         same('held',$result->state,'Unadmitted/capped purchase held');same(0,$writes,'No mutation when admission refuses');
-        expect(($result->attempt['seal']??'absent')==='absent','Refusal precedes seal');
+        expect((($result->acquisitionAttempt()?->attempt() ?? [])['seal']??'absent')==='absent','Refusal precedes seal');
     }
     same($before['spend_micros']+(in_array($mode,['cap','off'],true)?0:6000000),$after['spend_micros'],'Exact fresh funded price charged to our reservation once');
     $physical=$GLOBALS['physical'];$spent=$after['spend_micros'];

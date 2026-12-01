@@ -39,12 +39,12 @@ $testAttempt = new AttemptEvidence($test, $query, 'original', 1, ExecutionRecord
 same(true, OrderCharge::read($testAttempt, $testAttempt->executionFacts, $order) !== null, 'The TEST order itself is a valid charge');
 same(null, OrderCharge::billZoneSample($testAttempt, $order), 'TEST is never sampled');
 // End to end: reconciliation of the normal reply records the sample, with no write or resend.
-$operations = Operation::count(); $preflights = $preflight->calls; $dispatched = $op->attempt['dispatch_attempted_at'];
+$operations = Operation::count(); $preflights = $preflight->calls; $dispatched = ($op->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at'];
 $observation->billDate = '10/18/2026 6:00:01 AM'; $observation->calls = [];
 same('succeeded', $reconcile->run($op->id)->state, 'The normal reply completes from its own order');
 same([], array_values(array_diff(array_map(fn ($c) => $c->name, $observation->calls), ['Info', 'Nameservers', 'Expiry', 'Renewal', 'Lock', 'Privacy', 'Order'])), 'Reconciliation makes reads only');
 same(1, count(array_filter($observation->calls, fn ($c) => $c === ReadCommand::Order)), 'One order detail read');
-same([$operations, $preflights, $dispatched], [Operation::count(), $preflight->calls, $op->fresh()->attempt['dispatch_attempted_at']], 'Calibration starts no operation and sends nothing again');
+same([$operations, $preflights, $dispatched], [Operation::count(), $preflight->calls, ($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']], 'Calibration starts no operation and sends nothing again');
 same('America/Denver', EnomBillZones::measured($binding), 'One clean sample measures the account');
 $setting = fn () => Server::find($binding->serverId)->settings()->where('key', EnomBillZones::KEY)->sole();
 $stored = json_decode($setting()->value, true);
