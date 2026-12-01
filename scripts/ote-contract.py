@@ -135,7 +135,7 @@ def main():
                 '-d', 'allow_url_fopen=0', '-d', 'zend.exception_ignore_args=1', '-d', 'display_errors=0',
                 '-d', 'log_errors=0', '-d', 'error_reporting=32767', '-d', 'ffi.enable=0']
         if with_native:
-            for module in ['pdo', 'pdo_sqlite', 'sqlite3', 'mbstring', 'intl', 'tokenizer', 'xml', 'xmlreader', 'xmlwriter']:
+            for module in ['pdo', 'pdo_sqlite', 'sqlite3', 'mbstring', 'intl', 'bcmath', 'tokenizer', 'xml', 'xmlreader', 'xmlwriter']:
                 argv += ['-d', 'extension='+str(ext.parent/(module+'.so'))]
         disabled = 'exec,system,passthru,shell_exec,popen,proc_open,pcntl_exec,mail,fsockopen,pfsockopen,stream_socket_client,stream_socket_server'
         if args.self_test:
