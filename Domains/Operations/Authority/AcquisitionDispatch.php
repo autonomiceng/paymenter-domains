@@ -170,8 +170,7 @@ final readonly class AcquisitionDispatch
         $attempt = $current->acquisitionAttempt();
         $saved = $snapshot->acquisitionAttempt();
         return !$current->hasInlineAttempt() && !$snapshot->hasInlineAttempt()
-            && $attempt?->attempt() === $saved?->attempt()
-            && $attempt?->claimFunding() === $saved?->claimFunding() && $attempt?->sealFunding() === $saved?->sealFunding()
+            && ($attempt && $saved ? $attempt->matchesDispatchEvidence($saved) : $attempt === $saved)
             && $current->receiptFunding() === $snapshot->receiptFunding()
             && $current->cost === $snapshot->cost && $current->operationPolicy() === $snapshot->operationPolicy();
     }

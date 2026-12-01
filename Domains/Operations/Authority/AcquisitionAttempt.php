@@ -66,6 +66,10 @@ final readonly class AcquisitionAttempt
             $origin = [...$original['evidence'], 'origin_attempt_id' => $origin['origin_attempt_id']];
         }
         if (!is_string($origin['identity'] ?? null)) { throw new \DomainException('Original acquisition identity unavailable.'); }
+        if ($facts->sealed() && !$facts->released && ($current['test_capacity']['outcome'] ?? null) !== 'fresh'
+            && !isset($current['admission']['evidence'])) {
+            throw new \DomainException('Acquisition admission evidence unavailable.');
+        }
         return new self($facts, $action, $current, $origin, $history);
     }
 
@@ -128,6 +132,36 @@ final readonly class AcquisitionAttempt
     public function registrationAdmission(): ?array
     { return $this->rows['admission']['evidence']['registration_admission'] ?? null; }
 
+    public function untouched(): bool { return !$this->hasOriginalClaim() && $this->history === []; }
+
+    public function sendFailure(): ?array
+    { return $this->recordedReply()['send_failure'] ?? null; }
+
+    public function registrarReply(): mixed
+    { return $this->recordedReply()['evidence']['registrarReply'] ?? null; }
+
+    private function recordedReply(): array
+    { return $this->sealed() && $this->hasOriginalClaim() ? $this->rows['reply']['evidence'] ?? [] : []; }
+
+    /** Compare the recorded facts retained at preflight or seal, including explicit nulls in evidence. */
+    public function matchesDispatchEvidence(self $saved): bool
+    {
+        if ($this->action !== $saved->action || $this->claimKey() !== $saved->claimKey() || $this->originId() !== $saved->originId()
+            || $this->sealed() !== $saved->sealed() || $this->history !== $saved->history
+            || $this->claimFunding() !== $saved->claimFunding() || $this->sealFunding() !== $saved->sealFunding()) { return false; }
+        if (!$this->sealed()) { return true; }
+
+        $admission = [$this->action === 'transfer' ? 'transfer_admission' : 'registration_admission' => true];
+        return $this->facts->sendState === $saved->facts->sendState
+            && $this->sentAt()->format(DATE_ATOM) === $saved->sentAt()->format(DATE_ATOM)
+            && $this->authorizedCost() === $saved->authorizedCost()
+            && array_intersect_key($this->admission(), $admission) === array_intersect_key($saved->admission(), $admission)
+            && $this->reply() === $saved->reply() && $this->decision() === $saved->decision()
+            && array_intersect_key($this->rows['settlement']['evidence'] ?? [], ['reconciliation' => true])
+                === array_intersect_key($saved->rows['settlement']['evidence'] ?? [], ['reconciliation' => true]);
+    }
+
+    /** Retained serialization for saved registrar identities and existing fixture consumers. */
     public function attempt(): array
     {
         if (!$this->hasOriginalClaim()) { return $this->history; }
