@@ -1,6 +1,7 @@
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 """Affected-test selection for pull request CI: reach, widening, cap, shards, pushes and the status check."""
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -82,6 +83,24 @@ class AffectedTests(unittest.TestCase):
         self.assertEqual(sorted(slow), [0, 1, 1])
         self.assertEqual(affected.shards(tests, 100, 3), [sorted(tests)])
         self.assertEqual(affected.shards([], 4, 3), [])
+
+
+class InstalledSelection(unittest.TestCase):
+    def test_dynamic_fixture_changes_select_the_owning_installed_test(self):
+        manifest = affected.load_runner().manifest()
+        all_tests = {test for tests in manifest.values() for test in tests}
+        native = set(manifest['native'])
+        selection = json.loads(affected.MAP.read_text())
+        cases = {
+            'enom-renewal-race.php': 'enom_renewal',
+            'enom-renewal-restart.php': 'enom_renewal',
+            'installed-test-counter.php': 'enom_test',
+            'template-defaults.php': 'fresh',
+        }
+        for helper, scenario in cases.items():
+            with self.subTest(helper=helper):
+                ranked, _, _ = affected.pick([f'tests/Support/{helper}'], selection, all_tests, native)
+                self.assertIn(f'tests/test_installed_package_{scenario}.py', ranked)
 
 
 def run_git(root, *args):
