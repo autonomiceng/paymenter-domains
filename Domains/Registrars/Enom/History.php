@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
-use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, Evidence, ExpiryPrecision, HistoryScan, RequestContext, RequestDeadlineReached};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, AttemptEvidence, DispatchSeal, Evidence, ExpiryPrecision, HistoryScan, RequestContext, RequestDeadlineReached, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ProtocolResult};
 /** Accepted, counted Enom history only. No partial scan can establish uniqueness. A dense day continues on later scheduled
@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Proto
 final class History
 {
     /** Order details per read, and listed orders per scan (ten pages). */
-    private const DETAILS = 20, ORDERS = 250;
+    private const DETAILS = 20, ORDERS = 250, TRANSACTION_DETAILS = 4;
     /** Sanitized reasons a read could not finish the scan, saved with counts so a stuck scan can be diagnosed. */
     private const REFUSALS = ['read_budget', 'list_invalid', 'list_changed', 'list_too_large', 'list_duplicate', 'order_open', 'detail_ceiling',
         'detail_unavailable', 'detail_unsupported', 'order_date_changed', 'order_unreadable', 'multiple_matches', 'other_zone_candidate'];
@@ -56,7 +56,14 @@ final class History
             catch (RequestDeadlineReached) { return $stop('read_budget'); }
             if ($context->now() >= $context->deadline) { return $stop('read_budget'); }
             $page = self::page($reply, $start, $begin, $end);
-            if (!$page) { return $stop('list_invalid'); }
+            if (!$page) {
+                if ($start === 1 && $context->observingPurchase() && $attempt->query->action === Action::Register && $attempt->seal === DispatchSeal::Sealed
+                    && $attempt->sendState === SendState::PossiblySent && $attempt->providerReference === null) {
+                    $context->exchangeFailed();
+                    $this->observeTransactions($attempt, $context, $begin, $end);
+                }
+                return $stop('list_invalid');
+            }
             if ($total !== null && $total !== $page['count']) { return $stop('list_changed'); }
             if ($page['count'] > self::ORDERS) { return $stop('list_too_large'); }
             $total = $page['count'];
@@ -131,6 +138,35 @@ final class History
         $more = count($checked) > $confirmed; $confirmed = max($confirmed, count($checked));
         return $result($complete, $orders, $candidates, count($ids), count($rows), $added > 0 || $more);
     }
+    /** Transaction history can find an exact order to inspect. Its date bounds and coverage cannot settle the attempt. */
+    private function observeTransactions(AttemptEvidence $attempt, RequestContext $context, \DateTimeImmutable $begin, \DateTimeImmutable $end): void
+    {
+        if ($context->budget->remaining() < 2 || $context->now() >= $context->deadline) { return; }
+        try {
+            $reply = $this->client->read(ReadCommand::Transactions, [
+                'StartDate' => $begin->format('m/d/Y'), 'EndDate' => $end->format('m/d/Y'), 'StartPosition' => 1,
+            ], $context);
+            $rows = $reply->value('gettranshistory.transhistory.transaction');
+            if ($reply->status !== 'success' || $reply->value('gettranshistory.currentstartposition') !== '1' || !is_array($rows)) { return; }
+            $rows = array_is_list($rows) ? $rows : [$rows];
+            if (count($rows) > 25) { return; }
+            $seen = [];
+            foreach ($rows as $row) {
+                $id = $row['orderid'] ?? null;
+                $date = self::localClock($row['trans-date'] ?? null);
+                if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,19}$/D', $id) || isset($seen[$id])
+                    || !$date || $date < $begin || $date >= $end || ($row['transtype'] ?? null) !== '1'
+                    || ($row['orderprocessflag'] ?? null) !== 'True' || ($row['transstatus'] ?? null) !== 'Successful') { continue; }
+                if (count($seen) >= self::TRANSACTION_DETAILS || $context->budget->remaining() < 1 || $context->now() >= $context->deadline) { break; }
+                $seen[$id] = true;
+                [, $candidate] = $this->detail($attempt, $context, ['orderid' => $id, 'open' => false]);
+                if ($candidate) { $context->sawCandidate($candidate); }
+            }
+        } catch (RequestDeadlineReached) {
+            // The incomplete primary scan already records the interruption.
+        }
+    }
+
     /** One exact order: 'n' a validated non-match, 'c' a matching candidate, otherwise a refusal category. */
     private function detail(AttemptEvidence $attempt, RequestContext $context, array $row): array
     {
@@ -139,7 +175,8 @@ final class History
         if ($row['open'] && self::otherDomain($attempt, $order, $row)) { return ['n', null]; }
         if ($order->status !== 'success') { return ['detail_unavailable', null]; }
         if (!self::supported($order, $row['open']) || $order->value('order.orderid') !== $id) { return ['detail_unsupported', null]; }
-        if ($order->value('order.orderdate') !== null && self::localClock($order->value('order.orderdate')) != self::localClock($row['orderdate'])) { return ['order_date_changed', null]; }
+        if (isset($row['orderdate']) && $order->value('order.orderdate') !== null
+            && self::localClock($order->value('order.orderdate')) != self::localClock($row['orderdate'])) { return ['order_date_changed', null]; }
         if (!$row['open'] && OrderCharge::unrelated($attempt, $order)) { return ['n', null]; }
         // Every bill zone reading must be a valid instant (named-zone DST; ambiguous or missing local times refuse). A validated
         // different action/term, or a bill time outside the send window in every reading, cannot be this original send. An order
