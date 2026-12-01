@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestManagement, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
-use Paymenter\Extensions\Servers\Domains\Data\ExecutionRecord;
+use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, RegistrarReply, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** Request page facts and its one notice. A null fact value is Missing and its "_sub" key names the cause. A page that lists
  * several requests passes each renewal's facts from one RenewalAttempt::loaded() read. */
@@ -66,15 +66,28 @@ final class RequestFacts
                 }
             }
             $purchase=AcquisitionAttempt::key($op->action)!==null;
-            $a=$purchase?$op->acquisitionAttempt()?->attempt()??[]:$op->attempt??[];
+            $acquisition=$purchase?$op->acquisitionAttempt():null;
+            if ($acquisition?->sealed() && $acquisition->hasOriginalClaim() && $acquisition->sealFunding()===null) {
+                throw new \DomainException('Acquisition seal funding unavailable.');
+            }
+            $a=$purchase?[]:$op->attempt??[];
             $p=$op->policy??[]; $f=$op->funding??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
-            $untouched=$r?$r->untouched():$a===[]&&(!$purchase||!$op->hasInlineAttempt());
+            $untouched=match (true) {
+                $r!==null => $r->untouched(),
+                $purchase => ($acquisition?->untouched()??true)&&!$op->hasInlineAttempt(),
+                default => $a===[],
+            };
             if($op->state==='held'&&$op->safe_code===ContactProfileHold::CODE
                 &&($blocked=ContactProfileHold::releaseBlocked($op))!==null){
                 $out['contact_recovery']=$blocked;
             }
-            if ($grants->metadata && ($failure=\Paymenter\Extensions\Servers\Domains\Data\SendFailure::words($r?$r->sendFailure():$a['send_failure']??null))) { $out['send_failure']=$failure; }
-            if ($grants->metadata && ($reply=\Paymenter\Extensions\Servers\Domains\Data\RegistrarReply::fromArray($a['evidence']['registrarReply']??null))) { $out['registrar_reply']=$reply->words(); }
+            if ($grants->metadata) {
+                $failure=$r?$r->sendFailure():($purchase?$acquisition?->sendFailure():$a['send_failure']??null);
+                if ($words=SendFailure::words($failure)) { $out['send_failure']=$words; }
+                if ($reply=RegistrarReply::fromArray($purchase?$acquisition?->registrarReply():$a['evidence']['registrarReply']??null)) {
+                    $out['registrar_reply']=$reply->words();
+                }
+            }
             $paid=$op->invoice_id||in_array($op->action,self::PAID_ACTIONS,true);$reversals=[];
             if ($paid) {
                 $out['invoice']=$op->invoice_id ? Facts::invoiceName((int)$op->invoice_id) : null;
@@ -151,7 +164,8 @@ final class RequestFacts
             // Completed, Failed and Cancelled requests are final, so a lost send response no longer leaves the result unconfirmed.
             $unsent=$op->state==='held'&&in_array($op->safe_code,['acquisition_definitely_unsent','management_definitely_unsent','renewal_definitely_unsent'],true);
             $unknown=!$unsent&&!in_array($op->state,RequestStatus::FINISHED,true) && ($op->state==='uncertain' || ($r ? $r->replyRecord()===ExecutionRecord::RecordedNull || $r->sealed()
-                : (array_key_exists('execution',$a) && $a['execution']===null) || ($a['seal']??null)==='sealed'));
+                : ($purchase ? $acquisition?->sealed() && $acquisition->hasOriginalClaim()
+                    : (array_key_exists('execution',$a) && $a['execution']===null) || ($a['seal']??null)==='sealed')));
             $out['outcome']=$unknown ? PaidUncertainty::title($op) : null;
             if ($grants->costs) {
                 $c=$op->cost??[];

@@ -26,7 +26,8 @@ class RegistrarAnswers
     {
         try {
             if (AcquisitionAttempt::key($op->action)) {
-                $op->acquisitionAttempt()?->sealFunding();
+                $attempt = $op->acquisitionAttempt();
+                if ($attempt?->sealed() && $attempt->sealFunding() === null) { return false; }
                 return !$op->hasInlineAttempt() && ($op->state !== 'rejected'
                     || $op->acquisitionTerminalProof() !== OperationAttempts::UNREADABLE);
             }
@@ -36,7 +37,8 @@ class RegistrarAnswers
     }
     public static function notProcessedReason(Operation $op): string
     { return $op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed'; }
-    /** The answered attempt: a renewal's sealed attempt rows, otherwise the retained record. Read proof is left out.
+    /** Saved answers, status checks and transfer follow-ups depend on these exact serialized inputs.
+     * Purchase reconciliation is excluded from the retained attempt format before hashing.
      * $renewal: the renewal's attempt facts when the caller already read them. */
     public static function identity(Operation $op, ?RenewalAttempt $renewal = null): string
     {

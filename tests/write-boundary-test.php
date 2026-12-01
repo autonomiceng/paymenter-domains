@@ -2,6 +2,7 @@
 // Synthetic post-seal guard regressions; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/write-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\InvoiceTransaction;
@@ -11,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance;
 // would send, on its own paid operation from the one prepared write fixture. The reset restores rows and fakes.
 $pinned = [$clock->now(), Carbon\Carbon::getTestNow(), Carbon\CarbonImmutable::getTestNow()];
 $pin = static function () use ($clock, $pinned): void { [$clock->instant, $native, $immutable] = $pinned; Carbon\Carbon::setTestNow($native); Carbon\CarbonImmutable::setTestNow($immutable); };
-$boundaryCases = ['funding', 'owner', 'generation', 'reservation', 'pause', 'peer', 'acceptance', 'lease',
+$boundaryCases = ['funding', 'seal-reference', 'owner', 'generation', 'reservation', 'pause', 'peer', 'acceptance', 'lease',
     'context', 'budget', 'reference', 'charge', 'cost', 'policy', 'candidates', 'refund'];
 foreach ($boundaryCases as $change) {
     $cases[$change] = static function () use ($change, $new, $pin, $build, $enomBinding, $proxy, $transport, $bindings, $clock, &$engine): void {
@@ -19,10 +20,19 @@ foreach ($boundaryCases as $change) {
         $op = $new(placeholderComFixtureName('boundary-'.$change.'-placeholder.com'));
         $beforeClock = $clock->instant;
         $build($enomBinding);
-        $proxy->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock) {
+        $changedSeal = false;
+        $proxy->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock, &$changedSeal) {
             $domain = $op->domain;
             match ($change) {
                 'funding' => InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => '-0.01', 'fee' => '0.00', 'status' => 'succeeded']),
+                'seal-reference' => changeAcquisitionEvidence($op->fresh(), 'admission', static function (array $facts) use ($op, &$changedSeal): array {
+                    $attempt = $op->fresh()->acquisitionAttempt();
+                    $funding = $attempt?->claimFunding();
+                    $changedSeal = is_string($facts['funding_reference']['proof_digest'] ?? null)
+                        && $funding !== null && $attempt->sealFunding() === $funding;
+                    $facts['funding_reference']['proof_digest'] = str_repeat('0', 64);
+                    return $facts;
+                }),
                 'owner' => DB::table('services')->where('id', $op->service_id)->update(['user_id' => 99999]),
                 'generation' => DB::table('domains_domains')->where('id', $domain->id)->update(['authority_generation' => 2]),
                 'reservation' => DB::table('domains_domains')->where('id', $domain->id)->update(['reservation_name' => null]),
@@ -47,6 +57,10 @@ foreach ($boundaryCases as $change) {
             throw new RuntimeException('Refuse wrong scope');
         }; }
         $before = count($transport->calls); $result = $engine->execute($op->id);
+        if ($change === 'seal-reference') {
+            same([true, null], [$changedSeal, $result->fresh()->acquisitionAttempt()?->sealFunding()],
+                'Changing the digest invalidates a previously valid funding reference');
+        }
         same($before, count($transport->calls), 'Post-seal '.$change.' refuses transport'); same('uncertain', $result->state, 'Sealed refusal preserves uncertainty');
         $attempt = $result->acquisitionAttempt()?->reply()['evidence'] ?? [];
         expect(array_key_exists('execution', $attempt) && $attempt['execution'] === null, 'Sealed refusal records execution null');

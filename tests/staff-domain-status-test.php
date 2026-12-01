@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/FakeRegistrar.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth, DB, Schema};
@@ -15,13 +16,18 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus, State};
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
+use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
+
+$instant = new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);
+$clock = new FakeClock($instant);
+$timestamp = $instant->getTimestamp();
 staffPanel(); [, $seed]=staffData();
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 
 Schema::disableForeignKeyConstraints();
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>true]);
 $n=0;
-$row=static function(string $status, ?string $action, ?string $state, ?string $code=null, int $days=120, array $alerts=[], array $funding=[]) use ($seed, &$n): Domain {
+$row=static function(string $status, ?string $action, ?string $state, ?string $code=null, int $days=120, array $alerts=[], array $funding=[]) use ($seed, &$n, $timestamp): Domain {
     $n++; $label='w2-case-'.$n;
     $d=$seed->replicate()->fill(['domain'=>$label.'.example.com','sld'=>$label,'service_id'=>2000+$n,'status'=>$status,
         'provider_expires_at'=>today()->addDays($days)->format('Y-m-d')]);
@@ -31,7 +37,7 @@ $row=static function(string $status, ?string $action, ?string $state, ?string $c
         $seed->operations()->sole()->replicate()->fill(['domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
             'operation_key'=>$label,'action'=>$action,'state'=>$state,'safe_code'=>$code,'attempt'=>[],'policy'=>[],'payload'=>[],'cost'=>[],'funding'=>$funding])->save();
     }
-    foreach ($alerts as $alert) { ObligationAlerts::record($d,$alert,time()); }
+    foreach ($alerts as $alert) { ObligationAlerts::record($d,$alert,$timestamp); }
     return $d->fresh();
 };
 $req=static fn(Domain $d)=>'Check request #'.$d->latestAcquisition->id.'.';
@@ -103,18 +109,18 @@ $sent=static fn(Domain $d)=>['base_expires_at'=>$d->provider_expires_at->format(
 // Domain 1: the registration flagged a nameserver fix. Request #14 made it, and renewal #18 is unpaid.
 $confirmed=static fn(Operation $op)=>['completed_at'=>now(),'attempt'=>['seal'=>'sealed',
     'management_reads'=>[['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'action'=>'nameservers','confirmed'=>true]]]];
-$renewing=static function(?string $fix) use ($row, $request, $sent, $confirmed): array {
+$renewing=static function(?string $fix) use ($row, $request, $sent, $confirmed, $instant, $timestamp): array {
     $d=$row('active',null,null,null,730);
     $original=$request($d,'register','succeeded',['safe_code'=>'registration_correction_required','completed_at'=>now(),
         'policy'=>['reconciliation'=>['staff_alert'=>true,'reason'=>'correction_required','observed_corrections'=>[]]]]);
-    fixturePurchaseAttempt($original, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'accepted_with_discrepancy',
+    fixturePurchaseAttempt($original, $instant, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'accepted_with_discrepancy',
         ['corrections' => ['nameservers' => ['state' => 'authorization_required', 'readback_required' => true]]]));
     $correction=$fix===null?null:$request($d,'nameservers',$fix,['operation_key'=>$original->operation_key.'-fix','provider_order_id'=>null,'confirmed_expires_at'=>null,
         'attempt'=>$fix==='rejected'?['seal'=>'absent','send_state'=>'definitely_unsent']:[],
         'policy'=>['management'=>['correction'=>$original->operation_key,'correction_link'=>['operation_key'=>$original->operation_key,'section'=>'nameservers','generation'=>$d->authority_generation]]]]);
     if ($fix==='succeeded') { $correction->fill($confirmed($correction))->saveQuietly(); }
     $renewal=$request($d,'renew','awaiting_payment',$sent($d));
-    ObligationAlerts::record($d,'operation_review',time()-60,(int)$original->id);
+    ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$original->id);
     return [$d->fresh(),$original,$renewal,$correction];
 };
 [$one,,$oneRenewal]=$renewing('succeeded');
@@ -128,21 +134,21 @@ foreach (['queued'=>'correction queued, not sent','rejected'=>'correction retire
     $cases[$name]=[$d,'active','Active','Registrar request needs a check. Check request #'.$original->id.'.'];
 }
 // Domain 2: the hold was released and the request is queued, but the alert from the hold is still open.
-$released=static fn(?int $at=null)=>['policy'=>['staff_actions'=>[['action'=>'hold','phase'=>'completed','at'=>date(DATE_ATOM,time()-120)],
-    ['action'=>'release','phase'=>'completed','at'=>date(DATE_ATOM,$at??time())]]]];
+$released=static fn(?int $at=null)=>['policy'=>['staff_actions'=>[['action'=>'hold','phase'=>'completed','at'=>$instant->modify('-120 seconds')->format(DATE_ATOM)],
+    ['action'=>'release','phase'=>'completed','at'=>$instant->setTimestamp($at??$timestamp)->format(DATE_ATOM)]]]];
 $two=$row('registration_pending',null,null); $twoRequest=$request($two,'register','queued',$released());
-ObligationAlerts::record($two,'operation_review',time()-60,(int)$twoRequest->id);
+ObligationAlerts::record($two,'operation_review',$timestamp-60,(int)$twoRequest->id);
 $cases['live: domain 2, hold released']=[$two->fresh(),'pending_registration','Pending registration','Registration in progress. Nothing to do yet.'];
 // Raised again after the release, so dispatch still refuses it. Same when no one ever released it.
-$d=$row('registration_pending',null,null); $op=$request($d,'register','queued',$released(time()-60));
-ObligationAlerts::record($d,'operation_review',time(),(int)$op->id);
+$d=$row('registration_pending',null,null); $op=$request($d,'register','queued',$released($timestamp-60));
+ObligationAlerts::record($d,'operation_review',$timestamp,(int)$op->id);
 $cases['alert raised again after the release']=[$d->fresh(),'pending_registration','Pending registration','Registrar request needs a check. Check request #'.$op->id.'.'];
 $d=$row('registration_pending','register','queued');
-ObligationAlerts::record($d,'operation_review',time(),(int)$d->latestAcquisition->id);
+ObligationAlerts::record($d,'operation_review',$timestamp,(int)$d->latestAcquisition->id);
 $cases['registration dispatch refused']=[$d,'pending_registration','Pending registration','Registrar request needs a check. '.$req($d)];
 // RenewalReminders raises this on an unpaid renewal when processing or renewal authority fails. The request itself does not change.
 $d=$row('active',null,null,null,730); $blocked=$request($d,'renew','awaiting_payment',$sent($d));
-ObligationAlerts::record($d,'held_obligation',time(),(int)$blocked->id);
+ObligationAlerts::record($d,'held_obligation',$timestamp,(int)$blocked->id);
 $cases['unpaid renewal blocked for staff']=[$d->fresh(),'active','Active','Renewal on hold. Check the request before expiry. Check request #'.$blocked->id.'.'];
 $d=$row('active',null,null,null,730); $request($d,'renew','queued',$sent($d));
 $cases['renewal on its way']=[$d->fresh(),'active','Active','Renewal in progress. Nothing to do yet.'];
@@ -150,7 +156,7 @@ $d=$row('active',null,null,null,730); $held=$request($d,'renew','held',$sent($d)
 $cases['renewal on hold']=[$d->fresh(),'active','Active','Not sent. Check request #'.$held->id.'.'];
 // Request #42: held, released, finished while sync was paused. The hold's alert is over, whatever the Sync says.
 $d=$row('active','register','succeeded',null,730);
-ObligationAlerts::record($d,'operation_review',time()-60,(int)$d->latestAcquisition->id);
+ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$d->latestAcquisition->id);
 $cases['finished request with an alert from its hold']=[$d,'active','Active',null];
 
 $caseList=static fn()=>Livewire::actingAs($viewer)->test(ListDomains::class)
@@ -191,9 +197,9 @@ same('Not sent. Orders are off for this account.',RequestFacts::reason($stopped-
 Account::where('server_id',$stopped->server_id)->update(['processing_enabled'=>true]);
 // An inspection closes only what is proven cleared, and the alert never flips while a fix moves along.
 $apart=static fn(Domain $d)=>DB::table('domains_domains')->where('id',$d->id)->update(['domain'=>'w2-inspect-'.$d->id.'.example.com']);
-$inspect=static function(Domain $d,array $raised=[]): void {
-    $d=$d->fresh(); $now=time();
-    ObligationAlerts::finish($d,[...ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$now),...$raised],$now);
+$inspect=static function(Domain $d,array $raised=[]) use ($timestamp): void {
+    $d=$d->fresh();
+    ObligationAlerts::finish($d,[...ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$timestamp),...$raised],$timestamp);
 };
 $open=static fn(Domain $d,string $code,?int $id)=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',$code)
     ->where('operation_id',$id)->whereNull('resolved_at')->exists();
@@ -205,7 +211,7 @@ foreach ([['queued',[]],['running',[]],['succeeded',$confirmed($fix)],['succeede
 }
 $review='Registrar request needs a check. Check request #'.$movingOriginal->id.'.'; $paying='Customer has not paid the invoice. Not sent yet.';
 $check('Alert while a fix moves along',[['queued',true,$review],['running',true,$review],['succeeded',false,$paying],['succeeded',false,$paying]],$seen);
-[$closed,$closedOriginal]=$renewing('succeeded'); $apart($closed); ObligationAlerts::record($closed,'template_failed',time()); $inspect($closed);
+[$closed,$closedOriginal]=$renewing('succeeded'); $apart($closed); ObligationAlerts::record($closed,'template_failed',$timestamp); $inspect($closed);
 $check('Finished fix closes',false,$open($closed,'operation_review',$closedOriginal->id));
 $check('Inspection leaves other work open',true,$open($closed,'template_failed',null));
 foreach ([null,'rejected'] as $state) {
@@ -213,27 +219,27 @@ foreach ([null,'rejected'] as $state) {
     $check('Unfinished fix stays open: '.($state??'none'),true,$open($kept,'operation_review',$keptOriginal->id));
 }
 $gone=$row('registration_pending',null,null); $apart($gone); $goneRequest=$request($gone,'register','queued',$released());
-ObligationAlerts::record($gone,'operation_review',time()-60,(int)$goneRequest->id); $inspect($gone);
+ObligationAlerts::record($gone,'operation_review',$timestamp-60,(int)$goneRequest->id); $inspect($gone);
 $check('Released hold closes',false,$open($gone,'operation_review',$goneRequest->id));
 $stuck=$row('registration_pending',null,null,null,120); $apart($stuck); $stuckRequest=$request($stuck,'register','held');
-ObligationAlerts::record($stuck,'operation_review',time()-60,(int)$stuckRequest->id); $inspect($stuck);
+ObligationAlerts::record($stuck,'operation_review',$timestamp-60,(int)$stuckRequest->id); $inspect($stuck);
 $check('Request still on hold stays open',true,$open($stuck,'operation_review',$stuckRequest->id));
 // Success closes the alert at once, so the Open alerts filter agrees, and a saved money difference keeps it.
-$settle=static function(array $policy) use ($row, $apart, $request, $open): bool {
+$settle=static function(array $policy) use ($row, $apart, $request, $open, $timestamp): bool {
     $d=$row('registration_pending',null,null); $apart($d); $op=$request($d,'register','running',['policy'=>$policy]);
-    ObligationAlerts::record($d,'operation_review',time()-60,(int)$op->id); $op->update(['state'=>'succeeded']);
+    ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$op->id); $op->update(['state'=>'succeeded']);
     return $open($d,'operation_review',$op->id);
 };
 $check('Success closes the alert with no inspection',false,$settle([]));
 $check('Success with a difference keeps the alert',true,$settle(['reconciliation'=>['staff_alert'=>true,'reason'=>'charge_changed']]));
-$named=$row('registration_pending','register','held','staff_review_required'); ObligationAlerts::record($named,'operation_review',time(),(int)$named->latestAcquisition->id);
+$named=$row('registration_pending','register','held','staff_review_required'); ObligationAlerts::record($named,'operation_review',$timestamp,(int)$named->latestAcquisition->id);
 $check('Held request is named once, not again on the Registrar row',false,str_contains((string)DomainFacts::for($named)['Registrar']['sub'],'needs a check'));
 $apart($named);
 $planned=$row('active',null,null,null,730); $apart($planned); $plannedRequest=$request($planned,'renew','awaiting_payment',$sent($planned));
-$plannedKey=ObligationAlerts::record($planned,'held_obligation',time(),(int)$plannedRequest->id); $inspect($planned,[$plannedKey]);
+$plannedKey=ObligationAlerts::record($planned,'held_obligation',$timestamp,(int)$plannedRequest->id); $inspect($planned,[$plannedKey]);
 $check('Alert raised by this inspection stays open',true,$open($planned,'held_obligation',$plannedRequest->id));
 // Waits the system retries on its own raise nothing. Anything abnormal alerts at once.
-$read=static fn(?string $status,string $reason='original_attempt_unresolved')=>['reconciliation'=>['staff_alert'=>true,'reason'=>$reason,...($status?['transfer_status'=>$status,'read_at'=>time()]:[])]];
+$read=static fn(?string $status,string $reason='original_attempt_unresolved')=>['reconciliation'=>['staff_alert'=>true,'reason'=>$reason,...($status?['transfer_status'=>$status,'read_at'=>$timestamp]:[])]];
 $sentOk=['seal'=>'sealed','execution'=>['disposition'=>'pending']]; $retry=['renewal_execution'=>['staff_alert'=>true,'reason'=>'retry','refundable_later'=>false]];
 foreach ([
     'pending transfer'=>[false,'transfer','uncertain','reconciliation_required',$read('pending'),120,1,$sentOk],
@@ -263,7 +269,7 @@ foreach ([
 $quiet=$row('transfer_pending',null,null); $apart($quiet);
 $quietRequest=$request($quiet,'transfer','uncertain',['safe_code'=>'reconciliation_required','policy'=>$read('pending')]);
 sealTransferForPolling($quietRequest,now()->subDay()->getTimestamp(), reply: array_diff_key($sentOk, ['seal'=>true]));
-$quietKey=ObligationAlerts::record($quiet,'operation_review',time()-60,(int)$quietRequest->id); $inspect($quiet);
+$quietKey=ObligationAlerts::record($quiet,'operation_review',$timestamp-60,(int)$quietRequest->id); $inspect($quiet);
 $check('Wait closes an older alert',false,$open($quiet,'operation_review',$quietRequest->id));
 $check('Closed alert keeps its record',1,DB::table('domains_obligation_alerts')->where('alert_key',$quietKey)->count());
 sealTransferForPolling($quietRequest,now()->subDays(8)->getTimestamp()); $inspect($quiet);
@@ -405,7 +411,7 @@ $accounts->update(['processing_enabled'=>true]);
 // A registrar-confirmed pending transfer has a scheduled read, not a staff task.
 $d=$row('transfer_pending','transfer','uncertain','reconciliation_required');$op=$d->latestAcquisition;
 $op->update(['policy'=>['reconciliation'=>['transfer_status'=>'pending','reason'=>'transfer_pending','staff_alert'=>false]]]);
-sealTransferForPolling($op,time());
+sealTransferForPolling($op,$timestamp);
 $d=$d->fresh();$status=DomainFacts::status($d);
 expect(!$status['act']&&!str_contains((string)$status['step'],'Check request'), 'Pending transfer never asks staff to check what the worker is watching');
 same('pending_transfer',$status['key'],'A transfer monitored by the registrar keeps its pending state');
@@ -415,16 +421,16 @@ same('In progress',RequestFacts::status($op->fresh())['label'],'Pending transfer
 expect(!Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::whereKey($op->id),['under_review'])->exists(),'Pending transfer is excluded from staff review filters');
 expect(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::status(Operation::whereKey($op->id),['in_progress'])->exists(),'Pending transfer is included in its displayed status filter');
 // The sweep clears its review alert, so an older saved one and the domain page head ask nothing of staff either.
-Auth::setUser($viewer);ObligationAlerts::record($d,'operation_review',time()-60,(int)$op->id);$d=$d->fresh();
+Auth::setUser($viewer);ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$op->id);$d=$d->fresh();
 same([],Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs::for([$d])[$d->id]['alerts'],'A saved review alert on the automatic wait is outdated');
 same(null,DomainFacts::notice($d),'The domain page head names no request to check during the automatic wait');
 expect(!DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count leaves the automatic wait out');
 // An accepted transfer before its first status read is the same automatic wait in the sweep, the list and the count.
 $d=$row('transfer_pending','transfer','uncertain','reconciliation_required');$op=$d->latestAcquisition;
-$op->update(['policy'=>['reconciliation'=>['reason'=>'transfer_read_deferred','polls'=>0,'read_at'=>time()]]]);
-sealTransferForPolling($op,time(), reply: ['execution'=>['disposition'=>'accepted']]);
+$op->update(['policy'=>['reconciliation'=>['reason'=>'transfer_read_deferred','polls'=>0,'read_at'=>$timestamp]]]);
+sealTransferForPolling($op,$timestamp, reply: ['execution'=>['disposition'=>'accepted']]);
 $d=$d->fresh();$op=$op->fresh();
-same(ObligationAlerts::CLEAR,ObligationAlerts::review($op,$d->operations()->get(),$d,time()),'The sweep reads the first-poll wait as clear');
+same(ObligationAlerts::CLEAR,ObligationAlerts::review($op,$d->operations()->get(),$d,$timestamp),'The sweep reads the first-poll wait as clear');
 $status=DomainFacts::status($d);
 expect(!$status['act'],'The list asks nothing of staff before the first transfer read: '.$status['step']);
 expect(!DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count leaves the first-poll wait out');
@@ -432,32 +438,32 @@ expect(!Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::sta
 
 // A current record hold with no work row stopped sync: the count, the list and the sweep read it as the domain page does.
 $observation=static fn(Domain $d)=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','observation_review')->whereNull('resolved_at')->exists();
-$sweep=static fn(Domain $d)=>ObligationAlerts::finish($d,ObligationAlerts::retained(['domain'=>$d,'operations'=>collect()],time()),time());
-$d=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::hold($d,'caa_unsupported',new DateTimeImmutable());$d=$d->fresh();
+$sweep=static fn(Domain $d)=>ObligationAlerts::finish($d,ObligationAlerts::retained(['domain'=>$d,'operations'=>collect()],$timestamp),$timestamp);
+$d=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::hold($d,'caa_unsupported',$instant);$d=$d->fresh();
 same(0,DB::table('domains_observation_work')->where('domain_id',$d->id)->count(),'The held domain has no work row');
 expect(Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::stopped($d),'The domain page reads the hold without a job as stopped');
 expect(DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count includes the hold without a job');
 expect(isset(Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::stoppedIds(collect([$d]))[$d->id]),'The list reads the hold without a job as stopped');
 $sweep($d);expect($observation($d),'The sweep records the hold without a job');
 // The sweep uses the reader's retry limit and stopped codes: a retry still queued is clear, a stopped incomplete read is not.
-$d=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($d,new DateTimeImmutable());
+$d=$row('active',null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($d,$instant);
 $work=Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d);
-$work->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>time()+600]);ObligationAlerts::record($d,'observation_review',time()-60);
+$work->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp+600]);ObligationAlerts::record($d,'observation_review',$timestamp-60);
 $sweep($d);expect(!$observation($d),'A failed read with its retry queued is not a stopped sync');
 $work->update(['safe_code'=>'records_incomplete','tries'=>0]);
 $sweep($d);expect($observation($d),'A stopped incomplete read is a stopped sync');
 // The list and the count read held domains in a fixed number of queries per page, never per domain.
 $records='Paymenter\\Extensions\\Servers\\Domains\\Holding\\Observation\\ObservationRecords';
-$heldPage=collect(range(1,3))->map(function()use($row,$records){$h=$row('active',null,null);$records::hold($h,'caa_unsupported',new DateTimeImmutable());return $h->fresh();});
+$heldPage=collect(range(1,3))->map(function()use($row,$records,$instant){$h=$row('active',null,null);$records::hold($h,'caa_unsupported',$instant);return $h->fresh();});
 $queries=static function(Illuminate\Support\Collection $page)use($records):int{DB::enableQueryLog();DB::flushQueryLog();$records::stoppedIds($page);$n=count(DB::getQueryLog());DB::disableQueryLog();return $n;};
 same($queries($heldPage->take(1)),$queries($heldPage),'Three held domains read in the same number of queries as one');
 // Disabled record reads need recovery only without a next read; active holdings and transient retries keep theirs.
 $heldWork=collect();$stoppedExpected=[];
 foreach ([['grace','records_disabled',true],['active','read_failed',false],['active','records_disabled',false]] as [$status,$code,$stopped]) {
-    $h=$row($status,null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($h,new DateTimeImmutable());
+    $h=$row($status,null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($h,$instant);
     Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($h)->update(['safe_code'=>$code,
-        'tries'=>Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::LIMIT-1,'due_at'=>time()+600]);
-    $records::hold($h,'caa_unsupported',new DateTimeImmutable());$h=$h->fresh();$heldWork->push($h);
+        'tries'=>Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::LIMIT-1,'due_at'=>$timestamp+600]);
+    $records::hold($h,'caa_unsupported',$instant);$h=$h->fresh();$heldWork->push($h);
     $stoppedExpected[$h->id]=$stopped;
     same($stopped,Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::status($h)['next_read']===null,'The fixture stops only when no next read is scheduled');
 }
@@ -469,9 +475,9 @@ foreach ($heldWork as $h) {
     same($stoppedExpected[$h->id],isset($stoppedIds[$h->id]),'The stopped list preserves scheduled reads for disabled records and retries below the limit');
 }
 // A held grace domain with its retry queued is read again by the scheduler, so sync has not stopped.
-$d=$row('grace',null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($d,new DateTimeImmutable());
-Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>time()+600]);
-$records::hold($d,'caa_unsupported',new DateTimeImmutable());$d=$d->fresh();
+$d=$row('grace',null,null);Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::queueInitial($d,$instant);
+Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::current($d)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp+600]);
+$records::hold($d,'caa_unsupported',$instant);$d=$d->fresh();
 expect(!$records::stopped($d)&&!isset($records::stoppedIds(collect([$d]))[$d->id]),'A held grace domain with its retry queued has not stopped sync');
 $d=$row('registration_pending','register','held','staff_review_required');
 expect(DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'A visible staff task counts even before a saved alert is written');

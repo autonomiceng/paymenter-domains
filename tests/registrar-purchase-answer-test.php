@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
+require_once __DIR__.'/Support/fixture-checkpoint.php';
 require_once __DIR__.'/Support/native-financial-snapshot.php';
 require __DIR__.'/Support/WireLimit.php';
 use App\Models\Credit;
@@ -278,11 +279,27 @@ if (property_exists($successor, 'purchaseEvidence')) {
 same([$before, $calls], [nativeFinancialSnapshot($op), $registration->calls], 'Read interruption leaves the holding, payment and send count unchanged');
 
 $inquiryFailures = [];
-foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-order',
-    'empty-object', 'missing-term', 'evidence-280', 'list-limit', 'non-exact-name', 'list-280', 'term'] as $fault) {
-    $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
-    $registration->mode = 'unknown';
-    $op = $runRegistration($nsNew(placeholderComFixtureName('support-inquiry-'.$fault.'-placeholder.com')));
+$nativeInquiries = ['incomplete', 'timeout', 'missing-order', 'list-limit'];
+$recordedInquiries = ['http-timeout', 'invalid-reply', 'empty-object', 'missing-term',
+    'evidence-280', 'non-exact-name', 'list-280', 'term'];
+$restoreInquiry = null;
+foreach ([...$nativeInquiries, ...$recordedInquiries] as $fault) {
+    $recorded = in_array($fault, $recordedInquiries, true);
+    if ($recorded && $restoreInquiry !== null) {
+        $restoreInquiry();
+        $op = Operation::findOrFail($recordedInquiryId);
+    } else {
+        $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z');
+        $makeEngine($binding, $exchange);
+        $registration->mode = 'unknown';
+        $fixture = $recorded ? 'recorded' : $fault;
+        $op = $runRegistration($nsNew(placeholderComFixtureName('support-inquiry-'.$fixture.'-placeholder.com')));
+        if ($recorded) {
+            // Fork from a committed paid attempt with its original funding, seal and unknown reply.
+            $recordedInquiryId = $op->id;
+            $restoreInquiry = nativeRegistrarCheckpoint($clock, $registration, $wireState);
+        }
+    }
     $before = nativeFinancialSnapshot($op);
     $sends = $registration->calls;
     $gap = $fault !== 'term';
@@ -318,13 +335,22 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
                 'The read allowance admits the list and defers its listed order detail');
         }
     }
-    if ($fault === 'missing-order') { same(['listOrders', 'getDomainInfo'], $wireState->calls, 'Unusable history was read before the attributable domain refusal'); }
+    $expectedCalls = match ($fault) {
+        'list-limit' => ['listOrders'],
+        'incomplete', 'missing-term', 'non-exact-name', 'term' => ['listOrders', 'orderDetails', 'getDomainInfo'],
+        default => ['listOrders', 'getDomainInfo'],
+    };
+    same($expectedCalls, $wireState->calls, 'The fault is exercised through its expected reads: '.$fault);
     $first = OperationAttempts::sealed((int) $op->id, $step);
     $clock->instant = $clock->now()->modify('+251 seconds');
     $wireState->orders = []; $wireState->fault = 'no-domain'; $wireState->calls = [];
     $op = $reconcile->run($op->id);
     same(['listOrders', 'getDomainInfo'], $wireState->calls, 'The successor reads an explicit empty history and the same refusal');
     $after = OperationAttempts::sealed((int) $op->id, $step);
+    same([null, null, null, null], [
+        $clean->purchaseEvidence->order, $first->purchaseEvidence->order, $after->purchaseEvidence->order,
+        OperationAttempts::evidence((int) $op->id, $after->token->attemptId, 'acquisition_charge'),
+    ], 'The fault and successor do not retain charge evidence: '.$fault);
     $revision = $prior + (int) $gap;
     if ([$first->readUnresolved, $first->readToken, $first->purchaseEvidence->revision,
         $after->readUnresolved, $after->readToken, $after->purchaseEvidence->revision, $after->purchaseEvidence->conflict]

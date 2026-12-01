@@ -95,10 +95,11 @@ final readonly class AcquisitionDispatch
         $admission = $ready->query->action === Action::Register
             ? ['registration_admission' => ['premium' => false, 'name' => $ready->query->name, 'years' => $ready->query->years, 'cost' => $cost]]
             : ['transfer_admission' => $ready->transfer];
+        $reference = AcquisitionSealFunding::reference($op->acquisitionAttempt()->originId(), $paid);
         $token = $claimed->acquisitionWorker;
         $revision = $op->transition_revision + 1;
         if ($this->attempts->seal($token, new SealTerms($revision, $op->request_fingerprint, $ready->cost, $op->action, $until),
-            ['funding' => $paid, 'window' => $window->seal($op->action === 'transfer'), ...$admission]) !== Transition::Applied) {
+            ['funding_reference' => $reference, 'window' => $window->seal($op->action === 'transfer'), ...$admission]) !== Transition::Applied) {
             throw new \DomainException('Acquisition claim changed.');
         }
         $op->acquisitionWorker = $token;
@@ -170,8 +171,7 @@ final readonly class AcquisitionDispatch
         $attempt = $current->acquisitionAttempt();
         $saved = $snapshot->acquisitionAttempt();
         return !$current->hasInlineAttempt() && !$snapshot->hasInlineAttempt()
-            && $attempt?->attempt() === $saved?->attempt()
-            && $attempt?->claimFunding() === $saved?->claimFunding() && $attempt?->sealFunding() === $saved?->sealFunding()
+            && ($attempt && $saved ? $attempt->matchesDispatchEvidence($saved) : $attempt === $saved)
             && $current->receiptFunding() === $snapshot->receiptFunding()
             && $current->cost === $snapshot->cost && $current->operationPolicy() === $snapshot->operationPolicy();
     }
