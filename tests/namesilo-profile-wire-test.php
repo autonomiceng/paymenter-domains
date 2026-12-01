@@ -41,7 +41,7 @@ foreach(['ok','unsent','lost','badread','readfail','drift'] as $mode){
         same(0,DB::transactionLevel(),'Physical send outside financial and ledger locks');
         if($command==='contactAdd'){
             $row=ProfileContactOperation::where('operation_id',$op->id)->sole();same('sealed',$row->state,'Independent profile seal committed');
-            expect(isset($row->attempt['dispatch_at']),'Independent profile authority consumed');same('absent',$op->fresh()->attempt['seal'],'Contact creation precedes purchase seal');
+            expect(isset($row->attempt['dispatch_at']),'Independent profile authority consumed');same(false,$op->fresh()->acquisitionAttemptFacts()?->sealed(),'Contact creation precedes purchase seal');
             expect(!$profileTransport->reservation->unconsumed((int)$row->id),'Profile physical handoff consumes its own grant');
             expect(!$purchaseTransport->reservation->unconsumed((int)$op->id),'Profile never arms the purchase grant');
             if($mode==='lost'){throw new \RuntimeException('Synthetic lost contactAdd response');}
@@ -52,7 +52,7 @@ foreach(['ok','unsent','lost','badread','readfail','drift'] as $mode){
         }
         if($command==='registerDomain'){
             same('verified',ProfileContactOperation::where('operation_id',$op->id)->sole()->state,'Purchase requires durable verified profile');
-            same('sealed',$op->fresh()->attempt['seal'],'Purchase owns its separate funded seal');
+            same(true,$op->fresh()->acquisitionAttemptFacts()?->sealed(),'Purchase owns its separate funded seal');
         }
         return $exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
     };
