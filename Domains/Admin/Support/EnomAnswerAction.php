@@ -39,7 +39,8 @@ final class EnomAnswerAction
         $refund = $totals === [] ? '' : 'Status checks recorded USD '.implode(' and USD ', $totals).'. ';
         return Action::make('enom_answer')->label(self::button($op))->modalHeading(self::label($op))->color('gray')
             // While an automatic check is scheduled the system can still read the result itself, so staff wait for it before asking support.
-            ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('enom_answer'))&&Answers::ready($op,app(Clock::class)->now())&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::scheduled($op))
+            ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('enom_answer'))&&Answers::ready($op,app(Clock::class)->now())
+                &&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::scheduled($op)&&($identity??Answers::reviewIdentity($op))!=='')
             ->modalDescription('Record what '.$registrar.' support found for Request #'.$id.'. Saving sends nothing to '.$registrar.'.')
             ->modalSubmitActionLabel('Record answer')->schema([
                 Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'enom_answer',$stamp)),

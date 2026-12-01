@@ -42,8 +42,10 @@ class RegistrarAnswers
     {
         if ($op->action === 'renew') { return self::identity($op); }
         $lock = DB::transactionLevel() > 0;
-        $attempt = PurchaseFinalAnswer::attempt($op, $lock);
-        return self::purchaseReviewIdentity($op, $attempt, $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null);
+        try {
+            $attempt = PurchaseFinalAnswer::attempt($op, $lock);
+            return self::purchaseReviewIdentity($op, $attempt, $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null);
+        } catch (DecryptException|\JsonException) { return ''; }
     }
 
     private static function purchaseReviewIdentity(Operation $op, ?AttemptFacts $attempt, ?PurchaseFinalAnswer $prior): string
