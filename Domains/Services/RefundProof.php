@@ -40,6 +40,10 @@ final class RefundProof
         $lock = DB::transactionLevel() > 0;
         if (!($facts = PurchaseFinalAnswer::attempt($op, $lock)) || $facts->readToken !== null || $facts->readUntil !== null
             || PurchaseFinalAnswer::contradictsFinality($op, $d, $facts, $lock)) { return null; }
+        try {
+            $attempt = $op->acquisitionAttempt();
+            if ($attempt?->facts->token != $facts->token || $attempt->sealFunding() === null) { return null; }
+        } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return null; }
         $revision = $facts->purchaseEvidence->revision;
         $proof = ['attempt_id' => $facts->token->attemptId, 'revision' => $revision, 'answer_id' => null];
         if (RegistrationRefusals::proved($op, $d, $facts) && !$facts->purchaseEvidence->positive() && !$facts->readUnresolved) {

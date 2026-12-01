@@ -154,7 +154,7 @@ function copyRenewalHoldingLedger(Operation $original, Operation $retained, arra
         $facts = OperationAttempts::decodeEvidence($row->evidence);
         $facts = match ($row->kind) {
             'claim' => ['identity' => $attempt['claim_key'], 'digest' => $digest, 'funding' => $funding],
-            'admission' => [...$facts, 'funding' => $funding, 'registration_admission' => $attempt['registration_admission'],
+            'admission' => [...array_diff_key($facts, ['funding_reference' => true]), 'funding' => $funding, 'registration_admission' => $attempt['registration_admission'],
                 'window' => [...$facts['window'], 'authority_id' => $authorities[$facts['window']['authority_id']]]],
             'reply' => [...$facts, 'evidence' => $attempt['evidence']],
             'decision' => [...$facts, 'registration' => $attempt['registration']],

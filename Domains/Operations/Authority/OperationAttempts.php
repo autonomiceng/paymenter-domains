@@ -88,7 +88,7 @@ final class OperationAttempts
             if ($stored !== []) { return $unresolved; }
             if (!$rows) { return new PurchaseSendDecision(PurchaseSendState::NeverClaimed); }
 
-            $evidence = self::evidenceMany([$id], ['claim', 'admission', 'test_capacity', 'capacity'], $lock)[$id] ?? [];
+            $evidence = self::evidenceMany([$id], ['claim', 'admission', 'test_capacity', 'capacity'], $lock, [$id => (int) $step->id])[$id] ?? [];
             $prior = $origin = null;
             foreach ($rows as $index => $row) {
                 $facts = self::facts($id, $step, $row);
@@ -112,9 +112,9 @@ final class OperationAttempts
                 // Missing pre-seal funding blocks readmission at its funding gate. It cannot establish a send.
                 if (!is_string($origin['digest'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $origin['digest'])
                     || (array_key_exists('funding', $origin) && !is_array($origin['funding']))
-                    || ($facts->sealed() && (!isset($origin['funding']) || $origin['digest'] !== $facts->requestDigest
-                        || ($proof['admission']['source'] ?? null) !== 'local'
-                        || ($proof['admission']['evidence']['funding'] ?? null) !== $origin['funding']))) { return $unresolved; }
+                    || ($facts->sealed() && AcquisitionSealFunding::resolve($facts, $proof['admission'] ?? null, $origin['id'], $origin) === null)) {
+                    return $unresolved;
+                }
 
                 if ($facts->current) {
                     $state = $facts->sealed() ? PurchaseSendState::LocalRefusal : PurchaseSendState::PreSeal;
@@ -330,16 +330,33 @@ final class OperationAttempts
      * The first evidence of each kind for the given operations in one read, keyed by operation id, then attempt id
      * (0 for operation-level evidence), then kind. A row that no longer decrypts reads as UNREADABLE, so it never
      * hides the evidence of another operation.
+     * @param ?array<int, int> $acquisitionSteps Restrict evidence to each operation's exact step and reject competing claim or seal rows.
      */
-    public static function evidenceMany(array $operationIds, array $kinds, bool $lock = false): array
+    public static function evidenceMany(array $operationIds, array $kinds, bool $lock = false, ?array $acquisitionSteps = null): array
     {
         if (!$operationIds || !$kinds) { return []; }
         $found = [];
-        $rows = DB::table(OperationSchema::EVIDENCE)->whereIn('operation_id', $operationIds)->whereIn('kind', $kinds)
-            ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('id')->get();
+        $table = OperationSchema::EVIDENCE;
+        $query = DB::table($table)->whereIn("$table.operation_id", $operationIds)->whereIn("$table.kind", $kinds)->select("$table.*");
+        if ($acquisitionSteps !== null) {
+            $query->join(OperationSchema::ATTEMPTS.' as a', 'a.id', '=', "$table.attempt_id")
+                ->whereIn('a.step_id', array_values($acquisitionSteps))->addSelect('a.step_id', 'a.ordinal', 'a.claim_key');
+        }
+        $rows = $query->when($lock, fn ($q) => $q->lockForUpdate())->orderBy("$table.id")->get();
         foreach ($rows as $row) {
-            $slot = &$found[(int) $row->operation_id][(int) ($row->attempt_id ?? 0)][$row->kind];
-            if ($slot === null) { try { $slot = self::decodeEvidenceRow($row); } catch (DecryptException|\JsonException) { $slot = self::UNREADABLE; } }
+            $id = (int) $row->operation_id;
+            if ($acquisitionSteps !== null && ($acquisitionSteps[$id] ?? null) !== (int) $row->step_id) { continue; }
+            $slot = &$found[$id][(int) ($row->attempt_id ?? 0)][$row->kind];
+            if ($slot === null) {
+                try {
+                    $slot = self::decodeEvidenceRow($row);
+                    if ($acquisitionSteps !== null && $row->kind === 'claim') {
+                        $slot += ['attempt_ordinal' => (int) $row->ordinal, 'attempt_claim_key' => $row->claim_key];
+                    }
+                } catch (DecryptException|\JsonException|\TypeError) { $slot = self::UNREADABLE; }
+            } elseif ($acquisitionSteps !== null && in_array($row->kind, ['claim', 'admission'], true)) {
+                $slot = self::UNREADABLE;
+            }
             unset($slot);
         }
         return $found;

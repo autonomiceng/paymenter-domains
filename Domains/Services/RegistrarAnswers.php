@@ -26,7 +26,8 @@ class RegistrarAnswers
     {
         try {
             if (AcquisitionAttempt::key($op->action)) {
-                $op->acquisitionAttempt()?->sealFunding();
+                $attempt = $op->acquisitionAttempt();
+                if ($attempt?->sealed() && $attempt->sealFunding() === null) { return false; }
                 return !$op->hasInlineAttempt() && ($op->state !== 'rejected'
                     || $op->acquisitionTerminalProof() !== OperationAttempts::UNREADABLE);
             }

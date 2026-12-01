@@ -5,11 +5,11 @@ require __DIR__.'/native-app.php';
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, ReadToken, SealTerms, StepKey, Transition, WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionSealFunding, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, ReadToken, SealTerms, StepKey, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Services\FoundationSchema;
 
 // Registry does not install the operation tables yet; this test installs them beside the foundation.
@@ -89,6 +89,36 @@ $decision = OperationAttempts::purchaseSend($operationRow);
 same(PurchaseSendState::PreSeal, $decision->state, 'A durable refusal permits the current pre-seal worker');
 expect($decision->latest?->token == $current, 'The decision retains the exact current worker');
 $history = DB::table(OperationSchema::EVIDENCE)->where('attempt_id', $previous->attemptId);
+$origin = (clone $history)->where('kind', 'claim');
+$originalRow = $origin->sole();
+$encode = static fn (array $facts): string => Crypt::encryptString(json_encode($facts, JSON_THROW_ON_ERROR));
+$admission = (clone $history)->where('kind', 'admission');
+$reference = AcquisitionSealFunding::reference($previous->attemptId, $funding);
+$fundedSeal = ['funding_reference' => $reference];
+$sendState = static fn () => DB::transaction(fn () => OperationAttempts::purchaseSend($operationRow, true)->state);
+$admission->update(['evidence' => $encode($fundedSeal)]);
+same(PurchaseSendState::PreSeal, $sendState(), 'A referenced retired seal preserves valid negative send proof');
+foreach ([
+    ['funding' => ['invoice_id' => 2]],
+    ['funding_reference' => [...$reference, 'origin_attempt_id' => $current->attemptId]],
+    ['funding_reference' => [...$reference, 'proof_digest' => str_repeat('0', 64)]],
+    [...$fundedSeal, 'funding' => $funding],
+    [],
+] as $invalidSeal) {
+    $admission->update(['evidence' => $encode($invalidSeal)]);
+    same(PurchaseSendState::Unresolved, $sendState(), 'An invalid or ambiguous seal cannot prove a retired attempt unsent');
+}
+$admission->update(['evidence' => $encode($fundedSeal)]);
+$origin->delete();
+same(PurchaseSendState::Unresolved, $sendState(), 'A seal cannot replace a missing original claim');
+DB::table(OperationSchema::EVIDENCE)->insert((array) $originalRow);
+$origin->update(['evidence' => 'unreadable']);
+same(PurchaseSendState::Unresolved, $sendState(), 'A seal cannot replace unreadable original funding');
+$origin->update(['evidence' => $originalRow->evidence]);
+$duplicate = hash('sha256', 'second-claim-proof');
+DB::table(OperationSchema::EVIDENCE)->insert(array_replace(array_diff_key((array) $originalRow, ['id' => true]), ['authority_key' => $duplicate]));
+same(PurchaseSendState::Unresolved, $sendState(), 'Competing original claim rows cannot prove a retired attempt unsent');
+DB::table(OperationSchema::EVIDENCE)->where('authority_key', $duplicate)->delete();
 (clone $history)->where('kind', 'reply')->update(['evidence' => 'unreadable']);
 same(PurchaseSendState::Unresolved, OperationAttempts::purchaseSend($operationRow)->state,
     'Unreadable earlier send proof blocks decisions on the latest claim');

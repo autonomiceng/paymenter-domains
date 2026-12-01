@@ -67,6 +67,9 @@ final class RequestFacts
             }
             $purchase=AcquisitionAttempt::key($op->action)!==null;
             $acquisition=$purchase?$op->acquisitionAttempt():null;
+            if ($acquisition?->sealed() && $acquisition->hasOriginalClaim() && $acquisition->sealFunding()===null) {
+                throw new \DomainException('Acquisition seal funding unavailable.');
+            }
             $a=$purchase?[]:$op->attempt??[];
             $p=$op->policy??[]; $f=$op->funding??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
             $untouched=match (true) {

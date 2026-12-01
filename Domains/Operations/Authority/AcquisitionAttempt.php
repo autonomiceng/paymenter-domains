@@ -24,13 +24,15 @@ final readonly class AcquisitionAttempt
         $key = self::key($action);
         $facts = $key ? OperationAttempts::latest($id, $key, $lock) : null;
         if (!$facts) { return null; }
-        return self::fromRows($facts, $action, OperationAttempts::evidenceMany([$id], self::KINDS, $lock)[$id] ?? []);
+        $rows = OperationAttempts::evidenceMany([$id], self::KINDS, $lock, [$id => $facts->token->stepId]);
+        return self::fromRows($facts, $action, $rows[$id] ?? []);
     }
 
     /** One bad attempt must fail closed at its own reader without hiding the other rows. */
     public static function many(array $facts, bool $lock = false): array
     {
-        $rows = OperationAttempts::evidenceMany(array_keys($facts), self::KINDS, $lock);
+        $steps = array_map(static fn (array $entry): int => $entry['facts']->token->stepId, $facts);
+        $rows = OperationAttempts::evidenceMany(array_keys($facts), self::KINDS, $lock, $steps);
         $attempts = [];
         foreach ($facts as $id => ['facts' => $attempt, 'action' => $action]) {
             try { $attempts[$id] = self::fromRows($attempt, $action, $rows[$id] ?? []); }
@@ -58,18 +60,18 @@ final readonly class AcquisitionAttempt
             throw new \DomainException('Acquisition claim evidence unavailable.');
         }
         $origin = $claim['evidence'];
-        if (isset($origin['origin_attempt_id'])) {
-            $original = $rows[$origin['origin_attempt_id']]['claim'] ?? [];
-            if (($original['source'] ?? null) !== 'local' || ($original['outcome'] ?? null) !== 'claimed') {
+        if (array_key_exists('origin_attempt_id', $origin)) {
+            $originId = $origin['origin_attempt_id'];
+            $original = is_int($originId) ? $rows[$originId]['claim'] ?? [] : [];
+            if (($original['source'] ?? null) !== 'local' || ($original['outcome'] ?? null) !== 'claimed'
+                || $original['attempt_ordinal'] >= $facts->token->ordinal
+                || ($original['evidence']['identity'] ?? null) !== $original['attempt_claim_key']
+                || array_key_exists('origin_attempt_id', $original['evidence'])) {
                 throw new \DomainException('Original acquisition claim unavailable.');
             }
-            $origin = [...$original['evidence'], 'origin_attempt_id' => $origin['origin_attempt_id']];
+            $origin = [...$original['evidence'], 'origin_attempt_id' => $originId];
         }
         if (!is_string($origin['identity'] ?? null)) { throw new \DomainException('Original acquisition identity unavailable.'); }
-        if ($facts->sealed() && !$facts->released && ($current['test_capacity']['outcome'] ?? null) !== 'fresh'
-            && !isset($current['admission']['evidence'])) {
-            throw new \DomainException('Acquisition admission evidence unavailable.');
-        }
         return new self($facts, $action, $current, $origin, $history);
     }
 
@@ -109,7 +111,11 @@ final readonly class AcquisitionAttempt
     { return $this->hasOriginalClaim() && is_array($this->origin['funding'] ?? null) ? $this->origin['funding'] : null; }
 
     public function sealFunding(): ?array
-    { return $this->sealed() ? ($this->admission()['funding'] ?? null) : null; }
+    {
+        return $this->sealed() && $this->hasOriginalClaim()
+            ? AcquisitionSealFunding::resolve($this->facts, $this->rows['admission'] ?? null, $this->originId(), $this->origin)
+            : null;
+    }
 
     private function admission(): array
     { return $this->sealed() ? ($this->rows['admission']['evidence'] ?? throw new \DomainException('Acquisition admission evidence unavailable.')) : []; }

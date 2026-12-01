@@ -46,7 +46,13 @@ foreach ($recoveryCases as $phase) {
         $result = $engine->execute($op->id);
         same($calls + 1, $writer->calls, 'Readmission gives the fresh worker one send');
         same('sealed', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Only the replacement can seal');
-        same($claimed->acquisitionAttempt()->claimFunding(), $result->acquisitionAttempt()->claimFunding(), 'Readmission preserves frozen funding');
+        $original = $claimed->acquisitionAttempt();
+        $resumed = $result->acquisitionAttempt();
+        $admission = OperationAttempts::evidence((int) $result->id, $resumed->facts->token->attemptId, 'admission')['evidence'];
+        same($original->originId(), $admission['funding_reference']['origin_attempt_id'] ?? null, 'The replacement seal names the original claim');
+        expect(!array_key_exists('funding', $admission), 'The seal does not duplicate original funding');
+        same($original->claimFunding(), $resumed->claimFunding(), 'Readmission preserves frozen funding');
+        same($original->claimFunding(), $resumed->sealFunding(), 'A fresh read resolves the seal to original funding');
         expect(OperationAttempts::attempt($claimed->acquisitionWorker)->released, 'Readmission retires the original worker');
     }
     $clock->instant = $clock->instant->modify('-361 seconds');

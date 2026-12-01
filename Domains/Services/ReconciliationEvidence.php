@@ -25,6 +25,7 @@ final class ReconciliationEvidence
             if (!$sealed?->current || $sealed->sealedAt === null || !$sealed->requestDigest || AcquisitionAttempt::conflicts($op)) {
                 throw new \DomainException('No sealed acquisition attempt.');
             }
+            if ($purchase?->sealFunding() === null) { throw new \DomainException('Acquisition seal funding unavailable.'); }
             $window = $op->acquisitionSealWindow() ?? throw new \DomainException('Missing sealed acquisition window.');
             $start = AcquisitionWindow::time($window['start']);
             $end = AcquisitionWindow::time($window['end']);
