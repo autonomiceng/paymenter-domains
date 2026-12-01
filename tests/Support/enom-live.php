@@ -9,6 +9,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,DispatchSeal,Environment,ExecutionRecord,HistoryAcceptance,Query,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomLiveCalls, EnomTestManagement, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $clock=new class implements Clock {
@@ -267,7 +268,9 @@ $manageReply=static function(array $p)use($s,$d,$reply):string {
 };
 Cache::flush();resetWire(['reply'=>$manageReply]);$change=$ask(false);$used=(int)DB::table($liveTable)->value('used');
 config(['domains.enom_live.accounts'=>['live-uid'=>[...$accountConfig,'daily_call_cap'=>$used+1]]]);$worker->operation($change->id);
-same(['held','absent'],[$change->fresh()->state,($change->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']],'Management cap refuses before seal');same(['GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Management cap sends no mutation');
+same('held',$change->fresh()->state,'Management cap holds unsent work');
+same(false,OperationAttempts::latest((int)$change->id,StepKey::management())?->sealed(),'Management cap refuses before seal');
+same(['GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Management cap sends no mutation');
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);$engine->retire($user,$change->id);
 Cache::flush();resetWire(['reply'=>$manageReply]);$change=$ask(false);$GLOBALS['enomWire']['during']=static function(array $p)use($s):void {if($p['Command']==='SetRegLock'){$s->fault='GetRegLock';}};$worker->operation($change->id);same('uncertain',$change->fresh()->state,'Partial live management readback stays uncertain');
 $s->fault='';Cache::flush();resetWire(['reply'=>$manageReply]);config(['domains.enom_live.registration'=>false,'domains.enom_live.renewal'=>false,'domains.enom_live.management'=>false]);$worker->operation($change->id);

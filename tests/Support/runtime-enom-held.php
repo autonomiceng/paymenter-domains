@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainBilling,HolderPricing,NativeDomainGuard,OperationClaims,OperationReconciliation,ReconciliationEvidence,RegistrarRegistry,RenewalAcceptance,WriteFeatures};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 // Complete a synthetically paid registration through the captured-order read stub.
@@ -57,11 +58,12 @@ same(['GetDomainInfo','GetRegLock'],array_column($GLOBALS['enomWire']['forms'],'
 $heldBindings->setProcessing($binding->serverId,true,static fn()=>null);Cache::flush();
 $late=$held['management']->request($user,$d->id,'lock',['locked'=>false],hash('sha256','paused-after-seal'),$held['management_protocol']);
 $pause=static function()use(&$pause,$late,$account):void {
-    if((($late->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']??null)!=='sealed'){$GLOBALS['enomWire']['before']=$pause;return;}
+    if(!OperationAttempts::sealed((int)$late->id,StepKey::management())){$GLOBALS['enomWire']['before']=$pause;return;}
     DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 };
 resetWire(['reply'=>$managementReply,'before'=>$pause]);
 same('uncertain',$held['management']->run($late->id,$held['management_protocol'])->state,'Post-seal management pause remains uncertain');
+same(false,$account->fresh()->processing_enabled,'Management processing was paused after seal');
 same(['GetDomainInfo'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Post-seal management pause refuses mutation before cURL');
 Cache::flush();resetWire(['reply'=>$managementReply]);$fresh=$heldFactory();
 same('succeeded',$fresh['management']->reconcile($late->id,$fresh['management_protocol'])->state,'Paused readback confirms already desired lock state');
