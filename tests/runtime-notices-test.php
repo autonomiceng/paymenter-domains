@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/transfer-fixture.php';require __DIR__.'/Support/staff-tlds.php';require __DIR__.'/Support/reminder-mail.php';
 use Illuminate\Support\Facades\{DB,Mail};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Services\{AuditArchives,ReminderSchedules,Reminders,StaffSettingsReview as Review,StaffSettingsWrites,Runtime,RuntimeSchema,RuntimeWork,RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
@@ -25,7 +26,9 @@ DB::transaction(fn()=>AuditArchives::append($t->server_id,'reminders',json_encod
 same(101,DB::table(AuditArchives::TABLE)->where('server_id',$t->server_id)->where('family','reminders')->whereNotNull('event_key')->count(),'All prior rows plus the new change retained separately');
 expect(!App\Models\Server::find($t->server_id)->settings()->where('key','like','domains_reminder_audit.%')->exists(),'Archives stay outside native settings loads');
 // A manual disposition records staff review without any resend or release of the claim.
-$op=$newTransfer(placeholderComFixtureName('manual-outcome-placeholder.com'),0,true,false);$id=DB::table('domains_reminder_deliveries')->insertGetId(['domain_id'=>$op->domain_id,'delivery_key'=>hash('sha256','manual-review'),'template'=>'domains_transfer_code_paid','state'=>'uncertain','created_at'=>$now->getTimestamp()]);
+$op=$newTransfer(placeholderComFixtureName('manual-outcome-placeholder.com'),0,true,false);
+$deliveryKey=hash('sha256',$op->domain_id.':transfer:'.$op->id.':paid');
+$id=DB::table('domains_reminder_deliveries')->insertGetId(['domain_id'=>$op->domain_id,'delivery_key'=>$deliveryKey,'template'=>'domains_transfer_code_paid','state'=>'uncertain','created_at'=>$now->getTimestamp()]);
 $writer=new StaffSettingsWrites($native,$sellers,$bindings);
 $reviewFor=static function(string $action,int $serverId)use($staff):Review{$stamp=Review::stamp($serverId,null);return new Review($staff->id,$serverId,null,$action,Review::ticket($staff->id,$serverId,null,$action,$stamp),'Reject invalid notification review');};
 $rejectUnchanged=static function(Review $review,array $data,string $table,int $id,string $message)use($writer,$now):void{
@@ -40,7 +43,8 @@ $savedFingerprint=$op->domain->account_fingerprint;DB::table('domains_domains')-
 try{$rejectUnchanged($reviewFor('delivery_review',$t->server_id),['delivery_id'=>$id,'confirmed'=>true],'domains_reminder_deliveries',$id,'Current notification claim required.');}
 finally{DB::table('domains_domains')->where('id',$op->domain_id)->update(['account_fingerprint'=>$savedFingerprint]);}
 $r=new Review($staff->id,$t->server_id,null,'delivery_review',Review::ticket($staff->id,$t->server_id,null,'delivery_review',Review::stamp($t->server_id,null)),'Independently checked notification outcome');
-$before=Mail::queued(DomainNotice::class)->count();$writer->run($r,['delivery_id'=>$id,'confirmed'=>true]);
+$reviewedAt=$now->modify('first day of next month');
+$before=Mail::queued(DomainNotice::class)->count();$writer->run($r,['delivery_id'=>$id,'confirmed'=>true],$reviewedAt);
 same('reviewed',DB::table('domains_reminder_deliveries')->find($id)->state,'Original claim retained as reviewed');same($before,Mail::queued(DomainNotice::class)->count(),'Manual review does not resend');
 $rejectUnchanged($reviewFor('delivery_review',$t->server_id),['delivery_id'=>$id,'confirmed'=>true],'domains_reminder_deliveries',$id,'Current notification claim required.');
 $rejectUnchanged($r,['delivery_id'=>$id,'confirmed'=>true],'domains_reminder_deliveries',$id,'Review key used.');
@@ -62,4 +66,14 @@ same(['Review notification outcome','Review notification check'],array_values(ar
 $alerts=Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::class;$open=static fn(string $code)=>DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code',$code)->whereNull('resolved_at')->count();
 $alerts::record($op->domain,'reminder_failed',$now->getTimestamp());$alerts::record($op->domain,'template_failed',$now->getTimestamp());
 $alerts::finish($op->domain->fresh(),[],$now->getTimestamp());same([0,1],[$open('reminder_failed'),$open('template_failed')],'Clean pass closes the failed reminder only');
+$boundary=$reviewedAt->modify('+13 months')->getTimestamp();
+$deliveries=DB::table('domains_reminder_deliveries')->where('id',$id);
+HistoryRetention::sweep('reminders',$boundary);
+expect($deliveries->exists(),'Reviewed receipt stays active through its review horizon');
+HistoryRetention::sweep('reminders',$boundary+1); // The cursor reaches the end of the previous pass.
+HistoryRetention::sweep('reminders',$boundary+1);
+expect(!$deliveries->exists(),'Reviewed receipt archives after thirteen months from staff review');
+expect(HistoryRetention::replayed('reminder',$deliveryKey),'Archiving preserves the delivery replay key');
+expect(!$reminders->remind($op->domain_id),'The native worker cannot resend the archived delivery');
+same($before,Mail::queued(DomainNotice::class)->count(),'Review and archival enqueue no duplicate mail');
 echo "Paired mandatory notices, optional reminder suppression,100-edit audit rotation and no-resend disposition passed.\n";$nativeSuccessful=true;

@@ -6,6 +6,7 @@ use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SystemClock};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
 use Paymenter\Extensions\Servers\Domains\Installation\{Installer,Verification};
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
@@ -82,13 +83,14 @@ class StaffSettingsWrites
         }
         if($r->action==='delivery_review'){
             if(($data['confirmed']??false)!==true){throw new \DomainException('Explicit notification confirmation required.');}
-            $r->local(function()use($r,$data):void {
+            $r->local(function()use($r,$data,$now):void {
                 $delivery=\Illuminate\Support\Facades\DB::table('domains_reminder_deliveries')->where('id',(int)($data['delivery_id']??0))->lockForUpdate()->first();
                 if(!$delivery||!in_array($delivery->state,['handoff','uncertain'],true)
                     ||!Domain::whereKey($delivery->domain_id)->where('server_id',$r->serverId)->where('account_fingerprint',Account::where('server_id',$r->serverId)->value('account_fingerprint'))->exists()){
                     throw new \DomainException('Current notification claim required.');
                 }
                 \Illuminate\Support\Facades\DB::table('domains_reminder_deliveries')->where('id',$delivery->id)->update(['state'=>'reviewed']);
+                HistoryRetention::recorded('reminders',(int)$delivery->id,$now->getTimestamp());
                 if(!\Illuminate\Support\Facades\DB::table('domains_reminder_deliveries')->where('domain_id',$delivery->domain_id)->whereIn('state',['handoff','uncertain'])->exists()){
                     \Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('domain_id',$delivery->domain_id)->where('code','delivery_uncertain')->whereNull('resolved_at')->update(['resolved_at'=>time()]);
                 }
