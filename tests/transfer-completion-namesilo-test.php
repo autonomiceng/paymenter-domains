@@ -9,6 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, RenewalAccepta
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 $op=$prepare('full'); $r=$reconcile->run($op->id); $completed=$r;
 same('succeeded',$r->state,'Exact status, Active, flags, unique charge and full added year complete');
+same(false, $r->acquisitionAttemptFacts()->purchaseEvidence->transferSeenCompleted,
+    'The no-ID NameSilo status does not independently advance the purchase review');
 same('7.00',$r->cost['actual']['amount'],'Original transfer charge committed'); same('9001',$r->provider_order_id,'History ID retained without invented original ID');
 same('2028-01-01',$r->domain->provider_expires_at->format('Y-m-d'),'Full year from immutable baseline'); same(1,$r->domain->confirmed_revision,'Revision committed');
 same('active',App\Models\Service::find($r->service_id)->status,'Native service activated'); same(null,App\Models\Service::find($r->service_id)->expires_at,'Native expiry remains null');

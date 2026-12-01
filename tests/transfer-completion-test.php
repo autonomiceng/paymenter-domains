@@ -6,8 +6,9 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,HistoryAcceptance};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarRegistry,HistoryAcceptances,OperationReconciliation,RenewalAuthority,StaffOperationReview,StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarRegistry,HistoryAcceptances,OperationReconciliation,RenewalAuthority,StaffOperationReview,StaffOperations,TransferPolling,TransferRejections};
 require_once __DIR__.'/Support/WireLimit.php';
 $nativeMoney = static function (): array {
     $rows = [];
@@ -241,8 +242,9 @@ require __DIR__.'/Support/money-receipt.php';
 $gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Transfer receipt fixture','type'=>'gateway','enabled'=>true]);
 $original=$prepare(placeholderComFixtureName('rejected-original-refund-placeholder.com'));$observe->fault='reject_charge';$original=$reconcile->run($original->id);
 \App\Models\InvoiceTransaction::where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-transfer-receipt']);
-$settings->run($review($original), [...$answer($original),
-    'evidence'=>'Enom confirmed transfer 7001 cannot complete. Billing order 9001 has a settled USD 8.95 charge and USD 3.00 refund.'], $clock->now());
+$chargedAnswer = static fn ($op) => [...$answer($op),
+    'evidence' => 'Enom confirmed transfer 7001 cannot complete. Billing order 9001 has a settled USD 8.95 charge and USD 3.00 refund.'];
+$settings->run($review($original), $chargedAnswer($original), $clock->now());
 $lost=false;try{$staffCredit($original);}
 catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'The lost gateway reply is exercised');$lost=true;}
 expect($lost,'Lost refund reply must surface');
@@ -250,6 +252,52 @@ $refunds->retryPending();$original->refresh();
 same('original_payment',$original->funding['refund']['to'],'Capable gateway returns the original receipt');
 same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($original),'Lost refund reply recovers to a settled return');
 same(1,MoneyReceiptGateway::$sends,'Recovery returns one customer payment for one finally failed transfer');
+// An exact Enom status can arrive after the expired reader was fenced by a case-backed answer.
+$late = $prepare(placeholderComFixtureName('late-enom-transfer-placeholder.com'));
+$observe->fault = 'reject_charge';
+$late = $reconcile->run($late->id);
+App\Models\InvoiceTransaction::where('invoice_id', $late->invoice_id)->update([
+    'gateway_id' => $gateway->id, 'transaction_id' => 'synthetic-late-transfer-receipt',
+]);
+same('rejected', $late->policy['reconciliation']['transfer_status'], 'The first check records the rejection');
+$clock->instant = new DateTimeImmutable('@'.(TransferPolling::cutoff($late) - 2));
+$observe->fault = 'owner';
+$observe->calls = [];
+$answered = null;
+$sends = MoneyReceiptGateway::$sends;
+$observe->during = $answerOnStatus = static function () use (
+    &$answerOnStatus, &$answered, $late, $observe, $clock, $settings, $review, $chargedAnswer
+): void {
+    if (end($observe->calls) !== ReadCommand::Transfer->value) { $observe->during = $answerOnStatus; return; }
+    $until = $late->fresh()->acquisitionAttemptFacts()->readUntil;
+    same($clock->now()->getTimestamp() + 2, $until?->getTimestamp(), 'The final status exchange starts just before the lease expires');
+    $clock->instant = $until;
+    $settings->run($review($late), $chargedAnswer($late), $clock->now());
+    $closed = $late->fresh();
+    $sealed = $closed->acquisitionAttemptFacts();
+    $finalAnswer = PurchaseFinalAnswer::latest($sealed);
+    expect(TransferRejections::proved($closed, $closed->domain), 'The answer authorizes Staff Credit before the reply');
+    same(['7001', '9001'], [$finalAnswer->answer['order_reference'], $finalAnswer->answer['billing_reference']],
+        'The answer binds the separate transfer and billing references');
+    same([$finalAnswer->reviewedRevision + 1, $finalAnswer->revision, null],
+        [$finalAnswer->revision, $sealed->purchaseEvidence->revision, $sealed->readToken], 'The answer fences the expired reader');
+    $answered = [$closed, $sealed->purchaseEvidence];
+};
+$finished = $reconcile->run($late->id);
+expect($answered !== null, 'The staff answer was recorded before the late status returned');
+[$closed, $before] = $answered;
+$refused = false;
+try { $staffCredit($finished); }
+catch (DomainException) { $refused = true; }
+$handoffs = MoneyReceiptGateway::$sends - $sends;
+same(0, $handoffs, 'Unexpected original-payment handoffs after late Enom completion: '.$handoffs);
+same([true, null], [$refused, $finished->fresh()->funding['refund'] ?? null], 'Late Enom completion refuses Staff Credit');
+$after = $finished->acquisitionAttemptFacts()->purchaseEvidence;
+same([true, $before->revision + 1, $before->order, 'none'],
+    [$after->transferSeenCompleted, $after->revision, $after->order, $after->ownership],
+    'Only the scoped transfer completion advances purchase evidence');
+same([$closed->state, $closed->policy, $closed->funding], [$finished->state, $finished->policy, $finished->funding],
+    'The expired read leaves the recorded answer and settlement state intact');
 // A rejection without complete charge history stays open: no candidates were looked for, so none were ruled out.
 $op=$prepare(placeholderComFixtureName('unreconciled-rejected-transfer-placeholder.com')); $observe->fault='reject';
 App\Models\Server::find($op->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_transfer')->delete(); $r=$reconcile->run($op->id);
