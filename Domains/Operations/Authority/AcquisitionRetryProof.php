@@ -15,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetri
 final class AcquisitionRetryProof
 {
     public const INTERRUPTED_HOLDS = ['processing', 'write_disabled', 'namesilo_account_guard', 'write_acceptance_required'];
-    public const LOCAL_REFUSAL_HISTORY = ['capacity_deferrals', 'test_call_refusals'];
 
     /** An expired worker without a purchase seal belongs to admission. A retired seal still has its own proof. */
     public static function expiredClaim(Operation $op, \DateTimeImmutable $now): bool
@@ -102,15 +101,16 @@ final class AcquisitionRetryProof
     public static function balanceRefusalRetryable(Operation $op): bool
     {
         if (!in_array($op->action,['register','transfer'],true) || !in_array($op->state,['held','queued'],true)
-            || $op->completed_at!==null || !self::testCallRetryFunding($op) || !self::releasedForReadmission($op)
-            || isset($op->attempt['claim_key'])&&!is_array($op->funding['claim']??null)) { return false; }
+            || $op->completed_at!==null || !self::releasedForReadmission($op)) { return false; }
         try {
+            $attempt = $op->acquisitionAttempt();
+            if (!self::testCallRetryFunding($op) || ($attempt?->claimKey() !== null && $attempt->claimFunding() === null)) { return false; }
             $window = AcquisitionResult::window($op);
             $retry = BalanceRetry::from($op);
             // The old admission is negative-send proof for staff even after automatic ownership ends.
             $released = BalanceRetries::owns($op) || $window?->origin === AcquisitionAdmission::Balance->value
                 || ($retry !== null && $window?->origin === AcquisitionAdmission::StaffRelease->value && $window->reason === $op->safe_code);
-            if (!isset($op->attempt['claim_key']) && (!self::virgin($op)
+            if ($attempt?->claimKey() === null && (!self::virgin($op)
                 || !in_array($op->safe_code, ['usd_balance_required', 'enom_test_transfer_usd_balance_required'], true) && $retry === null)) {
                 return false;
             }
@@ -152,7 +152,7 @@ final class AcquisitionRetryProof
     }
     public static function virgin(Operation $op): bool
     {
-        return OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed && ($op->attempt ?? []) === []
+        return OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed
             && !array_key_exists('refund', $op->receiptFunding());
     }
     public static function testCallHistory(mixed $history): bool
@@ -173,10 +173,8 @@ final class AcquisitionRetryProof
     }
     public static function unsealed(Operation $op): bool
     {
-        $a = $op->attempt ?? [];
-        return (!array_key_exists('seal', $a) || $a['seal'] === 'absent')
-            && !array_key_exists('dispatch_attempted_at', $a) && !array_key_exists('execution', $a)
-            && !array_key_exists('provider_reference', $a) && $op->provider_order_id === null
+        return !$op->hasInlineAttempt() && !$op->acquisitionAttempt()?->sealed()
+            && $op->provider_order_id === null
             && !array_key_exists('execution', $op->cost ?? []) && !array_key_exists('actual', $op->cost ?? [])
             && !array_key_exists('dispatch_attempted_at', $op->policy ?? []);
     }
@@ -249,11 +247,12 @@ final class AcquisitionRetryProof
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_authority_changed';}
         try {
             $paid=InvoiceFunding::requireInitialFacts($op,$facts);
-            if(isset($op->attempt['claim_key'])&&($op->funding['claim']??null)!==$paid){return 'balance_retry_funding_changed';}
+            $attempt = $op->acquisitionAttempt();
+            if ($attempt?->claimKey() !== null && $attempt->claimFunding() !== $paid) { return 'balance_retry_funding_changed'; }
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_funding_changed';}
         $op->setRelation('domain',$domain);
         try{ContactSetup::requireReady($op);}catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_setup_changed';}
-        if(isset($op->attempt['claim_key'])&&$op->request_fingerprint!==AcquisitionAuthority::digest($op,$domain)){return 'balance_retry_authority_changed';}
+        if($attempt?->claimKey() !== null &&$op->request_fingerprint!==AcquisitionAuthority::digest($op,$domain)){return 'balance_retry_authority_changed';}
         return self::balanceRefusalRetryable($op)?null:'pre_send_interrupted';
     }
 }

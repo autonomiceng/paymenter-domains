@@ -41,7 +41,7 @@ final class UnpaidAcquisitionProof
             if(!self::terminal($op,$d)){throw new \DomainException('Unpaid terminal proof is unavailable.');}
         }else{
             // 'cancelled' is an old cleanup state that left the order open; nothing was sent, which the rest of this proof checks.
-            if(!in_array($op->state,['awaiting_payment','awaiting_code','queued','held','cancelled'],true)||($op->attempt??[])!==[]){
+            if(!in_array($op->state,['awaiting_payment','awaiting_code','queued','held','cancelled'],true)){
                 throw new \DomainException('A registrar request may have started. Review its outcome; the name stays reserved.');
             }
             RefundProof::requireUnsent($op,$d);

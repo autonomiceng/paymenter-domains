@@ -119,7 +119,7 @@ $writer = new class($clock,$caps??null) implements AdmittedRegistrarDriver, \Pay
         $context->claimRead($context->binding); $this->calls++; $this->last = $op; $this->context = $context;
         $saved = Operation::where('operation_key', $op->operationKey)->sole();
         same('sealed', $saved->attempt['seal'], 'Seal durably committed before writer');
-        expect(isset($saved->funding['seal']), 'Native funding checked again at seal');
+        expect($saved->acquisitionAttempt()?->sealFunding() !== null, 'Native funding checked again at seal');
         if ($this->during) { ($this->during)($saved); }
         if ($this->fail) { throw new RuntimeException('Synthetic response lost after send'); }
         $binding = $this->wrongBinding ? new Paymenter\Extensions\Servers\Domains\Data\AccountBinding($op->binding->registrarKey, $op->binding->serverId + 999, $op->binding->environment, 'synthetic-other') : $op->binding;

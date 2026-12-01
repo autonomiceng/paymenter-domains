@@ -9,7 +9,8 @@ final class RegistrationDns
     public static function corrections(Operation $op,array $observed=[]): array
     {
         $sections=$observed;
-        foreach([$op->attempt['corrections']??[],$op->attempt['evidence']['registration']['corrections']??[]] as $saved){
+        $attempt=$op->acquisitionAttempt();
+        foreach([$attempt?->decision()['evidence']['corrections']??$attempt?->reply()['evidence']['corrections']??[],$attempt?->reply()['evidence']['evidence']['registration']['corrections']??[]] as $saved){
             array_push($sections,...(array_is_list($saved)?$saved:array_keys($saved)));
         }
         return array_values(array_unique($sections));

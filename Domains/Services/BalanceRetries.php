@@ -95,8 +95,7 @@ final class BalanceRetries
         if(!$next){throw new \DomainException('System retry authority is retained.');}
         $firstClaim=$old['claim_key']===null&&$old['request_fingerprint']===null&&$op->getOriginal('state')==='queued'&&$op->state==='running'
             &&$op->getRawOriginal('started_at')===null&&$op->getRawOriginal('request_fingerprint')===null
-            &&($op->acquisitionWorker !== null || (($op->getOriginal('attempt')??[])===[]
-                &&!array_intersect(['claim','seal'],array_keys($op->getOriginal('funding')??[]))))&&$next->record['claim_key']!==null;
+            && $op->acquisitionWorker !== null && $next->record['claim_key'] !== null;
         foreach(['type','operation_key','generation','claim_key','request_fingerprint','held_at'] as $key){
             if($firstClaim&&in_array($key,['claim_key','request_fingerprint'],true)){continue;}
             if($old[$key]!==$next->record[$key]){throw new \DomainException('Original system retry identity is frozen.');}
@@ -108,7 +107,7 @@ final class BalanceRetries
             }
         }
         if ($old['cap_refusal'] !== $next->record['cap_refusal']
-            || ($op->getOriginal('attempt')['seal'] ?? null) === 'sealed' && $old !== $next->record) {
+            || $op->acquisitionAttempt()?->sealed() && $old !== $next->record) {
             throw new \DomainException('Sealed system retry authority is frozen.');
         }
     }

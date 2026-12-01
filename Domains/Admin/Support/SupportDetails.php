@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Filament\Actions\Action;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers;
 /** The facts registrar support needs to find one request, as plain text for a support ticket. It reads only; nothing is sent. */
@@ -14,10 +14,9 @@ final class SupportDetails
     public static function text(Operation $op): string
     {
         $account=RequestReads::account($op);
-        $attempt=self::retained($op);
         $at=self::requestTime($op);
         $sent=$at===null?null:$at->format('Y-m-d H:i:s').' UTC';
-        $order=$op->provider_order_id??($op->action==='transfer'?($attempt['evidence']['transferReference']??null):RegistrarAnswers::capturedReference($op));
+        $order=$op->provider_order_id??($op->action==='transfer'?(RegistrarAnswers::readable($op)?$op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference']??null:null):RegistrarAnswers::capturedReference($op));
         $ask=$op->action==='transfer'?'Please confirm the final status of this transfer and any charge or refund on our account.'
             :'Please confirm whether this request created an order or charged our account.';
         $lines=[$ask,'',
@@ -34,17 +33,15 @@ final class SupportDetails
     public static function requestTime(Operation $op): ?\DateTimeImmutable
     {
         try {
-            $attempt=self::retained($op);
-            $at=$op->action==='renew' ? OperationAttempts::sealed((int)$op->id,StepKey::renew())?->sealedAt
-                : (isset($attempt['dispatch_attempted_at'])?new \DateTimeImmutable((string)$attempt['dispatch_attempted_at']):null);
+            $at=match (true) {
+                $op->action==='renew' => OperationAttempts::sealed((int)$op->id,StepKey::renew())?->sealedAt,
+                AcquisitionAttempt::key($op->action)!==null => $op->acquisitionAttempt()?->sentAt(),
+                isset($op->attempt['dispatch_attempted_at']) => new \DateTimeImmutable((string)$op->attempt['dispatch_attempted_at']),
+                default => null,
+            };
             return $at?->setTimezone(new \DateTimeZone('UTC'));
         }
         catch (\Throwable) { return null; }
-    }
-    /** @return array<string,mixed> the retained record of a non-renewal request, empty when unreadable. */
-    private static function retained(Operation $op): array
-    {
-        return $op->action!=='renew'&&RegistrarAnswers::readable($op)?($op->attempt??[]):[];
     }
     /** Copies in the browser. The text rides in a data attribute, so no request data enters the click script.
      * Filament prints extra attributes unescaped, so the text is escaped here and the browser reads it back unchanged. */

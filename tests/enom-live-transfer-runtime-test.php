@@ -74,7 +74,7 @@ foreach ($priceTransfers as $phase => $order) {
     $order->refresh();
     same(['held', 'registrar_price_increased', 0], [$order->state, $order->safe_code, $purchases()],
         'An above-ceiling provider quote produces a funded price hold '.json_encode([$order->state, $order->safe_code, array_column($GLOBALS['enomWire']['forms'], 'Command')], JSON_THROW_ON_ERROR));
-    $funding = $order->funding['claim'];
+    $funding = $order->acquisitionAttempt()->claimFunding();
     $releasePrice = static function () use ($staff, $order, $clock): void {
         Auth::setUser($staff);
         $order->refresh();
@@ -110,7 +110,7 @@ foreach ($priceTransfers as $phase => $order) {
     }
     $runOrder();
     $order->refresh();
-    $blocked = [$order->state, $order->safe_code, $purchases(), $order->funding['claim'] === $funding];
+    $blocked = [$order->state, $order->safe_code, $purchases(), $order->acquisitionAttempt()->claimFunding() === $funding];
     $priceResults[$phase] = [$blocked, null];
     if ($blocked !== ['held', 'registrar_price_increased', 0, true]) { continue; }
 
@@ -121,7 +121,7 @@ foreach ($priceTransfers as $phase => $order) {
     $transferState->name = $name;
     $runOrder();
     $order->refresh();
-    $priceResults[$phase][1] = [$order->acquisitionAttemptFacts()?->sendState->value, $purchases(), $order->funding['claim'] === $funding];
+    $priceResults[$phase][1] = [$order->acquisitionAttemptFacts()?->sendState->value, $purchases(), $order->acquisitionAttempt()->claimFunding() === $funding];
     if ($phase === 'after capacity deferral' && $purchases() === 1) {
         $setTime($clock->now()->modify('+361 seconds'));
         // A seal is reconciled against its own bounds, even if a retained staff audit entry becomes unreadable or is absent.

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionDispatch, AcquisitionRetryProof};
 /** A paid NameSilo order held at its contact step with nothing sent: the purchase was never sealed and the order's own
@@ -46,8 +47,9 @@ final class ContactProfileHold
     {
         if ($op->registrar_key !== 'namesilo' || AcquisitionAttempt::key($op->action) === null || $op->completed_at !== null) { return null; }
         try {
-            if (!AcquisitionRetryProof::unsealed($op) || ($op->attempt['send_state'] ?? null) !== 'definitely_unsent'
-                || !is_array($op->funding['claim'] ?? null) || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return null; }
+            $attempt = $op->acquisitionAttempt();
+            if (!AcquisitionRetryProof::unsealed($op) || $attempt?->facts->sendState !== SendState::DefinitelyUnsent
+                || $attempt->claimFunding() === null || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return null; }
             AcquisitionDispatch::requireNoSendEvidence($op);
             $row = self::row($op, $lock);
             return $row && self::bound($row, $op) && self::saved($row) ? $row : null;
@@ -83,7 +85,7 @@ final class ContactProfileHold
         return is_string($parent) && preg_match('/^[a-f0-9]{32}$/D', $parent) && $domain && $row->user_id === (int) $domain->user_id && $row->server_id === $op->server_id
             && $row->account_fingerprint === $op->account_fingerprint && $row->authority_generation === $op->authority_generation
             && $domain->authority_generation === $op->authority_generation && (!$checkPayload || $row->payload_digest === OperationClaims::payloadDigest($op))
-            && $parent === ($op->attempt['claim_key'] ?? null);
+            && $parent === $op->acquisitionAttempt()?->claimKey();
     }
 
     private static function saved(ProfileContactOperation $row): bool
@@ -98,20 +100,21 @@ final class ContactProfileHold
      * only a waiting contact row can: a proved-unsent row stays unsent, so a release would only hold again. */
     public static function unsent(Operation $op,bool $retry=false): bool
     {
-        $a=$op->attempt??[];
+        $attempt = $op->acquisitionAttempt();
         if($op->registrar_key!=='namesilo'||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
             ||$op->lease_expires_at!==null||$op->completed_at!==null||$op->provider_order_id!==null
-            ||array_diff(array_keys($a),['claim_key','seal','send_state','capacity_deferrals'])||($a['seal']??null)!=='absent'
-            ||($a['send_state']??null)!=='definitely_unsent'||!is_string($a['claim_key']??null)||!preg_match('/^[a-f0-9]{32}$/D',$a['claim_key'])
-            ||!OperationClaims::localDeferrals($a)||array_key_exists('seal',$op->funding??[])||!is_array($op->funding['claim']??null)
-            ||array_key_exists('dispatch_attempted_at',$op->policy??[])){return false;}
+            ||$op->hasInlineAttempt()||!$attempt||$attempt->sealed()||$attempt->facts->sendState!==SendState::DefinitelyUnsent
+            ||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')||$attempt->claimFunding()===null
+            ||array_diff(array_keys($attempt->history()),['capacity_deferrals'])||!AcquisitionRetryProof::localDeferrals($attempt->history())
+            ||array_intersect_key($op->receiptFunding(),['claim'=>true,'seal'=>true])
+            ||array_key_exists('dispatch_attempted_at',$op->operationPolicy())){return false;}
         // An order that never made a contact row may have used the older direct sender, which kept no record of a send.
         try{$row=self::row($op,DB::transactionLevel()>0);}
         catch(\Illuminate\Database\QueryException){return false;} // No contact ledger installed: no proof.
         $r=$row?->attempt??[];
         if(!$row||$row->authority_generation!==$op->authority_generation||$row->account_fingerprint!==$op->account_fingerprint
             ||($retry&&$row->payload_digest!==OperationClaims::payloadDigest($op))
-            ||($r['parent_claim']??null)!==$a['claim_key']||isset($r['dispatch_at'])||isset($r['provider_id'])){return false;}
+            ||($r['parent_claim']??null)!==$attempt->claimKey()||isset($r['dispatch_at'])||isset($r['provider_id'])){return false;}
         if($row->state==='ready'){return ($r['seal']??null)==='absent'&&($r['send_state']??null)==='definitely_unsent'&&!isset($r['worker_key']);}
         return !$retry&&$row->state==='unsent'&&($r['execution']??null)==='definitely_unsent';
     }

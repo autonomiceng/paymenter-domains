@@ -41,7 +41,7 @@ $check('staff releases and engine re-admits the same funded term',function()use(
     same('release',$op->fresh()->policy['staff_actions'][0]['action'],'Release retains staff audit');
     commerceReject(fn()=>$staffWrites->run($staff,$op->domain_id,$op->id,'release',$ticket,'Replay refused'));
     $claim=$claims->claim($op->id);expect($claim!==null,'The normal engine re-admits the existing complimentary term');
-    same('complimentary',$claim[0]->funding['claim']['basis'],'Re-admission retains the audited complimentary basis');
+    same('complimentary',$claim[0]->acquisitionAttempt()->claimFunding()['basis'],'Re-admission retains the audited complimentary basis');
     expect(!isset($claim[0]->attempt['execution']),'Re-admission grants no provider send');
     $claims->finish($claim[0],holdReason:'registrar_balance_insufficient');
 });

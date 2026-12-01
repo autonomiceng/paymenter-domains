@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -78,6 +79,14 @@ final class StaffReviewHistory
             try { $r=$renewal??RenewalAttempt::of($op); } catch (\Throwable) { $r=null; }
             if ($r?->provedUnsent()) { return null; }
             $sent=$r?->sendState()===SendState::Sent;
+        } elseif (AcquisitionAttempt::key($op->action)) {
+            try {
+                $attempt=$op->acquisitionAttempt();
+                $terminal=$op->state==='rejected' ? $op->acquisitionTerminalProof() : [];
+                if (in_array($terminal['outcome']??null,['definitely_unsent','unpaid_closed'],true)
+                    || $attempt?->hasOriginalClaim() && (!$attempt->sealed() || $attempt->facts->sendState===SendState::DefinitelyUnsent)) { return null; }
+                $sent=$attempt?->facts->sendState===SendState::Sent;
+            } catch (\Throwable) { $sent=false; }
         } else {
             try { $a=$op->attempt??[]; } catch (\Throwable) { $a=[]; }
             $send=$a['transfer_terminal']['send_state']??$a['execution']['send_state']??$a['send_state']??null;
@@ -92,6 +101,8 @@ final class StaffReviewHistory
         if ($op->action==='renew') {
             try { $at=($renewal??RenewalAttempt::of($op))->windowStart(); } catch (\Throwable) { $at=null; }
             if ($at!==null) { return $at; }
+        } elseif (AcquisitionAttempt::key($op->action)) {
+            try { if ($at=$op->acquisitionAttempt()?->sentAt()) { return $at; } } catch (\Throwable) {}
         } else {
             try { $at=$op->attempt['dispatch_attempted_at']??null; } catch (\Throwable) { $at=null; }
             if (is_string($at)) { try { return new \DateTimeImmutable($at); } catch (\Throwable) {} }

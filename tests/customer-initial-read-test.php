@@ -67,7 +67,7 @@ same(true,$queued['read_queued'],'A due read that has not started is queued');
 $staffLine=storefrontDom(view('domains::partials.record-families',['recordFamilies'=>$queued,'staff'=>true])->render())->query('//p[starts-with(normalize-space(.),"Next registrar read:")]');
 expect($staffLine->length===1&&str_contains($staffLine->item(0)->textContent,'Waiting its turn in the account’s read queue, due since'),'Staff read that a due read waits its turn');
 $work([]);
-$op=new Operation(['id'=>1,'action'=>'register','state'=>'succeeded','authority_generation'=>1,'account_fingerprint'=>$d->account_fingerprint,'payload'=>['nameservers'=>['ns1.example.net','ns2.example.net']],'attempt'=>['corrections'=>['nameservers'=>['state'=>'authorization_required']]],'policy'=>[]]);
+$op=new Operation(['id'=>1,'action'=>'register','state'=>'succeeded','authority_generation'=>1,'account_fingerprint'=>$d->account_fingerprint,'payload'=>['nameservers'=>['ns1.example.net','ns2.example.net']],'policy'=>['reconciliation'=>['observed_corrections'=>['nameservers']]]]);
 same(false,RegistrationDns::pending($op,$d),'An unconfirmed registration warning does not ask for DNS repairs');
 $d->observation=ObservationProjection::recordNameservers($d,NameserverEvidence::requested(['ns3.example.net','ns4.example.net'],'registration_request',$now));
 same(false,RegistrationDns::pending($op,$d),'Requested nameservers cannot prove a mismatch');

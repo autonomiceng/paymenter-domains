@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,DateEvidence,ExpiryPrecision,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationWriter, PurchaseFinalAnswer, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, PurchaseFinalAnswer, Transition};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
@@ -20,11 +20,20 @@ class RegistrarAnswers
     public static function guard(Operation $op): void
     {
         $old=$op->getOriginal('policy')['enom_answer']??null;$new=$op->policy['enom_answer']??null;
-        if($old!==$new&&($old!==null||self::$writing!==[$op->id,$new])){throw new \DomainException('Registrar answer requires a current audited review.');}
+        if($old!==$new&&($op->action!=='renew'||$old!==null||self::$writing!==[$op->id,$new])){throw new \DomainException('Registrar answer requires a current audited review.');}
     }
-    /** Unreadable saved attempt data is never eligible, answered or offered for an answer: a renewal's attempt evidence, otherwise its attempt record. */
     public static function readable(Operation $op): bool
-    {try{$op->action==='renew'?RenewalAttempt::of($op):$op->attempt;return true;}catch(\Illuminate\Contracts\Encryption\DecryptException){return false;}}
+    {
+        try {
+            if (AcquisitionAttempt::key($op->action)) {
+                $op->acquisitionAttempt()?->sealFunding();
+                return !$op->hasInlineAttempt() && ($op->state !== 'rejected'
+                    || $op->acquisitionTerminalProof() !== OperationAttempts::UNREADABLE);
+            }
+            $op->action === 'renew' ? RenewalAttempt::of($op) : $op->attempt;
+            return true;
+        } catch (DecryptException|\DomainException|\JsonException) { return false; }
+    }
     public static function notProcessedReason(Operation $op): string
     { return $op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed'; }
     /** The answered attempt: a renewal's sealed attempt rows, otherwise the retained record. Read proof is left out.
@@ -95,7 +104,7 @@ class RegistrarAnswers
                 $sentAt = $facts->sealedAt;
                 $accepted = isset($attempt->decision()['evidence']['registration']);
                 $answered = $attempt->answer() !== null;
-                $settled = isset($attempt->attempt()['reconciliation']);
+                $settled = $attempt->reconciliation() !== null;
             } elseif ($op->action === 'renew') {
                 $attempt = RenewalAttempt::of($op);
                 $sentAt = $attempt->sentAt();

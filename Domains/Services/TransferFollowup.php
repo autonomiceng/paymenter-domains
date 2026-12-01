@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 
 /** The second week observes only a known pending transfer of the original funded claim. */
@@ -50,32 +51,34 @@ final class TransferFollowup
 
     private static function pendingClaim(Operation $op): bool
     {
-        $a = $op->attempt;
-        $funding = $op->funding ?? [];
-        $reference = $a['evidence']['transferReference'] ?? null;
+        $attempt = $op->acquisitionAttempt();
+        if (!$attempt?->sealed() || $op->hasInlineAttempt()) { return false; }
+        $reply = $attempt->reply()['evidence'] ?? [];
+        $reference = $reply['evidence']['transferReference'] ?? null;
         // NameSilo keys the status query by the sealed name. Enom needs the original transfer order number.
         $addressable = $op->registrar_key === 'namesilo' || ($op->registrar_key === 'enom' && is_string($reference)
             && preg_match('/^[1-9][0-9]{0,19}$/D', $reference));
         return $addressable && $op->state === 'uncertain'
-            && preg_match('/^[0-9a-f]{32}$/D', $a['claim_key'] ?? '') && in_array($a['send_state'] ?? null, ['possibly_sent', 'sent'], true)
-            && ($a['execution']['send_state'] ?? null) === 'sent' && ($a['execution']['disposition'] ?? null) === 'pending'
-            && ($a['evidence']['transfer'] ?? null) === 'pending'
+            && preg_match('/^[0-9a-f]{32}$/D', $attempt->claimKey() ?? '') && in_array($attempt->facts->sendState, [SendState::PossiblySent, SendState::Sent], true)
+            && ($reply['execution']['send_state'] ?? null) === 'sent' && ($reply['execution']['disposition'] ?? null) === 'pending'
+            && ($reply['evidence']['transfer'] ?? null) === 'pending'
             && $op->completed_at === null && $op->confirmed_expires_at === null && $op->provider_order_id === null
-            && !isset($a['transfer_terminal']) && !isset($a['reconciliation']) && !isset($op->policy['enom_answer'])
-            && ($a['charge'] ?? null) === null && ($a['order_candidates'] ?? []) === [] && !array_key_exists('actual', $op->cost ?? [])
-            && isset($funding['claim'], $funding['seal']) && $funding['claim'] === $funding['seal']
-            && !array_diff(array_keys($funding), ['claim','seal']);
+            && $attempt->reconciliation() === null && $attempt->answer() === null
+            && ($reply['charge'] ?? null) === null && ($reply['order_candidates'] ?? []) === [] && !array_key_exists('actual', $op->cost ?? [])
+            && $attempt->claimFunding() !== null && $attempt->claimFunding() === $attempt->sealFunding()
+            && $op->receiptFunding() === [];
     }
 
     /** Called under the authority and funding locks on both sides of the provider read. */
     public static function requireClaim(Operation $op, Domain $domain, array $funding): void
     {
-        $admission = $op->attempt['transfer_admission'] ?? [];
-        if ($domain->adoptionPending() || !isset($admission['cost'], $op->attempt['authorized_cost'])
+        $attempt = $op->acquisitionAttempt();
+        $admission = $attempt?->transferAdmission() ?? [];
+        if ($domain->adoptionPending() || !isset($admission['cost'])
             || ($admission['name'] ?? null) !== $domain->domain || ($admission['years'] ?? null) !== $op->term
-            || ($admission['cost'] ?? null) !== ($op->attempt['authorized_cost'] ?? null)
+            || ($admission['cost'] ?? null) !== $attempt->authorizedCost()
             || $op->request_fingerprint !== OperationClaims::digest($op, $domain)
-            || $op->funding['seal'] !== $funding) {
+            || $attempt->sealFunding() !== $funding) {
             throw new \DomainException('Original transfer claim changed.');
         }
     }

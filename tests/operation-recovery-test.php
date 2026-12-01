@@ -46,7 +46,7 @@ foreach ($recoveryCases as $phase) {
         $result = $engine->execute($op->id);
         same($calls + 1, $writer->calls, 'Readmission gives the fresh worker one send');
         same('sealed', $result->attempt['seal'], 'Only the replacement can seal');
-        same($claimed->funding['claim'], $result->funding['claim'], 'Readmission preserves frozen funding');
+        same($claimed->acquisitionAttempt()->claimFunding(), $result->acquisitionAttempt()->claimFunding(), 'Readmission preserves frozen funding');
         expect(OperationAttempts::attempt($claimed->acquisitionWorker)->released, 'Readmission retires the original worker');
     }
     $clock->instant = $clock->instant->modify('-361 seconds');

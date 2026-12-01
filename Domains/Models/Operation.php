@@ -58,14 +58,8 @@ class Operation extends Model
             get: function (?string $value, array $row) use ($field): ?array {
                 return $this->projectEvidence($field, $value, $row);
             },
-            set: function (?array $value, array $row) use ($field): ?string {
+            set: function (?array $value) use ($field): ?string {
                 $value = $this->keepManagementEvidence($field, $value);
-                $terminal = $field === 'attempt' ? $this->acquisitionTerminal($row) : [];
-                if ($attempt = $this->acquisition($row)) {
-                    $value = $attempt->keepOperationFacts($field, array_replace($this->acquisitionEvidence($field, $row), $terminal), $value);
-                } elseif ($terminal) {
-                    $value = AcquisitionAttempt::retain($terminal, $value);
-                }
                 return $value === null ? null : $this->castAttributeAsEncryptedString($field, $this->asJson($value));
             },
         );
@@ -76,9 +70,9 @@ class Operation extends Model
         if ($field === 'attempt' && ($row['action'] ?? null) === 'renew') { return []; }
         if ($field === 'attempt' && ($management = $this->managementAttempt())) { return $management->attempt; }
         $stored = $this->decodeEvidence($value);
-        $projection = $this->acquisitionEvidence($field, $row);
-        if ($field === 'attempt') { $projection = array_replace($projection, $this->acquisitionTerminal($row)); }
-        $projection = array_replace($projection, $this->managementProjection($field));
+        $projection = $field === 'attempt'
+            ? array_replace($this->acquisition($row)?->attempt() ?? [], $this->acquisitionTerminal($row))
+            : $this->managementProjection($field);
         return $projection ? array_replace($stored ?? [], $projection) : $stored;
     }
 
@@ -109,6 +103,10 @@ class Operation extends Model
     {
         return $value === null ? null : $this->fromJson($this->fromEncryptedString($value));
     }
+
+    /** Unexpected inline acquisition facts can deny authority after migration to the attempt ledger. */
+    public function hasInlineAttempt(): bool
+    { return (bool) $this->decodeEvidence($this->attributes['attempt'] ?? null); }
 
     /** Receipt returns are owned by the operation, independently of claim and seal funding. */
     public function receiptFunding(): array
@@ -151,17 +149,6 @@ class Operation extends Model
     public function acquisitionStepAbsent(): bool
     {
         return $this->noAcquisitionStep;
-    }
-
-    private function acquisitionEvidence(string $field, array $row): array
-    {
-        $attempt = $this->acquisition($row);
-        if (!$attempt) { return []; }
-        return match ($field) {
-            'attempt' => $attempt->attempt(),
-            'funding' => $attempt->funding(),
-            'policy' => ($answer = $attempt->answer()) ? ['enom_answer' => $answer] : [],
-        };
     }
 
     private function acquisitionRow(array $row): array
@@ -333,29 +320,25 @@ class Operation extends Model
 
     private function saveAcquisition(Builder $query): bool
     {
-        $dirty = $this->getDirty();
-        $identity = array_intersect_key($dirty, array_flip(['started_at', 'request_fingerprint', 'lease_expires_at']));
-        $payload = array_key_exists('payload', $dirty);
-        $claimFacts = [];
-        foreach (array_intersect_key($dirty, ['attempt' => true, 'funding' => true]) as $field => $value) {
-            // The setter strips projected facts. A receipt-only update has no claim authority to write.
-            $facts = AcquisitionAttempt::operationClaimFacts($field, $this->decodeEvidence($value))
-                + AcquisitionAttempt::operationClaimFacts($field, $this->decodeEvidence($this->getRawOriginal($field)));
-            if ($facts) { $claimFacts[$field] = $facts; }
-        }
-        if (!$identity && !$payload && !$claimFacts) { return parent::performUpdate($query); }
+        $identity = $this->isDirty(['started_at', 'request_fingerprint', 'lease_expires_at']);
+        $payload = $this->isDirty('payload');
+        $inline = $this->isDirty('attempt');
+        $funding = $this->isDirty('funding') && array_intersect_key(
+            $this->receiptFunding() + ($this->decodeEvidence($this->getRawOriginal('funding')) ?? []),
+            ['claim' => true, 'seal' => true],
+        );
+        if (!$identity && !$payload && !$inline && !$funding) { return parent::performUpdate($query); }
 
         $connection = $this->getConnection();
-        $write = function () use ($query, $identity, $payload, $claimFacts): bool {
+        $write = function () use ($query, $identity, $payload, $inline, $funding): bool {
             // The attempt writer holds the same operation lock. Read through old snapshots before saving.
             $this->newModelQuery()->whereKey($this->getKeyForSaveQuery())->lockForUpdate()->firstOrFail(['id']);
             $this->reloadAcquisitionAttempt();
             self::loadAcquisitionAttempts([$this], lock: true);
-            if ($attempt = $this->acquisition($this->original)) {
-                if ($identity || ($payload && $attempt->sealed())) {
-                    throw new \DomainException('Acquisition authority belongs to its operation attempt.');
-                }
-                foreach ($claimFacts as $field => $facts) { $attempt->guardOperationClaimFacts($field, $facts); }
+            $attempt = $this->acquisition($this->original);
+            if (($attempt && ($inline || $funding || $identity || ($payload && $attempt->sealed())))
+                || ($inline && $this->acquisitionTerminalProof(true) !== [])) {
+                throw new \DomainException('Acquisition authority belongs to its operation attempt.');
             }
             return parent::performUpdate($query);
         };

@@ -30,7 +30,7 @@ $bindings->setProcessing($b->serverId,true,static fn()=>null);
 $generation=$original->authority_generation;DB::table('domains_operations')->where('id',$original->id)->update(['authority_generation'=>$generation+1]);
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','foreign-generation'),$driver,correction:$original->operation_key));
 DB::table('domains_operations')->where('id',$original->id)->update(['authority_generation'=>$generation]);
-$funding=$original->getRawOriginal('funding');$original->funding=[...$original->funding,'refund'=>['status'=>'credited']];
+$funding=$original->getRawOriginal('funding');$original->funding=[...$original->receiptFunding(),'refund'=>['status'=>'credited']];
 DB::table('domains_operations')->where('id',$original->id)->update(['funding'=>$original->getAttributes()['funding']]);
 commerceReject(fn()=>$management->request($user,$d->id,'auto_renew_off',[],hash('sha256','refunded-correction'),$driver,correction:$original->operation_key));
 DB::table('domains_operations')->where('id',$original->id)->update(['funding'=>$funding]);$original->refresh();

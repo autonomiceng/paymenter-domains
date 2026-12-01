@@ -26,7 +26,7 @@ $cataloguePorts=$ports;$ports=new RuntimePorts;$ports->register($binding->finger
 app()->instance(RuntimeDispatch::class,new RuntimeDispatch($clock));$runtime=new RuntimeWork($clock,$ports);
 $state->funds='1.00';$runtime->operation($op->id);$held=$op->fresh();
 same(['held','registrar_balance_insufficient','absent'],[$held->state,$held->safe_code,$held->attempt['seal']],'Shortfall retains a definitely-unsent transfer');
-$claim=[$held->started_at->getTimestamp(),$held->attempt['claim_key'],$held->funding['claim']];
+$claim=[$held->started_at->getTimestamp(),$held->attempt['claim_key'],$held->acquisitionAttempt()->claimFunding()];
 // Acquisitions now close after three days: exercise automatic recovery inside that window.
 $advance(2*86400);$runtime->operation($op->id);
 same(['held',[]],[$op->fresh()->state,$state->calls],'Two days without registrar funds cannot send');
@@ -56,7 +56,7 @@ $advance($pending->policy['reconciliation']['next_at']-$clock->now()->getTimesta
 same('succeeded',$done->state,'The recovered transfer completes on its next automatic check');
 same('active',$done->domain->service->status,'Automatic completion activates the native service');
 same(['TP_CreateOrder'],$state->calls,'Capacity, polling and completion never resend');
-same($claim,[$done->started_at->getTimestamp(),$done->attempt['claim_key'],$done->funding['claim']],'The original claim and funding identity stay fixed');
+same($claim,[$done->started_at->getTimestamp(),$done->attempt['claim_key'],$done->acquisitionAttempt()->claimFunding()],'The original claim and funding identity stay fixed');
 same($deadline,TransferPolling::deadline($done),'Capacity deferral and polling never move the send window');
 expect(!isset($done->policy['staff_actions'])&&!isset($done->policy['reconciliation_resumptions']),'No staff action or manual recovery is needed');
 // The former eight-day top-up must close and return payment through the normal scheduler, never stay stuck.

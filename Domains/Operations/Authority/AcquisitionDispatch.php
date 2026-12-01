@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, SealPreflight, WriteGate};
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DispatchReadiness, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DispatchReadiness, RequestContext, SendState};
 use Paymenter\Extensions\Servers\Domains\Jobs\ExecuteOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactSetup, OperationClaims, ProfileAuthorityMismatch,
@@ -36,7 +36,7 @@ final readonly class AcquisitionDispatch
                 if ($op->registrar_key === 'namesilo' && $op->contactRecheckSince() !== null && !$savedContact) {
                     throw new WriteHeld(ContactProfileHold::CODE);
                 }
-                if (($op->funding['claim'] ?? null) !== $paid) {
+                if ($op->acquisitionAttempt()?->claimFunding() !== $paid) {
                     throw new \DomainException('Acquisition claim funding changed.');
                 }
                 ContactSetup::requireReady($op);
@@ -115,7 +115,7 @@ final readonly class AcquisitionDispatch
     {
         return $this->authority->locked((int) $claimed->id, function ($op, $domain, $all, $funding, $server, $account) use ($claimed,$work): mixed {
             [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account);
-            if (!self::sameEvidence($op, $claimed) || ($op->funding['claim'] ?? null) !== $paid
+            if (!self::sameEvidence($op, $claimed) || $op->acquisitionAttempt()?->claimFunding() !== $paid
                 || $op->authority_generation !== $claimed->authority_generation || $op->authority_generation !== $domain->authority_generation
                 || ($claimed->relationLoaded('domain') && $claimed->domain->user_id !== $domain->user_id)) {
                 throw new ProfileAuthorityMismatch('Operation evidence changed.');
@@ -141,20 +141,19 @@ final readonly class AcquisitionDispatch
             $acceptance->requireCurrent($binding, AcquisitionAuthority::query($op, $domain), $op, true);
             $ready->requireCurrent($binding, AcquisitionAuthority::query($op, $domain), AcquisitionAuthority::payloadDigest($op), $this->clock->now());
             self::requireSameEvidence($op, $sealed); self::requireNoSendEvidence($op);
-            if (!AcquisitionAttempt::sameClaim($op, $sealed) || ($op->attempt['seal'] ?? null) !== 'sealed'
-                || ($op->attempt['send_state'] ?? null) !== 'possibly_sent' || array_key_exists('execution', $op->attempt)
+            $attempt = $op->acquisitionAttempt();
+            $proof = AcquisitionAttempt::lockedClaim($op, $sealed);
+            if (!$proof || !$attempt?->sealed() || $proof->sendState !== SendState::PossiblySent
                 || $op->lease_expires_at <= $this->clock->now() || $this->clock->now() >= $context->deadline
                 || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain) || $op->operation_key !== $admitted->operationKey
-                || $op->attempt['claim_key'] !== $admitted->claimKey || $op->authority_generation !== $admitted->authorityGeneration
+                || $attempt->claimKey() !== $admitted->claimKey || $op->authority_generation !== $admitted->authorityGeneration
                 || $admitted->fundingEvidenceKey !== 'operation:'.$op->id.':seal' || !AcquisitionAuthority::query($op, $domain)->matches($admitted->query)
-                || AcquisitionAuthority::payloadDigest($op) !== $admitted->desiredStateDigest || ($op->funding['seal'] ?? null) !== $paid
-                || ($op->attempt['authorized_cost'] ?? null) !== ['amount' => $admitted->authorizedCost->amount, 'currency' => $admitted->authorizedCost->currency]) {
+                || AcquisitionAuthority::payloadDigest($op) !== $admitted->desiredStateDigest || $attempt->sealFunding() !== $paid
+                || $attempt->authorizedCost() !== ['amount' => $admitted->authorizedCost->amount, 'currency' => $admitted->authorizedCost->currency]) {
                 throw new \DomainException('Sealed dispatch authority changed.');
             }
-            $token = $sealed->acquisitionWorker;
-            $proof = $token ? OperationAttempts::attempt($token, true) : null;
-            if (!$proof || $proof->operationRevision !== $op->transition_revision || $proof->requestDigest !== $op->request_fingerprint
-                || $this->attempts->consumeGrant($token) !== Transition::Applied) {
+            if ($proof->operationRevision !== $op->transition_revision || $proof->requestDigest !== $op->request_fingerprint
+                || $this->attempts->consumeGrant($proof->token) !== Transition::Applied) {
                 throw new \DomainException('Acquisition grant changed.');
             }
             return $op->payload;
@@ -167,18 +166,22 @@ final readonly class AcquisitionDispatch
     }
     private static function sameEvidence(Operation $current, Operation $snapshot): bool
     {
-        foreach (['attempt', 'funding', 'cost', 'policy'] as $field) {
-            if ($current->$field !== $snapshot->$field) { return false; }
-        }
-        return true;
+        $attempt = $current->acquisitionAttempt();
+        $saved = $snapshot->acquisitionAttempt();
+        return !$current->hasInlineAttempt() && !$snapshot->hasInlineAttempt()
+            && $attempt?->attempt() === $saved?->attempt()
+            && $attempt?->claimFunding() === $saved?->claimFunding() && $attempt?->sealFunding() === $saved?->sealFunding()
+            && $current->receiptFunding() === $snapshot->receiptFunding()
+            && $current->cost === $snapshot->cost && $current->operationPolicy() === $snapshot->operationPolicy();
     }
     /** Independent presence guard: null charge/refund/candidate facts are still uncertainty. */
     public static function requireNoSendEvidence(Operation $op): void
     {
-        $attempt = $op->attempt ?? [];
-        if (!AcquisitionRetryProof::settledRefusalHistory($attempt)
-            || array_diff(array_keys($attempt), ['claim_key', 'seal', 'send_state', ...AcquisitionRetryProof::LOCAL_REFUSAL_HISTORY, 'dispatch_attempted_at', 'authorized_cost', 'registration_admission', 'transfer_admission'])
-            || array_key_exists('refund', $op->funding ?? []) || array_key_exists('actual', $op->cost ?? [])
+        $attempt = $op->acquisitionAttempt();
+        $funding = $op->receiptFunding();
+        if ($op->hasInlineAttempt() || !AcquisitionRetryProof::settledRefusalHistory($attempt?->history() ?? [])
+            || $attempt?->reply() !== null || $attempt?->decision() !== null || $attempt?->reconciliation() !== null
+            || array_intersect_key($funding, ['refund' => true, 'claim' => true, 'seal' => true]) || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('dispatch_attempted_at', $op->policy ?? [])) {
             throw new \DomainException('Prior operation evidence blocks dispatch.');
         }

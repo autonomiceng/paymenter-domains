@@ -11,6 +11,7 @@ require __DIR__.'/Support/staff-panel.php';staffPanel();
 use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, QuoteEvidence, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane,AcquisitionResult};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, BalanceSchema, OperationClaims, RegistrarRegistry, Rdap, RenewalAcceptance, RuntimeComposition, RuntimeDispatch, RuntimePorts, RuntimeSchema, RuntimeWork, StaffAlertSchema, TransferPrecheck, WriteAcceptance, WriteFeatures};
@@ -99,7 +100,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
     $alert=App\Models\Notification::where('user_id',$staff->id)->latest('id')->firstOrFail();
     same(['Registrar balance is too low',($case==='transfer'?'Transfer':'Registration').' of '.$held->domain->domain.' is waiting for registrar funds.',route('filament.admin.resources.registrar-requests.view',['record'=>$held->id])],
         [$alert->title,$alert->body,$alert->url],$case.': one short line, linked to its request');
-    $claim=$held->attempt['claim_key'];$funding=$held->funding;$money=$nativeMoney();$before=$state->sends;
+    $claim=$held->attempt['claim_key'];$funding=$held->acquisitionAttempt()->claimFunding();$money=$nativeMoney();$before=$state->sends;
     try {
         if($case==='cutoff'){
             $saved=$clock->now();
@@ -123,12 +124,22 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             same('3.00',$op->fresh()->attempt['authorized_cost']['amount'],'Send uses the decreased fresh price');
             $worker->operation($op->id);same($before+1,$state->sends,'Price recovery cannot send twice');
         }elseif($case==='short'){
+            $original=AcquisitionResult::continuation($held);
+            $wake=new RunOperation($op->id,$original->revision);
             $advance(899);$worker->operation($op->id);same($before,$state->sends,'Early retry sends nothing');
             $advance(1);$reads=$readCount();$worker->operation($op->id);
             same($clock->now()->getTimestamp()+1800,$due($op),'Still short uses the next backoff');
             same(['balance'],end($state->readers)->calls,'Still short stops after one fresh balance read');
             same($reads+1,$readCount(),'Shortfall uses only one read');same($before,$state->sends,'Still short sends nothing');
-            same($funding,$op->fresh()->funding,'Shortfall retains original funding');same($money,$nativeMoney(),'Retry moves no native money');
+            same($funding,$op->fresh()->acquisitionAttempt()->claimFunding(),'Shortfall retains original funding');same($money,$nativeMoney(),'Retry moves no native money');
+            $retry=AcquisitionResult::continuation($op->fresh());expect($retry->revision>$original->revision,'Backoff replaces the wake revision');
+            DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
+            $wake->handle($worker);
+            DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+            $wake->handle($worker);
+            $current=AcquisitionResult::continuation($op->fresh());
+            same([$before,$reads+1,$original->shortfallAt?->getTimestamp(),$retry->dueAt],
+                [$state->sends,$readCount(),$current->shortfallAt?->getTimestamp(),$current->dueAt],'An old wake after Orders resumes keeps the original shortfall and cannot run before the new due time');
             $state->funds='0.00'; // An empty account still needs bounded quote refresh, not an eternal old price.
             foreach([[1800,3600],[3600,7200],[7200,14400],[14400,21600],[21600,21600]] as [$wait,$next]){
                 $advance($wait);$reads=$readCount();$worker->operation($op->id);
@@ -183,7 +194,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 expect(!Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::candidate($op->fresh()),'Possibly sent work cannot retry for balance');
             }
             same($claim,$op->fresh()->attempt['claim_key'],'Automatic retry retains original claim');
-            same($funding['claim'],$op->fresh()->funding['claim'],'Automatic retry retains funding proof');
+            same($funding,$op->fresh()->acquisitionAttempt()->claimFunding(),'Automatic retry retains funding proof');
             expect(!isset($op->fresh()->policy['staff_actions']),'Automatic retry never invents staff history');
         }
     }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}
@@ -256,7 +267,7 @@ $cases['reads']=static function()use($fixed,$pin,$report):void {extract($fixed);
         same($clock->now()->getTimestamp()+1800,$due($op),$case.': next retry backs off');
         $state->$edge=$healthy;$advance(1800);$worker->operation($op->id);$worker->operation($op->id);
         same($before+1,$state->sends,$case.': a healed read sends once without a click');
-        same([$held->attempt['claim_key'],$held->funding['claim']],[$op->fresh()->attempt['claim_key'],$op->fresh()->funding['claim']],$case.': retry keeps the original claim audit');
+        same([$held->attempt['claim_key'],$held->acquisitionAttempt()->claimFunding()],[$op->fresh()->attempt['claim_key'],$op->fresh()->acquisitionAttempt()->claimFunding()],$case.': retry keeps the original claim audit');
         expect(!isset($op->fresh()->policy['staff_actions']),$case.': retry invents no staff history');
         same($noticeBefore,$notices(),$case.': a read that recovers pages nobody');
         }catch(Throwable $e){$failures[]=$case.': '.$e->getMessage();}

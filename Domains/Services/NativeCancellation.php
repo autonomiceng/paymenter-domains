@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use App\Models\{Invoice,InvoiceItem,Service,ServiceCancellation};
 use Illuminate\Support\Collection;
@@ -149,8 +150,7 @@ final class NativeCancellation
                 $allTerminal=$allTerminal&&$terminal;
                 $paid=$invoices->firstWhere('id',$op->invoice_id)?->status==='paid'
                     ||$money->where('invoice_id',$op->invoice_id)->contains(fn($t)=>in_array($t->status->value,['succeeded','processing'],true));
-                $attempted=($op->attempt??[])!==[]||$op->started_at!==null||$op->request_fingerprint!==null
-                    ||$op->lease_expires_at!==null||$op->provider_order_id!==null||$op->confirmed_expires_at!==null;
+                $attempted=!AcquisitionRetryProof::virgin($op)||($op->state==='rejected'&&$op->acquisitionTerminalProof(true)!==[]);
                 if(!$terminal&&($paid||$attempted)){self::refuse(self::MESSAGE,(int)$seed->id,$kind);}
             }
             if($acquisitions->isEmpty()&&!$allTerminal

@@ -13,7 +13,7 @@ final readonly class RuntimeDispatch
     public function __construct(private Clock $clock) {}
     public static function matchesHolding(Operation $op, ?Domain $domain, ?Account $account): bool
     {
-        return $domain && !$domain->adoptionPending() && !($op->attempt['legacy_retained'] ?? false) && $account
+        return $domain && !$domain->adoptionPending() && $account
             && $account->account_fingerprint === $op->account_fingerprint && $domain->account_fingerprint === $op->account_fingerprint
             && $domain->authority_generation === $op->authority_generation;
     }
@@ -67,7 +67,7 @@ final readonly class RuntimeDispatch
 
     /**
      * The scheduler and every delivered notification use the same current continuation and Orders gate.
-     * The revision fences delivery to the continuation whose due time this decision checked.
+     * The revision deduplicates queued wakes. Delivery rechecks the current continuation, including its due time.
      *
      * @return array{Operation, ?int}|null
      */

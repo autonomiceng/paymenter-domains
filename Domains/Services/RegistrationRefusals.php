@@ -20,7 +20,7 @@ final class RegistrationRefusals
             || !($proof = self::boundReply($op, $d, $attempt))
             || $proof !== $result->evidence()->registrationRefusal?->record) { return null; }
         $d->update(['status' => 'registration_rejected']);
-        return ['attempt' => [...$op->attempt, ...self::DECISION], 'state' => 'rejected', 'safe_code' => self::CODE];
+        return ['evidence' => self::DECISION, 'state' => 'rejected', 'safe_code' => self::CODE];
     }
 
     public static function proved(Operation $op, Domain $d, AttemptFacts $facts): bool
@@ -38,7 +38,7 @@ final class RegistrationRefusals
         $reply = $attempt->reply();
         $evidence = $reply['evidence']['evidence'] ?? [];
         $proof = $evidence['registrationRefusal']['record'] ?? null;
-        $funding = $attempt->funding();
+        $funding = $attempt->claimFunding();
         if ($op->action !== 'register' || $op->registrar_key !== 'enom' || $d->registrar_key !== 'enom'
             || $op->domain_id !== $d->id || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
@@ -47,7 +47,7 @@ final class RegistrationRefusals
             || !$facts->current || !$attempt->sealed() || $facts->sendState !== SendState::Sent || $facts->grantConsumedAt === null
             || $facts->claimedAt === null || $facts->requestDigest !== $attempt->digest() || $facts->requestDigest === null
             || $facts->authorizedAmount === null || $facts->authorizedCurrency !== 'USD' || $attempt->registrationAdmission() === null
-            || !is_array($funding['claim'] ?? null) || $funding['claim'] !== ($funding['seal'] ?? null)
+            || $funding === null || $funding !== $attempt->sealFunding()
             || ($reply['source'] ?? null) !== 'reply' || ($reply['outcome'] ?? null) !== 'rejected'
             || ($reply['evidence']['execution'] ?? null) !== self::REPLY
             || ($reply['evidence']['charge'] ?? null) !== null || ($reply['evidence']['order_candidates'] ?? []) !== []

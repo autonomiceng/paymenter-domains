@@ -141,7 +141,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     same(['held', 'acquisition_definitely_unsent', 0, null], [$order->state, $order->safe_code, $purchases(),
         $order->acquisitionAttemptFacts()?->grantConsumedAt], 'A completed seal with an unused grant proves local refusal');
     $refused = $order->acquisitionAttemptFacts()->token;
-    $funding = $order->funding['claim'];
+    $funding = $order->acquisitionAttempt()->claimFunding();
     // The first claim's 300-second window has ended when staff authorize Release.
     $releaseAt = $clock->now()->modify('+301 seconds');
     $setTime($releaseAt);
@@ -276,7 +276,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
         $order->refresh();
         if ($case === 'funded') {
             $observed[$case] = [$purchases(), $order->acquisitionAttemptFacts()->token != $refused,
-                $order->funding['claim'] === $funding];
+                $order->acquisitionAttempt()->claimFunding() === $funding];
         } else {
             $before = $credit();
             $setTime($firstWait->modify('+3 days +1 second'));
@@ -330,7 +330,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     $run($order);
     $observed[$case] = $expired
         ? [$order->state, $order->safe_code, $purchases(), $order->acquisitionAttemptFacts()->token == $prior]
-        : [$purchases(), $order->acquisitionAttemptFacts()->token != $prior, $order->funding['claim'] === $funding, $scheduled];
+        : [$purchases(), $order->acquisitionAttemptFacts()->token != $prior, $order->acquisitionAttempt()->claimFunding() === $funding, $scheduled];
 }
 
 same([

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus, TransferNotice};
-use Paymenter\Extensions\Servers\Domains\Services\ManagementEvidence;
+use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, RegistrationDns};
 final class Labels
 {
     /** The renewal check's catch-all: registrar facts moved during the check (a date boundary, a read, a rotation). It retries by itself, so it is not an account change. */
@@ -121,7 +121,7 @@ final class Labels
     /** Details the registrar did not take as ordered, from the attempt and later reads. */
     private static function corrections(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): string
     {
-        try { $a=$op->attempt??[]; $kinds=[...(array_keys($a['corrections']??[])?:($a['evidence']['registration']['corrections']??[])),...($op->policy['reconciliation']['observed_corrections']??[])]; }
+        try { $kinds=RegistrationDns::corrections($op,$op->policy['reconciliation']['observed_corrections']??[]); }
         catch (\Throwable) { $kinds=[]; }
         $names=['nameservers'=>'nameservers','contacts'=>'contact details','auto_renew'=>'auto-renew','privacy'=>'WHOIS privacy'];
         if (!\Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility::SHOWN) { $names['privacy']='registrar details'; }

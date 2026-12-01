@@ -90,12 +90,36 @@ final readonly class AcquisitionAttempt
 
     public function sealed(): bool { return $this->facts->sealed() && !$this->facts->released; }
 
+    public function sentAt(): ?\DateTimeImmutable { return $this->sealed() ? $this->facts->sealedAt : null; }
+
     public function digest(): ?string { return $this->hasOriginalClaim() && is_string($this->origin['digest'] ?? null) ? $this->origin['digest'] : null; }
 
     public function answer(): ?array
     {
         return $this->rows['settlement']['evidence']['answer'] ?? $this->rows['answer']['evidence']['answer'] ?? null;
     }
+
+    public function claimKey(): ?string { return $this->hasOriginalClaim() ? $this->origin['identity'] : null; }
+
+    public function claimFunding(): ?array
+    { return $this->hasOriginalClaim() && is_array($this->origin['funding'] ?? null) ? $this->origin['funding'] : null; }
+
+    public function sealFunding(): ?array
+    { return $this->sealed() ? ($this->admission()['funding'] ?? null) : null; }
+
+    private function admission(): array
+    { return $this->sealed() ? ($this->rows['admission']['evidence'] ?? throw new \DomainException('Acquisition admission evidence unavailable.')) : []; }
+
+    public function transferAdmission(): ?array
+    { return $this->admission()['transfer_admission'] ?? null; }
+
+    public function authorizedCost(): ?array
+    { return $this->sealed() ? ['amount' => $this->facts->authorizedAmount, 'currency' => $this->facts->authorizedCurrency] : null; }
+
+    public function reconciliation(): ?array
+    { return $this->rows['settlement']['evidence']['reconciliation'] ?? null; }
+
+    public function history(): array { return $this->history; }
 
     public function reply(): ?array { return $this->rows['reply'] ?? null; }
 
@@ -104,17 +128,6 @@ final readonly class AcquisitionAttempt
     public function registrationAdmission(): ?array
     { return $this->rows['admission']['evidence']['registration_admission'] ?? null; }
 
-    public function funding(): array
-    {
-        if (!$this->hasOriginalClaim()) { return []; }
-        $funding = [];
-        if (array_key_exists('funding', $this->origin)) { $funding['claim'] = $this->origin['funding']; }
-        if ($this->sealed() && array_key_exists('funding', $this->rows['admission']['evidence'] ?? [])) {
-            $funding['seal'] = $this->rows['admission']['evidence']['funding'];
-        }
-        return $funding;
-    }
-
     public function attempt(): array
     {
         if (!$this->hasOriginalClaim()) { return $this->history; }
@@ -122,10 +135,10 @@ final readonly class AcquisitionAttempt
         $attempt = ['claim_key' => $this->originClaimKey(), 'seal' => $this->sealed() ? 'sealed' : 'absent',
             'send_state' => $this->sealed() ? $this->facts->sendState->value : 'definitely_unsent'];
         if (!$this->sealed()) { return [...$attempt, ...$this->history]; }
-        $admission = $this->rows['admission']['evidence'] ?? throw new \DomainException('Acquisition admission evidence unavailable.');
+        $admission = $this->admission();
         $admissionKey = $this->action === 'transfer' ? 'transfer_admission' : 'registration_admission';
-        return [...$attempt, ...$this->history, 'dispatch_attempted_at' => $this->facts->sealedAt->format(DATE_ATOM),
-            'authorized_cost' => ['amount' => $this->facts->authorizedAmount, 'currency' => $this->facts->authorizedCurrency],
+        return [...$attempt, ...$this->history, 'dispatch_attempted_at' => $this->sentAt()->format(DATE_ATOM),
+            'authorized_cost' => $this->authorizedCost(),
             ...array_intersect_key($admission, [$admissionKey => true]), ...array_diff_key($this->rows['reply']['evidence'] ?? [], ['reason' => true]),
             ...($this->rows['decision']['evidence'] ?? []),
             ...$settlement];
@@ -143,35 +156,6 @@ final readonly class AcquisitionAttempt
             }
         }
         return array_diff_key($value ?? [], $projection) ?: null;
-    }
-
-    /** Legacy readers may carry the projection when saving other facts. No new authority belongs in those columns. */
-    public function keepOperationFacts(string $field, array $projection, ?array $value): ?array
-    {
-        $stored = $projection ? self::retain($projection, $value) : $value;
-        $this->guardOperationClaimFacts($field, self::operationClaimFacts($field, $stored));
-        return $stored;
-    }
-
-    /** Identify the claim facts that an operation column could write. */
-    public static function operationClaimFacts(string $field, ?array $value): array
-    {
-        $reserved = match ($field) {
-            'attempt' => ['claim_key', 'dispatch_attempted_at', 'authorized_cost', 'registration_admission', 'transfer_admission',
-                'execution', 'send_failure', 'evidence', 'charge', 'order_candidates', 'registration', 'corrections', 'reconciliation',
-                'test_call_refusals', 'capacity_deferrals', 'seal', 'send_state'],
-            'funding' => ['claim', 'seal'],
-            default => [],
-        };
-        return array_intersect_key($value ?? [], array_flip($reserved));
-    }
-
-    public function guardOperationClaimFacts(string $field, array $facts): void
-    {
-        if ($field === 'attempt' && !$this->hasOriginalClaim()) { unset($facts['seal'], $facts['send_state']); }
-        if ($facts) {
-            throw new \DomainException('Acquisition evidence belongs to its operation attempt.');
-        }
     }
 
     /** Raw claim facts on a step-backed acquisition are contradictory. Refuse any stale worker that sees them. */

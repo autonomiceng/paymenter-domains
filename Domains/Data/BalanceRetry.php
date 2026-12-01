@@ -15,11 +15,13 @@ final readonly class BalanceRetry
         if(!is_array($r)||array_keys($r)!==['type','operation_key','generation','claim_key','request_fingerprint','held_at','tries','window_at','cost','cap_refusal']
             ||$r['type']!=='registrar_balance'||$r['operation_key']!==$op->operation_key||$r['generation']!==$op->authority_generation
             ||!in_array($op->action,['register','transfer'],true)
-            ||$r['claim_key']!==($op->attempt['claim_key']??null)||$r['claim_key']!==null&&(!is_string($r['claim_key'])||!preg_match('/^[a-f0-9]{32}$/D',$r['claim_key']))
+            ||$r['claim_key']!==($op->acquisitionAttempt()?->claimKey())||$r['claim_key']!==null&&(!is_string($r['claim_key'])||!preg_match('/^[a-f0-9]{32}$/D',$r['claim_key']))
             ||$r['request_fingerprint']!==$op->request_fingerprint||$r['request_fingerprint']!==null&&(!is_string($r['request_fingerprint'])||!preg_match('/^[a-f0-9]{64}$/D',$r['request_fingerprint']))
             ||!is_int($r['tries'])||$r['tries']<0||$r['tries']>1000000){throw new \DomainException('Invalid balance retry authority.');}
+        $terminal = $op->state === 'rejected' && $op->acquisitionTerminalProof() !== [];
         // Stored pre-claim checks acquire identity only through the normal first claim.
-        if($r['claim_key']===null?($op->started_at!==null||$op->request_fingerprint!==null||($op->attempt??[])!==[]&&!self::unclaimedTerminal($op)
+        if($r['claim_key']===null?($op->started_at!==null||$op->request_fingerprint!==null||$op->hasInlineAttempt()||$op->acquisitionAttemptFacts()!==null
+            ||$terminal&&!self::unclaimedTerminal($op)
             ||array_intersect(['claim','seal'],array_keys($op->funding??[]))):(!$op->started_at||$r['request_fingerprint']===null)){
             throw new \DomainException('Invalid balance retry claim.');
         }
@@ -44,7 +46,7 @@ final readonly class BalanceRetry
     public static function held(Operation $op,\DateTimeImmutable $now,?Money $cost): self
     {
         $r=self::from($op)?->record??['type'=>'registrar_balance','operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,
-            'claim_key'=>$op->attempt['claim_key']??null,'request_fingerprint'=>$op->request_fingerprint,'held_at'=>self::stamp($now),'tries'=>0,'window_at'=>null,'cost'=>null,'cap_refusal'=>null];
+            'claim_key'=>$op->acquisitionAttempt()?->claimKey(),'request_fingerprint'=>$op->request_fingerprint,'held_at'=>self::stamp($now),'tries'=>0,'window_at'=>null,'cost'=>null,'cap_refusal'=>null];
         if($cost){$r['cost']=['amount'=>$cost->amount,'currency'=>$cost->currency];}
         $copy=clone $op;$copy->policy=[...$op->policy,'balance_retry'=>$r];return self::from($copy);
     }
@@ -52,7 +54,7 @@ final readonly class BalanceRetry
     {
         if($this->record['claim_key']!==null){throw new \DomainException('Retry already has its original claim.');}
         $copy=clone $op;$copy->policy=[...$op->policy,'balance_retry'=>array_replace($this->record,
-            ['claim_key'=>$op->attempt['claim_key'],'request_fingerprint'=>$op->request_fingerprint])];return self::from($copy);
+            ['claim_key'=>$op->acquisitionAttempt()?->claimKey(),'request_fingerprint'=>$op->request_fingerprint])];return self::from($copy);
     }
     public function admitted(Operation $op,\DateTimeImmutable $now): self
     {
@@ -63,9 +65,8 @@ final readonly class BalanceRetry
     /** Closing an unsent pre-claim retry retains its history, never creates purchase authority. */
     private static function unclaimedTerminal(Operation $op): bool
     {
-        if(($op->attempt['terminal']??null)!==['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation]
-            ||array_diff(array_keys($op->attempt??[]),['seal','send_state','disposition','rejection_basis','terminal'])){return false;}
-        try {RefundProof::requireUnsent($op,$op->domain);return OperationTerminalProof::safe($op,$op->domain);}
+        try {RefundProof::requireUnsent($op,$op->domain);return OperationTerminalProof::recordedPurchase($op)
+            && OperationTerminalProof::safe($op,$op->domain);}
         catch(\Throwable){return false;}
     }
     private static function stamp(\DateTimeImmutable $at): string {return $at->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);}

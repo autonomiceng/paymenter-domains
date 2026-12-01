@@ -22,7 +22,7 @@ final class DomainObservation
             if (ObservationRecords::identity($seed)!==ObservationRecords::identity($l['domain'])) { throw new ReadDeferred('Stale observation work.'); }
             $binding=AccountBindings::binding($l['account']); $attempt=null;
             if ($l['domain']->status==='transfer_pending') {
-                $op=$l['operations']->first(fn($o)=>$o->action==='transfer'&&$o->authority_generation===$l['domain']->authority_generation&&in_array($o->state,['pending','uncertain','held'],true)&&($o->attempt['seal']??null)==='sealed');
+                $op=$l['operations']->first(fn($o)=>$o->action==='transfer'&&$o->authority_generation===$l['domain']->authority_generation&&in_array($o->state,['pending','uncertain','held'],true)&&$o->acquisitionAttempt()?->sealed());
                 if ($op) { $attempt=ReconciliationEvidence::attempt($op,$l['domain'],$binding); }
             }
             $recordProtected=($this->records!==null || $this->observationReader!==null) && (!$this->recordGate || ($this->recordGate)($l));

@@ -6,6 +6,7 @@ use App\Models\{Invoice,InvoiceTransaction,Server,Service,ServiceCancellation,Us
 use App\Enums\InvoiceTransactionStatus as PaymentStatus;
 use Illuminate\Support\Facades\{Crypt,DB,Log,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionClosure, UnpaidAcquisitionProof};
@@ -132,7 +133,7 @@ final readonly class AcquisitionRetirement
     {
         InvoiceScope::requireFull($l);$d=$l['domain'];$acquisitions=$l['operations']->whereIn('action',['register','transfer']);$op=$acquisitions->first();
         if($acquisitions->count()!==1||!$op||$op->funding_basis!=='paid_invoice'
-            ||array_diff(array_keys($op->funding??[]),['claim','seal'])
+            ||$op->receiptFunding() !== []
             ||isset($op->policy['native_acquisition_closure'])||isset($op->policy['unpaid_retirement'])){return false;}
         $billed=$l['items']->where('reference_type',$l['service']->getMorphClass())->where('reference_id',$l['service']->id)->pluck('invoice_id');
         if($l['items']->where('invoice_id',$op->invoice_id)->count()!==1
@@ -140,7 +141,10 @@ final readonly class AcquisitionRetirement
             ||$l['invoices']->whereIn('id',$billed)->where('id','!=',$op->invoice_id)->contains('status','paid')
             ||$l['transactions']->whereIn('invoice_id',$billed)->where('invoice_id','!=',$op->invoice_id)->contains(fn($t)=>$t->status!==PaymentStatus::Failed)){return false;}
         $paid=InvoiceFunding::requireInitialFacts($op,$l);$binding=AccountBindings::binding($l['account']);
-        foreach(['claim','seal'] as $key){if(array_key_exists($key,$op->funding??[])&&$op->funding[$key]!==$paid){return false;}}
+        $attempt = $op->acquisitionAttempt();
+        foreach ([$attempt?->claimFunding(), $attempt?->sealFunding()] as $saved) {
+            if ($saved !== null && $saved !== $paid) { return false; }
+        }
         if($op->state==='succeeded'){
             return in_array($d->status,['active','expired','grace'],true)&&RenewalAuthority::completed($op,$d,$binding);
         }
@@ -148,18 +152,18 @@ final readonly class AcquisitionRetirement
             ||!in_array($op->state,['awaiting_payment','awaiting_code','queued','held','running','pending','uncertain'],true)
             ||$d->provider_domain_id!==null||$d->provider_order_id!==null||$d->provider_expires_at!==null
             ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null){return false;}
-        if(($op->attempt['seal']??null)!=='sealed'){RefundProof::requireUnsent($op,$d);return true;}
-        // A normal funded send makes unpaid closure obsolete; contradictory retained send facts do not.
-        if(($op->funding['claim']??null)!==$paid||($op->funding['seal']??null)!==$paid
-            ||!in_array($op->attempt['send_state']??null,['possibly_sent','sent'],true)||!preg_match('/^[a-f0-9]{32}$/D',$op->attempt['claim_key']??'')
-            ||array_diff(array_keys($op->attempt),['claim_key','seal','send_state','capacity_deferrals','test_call_refusals','dispatch_attempted_at',
-                'authorized_cost','registration_admission','transfer_admission','execution','evidence','charge','order_candidates','registration','corrections'])
-            ||($op->attempt['charge']??null)!==null||($op->attempt['order_candidates']??[])!==[]
+        if(!$attempt?->sealed()){RefundProof::requireUnsent($op,$d);return true;}
+        // Only a normal funded send makes unpaid closure obsolete.
+        $reply=$attempt->reply()['evidence']??[];$execution=$reply['execution']??null;
+        if($op->hasInlineAttempt()||$attempt->claimFunding()!==$paid||$attempt->sealFunding()!==$paid
+            ||$attempt->facts->sendState===SendState::DefinitelyUnsent||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')
+            ||array_diff(array_keys($reply),['reason','execution','evidence','charge','order_candidates'])
+            ||array_diff(array_keys($attempt->decision()['evidence']??[]),['registration','corrections'])
+            ||$attempt->reconciliation()!==null||isset($reply['charge'])||($reply['order_candidates']??[])!==[]
             ||array_key_exists('dispatch_attempted_at',$op->policy??[])||array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])){return false;}
-        if(array_key_exists('execution',$op->attempt)&&(!in_array($op->attempt['execution']['send_state']??null,['sent','possibly_sent'],true)
-            ||!in_array($op->attempt['execution']['disposition']??null,['accepted','accepted_with_discrepancy','pending','unknown'],true))){return false;}
-        if(($op->attempt['execution']['disposition']??null)==='pending'&&(($op->attempt['execution']['send_state']??null)!=='sent'
-            ||($op->attempt['execution']['reason']??null)!=='processing')){return false;}
+        if(array_key_exists('execution',$reply)&&(!in_array($execution['send_state']??null,['sent','possibly_sent'],true)
+            ||!in_array($execution['disposition']??null,['accepted','accepted_with_discrepancy','pending','unknown'],true)
+            ||$execution['disposition']==='pending'&&($execution['send_state']!=='sent'||($execution['reason']??null)!=='processing'))){return false;}
         ReconciliationEvidence::attempt($op,$d,$binding,$l['server']);
         return true;
     }

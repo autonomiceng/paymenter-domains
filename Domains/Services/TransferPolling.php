@@ -9,7 +9,7 @@ final class TransferPolling
 {
     public static function applies(Operation $op): bool
     {
-        return $op->action==='transfer' && ($op->attempt['seal']??null)==='sealed'
+        return $op->action==='transfer' && $op->acquisitionAttempt()?->sealed()
             && (in_array($op->state,['pending','uncertain','running'],true)||$op->state==='held'&&$op->safe_code==='transfer_needs_action');
     }
     public static function ownsObservation(Domain $domain): bool
@@ -30,7 +30,7 @@ final class TransferPolling
         $r=$op->policy['reconciliation']??[];
         return self::applies($op)&&$op->state==='uncertain'&&$op->safe_code==='reconciliation_required'&&empty($r['read_failed'])
             &&($r['polls']??0)===0&&!isset($r['transfer_status'])&&in_array($r['reason']??null,['original_attempt_unresolved','transfer_read_deferred'],true)
-            &&in_array($op->attempt['execution']['disposition']??null,['accepted','pending'],true);
+            &&in_array($op->acquisitionAttempt()?->reply()['evidence']['execution']['disposition']??null,['accepted','pending'],true);
     }
     public static function start(Operation $op): ?int { return self::bound($op, 'start'); }
     public static function deadline(Operation $op): ?int { return self::bound($op, 'poll_until'); }
