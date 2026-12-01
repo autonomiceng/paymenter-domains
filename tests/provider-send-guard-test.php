@@ -37,6 +37,7 @@ foreach([Environment::Test,Environment::Live] as $env){
             ReadCommand::Balance,ReadCommand::Tlds,ReadCommand::Expired=>[],
             ReadCommand::Order=>['OrderID'=>'123'],ReadCommand::Transfer=>['TransferOrderID'=>'123'],
             ReadCommand::Orders=>['BeginDate'=>'10/01/2026','EndDate'=>'10/02/2026','Start'=>1],
+            ReadCommand::Transactions=>['StartDate'=>'10/01/2026','EndDate'=>'10/02/2026','StartPosition'=>1],
             ReadCommand::HostStatus=>['CheckNSName'=>'ns1.example.com'],
             ReadCommand::ProductPrice=>['TLD'=>'com','ProductType'=>10,'Years'=>1],
             ReadCommand::RetailPricing=>['TLDOnly'=>1,'Years'=>1],

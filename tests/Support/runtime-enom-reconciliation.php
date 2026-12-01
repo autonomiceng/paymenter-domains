@@ -28,8 +28,12 @@ require_once __DIR__.'/staff-panel.php';
                 ReadCommand::Nameservers=>'<dns>ns1.provider.example</dns><dns>ns2.provider.example</dns>',
                 ReadCommand::Renewal=>'<RenewName>0</RenewName>',ReadCommand::Lock=>'<Reg-Lock>1</Reg-Lock>',
                 ReadCommand::Privacy=>'<GetWPPSInfo><WPPSAllowed>1</WPPSAllowed><WPPSExists>0</WPPSExists><WPPSEnabled>0</WPPSEnabled></GetWPPSInfo>',
-                ReadCommand::Orders=>enomHistoryList($s->fault==='none'?[]:(in_array($s->fault,['duplicate','ambiguous'],true)?['901','902']:['901']), $s->bill),
-                ReadCommand::Order=>'<Order><OrderID>'.$p['OrderID'].'</OrderID><Result>true</Result><OrderBillAmount>$99.00</OrderBillAmount>'.($s->fault==='ambiguous'&&$p['OrderID']==='902'?'':'<BillDate>'.$s->bill.'</BillDate>').'<OrderDetail><Description>'.($s->fault==='unrelated'?'unrelated-placeholder.com':$s->name).'</Description><ProductType>Register</ProductType><Quantity>1</Quantity><Status>Successful</Status><OrderStatus>Closed</OrderStatus><AmountPaid>99.00</AmountPaid><ExpiryDateTime>2027-10-18</ExpiryDateTime></OrderDetail></Order>',
+                ReadCommand::Orders=>str_starts_with($s->fault,'transactions-') ? '<OrderList><RecordCount>0</RecordCount></OrderList>'
+                    : enomHistoryList($s->fault==='none'?[]:(in_array($s->fault,['duplicate','ambiguous'],true)?['901','902']:['901']), $s->bill),
+                ReadCommand::Order=>'<Order><OrderID>'.$p['OrderID'].'</OrderID><Result>true</Result><OrderBillAmount>$99.00</OrderBillAmount>'.($s->fault==='ambiguous'&&$p['OrderID']==='902'?'':'<BillDate>'.$s->bill.'</BillDate>').'<OrderDetail><Description>'.(in_array($s->fault,['unrelated','transactions-other'],true)?'unrelated-placeholder.com':$s->name).'</Description><ProductType>Register</ProductType><Quantity>1</Quantity><Status>Successful</Status><OrderStatus>Closed</OrderStatus><AmountPaid>99.00</AmountPaid><ExpiryDateTime>2027-10-18</ExpiryDateTime></OrderDetail></Order>',
+                ReadCommand::Transactions=>'<GetTransHistory><CurrentStartPosition>1</CurrentStartPosition><RecordCount>26</RecordCount><NewStartPosition>26</NewStartPosition><TransHistory><Transaction><Trans-Date>'
+                    .($s->fault==='transactions-old'?(new DateTimeImmutable($s->bill))->modify('-7 days')->format('n/j/Y g:i:s A'):$s->bill)
+                    .'</Trans-Date><TransType>1</TransType><OrderID>907</OrderID><OrderProcessFlag>True</OrderProcessFlag><TransStatus>Successful</TransStatus></Transaction></TransHistory></GetTransHistory>',
                 default=>throw new LogicException('Unexpected recovery command'),
             };
             if($command===ReadCommand::Order&&$s->drift){$drift=$s->drift;$s->drift=null;$drift();}
@@ -117,6 +121,23 @@ require_once __DIR__.'/staff-panel.php';
     DB::table('invoices')->where('id',$drift->invoice_id)->update(['status'=>'paid']);Cache::flush();$rebuild()->run($drift->id);
     same('succeeded',$drift->fresh()->state,'Restored funding permits read-only unique completion');same($before,$money(),'No native money mutation after funding restoration');
     same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn($form)=>($form['Command']??null)==='Purchase')),'Funding recovery never repeats monetary send');same(true,HistoryAcceptances::builtIn($binding,Action::Register),'Synthetic history acceptance removed; the built-in TEST contract applies again');
+    $timedOut = $prepare(placeholderComFixtureName('accounting-trace-placeholder.com'));
+    $before = $money();
+    foreach (['old'=>[0,null], 'other'=>[1,null], 'match'=>[1,'907']] as $shape=>[$details,$reference]) {
+        $clock->at = $clock->at->modify('+121 seconds');
+        Carbon\Carbon::setTestNow($clock->now()); Carbon\CarbonImmutable::setTestNow($clock->now());
+        $s->fault = 'transactions-'.$shape; $s->calls = []; Cache::flush();
+        $rebuild()->run($timedOut->id);
+        $unresolved($timedOut, 'Incomplete order history and '.$shape.' transaction');
+        same(1,count(array_filter($s->calls,fn ($command) => $command === 'GetTransHistory')), 'Invalid primary list triggers one bounded accounting read');
+        same($details,count(array_filter($s->calls,fn ($command) => $command === 'GetOrderDetail')), 'Only listed orders in the attempt dates are inspected');
+        $facts = $timedOut->acquisitionAttemptFacts();
+        same([$reference, $reference ? '99.00' : null], [$facts->purchaseEvidence->order['reference'] ?? null, $facts->purchaseEvidence->order['charged_usd'] ?? null],
+            'Only the exact matching closed order retains charge evidence');
+        same(true,$facts->readUnresolved,'The partial accounting feed cannot close the order history gap');
+        same(null,(new Refunds($clock))->creditRejected($timedOut->id),'An incomplete scan gives no credit authority');
+        same($before,$money(),'Transaction recovery changes no native financial record');
+    }
     expect(!$account->fresh()->processing_enabled,'All read-only recovery leaves processing off');
     app()->forgetInstance(OperationReconciliation::class);
     echo "Installed Enom reconciliation: built-in TEST history, one resumption, no charge, ambiguity, duplicate charge, staff reads, captured ID, restart and funding drift passed.\n";

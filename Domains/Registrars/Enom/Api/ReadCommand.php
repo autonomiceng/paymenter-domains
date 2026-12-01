@@ -25,6 +25,7 @@ enum ReadCommand: string
     case Order = 'GetOrderDetail';
     case Transfer = 'TP_GetOrder';
     case Orders = 'GetOrderList';
+    case Transactions = 'GetTransHistory';
     case Nameservers = 'GetDNS'; case Hosts = 'GetHosts'; case Srv = 'GetDomainSRVHosts';
     case Ds = 'GetDnsSec'; case HostStatus = 'CheckNSStatus';
 
@@ -37,6 +38,7 @@ enum ReadCommand: string
             self::HostStatus => ['CheckNSName'],
             self::Transfer => ['TransferOrderID'],
             self::Orders => ['BeginDate', 'EndDate', 'Start'],
+            self::Transactions => ['StartDate', 'EndDate', 'StartPosition'],
             self::ProductPrice => ['TLD', 'ProductType', 'Years'],
             self::RetailPricing => ['TLDOnly', 'Years'],
             self::DomainPricing => ['UseQtyEngine', 'Years'],
@@ -53,8 +55,8 @@ enum ReadCommand: string
                 'SLD' => is_string($value) && preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $value),
                 'TLD' => is_string($value) && strlen($value) <= 189 && preg_match('/^[a-z]{2,63}(?:\.[a-z]{2,63})*$/D', $value),
                 'OrderID', 'TransferOrderID' => is_string($value) && preg_match('/^[1-9][0-9]{0,19}$/D', $value),
-                'BeginDate', 'EndDate' => is_string($value) && preg_match('/^\d{2}\/\d{2}\/\d{4}$/D', $value),
-                'Start' => is_int($value) && $value >= 1 && $value <= 9999,
+                'BeginDate', 'StartDate', 'EndDate' => is_string($value) && preg_match('/^\d{2}\/\d{2}\/\d{4}$/D', $value),
+                'Start', 'StartPosition' => is_int($value) && $value >= 1 && $value <= 9999,
                 'ProductType' => in_array($value, [10, 16, 19], true),
                 'Years' => is_int($value) && $value >= 1 && $value <= 10,
                 'Version' => $value === 2,
