@@ -48,9 +48,9 @@ class ViewOperation extends RecordDetailPage
     private function stamp(Operation $op): void
     {
         $this->reviewStamp=StaffOperationReview::stamp($op,$op->domain);
-        // Only a request that needs Enom's answer reads the settings review.
-        $this->answerStamp=EnomAnswers::eligible($op,app(Clock::class)->now())?StaffSettingsReview::stamp((int)$op->server_id,null):'';
-        $this->answerIdentity = $this->answerStamp === '' ? '' : EnomAnswers::reviewIdentity($op);
+        // A settings review requires readable evidence on this request.
+        $this->answerIdentity=EnomAnswers::eligible($op,app(Clock::class)->now())?EnomAnswers::reviewIdentity($op):'';
+        $this->answerStamp=$this->answerIdentity===''?'':StaffSettingsReview::stamp((int)$op->server_id,null);
     }
     /** A hidden action unmounts in silence, so an old click is answered here, before Filament drops it. */
     public function mountAction(string $name, array $arguments=[], array $context=[]): mixed
@@ -73,7 +73,8 @@ class ViewOperation extends RecordDetailPage
         if ($name !== 'enom_answer' && !isset(StaffOperationReview::ACTIONS[$name])) { return false; }
         RequestReads::renew(); $op=$this->getRecord()->refresh();
         if ($name === 'enom_answer') {
-            return !EnomAnswers::eligible($op, app(Clock::class)->now()) || !hash_equals($this->answerIdentity, EnomAnswers::reviewIdentity($op));
+            return $this->answerIdentity === '' || !EnomAnswers::eligible($op, app(Clock::class)->now())
+                || !hash_equals($this->answerIdentity, EnomAnswers::reviewIdentity($op));
         }
         return !hash_equals($this->reviewStamp,StaffOperationReview::stamp($op,$op->domain))||!OperationActions::relevant($name,$op);
     }

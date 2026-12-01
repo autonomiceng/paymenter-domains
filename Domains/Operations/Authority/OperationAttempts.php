@@ -7,8 +7,6 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\RefundProof;
 
 /** Reads steps, attempts and evidence. Callers that act on a result hold the operation lock. */
 final class OperationAttempts
@@ -87,13 +85,8 @@ final class OperationAttempts
             $raw = $op->getAttributes();
             if (isset($raw['started_at']) || isset($raw['request_fingerprint']) || isset($raw['lease_expires_at'])) { return $unresolved; }
             $stored = isset($raw['attempt']) ? self::decodeEvidence($raw['attempt']) : [];
-            if (!$rows) {
-                $knownClosure = $op->state === 'rejected' && (
-                    isset($stored['transfer_timeout']) && RefundProof::transferTimeout($op, $op->domain)
-                    || $op->safe_code === UnpaidAcquisitionProof::CODE && $stored === UnpaidAcquisitionProof::attempt($op));
-                return $stored === [] || $knownClosure ? new PurchaseSendDecision(PurchaseSendState::NeverClaimed) : $unresolved;
-            }
             if ($stored !== []) { return $unresolved; }
+            if (!$rows) { return new PurchaseSendDecision(PurchaseSendState::NeverClaimed); }
 
             $evidence = self::evidenceMany([$id], ['claim', 'admission', 'test_capacity', 'capacity'], $lock)[$id] ?? [];
             $prior = $origin = null;

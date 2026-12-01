@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/adoption-preview.php';
 require_once __DIR__.'/Support/fixture-cases.php';
@@ -119,8 +120,10 @@ foreach (['failed', 'cancelled', 'succeeded'] as $state) {
     $op = Operation::create(['domain_id' => $pending->id, 'service_id' => $service->id, 'server_id' => $binding->serverId,
         'registrar_key' => 'enom', 'account_fingerprint' => $binding->fingerprint, 'authority_generation' => 1, 'action' => 'register',
         'operation_key' => 'synthetic-uncertain-'.$state, 'term' => 1, 'currency' => 'USD', 'amount' => '10.00', 'state' => $state,
-        'attempt' => ['seal' => 'sealed', 'send_state' => 'possibly_sent'], 'policy' => [], 'payload' => []]);
+        'policy' => [], 'payload' => []]);
+    fixturePurchaseAttempt($op, $clock->now());
     $count = count($wire->calls); same('unresolved_debt', $reader->preview($target, $context)->code, 'Unproved terminal label refuses: '.$state); same($count, count($wire->calls), 'Unresolved retained attempt zero wire');
+    restoreAcquisitionFixture($op->getRawOriginal());
     DB::table(AcquisitionResultSchema::TABLE)->where('operation_id', $op->id)->delete();
     DB::table('domains_operations')->where('id', $op->id)->delete();
 }

@@ -14,16 +14,18 @@ final class TransferRejections
     private static ?array $feeCorrection = null;
     public static function eligible(Operation $op): bool
     {
-        if ($op->action === 'transfer' && RegistrarAnswers::correction($op)) { return true; }
-        return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->action==='transfer'&&$op->term===1
-            &&($op->attempt['seal']??null)==='sealed'&&$op->started_at!==null&&$op->lease_expires_at===null
-            &&($op->registrar_key==='namesilo'||is_string($op->attempt['evidence']['transferReference']??null))
+        if ($op->action !== 'transfer') { return false; }
+        if (RegistrarAnswers::correction($op)) { return true; }
+        $attempt = $op->acquisitionAttempt();
+        return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->term===1
+            &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&$op->lease_expires_at===null
+            &&($op->registrar_key==='namesilo'||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)
                 &&($op->policy['reconciliation']['transfer_status']??null)==='rejected'
                 &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed',...($op->registrar_key==='namesilo'?['transfer_rejection_contradiction']:[])],true))
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null
-            &&!isset($op->attempt['reconciliation'])&&!array_key_exists('enom_answer',$op->policy??[])
-            &&!array_intersect(['refund','refund_authorization'],array_keys($op->funding??[]))&&!array_key_exists('actual',$op->cost??[]);
+            &&!isset($attempt->attempt()['reconciliation'])&&$attempt->answer()===null
+            &&!array_intersect(['refund','refund_authorization'],array_keys($op->receiptFunding()))&&!array_key_exists('actual',$op->cost??[]);
     }
     /** Caller holds the staff, account, holding and invoice locks used by RegistrarAnswers. */
     public static function evidence(Operation $op,array $l,array $input): array
@@ -60,7 +62,7 @@ final class TransferRejections
             || !is_string($reference) || !preg_match('/^[1-9][0-9]{0,19}$/D', $reference)
             || ($answer['billing_reference'] ?? null) !== ($order['reference'] ?? null)
             || ($op->registrar_key === 'enom'
-                ? $reference !== ($op->attempt['evidence']['transferReference'] ?? null)
+                ? $reference !== ($op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference'] ?? null)
                 : TransferState::read($answer['transfer_status'] ?? null) !== TransferStatus::Rejected
                     || ($order && $reference !== $order['reference']))) { return false; }
         try {

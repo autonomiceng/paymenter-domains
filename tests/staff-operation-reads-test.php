@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview,EnomT
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,EnomTestRegistration,DomainObservation,ObservationSchema,ObservationWork,OperationReconciliation,ReconciliationEvidence,RegistrarAnswers,RegistrarCheck,Refunds,RenewalReplacements,StaffOperationReview,StaffOperations,StaffSettingsReview,StaffSyncReview};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalCompletion};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,OperationSchema,OperationWriter,ReadToken,StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,OperationSchema,OperationWriter,PurchaseFinalAnswer,ReadToken,StepKey};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 \Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
@@ -341,7 +341,21 @@ same(true,$reader->reconcile(ReconciliationEvidence::attempt($lost,$lost->domain
 $policy=$lost->fresh()->policy;$policy['reconciliation']['polls']=OperationReconciliation::POLL_LIMIT;$lost->fresh()->update(['policy'=>$policy]);$observation->fault='';$observation->calls=[];
 $reconcile->run($lost->id);
 same([],$observation->calls,'The read limit stops another read');
-Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lost->id])->assertActionVisible('enom_answer')->assertDontSee('Registrar check pending');
+$answerPage = Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lost->id])
+    ->assertActionVisible('enom_answer')->assertDontSee('Registrar check pending');
+DB::beginTransaction();
+try {
+    $attempt = PurchaseFinalAnswer::attempt($lost->fresh());
+    DB::table(OperationSchema::EVIDENCE)->insert([
+        'operation_id' => $lost->id, 'attempt_id' => $attempt->token->attemptId,
+        'kind' => PurchaseFinalAnswer::KIND, 'source' => 'staff_answer', 'outcome' => 'not_processed',
+        'recorded_at' => OperationAttempts::at($clock->now()),
+        'authority_key' => hash('sha256', 'unreadable final purchase answer'), 'evidence' => 'unreadable',
+    ]);
+    Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $lost->id])
+        ->assertSuccessful()->assertActionHidden('enom_answer');
+    $answerPage->mountAction('enom_answer')->assertActionNotMounted('enom_answer');
+} finally { DB::rollBack(); }
 // A refused read and a resume keep that earlier read of this attempt.
 $policy=$lost->fresh()->policy;$policy['reconciliation']['polls']=0;$lost->fresh()->update(['policy'=>$policy]);
 $observation->fault='send_guard';$reconcile->run($lost->id);$observation->fault='';

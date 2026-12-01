@@ -106,8 +106,9 @@ $confirmed=static fn(Operation $op)=>['completed_at'=>now(),'attempt'=>['seal'=>
 $renewing=static function(?string $fix) use ($row, $request, $sent, $confirmed): array {
     $d=$row('active',null,null,null,730);
     $original=$request($d,'register','succeeded',['safe_code'=>'registration_correction_required','completed_at'=>now(),
-        'attempt'=>['seal'=>'sealed','corrections'=>['nameservers'=>['state'=>'authorization_required','readback_required'=>true]]],
         'policy'=>['reconciliation'=>['staff_alert'=>true,'reason'=>'correction_required','observed_corrections'=>[]]]]);
+    fixturePurchaseAttempt($original, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'accepted_with_discrepancy',
+        ['corrections' => ['nameservers' => ['state' => 'authorization_required', 'readback_required' => true]]]));
     $correction=$fix===null?null:$request($d,'nameservers',$fix,['operation_key'=>$original->operation_key.'-fix','provider_order_id'=>null,'confirmed_expires_at'=>null,
         'attempt'=>$fix==='rejected'?['seal'=>'absent','send_state'=>'definitely_unsent']:[],
         'policy'=>['management'=>['correction'=>$original->operation_key,'correction_link'=>['operation_key'=>$original->operation_key,'section'=>'nameservers','generation'=>$d->authority_generation]]]]);
@@ -253,15 +254,15 @@ foreach ([
 ] as $name=>[$want,$action,$state,$code,$policy,$days,$age,$attempt]) {
     $d=$row('active',null,null,null,$days); $apart($d);
     $start=now()->subDays($age);
-    $op=$request($d,$action,$state,['safe_code'=>$code,'policy'=>$policy,'attempt'=>$attempt,'started_at'=>$start]);
-    if ($action==='transfer' && $attempt===$sentOk) { sealTransferForPolling($op, $start->getTimestamp()); }
+    $op=$request($d,$action,$state,['safe_code'=>$code,'policy'=>$policy]);
+    if ($action==='transfer' && $attempt===$sentOk) { sealTransferForPolling($op, $start->getTimestamp(), reply: array_diff_key($sentOk, ['seal'=>true])); }
     $inspect($d);
     $check('Alert: '.$name,$want,$open($d,$action==='renew'&&$state==='held'?'held_obligation':'operation_review',$op->id));
 }
 // A dropped alert keeps its row, and the same alert comes back when the wait runs out.
 $quiet=$row('transfer_pending',null,null); $apart($quiet);
-$quietRequest=$request($quiet,'transfer','uncertain',['safe_code'=>'reconciliation_required','policy'=>$read('pending'),'attempt'=>$sentOk,'started_at'=>now()->subDay()]);
-sealTransferForPolling($quietRequest,now()->subDay()->getTimestamp());
+$quietRequest=$request($quiet,'transfer','uncertain',['safe_code'=>'reconciliation_required','policy'=>$read('pending')]);
+sealTransferForPolling($quietRequest,now()->subDay()->getTimestamp(), reply: array_diff_key($sentOk, ['seal'=>true]));
 $quietKey=ObligationAlerts::record($quiet,'operation_review',time()-60,(int)$quietRequest->id); $inspect($quiet);
 $check('Wait closes an older alert',false,$open($quiet,'operation_review',$quietRequest->id));
 $check('Closed alert keeps its record',1,DB::table('domains_obligation_alerts')->where('alert_key',$quietKey)->count());
@@ -420,8 +421,8 @@ same(null,DomainFacts::notice($d),'The domain page head names no request to chec
 expect(!DomainQueries::alerting(Domain::whereKey($d->id))->exists(),'The open alerts count leaves the automatic wait out');
 // An accepted transfer before its first status read is the same automatic wait in the sweep, the list and the count.
 $d=$row('transfer_pending','transfer','uncertain','reconciliation_required');$op=$d->latestAcquisition;
-$op->update(['attempt'=>['seal'=>'sealed','execution'=>['disposition'=>'accepted']],'policy'=>['reconciliation'=>['reason'=>'transfer_read_deferred','polls'=>0,'read_at'=>time()]]]);
-sealTransferForPolling($op,time());
+$op->update(['policy'=>['reconciliation'=>['reason'=>'transfer_read_deferred','polls'=>0,'read_at'=>time()]]]);
+sealTransferForPolling($op,time(), reply: ['execution'=>['disposition'=>'accepted']]);
 $d=$d->fresh();$op=$op->fresh();
 same(ObligationAlerts::CLEAR,ObligationAlerts::review($op,$d->operations()->get(),$d,time()),'The sweep reads the first-poll wait as clear');
 $status=DomainFacts::status($d);

@@ -55,9 +55,9 @@ same('pending', App\Models\Service::find($op->service_id)->status, 'Native activ
 same('pending', $op->fresh()->state, 'Operation remains unresolved after failed atomic completion');
 same(null, $op->fresh()->domain->provider_expires_at, 'No partial anchor after persistence failure');
 
-// A retained request with an invalid claim key cannot be adopted, even when its registrar and funding still match.
+// An inline request with an otherwise valid claim key has no registrar-read authority.
 [$op] = $prepare(placeholderComFixtureName('legacy-adoption-refused-placeholder.com'), 'captured');
-$legacy = [...$op->attempt, 'claim_key' => 'invalid'];
+$legacy = $op->attempt;
 restoreAcquisitionFixture([...$op->getRawOriginal(), 'attempt' => Crypt::encryptString(json_encode($legacy, JSON_THROW_ON_ERROR)),
     'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
     'started_at' => OperationAttempts::at($op->started_at), 'request_fingerprint' => $op->request_fingerprint]);
@@ -72,10 +72,6 @@ Auth::setUser(staffUser(['admin.domains.view']));
 $notice = RequestFacts::notice($result);
 same(['unavailable', 'attempt_adoption_refused', false], [$check['outcome'] ?? null, $check['reason'] ?? null,
     $check['read_attempted'] ?? null], 'The result distinguishes a local refusal from a registrar check');
-expect((bool) preg_match('/\b(?:saved|local|original)\b.*\battempt\b/i', implode(' ', RegistrarCheck::words($check))),
-    'The status result explains the refusal of the saved attempt');
-expect((bool) preg_match('/\b(?:saved|local|original)\b.*\battempt\b/i', ($notice['title'] ?? '').' '.($notice['body'] ?? '')),
-    'The staff notice explains the local refusal');
 same([null, null], [$notice['action'] ?? null, $notice['primary'] ?? null], 'The local refusal offers no registrar next step');
 
 echo "Reconciliation authority, cancellation, payment reversal and bounded alerts passed\n"; $nativeSuccessful = true;

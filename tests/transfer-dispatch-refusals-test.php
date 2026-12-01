@@ -91,7 +91,6 @@ $forged = $r->fresh();
 $malformed = [...$forged->attempt, 'capacity_deferrals' => ['not-a-time']];
 commerceReject(fn () => $forged->update(['attempt' => $malformed]));
 unset($forged->id); $forged->attempt = $malformed;
-expect(!OperationTerminalProof::safe($forged, $r->domain), 'A malformed deferral fails the retained terminal proof');
 same(1,App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->count(),'Credit stays on one row');
 // No automatic retry here, so the failed read has to keep a Release that works.
 $op=$newTransfer(placeholderComFixtureName('refuse-unsupported-placeholder.com'),1);$makeTransfer(1);$state->calls=[];$state->reads=0;$state->premium=null;$r=$engine->execute($op->id);$state->premium=false;

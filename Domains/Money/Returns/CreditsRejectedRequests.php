@@ -95,7 +95,7 @@ trait CreditsRejectedRequests
             || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) { return $this->creditLate($op, $l, $review); }
         if (!$op || $op->state !== 'rejected' || array_key_exists('refund', $op->funding ?? [])) { if($review){throw new \DomainException('No pending account credit. Reload this page.');} return null; }
         if(RenewalRetries::resolved($op,$l['domain'])){$review?->record($l);return null;} // Its paid debt belongs to the proved retry, not a refund.
-        $prior = RefundProof::requireReturnable($op, $l['domain'], $sentReason);
+        RefundProof::requireReturnable($op, $l['domain'], $sentReason);
         $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
             && in_array($op->action, ['register', 'transfer'], true);
         // Existing receipt plans resume above. A registrar answer alone never starts a paid purchase return.
@@ -113,10 +113,7 @@ trait CreditsRejectedRequests
         if ($op->action === 'transfer' && $sentReason !== TransferRejections::CODE && !$timeout && !$terminal) {
             throw new \DomainException('Transfer timeout proof required.');
         }
-        // Older staff-approved registrations retained the staff audit without a separate terminal row.
-        $approvedReturn = $approved && ($op->action !== 'register' || ($sentReason !== null || $terminal
-            || (!$prior?->current && $op->safe_code === 'refund_approved'
-                && $op->acquisitionTerminalProof(lock: true) === [])));
+        $approvedReturn = $approved && ($op->action !== 'register' || $sentReason !== null || $terminal);
         if (!$approvedReturn && !$staffRequired && !$timeout && !$terminal
             && !RefundProof::retired($op, $l['domain']) && !PrivacyRetirement::safe($op, $l['domain'])) {
             throw new \DomainException('No retained refund disposition.');

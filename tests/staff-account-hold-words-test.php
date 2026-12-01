@@ -8,10 +8,8 @@ use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty, Staff};
-use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionWindow, OperationWriter, SealTerms, StepKey};
 (new Domains([]))->installed();
 staffPanel(); staffData();
 $setupPanel=\Filament\Facades\Filament::getPanel('admin');
@@ -25,20 +23,10 @@ Auth::setUser(staffUser([Staff::VIEW]));
 same($heldOp->account_fingerprint,$longOp->account_fingerprint,'Both requests sit on one registrar account');
 // Two unconfirmed paid requests with sealed transfer deadlines.
 foreach ([[$heldOp, 223], [$longOp, 152]] as [$order, $hours]) {
-    DB::transaction(static function () use ($order, $hours): void {
-        $request = Operation::whereKey($order->id)->lockForUpdate()->firstOrFail();
-        DB::table('domains_operations')->where('id', $order->id)->update([
-            'state' => 'uncertain', 'safe_code' => null, 'funding_basis' => 'paid_invoice', 'attempt' => null,
-        ]);
-        $start = now()->subHours($hours)->startOfMinute()->toDateTimeImmutable();
-        $end = $start->modify('+5 minutes');
-        $writer = OperationWriter::at($start);
-        $digest = hash('sha256', $order->operation_key);
-        $token = $writer->claim((int) $order->id, new StepKey('transfer', 1), $end, ['digest' => $digest]);
-        $window = new AcquisitionWindow(1, 'claim', null, $token->attemptId, $start, $end, null, 'write_rate_limited');
-        $writer->seal($token, new SealTerms($request->transition_revision, $digest, new Money('8.00', 'USD'), 'transfer', $end),
-            ['window' => $window->seal(true)]);
-    });
+    restoreAcquisitionFixture([...$order->getRawOriginal(),
+        'state' => 'uncertain', 'safe_code' => null, 'funding_basis' => 'paid_invoice', 'attempt' => null,
+    ]);
+    fixturePurchaseAttempt($order, now()->subHours($hours)->startOfMinute()->toDateTimeImmutable());
 }
 same(\Paymenter\Extensions\Servers\Domains\Presentation\State::Delayed, PaidUncertainty::waitState($heldOp->fresh()), 'An overdue transfer asks staff to check it');
 same(\Paymenter\Extensions\Servers\Domains\Presentation\State::Checking, PaidUncertainty::waitState($longOp->fresh()), 'A transfer inside its normal window waits on the registrar');

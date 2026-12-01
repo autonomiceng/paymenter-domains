@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery,TransferInputs};
 require_once __DIR__.'/staff-panel.php';
 require_once __DIR__.'/reserved-fixtures.php';
+require_once __DIR__.'/acquisition-evidence-fixture.php';
 $createOperation = $new;
 $new = static function (string $name, bool $paid = true) use ($createOperation) {
     return $createOperation(placeholderComFixtureName($name), $paid);
@@ -14,7 +15,7 @@ $new = static function (string $name, bool $paid = true) use ($createOperation) 
 $staff=staffUser(['admin.domains.manage']);
 $setTime=static function($at)use($clock):void{$clock->instant=$at;Carbon\Carbon::setTestNow($at);Carbon\CarbonImmutable::setTestNow($at);};
 $scenarios=['accept','explicit-unsent','missing-code','invalid-code','late-code','cutoff-code','missing-stamp','invalid-stamp',
-    'precreation-stamp','unknown-payment','unpaid','reversed','possibly-sent','sent','execution-null','cancelled','suspended','cancellation'];
+    'precreation-stamp','unknown-payment','unpaid','reversed','possibly-sent','sent','cancelled','suspended','cancellation'];
 foreach([$user,$staff]as$actor){
     $setTime($now);$user->properties()->where('key','phone')->update(['value'=>'']);$user->unsetRelation('properties');
     $row=$new('late-contact-placeholder-'.$actor->id.'.com');$inputs->paymentAccepted($row->id);
@@ -25,7 +26,7 @@ foreach([$user,$staff]as$actor){
     foreach($scenarios as$case){
     $setTime($now);
     // Fixture-only restoration isolates each refusal without repeating native checkout.
-    DB::table('domains_operations')->where('id',$row->id)->update($original);
+    restoreAcquisitionFixture($original);
     DB::table('services')->where('id',$row->service_id)->update($originalService);
     DB::table('invoices')->where('id',$row->invoice_id)->update($originalInvoice);
     DB::table('invoice_transactions')->whereNotIn('id',$transactionIds)->delete();
@@ -44,8 +45,8 @@ foreach([$user,$staff]as$actor){
         case 'unpaid':DB::table('invoices')->where('id',$row->invoice_id)->update(['status'=>'pending']);break;
         case 'reversed':InvoiceTransaction::create(['invoice_id'=>$row->invoice_id,'amount'=>'-0.01','status'=>'succeeded']);break;
         case 'explicit-unsent':$row->fresh()->update(['attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent']]);break;
-        case 'possibly-sent':case 'sent':$row->fresh()->update(['attempt'=>['seal'=>'sealed','send_state'=>$case==='sent'?'sent':'possibly_sent']]);break;
-        case 'execution-null':$row->fresh()->update(['attempt'=>['execution'=>null]]);break;
+        case 'possibly-sent':
+        case 'sent': fixturePurchaseAttempt($row, $now, $case === 'sent' ? \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'pending', []) : null); break;
         case 'cancelled':case 'suspended':Service::findOrFail($row->service_id)->update(['status'=>$case]);break;
         case 'cancellation':App\Models\ServiceCancellation::create(['service_id'=>$row->service_id,'type'=>'end_of_period','reason'=>'Synthetic cancellation']);break;
     }

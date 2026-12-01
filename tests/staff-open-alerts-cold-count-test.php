@@ -14,9 +14,9 @@ staffPanel(); $domains=staffData(); Auth::setUser(staffUser([Staff::VIEW]));
 // Ordinary checkout data: queued requests with a paid or an unpaid invoice, and a registration held for the registrar balance.
 $alert=static function (Domain $d, string $kind): void {
     $op=$d->operations()->sole();
-    // Fixture rows: the model keeps a request's action fixed once saved.
-    DB::table('domains_operations')->where('id',$op->id)->update($kind==='balance'?['action'=>'register','state'=>'held','safe_code'=>'registrar_balance_insufficient']
-        :['state'=>'queued','safe_code'=>null,'invoice_id'=>App\Models\Invoice::create(['user_id'=>Auth::id(),'currency_code'=>'USD','status'=>$kind])->id]);
+    // These are preflight requests. Reset the staff fixture's earlier sealed transfer when changing its state or action.
+    restoreAcquisitionFixture(array_replace($op->getRawOriginal(), $kind==='balance'?['action'=>'register','state'=>'held','safe_code'=>'registrar_balance_insufficient']
+        :['state'=>'queued','safe_code'=>null,'invoice_id'=>App\Models\Invoice::create(['user_id'=>Auth::id(),'currency_code'=>'USD','status'=>$kind])->id]));
     ObligationAlerts::record($d,'operation_review',time(),(int)$op->id);
     ObligationAlerts::record($d,'unknown_expiry',time());
 };

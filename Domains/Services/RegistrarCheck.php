@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,PurchaseReadOutcome,ReadToken,RetainedAcquisition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,PurchaseReadOutcome,ReadToken};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
 final class RegistrarCheck
@@ -35,7 +35,7 @@ final class RegistrarCheck
     public function capture(Operation $op): void
     {
         $this->identity=RegistrarAnswers::identity($op);$this->seen=$op->policy['status_check']??null;$this->started=$this->clock->now()->getTimestamp();
-        $this->order=self::nextOrder($op);$op->update(['policy'=>[...TransferFollowup::retain($op),'status_check_order'=>$this->order]]);
+        $this->order=self::nextOrder($op);$op->update(['policy'=>[...($op->policy ?? []),'status_check_order'=>$this->order]]);
     }
     private static function nextOrder(Operation $op): int { return max(0,(int)($op->policy['status_check_order']??0))+1; }
     /** A saved result is newer when it was ranked after this check, or, before order numbers existed, started no earlier. */
@@ -117,7 +117,6 @@ final class RegistrarCheck
 
     private static function saveResult(Operation $op, array $result, array $changes = []): void
     {
-        if ($observation = self::legacyObservation($op)) { $result['legacy_observation'] = $observation; }
         $op->update(['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => $result]]);
     }
     /** A lost reply that no accepted order history covers. Only the registrar's answer can settle it. */
@@ -135,19 +134,16 @@ final class RegistrarCheck
     { return $attempt->binding->registrarKey!=='enom'&&self::lostReply($op,$attempt,$now); }
     public static function attempted(Operation $op): bool
     {
+        if (in_array($op->action, ['register', 'transfer'], true) && !self::answerAttempt($op)) { return false; }
         $check=$op->policy['status_check']??[];
         return ($check['read_attempted']??false)===true&&is_string($check['attempt_identity']??null)&&hash_equals(RegistrarAnswers::identity($op),$check['attempt_identity']);
     }
 
-    /** Preserve positive evidence and its date until the legacy acquisition can adopt it. */
-    public static function legacyObservation(Operation $op): ?array
+    private static function answerAttempt(Operation $op): bool
     {
-        if (!in_array($op->action, ['register', 'transfer'], true)
-            || $op->getRawOriginal('request_fingerprint') === null || !self::attempted($op)) { return null; }
-        $check = $op->policy['status_check'];
-        $observation = $check['legacy_observation'] ?? $check;
-        if (($observation['facts']['owned'] ?? false) !== true || !is_int($observation['at'] ?? null)) { return null; }
-        return ['at' => $observation['at'], 'facts' => $observation['facts']];
+        $attempt = $op->acquisitionAttemptFacts();
+        return $attempt?->current && $attempt->sealed() && !$attempt->released
+            && $attempt->sendState !== \Paymenter\Extensions\Servers\Domains\Data\SendState::DefinitelyUnsent;
     }
 
     /** Plain words used everywhere this result appears. No provider payload enters the policy or UI. */
@@ -215,23 +211,18 @@ final class RegistrarCheck
     public static function status(Operation $op, ?array $known = null, ?RenewalAttempt $renewal = null): ?array
     {
         $check = $op->policy['status_check'] ?? null;
+        $unresolved = in_array($op->state, ['running', 'pending', 'uncertain', 'held'], true);
+        if ($unresolved && ($check['outcome'] ?? null) === 'awaiting_answer'
+            && in_array($op->action, ['register', 'transfer'], true) && !self::answerAttempt($op)) {
+            return ['outcome' => 'unavailable', 'reason' => self::ADOPTION_REFUSED, 'next_at' => null];
+        }
         // A check bound to an attempt that no longer reads is not trusted; a check of a settled renewal needs no attempt read.
         if (isset($check['attempt_identity'])) {
             try {
                 if ($op->action === 'renew') { $renewal ??= RenewalAttempt::of($op); }
                 $same = hash_equals(RegistrarAnswers::identity($op, $renewal), (string) $check['attempt_identity']);
-            } catch (DecryptException) { return null; }
+            } catch (DecryptException|\DomainException|\JsonException) { return null; }
             if (!$same) { $check = null; }
-        }
-        $unresolved = in_array($op->state, ['running', 'pending', 'uncertain', 'held'], true);
-        // A saved answer step may predate validation of the legacy acquisition attempt.
-        if ($unresolved && ($check['outcome'] ?? null) === 'awaiting_answer' && in_array($op->action, ['register', 'transfer'], true)) {
-            try { $adoptable = RetainedAcquisition::adoptable($op, app(Clock::class)->now()); }
-            catch (DecryptException|\InvalidArgumentException|\DateException) { $adoptable = false; }
-            if (!$adoptable) {
-                unset($check['registrar'], $check['answer_after']);
-                return [...$check, 'outcome'=>'unavailable', 'reason'=>self::ADOPTION_REFUSED, 'next_at'=>null];
-            }
         }
         if (($check['reason'] ?? null) === self::ADOPTION_REFUSED) { return $unresolved ? $check : null; }
         // An Enom lost reply is read before staff ask Enom for a case.

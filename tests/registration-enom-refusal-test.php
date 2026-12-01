@@ -5,10 +5,11 @@ $fixtureEnding='example.com';
 require __DIR__.'/Support/registration-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-use Illuminate\Support\Facades\DB;
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
+use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{MoneyWorkSchema, ObservationCandidates, ObservationSchema, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{MoneyWorkSchema, ObservationCandidates, ObservationSchema, RefundProof, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
@@ -89,7 +90,17 @@ $calls=[];
 $makeEngine($binding,static function($origin,$command,$parameters,$timeout)use(&$calls,$purchaseRefusal):string{$calls[]=$command;return $purchaseRefusal;});
 $op=$new('confirmed-order-refusal.example.com'); $money=$nativeMoney();
 $creditBefore=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Credit::sum('amount'));
+$op->update(['payload' => $op->payload + ['nameservers' => ['ns1.provider.example', 'ns2.provider.example'], 'privacy' => false]]);
+$claim = $claims->claim($op->id);
+expect($claim !== null, 'Paid registration obtains its original claim');
+$origin = $claim[0]->acquisitionWorker;
+$deferred = $claims->defer($claim[0]);
+same(['queued', 'write_rate_limited', []], [$deferred->state, $deferred->safe_code, $calls], 'Capacity deferral permits retry before any send');
 $result=$runRegistration($op);
+$attempt = $result->acquisitionAttempt();
+$worker = $attempt->facts->token;
+same($origin->attemptId, $attempt->originId(), 'Replacement worker retains the funded claim');
+expect($origin->claimKey !== $worker->claimKey, 'Replacement worker has a distinct claim key');
 echo "Order-creation refusal recorded.\n";
 same('rejected',$result->state,'The exact failed-to-create-order envelope follows registration refusal recovery');
 same(['rejected','sent'],[$result->attempt['execution']['disposition'],$result->attempt['execution']['send_state']],
@@ -97,16 +108,26 @@ same(['rejected','sent'],[$result->attempt['execution']['disposition'],$result->
 same(['Purchase'],$calls,'Definite refusal performs one original Purchase and no ancillary send');
 same($money,$nativeMoney(),'Refusal recording preserves native invoice and payment history');
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($result,$result->domain));
-// Missing or foreign stored proof cannot authorize credit, even on a rejected-looking row.
-foreach (['missing','claim_key','account_fingerprint','operation_key'] as $changed) {
-    $foreign=clone $result; $attempt=$foreign->attempt;
-    if($changed==='missing'){unset($attempt['evidence']['registrationRefusal']);}
-    else{$attempt['evidence']['registrationRefusal']['record'][$changed]='foreign';}
-    commerceReject(fn () => $foreign->update(['attempt' => $attempt]));
-    $claimStart = $foreign->started_at; $digest = $foreign->request_fingerprint; $funding = $foreign->funding;
-    unset($foreign->id);
-    $foreign->fill(['attempt' => $attempt, 'started_at' => $claimStart, 'request_fingerprint' => $digest, 'funding' => $funding]);
-    commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireReturnable($foreign,$foreign->domain));
+// The attempt still has its seal and decision, but an inline copy cannot fill in a missing reply.
+DB::beginTransaction();
+try {
+    DB::table('domains_operations')->where('id', $result->id)->update(['attempt' => Crypt::encryptString(json_encode($result->fresh()->attempt, JSON_THROW_ON_ERROR))]);
+    DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'reply'])->delete();
+    $current = $result->fresh();
+    same(null, RefundProof::purchaseReturn($current, $current->domain), 'A retired inline reply cannot authorize a sent return');
+} finally { DB::rollBack(); }
+foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $changed) {
+    $foreign = static function (array $proof) use ($changed, $worker): array {
+        if ($changed === 'missing') { unset($proof['evidence']['registrationRefusal']); }
+        else { $proof['evidence']['registrationRefusal']['record'][$changed] = $changed === 'claim_key' ? $worker->claimKey : 'foreign'; }
+        return $proof;
+    };
+    commerceReject(fn () => $result->fresh()->update(['attempt' => $foreign($result->attempt)]));
+    $restoreReply = changeAcquisitionEvidence($result, 'reply', $foreign);
+    try {
+        $current = $result->fresh();
+        same(null, RefundProof::purchaseReturn($current, $current->domain), 'Bound reply refuses '.$changed);
+    } finally { $restoreReply(); }
 }
 require __DIR__.'/Support/owner-pages.php';
 $page=$owners->present($result->domain->fresh());

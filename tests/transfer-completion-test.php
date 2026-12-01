@@ -4,11 +4,11 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,HistoryAcceptance};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema,PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarRegistry,HistoryAcceptances,OperationReconciliation,RenewalAuthority,StaffOperationReview,StaffOperations,TransferPolling,TransferRejections};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarRegistry,HistoryAcceptances,OperationReconciliation,RefundProof,RenewalAuthority,StaffOperationReview,StaffOperations,TransferPolling,TransferRejections};
 require_once __DIR__.'/Support/WireLimit.php';
 $nativeMoney = static function (): array {
     $rows = [];
@@ -221,6 +221,13 @@ foreach(['finality','fee','refund','reference','stale','permission','not_process
 }
 $settings->run($review($r),$answer($r),$clock->now());$r->refresh();
 same(null, $r->funding['refund'] ?? null, 'The final Enom answer leaves the payment for Staff Credit');
+DB::beginTransaction();
+try {
+    DB::table('domains_operations')->where('id',$r->id)->update(['attempt'=>Crypt::encryptString(json_encode(['evidence'=>['transferReference'=>'7001']],JSON_THROW_ON_ERROR))]);
+    DB::table(OperationSchema::EVIDENCE)->where(['operation_id'=>$r->id,'kind'=>'reply'])->delete();
+    $current=$r->fresh();
+    same(null,RefundProof::purchaseReturn($current,$current->domain),'An inline transfer reference cannot replace the original reply for a return');
+} finally { DB::rollBack(); }
 $staffCredit($r); $r->refresh();
 same(['rejected','transfer_rejected','cancelled'],[$r->state,$r->domain->status,$r->domain->service->status],'Staff Credit closes the native service');
 same($attempt,$r->attempt,'Sent attempt is preserved, never rewritten as unsent');

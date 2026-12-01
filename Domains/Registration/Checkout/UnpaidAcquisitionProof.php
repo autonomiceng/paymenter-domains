@@ -71,15 +71,10 @@ final class UnpaidAcquisitionProof
             &&$op->account_fingerprint===$d->account_fingerprint&&$op->authority_generation>0
             &&$op->authority_generation===$d->authority_generation;
         if (!$bound) { return false; }
-        $expected = self::attempt($op);
-        $audited = OperationTerminalProof::acquisitionAuditMatches($op, 'unpaid_closed', $expected['terminal']);
-        if ($audited !== null) { return $audited; }
-        $retained = $op->getRawOriginal('attempt');
-        return $retained !== null && OperationAttempts::decodeEvidence($retained) === $expected;
+        return OperationTerminalProof::acquisitionAuditMatches($op, 'unpaid_closed', self::terminalEvidence($op)) === true;
     }
-    public static function attempt(Operation $op): array
+    public static function terminalEvidence(Operation $op): array
     {
-        return ['seal'=>'absent','send_state'=>'definitely_unsent','disposition'=>'rejected','rejection_basis'=>'definitely_unsent',
-            'terminal'=>['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'invoice_id'=>$op->invoice_id,'transactions'=>[],'unfunded'=>true]];
+        return ['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'invoice_id'=>$op->invoice_id,'transactions'=>[],'unfunded'=>true];
     }
 }

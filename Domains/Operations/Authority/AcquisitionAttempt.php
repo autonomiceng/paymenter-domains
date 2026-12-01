@@ -52,16 +52,25 @@ final readonly class AcquisitionAttempt
             }
         }
         $current = $rows[$facts->token->attemptId] ?? [];
-        $origin = $current['claim']['evidence'] ?? throw new \DomainException('Acquisition claim evidence unavailable.');
+        $claim = $current['claim'] ?? [];
+        if (($claim['source'] ?? null) !== 'local' || ($claim['outcome'] ?? null) !== 'claimed'
+            || ($claim['evidence']['identity'] ?? null) !== $facts->token->claimKey) {
+            throw new \DomainException('Acquisition claim evidence unavailable.');
+        }
+        $origin = $claim['evidence'];
         if (isset($origin['origin_attempt_id'])) {
-            $original = $rows[$origin['origin_attempt_id']]['claim']['evidence'] ?? throw new \DomainException('Original acquisition claim unavailable.');
-            $origin = [...$original, 'origin_attempt_id' => $origin['origin_attempt_id']];
+            $original = $rows[$origin['origin_attempt_id']]['claim'] ?? [];
+            if (($original['source'] ?? null) !== 'local' || ($original['outcome'] ?? null) !== 'claimed') {
+                throw new \DomainException('Original acquisition claim unavailable.');
+            }
+            $origin = [...$original['evidence'], 'origin_attempt_id' => $origin['origin_attempt_id']];
         }
         if (!is_string($origin['identity'] ?? null)) { throw new \DomainException('Original acquisition identity unavailable.'); }
         return new self($facts, $action, $current, $origin, $history);
     }
 
     public function originId(): int { return $this->origin['origin_attempt_id'] ?? $this->facts->token->attemptId; }
+    public function originClaimKey(): string { return $this->origin['identity']; }
 
     public function contactRecheckSince(): ?\DateTimeImmutable
     {
@@ -81,17 +90,23 @@ final readonly class AcquisitionAttempt
 
     public function sealed(): bool { return $this->facts->sealed() && !$this->facts->released; }
 
-    public function digest(): ?string { return $this->hasOriginalClaim() ? $this->origin['digest'] : null; }
+    public function digest(): ?string { return $this->hasOriginalClaim() && is_string($this->origin['digest'] ?? null) ? $this->origin['digest'] : null; }
 
     public function answer(): ?array
     {
         return $this->rows['settlement']['evidence']['answer'] ?? $this->rows['answer']['evidence']['answer'] ?? null;
     }
 
+    public function reply(): ?array { return $this->rows['reply'] ?? null; }
+
+    public function decision(): ?array { return $this->rows['decision'] ?? null; }
+
+    public function registrationAdmission(): ?array
+    { return $this->rows['admission']['evidence']['registration_admission'] ?? null; }
+
     public function funding(): array
     {
         if (!$this->hasOriginalClaim()) { return []; }
-        if (isset($this->origin['legacy_funding'])) { return $this->origin['legacy_funding']; }
         $funding = [];
         if (array_key_exists('funding', $this->origin)) { $funding['claim'] = $this->origin['funding']; }
         if ($this->sealed() && array_key_exists('funding', $this->rows['admission']['evidence'] ?? [])) {
@@ -104,8 +119,7 @@ final readonly class AcquisitionAttempt
     {
         if (!$this->hasOriginalClaim()) { return $this->history; }
         $settlement = array_intersect_key($this->rows['settlement']['evidence'] ?? [], ['reconciliation' => true]);
-        if (isset($this->origin['legacy_attempt'])) { return [...$this->origin['legacy_attempt'], ...$settlement]; }
-        $attempt = ['claim_key' => $this->origin['identity'], 'seal' => $this->sealed() ? 'sealed' : 'absent',
+        $attempt = ['claim_key' => $this->originClaimKey(), 'seal' => $this->sealed() ? 'sealed' : 'absent',
             'send_state' => $this->sealed() ? $this->facts->sendState->value : 'definitely_unsent'];
         if (!$this->sealed()) { return [...$attempt, ...$this->history]; }
         $admission = $this->rows['admission']['evidence'] ?? throw new \DomainException('Acquisition admission evidence unavailable.');

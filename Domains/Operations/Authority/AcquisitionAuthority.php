@@ -60,8 +60,7 @@ final readonly class AcquisitionAuthority
     {
         if ($op->state !== 'rejected' || !AcquisitionAttempt::key($op->action)) { return false; }
         return OperationTerminalProof::recordedPurchase($op)
-            || (OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed
-                && (RefundProof::transferTimeout($op, $domain) || UnpaidAcquisitionProof::terminal($op, $domain)));
+            || RefundProof::transferTimeout($op, $domain) || UnpaidAcquisitionProof::terminal($op, $domain);
     }
 
     /** A fresh quote cannot expand the order's frozen spending authority. */

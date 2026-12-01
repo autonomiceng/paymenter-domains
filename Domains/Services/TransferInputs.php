@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 /** Dormant owner POST boundary. Installed CSRF/form keys/rate limits and trim exclusion belong to33/39. */
 final class TransferInputs
 {
@@ -150,11 +151,13 @@ final class TransferInputs
             $l = HoldingLocks::take($seed); $op = $l['operations']->firstWhere('id', $id);
             if ($op->state === 'rejected') { return $op->safe_code === 'transfer_code_timeout' && $op->funding_basis !== 'complimentary'; }
             self::open($op, $l); $this->payment($op, $l);
-            $deadline = self::deadline($op, $this->clock->now());
-            if (!$deadline || $this->clock->now() < $deadline || array_key_exists('epp', $op->payload ?? []) && $op->payload['epp'] !== null) { return false; }
-            $attempt = ['seal' => 'absent', 'send_state' => 'definitely_unsent', 'disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent',
-                'transfer_timeout' => ['operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'deadline' => $deadline->format(DATE_ATOM)]];
-            ContactSetup::recoveryWrite(fn () => $op->update(['state' => 'rejected', 'safe_code' => 'transfer_code_timeout', 'attempt' => $attempt, 'completed_at' => $this->clock->now()]));
+            $now = $this->clock->now();
+            $deadline = self::deadline($op, $now);
+            if (!$deadline || $now < $deadline || ($op->payload['epp'] ?? null) !== null) { return false; }
+            if (OperationWriter::at($now)->recordTerminal((int) $op->id, 'transfer_timeout', [
+                'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'deadline' => $deadline->format(DATE_ATOM),
+            ]) !== Transition::Applied) { throw new \DomainException('Terminal proof already recorded.'); }
+            ContactSetup::recoveryWrite(fn () => $op->update(['state' => 'rejected', 'safe_code' => 'transfer_code_timeout', 'completed_at' => $now]));
             AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
                 $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$this->clock->now(),cancelled:true);
             $l['domain']->update(['status' => 'transfer_rejected']);

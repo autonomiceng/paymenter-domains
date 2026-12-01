@@ -10,9 +10,10 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RequestFacts,Staff,StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Policies\OperationPolicy;
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds;
 staffPanel(); [$held,$active,$long]=staffData();
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer); $ops=Operation::orderBy('id')->get();
@@ -31,9 +32,9 @@ Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[2]->id])-
     ->assertSee('Registrar rejected the transfer')->assertDontSee('Ask NameSilo support for a refund')->assertDontSee('No staff release');
 $costs=staffUser([Staff::VIEW,Staff::COSTS]);
 Livewire::actingAs($costs)->test(ViewOperation::class,['record'=>$ops[2]->id])->assertSee('Ask NameSilo support for a refund');
-// No orders-paused line names WHOIS privacy, a product we don't sell.
-Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[0]->id])->assertSee('NameSilo has not confirmed this transfer.')
-    ->assertDontSee('WHOIS privacy');
+expect(in_array(RequestStatus::UNCONFIRMED, array_column(StaffReviewHistory::timeline($ops[0], []), 'event'), true), 'History records the unconfirmed transfer');
+Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[0]->id])
+    ->assertSee(RequestStatus::UNCONFIRMED)->assertDontSee('WHOIS privacy');
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSuccessful()->assertDontSee('WHOIS privacy');
 same(['Request #'.$ops[0]->id.' unconfirmed'],PaidUncertainty::for($held),'Account-wide hold names the request');
 // The registrar account page says the account-wide hold in its Balance and usage notice, as the Domains list does; the head keeps the account's own state.
@@ -48,9 +49,8 @@ same($accountHolds[0]['label'],(fn()=>$this->controls[0]->getLabel())->call($pai
 expect(!str_contains($holdText($accountHead),$accountHolds[0]['label']),'Registrar account head shows only the account state');
 same(null,PaidUncertainty::holdSummary($ops[0]),'No orders-paused line while WHOIS privacy is not sold');
 same(null,RequestFacts::for($ops[1])['reason'],'Absent reason remains absent');
-$completed=clone $ops[0];$completed->state='succeeded';$completed->attempt=['execution'=>null];same([null,null],[RequestFacts::for($completed)['outcome'],RequestFacts::notice($completed)],'Completed readback has no unconfirmed notice');
-$completed->attempt=['seal'=>'sealed','execution'=>['provider_reference'=>'SYNTHETIC-ORDER']];
-same(null,RequestFacts::for($completed)['outcome'],'Confirmed completion takes precedence over sealed send history');
+$completed=clone $ops[0];$completed->state='succeeded';
+same([null,null],[RequestFacts::for($completed)['outcome'],RequestFacts::notice($completed)],'Confirmed completion takes precedence over sealed send history');
 // Engine and staff share all-generation spending holds; paid terminal review is a separate fact.
 expect(!Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds::matches($ops[2]),'Sent rejection is paid outcome review, not an in-flight spending hold');
 $nonCurrent=$ops[0]->replicate();$nonCurrent->operation_key='non-current-generation-complimentary';$nonCurrent->funding_basis='complimentary';$nonCurrent->save();DB::table('domains_operations')->where('id',$nonCurrent->id)->update(['authority_generation'=>2]);$nonCurrent->refresh();

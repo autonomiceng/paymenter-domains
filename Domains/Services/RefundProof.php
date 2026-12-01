@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFundingLedger;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, AttemptFacts, OperationAttempts, PurchaseFinalAnswer};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Payment-return proof. Sent finality never grants definitely-unsent proof or retry authority. */
@@ -42,7 +42,7 @@ final class RefundProof
             || PurchaseFinalAnswer::contradictsFinality($op, $d, $facts, $lock)) { return null; }
         $revision = $facts->purchaseEvidence->revision;
         $proof = ['attempt_id' => $facts->token->attemptId, 'revision' => $revision, 'answer_id' => null];
-        if (RegistrationRefusals::proved($op, $d) && !$facts->purchaseEvidence->positive() && !$facts->readUnresolved) {
+        if (RegistrationRefusals::proved($op, $d, $facts) && !$facts->purchaseEvidence->positive() && !$facts->readUnresolved) {
             return [...$proof, 'reason' => RegistrationRefusals::CODE];
         }
         try { $answer = PurchaseFinalAnswer::latest($facts, $lock); }
@@ -179,11 +179,11 @@ final class RefundProof
         $at = $op->completed_at->toDateTimeImmutable();
         $deadline = TransferInputs::deadline($op, $at);
         return $deadline !== null && $at >= $deadline
-            && $op->started_at === null && $op->request_fingerprint === null
-            && !array_intersect(['claim', 'seal'], array_keys($op->funding ?? []))
-            && (!array_key_exists('epp', $op->payload ?? []) || $op->payload['epp'] === null)
-            && $op->attempt === ['seal' => 'absent', 'send_state' => 'definitely_unsent', 'disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent',
-                'transfer_timeout' => ['operation_key' => $op->operation_key, 'generation' => $d->authority_generation, 'deadline' => $deadline->format(DATE_ATOM)]];
+            && ($op->payload['epp'] ?? null) === null
+            && OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed
+            && OperationTerminalProof::acquisitionAuditMatches($op, 'transfer_timeout', [
+                'operation_key' => $op->operation_key, 'generation' => $d->authority_generation, 'deadline' => $deadline->format(DATE_ATOM),
+            ]) === true;
     }
     public static function retired(Operation $op, Domain $d): bool
     {

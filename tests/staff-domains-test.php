@@ -16,6 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Labels,OneLi
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Policies\DomainPolicy;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork;
 staffPanel(); [$held,$active,$long]=staffData();
 function staffFilter($page, string $name, mixed $value) {
     // Filament 4 defers filters: exercise the same Apply action as its native form.
@@ -139,13 +140,15 @@ foreach ([null,'healthy_pending','refreshed','unresolved'] as $code) {
     same([null,'Fills in by itself within a day'],$sync(),'Running sync without a saved read shows Missing with its cause, not a failure');
 }
 DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>'2026-10-20 15:05:00']);
-same(['Oct 20, 2026, 3:05 PM UTC',null],$sync(),'Last sync shows the saved read time');
+$readAt=$held->fresh()->last_synced_at->getTimestamp();
+$syncAt=static fn()=>DomainFacts::for($held->fresh())['Last sync']['at']??null;
+same($readAt,$syncAt(),'Last sync shows the saved read time');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>null,'claim'=>str_repeat('a',32),'lease_until'=>time()+300,'tries'=>1]);
-same(['Oct 20, 2026, 3:05 PM UTC','Syncing now'],$sync(),'A claimed check is syncing now');
+same([$readAt,true],[$syncAt(),HoldingObservationWork::leased($held->fresh(),new DateTimeImmutable)],'An in-progress sync preserves the last read time');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'unmapped_reason_code']);
 expect(!str_contains(json_encode(DomainFacts::for($held->fresh())),'unmapped_reason_code'),'Unknown saved work code never echoes');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','generation'=>$held->authority_generation+1]);
-same(['Oct 20, 2026, 3:05 PM UTC',null],$sync(),'Foreign generation observation work is excluded');
+same([$readAt,null],[$syncAt(),HoldingObservationWork::currentId($held->fresh())],'Foreign work cannot replace the last read time');
 DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>null]);
 DB::table('domains_observation_work')->where('id',$work)->delete();
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable('review.example')->assertCanSeeTableRecords([$held])->assertCanNotSeeTableRecords([$active,$long]);
@@ -166,8 +169,9 @@ same(['No credit added','credit'],[RequestFacts::for($review)['refund'],RequestF
 // A failed request reads Failed for customer and staff. The step points at the failed request.
 staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['failed'])->assertCanSeeTableRecords([$long]);
 same('Request failed. Check request #'.$review->id.'.',DomainFacts::status($long->fresh())['step'],'Failed request step on a pending transfer');
-$review->funding=['refund'=>null]; expect(!RefundCandidates::matches($review,$review->funding),'Even null credit marker excludes uncredited interpretation');
-$review->funding=[]; $review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review,[]),'Sent rejection is not an unsent credit candidate');
+$claimFunding=$review->funding;
+$review->funding=[...$claimFunding,'refund'=>null]; expect(!RefundCandidates::matches($review,$review->funding),'Even null credit marker excludes uncredited interpretation');
+$review->funding=$claimFunding; $review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review,$claimFunding),'Sent rejection is not an unsent credit candidate');
 DB::table('domains_operations')->where('id',$review->id)->update(['safe_code'=>'transfer_provider_rejected']);
 same([$long->id],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::registrarRejected(Domain::query())->pluck('id')->all(),'Registrar rejected query');
 $review->safe_code='transfer_code_timeout'; $review->funding_basis='complimentary';
@@ -182,9 +186,12 @@ Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=
 DB::table('domains_operations')->where('domain_id',$active->id)->update(['safe_code'=>'PRIVATE-UNKNOWN']);
 Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active,'pageClass'=>ViewDomain::class])
     ->assertSee('Missing')->assertDontSee('Review retained evidence')->assertDontSee('Reason missing')->assertDontSee('PRIVATE-UNKNOWN');
+$heldRequest=$held->operations()->sole();
 DB::table('domains_operations')->where('domain_id',$active->id)->update(['domain_id'=>$held->id,'safe_code'=>'PRIVATE-FORGED-CODE']);
 $activity=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$held,'pageClass'=>ViewDomain::class]);
-$activity->assertCountTableRecords(1);
+$activity->assertCountTableRecords(2);
+same([ViewOperation::getUrl(['record'=>$heldRequest])],$activity->instance()->getTableRecords()->pluck('url')->filter()->values()->all(),
+    'History links only the request belonging to this holding');
 expect(!str_contains($activity->html(),'PRIVATE-FORGED'),'Foreign service/account/generation activity excluded');
 try { Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>999999]); expect(false,'Missing record refused'); }
 catch (Illuminate\Database\Eloquent\ModelNotFoundException $e) { same(Domain::class,$e->getModel(),'Missing domain uses native not-found resolution'); }
@@ -199,8 +206,8 @@ foreach(['provider exception: secret','<script>secret</script>',"read_failed\nse
     same('Missing. Check the request history.',Labels::reason($invalid),'Invalid reason strings remain hidden');
 }
 same('Missing ('.str_repeat('a',64).'). Check the request history.',Labels::reason(str_repeat('a',64)),'Safe code length boundary remains visible');
-$op->safe_code='transfer_provider_rejected'; $op->funding=['refund'=>['private'=>'PRIVATE-CREDIT']];
-same('NameSilo has not confirmed this transfer.',RequestFacts::notice($op)['title'],'Unknown outcome notice precedes the hold cause');
+$op->safe_code='transfer_provider_rejected'; $op->funding=[...$op->funding,'refund'=>['private'=>'PRIVATE-CREDIT']];
+same('recheck',RequestFacts::notice($op)['action'],'The unknown transfer offers a check of the original attempt');
 expect(!isset(RequestFacts::for($op)['registrar_refund']),'Registrar refund shows only once the request failed or was cancelled');
 $op->state='rejected'; $facts=RequestFacts::for($op);
 same('Ask NameSilo support for a refund',$facts['registrar_refund'],'NameSilo manual refund indicator');
@@ -355,9 +362,10 @@ same("Not sent: couldn't load the registrar account's settings",Labels::reason('
 same('Registrar has not confirmed the result',Labels::reason('unverified'),'Uncertain demo request reads as status-model.md 2.2');
 same('Missing (future_reason_code). Check the request history.',Labels::reason('future_reason_code'),'Unknown reason code is Missing with the code');
 same('Missing. Check the request history.',Labels::reason(null),'Absent reason is Missing');
-$op->attempt=['execution'=>null]; same(null,RequestFacts::for($op)['outcome'],'A Failed request is final even with a lost send response');
+same(null,RequestFacts::for($op)['outcome'],'A Failed request is final even with a lost send response');
 $op->state='held'; same('NameSilo has not confirmed this transfer.',RequestFacts::for($op)['outcome'],'Null execution remains unknown');
-$ordinary=clone $op; $ordinary->state='succeeded'; $ordinary->safe_code=null; $ordinary->attempt=[]; $ordinary->policy=[]; $ordinary->funding=[];
+$ordinary=Operation::where('action', 'transfer')->where('state', 'succeeded')->firstOrFail()->replicate();
+$ordinary->safe_code=null; $ordinary->policy=[]; $ordinary->funding=[];
 $plain=RequestFacts::for($ordinary); same(null,RequestFacts::notice($ordinary,$plain),'Ordinary rows have no notice');
 // A reason that already ends a sentence does not get a second period.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
@@ -397,14 +405,16 @@ foreach(['awaiting_payment','held'] as $state){
 // An unpaid request that closed before sending never cost anything, so its Cost row is not Missing.
 foreach(['renewal_cancelled_unpaid'=>'renew','acquisition_cancelled_unpaid'=>'register'] as $code=>$action){
     $unpaid=$saved($code,['action'=>$action,'state'=>'rejected','safe_code'=>$code,'cost'=>null,'funding'=>[],
-        'attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent','disposition'=>'rejected','rejection_basis'=>'definitely_unsent'],
         'policy'=>['renewal'=>['cost_cap'=>['amount'=>'8.9500','currency'=>'USD']]]]);
-    // A renewal's closure proof is its terminal row, as the unpaid retirement records it.
-    if($action==='renew'){DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at(new DateTimeImmutable('now',new DateTimeZone('UTC')))
-        ->recordTerminal((int)$unpaid->id,$code,['operation_key'=>$unpaid->operation_key,'generation'=>$unpaid->authority_generation,'invoice_id'=>null,'transactions'=>[]]));}
+    $proof = ['operation_key'=>$unpaid->operation_key,'generation'=>$unpaid->authority_generation,'invoice_id'=>null,'transactions'=>[]];
+    DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at(new DateTimeImmutable)
+        ->recordTerminal((int)$unpaid->id,$action === 'renew' ? $code : 'unpaid_closed',$action === 'renew' ? $proof : [...$proof, 'unfunded'=>true]));
     same(['Not charged',null],$cost($unpaid),'Closed unpaid request was not charged: '.$code);
-    if($action==='renew'){$unpaid=sealRenewal($unpaid);}else{$unpaid->attempt=['seal'=>'sealed','send_state'=>'unknown'];}
-    same(null,$cost($unpaid)[0],'A send attempt keeps the cost Missing: '.$code);
+    if($action==='renew'){$possible=sealRenewal($unpaid);}else{
+        $possible=$saved('possibly-sent',['action'=>'register','state'=>'rejected','safe_code'=>$code,'amount'=>'8.95']);
+        fixturePurchaseAttempt($possible,new DateTimeImmutable);$possible->refresh();
+    }
+    same(null,$cost($possible)[0],'A send attempt keeps the cost Missing: '.$code);
 }
 // A finished renewal, so the sealed authorization is read without an unconfirmed send.
 $renewal->forceFill(['state'=>'succeeded'])->saveQuietly();
@@ -424,7 +434,7 @@ foreach(['register','transfer'] as $action){
 }
 $renewal->action='renew'; Auth::setUser($viewer);
 expect(!array_key_exists('cost',RequestFacts::for($renewal)),'Renewal authorization requires staff cost rights');
-$op->attempt=['seal'=>'sealed','management_reads'=>[['confirmed'=>true]]];
+$op->attempt=[...($op->attempt??[]),'management_reads'=>[['confirmed'=>true]]];
 $op->policy=['management'=>['correction_link'=>['operation_key'=>'missing']]];
 expect(!isset(RequestFacts::for($op)['correction']),'Correction state is internal and never shown');
 $metadataUser=staffUser([Staff::VIEW,Staff::METADATA]); Auth::setUser($metadataUser);

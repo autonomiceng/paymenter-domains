@@ -46,15 +46,15 @@ final class OperationReconciliation
             // Capture persisted values under these locks before reading the provider.
             $op->refresh();
             try {
-                $binding = $this->authority($op, $domain, $all, $funding, $server, $account, $followup);
-                $attempt = AcquisitionRead::originalEvidence($op, $domain, $binding);
                 $sealed = AcquisitionAttempt::of((int) $op->id, $op->action, true);
-                if (!$attempt || !$sealed?->sealed() || $sealed->facts->sendState === SendState::DefinitelyUnsent
+                if (!$sealed?->sealed() || $sealed->facts->sendState === SendState::DefinitelyUnsent
                     || $sealed->facts->requestDigest !== $op->request_fingerprint) {
                     $this->unresolved($op, RegistrarCheck::ADOPTION_REFUSED);
                     $check->adoptionRefused = true;
                     return null;
                 }
+                $binding = $this->authority($op, $domain, $all, $funding, $server, $account, $followup);
+                $attempt = ReconciliationEvidence::attempt($op, $domain, $binding);
                 if (HistoryResumption::apply($op, $attempt, $this->clock->now())) { $op->refresh(); }
                 if (RegistrarCheck::lostReply($op, $attempt, $this->clock->now())) {
                     // NameSilo's order history does not list the order yet. Wait for it; nobody needs to ask NameSilo.
@@ -257,7 +257,7 @@ final class OperationReconciliation
             $this->authority($op, $domain, $all, $funding, $server, $account);
             $now = $this->clock->now()->getTimestamp();
             if ($this->reading($op)) { return $op; }
-            $policy = TransferFollowup::retain($op); $history = $policy['reconciliation_resumptions'] ?? [];
+            $policy = ($op->policy ?? []); $history = $policy['reconciliation_resumptions'] ?? [];
             if(TransferPolling::applies($op)&&($policy['reconciliation']['manual_check']??false)){return $op;}
             if ($review !== null && TransferPolling::followupScheduled($op, $now)) {
                 throw new StaffReviewRefused('Automatic transfer checks are still scheduled.');
@@ -317,7 +317,7 @@ final class OperationReconciliation
         if (AcquisitionRetryProof::expiredClaim($op, $this->clock->now())) { return false; }
         if ($op->state === 'running') { return !$op->lease_expires_at || $op->lease_expires_at <= $this->clock->now(); }
         return ($op->state === 'held' && $op->safe_code === 'transfer_needs_action') || $op->state === 'uncertain' || ($op->state === 'pending'
-            && ($op->attempt['registration']['financial_completion'] ?? null) === 'awaiting_unique_charge');
+            && ($op->acquisitionAttempt()?->decision()['evidence']['registration']['financial_completion'] ?? null) === 'awaiting_unique_charge');
     }
     private function unresolved(Operation $op, ?string $reason = null): void
     {

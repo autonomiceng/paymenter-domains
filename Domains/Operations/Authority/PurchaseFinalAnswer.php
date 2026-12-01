@@ -20,10 +20,14 @@ final readonly class PurchaseFinalAnswer
     {
         $key = AcquisitionAttempt::key($op->action);
         $facts = $key ? OperationAttempts::sealed((int) $op->id, $key, $lock) : null;
+        return self::reviewable($facts) ? $facts : null;
+    }
+
+    public static function reviewable(?AttemptFacts $facts): bool
+    {
         return $facts?->current && $facts->purchaseEvidence !== null && $facts->sendState !== SendState::DefinitelyUnsent
             && is_string($facts->requestDigest) && preg_match('/^[a-f0-9]{64}$/D', $facts->requestDigest)
-            && preg_match('/^[a-f0-9]{32}$/D', $facts->token->claimKey)
-            ? $facts : null;
+            && preg_match('/^[a-f0-9]{32}$/D', $facts->token->claimKey);
     }
 
     private static function history(AttemptToken $token)

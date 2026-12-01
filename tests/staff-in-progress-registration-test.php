@@ -2,6 +2,7 @@
 // A normal send reads as progress, not a problem: no amber head, the sent time on the activity row, no stale alert, and no Missing before the first read.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, DB, Schema};
@@ -28,9 +29,11 @@ $row=static function(string $status, string $state, array $op=[]) use ($seed, &$
     return $d->fresh();
 };
 // Domain 3 two minutes after #5 was sent: created two weeks ago, sent just now, still with the registrar.
-$sent=now()->subMinutes(2)->startOfSecond();
-$d=$row('registration_pending','pending',['started_at'=>$sent]);
-$op=$d->latestAcquisition; DB::table('domains_operations')->where('id',$op->id)->update(['created_at'=>now()->subDays(14)]); $op=$op->fresh();
+$sent=now()->subMinutes(2)->startOfSecond()->toImmutable();
+$d=$row('registration_pending','pending');
+$op=$d->latestAcquisition; DB::table('domains_operations')->where('id',$op->id)->update(['created_at'=>now()->subDays(14)]);
+fixturePurchaseAttempt($op, $sent, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'pending', []));
+$d->setRelation('latestAcquisition',$op=$op->fresh());
 same(null,DomainFacts::notice($d),'No amber "not confirmed" notice while the request is In progress');
 $head=DomainFacts::head($d,DomainFacts::status($d),DomainFacts::for($d));
 expect(!in_array($head['tone'],['warning','danger'],true),'The head is not amber or red during a normal send: '.$head['tone']);
@@ -55,7 +58,7 @@ DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'uncertai
 same('operation_review',StaffDomainInputs::for([$d->fresh()])[$d->id]['alerts'][0]['code']??null,'An unconfirmed result still needs a check');
 expect(in_array($d->id,$open(),true),'The Open alerts filter shows an unconfirmed result');same($quiet+1,$badge(),'The menu count adds the unconfirmed result');
 // Domain 3 just completed: the first registrar read is queued, so Contacts wait for it instead of saying Missing.
-$active=$row('active','succeeded',['started_at'=>$sent,'completed_at'=>now()]);
+$active=$row('active','succeeded',['completed_at'=>now()]);
 // The shared seed points at no customer account; give this domain a real one so only the read rows are in question.
 $customer=App\Models\User::create(['first_name'=>'Read','last_name'=>'Waiting','email'=>'read-waiting@example.test','password'=>'synthetic-password']);
 DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$customer->id]);

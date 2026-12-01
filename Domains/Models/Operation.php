@@ -176,6 +176,8 @@ class Operation extends Model
     public function acquisitionAttemptFacts(): ?AttemptFacts
     { return $this->acquisitionRow($this->attributes)['facts'] ?? null; }
 
+    public function acquisitionAttempt(): ?AcquisitionAttempt { return $this->acquisition($this->attributes); }
+
     public function acquisitionSealWindow(): ?array
     { return $this->acquisition($this->attributes)?->sealedWindow(); }
 

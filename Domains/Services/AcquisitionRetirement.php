@@ -101,7 +101,7 @@ final readonly class AcquisitionRetirement
         if($s->status!=='cancelled'){$s->update(['status'=>'cancelled']);}
         if($invoice->status!=='cancelled'){$invoice->update(['status'=>'cancelled']);}
         if ((new OperationWriter($this->clock))->recordTerminal((int) $op->id, 'unpaid_closed',
-            UnpaidAcquisitionProof::attempt($op)['terminal']) !== Transition::Applied) {
+            UnpaidAcquisitionProof::terminalEvidence($op)) !== Transition::Applied) {
             throw new \DomainException('Terminal proof already recorded.');
         }
         $op->reloadAcquisitionAttempt();
