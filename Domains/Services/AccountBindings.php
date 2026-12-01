@@ -49,9 +49,7 @@ final class AccountBindings
                             'environment' => $binding->environment->value, 'stable_identity' => $identity,
                             'account_fingerprint' => $binding->fingerprint]));
                     }
-                    // Native Setting encrypts in its saving event: mark encryption BEFORE assigning the first value.
-                    $this->saveSecret($serverId, self::CREDENTIALS, json_encode($credentials, JSON_THROW_ON_ERROR));
-                    $this->saveSecret($serverId, self::VERIFIED, $this->digest($binding, $credentials));
+                    $this->saveVerifiedCredentials($binding, $credentials);
                     // Rotation pauses processing until deliberately resumed, preserving binding and live site.
                     $account->processing_enabled = false; Account::withVerifiedBindingWrite(static fn () => $account->save());
                     $review?->record('verified_and_saved');
@@ -109,8 +107,7 @@ final class AccountBindings
                             'registrar_key' => $binding->registrarKey, 'environment' => $binding->environment->value, 'stable_identity' => $identity]));
                     }
                     $this->saveSecret($serverId, LocalAccountEnrollment::KEY, json_encode($facts, JSON_THROW_ON_ERROR));
-                    $this->saveSecret($serverId, self::CREDENTIALS, json_encode($credentials, JSON_THROW_ON_ERROR));
-                    $this->saveSecret($serverId, self::VERIFIED, $this->digest($binding, $credentials));
+                    $this->saveVerifiedCredentials($binding, $credentials);
                     $account->processing_enabled = false;
                     Account::withVerifiedBindingWrite(static fn () => $account->save());
                     $review->record('authenticated_and_saved');
@@ -144,20 +141,17 @@ final class AccountBindings
             $server = $servers->firstOrFail();
             $marked = $server->settings()->where('key', LocalAccountEnrollment::KEY)->exists();
             $sandbox = $registrar === 'namesilo' && (NameSiloSandbox::enrolled($account) || $server->settings()->where('key', NameSiloSandbox::KEY)->exists());
+            $duplicate = false;
             if ($sandbox) {
                 // Retained OTE facts still reserve their key when the old deployment opt-in is off.
                 $retained = json_decode($this->secret((int) $account->server_id, NameSiloSandbox::KEY, $server), true, 8, JSON_THROW_ON_ERROR);
                 try { NameSiloSandbox::validateLineage($account, $retained); }
                 catch (\Throwable) { throw new \DomainException('Existing sandbox enrollment unavailable.'); }
                 $duplicate = hash_equals($retained['key_fingerprint'], hash('sha256', $credentials['api_key']));
-                if ($marked) {
-                    $existing = $this->configuration($account, false, $server);
-                    $duplicate = $duplicate || LocalAccountEnrollment::keyFingerprint($credentials) === LocalAccountEnrollment::keyFingerprint($existing);
-                }
-            } else {
-                if (!LocalAccountEnrollment::enrolled($account) && !$marked) { continue; }
+            }
+            if ((!$sandbox && LocalAccountEnrollment::enrolled($account)) || $marked) {
                 $existing = $this->configuration($account, false, $server);
-                $duplicate = LocalAccountEnrollment::keyFingerprint($credentials) === LocalAccountEnrollment::keyFingerprint($existing);
+                $duplicate = $duplicate || LocalAccountEnrollment::keyFingerprint($credentials) === LocalAccountEnrollment::keyFingerprint($existing);
             }
             if ($duplicate) {
                 throw new \DomainException('This key is already enrolled. Rotate it on its existing local account.');
@@ -172,9 +166,7 @@ final class AccountBindings
             $account = Account::where('server_id', $expected->serverId)->sole();
             $expected->requireMatch($this->binding($account));
             $credentials = $this->configuration($account, true);
-            $facts = json_decode($this->secret($expected->serverId, LocalAccountEnrollment::KEY), true, 8, JSON_THROW_ON_ERROR);
-            LocalAccountEnrollment::validate($account, $facts, $credentials);
-            return $facts['credential_revision'];
+            return $this->localEnrollmentRevision($account, $credentials);
         } catch (\Throwable) { throw new \DomainException('Registrar credential revision unavailable.'); }
     }
 
@@ -202,8 +194,7 @@ final class AccountBindings
                     Account::withVerifiedBindingWrite(static fn()=>Account::create(['server_id'=>$serverId,'registrar_key'=>'namesilo',
                         'environment'=>$environment->value,'stable_identity'=>$identity,'processing_enabled'=>false]));
                     $this->saveSecret($serverId,NameSiloSandbox::KEY,json_encode($facts,JSON_THROW_ON_ERROR));
-                    $this->saveSecret($serverId,self::CREDENTIALS,json_encode($credentials,JSON_THROW_ON_ERROR));
-                    $this->saveSecret($serverId,self::VERIFIED,$this->digest($binding,$credentials));
+                    $this->saveVerifiedCredentials($binding, $credentials);
                     $review->record('sandbox_enrollment_saved');return $binding;
                 });
             }catch(\Throwable){throw new \DomainException('Sandbox enrollment could not be saved.');}
@@ -361,9 +352,9 @@ final class AccountBindings
             $revision = $this->credentialRevision($expected);
             // #387's public read may use an existing InnoDB snapshot. Under writer locks also
             // compare the current encrypted enrollment row, never the earlier snapshot alone.
-            $facts = json_decode($this->secret($expected->serverId, LocalAccountEnrollment::KEY, $server), true, 8, JSON_THROW_ON_ERROR);
-            LocalAccountEnrollment::validate($account, $facts, $credentials);
-            if (!hash_equals($revision, $facts['credential_revision'])) { throw new \DomainException('Offer credentials changed.'); }
+            if (!hash_equals($revision, $this->localEnrollmentRevision($account, $credentials, $server))) {
+                throw new \DomainException('Offer credentials changed.');
+            }
             return $revision;
         }
         return $this->digest($expected, $credentials);
@@ -508,8 +499,7 @@ final class AccountBindings
                 if (!$this->registry->localEnrollment($binding->registrarKey)) {
                     throw new \DomainException('Local enrollment requires its original composition.');
                 }
-                $facts = json_decode($this->secret((int) $account->server_id, LocalAccountEnrollment::KEY, $lockedServer, $advisory), true, 8, JSON_THROW_ON_ERROR);
-                LocalAccountEnrollment::validate($account, $facts, $credentials);
+                $this->localEnrollmentRevision($account, $credentials, $lockedServer, $advisory);
             }
             if(NameSiloSandbox::enrolled($account)){
                 $facts=json_decode($this->secret((int)$account->server_id,NameSiloSandbox::KEY,$lockedServer,$advisory),true,8,JSON_THROW_ON_ERROR);
@@ -527,10 +517,24 @@ final class AccountBindings
         }
     }
 
+    private function localEnrollmentRevision(Account $account, #[\SensitiveParameter] array $credentials, ?Server $lockedServer = null, bool $advisory = false): string
+    {
+        $facts = json_decode($this->secret((int) $account->server_id, LocalAccountEnrollment::KEY, $lockedServer, $advisory), true, 8, JSON_THROW_ON_ERROR);
+        LocalAccountEnrollment::validate($account, $facts, $credentials);
+        return $facts['credential_revision'];
+    }
+
+    private function saveVerifiedCredentials(AccountBinding $binding, #[\SensitiveParameter] array $credentials): void
+    {
+        $this->saveSecret($binding->serverId, self::CREDENTIALS, json_encode($credentials, JSON_THROW_ON_ERROR));
+        $this->saveSecret($binding->serverId, self::VERIFIED, $this->digest($binding, $credentials));
+    }
+
     private function saveSecret(int $serverId, string $key, #[\SensitiveParameter] string $value): void
     {
         $server = $this->server($serverId);
         $setting = $server->settings()->firstOrNew(['key' => $key]);
+        // Native Setting encrypts during save and needs the flag before value assignment.
         $setting->encrypted = true; $setting->type = 'string'; $setting->value = $value; $setting->save();
     }
 
