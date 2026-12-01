@@ -18,7 +18,10 @@ final class HistoryRetention
     public static function remember(string $family,string $key): void
     {DB::table(RetentionSchema::KEYS)->insertOrIgnore(['family'=>$family,'replay_key'=>$key]);}
     public static function recorded(string $family,int $id,int $at): void
-    {DB::table(RetentionSchema::MARKS)->insert(['family'=>$family,'source_id'=>$id,'recorded_at'=>$at]);}
+    {
+        DB::table(RetentionSchema::MARKS)->upsert(
+            [['family'=>$family,'source_id'=>$id,'recorded_at'=>$at]],['family','source_id'],['recorded_at']);
+    }
     public static function tick(int $now): void
     {
         OperationClaims::outside();

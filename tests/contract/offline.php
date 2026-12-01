@@ -200,6 +200,11 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
     foreach (glob($output.'/*attempt-private*.json') as $private) { unlink($private); }
     putenv('NAMESILO_SANDBOX_API_KEY=offline-secret-token');
     $registrationCost = '6.00'; $renewalCost = '8.95';
+    $orderDate = gmdate('Y-m-d H:i:s');
+    $orders = [
+        901 => ['order_number' => '901', 'order_date' => $orderDate, 'method' => 'Account Funds', 'total' => $registrationCost],
+        902 => ['order_number' => '902', 'order_date' => $orderDate, 'method' => 'Account Funds', 'total' => $renewalCost],
+    ];
     $state = (object) ['profile' => [], 'locked' => 'Yes', 'expiry' => gmdate('Y-m-d', strtotime('+1 year')), 'record' => false, 'renewed' => false];
     $scenario = (string) getenv('OTE_SELF_TEST_SCENARIO'); $profileRead = str_starts_with($scenario, 'profile-read');
     if ($scenario === 'profile-read-claim') {
@@ -211,8 +216,7 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
         });
     }
     $wire = new GuardedTransport('offline-secret-token', !$profileRead, $output,
-        static function ($command, $p) use ($state, &$wire, &$op, $registrationCost, $renewalCost): TransportResponse {
-            $historyCost = $state->renewed ? $renewalCost : $registrationCost;
+        static function ($command, $p) use ($state, &$wire, &$op, $registrationCost, $renewalCost, $orders): TransportResponse {
             $r = ['code' => 300, 'detail' => 'synthetic'];
             if ($command === 'contactAdd') { $state->profile = $p; $r['contact_id'] = '101'; }
             elseif ($command === 'contactList') {
@@ -251,12 +255,15 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
                     'private' => 'No', 'auto_renew' => 'No', 'traffic_type' => 'Custom DNS', 'email_verification_required' => 'No', 'portfolio' => '', 'forward_url' => 'N/A', 'forward_type' => 'N/A', 'nameservers' => [['nameserver' => 'ns1.namesilo.com', 'position' => 1], ['nameserver' => 'ns2.namesilo.com', 'position' => 2]],
                     'contact_ids' => array_fill_keys(['registrant','administrative','technical','billing'], '101')];
                 if (getenv('OTE_SELF_TEST_SCENARIO') === 'unknown-absent') { $r = ['code' => 200, 'detail' => 'synthetic']; }
-            } elseif ($command === 'listOrders') { $r['order'] = [['order_number' => '901', 'order_date' => gmdate('Y-m-d H:i:s'), 'method' => 'Account Funds', 'total' => $historyCost]];
+            } elseif ($command === 'listOrders') { $r['order'] = array_slice(array_values($orders), 0, $state->renewed ? 2 : 1);
                 if (getenv('OTE_SELF_TEST_SCENARIO') === 'unknown-absent') { $r['order'] = []; }
             }
             elseif ($command === 'orderDetails') {
-                $r += ['order_number' => '901', 'order_date' => gmdate('Y-m-d H:i:s'), 'method' => 'Account Funds', 'total' => $historyCost,
-                    'order_details' => [['description' => $wire->domain.' - '.($state->renewed ? 'Renewal' : 'Registration'), 'years_qty' => '1', 'price' => $historyCost, 'subtotal' => getenv('OTE_SELF_TEST_SCENARIO') === 'malformed-registration' ? '9.95' : $historyCost, 'status' => 'Processed']]];
+                $id = (string) $p['order_number'];
+                if (!isset($orders[$id]) || ($id === '902' && !$state->renewed)) { throw new LogicException('Unexpected offline order ID'); }
+                $r += $orders[$id];
+                $r['order_details'] = [['description' => $wire->domain.' - '.($id === '902' ? 'Renewal' : 'Registration'), 'years_qty' => '1', 'price' => $r['total'],
+                    'subtotal' => getenv('OTE_SELF_TEST_SCENARIO') === 'malformed-registration' ? '9.95' : $r['total'], 'status' => 'Processed']];
             } elseif ($command === 'domainUnlock') { $state->locked = 'No'; }
             elseif ($command === 'domainLock') { $state->locked = 'Yes'; }
             elseif ($command === 'removeAutoRenewal') { $r['code'] = 251; }
@@ -315,6 +322,8 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
     } else {
     same(true, $wire->receipt['checks']['renew_added_one_year'], 'One renewal exercised offline');
     same(true, $wire->receipt['checks']['renewal_charge_evidence_shape_matches'], 'Renewal charge correlation exercised offline');
+    same([$registrationCost, $renewalCost], array_map(static fn ($id) => $wire->orderDetail($id)['total'] ?? null, ['901', '902']),
+        'Renewal correlation reads an unchanged registration order and a distinct renewal order');
     same(getenv('OTE_SELF_TEST_SCENARIO') !== 'failed-readbacks', $wire->receipt['checks']['txt_deleted'], 'TXT cleanup requires observed readback');
     }
     if (getenv('OTE_SELF_TEST_SCENARIO') === 'failed-readbacks') {
