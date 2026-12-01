@@ -108,6 +108,10 @@
       "tests/staff-holding-test.php"
     ],
     "tests/Support/enom-renewal-*-cases.php": ["tests/test_installed_package_enom_renewal.py"],
+    "tests/Support/enom-renewal-race.php": ["tests/test_installed_package_enom_renewal.py"],
+    "tests/Support/enom-renewal-restart.php": ["tests/test_installed_package_enom_renewal.py"],
+    "tests/Support/installed-test-counter.php": ["tests/test_installed_package_enom_test.py"],
+    "tests/Support/template-defaults.php": ["tests/test_installed_package_fresh.py"],
     "tests/Support/enom-registration-contracts-cases.php": ["tests/test_installed_package_enom_test.py"],
     "tests/Support/enom-registration-cap-cases.php": ["tests/test_installed_package_enom_test.py"],
     "tests/Support/enom-registration-scope-cases.php": ["tests/test_installed_package_enom_test.py"],
