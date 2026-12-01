@@ -50,7 +50,11 @@ final class RequestContext
     public function sawAmbiguity(OrderEvidence $order): void
     { if ($this->purchaseObserver) { ($this->purchaseObserver)(PurchaseReadFact::ambiguity($order)); } }
     public function sawTransfer(TransferStatus $status, ?string $reference = null): void
-    { if ($this->purchaseObserver && in_array($status, [TransferStatus::Pending, TransferStatus::NeedsAction], true)) { ($this->purchaseObserver)(PurchaseReadFact::transfer($status, $reference)); } }
+    {
+        if ($this->purchaseObserver && in_array($status, [TransferStatus::Pending, TransferStatus::NeedsAction, TransferStatus::Completed], true)) {
+            ($this->purchaseObserver)(PurchaseReadFact::transfer($status, $reference));
+        }
+    }
     /** Called with each owned expiry and charge candidate as its read returns (RenewalProof saves renewal evidence). */
     public function observe(\Closure $observer): void { $this->observer = $observer; }
     /** Renewal proof sink: every registrar read reports here what it saw, before any later read in the check can fail. */

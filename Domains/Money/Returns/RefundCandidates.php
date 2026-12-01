@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{RegistrationRefusals, TransferRejections};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
+use Paymenter\Extensions\Servers\Domains\Services\{RefundProof, RegistrationRefusals, TransferRejections};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Shared queue selection only. Encrypted funding and refusal proof are checked under holding locks.
  * A candidate is never proof of credit eligibility; SQL intentionally includes credited rows.
@@ -38,14 +39,14 @@ final class RefundCandidates
             ->whereIn('action', self::PURCHASES)->whereIn('safe_code', self::STAFF_CREDIT_CODES);
     }
 
-    /** Policy includes the retained purchase answer. Any recorded return ends the wait for first Staff Credit. */
+    /** Stale answers still wait for staff. A recorded return has its own recovery path. */
     public static function waitsForStaff(Operation $op): bool
     {
         if ($op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
             || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
         try {
             return !array_key_exists('refund', $op->receiptFunding())
-                && (in_array($op->safe_code, self::SENT_REFUSALS, true) || ($op->policy['enom_answer']['outcome'] ?? null) === 'not_processed');
+                && (in_array($op->safe_code, self::SENT_REFUSALS, true) || (($attempt = $op->acquisitionAttemptFacts()) && PurchaseFinalAnswer::hasHistory($attempt)));
         } catch (\Illuminate\Contracts\Encryption\DecryptException | \DomainException) {
             return true;
         }
@@ -56,7 +57,7 @@ final class RefundCandidates
         if ($op->funding_basis !== 'complimentary' || $op->action !== 'register' || $op->safe_code !== RegistrationRefusals::CODE) { return true; }
         try {
             $domain=$op->domain;
-            if ($domain && RegistrationRefusals::proved($op,$domain)) { return true; }
+            if ($domain && RefundProof::purchaseReturn($op, $domain) !== null) { return true; }
             $facts=array_intersect_key($op->getAttributes(),array_flip(['state','safe_code','lease_expires_at','attempt','funding','cost','domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation','term','provider_order_id','confirmed_expires_at','started_at','request_fingerprint']));
             $identity=$domain?->only(['id','status','domain','service_id','user_id','server_id','registrar_key','account_fingerprint','authority_generation','provider_order_id','provider_domain_id','provider_expires_at']);
             $key='domains.refusal-proof.'.$op->id.'.'.hash('sha256',serialize([$facts,$identity]));

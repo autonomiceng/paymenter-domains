@@ -6,7 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, OperationAttempts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, OperationAttempts, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -35,6 +35,11 @@ final class StaffOperationReview
         };
         $snapshot = [RenewalProof::stampRow($op), $d->getRawOriginal()];
         if ($attempt !== null) { $snapshot[] = $attempt; }
+        if ($op->state === 'rejected' && AcquisitionAttempt::key($op->action) !== null) {
+            $lock = DB::transactionLevel() > 0;
+            $facts = PurchaseFinalAnswer::attempt($op, $lock);
+            $snapshot[] = [$facts?->token, $facts?->purchaseEvidence->revision, RefundProof::purchaseReturn($op, $d)];
+        }
         return hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
     }
     public static function ticket(int $actor,int $domain,int $op,string $action,string $stamp,Clock $clock): string
@@ -119,9 +124,11 @@ final class StaffOperationReview
         $this->requireIdle($op);
         $history=$op->policy['staff_actions']??[];
         $actor=User::find($this->actorId);
+        $purchaseReturn = $this->action === 'credit' && $phase === 'completed' ? ReceiptReturns::purchaseReview($op, $d) : null;
         $history[]=['key'=>$t['key'],'action'=>$this->action,'phase'=>$phase,'actor_id'=>$this->actorId,'actor_name'=>$actor?(trim($actor->first_name.' '.$actor->last_name)?:'Staff #'.$actor->id):null,'reason'=>$this->reason,
             'at'=>$this->clock->now()->format(DATE_ATOM),'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,
             'before'=>$this->before,'after'=>self::state($op,$d),
+            ...($purchaseReturn === null ? [] : ['purchase_return' => $purchaseReturn]),
             ...($this->action==='recheck'&&$phase==='read_finished'&&in_array($op->action,['register','transfer','renew'],true)?['check'=>$op->policy['status_check']??['outcome'=>'unavailable']]:[]),
             // A change's check keeps its result, so History says what the registrar showed.
             ...($this->action==='recheck'&&$phase==='read_finished'&&isset($op->policy['management'])?['management_check'=>['outcome'=>match($op->state){'succeeded'=>'confirmed','rejected'=>'failed',default=>'unconfirmed'}]]:[]),...($failure?['safe_code'=>OperationFailure::code($failure)]:[])];

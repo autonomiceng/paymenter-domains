@@ -14,8 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{Environment,ExecutionRecord,Histo
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport,TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, ReadToken, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,HistoryAcceptances,MoneyWorkSchema,ObservationCandidates,ObservationSchema,OperationReconciliation,ReconciliationEvidence,Refunds,RegistrarCheck,ReminderSchema,RenewalAuthority,Runtime,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,HistoryAcceptances,MoneyWorkSchema,ObservationCandidates,ObservationSchema,OperationReconciliation,ReconciliationEvidence,RefundProof,Refunds,RegistrarCheck,ReminderSchema,RenewalAuthority,Runtime,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Purchase answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
 $settings=new StaffSettingsWrites($native,$sellers,$bindings);
@@ -25,7 +25,7 @@ $staffCredit = static function ($op) use ($staff, $clock): void {
     (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed purchase');
 };
 $review=static fn($op)=>new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record exact synthetic purchase answer');
-$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::identity($op),'outcome'=>$outcome,
+$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::reviewIdentity($op),'outcome'=>$outcome,
     'order_reference'=>$outcome==='accepted'?'9001':'','processed_at'=>'2026-10-18T05:00:01-07:00',
     'case_reference'=>'synthetic-purchase-case','evidence'=>'Registrar confirmed the account, domain, sealed attempt, exact order number and processing time with UTC offset.','confirmed'=>true];
 $wireState=(object)['name'=>'','calls'=>[],'fault'=>'','orders'=>[],'during'=>null];
@@ -164,7 +164,7 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
         // Save the observation after the answer row is written, before the operation's rejection is saved.
         Operation::updating(static function (Operation $saving) use ($op, $token, $clock): void {
             if ($saving->id !== $op->id || !$saving->isDirty('state') || $saving->state !== 'rejected') { return; }
-            same('not_processed', OperationAttempts::evidence($token->operationId, $token->attemptId, 'settlement')['outcome'] ?? null,
+            same('not_processed', OperationAttempts::evidence($token->operationId, $token->attemptId, PurchaseFinalAnswer::KIND)['outcome'] ?? null,
                 'The staff answer precedes the observation');
             same(Transition::Applied, OperationWriter::at($clock->now())->recordObservation($token, ['owned' => true, 'expiry' => '2027-10-18'], $clock->now()),
                 'The sealed attempt retains the positive registrar observation');
@@ -186,7 +186,7 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
     $settings->run($review($op),$input($op,$outcome),$clock->now());$op->refresh();
     same($attempt,$op->attempt,'Answer never changes the original sent attempt');
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
-    $kind = $outcome === 'accepted' ? 'answer' : 'settlement';
+    $kind = $outcome === 'accepted' ? 'answer' : PurchaseFinalAnswer::KIND;
     same($outcome, OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, $kind)['outcome'] ?? null,
         'Audited answer addresses the original registration attempt');
     if (in_array($scenario, ['expired_read', 'inherited_read'], true)) {
@@ -289,6 +289,7 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     $op = $runRegistration($nsNew(placeholderComFixtureName('support-inquiry-'.$fault.'-placeholder.com')));
     $before = nativeFinancialSnapshot($op);
     $sends = $registration->calls;
+    $gap = $fault !== 'term';
     $prior = OperationAttempts::sealed((int) $op->id, $step)->purchaseEvidence->revision;
     $clock->instant = $clock->now()->modify('+25 hours');
     $wireState->name = $op->domain->domain; $wireState->orders = []; $wireState->fault = 'no-domain';
@@ -299,6 +300,10 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     same([false, null, $prior], [$clean->readUnresolved, $clean->readToken, $clean->purchaseEvidence->revision],
         'An attributable refusal and empty history leave the sealed attempt current');
     $funding = $op->funding;
+    if ($gap) {
+        $earlierReview = $review($op);
+        $earlierAnswer = $input($op, 'not_processed');
+    }
     $wireState->orders = match ($fault) {
         'incomplete'=>['9002'], 'missing-term', 'list-limit', 'non-exact-name', 'term'=>['9001'], default=>[],
     };
@@ -324,7 +329,6 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     $op = $reconcile->run($op->id);
     same(['listOrders', 'getDomainInfo'], $wireState->calls, 'The successor reads an explicit empty history and the same refusal');
     $after = OperationAttempts::sealed((int) $op->id, $step);
-    $gap = $fault !== 'term';
     $revision = $prior + (int) $gap;
     if ([$first->readUnresolved, $first->readToken, $first->purchaseEvidence->revision,
         $after->readUnresolved, $after->readToken, $after->purchaseEvidence->revision, $after->purchaseEvidence->conflict]
@@ -333,6 +337,28 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     }
     same([$before, $funding, $sends], [nativeFinancialSnapshot($op), $op->funding, $registration->calls],
         'Status checks preserve the holding, payment, funding and purchase send count');
+    if ($gap) {
+        $refusals = [fn () => $settings->run($earlierReview, $earlierAnswer, $clock->now())];
+        if ($fault === 'missing-order') {
+            $current = [...$input($op, 'not_processed'), 'evidence'=>'Registrar checked the incomplete order history and confirmed no purchase.'];
+            $refusals[] = fn () => $settings->run($review($op), [...$current, 'case_reference'=>''], $clock->now());
+            $refusals[] = fn () => $staffCredit($op);
+        }
+        foreach ($refusals as $refuse) {
+            commerceReject($refuse);
+            expect(!PurchaseFinalAnswer::hasHistory($after), 'The refusal leaves the attempt without a staff answer');
+            same(null, RefundProof::purchaseReturn($op->fresh(), $op->domain), 'The refusal leaves no return authority');
+            same([$before, $funding], [nativeFinancialSnapshot($op), $op->fresh()->funding], 'The refusal leaves money and funding unchanged');
+        }
+    }
+    if ($fault === 'missing-order') {
+        $settings->run($review($op), $current, $clock->now());
+        $staffCredit($op);
+        same($op->amount, $op->fresh()->funding['refund']['amount'] ?? null, 'An explained current answer allows the full return once');
+        $settled = nativeFinancialSnapshot($op);
+        commerceReject(fn () => $staffCredit($op));
+        same($settled, nativeFinancialSnapshot($op), 'Repeating Staff Credit leaves the completed return intact');
+    }
     if ($fault === 'incomplete') {
         try {
             $settings->run($review($op), $input($op, 'not_processed'), $clock->now());
@@ -388,6 +414,11 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
             same(3, $limiter->calls, 'The ownership read was refused at admission');
         }
     }
+    if ($partial) {
+        $wireState->orders = []; $wireState->fault = 'no-domain';
+        $clock->instant = $clock->now()->modify('+251 seconds');
+        $result = $reconcile->run($op->id);
+    }
     $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
     $evidence = $sealed->purchaseEvidence;
     if ([$evidence?->order['reference'] ?? null, $evidence?->order['charged_usd'] ?? null] !== ['9001', '99.00']
@@ -403,8 +434,19 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
         use Filament\Schemas\Concerns\InteractsWithSchemas;
     }))->getFlatFields(withHidden: true)['outcome']->getOptions();
     if (array_keys($outcomes) !== ['accepted']) { $failures[] = 'Staff offered a negative answer: '.$scenario; }
-    try { $settings->run($review($result), $input($result, 'not_processed'), $clock->now()); }
-    catch (DomainException) { /* A matching charge rules out an audited negative answer. */ }
+    $deny = fn () => $settings->run($review($result), $input($result, 'not_processed'), $clock->now());
+    if ($partial) {
+        $before = nativeFinancialSnapshot($result);
+        $funding = $result->funding;
+        commerceReject($deny);
+        commerceReject(fn () => $staffCredit($result));
+        expect(!PurchaseFinalAnswer::hasHistory($sealed), 'A matching charge rules out a fresh case-backed negative answer');
+        same(null, RefundProof::purchaseReturn($result->fresh(), $result->domain), 'A malformed sibling cannot create return authority');
+        same([$before, $funding], [nativeFinancialSnapshot($result), $result->fresh()->funding], 'Both refusals preserve money and funding');
+    } else {
+        try { $deny(); }
+        catch (DomainException) { /* A matching charge rules out an audited negative answer. */ }
+    }
     $after = $result->fresh();
     if ($after->state !== $result->state || isset($after->funding['refund'])) { $failures[] = 'Matching charge allowed a refund: '.$scenario; }
 }

@@ -4,12 +4,17 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{PurchaseEvidence, PurchaseFinalAnswer};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TransferState;
+use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
 /** One finally failed transfer, with an audited account-specific answer. Never a no-send proof or retry authority. */
 final class TransferRejections
 {
     public const CODE='transfer_fee_absorbed';
+    private static ?array $feeCorrection = null;
     public static function eligible(Operation $op): bool
     {
+        if ($op->action === 'transfer' && RegistrarAnswers::correction($op)) { return true; }
         return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->action==='transfer'&&$op->term===1
             &&($op->attempt['seal']??null)==='sealed'&&$op->started_at!==null&&$op->lease_expires_at===null
             &&($op->registrar_key==='namesilo'||is_string($op->attempt['evidence']['transferReference']??null))
@@ -33,7 +38,7 @@ final class TransferRejections
         $attempt=ReconciliationEvidence::attempt($op,$d,AccountBindings::binding($l['account']));
         if(($input['final_confirmed']??false)!==true
             ||($op->registrar_key==='enom'?($attempt->transferReference===null||($input['order_reference']??null)!==$attempt->transferReference)
-                :\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TransferState::read($input['transfer_status']??null)!==\Paymenter\Extensions\Servers\Domains\Data\TransferStatus::Rejected)||($input['outcome']??null)!=='transfer_rejected'){
+                :TransferState::read($input['transfer_status']??null)!==TransferStatus::Rejected)||($input['outcome']??null)!=='transfer_rejected'){
             throw new \DomainException('Ask the registrar to confirm this exact transfer is finally rejected and cannot complete later.');}
         // Explicit settled amounts only, including zero. Missing, pending or over-precise money stays with staff.
         $amounts=[];
@@ -47,16 +52,44 @@ final class TransferRejections
         return ['charge'=>PricingRule::decimal($amounts['charge']),'registrar_refund'=>PricingRule::decimal($amounts['registrar_refund']),
             'absorbed_fee'=>PricingRule::decimal($amounts['charge']-$amounts['registrar_refund']),'currency'=>'USD','final_confirmed'=>true,...($op->registrar_key==='namesilo'?['transfer_status'=>$input['transfer_status']]:[])];
     }
-    public static function proved(Operation $op,Domain $d): bool
+    public static function matchesAccounting(Operation $op, PurchaseEvidence $evidence, array $answer): bool
     {
-        $a=RegistrarAnswers::answer($op,$d);
-        return $op->action==='transfer'&&$op->state==='rejected'&&$op->safe_code===self::CODE
-            &&($a['outcome']??null)==='transfer_rejected'&&($a['final_confirmed']??false)===true&&($a['currency']??null)==='USD'
-            &&($op->attempt['seal']??null)==='sealed'&&($a['order_reference']??null)!==null
-            &&($op->registrar_key==='enom'?$a['order_reference']===($op->attempt['evidence']['transferReference']??null)
-                :\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TransferState::read($a['transfer_status']??null)===\Paymenter\Extensions\Servers\Domains\Data\TransferStatus::Rejected)
-            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&$op->lease_expires_at===null
-            &&$d->status==='transfer_rejected'&&$d->provider_expires_at===null&&$d->provider_domain_id===null&&$d->provider_order_id===null
-            &&($op->cost['actual']??null)===['amount'=>$a['absorbed_fee'],'currency'=>'USD'];
+        $order = $evidence->order;
+        $reference = $answer['order_reference'] ?? null;
+        if (($answer['final_confirmed'] ?? null) !== true || ($answer['currency'] ?? null) !== 'USD'
+            || !is_string($reference) || !preg_match('/^[1-9][0-9]{0,19}$/D', $reference)
+            || ($answer['billing_reference'] ?? null) !== ($order['reference'] ?? null)
+            || ($op->registrar_key === 'enom'
+                ? $reference !== ($op->attempt['evidence']['transferReference'] ?? null)
+                : TransferState::read($answer['transfer_status'] ?? null) !== TransferStatus::Rejected
+                    || ($order && $reference !== $order['reference']))) { return false; }
+        try {
+            $charge = PricingRule::units($answer['charge'] ?? '', 2);
+            $refund = PricingRule::units($answer['registrar_refund'] ?? '', 2);
+            $totals = $evidence->creditTotals();
+            return $refund <= $charge && ($answer['absorbed_fee'] ?? null) === PricingRule::decimal($charge - $refund)
+                && (($order['charged_usd'] ?? null) === null || WriteMoney::compare($order['charged_usd'], $answer['charge']) === 0)
+                && ($totals === [] || in_array(PricingRule::decimal($refund), $totals, true));
+        } catch (\InvalidArgumentException|\TypeError) { return false; }
     }
+
+    public static function proved(Operation $op,Domain $d): bool
+    { return (RefundProof::purchaseReturn($op, $d)['reason'] ?? null) === self::CODE; }
+
+    private static function fee(array $answer): array
+    { return ['amount' => $answer['absorbed_fee'], 'currency' => 'USD']; }
+
+    public static function saveFee(Operation $op, array $changes, array $answer, ?PurchaseFinalAnswer $prior): void
+    {
+        $current = $op->cost ?? [];
+        $fee = self::fee($answer);
+        if ($prior && isset($prior->answer['absorbed_fee']) && ($current['actual'] ?? null) === self::fee($prior->answer)) {
+            self::$feeCorrection = [$op, $current['actual'], $fee];
+        }
+        try { $op->update([...$changes, 'cost' => [...$current, 'actual' => $fee]]); }
+        finally { self::$feeCorrection = null; }
+    }
+
+    public static function correctsFee(Operation $op, mixed $old, mixed $new): bool
+    { return self::$feeCorrection === [$op, $old, $new]; }
 }

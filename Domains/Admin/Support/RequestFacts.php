@@ -187,8 +187,10 @@ final class RequestFacts
                         &&\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::price($op,$op->domain,'below_cost')!==\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::CLEAR){
                         $out['cost_sub']=trim(($out['cost_sub']??'').' '.\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::LABELS['below_cost']);
                     }
-                    if(\Paymenter\Extensions\Servers\Domains\Services\TransferRejections::proved($op,$op->domain)){
-                        $answer=$p['enom_answer'];$out['cost_sub']='Registrar charge '.Labels::money($answer['charge']).'; registrar refund '.Labels::money($answer['registrar_refund']).'. We cover the failed fee.';
+                    if(\Paymenter\Extensions\Servers\Domains\Services\TransferRejections::proved($op,$op->domain)
+                        && ($attempt = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::attempt($op))
+                        && ($answer = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($attempt)?->answer)) {
+                        $out['cost_sub']='Registrar charge '.Labels::money($answer['charge']).'; registrar refund '.Labels::money($answer['registrar_refund']).'. We cover the failed fee.';
                     }
                 }
             }
@@ -438,6 +440,10 @@ final class RequestFacts
             return ['title'=>'The registrar already charged this order.','body'=>'The system cannot approve a charge above the original quote itself. '.($approve?'Review and approve the same captured charge to complete this renewal.'
                 :($recover?HistoryRecovery::CAUSE:($tooOld?HistoryRecovery::TOO_OLD:($queued?'Check status reads the original order once now, or the system reads it on its next turn.':'Check status to read the original order once.').' A different or unavailable charge remains under review.'))).' Future spending stays paused.',
                 'tone'=>'warning','action'=>$tooOld?null:($approve?'approve_charge':($recover?HistoryRecovery::NAME:($queued?'recheck':'resume_reads')))];
+        }
+        if (\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::correction($op)) {
+            return ['title'=>'The registrar’s answer needs another review.',
+                'body'=>'Ask support to confirm the final result using the latest registrar details.', 'tone'=>'warning','primary'=>'enom_answer'];
         }
         if(OperationActions::complimentaryCloseBlocked($op)){return ['title'=>'Close order is unavailable.','body'=>'Retained refusal evidence does not prove this order can be closed. Ask staff to review the original registrar outcome; nothing is charged or credited.','tone'=>'warning'];}
         if ($domain && in_array((int)$op->id,RenewalReplacements::activityIds($domain),true)) {

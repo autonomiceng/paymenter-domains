@@ -254,7 +254,7 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lost->id])->as
 $unread=static function($op,string $why)use($staff,$clock):void{
     $r=new StaffSettingsReview($staff->id,$op->server_id,null,'enom_answer',StaffSettingsReview::ticket($staff->id,$op->server_id,null,'enom_answer',StaffSettingsReview::stamp($op->server_id,null)),'Record final synthetic Enom answer');
     $kept=$op->fresh()->getRawOriginal();$refusal=null;
-    try{RegistrarAnswers::record($r,['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::identity($op->fresh()),'outcome'=>'accepted','order_reference'=>'9001','case_reference'=>'synthetic-case-123',
+    try{RegistrarAnswers::record($r,['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::reviewIdentity($op->fresh()),'outcome'=>'accepted','order_reference'=>'9001','case_reference'=>'synthetic-case-123',
         'evidence'=>'Enom checked the exact account, domain and attempt time.','confirmed'=>true],$clock->now());}catch(DomainException $error){$refusal=$error->getMessage();}
     same('Use Check status to read this attempt first, then record the registrar’s answer.',$refusal,$why.' refuses the answer before a read');
     same($kept,$op->fresh()->getRawOriginal(),$why.' stays unchanged');
@@ -308,7 +308,7 @@ $recordNegativeAnswer = static function ($op) use ($staff, $clock): void {
     $review = new StaffSettingsReview($staff->id, $op->server_id, null, 'enom_answer',
         StaffSettingsReview::ticket($staff->id, $op->server_id, null, 'enom_answer', StaffSettingsReview::stamp($op->server_id, null)),
         'Record final synthetic Enom answer');
-    RegistrarAnswers::record($review, ['operation_id' => $op->id, 'attempt_hash' => RegistrarAnswers::identity($op),
+    RegistrarAnswers::record($review, ['operation_id' => $op->id, 'attempt_hash' => RegistrarAnswers::reviewIdentity($op),
         'outcome' => 'not_processed', 'order_reference' => '', 'case_reference' => 'synthetic-case-123',
         'evidence' => 'Enom checked the exact account, domain and attempt time.', 'confirmed' => true], $clock->now());
 };

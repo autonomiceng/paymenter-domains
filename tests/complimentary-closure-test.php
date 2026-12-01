@@ -54,7 +54,7 @@ foreach(['register','transfer']as$action){
     $op->update(['policy'=>[...$op->policy,'status_check'=>['outcome'=>'awaiting_answer','at'=>$clock->now()->getTimestamp(),'attempt_identity'=>RegistrarAnswers::identity($op),'read_attempted'=>true,'facts'=>[]]]]);
     $attempt=$op->attempt;$calls=$writer->calls;$money=$nativeMoney();
     $review=new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record final complimentary order answer');
-    $input=['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::identity($op),'outcome'=>$action==='register'?'not_processed':'transfer_rejected',
+    $input=['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::reviewIdentity($op),'outcome'=>$action==='register'?'not_processed':'transfer_rejected',
         'order_reference'=>$action==='register'?'':'9001','case_reference'=>'synthetic-complimentary-case','evidence'=>'Registrar confirmed this account and original attempt cannot complete.',
         'confirmed'=>true,'final_confirmed'=>true,'charge'=>'0.00','registrar_refund'=>'0.00'];
     // A corrupted receipt must refuse the final answer before it can close either order.
@@ -75,7 +75,8 @@ foreach(['register','transfer']as$action){
     $failure=null;try{$settings->run($review,$input,$clock->now());}catch(RuntimeException $e){$failure=$e;}
     expect($failService===0&&$failure?->getMessage()==='Synthetic transient closure failure','The final answer reaches a transient native closure failure');
     $op->refresh();same('rejected',$op->state,'Final answer remains committed');
-    expect(RegistrarAnswers::answer($op,$op->domain)!==null,'Retry uses the retained exact final answer');
+    expect(\Paymenter\Extensions\Servers\Domains\Services\RefundProof::purchaseReturn($op, $op->domain)['answer_id'] > 0,
+        'Retry uses the retained exact final answer');
     expect(Service::findOrFail($op->service_id)->status!=='cancelled','Failed closure has not cancelled the native service');
     same($money,$nativeMoney(),'Failed complimentary closure moves no money');
     $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id]);

@@ -9,6 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, RenewalAccepta
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 $op=$prepare('full'); $r=$reconcile->run($op->id); $completed=$r;
 same('succeeded',$r->state,'Exact status, Active, flags, unique charge and full added year complete');
+same([true, null], [$r->acquisitionAttemptFacts()->purchaseEvidence->transferSeenCompleted, $r->attempt['evidence']['transferReference'] ?? null],
+    'NameSilo completion is retained without inventing a transfer reference');
 same('7.00',$r->cost['actual']['amount'],'Original transfer charge committed'); same('9001',$r->provider_order_id,'History ID retained without invented original ID');
 same('2028-01-01',$r->domain->provider_expires_at->format('Y-m-d'),'Full year from immutable baseline'); same(1,$r->domain->confirmed_revision,'Revision committed');
 same('active',App\Models\Service::find($r->service_id)->status,'Native service activated'); same(null,App\Models\Service::find($r->service_id)->expires_at,'Native expiry remains null');
@@ -17,6 +19,11 @@ same('observed',$r->domain->fresh()->observation['nameservers']['state']??null,'
 expect(RenewalAuthority::completed($r,$r->domain,$binding),'Transfer anchor accepted');
 $calls=$observe->calls; $reconcile->run($r->id); same($calls,$observe->calls,'Repeated completed reconciliation performs no I/O');
 $op=$prepare('no-status-expiry'); $observe->expiration=[]; same('succeeded',$reconcile->run($op->id)->state,'Optional expiration absent uses proven domain expiry');
+$op = $prepare('mismatched-status-expiry');
+$observe->expiration = ['expiration' => '2027-01-01'];
+$r = $reconcile->run($op->id);
+same(['uncertain', null, null], [$r->state, $r->confirmed_expires_at, $r->cost['actual'] ?? null],
+    'A stale status expiry prevents fulfillment despite the matching ownership and charge');
 $op=$prepare('missing-nameservers'); $observe->fault='missing_nameservers'; $r=$reconcile->run($op->id);
 same('succeeded',$r->state,'Missing nameserver readback does not block transfer completion');
 same(['ns1.provider.example','ns2.provider.example'],$r->domain->fresh()->observation['nameservers']['nameservers']??null,'Submitted nameservers remain visible without readback');

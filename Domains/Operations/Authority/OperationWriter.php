@@ -172,7 +172,7 @@ final readonly class OperationWriter
         self::requireTransaction(); $facts = OperationAttempts::attempt($token, true);
         if (!$facts?->current || $facts->released || !$facts->sealed() || $facts->claimUntil === null || $facts->dispatchUntil === null
             || $facts->grantConsumedAt !== null || $facts->sendState !== SendState::PossiblySent) { return Transition::Stale; }
-        if (DB::table(OperationSchema::EVIDENCE)->where(['attempt_id' => $token->attemptId, 'kind' => 'settlement'])
+        if (DB::table(OperationSchema::EVIDENCE)->where('attempt_id', $token->attemptId)->whereIn('kind', ['settlement', PurchaseFinalAnswer::KIND])
             ->lockForUpdate()->first(['id'])) { return Transition::Stale; }
         $now = OperationAttempts::at($this->clock->now());
         $updated = DB::table(OperationSchema::ATTEMPTS)->where('id', $token->attemptId)->whereNull('grant_consumed_at')
@@ -204,28 +204,40 @@ final readonly class OperationWriter
             ? Transition::Applied : Transition::Stale;
     }
 
-    /** An audited answer belongs to the sealed acquisition. Final answers use its one settlement identity. */
+    /** A supported accepted order remains independent of the final negative answer. */
     public function recordAcquisitionAnswer(AttemptToken $token, array $answer): Transition
     {
         self::requireTransaction();
         $facts = OperationAttempts::attempt($token, true);
-        $outcome = $answer['outcome'];
-        if (!$facts?->current || !$facts->sealed() || $facts->reading($this->clock->now())
-            || ($outcome === 'not_processed' && (($facts->readToken !== null && $facts->readUntil === null)
-                || OperationAttempts::hasAcquisitionSettlementEvidence($token, lock: true)))) { return Transition::Stale; }
-        $kind = $outcome === 'accepted' ? 'answer' : 'settlement';
-        if (!$this->append($token->operationId, $token->attemptId, $kind, 'staff_answer', $outcome, ['answer' => $answer], $kind)) {
-            return Transition::Stale;
-        }
-        // The registrar's audited answer resolves the return. Retire an expired reader without giving automatic
-        // reconciliation negative send proof or allowing the orphan to replace the saved check.
-        if ($outcome === 'not_processed' && $facts->readToken !== null) {
-            DB::table(OperationSchema::ATTEMPTS)->where('id', $token->attemptId)->update([
-                'read_token' => null, 'read_until' => null, ...self::interruptRead($facts),
-            ]);
-            $this->bump($token->stepId);
-        }
-        return Transition::Applied;
+        return ($answer['outcome'] ?? null) === 'accepted' && $facts?->current && $facts->sealed()
+            && !$facts->reading($this->clock->now())
+            && $this->append($token->operationId, $token->attemptId, 'answer', 'staff_answer', 'accepted', ['answer' => $answer], 'answer')
+            ? Transition::Applied : Transition::Stale;
+    }
+
+    /** Fence the expired reader before validating the final answer against the resulting revision. */
+    public function fencePurchaseReader(AttemptFacts $facts): ?AttemptFacts
+    {
+        self::requireTransaction();
+        if ($facts->readToken === null && $facts->readUntil === null) { return $facts; }
+        if ($facts->readToken === null || !preg_match('/^[a-f0-9]{32}$/D', $facts->readToken)
+            || $facts->readUntil === null || $facts->reading($this->clock->now())) { return null; }
+        $read = new ReadToken($facts->token, $facts->readToken, $facts->readUntil, $facts->readUnresolved, $facts->requestDigest);
+        return $this->closeRead($read, PurchaseReadOutcome::Interrupted) ? OperationAttempts::attempt($facts->token, true) : null;
+    }
+
+    public function recordPurchaseFinalAnswer(AttemptFacts $facts, int $reviewedRevision, ?PurchaseFinalAnswer $prior, array $answer): ?int
+    {
+        self::requireTransaction();
+        $token = $facts->token;
+        $current = OperationAttempts::attempt($token, true);
+        $revision = $current?->purchaseEvidence?->revision;
+        if (!$current?->current || !$current->sealed() || $current->released || $revision === null
+            || $current->readToken !== null || $current->readUntil !== null
+            || $revision !== $facts->purchaseEvidence->revision || $prior?->revision === $revision) { return null; }
+        return $this->append($token->operationId, $token->attemptId, PurchaseFinalAnswer::KIND, 'staff_answer', $answer['outcome'], [
+            'revision' => $revision, 'reviewed_revision' => $reviewedRevision, 'replaces' => $prior?->id, 'answer' => $answer,
+        ], PurchaseFinalAnswer::KIND.':'.$revision);
     }
 
     /** A new read claim on the sealed attempt. A live read is busy. An earlier claim that was never closed leaves uncertainty. */
