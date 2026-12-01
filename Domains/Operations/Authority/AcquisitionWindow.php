@@ -39,14 +39,9 @@ final readonly class AcquisitionWindow
     public function seal(bool $transfer): array
     {
         return [
-            'revision' => $this->revision,
-            'origin' => $this->origin,
-            'reason' => $this->reason,
             'authority_id' => $this->authorityId,
-            'expiry_reason' => $this->expiryReason,
             'start' => OperationAttempts::at($this->start),
             'end' => OperationAttempts::at($this->effectiveEnd()),
-            'input_cutoff' => $this->inputCutoff === null ? null : OperationAttempts::at($this->inputCutoff),
             ...($transfer ? [
                 'poll_until' => OperationAttempts::at($this->start->modify('+7 days')),
                 'followup_until' => OperationAttempts::at($this->start->modify('+'.(14 * TransferFollowup::DAY).' seconds')),
