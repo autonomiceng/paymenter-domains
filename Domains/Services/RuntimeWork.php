@@ -38,13 +38,14 @@ final readonly class RuntimeWork
                 [$op] = $runnable;
                 if ($op->state === 'succeeded' && $op->safe_code === 'registration_correction_required') {
                     if ($account->processing_enabled) { $this->ports->corrections($op->domain); }
-                } elseif ($this->ports->accepted($account)) { $this->ports->operation($op); }
-                return;
+                    return;
+                }
+            } else {
+                if (!$dispatch->current($op, $account)) { return; }
+                if ($account->processing_enabled && RenewalRetries::candidate($op)) { $op = RenewalRetries::recover($id, $this->clock); }
+                if (!$account->processing_enabled && !in_array($op->state, ['pending','uncertain','running'], true)) { return; }
             }
-            if (!$dispatch->current($op, $account)) { return; }
-            if ($account->processing_enabled && RenewalRetries::candidate($op)) { $op = RenewalRetries::recover($id, $this->clock); }
-            if (($account->processing_enabled || in_array($op->state, ['pending','uncertain','running'], true))
-                && $this->ports->accepted($account)) { $this->ports->operation($op); }
+            $this->ports->operation($op, skipUnavailable: true);
         } finally { $this->notice((int) $op->domain_id); }
     }
     /** The deployment's registration switch, independent of the account's Orders pause. */

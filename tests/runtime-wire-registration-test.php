@@ -47,7 +47,11 @@ $first=$runRegistration($batch[0]);same('pending',$first->state,'First native in
 same('succeeded',$reconcile->run($first->id)->state,'First purchase settles before more account spending');$clock->instant=$clock->now()->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $ports=new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;$authority=new \Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority($freshBindings,$clock,offers: $GLOBALS['caps']??null);$renewAccept=new \Paymenter\Extensions\Servers\Domains\Services\RenewalAcceptance($binding,true,true,25);$features=new WriteFeatures(true,true,true,true);
 $renewal=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($freshBindings,$authority,new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority,$freshBindings,$renewAccept,$clock),$renewAccept,$features,$clock);
-$ports->register($binding->fingerprint,function()use($binding,$freshBindings,$clock,$features,$acceptance,$renewAccept,$protocol,$profiles,$reconcile){
+$builds=0;$acceptedBuilds=null;
+$ports->register($binding->fingerprint,function($requested)use($binding,$freshBindings,$clock,$features,$acceptance,$renewAccept,$protocol,$profiles,$reconcile,&$builds,&$acceptedBuilds){
+    $binding->requireMatch($requested);
+    $builds++;
+    if($acceptedBuilds!==null&&$builds>$acceptedBuilds){throw new DomainException('Synthetic runtime withdrawal');}
     $composition=\Paymenter\Extensions\Servers\Domains\Services\RuntimeComposition::make($binding,$freshBindings,$clock,$features,$acceptance,$renewAccept,
         new \Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn()=>throw new LogicException('Unused transfer lookup'))),
         $protocol,new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer($binding,static fn()=>throw new LogicException('Unused transfer exchange')),
@@ -55,7 +59,27 @@ $ports->register($binding->fingerprint,function()use($binding,$freshBindings,$cl
     $composition['reconciliation']=$reconcile;return $composition;
 });
 $due=Illuminate\Support\Facades\DB::table('domains_runtime_operations')->where('operation_id',$second->id)->value('due_at');same(60,$due-($clock->now()->getTimestamp()-61),'Funded deferral due within one minute');(new Illuminate\Bus\UniqueLock(Illuminate\Support\Facades\Cache::store()))->release(new \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($second->id));app(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class)->enqueue($second->id);Illuminate\Support\Facades\Queue::assertPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,3);
-(new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,$ports))->operation($second->id);$second->refresh();same('pending',$second->state,'Second invoice acquisition proceeds through native worker after one minute');same(['batch-capacity-one-placeholder.com','batch-capacity-two-placeholder.com'],array_slice($purchases,-2),'Exactly one purchase per native line');same('succeeded',$reconcile->run($second->id)->state,'Second native line reconciles');
+$worker=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,$ports);
+$worker->operation($second->id);$second->refresh();same('pending',$second->state,'Second invoice acquisition proceeds through native worker after one minute');same(1,$builds,'Ordinary delivery constructs one runtime');same(['batch-capacity-one-placeholder.com','batch-capacity-two-placeholder.com'],array_slice($purchases,-2),'Exactly one purchase per native line');same('succeeded',$reconcile->run($second->id)->state,'Second native line reconciles');
+
+$recovering=$new(placeholderComFixtureName('worker-recovery-placeholder.com'));
+$registration->query=\Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($recovering,$recovering->domain);
+expect($claims->claim($recovering->id)!==null,'Paid registration has an interrupted pre-seal claim');
+$clock->instant=$clock->now()->modify('+361 seconds');
+Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+$before=$purchases;
+$builds=0;$acceptedBuilds=0;
+$worker->operation($recovering->id);
+same([1,'held','write_disabled',$before],[$builds,$recovering->fresh()->state,$recovering->fresh()->safe_code,$purchases],
+    'Closed recovery probe holds the expired claim without executing');
+$builds=0;$acceptedBuilds=1;
+$worker->operation($recovering->id);
+same([2,'held','write_disabled',$before],[$builds,$recovering->fresh()->state,$recovering->fresh()->safe_code,$purchases],
+    'Held recovery checks acceptance again before execution and sends nothing after withdrawal');
+$builds=0;$acceptedBuilds=null;Illuminate\Support\Facades\Cache::flush();
+$worker->operation($recovering->id);
+same([2,'pending',[...$before,$recovering->domain->domain]],[$builds,$recovering->fresh()->state,$purchases],
+    'Readmitted recovery probes and constructs once for execution, sending one purchase');
 $policy=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->sole();activeFixtureSeller($sellers,'com',$policy->revision,$tlds[1]->server_id,true,true,$clock->now());
 $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),'capacity-profile-placeholder.com');commerceCheckout($user,$cart);$profile=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','capacity-profile-placeholder.com')->sole()->operations()->sole();
 Illuminate\Support\Facades\DB::table('invoices')->where('id',$profile->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$profile->invoice_id,'amount'=>$profile->amount,'fee'=>'0.00','status'=>'succeeded']);

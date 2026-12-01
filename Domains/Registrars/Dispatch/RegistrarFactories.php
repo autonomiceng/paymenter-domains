@@ -3,16 +3,40 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement, EnomTestRegistration, EnomTestRenewal, EnomTestTransfer,
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, EnomTestTransfer,
     FreshInstallation, IdentityRefused, LocalAccountEnrollment, NameSiloSandbox, Runtime, TestCatalogue};
-/** Explicit reader composition; local enrollment authenticates a key without claiming provider identity.
+/** Account-bound registrar composition; local enrollment authenticates a key without claiming provider identity.
  * Enom continues to require its positive provider identity verifier.
- * Factories construct read handles only. Registration wire mapping/installation belongs to21/39.
  */
 final class RegistrarFactories
 {
+    private static function runtimeProvider(AccountBinding $binding): ?string
+    {
+        return match ($binding->registrarKey) {
+            'enom' => EnomTestRegistration::class,
+            'namesilo' => $binding->environment === Environment::Test ? NameSilo\TestRuntime::class : NameSilo\LiveRuntime::class,
+            default => null,
+        };
+    }
+
+    public static function runtimeAvailable(AccountBinding $binding): bool
+    {
+        $provider = self::runtimeProvider($binding);
+        return match ($provider) {
+            EnomTestRegistration::class => EnomTestRegistration::runtimeEnabled($binding),
+            null => false,
+            default => $provider::enabled($binding),
+        };
+    }
+
+    public static function runtimeFactory(AccountBinding $binding): \Closure
+    {
+        $provider = self::runtimeProvider($binding) ?? throw new \DomainException('Runtime provider acceptance is required.');
+        return $provider::factory($binding);
+    }
+
     /** Deployment opt-in. No default environment and no spending or scheduler port registration. */
     public static function bootstrap(RegistrarRegistry $registry): bool
     {
@@ -26,7 +50,7 @@ final class RegistrarFactories
                 $endings = self::endings($binding);
                 $driver=new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
                 $preview=new Enom\CataloguePreview($driver);
-                return (EnomTestRegistration::enabled($binding)||(EnomTestRenewal::enabled($binding)||EnomTestManagement::enabled($binding)||EnomTestTransfer::enabled($binding))||EnomTestRegistration::recoveryEnabled($binding))?new Enom\EnomTestReconciliationReader($preview,$driver):$preview;
+                return EnomTestRegistration::runtimeEnabled($binding) ? new Enom\EnomTestReconciliationReader($preview,$driver) : $preview;
             },
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
                 if ($binding->environment !== $environment) { throw new IdentityRefused('identity_environment_refused'); }
