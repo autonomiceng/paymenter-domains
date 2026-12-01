@@ -121,6 +121,11 @@ Illuminate\Support\Once::flush(); $page->call('checkout', ['contact' => commerce
 same($counts[2] + 1, Operation::count(), 'Second click accepts the visible new total');
 same('29.90', Operation::latest('id')->first()->policy['price']['retail'], 'Only the new obligation freezes the new total');
 same('28.60', $op->fresh()->policy['price']['retail'], 'Existing invoice evidence never changes');
-commerceReject(static function () use ($op): void { $p = $op->fresh()->policy; $p['checkout']['catalogue']['catalogue']['generation']++; $op->fresh()->update(['policy' => $p]); });
+commerceReject(static function () use ($op): void {
+    $domain = $op->domain()->firstOrFail();
+    $snapshot = $domain->snapshot;
+    $snapshot['checkout']['catalogue']['catalogue']['generation']++;
+    $domain->update(['snapshot' => $snapshot]);
+});
 $nativeSuccessful = true;
 echo "Offer commerce: ok\n";

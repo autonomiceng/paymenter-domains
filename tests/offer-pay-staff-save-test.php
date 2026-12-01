@@ -27,6 +27,18 @@ Event::listen(Illuminate\Log\Events\MessageLogged::class, static function ($e) u
 $user = commerceUser(); $public = $storefront->offer('com', 'register', 1);
 $cart = commerceCart($user); commerceAdd($cart, $public['product'], 'staff-save-placeholder.com'); commerceCheckout($user, $cart);
 $op = Operation::latest('id')->firstOrFail(); $invoice = Invoice::findOrFail($op->invoice_id);
+$domain = $op->domain;
+$tampered = $domain->snapshot;
+$tampered['checkout']['catalogue']['catalogue']['generation']++;
+$changedDomain = (clone $domain)->fill(['snapshot' => $tampered]);
+DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => $changedDomain->getAttributes()['snapshot']]);
+try {
+    same('unavailable', $pay->stop($invoice)['why'] ?? null, 'Catalogue pay refuses mismatched frozen checkout evidence');
+    same('pending', $invoice->fresh()->status, 'Mismatch leaves the invoice open');
+} finally {
+    DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => $domain->getRawOriginal('snapshot')]);
+}
+$logged = [];
 $frozen = static fn () => [$op->fresh()->policy, $op->fresh()->cost, (string)$op->fresh()->amount, $invoice->fresh()->status];
 $issued = $frozen();
 // Staff reads need a staff viewer; the customer stays signed in for pay.
@@ -36,7 +48,7 @@ $revision = static function () use ($ports, $binding, $staff) {
     try { return $ports->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision; }
     finally { $customer !== null ? Auth::setUser($customer) : Auth::forgetUser(); }
 };
-$receipt = $op->policy['checkout']['catalogue']['catalogue']['revision'];
+$receipt = $domain->snapshot['checkout']['catalogue']['catalogue']['revision'];
 // R5: Restore sales saves the same intent, which still moves the ending's offer revision.
 $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true)), $revision());
 expect(get_object_vars($revision()) !== $receipt, 'The staff save moved the offer revision past the invoice receipt');

@@ -230,7 +230,7 @@ $refreshed = Operation::whereHas('domain', fn ($q) => $q->where('domain', 'refre
 same([2, '32.98', '18.0000', '32.98', '32.98'], [(int) $refreshed->term, $refreshed->amount, $refreshed->cost['estimated'],
     InvoiceItem::findOrFail($refreshed->invoice_item_id)->price, $refreshed->policy['price']['retail']], 'Refreshed cart/invoice agree while selected wholesale and term stay separate: '.json_encode([$refreshed->term, $refreshed->amount, $refreshed->cost, InvoiceItem::findOrFail($refreshed->invoice_item_id)->price]));
 // Dependency observation drift must invalidate the saved longer-term quote.
-$selection = new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection(...$refreshed->policy['checkout']['catalogue']);
+$selection = new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection(...$refreshed->domain->snapshot['checkout']['catalogue']);
 $annual = DB::table('domains_prices')->where('server_id', $binding->serverId)->where('tld', 'example.net')->where('action', 'register')->where('term', 1)->sole();
 $changed = OfferState::decode(costEvidence($annual)); $changed['total'] = '25.9900';
 DB::table('domains_prices')->where('id', $annual->id)->update([...costColumns(OfferState::json($changed))]);

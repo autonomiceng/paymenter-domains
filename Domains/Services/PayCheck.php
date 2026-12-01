@@ -12,7 +12,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
 /** Live name check when a customer starts to pay, before any money moves. Scoped to the native invoice pay call.
  * Local Live acceptance always precedes reads. A read that fails lets payment go: the after-payment preflight still guards the send. */
 class PayCheck
@@ -86,7 +86,8 @@ class PayCheck
             foreach ($ops as $op) { if (self::sellingStopped($op)) { self::refused($invoice, 'selling_stopped'); return $unavailable; } }
             if (self::moneyMoving((int)$invoice->id)) { return null; }
             $selections = $ops->map(static function ($op) use ($offers) {
-                $receipt = $op->policy['checkout']['catalogue'] ?? throw new \DomainException('No catalogue receipt.');
+                $checkout = CheckoutEvidence::require($op, $op->domain);
+                $receipt = $checkout['catalogue'] ?? throw new \DomainException('No catalogue receipt.');
                 $s = new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection(...$receipt);
                 if ($s->serverId !== (int)$op->server_id || $s->fingerprint !== $op->account_fingerprint
                     || $s->action !== $op->action || $s->term !== (int)$op->term || $s->tld !== $op->domain->tld) {

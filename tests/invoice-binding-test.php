@@ -8,6 +8,7 @@ require __DIR__.'/Support/invoice-descriptions.php';
 use App\Models\{Coupon, Invoice, InvoiceItem, InvoiceTransaction, Order, Service};
 use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, InvoiceBinding, InvoiceFunding, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true)); $clock = new FakeClock($now);
@@ -22,7 +23,10 @@ same(2, Domain::count(), 'Two global holdings bound'); same(2, Operation::count(
 $op = Operation::orderBy('id')->firstOrFail(); $domain = $op->domain; $service = $domain->service; $item = InvoiceItem::findOrFail($op->invoice_item_id);
 same(3, (int) $op->term, 'Operation keeps purchased multi-year term'); same('28.60', $op->amount, 'Acquisition amount frozen');
 same('28.60', $item->price, 'Native invoice keeps original checkout total');
-same($originalPlan, $op->policy['checkout']['plan_id'], 'Original native plan frozen');
+$frozenCheckout = $domain->snapshot['checkout'];
+same($originalPlan, $frozenCheckout['plan_id'], 'Original native plan frozen');
+expect(!array_key_exists('checkout', $op->policy), 'New operation omits the checkout copy');
+same(CheckoutEvidence::digest($domain, $frozenCheckout), $op->policy[CheckoutEvidence::DIGEST], 'New operation points to its exact holding checkout');
 same(1, (int) $service->plan->billing_period, 'Same product annual service plan'); same($product->id, $service->product_id, 'Permanent product retained');
 same('10.40', number_format((float) $service->price, 2, '.', ''), 'Annual renewal uses holder retail');
 same(null, $service->expires_at, 'No native expiry before confirmed provider expiry'); same(null, $service->coupon_id, 'Checkout coupons do not reprice renewals');
@@ -36,6 +40,36 @@ $before = DB::table('domains_operations')->where('id', $op->id)->first();
 Event::dispatch(new App\Events\InvoiceItem\Created($item)); Event::dispatch(new App\Events\InvoiceItem\Created($item));
 same(serialize($before), serialize(DB::table('domains_operations')->where('id', $op->id)->first()), 'Duplicate events are read-only');
 same(2, Operation::count(), 'Duplicate event creates no operation');
+$rebind = static fn () => Event::dispatch(new App\Events\InvoiceItem\Created($item));
+$writePolicy = static function (array $policy) use ($op): void {
+    $fixture = clone $op;
+    $fixture->policy = $policy;
+    DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $fixture->getAttributes()['policy']]);
+};
+$digestPolicy = $op->policy;
+$legacyPolicy = array_diff_key($digestPolicy, [CheckoutEvidence::DIGEST => true]);
+try {
+    $writePolicy([...$legacyPolicy, 'checkout' => $frozenCheckout]);
+    $legacyCiphertext = $op->fresh()->getRawOriginal('policy');
+    $rebind();
+    same($legacyCiphertext, $op->fresh()->getRawOriginal('policy'), 'Exact legacy checkout copy still binds without rewriting');
+    commerceReject(static fn () => $op->fresh()->update(['policy' => $digestPolicy]));
+    foreach ([
+        $legacyPolicy,
+        [...$legacyPolicy, 'checkout' => 'invalid'],
+        [...$legacyPolicy, 'checkout' => array_reverse($frozenCheckout, true)],
+        [...$legacyPolicy, 'checkout' => array_replace($frozenCheckout, ['term' => (string) $frozenCheckout['term']])],
+        [...$digestPolicy, 'checkout' => null],
+        [...$digestPolicy, CheckoutEvidence::DIGEST => null],
+        [...$digestPolicy, CheckoutEvidence::DIGEST => str_repeat('0', 64)],
+    ] as $badPolicy) {
+        $writePolicy($badPolicy);
+        commerceReject($rebind);
+    }
+} finally {
+    DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $raw->policy]);
+}
+commerceReject(static fn () => $op->replicate()->fill(['policy' => [...$digestPolicy, 'checkout' => null]])->save());
 DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at' => '2031-01-01']);
 Event::dispatch(new App\Events\InvoiceItem\Created($item));
 same('Domain registration: three-placeholder.com (3 years, Oct 18, 2026 to Oct 18, 2029)', $item->fresh()->description, 'Provider expiry never rewrites registration dates');
@@ -45,7 +79,7 @@ foreach (['term' => 1, 'amount' => '1.00', 'currency' => 'EUR', 'invoice_item_id
     commerceReject(static fn () => $op->fresh()->fill([$key => $value])->save());
 }
 // Nested checkout and cost evidence is frozen, including removal of an existing key.
-foreach (['policy' => ['checkout', 'price', 'seller_revision'], 'cost' => ['estimated', 'currency', 'unit']] as $field => $keys) {
+foreach (['policy' => [CheckoutEvidence::DIGEST, 'price', 'seller_revision'], 'cost' => ['estimated', 'currency', 'unit']] as $field => $keys) {
     $saved = $op->fresh()->$field;
     foreach ($keys as $key) {
         foreach (['change', 'remove'] as $mutation) {
@@ -56,6 +90,7 @@ foreach (['policy' => ['checkout', 'price', 'seller_revision'], 'cost' => ['esti
         }
     }
 }
+commerceReject(static fn () => $op->fresh()->update(['policy' => [...$digestPolicy, 'checkout' => $frozenCheckout]]));
 $snapshot = $domain->fresh()->snapshot;
 foreach (['change', 'remove'] as $mutation) {
     $changed = $snapshot;
@@ -75,7 +110,7 @@ same((int) $tlds[0]->server_id, (int) $domain->fresh()->server_id, 'Existing hol
 foreach (['new-account-placeholder.com', 'same-plan-placeholder.com'] as $name) {
     $bound = Domain::where('domain', $name)->sole();
     same($name, $bound->service->properties()->where('key', 'domain')->sole()->value, 'Same-plan service property belongs to its exact reservation');
-    same($name, $bound->operations()->sole()->policy['checkout']['name'], 'Same-plan operation freezes its own name');
+    same($name, CheckoutEvidence::require($bound->operations()->sole(), $bound)['name'], 'Same-plan operation freezes its own name');
 }
 $other = commerceUser(); $cart = commerceCart($other); commerceAdd($cart, $nsProduct, placeholderComFixtureName('three-placeholder.com')); commerceAdd($cart, $hosting, 'hosting');
 $counts = [Order::count(), Invoice::count(), Service::count(), Domain::count(), Operation::count()]; $stock = $hosting->fresh()->stock;
@@ -103,9 +138,9 @@ $discountedOp=$discounted->operations()->sole();
 $discountedItem=InvoiceItem::findOrFail($discountedOp->invoice_item_id);
 $finalPrice=new App\Classes\Price(['price'=>$discountedItem->price,'currency'=>$discountedItem->invoice->currency,'tax'=>$discountedItem->invoice->tax]);
 same('0.35', $finalPrice->total_tax, 'Native invoice tax reflects the coupon-adjusted gross');
-same($finalPrice->total_tax,$discountedOp->policy['checkout']['tax'],'Frozen checkout tax matches finalized native invoice line');
-same('3.55',$discountedOp->policy['checkout']['net'],'Frozen net excludes only finalized line tax');
-same($discountedOp->policy['checkout'],$discounted->snapshot['checkout'],'Holding and request retain the same finalized amounts');
+$discountedCheckout = CheckoutEvidence::require($discountedOp, $discounted);
+same($finalPrice->total_tax, $discountedCheckout['tax'], 'Frozen checkout tax matches finalized native invoice line');
+same('3.55', $discountedCheckout['net'], 'Frozen net excludes only finalized line tax');
 App\Models\Setting::whereNull('settingable_type')->where('key','tax_enabled')->firstOrFail()->update(['value'=>false]);
 config(['settings'=>collect(config('settings'))->merge(['tax_enabled'=>false])->all()]);
 Illuminate\Support\Once::flush();
@@ -142,6 +177,12 @@ DB::table('services')->where('id', $service->id)->update(['user_id' => $user->id
 DB::table('products')->where('id', $product->id)->update(['server_id' => $tlds[1]->server_id]); commerceReject($funded);
 DB::table('products')->where('id', $product->id)->update(['server_id' => $tlds[0]->server_id]);
 same(4140, $funded()['succeeded_net_minor'], 'Restored exact binding yields funding evidence only');
+$changedSnapshot = $domain->snapshot;
+$changedSnapshot['checkout']['tax'] = '0.01';
+$changedDomain = (clone $domain)->fill(['snapshot' => $changedSnapshot]);
+DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => $changedDomain->getAttributes()['snapshot']]);
+try { commerceReject($funded); }
+finally { DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => $domain->getRawOriginal('snapshot')]); }
 // Read-only recovery snapshots cannot alter the live funding context's captured native rows.
 DB::table('invoices')->where('id',$invoiceId)->update(['status'=>'pending']);
 DB::transaction(static function()use($op):void{
