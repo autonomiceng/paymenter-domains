@@ -226,13 +226,12 @@ def main(scenario, *, private_copy=False):
         else:
             phase('seed')
             phase('upload', 'current')
-            # Each verify phase boots cold and repeats one native upgrade in process.
             phase('verify')
             evidence.update(activation_default_off=True)
-            # The native upgrade is now running current classes and migration history.
             phase('template-defaults')
             phase('upload', 'current')
-            phase('verify')
+            # Repeat the native upgrade after the old template defaults have been updated.
+            phase('verify-repeat-upgrade')
             phase('server-delete')
             # A cold boot after the uninstall hook, before reinstall restores any file it removed.
             phase('verify')
