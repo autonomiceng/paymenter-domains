@@ -44,8 +44,10 @@ final class ResponseParser
             $evidence = array_intersect(['order_amount', 'order_number', 'order_details'], array_keys($reply))
                 || ($financialRead && array_key_exists('order', $reply));
             $rejected = $this->refusal($request->command, $code) && !$evidence;
+            // An unclassified list reply provides no usable history, even without order fields.
+            $interrupted = ($financialRead && $evidence) || ($request->command === 'listOrders' && !$rejected);
             return new RegistrarResult($rejected ? Outcome::Rejected : Outcome::Unknown, $code, [],
-                $rejected ? $this->scope($code) : null, $financialRead && $evidence ? ReplyState::Interrupted : ReplyState::Decoded);
+                $rejected ? $this->scope($code) : null, $interrupted ? ReplyState::Interrupted : ReplyState::Decoded);
         }
         if (in_array($request->command, ['checkRegisterAvailability', 'checkTransferAvailability'], true)) {
             $reply = $this->availability($request, $reply);

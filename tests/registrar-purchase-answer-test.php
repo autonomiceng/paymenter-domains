@@ -199,7 +199,7 @@ foreach(['accepted','not_processed','invalid_claim','expired_read','inherited_re
             $wireState->fault=$fault;$r=$reconcile->run($op->id);expect(in_array($r->state,['pending','uncertain'],true),'A support answer never overrides mismatching readback: '.$fault);
             if ($fault === 'detail-280') {
                 $detail = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
-                same([false, null], [$detail->readUnresolved, $detail->readToken], 'A clean refusal of a saved provider reference leaves no gap');
+                same([false, null], [$detail->readUnresolved, $detail->readToken], 'An opaque reply on an exact order can be retried without a persistent gap');
             }
             $p=$r->policy;$p['reconciliation']['polls']=0;$r->update(['policy'=>$p]);
         }
@@ -324,7 +324,7 @@ foreach (['incomplete', 'timeout', 'http-timeout', 'invalid-reply', 'missing-ord
     $op = $reconcile->run($op->id);
     same(['listOrders', 'getDomainInfo'], $wireState->calls, 'The successor reads an explicit empty history and the same refusal');
     $after = OperationAttempts::sealed((int) $op->id, $step);
-    $gap = !in_array($fault, ['list-280', 'term'], true);
+    $gap = $fault !== 'term';
     $revision = $prior + (int) $gap;
     if ([$first->readUnresolved, $first->readToken, $first->purchaseEvidence->revision,
         $after->readUnresolved, $after->readToken, $after->purchaseEvidence->revision, $after->purchaseEvidence->conflict]
