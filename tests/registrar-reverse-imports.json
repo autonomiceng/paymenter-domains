@@ -330,8 +330,7 @@
   "Registrars\\NameSilo\\Dns"
  ],
  "Services/RegistrationProfiles.php": [
-  "Registrars\\NameSilo\\Api\\ContactReadback",
-  "Registrars\\NameSilo\\Api\\Environment"
+  "Registrars\\NameSilo\\Api\\ContactReadback"
  ],
  "Services/RegistryInputs.php": [
   "Registrars\\NameSilo\\Api\\UsNexus"
@@ -359,7 +358,6 @@
   "Services\\EnomTestCallLimit"
  ],
  "Services/RuntimeWork.php": [
-  "Registrars\\Enom\\TestOrderHistory",
   "Services\\EnomTestRegistration"
  ],
  "Services/StaffSettingsReview.php": [

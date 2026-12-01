@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,Operati
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Dns\DohEndpoint;
 use Paymenter\Extensions\Servers\Domains\Services\{DnsResolverSettings,DnsTemplateWrites as Writes};
-require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';extract(dnsFixture());\Paymenter\Extensions\Servers\Domains\Services\DnsTemplateClaimsSchema::install();staffPanel();$panel=Filament::getCurrentPanel();
+require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';extract(dnsFixture());\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateClaimsSchema::install();staffPanel();$panel=Filament::getCurrentPanel();
 $resources=[TldResource::class,RoutingProfileResource::class,\App\Admin\Resources\FailedJobResource::class];$pages=[DnsResolver::class,RegistrarSetup::class,WhatYouSell::class];$panel->resources($resources)->pages($pages);
 Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($resources,$pages,$panel){foreach([...$resources,...$pages] as$r){$r::registerRoutes($panel);}});app('router')->getRoutes()->refreshNameLookups();
 

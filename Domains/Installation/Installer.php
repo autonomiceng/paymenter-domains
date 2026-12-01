@@ -21,7 +21,6 @@ final class Installer
     public const STAFF = 'Ask your site admin to verify the Domains installation, then try again.';
 
     private static ?self $owner = null;
-    private static bool $retainedUpgrade = false;
     private function __construct(private readonly string $intent, private readonly string $manifest) {}
 
     public static function legacy(): void
@@ -105,28 +104,13 @@ final class Installer
         return $state;
     }
 
-    public static function upgradingAcquisitions(): bool
-    { return self::$retainedUpgrade; }
-
     private static function retained(): void
     {
         Cache::lock('domains-installation', 60)->block(5, static function (): void {
             if (!DB::table('migrations')->where('migration', Registry::BASELINE)->exists()) {
                 throw new \DomainException('Retained Domains data has no installation record.');
             }
-            self::connectionLock('domains-acquisition-upgrade-', static function (): void {
-                if (DB::table('migrations')->where('migration', Registry::ACQUISITION_RESULTS)->exists()) {
-                    Verification::run();
-                    return;
-                }
-                self::$retainedUpgrade = true;
-                try {
-                    app(Migrator::class)->run([dirname(__DIR__).'/database/migrations/'.Registry::ACQUISITION_RESULTS.'.php'], ['force'=>true]);
-                    Verification::finish();
-                } finally {
-                    self::$retainedUpgrade = false;
-                }
-            });
+            self::connectionLock('domains-retained-install-', Verification::run(...));
             ReminderTemplates::ensure();
         });
     }

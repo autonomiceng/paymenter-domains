@@ -3,16 +3,15 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\ProfileContactOperation;
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, ProfileContactSchema, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RefundProof};
 
 $fixtureRetainedTransfer = true;
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
 $assertTransferGuards(1);
 $assertTransferDispatch(1);
 // A saved contact from the original claim still binds an unsent refund after clearing the transfer code.
-ProfileContactSchema::install();
 $op = $newTransfer(placeholderComFixtureName('transfer-saved-contact-return-placeholder.com'), 1);
-$makeTransfer(1, durableContact: true);
+$makeTransfer(1);
 $state->funds = '1.00';
 $held = $engine->execute($op->id);
 same(['held', 'registrar_balance_insufficient'], [$held->state, $held->safe_code], 'The transfer remains unsent and refundable');

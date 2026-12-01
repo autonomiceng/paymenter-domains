@@ -1,12 +1,14 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. Exact authority diagnostics, with offline failures.
+// MIT, Copyright (c) 2026 Autonomic Engineering. Exact authority refusals, with offline failures.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBindingMismatch, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Models\ProfileContactOperation;
+use Paymenter\Extensions\Servers\Domains\Services\ProfileAuthorityMismatch;
 $probeOp = $nsNew(placeholderComFixtureName('profile-diagnostic-errors-placeholder.com')); [$claimed] = $claims->claim($probeOp->id);
 $tables = ['domains_operations', 'domains_domains', 'domains_accounts', 'invoices']; $rows = [];
 foreach ($tables as $table) { $rows[$table] = Illuminate\Support\Facades\DB::table($table)->get()->map(fn ($row) => (array) $row)->all(); }
 foreach (['claim', 'evidence', 'binding', 'contacts', 'acquisition', 'funding', 'malformed-binding', 'infrastructure'] as $case) {
-    $snapshot = clone $claimed; $portBinding = $binding; $diagnostics = []; $calls = 0; $probeClaims = $claims;
+    $snapshot = clone $claimed; $portBinding = $binding; $calls = 0; $probeClaims = $claims;
     $db = static fn ($table, $id, $change) => Illuminate\Support\Facades\DB::table($table)->where('id', $id)->update($change);
     if ($case === 'claim') { $snapshot->state = 'held'; }
     if ($case === 'evidence') { $snapshot->policy = $snapshot->policy + ['changed' => true]; }
@@ -23,15 +25,15 @@ foreach (['claim', 'evidence', 'binding', 'contacts', 'acquisition', 'funding', 
         };
         $probeClaims = new Paymenter\Extensions\Servers\Domains\Services\OperationClaims($bindings, $brokenClock);
     }
-    $probe = new Paymenter\Extensions\Servers\Domains\Services\RegistrationProfiles($portBinding, $probeClaims, $clock,
-        static function () use (&$calls): never { $calls++; throw new LogicException('Unexpected provider call'); },
-        static function ($predicate, $passed) use (&$diagnostics): void { $diagnostics[$predicate] = $passed; });
+    $probe = offlineRegistrationProfiles($portBinding, $probeClaims, $clock,
+        static function () use (&$calls): never { $calls++; throw new LogicException('Unexpected provider call'); });
     $ctx = new RequestContext($portBinding, RequestOrigin::Background, $clock->now()->modify('+25 seconds'), new RequestBudget(3), $clock);
     $caught = null;
     try { $probe->prepare($snapshot, $ctx); } catch (Throwable $error) { $caught = $error; }
     expect($caught !== null, 'Authority probe refuses: '.$case);
-    same(in_array($case, ['claim', 'evidence', 'binding'], true) ? ['authority_before' => false] : [], $diagnostics,
-        'Only explicit authority mismatch emits false: '.$case);
+    same(in_array($case, ['claim', 'evidence', 'binding'], true), $caught instanceof ProfileAuthorityMismatch || $caught instanceof AccountBindingMismatch,
+        'Explicit authority mismatches remain distinguishable: '.$case);
+    same(0, ProfileContactOperation::where('operation_id', $claimed->id)->count(), 'Refusal cannot allocate contact authority: '.$case);
     same(0, $calls, 'Authority refusal sends no provider command: '.$case);
     if ($case === 'infrastructure') { same(LogicException::class, $caught::class, 'Infrastructure error is rethrown unchanged'); }
     foreach ($rows as $table => $records) { foreach ($records as $record) { $id = $record['id']; unset($record['id']); $db($table, $id, $record); } }

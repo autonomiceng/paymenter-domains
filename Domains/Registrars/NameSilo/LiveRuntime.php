@@ -62,8 +62,8 @@ final class LiveRuntime
             $transport=new AdmittedTransport($binding,$credentials,$acceptsSend);
             $exchange=$transport->exchange();
             $profileTransport=new AdmittedTransport($binding,$credentials,$acceptsSend);
-            $profiles=new RegistrationProfiles($binding,new OperationClaims($bindings,$clock),$clock,$exchange,
-                operations:new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
+            $profiles=new RegistrationProfiles($binding,
+                new ProfileContactOperations($binding,new OperationClaims($bindings,$clock),$clock,$profileTransport->reservation,$profileTransport->exchange()));
             $features=new WriteFeatures(registration:$evidence->enabled($binding,'registration')&&$registrationAccepted,
                 transfer:NameSiloFeatureSettings::accepted($binding,'transfer'),renewal:NameSiloFeatureSettings::accepted($binding,'renewal'),
                 management:NameSiloFeatureSettings::accepted($binding,'management'));

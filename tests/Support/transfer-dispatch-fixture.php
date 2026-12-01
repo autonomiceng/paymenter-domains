@@ -5,7 +5,7 @@ require_once __DIR__.'/acquisition-evidence-fixture.php';
 require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/transfer-fixture.php';
 \Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::install();
-use Paymenter\Extensions\Servers\Domains\Services\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Services\{ProfileContactSchema, RefundProof};
 $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$makeTransfer,&$engine,$refunds,$user,&$bridge,&$binding,$clock): void {
     foreach (['ok','301','302','lost','malformed'] as $mode) {
         $state->mode=$mode; $state->calls=[]; $state->reads=0; $before=$state->rdap; $op=$newTransfer(placeholderComFixtureName('send-'.$i.'-'.$mode.'-placeholder.com'),$i); $makeTransfer($i);
@@ -59,7 +59,10 @@ $assertTransferGuards=static function(int $i)use($state,$newTransfer,$makeTransf
         }finally{
             $accounts->update(['account_fingerprint'=>$before->account_fingerprint,'processing_enabled'=>$before->processing_enabled]);
             \Illuminate\Support\Facades\DB::table('domains_domains')->where('id',$op->domain_id)->update(['reservation_name'=>$reservation]);
-            if ($fault !== 'funding') { restoreAcquisitionFixture($unsent); }
+            if ($fault !== 'funding') {
+                \Illuminate\Support\Facades\DB::table(ProfileContactSchema::TABLE)->where('operation_id', $op->id)->delete();
+                restoreAcquisitionFixture($unsent);
+            }
             $state->missingCost=false;$state->quote='7.00';$state->funds='100.00';
         }
     }

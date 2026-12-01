@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Auth, Cache};
-use Paymenter\Extensions\Servers\Domains\Services\{LocalAccountEnrollment, OperationClaims, StaffOperations, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Models\ProfileContactOperation;
+use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, LocalAccountEnrollment, OperationClaims, StaffOperations, StaffOperationReview};
 
 /** Installed invoices, native authority and staff release must exercise the actual acquisition engine. */
 function assertLocalNameSiloAcquisition(Closure $make, $binding, $clock, object $guard, Closure $paidCalls, $claims): void
@@ -48,12 +49,14 @@ function assertLocalNameSiloAcquisition(Closure $make, $binding, $clock, object 
     [$op,$engine]=$make('limited');$finance=nativeFinancialSnapshot($op);$paid=$paidCalls();$reads=$guard->reads;
     Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
     withNameSiloGuardLimiter(0,static function($limiter)use($op,$engine,$clock,$guard,$paidCalls,$finance,$paid,$reads):void {
-        $queued=$engine->execute($op->id);same(1,$limiter->calls,'The first required preflight read consumes capacity');
-        same(['queued','write_rate_limited'],[$queued->state,$queued->safe_code],'Preflight capacity refusal remains retryable');
-        expect(!isset(($queued->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Capacity refusal creates no possible-send seal');
-        same($finance,nativeFinancialSnapshot($queued),'Capacity refusal preserves native finance and holding state');
+        $held=$engine->execute($op->id);same(1,$limiter->calls,'Contact creation checks capacity first');
+        same(['held','write_rate_limited'],[$held->state,$held->safe_code],'Contact capacity refusal waits for a bounded retry');
+        same('ready',ProfileContactOperation::where('operation_id',$op->id)->sole()->state,'Contact capacity refusal leaves the contact grant unsealed');
+        expect(!isset(($held->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Capacity refusal creates no possible-send seal');
+        same($finance,nativeFinancialSnapshot($held),'Capacity refusal preserves native finance and holding state');
         same([$reads,$paid],[$guard->reads,$paidCalls()],'Capacity refusal sends no default-contact or paid request');
-        $limiter->remaining=100;$clock->instant=$clock->now()->modify('+26 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+        $limiter->remaining=100;$clock->instant=$clock->now()->modify('+'.ContactStepRetries::WAITS[0].' seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+        expect(ContactStepRetries::readmit($op->id,$clock),'Available capacity readmits the due contact step');
         Cache::forget('domains-write-slot:'.$op->account_fingerprint);
         expect(in_array($engine->execute($op->id)->state,['pending','uncertain'],true),'Capacity recovery retries without staff release');
         same($paid+1,$paidCalls(),'Recovered capacity sends once');same($reads,$guard->reads,'Recovery still makes no default-contact identity claim');

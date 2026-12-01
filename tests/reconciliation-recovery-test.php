@@ -196,8 +196,7 @@ $denseRegistry->register('enom', ['token'], $verify, fn ($b, $c) => new \Payment
 $denseReconcile = new \Paymenter\Extensions\Servers\Domains\Services\OperationReconciliation($claims, new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($denseRegistry), $clock);
 $observation->reference = '7049'; $before = $writer->calls;
 $clock->instant = $clock->now()->modify('+3 days'); config(['domains.enom_identity.environment' => 'test']);
-\Paymenter\Extensions\Servers\Domains\Registrars\Enom\TestOrderHistory::upgrade(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $binding->serverId)->sole());
-same(2592000, HistoryAcceptances::load($binding)->retentionSeconds, 'The saved TEST registration contract is raised to 30 days');
+HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 60, 2592000, 'enom_registration_v1'));
 $turns = [];
 foreach ([1, 2, 3] as $n) { $day->forms = []; \Illuminate\Support\Facades\Cache::flush(); $state = $denseReconcile->run($dense->id)->state; $turns[] = [$state, count($day->forms), $dense->fresh()->policy['reconciliation']['polls']]; }
 same([['uncertain', 19, 1], ['uncertain', 19, 2], ['uncertain', 17, 3]], $turns, 'The new contract resumes the exhausted reads once; every completed turn counts, the two progressing turns of 17 orders and the full no-match scan');

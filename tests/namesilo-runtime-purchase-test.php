@@ -1,5 +1,5 @@
 <?php
-// Synthetic installed engine-to-cURL contract. Profile creation remains a separate fake port.
+// Synthetic installed engine-to-cURL contract. Profile creation keeps its separate offline exchange.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
@@ -54,7 +54,7 @@ $prepare=static function(string $mode)use($binding,$makeEngine,$exchange,$regist
         }
         return $exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
     };
-    // Profile port exercises existing frozen-owner proof, without pretending it has NS4 durable authority.
+    // Keep the contact exchange separate from the physical purchase assertions.
     $profileExchange=static fn($origin,$command,$p,$timeout)=>$exchange('https://ote.namesilo.com/apibatch',$command,$p,$timeout);
     $makeEngine($binding,$profileExchange);
     // Rebuild the genuine protocol/bridge with the physical exchange, retaining the same preflight/profile policy.

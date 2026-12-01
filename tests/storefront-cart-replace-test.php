@@ -94,6 +94,13 @@ same($store->offer('com', 'register', 3)['price'], Storefront::money(PricingRule
 expect($three['firstYear'] !== null && $three['firstYear'] !== $three['laterYears'], 'A first year priced apart from renewal is split');
 same($three['total'], $three['firstYear'] + 2 * $three['laterYears'], 'The split adds up to the offered total');
 same([4, $facts->renewal], [$three['renewsFrom'], $three['laterYears']], 'Renewals start in year 4 at the yearly renewal price');
+$split = $refreshed->evaluate('string(//*[@data-register-split])');
+$renewal = $refreshed->evaluate('string(//*[@data-register-renewal])');
+$money = static fn (int $cents): string => Storefront::money(PricingRule::decimal($cents));
+preg_match_all('/\$[0-9]+\.[0-9]{2}/', $split, $splitAmounts);
+preg_match('/(\$[0-9]+\.[0-9]{2}).*\byear\s+(\d+)/', $renewal, $renewalFacts);
+same([$money($three['firstYear']), $money($three['laterYears'])], $splitAmounts[0], 'Rendered quote distinguishes the first year from later years');
+same([$money($facts->renewal), (string) $three['renewsFrom']], array_slice($renewalFacts, 1), 'Rendered quote states the renewal amount and start year');
 $sent = json_decode(json_encode($facts, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 same(['USD', [1, 3]], [$sent['currency'], array_column($sent['terms'], 'years')], 'The projection exposes the currency and only the years on sale');
 same($three, $sent['terms'][1], 'The term total and its split are exposed as integers');

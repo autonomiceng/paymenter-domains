@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-registration-base.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+use Paymenter\Extensions\Servers\Domains\Models\ProfileContactOperation;
 // One paid, still unsent NameSilo TEST order is bought before the checkpoint; each case sends it through the fixed
 // OTE batch route with one synthetic reply mode for profile proof, purchase, readback and follow-up. The reset
 // restores rows, the fake port and the clock, so every case starts from the same paid order.
@@ -19,11 +20,11 @@ $paid = $paid->id;
 foreach ($nameSiloModes as $mode) {
     $cases[$mode] = static function () use ($mode, $pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $assertRetained, $ownerPage, $clock, $user, &$engine, &$profiles): void {
         $pin();
-        $registration->mode = $mode; $registration->calls = []; $registration->diagnostics = []; $makeEngine($binding, $exchange);
+        $registration->mode = $mode; $registration->calls = []; $makeEngine($binding, $exchange);
         $result = $runRegistration(Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($paid));
         if (in_array($mode, ['default', 'wrongcontact', 'authoritydrift', 'wrongphone', 'missingphone'], true)) {
             if ($mode === 'authoritydrift') {
-                same(['authority_before' => true, 'authority_after' => false], $registration->diagnostics, 'Actual original claim snapshot detects policy drift');
+                same('created', ProfileContactOperation::where('operation_id', $result->id)->sole()->state, 'Policy drift prevents verifying the saved contact');
             }
             same('held', $result->state, 'Invalid profile proof holds'); same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'No purchase seal on invalid proof');
             same(['contactAdd', 'contactList'], $registration->calls, 'Default/mismatched profile never reaches purchase'); return;

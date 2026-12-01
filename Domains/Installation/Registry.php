@@ -20,7 +20,6 @@ use Paymenter\Extensions\Servers\Domains\Storefront\Search\{DnsQuotaSchema,RdapQ
 final class Registry
 {
     public const BASELINE = '2026_11_23_000001_create_domains_schema';
-    public const ACQUISITION_RESULTS = '2026_11_27_000001_create_domains_acquisition_results';
     /** Install order. Each feature owns its definition; this list owns order and the complete table inventory. */
     public const SCHEMAS = [
         FoundationSchema::class,
@@ -83,7 +82,7 @@ final class Registry
             return hash_file('sha256', $root.'/manifest.json') ?: throw new \RuntimeException('Cannot read the Domains package manifest.');
         }
 
-        $files = array_map(static fn ($migration) => $root.'/database/migrations/'.$migration.'.php', [self::BASELINE, self::ACQUISITION_RESULTS]);
+        $files = [$root.'/database/migrations/'.self::BASELINE.'.php'];
         foreach ([self::class, Verification::class, TableSchema::class, SchemaVerifier::class, ...self::SCHEMAS] as $class) {
             $files[] = (new \ReflectionClass($class))->getFileName();
         }

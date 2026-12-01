@@ -70,7 +70,7 @@ same(['amount'=>'8.00','currency'=>'USD'],$op->fresh()->cost['actual'],'Confirme
 same('accepted_history',\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op)->settlement()['evidence']['source'],'Lost reply settles from accepted history');
 same('2028-10-18',$d->fresh()->provider_expires_at->format('Y-m-d'),'Confirmed renewal advances expiry');
 
-// A renewal stuck before 30-day TEST history: five used reads, the saved 24-hour contract, and a receipt day too dense for one turn.
+// A renewal with five used reads, a short saved contract and a receipt day too dense for one turn.
 [$stuck,$d2,$b2]=$makeRenewal(placeholderComFixtureName('renew-history-stuck-placeholder.com'));
 [$engine,$writer]=$compose($b2); $state->lost=true; $writes=$state->writes;
 same('uncertain',$engine->run($stuck->id,$writer)->state,'The second renewal reply is lost');
@@ -101,8 +101,7 @@ config(['domains.enom_identity.environment'=>'test']);
 $clock->instant=$sent->modify('+2 days'); Cache::flush();
 same('uncertain',$recover->run($stuck->id)->state,'The 24-hour contract no longer covers the two-day-old reply');
 same([],$dense->forms,'An uncovered lost reply reads no history');
-\Paymenter\Extensions\Servers\Domains\Registrars\Enom\TestOrderHistory::upgrade(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$b2->serverId)->sole());
-same([2592000,0],[HistoryAcceptances::load($b2,\Paymenter\Extensions\Servers\Domains\Data\Action::Renew)->retentionSeconds,HistoryAcceptances::load($b2,\Paymenter\Extensions\Servers\Domains\Data\Action::Renew)->lagSeconds],'The saved TEST contract is raised to 30 days and keeps its delay');
+HistoryAcceptances::save(new HistoryAcceptance($b2,'America/Los_Angeles',0,2592000,'enom_renewal_v1'));
 Cache::flush(); $first=$recover->run($stuck->id)->fresh();
 same(['uncertain',1,5,21],[$first->state,$first->policy['renewal_polls'],$first->policy['history_resumption']['prior_polls'],count($dense->forms)],'The new contract resumes the exhausted reads once; the first turn reads both pages and 19 orders and counts');
 same(['resolved'=>19,'complete'=>false],array_intersect_key($first->policy['history_scan']['state'],['resolved'=>1,'complete'=>1]),'Scan progress is saved in the operation policy');
@@ -124,7 +123,6 @@ same('uncertain',$engine->run($stall->id,$writer)->state,'The third renewal repl
 $writes=$state->writes; $money=$nativeMoney(); $dense->sent=renewalSentAt($stall); $dense->fault='unsupported'; $state->expiry='2028-10-18';
 $stall->fresh()->update(['policy'=>[...$stall->fresh()->policy,'renewal_polls'=>5]]);
 config(['domains.enom_identity.environment'=>'test']); $clock->instant=$dense->sent->modify('+2 days');
-\Paymenter\Extensions\Servers\Domains\Registrars\Enom\TestOrderHistory::upgrade(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$b3->serverId)->sole());
 $turns=[];
 foreach (range(1,11) as $n) { $dense->forms=[]; Cache::flush(); $op=$recover->run($stall->id)->fresh(); $turns[]=[$op->policy['renewal_polls'],count($dense->forms)]; }
 // The stalled scan never completes, so reads stop at the limit.
@@ -140,7 +138,6 @@ config(['domains.enom_identity.environment'=>null]);
 same('uncertain',$engine->run($late->id,$writer)->state,'The fourth renewal reply is lost');
 $writes=$state->writes; $money=$nativeMoney(); $dense->sent=renewalSentAt($late); $dense->fault=''; $state->expiry='2028-10-18';
 config(['domains.enom_identity.environment'=>'test']); $clock->instant=$dense->sent->modify('+2 days');
-\Paymenter\Extensions\Servers\Domains\Registrars\Enom\TestOrderHistory::upgrade(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$b4->serverId)->sole());
 $dense->forms=[]; Cache::flush(); $dense->during=function () use ($clock) { $clock->instant=$clock->now()->modify('+300 seconds'); };
 $op=$recover->run($late->id)->fresh();
 same(['uncertain',1,false],[$op->state,$op->policy['renewal_polls'] ?? 0,\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op)->settlement()!==null],'A read past its deadline counts once toward the read limit and completes nothing');

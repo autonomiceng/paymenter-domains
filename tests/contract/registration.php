@@ -90,8 +90,8 @@ if (($mode ?? '') === '--profile-read') {
     return;
 }
 $features = new WriteFeatures(registration: true);
-$profiles = new RegistrationProfiles($binding, $claims, $clock, $exchange,
-    static fn (string $predicate, bool $passed) => $wire->check('profile_'.$predicate, $passed));
+$profiles = offlineRegistrationProfiles($binding, $claims, $clock, $exchange,
+    static fn (string $stage, bool $passed) => $wire->check('profile_authority_'.$stage, $passed));
 $acceptance = new WriteAcceptance($binding, true, true, 25, $profiles,catalogue: $GLOBALS['caps']??null);
 $preflight = new RegistrationPreflight($realBindings, $features, $acceptance, $profiles);
 $protocol = new Registration($binding, $profiles, $exchange);
