@@ -30,6 +30,7 @@ class PayCheck
     private const TAKEN='taken';
     private const NOT_TRANSFERABLE='not_transferable';
     private const CHANGED='changed';
+    private const UNAVAILABLE = ['why' => 'unavailable', 'text' => 'Domains can’t be ordered right now. Please try again later.'];
     public function __construct(private readonly AccountBindings $bindings,private readonly Clock $clock){}
     public static function boot(): void
     {
@@ -60,12 +61,24 @@ class PayCheck
     /** Stops payment for a temporary Live opt-out; closes an unavailable name. Null lets payment go. */
     public function stop(Invoice $invoice): ?array
     {
-        if ($offers = $this->catalogue()) { return $this->catalogueStop($invoice, $offers); }
+        try {
+            if ($invoice->status !== 'pending' || $invoice->fresh()?->status !== 'pending') { return null; }
+            $ops = $this->orders($invoice);
+            $checkouts = [];
+            // Check every open purchase before attempt filtering or the shortcut for partial payment.
+            foreach ($ops as $op) { $checkouts[$op->id] = CheckoutEvidence::require($op, $op->domain); }
+            $ops = $ops->filter(AcquisitionRetryProof::virgin(...));
+        } catch (\Throwable $e) {
+            self::refused($invoice, 'unavailable', $e);
+            return self::UNAVAILABLE;
+        }
+        if ($ops->isEmpty()) { return null; }
+        if ($offers = $this->catalogue()) { return $this->catalogueStop($invoice, $offers, $ops, $checkouts); }
         try{
             $moneyMoving=self::moneyMoving((int)$invoice->id);
             $deadline=$this->clock->now()->modify('+'.self::READ_SECONDS.' seconds');
-            foreach($this->orders($invoice) as $op){
-                if(self::sellingStopped($op)){self::refused($invoice,'selling_stopped');return ['why'=>'unavailable','text'=>'Domains can’t be ordered right now. Please try again later.','name'=>$op->domain->domain];}
+            foreach($ops as $op){
+                if(self::sellingStopped($op)){self::refused($invoice,'selling_stopped');return [...self::UNAVAILABLE,'name'=>$op->domain->domain];}
                 if($moneyMoving||!in_array($op->state,self::OPEN,true)){continue;}
                 $answer=$this->answer($op,$deadline);
                 if(!in_array($answer,[self::CLEAR,self::UNKNOWN],true)){return $this->close($invoice,$op,$answer);}
@@ -74,20 +87,16 @@ class PayCheck
         return null;
     }
     /** Local evidence fails closed; provider unknown keeps the retained paid-preflight behavior. */
-    private function catalogueStop(Invoice $invoice, AcquisitionOffers $offers): ?array
+    private function catalogueStop(Invoice $invoice, AcquisitionOffers $offers, Collection $ops, array $checkouts): ?array
     {
-        if ($invoice->fresh()?->status !== 'pending') { return null; }
         $offers = $offers->forIssuedInvoice();
-        $ops = $this->orders($invoice);
-        if ($ops->isEmpty()) { return null; }
-        $unavailable = ['why' => 'unavailable', 'text' => 'Domains can’t be ordered right now. Please try again later.'];
+        $unavailable = self::UNAVAILABLE;
         try {
             // A partial receipt freezes money; it does not authorize collecting more after a Live opt-out.
             foreach ($ops as $op) { if (self::sellingStopped($op)) { self::refused($invoice, 'selling_stopped'); return $unavailable; } }
             if (self::moneyMoving((int)$invoice->id)) { return null; }
-            $selections = $ops->map(static function ($op) use ($offers) {
-                $checkout = CheckoutEvidence::require($op, $op->domain);
-                $receipt = $checkout['catalogue'] ?? throw new \DomainException('No catalogue receipt.');
+            $selections = $ops->map(static function ($op) use ($offers, $checkouts) {
+                $receipt = $checkouts[$op->id]['catalogue'] ?? throw new \DomainException('No catalogue receipt.');
                 $s = new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection(...$receipt);
                 if ($s->serverId !== (int)$op->server_id || $s->fingerprint !== $op->account_fingerprint
                     || $s->action !== $op->action || $s->term !== (int)$op->term || $s->tld !== $op->domain->tld) {
@@ -131,9 +140,8 @@ class PayCheck
 
     private function orders(Invoice $invoice): Collection
     {
-        if($invoice->status!=='pending'){return collect();}
         return Operation::with('domain')->withAcquisitionStep()->where('invoice_id',$invoice->id)->whereIn('action',['register','transfer'])->whereIn('state',[...self::OPEN,'held'])
-            ->orderBy('id')->get()->filter(fn($op)=>AcquisitionRetryProof::virgin($op));
+            ->orderBy('id')->get();
     }
     /** A temporary Live opt-out stops payment without cancelling an invoice or a retained attempt. */
     private static function sellingStopped(Operation $op): bool
