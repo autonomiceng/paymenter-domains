@@ -240,10 +240,10 @@ if($phase==='server-delete'){
     file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
     file_put_contents((string)getenv('PACKAGE_MIGRATION_RECEIPT'),json_encode(DB::table('migrations')->orderBy('id')->get()->map(fn($r)=>(array)$r)->all(),JSON_THROW_ON_ERROR));
     echo "Native checkout, uncertain evidence, invoice/payment/credit and reservations seeded.\n";
-}elseif($phase==='verify'){
+}elseif(in_array($phase,['verify','verify-repeat-upgrade'],true)){
     assertBooted(); // Native provider discovery must supply these before any manual boot.
     same('active',Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::routeState()['state'],'Fresh catalogue remains active across upload, upgrade and reinstall');
-    // The upload recorded its verification; a cold boot must still match it before any second upgrade can repair it.
+    // The cold boot must match the recorded verification before the repeat upgrade runs.
     assertVerified('Installed schema, migrations and package still match the upload-time verification');
     assertRetained($receipt);
     $before=json_decode(file_get_contents((string)getenv('PACKAGE_MIGRATION_RECEIPT')),true,512,JSON_THROW_ON_ERROR);
@@ -260,12 +260,13 @@ if($phase==='server-delete'){
         }}
         config(['domains.enom_live'=>$oldLiveConfig,'domains.enom_identity.environment'=>$oldIdentity,'app.url'=>$oldUrl]);
     }
-    // A second native command is solely an idempotency check, after proving upload.
-    $rawBefore=retained();clearVerification();
-    Artisan::call(App\Console\Commands\Extension\Upgrade::class,['type'=>'server','name'=>'Domains','oldVersion'=>'0.1.0']);
-    assertVerified('Repeated native upgrade verified the complete installed schema');
-    same($after,DB::table('migrations')->orderBy('id')->get()->map(fn($r)=>(array)$r)->all(),'Repeated native upgrade changes no migration history');
-    same($rawBefore,retained(),'Repeated native upgrade changes no raw retained rows');
+    if($phase==='verify-repeat-upgrade'){
+        $rawBefore=retained();clearVerification();
+        Artisan::call(App\Console\Commands\Extension\Upgrade::class,['type'=>'server','name'=>'Domains','oldVersion'=>'0.1.0']);
+        assertVerified('Repeated native upgrade verified the complete installed schema');
+        same($after,DB::table('migrations')->orderBy('id')->get()->map(fn($r)=>(array)$r)->all(),'Repeated native upgrade changes no migration history');
+        same($rawBefore,retained(),'Repeated native upgrade changes no raw retained rows');
+    }
     assertRetained($receipt);
     file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
     file_put_contents((string)getenv('PACKAGE_MIGRATION_RECEIPT'),json_encode($after,JSON_THROW_ON_ERROR));
