@@ -346,13 +346,8 @@
   "Services\\EnomTestTransfer"
  ],
  "Services/RuntimePorts.php": [
-  "Registrars\\NameSilo\\LiveRuntime",
-  "Registrars\\NameSilo\\TestRuntime",
   "Services\\EnomLive",
-  "Services\\EnomTestManagement",
-  "Services\\EnomTestRegistration",
-  "Services\\EnomTestRenewal",
-  "Services\\EnomTestTransfer"
+  "Services\\EnomTestManagement"
  ],
  "Services/RuntimeReason.php": [
   "Services\\EnomTestCallLimit"

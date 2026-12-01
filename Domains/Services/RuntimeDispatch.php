@@ -93,6 +93,7 @@ final readonly class RuntimeDispatch
             }
             return self::statusWork($op) ? [$op, null] : null;
         }
+        // Recovery can change the operation before execution resolves its own current runtime.
         if ($recovering && !($ports ?? app(RuntimePorts::class))->accepted($account)) {
             app(OperationClaims::class)->holdUnclaimed($id, 'write_disabled');
             return null;

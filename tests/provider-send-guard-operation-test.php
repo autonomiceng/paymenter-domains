@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Labels;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestSendLimitSchema, EnomTestRegistration, OperationClaims, Rdap, RenewalAcceptance, Runtime, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -57,7 +58,7 @@ $refusal=$historyOperation->acquisitionAttempt()?->history()['test_call_refusals
 same(['purchase',$clock->now()->format(DATE_ATOM),['amount'=>'6.00','currency'=>'USD']],
     [$refusal['phase'],$refusal['refused_at'],$refusal['authorized_cost']],'Persisted refusal retains the purchase time and authorized USD cost');
 expect(is_string($refusal['dispatch_attempted_at'])&&$refusal['dispatch_attempted_at']!=='','Persisted refusal retains the prior seal time');
-expect(is_array($historyOperation->policy['checkout'])&&$historyOperation->policy['checkout']!==[],'Persisted hidden policy retains checkout evidence');
+same($op->domain->snapshot['checkout'], CheckoutEvidence::require($historyOperation, $op->domain), 'Persisted request still verifies its holding checkout');
 same('Not sent: stopped by our test send check',Labels::requestStatus($historyOperation)['reason'],'Staff History shows the safe refusal reason');
 // Reuse the held operation to exercise the real account mode lookup used by staff History.
 DB::table('domains_accounts')->where('server_id',$historyOperation->server_id)->update(['environment'=>'live']);

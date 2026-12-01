@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Models;
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\TransferRejections;
 
 trait GuardsOperation
@@ -16,6 +17,7 @@ trait GuardsOperation
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::guard($operation));
         static::updating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::guard($operation));
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::guardCreation($operation));
+        static::creating(static fn (self $operation) => CheckoutEvidence::guardFormat($operation->policy ?? []));
         static::creating(self::guardManagementCreation(...));
         static::updating(static function (self $operation): void {
             $dirty = array_keys($operation->getDirty());
@@ -46,10 +48,11 @@ trait GuardsOperation
         static::updating(static function (self $operation): void {
             \Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::guard($operation);
             $old = $operation->getOriginal('policy') ?? []; $new = $operation->policy ?? [];
+            CheckoutEvidence::guardUpdate($old, $new);
             if (isset($old['renewal']) && $operation->isDirty(['base_expires_at', 'expected_expires_at'])) {
                 throw new \DomainException('Issued renewal expiry obligations are frozen.');
             }
-            foreach (['funds_wait_until', 'native_acquisition_cancelled_at', 'native_acquisition_closure', 'held_order_refund', 'unpaid_retirement', 'account_complimentary', 'checkout', 'price', 'seller_revision', 'calendar', 'renewal', 'complimentary', 'management', 'privacy'] as $key) {
+            foreach (['funds_wait_until', 'native_acquisition_cancelled_at', 'native_acquisition_closure', 'held_order_refund', 'unpaid_retirement', 'account_complimentary', 'price', 'seller_revision', 'calendar', 'renewal', 'complimentary', 'management', 'privacy'] as $key) {
                 if (array_key_exists($key, $old) && ($new[$key] ?? null) !== $old[$key]) { throw new \DomainException('Checkout evidence is frozen.'); }
             }
             $old = $operation->getOriginal('cost') ?? []; $new = $operation->cost ?? [];

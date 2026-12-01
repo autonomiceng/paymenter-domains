@@ -6,7 +6,7 @@ use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,DomainReservations,HoldingLocks,NativeCancellation,NativeIdentity,NativeIntentSchema,ReminderSchema,StaffHoldingReview};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionActions;
 // Native full cron, shared hosting invoice, no invoice model events and all-null stock.
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('unpaid-mixed-placeholder.com'));$hosting=commerceHosting();
@@ -47,12 +47,13 @@ for($i=1;$i<25;$i++){
     $invoice=$copy($seedInvoice,['number'=>null]);
     $item=$copy($seedItem,['invoice_id'=>$invoice->id,'reference_id'=>$service->id,
         'description'=>str_replace($seedDomain->domain,$name,$seedItem->description)]);
-    $checkout=[...$seed->policy['checkout'],'name'=>$name,'order_id'=>$order->id,'service_id'=>$service->id,
+    $checkout=[...$seedDomain->snapshot['checkout'],'name'=>$name,'order_id'=>$order->id,'service_id'=>$service->id,
         'invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id];
     $domain=$copy($seedDomain,['domain'=>$name,'sld'=>substr($name,0,-4),'reservation_name'=>$name,'service_id'=>$service->id,
         'snapshot'=>[...$seedDomain->snapshot,'checkout'=>$checkout]]);
     $retained[]=$copy($seed,['domain_id'=>$domain->id,'service_id'=>$service->id,'invoice_id'=>$invoice->id,
-        'invoice_item_id'=>$item->id,'operation_key'=>'invoice-item:'.$item->id,'policy'=>[...$seed->policy,'checkout'=>$checkout]]);
+        'invoice_item_id'=>$item->id,'operation_key'=>'invoice-item:'.$item->id,
+        'policy'=>[...$seed->policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($domain,$checkout)]]);
 }
 foreach($retained as $op){
     // Invalid copies must fail here instead of surviving because the review sweep catches identity refusals.

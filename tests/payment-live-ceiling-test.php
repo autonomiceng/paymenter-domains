@@ -9,6 +9,7 @@ require __DIR__.'/Support/offer-commerce.php';
 use App\Models\Invoice;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, CostUnit, Disposition, DriverResult, Evidence, Money, Query, QuoteEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, NativeCancellation, NativeIdentity, NativeIntentSchema, PayCheck, RegistrarRegistry, ReminderSchema};
 extract(offerCommerceFixture());
 NativeIntentSchema::install(); ReminderSchema::install(); NativeIdentity::boot(); NativeCancellation::boot();
@@ -30,10 +31,10 @@ foreach (['7.0000' => true, '6.0000' => false, '5.9900' => false] as $cost => $r
     $op = Operation::latest('id')->firstOrFail(); $invoice = Invoice::findOrFail($op->invoice_id);
     same('6.0000', $op->cost['estimated'], 'The invoice freezes its acquisition spending ceiling');
     same('7.80', (string)$op->amount, 'The live rise remains below the issued amount');
-    $frozen = [$op->policy['checkout'], $op->cost, (string)$op->amount];
+    $frozen = [$op->policy[CheckoutEvidence::DIGEST], $op->cost, (string)$op->amount];
     $notice = $pay->stop($invoice);
     same($refused ? 'changed' : null, $notice['why'] ?? null, 'Live quote above the frozen ceiling refuses payment: '.$cost);
-    same($frozen, [$op->fresh()->policy['checkout'], $op->fresh()->cost, (string)$op->fresh()->amount], 'Payment keeps frozen invoice authority');
+    same($frozen, [$op->fresh()->policy[CheckoutEvidence::DIGEST], $op->fresh()->cost, (string)$op->fresh()->amount], 'Payment keeps frozen invoice authority');
     same($refused ? 'cancelled' : 'pending', $invoice->fresh()->status, 'Only the over-ceiling quote retires unpaid debt');
 }
 $nativeSuccessful = true;

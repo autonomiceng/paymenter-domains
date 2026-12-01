@@ -12,6 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts;
 use Paymenter\Extensions\Servers\Domains\Data\{CanonicalName, PriceSnapshot};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema, OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, HoldingObservationWork, InvoiceDescription, InvoiceFunding, OperationClaims, PriceCatalogue, RegistrarAnswers};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
@@ -84,7 +85,7 @@ function reusableRenewalHolding(
                 'description' => InvoiceDescription::acquisition($name, 'register', 1, $clock->now())]);
             $paymentId = $copy($seed['payment'], ['invoice_id' => $invoiceId]);
             $key = 'invoice-item:'.$itemId;
-            $checkout = [...$original->policy['checkout'], 'name' => $name, 'order_id' => $orderId,
+            $checkout = [...$domain->snapshot['checkout'], 'name' => $name, 'order_id' => $orderId,
                 'service_id' => $serviceId, 'invoice_id' => $invoiceId, 'invoice_item_id' => $itemId,
                 'catalogue' => get_object_vars($selection)];
             $holding = (new Domain)->setRawAttributes($domain->getRawOriginal())->fill([
@@ -108,7 +109,8 @@ function reusableRenewalHolding(
             ]);
             // Recompute the production digest for the new operation, name and frozen evidence.
             $op->request_fingerprint = (new ReflectionMethod(OperationClaims::class, 'digest'))->invoke(null, $op, $holding);
-            $policy = [...$original->policy, 'checkout' => $checkout, 'price' => $price($register), 'seller_revision' => $selection->policyRevision];
+            $policy = [...$original->policy, CheckoutEvidence::DIGEST => CheckoutEvidence::digest($holding, $checkout),
+                'price' => $price($register), 'seller_revision' => $selection->policyRevision];
             $policy['status_check']['attempt_identity'] = RegistrarAnswers::identity($op);
             $op->policy = $policy;
             $invoice = Invoice::findOrFail($invoiceId);

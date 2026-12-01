@@ -11,6 +11,11 @@ final class EnomTestRegistration
 {
     public static function enabled(AccountBinding $binding): bool
     { return EnomLive::enabled($binding,'registration') || (self::deploymentEnabled() && TestCatalogue::testDeployment($binding) && TestCatalogue::enabled($binding)); }
+    public static function runtimeEnabled(AccountBinding $binding): bool
+    {
+        return $binding->registrarKey === 'enom' && (self::enabled($binding) || EnomTestRenewal::enabled($binding)
+            || EnomTestManagement::enabled($binding) || EnomTestTransfer::enabled($binding) || self::recoveryEnabled($binding));
+    }
     /** New sales need the selected Live acceptance; enabled() also serves retained-attempt reads. */
     public static function sellable(AccountBinding $binding): bool
     { return self::enabled($binding)&&(!EnomLive::deployment($binding)||EnomLiveActivation::registrationAccepted($binding)); }
@@ -78,7 +83,7 @@ final class EnomTestRegistration
     /** Build account-bound ports without decrypting credentials or sending provider requests. */
     public static function factory(AccountBinding $binding): \Closure
     {
-        if (!self::enabled($binding) && !EnomTestRenewal::enabled($binding) && !EnomTestManagement::enabled($binding) && !EnomTestTransfer::enabled($binding) && !self::recoveryEnabled($binding)) { throw new \DomainException(self::reason()); }
+        if (!self::runtimeEnabled($binding)) { throw new \DomainException(self::reason()); }
         // Preflight reads and validates USD funds immediately before the seal.
         // Acceptance uses this environment's endpoint and the shared worker request interval.
         $protocolAcceptance=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding);

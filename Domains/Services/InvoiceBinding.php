@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\PriceSnapshot;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
 
 /** Synchronous native hooks, dormant until 39. No jobs, provider calls or spending grants. */
 final class InvoiceBinding
@@ -149,7 +149,9 @@ final class InvoiceBinding
             'registrar_key' => $s->registrar, 'account_fingerprint' => $s->fingerprint, 'authority_generation' => 1,
             'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => 'invoice-item:'.$item->id,
             'action' => $s->action, 'term' => $s->term, 'funding_basis' => $line['complimentary']?'complimentary':'paid_invoice', 'state' => $line['complimentary']?'queued':'awaiting_payment',
-            'amount' => $line['retail']['total'], 'currency' => 'USD', 'policy' => ['checkout' => $checkout, 'price' => self::price($s), 'seller_revision' => $line['selection']->policyRevision, ...($line['complimentary']?['account_complimentary'=>$line['complimentary']]:[])],
+            'amount' => $line['retail']['total'], 'currency' => 'USD', 'policy' => [
+                CheckoutEvidence::DIGEST => CheckoutEvidence::digest($domain, $checkout), 'price' => self::price($s),
+                'seller_revision' => $line['selection']->policyRevision, ...($line['complimentary']?['account_complimentary'=>$line['complimentary']]:[])],
             'cost' => ['estimated' => $s->wholesale, 'currency' => 'USD', 'unit' => 'term_total'], 'payload' => OrderContact::capture($service->user()->firstOrFail(), $line['setup_tld']) + $defaults]);
         $service->forceFill(['plan_id' => $line['annual_plan_id'], 'price' => $line['annual_price'], 'label' => $line['name'], 'expires_at' => null]);
         NativeDomainGuard::initial($service, $domain);
@@ -165,7 +167,7 @@ final class InvoiceBinding
         if ($domain->adoption_id !== null || isset($domain->snapshot['holding']) || $domain->provenance === 'adopted') {
             throw new \DomainException('Adoption does not authorize acquisition.');
         }
-        $c = $op->policy['checkout'] ?? [];
+        $c = CheckoutEvidence::require($op, $domain);
         $product ??= $service->product()->firstOrFail();
         foreach (['user_id' => $service->user_id, 'order_id' => $service->order_id, 'service_id' => $service->id,
             'product_id' => $service->product_id, 'annual_plan_id' => $service->plan_id, 'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id] as $key => $id) {
@@ -175,14 +177,13 @@ final class InvoiceBinding
             || (int) $domain->user_id !== (int) $service->user_id || (int) $invoice->user_id !== (int) $service->user_id
             || (int) $op->invoice_id !== (int) $invoice->id || (int) $op->invoice_item_id !== (int) $item->id || (int) $item->invoice_id !== (int) $invoice->id
             || $item->reference_type !== $service->getMorphClass() || (int) $item->reference_id !== (int) $service->id
-            || (string) $item->quantity !== '1' || (string) $service->quantity !== '1' || $c['name'] !== $domain->domain || ($domain->reservation_name !== $domain->domain && ($domain->reservation_name !== null || $op->safe_code !== UnpaidAcquisitionProof::CODE))
-            || $c['term'] !== (int) $op->term || $c['action'] !== $op->action || $c['currency'] !== $op->currency
+            || (string) $item->quantity !== '1' || (string) $service->quantity !== '1' || ($c['name'] ?? null) !== $domain->domain || ($domain->reservation_name !== $domain->domain && ($domain->reservation_name !== null || $op->safe_code !== UnpaidAcquisitionProof::CODE))
+            || ($c['term'] ?? null) !== (int) $op->term || ($c['action'] ?? null) !== $op->action || ($c['currency'] ?? null) !== $op->currency
             || $service->currency_code !== 'USD' || $invoice->currency_code !== 'USD' || $op->currency !== 'USD'
             || $op->authority_generation !== $domain->authority_generation || $domain->authority_generation < 1
             || $op->server_id !== $domain->server_id || $op->registrar_key !== $domain->registrar_key || $op->account_fingerprint !== $domain->account_fingerprint
             || (int) $product->id !== (int) $service->product_id || (int) $product->server_id !== (int) $domain->server_id
-            || ($domain->snapshot['checkout'] ?? null) !== $c
-            || ($op->funding_basis!=='complimentary' && PricingRule::minor($item->price) !== PricingRule::minor($op->amount)) || PricingRule::minor($c['total']) !== PricingRule::minor($op->amount)) {
+            || ($op->funding_basis!=='complimentary' && PricingRule::minor($item->price) !== PricingRule::minor($op->amount)) || PricingRule::minor($c['total'] ?? null) !== PricingRule::minor($op->amount)) {
             throw new \DomainException('Frozen domain invoice binding changed.');
         }
     }
