@@ -46,7 +46,8 @@ $recoveryOp=Domain::where('domain','sealed-recovery-placeholder.com')->sole()->o
 App\Helpers\ExtensionHelper::addPayment($recoveryOp->invoice_id,null,$recoveryOp->amount);
 resetWire(['reply'=>$reply,'during'=>static function(array $p):void {if($p['Command']==='Purchase'){$GLOBALS['enomWire']['timeout']=true;}}]);
 $worker->operation($recoveryOp->id);
-same('uncertain',$recoveryOp->fresh()->state,'Recovery fixture retains an uncertain TEST registration');
-same('sealed',$recoveryOp->fresh()->attempt['seal']??null,'Recovery fixture retains its sent attempt seal');
+$recoveryOp->refresh();
+same('uncertain',$recoveryOp->state,'Recovery fixture retains an uncertain TEST registration');
+same(true,$recoveryOp->acquisitionAttempt()?->sealed(),'Recovery fixture retains its sent attempt seal');
 resetWire(['reply'=>$reply]);
 file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));

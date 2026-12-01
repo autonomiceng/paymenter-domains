@@ -37,7 +37,11 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->call
 same('queued',$op->fresh()->state,'Saved-code held transfer may queue only before cutoff');
 $run($op,'hold');$clock->instant=$now->modify('+30 days');commerceReject(fn()=>$run($op,'release'));
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('refund',['reason'=>'Close proven unsent saved-code transfer'])->assertNotified('Request cancelled');
-same('account_credit',$op->fresh()->funding['refund']['to'],'Exact saved-code credit');same('definitely_unsent',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['send_state'],'Only virgin evidence creates local negative proof');
+$closed=$op->fresh();$terminal=$closed->acquisitionTerminalProof();
+same('account_credit',$closed->receiptFunding()['refund']['to'],'Exact saved-code credit');
+same(['local','definitely_unsent',['operation_key'=>$closed->operation_key,'generation'=>$closed->authority_generation],null],
+    [$terminal['source']??null,$terminal['outcome']??null,$terminal['evidence']??null,$closed->acquisitionAttemptFacts()],
+    'Virgin closure records local negative proof without creating a purchase attempt');
 $clock->instant=$now;
 foreach(['transfer_not_registered','staff_review_required']as$reason){
     $unpaid=$reason==='staff_review_required';$row=$newTransfer(placeholderComFixtureName('staff-transfer-'.($unpaid?'unpaid':'404').'-placeholder.com'),0,!$unpaid);
