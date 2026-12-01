@@ -20,11 +20,16 @@ foreach ($boundaryCases as $change) {
         $op = $new(placeholderComFixtureName('boundary-'.$change.'-placeholder.com'));
         $beforeClock = $clock->instant;
         $build($enomBinding);
-        $proxy->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock) {
+        $changedSeal = false;
+        $proxy->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock, &$changedSeal) {
             $domain = $op->domain;
             match ($change) {
                 'funding' => InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => '-0.01', 'fee' => '0.00', 'status' => 'succeeded']),
-                'seal-reference' => changeAcquisitionEvidence($op->fresh(), 'admission', static function (array $facts): array {
+                'seal-reference' => changeAcquisitionEvidence($op->fresh(), 'admission', static function (array $facts) use ($op, &$changedSeal): array {
+                    $attempt = $op->fresh()->acquisitionAttempt();
+                    $funding = $attempt?->claimFunding();
+                    $changedSeal = is_string($facts['funding_reference']['proof_digest'] ?? null)
+                        && $funding !== null && $attempt->sealFunding() === $funding;
                     $facts['funding_reference']['proof_digest'] = str_repeat('0', 64);
                     return $facts;
                 }),
@@ -52,6 +57,10 @@ foreach ($boundaryCases as $change) {
             throw new RuntimeException('Refuse wrong scope');
         }; }
         $before = count($transport->calls); $result = $engine->execute($op->id);
+        if ($change === 'seal-reference') {
+            same([true, null], [$changedSeal, $result->fresh()->acquisitionAttempt()?->sealFunding()],
+                'Changing the digest invalidates a previously valid funding reference');
+        }
         same($before, count($transport->calls), 'Post-seal '.$change.' refuses transport'); same('uncertain', $result->state, 'Sealed refusal preserves uncertainty');
         $attempt = $result->acquisitionAttempt()?->reply()['evidence'] ?? [];
         expect(array_key_exists('execution', $attempt) && $attempt['execution'] === null, 'Sealed refusal records execution null');

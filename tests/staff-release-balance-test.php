@@ -328,7 +328,7 @@ $cases = [
         $open($result)->assertSee("Not sent: couldn't read from the registrar")->assertDontSee('It will retry automatically')->assertSee(BalanceRetries::READ_STOPPED)->assertActionVisible('release');
         $step();$registrar->available=true;$open($result)->callAction('release')->assertNotified('Hold released');
         $result=$lowEngine->execute($failed->id);
-        expect($before!==$writer->calls,'Release after exhausted retries sends');
+        same($before+1,$writer->calls,'Release after exhausted retries sends once');
         same([$claim,$paid],[$result->acquisitionAttempt()->claimKey(),$result->acquisitionAttempt()->claimFunding()],'Release keeps the original claim audit');
     },
     'staff price release' => static function ($writer, $lowEngine, $registrar) use ($new, $advance, $open): void {
