@@ -4,6 +4,7 @@ declare(strict_types=1);
 $fixtureReadyRegistration = true;
 require __DIR__.'/Support/registration-fixture.php';require __DIR__.'/Support/WireLimit.php';
 use Paymenter\Extensions\Servers\Domains\Services\{Runtime,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Models\ProfileContactOperation;
 PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
 $binding=$bindingFor(0);$op=$new(placeholderComFixtureName('capacity-registration-placeholder.com'));$calls=0;$purchases=[];
 $makeEngine($binding,function($origin,$command,$parameters)use(&$calls,&$purchases){$calls++;if($command==='Purchase'){$purchases[]=$parameters['SLD'].'.'.$parameters['TLD'];}$data=match($command){'Purchase'=>'<OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate>','GetDNS'=>'<dns>ns1.provider.example</dns><dns>ns2.provider.example</dns>',default=>''};return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode>'.$data.'</interface-response>';});
@@ -59,11 +60,21 @@ $policy=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','c
 $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),'capacity-profile-placeholder.com');commerceCheckout($user,$cart);$profile=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','capacity-profile-placeholder.com')->sole()->operations()->sole();
 Illuminate\Support\Facades\DB::table('invoices')->where('id',$profile->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$profile->invoice_id,'amount'=>$profile->amount,'fee'=>'0.00','status'=>'succeeded']);
 require_once __DIR__.'/Support/namesilo-account-guard.php';nameSiloGuardExpected($bindingFor(1),'expected@example.com');
-$profileCalls=[];
-$makeEngine($bindingFor(1),function($origin,$command,$params)use(&$profileCalls){
+$profileCalls=[];$createdContact=[];
+$makeEngine($bindingFor(1),function($origin,$command,$params)use(&$profileCalls,&$createdContact){
     if($command==='contactList'&&$params===[]){return nameSiloDefaultContactReply();}
-    $profileCalls[]=$command==='contactList'?[$command,$params]:[$command];
-    return json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'contact_id'=>'101']]);
+    $reply=match($command){
+        'contactAdd'=>['code'=>300,'contact_id'=>'101'],
+        'contactList'=>['code'=>300,'contact'=>$createdContact+['contact_id'=>'101','default_profile'=>'0']],
+        'registerDomain'=>['code'=>300,'domain'=>$params['domain'],'order_amount'=>'6.00'],
+        'getDomainInfo'=>['code'=>280],
+    };
+    if($command==='contactAdd'){
+        $fields=['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'];
+        $createdContact=array_combine($fields,array_values($params));
+    }
+    if($command!=='getDomainInfo'){$profileCalls[]=$command==='contactList'?[$command,$params]:[$command];}
+    return json_encode(['request'=>['operation'=>$command],'reply'=>$reply],JSON_THROW_ON_ERROR);
 });
 $limit->calls=0;$limit->allowed=1;
 $profile=$runRegistration($profile);
@@ -71,6 +82,7 @@ same(2,$limit->calls,'One contact creation consumes capacity and its readback is
 same('held',$profile->state,'Created contact awaiting readback holds');
 same([['contactAdd']],$profileCalls,'Readback capacity refusal follows one contact creation');
 $limit->allowed=100;Illuminate\Support\Facades\Cache::flush();
-$runRegistration($profile);
-same([['contactAdd'],['contactList',['contact_id'=>'101']]],$profileCalls,'Recovery only reads the exact saved contact ID');
+$profile=$runRegistration($profile);
+same('verified',ProfileContactOperation::where('operation_id',$profile->id)->sole()->state,'Recovery verifies the saved contact');
+same([['contactAdd'],['contactList',['contact_id'=>'101']],['registerDomain']],$profileCalls,'Recovery reads the saved ID before the one purchase');
 echo "Installed physical registration capacity refusal and recovery passed.\n";$nativeSuccessful=true;
