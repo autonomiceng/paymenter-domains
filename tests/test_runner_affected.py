@@ -86,21 +86,39 @@ class AffectedTests(unittest.TestCase):
 
 
 class InstalledSelection(unittest.TestCase):
-    def test_dynamic_fixture_changes_select_the_owning_installed_test(self):
+    def test_installed_harness_changes_select_their_native_tests(self):
         manifest = affected.load_runner().manifest()
         all_tests = {test for tests in manifest.values() for test in tests}
         native = set(manifest['native'])
         selection = json.loads(affected.MAP.read_text())
-        cases = {
-            'enom-renewal-race.php': 'enom_renewal',
-            'enom-renewal-restart.php': 'enom_renewal',
-            'installed-test-counter.php': 'enom_test',
-            'template-defaults.php': 'fresh',
+        installed = {
+            'tests/test_installed_namesilo_enrollment.py',
+            'tests/test_installed_package.py',
+            'tests/test_installed_package_acquisition.py',
+            'tests/test_installed_package_enom_exchange.py',
+            'tests/test_installed_package_enom_live.py',
+            'tests/test_installed_package_enom_management.py',
+            'tests/test_installed_package_enom_renewal.py',
+            'tests/test_installed_package_enom_test.py',
+            'tests/test_installed_package_enom_transfer.py',
+            'tests/test_installed_package_fresh.py',
+            'tests/test_installed_package_namesilo.py',
         }
-        for helper, scenario in cases.items():
-            with self.subTest(helper=helper):
-                ranked, _, _ = affected.pick([f'tests/Support/{helper}'], selection, all_tests, native)
-                self.assertIn(f'tests/test_installed_package_{scenario}.py', ranked)
+        cases = {
+            'tests/package-lifecycle.php': installed,
+            'tests/test_installed_package.py': installed,
+            'tests/Support/enom-renewal-race.php': {'tests/test_installed_package_enom_renewal.py'},
+            'tests/Support/enom-renewal-restart.php': {'tests/test_installed_package_enom_renewal.py'},
+            'tests/Support/installed-test-counter.php': {'tests/test_installed_package_enom_test.py'},
+            'tests/Support/template-defaults.php': {
+                'tests/glossary-sweep-test.php',
+                'tests/test_installed_package_fresh.py',
+            },
+        }
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                ranked, _, _ = affected.pick([path], selection, all_tests, native)
+                self.assertCountEqual(ranked, expected)
 
 
 def run_git(root, *args):
