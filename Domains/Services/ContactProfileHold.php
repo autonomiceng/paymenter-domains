@@ -68,12 +68,8 @@ final class ContactProfileHold
             $cleared = $forReturn && $op->action === 'transfer' && $op->state === 'rejected'
                 && ($op->policy['code_cleared'] ?? null) === true;
             if (!self::bound($row, $op, checkPayload: !$forReturn || $saved, cleared: $cleared)) { return false; }
-            $a = $row->attempt;
             return ($saved && $op->safe_code !== self::CODE)
-                || ($row->state === 'ready' && ($a['seal'] ?? null) === 'absent'
-                    && ($a['send_state'] ?? null) === 'definitely_unsent' && !isset($a['worker_key']) && !isset($a['dispatch_at']) && !isset($a['provider_id']))
-                || ($row->state === 'unsent' && ($a['execution'] ?? null) === 'definitely_unsent'
-                    && !isset($a['dispatch_at']) && !isset($a['provider_id']));
+                || (self::unsentContact($row) && ($forReturn || !isset($row->attempt['dispatch_at'])));
         } catch (\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return false; }
     }
 
@@ -120,8 +116,22 @@ final class ContactProfileHold
         $r=$row?->attempt??[];
         if(!$row||$row->authority_generation!==$op->authority_generation||$row->account_fingerprint!==$op->account_fingerprint
             ||($retry&&$row->payload_digest!==OperationClaims::payloadDigest($op))
-            ||($r['parent_claim']??null)!==$attempt->claimKey()||isset($r['dispatch_at'])||isset($r['provider_id'])){return false;}
-        if($row->state==='ready'){return ($r['seal']??null)==='absent'&&($r['send_state']??null)==='definitely_unsent'&&!isset($r['worker_key']);}
-        return !$retry&&$row->state==='unsent'&&($r['execution']??null)==='definitely_unsent';
+            ||($r['parent_claim']??null)!==$attempt->claimKey()){return false;}
+        return self::unsentContact($row, $retry);
+    }
+
+    private static function unsentContact(ProfileContactOperation $row, bool $retry = false): bool
+    {
+        $a = $row->attempt;
+        if (array_intersect_key($a, array_fill_keys(['provider_id', 'received_at', 'profile_id', 'observed_at'], true))) {
+            return false;
+        }
+        return match ($row->state) {
+            'ready' => ($a['seal'] ?? null) === 'absent' && ($a['send_state'] ?? null) === 'definitely_unsent'
+                && !isset($a['worker_key']) && !isset($a['dispatch_at']),
+            // The dispatch timestamp precedes consumption. Only the worker's terminal proof can settle it as unsent.
+            'unsent' => !$retry && ($a['execution'] ?? null) === 'definitely_unsent',
+            default => false,
+        };
     }
 }

@@ -4,13 +4,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
-use App\Models\Server;
-use Illuminate\Support\Facades\DB;
+use App\Models\{Credit, Role, Server, Service};
+use Illuminate\Support\Facades\{Auth, DB};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,TransferPoller};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Money,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,ProfileContactOperation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,Installation,LiveActivation,LiveReservations,LocalAccountEnrollment,OperationClaims,RegistrarBalances,RegistrarFactories,RegistrarRegistry,RuntimePorts,WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,ContactStepRetries,Installation,LiveActivation,LiveReservations,LocalAccountEnrollment,OperationClaims,OperationFailure,OperationRefused,PricingRule,RegistrarBalances,RegistrarFactories,RegistrarRegistry,RuntimePorts,StaffOperationReview,StaffOperations,StaffReviewRefused,WriteHeld};
 function curl_init(): object {return (object)['options'=>[]];}
 function curl_setopt_array($h,array $options): bool {$h->options=array_replace($h->options,$options);return true;}
 function curl_getinfo($h,int $option): int {return 200;}
@@ -23,12 +24,12 @@ function curl_exec($h): bool {
     same('www.namesilo.com',$url['host'],'Live composition uses the fixed Live origin');
     same('/apibatch/',substr($url['path'],0,10),'Daily reads declare background routing');
     $GLOBALS['finishFinalCheck']?->__invoke();
+    if($GLOBALS['liveFail']??false){throw new \RuntimeException('Synthetic lost reply');}
     if(in_array($command,['contactAdd','contactList'],true)&&isset($GLOBALS['liveProfileReply'])){
         unset($p['key'],$p['version'],$p['type']);
         $body=($GLOBALS['liveProfileReply'])('https://ote.namesilo.com/apibatch',$command,$p,25000);
         return ($o[CURLOPT_WRITEFUNCTION])($h,$body)===strlen($body);
     }
-    if($GLOBALS['liveFail']??false){throw new \RuntimeException('Synthetic lost reply');}
     $reply=match($command){
         'registerDomain','transferDomain','contactAdd'=>[],
         'getAccountBalance'=>['balance'=>'123.45'],
@@ -46,7 +47,7 @@ $profileReply=$exchange;$registration->mode='300';
 \Carbon\Carbon::setTestNow($clock->now());\Carbon\CarbonImmutable::setTestNow($clock->now());
 $orders=[];
 foreach(['register','transfer'] as $action){
-    foreach(['allowed','withdrawn'] as $scenario){
+    foreach($action==='register'?['allowed','withdrawn','lost']:['allowed','withdrawn'] as $scenario){
         $cart=commerceCart($user);
         commerceAdd($cart,$native->product($tlds[1],$action),placeholderComFixtureName('live-'.$action.'-'.$scenario.'-placeholder.com'));
         commerceCheckout($user,$cart)->assertHasNoErrors();
@@ -202,6 +203,20 @@ foreach ([
     if($feature==='management'){$receipt();$toggleFeature('transfer')(true);}
 }
 $claims=new OperationClaims($bindings,$clock,$caps);
+$staff=commerceUser();
+$staff->update(['role_id'=>Role::create(['name'=>'Purchase returns','permissions'=>[
+    'admin.domains.view','admin.domains.manage','admin.invoices.update',
+    StaffOperationReview::permission('refund'),StaffOperationReview::permission('release'),
+]])->id]);
+Auth::login($staff);
+$staffOperations=new StaffOperations($clock);
+$creditMinor=static fn():int=>PricingRule::minor((string)(Credit::where('user_id',$user->id)
+    ->where('currency_code','USD')->value('amount')??'0.00'));
+$refundTicket=static fn(Operation $op):string=>StaffOperationReview::ticket(
+    $staff->id,$op->domain_id,$op->id,'refund',StaffOperationReview::stamp($op,$op->domain),$clock);
+$cancel=static fn(Operation $op,string $ticket)=>$staffOperations->run(
+    $staff,$op->domain_id,$op->id,'refund',$ticket,'Customer requested cancellation');
+$closedResults=$expectedClosures=[];
 $GLOBALS['liveProfileReply']=$profileReply;
 foreach($orders as $action=>$scenarios){
     $parent=$action==='register'?$receipt:$toggleFeature('transfer');
@@ -213,20 +228,53 @@ foreach($orders as $action=>$scenarios){
         expect($claim!==null,'A funded '.$action.' receives its installed parent claim');
         $before=count($GLOBALS['liveCalls']);$held=null;
         config(['domains.provider_send_guard'=>static function($provider,$env,$command)use($arm):void {if($command==='contactAdd'){$arm();}}]);
+        $GLOBALS['liveFail']=$scenario==='lost';
         try{$profiles->prepare($claim[0],$context());}catch(WriteHeld $error){$held=$error->reason;}
-        finally{$finalCheck=false;config(['domains.provider_send_guard'=>null]);}
+        finally{$finalCheck=false;unset($GLOBALS['liveFail']);config(['domains.provider_send_guard'=>null]);}
         $row=ProfileContactOperation::where('operation_id',$id)->sole();
         $physical=array_slice($GLOBALS['liveCalls'],$before);
         if($scenario==='allowed'){
             same([null,'verified',['contactAdd','contactList']],[$held,$row->state,$physical],'Funded '.$action.' uses its own acceptance for contact creation: '.json_encode([$held,$row->state,$physical]));
             expect($queryCount>0,'Acquisition contact ran final credential queries');
             $withdrawOn=$queryCount;$withdraw=$parent;
-        }else{
+            continue;
+        }
+        if($scenario==='withdrawn'){
             same($withdrawOn,$queryCount,'Withdrawal ran during the final credential query for '.$action.' contact');
             $results[$action.' contact during final check']=[$held,$row->state,$row->attempt['execution']??null,$physical];
-            same(false,$claim[0]->fresh()->acquisitionAttemptFacts()?->sealed(),'Acquisition contact never seals the purchase');
             $withdrawOn=null;
+            $parent(true);
+        }else{
+            same(['uncertain','unknown',['contactAdd']],[$row->state,$row->attempt['execution']??null,$physical],
+                'A lost reply after consuming the contact grant leaves the contact unresolved');
         }
+        expect(isset($row->attempt['dispatch_at']),'Both contact outcomes retain the dispatch timestamp');
+        $op=$claims->finish($claim[0],holdReason:$held);
+        same(['held','contact_profile_proof_required',false],[$op->state,$op->safe_code,$op->acquisitionAttemptFacts()?->sealed()],
+            'The contact failure holds the funded purchase without sealing it');
+        expect(!OperationActions::relevant('release',$op)&&!ContactStepRetries::readmit($op->id,$clock),
+            'A terminal contact cannot be readmitted after acceptance is restored');
+        $offered=OperationActions::relevant('refund',$op);
+        $creditBefore=$creditMinor();$ticket=$refundTicket($op);$refusal=null;
+        try{$cancel($op,$ticket);}catch(OperationRefused $e){$refusal=$e->reason;}
+        $current=$op->fresh();
+        if($scenario==='lost'){
+            same([false,OperationFailure::ProviderEvidence,'held',0],[$offered,$refusal,$current->state,$creditMinor()-$creditBefore],
+                'Staff cannot close or return payment after a possibly sent contact');
+        }else{
+            if($refusal===null){
+                try{$cancel($current,$ticket);throw new \LogicException('A completed cancellation ticket cannot replay');}
+                catch(StaffReviewRefused){}
+            }
+            $return=$current->funding['refund']??[];
+            $closedResults[$action]=[$offered,$refusal?->value,$current->state,$current->domain->status,
+                Service::findOrFail($current->service_id)->status,$return['amount']??null,$return['currency']??null,
+                $return['to']??null,$creditMinor()-$creditBefore,array_key_exists('epp',$current->payload)];
+            $expectedClosures[$action]=[true,null,'rejected',$action==='register'?'registration_rejected':'transfer_rejected',
+                Service::STATUS_CANCELLED,$op->amount,'USD','account_credit',PricingRule::minor($op->amount),false];
+        }
+        same($physical,array_slice($GLOBALS['liveCalls'],$before),'Staff disposition and retry checks make no extra registrar calls');
+        same($row->attempt,$row->fresh()->attempt,'Staff disposition retains the original contact evidence');
     }
     $parent(true);$other(true);$toggleFeature('management')(true);
 }
@@ -237,6 +285,7 @@ $expected=array_fill_keys([
 ],[true,true,0]);
 $expected+=array_fill_keys(['register contact during final check','transfer contact during final check'],
     ['contact_profile_proof_required','unsent','definitely_unsent',[]]);
+same($expectedClosures,$closedResults,'Unconsumed contact grants allow one exact staff return for each funded purchase');
 same($expected,$results,'Live withdrawal leaves grants unconsumed and contacts definitely unsent: '.json_encode($results));
 $toggleFeature('transfer')(false);
 same(TransferStatus::Pending,$reader->pollTransfer($attempt,$context())->result()->evidence()->transfer,'Transfer withdrawal retains bound recovery polling');
