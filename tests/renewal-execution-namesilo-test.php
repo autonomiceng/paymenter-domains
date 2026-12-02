@@ -1,41 +1,12 @@
 <?php
 // NameSilo ordinary no-ID renewals and repeated final margin; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-require __DIR__.'/Support/namesilo-no-id-registered.php';
-// The installed catalogue scheduler is shared by billing and staff release in this explicit fixture composition.
-app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock,48));
-require_once __DIR__.'/Support/namesilo-account-guard.php';require_once __DIR__.'/Support/renewal-attempts.php';
-nameSiloGuardExpected($binding,'expected@example.com');
-use Illuminate\Support\Facades\{Cache, Queue};
+use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
-use Paymenter\Extensions\Servers\Domains\Models\{Operation, Price};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, NativeDomainGuard, RenewalAcceptance, RenewalAuthority, WriteFeatures};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
-$renewBindings = new AccountBindings($registry); $authority = new RenewalAuthority($renewBindings, $clock,offers: $GLOBALS['caps']??null);
-$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot(); Queue::fake();
-$billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); $holding = $result->domain->fresh();
-$accepted = new RenewalAcceptance($binding, true, true, 25); $features = new WriteFeatures(renewal:true);
-$engine = new RenewalExecution($renewBindings,$authority,new RenewalAdmission($authority,$renewBindings,$accepted,$clock),$accepted,$features,$clock);
-$accountGuard=(object)['email'=>'expected@example.com','id'=>'900','default'=>'1','mode'=>'singleton','reads'=>0];
-$writes = 0;
-$writer = new RenewalWriter($binding,$features,$accepted,fn ()=>$engine,static function ($origin,$command,$params,$ms) use (&$writes,$accountGuard) {
-    same(0,Illuminate\Support\Facades\DB::transactionLevel(),'NameSilo wire outside locks'); same('https://ote.namesilo.com/apibatch',$origin,'Fixed background test route');
-    if($command==='contactList'&&$params===[]){return nameSiloGuardWire($accountGuard);}
-    same('renewDomain',$command,'Named renewal only'); same(['domain'=>'native-history-placeholder.com','years'=>1,'auto_renew'=>0],$params,'Explicit annual renewal and auto-renew off, no card/restore overrides');
-    $writes++; return json_encode(['request'=>['operation'=>'renewDomain'],'reply'=>['code'=>300,'detail'=>'synthetic','domain'=>'native-history-placeholder.com','order_amount'=>'8.95']]);
-});
-$completion = new RenewalCompletion($renewBindings,$clock);
-$server = $holding->service->product->server;
-$server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
-$observeRenewal = static function () use ($clock,$ports,$binding): void {
-    activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);
-    $q=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
-    $cost=new Paymenter\Extensions\Servers\Domains\Catalogue\Cost('renew',1,true,'8.9500',Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+30 days'));
-    $ports->apply(new Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,'com',[$cost]),$ports->readOffers($q,Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
-};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Services\WriteFeatures;
+
+require __DIR__.'/Support/namesilo-renewal-fixture.php';
 // Management for the holding's automatic corrections, over a registrar whose auto-renew starts on.
 $autoRenew='Yes';$managementCalls=[];
 $managementDriver=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management($binding,static function($origin,$command,$params,$timeout)use(&$autoRenew,&$managementCalls):string{
@@ -57,11 +28,8 @@ same(['auto_renew_off',$result->operation_key],[$registrationCorrection?->action
 same('succeeded',$managementEngine->run($registrationCorrection->id,$managementDriver,Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background)->state,'The registration correction completes before the renewal');
 same(null,$produceCorrection(),'No correction is due before the renewal');
 for ($cycle=0;$cycle<2;$cycle++) {
-    $year = 2027+$cycle; $clock->instant = new DateTimeImmutable($year.'-09-27T12:00:00Z');
-    $observeRenewal();
-    $bill = $billing->invoice($holding->id,$user); $renewal = Operation::where('invoice_id',$bill->id)->sole();
-    App\Helpers\ExtensionHelper::addPayment($bill,null,$renewal->amount); Cache::flush();
-    $wire->commands=[]; $clock->instant = new DateTimeImmutable($year.'-10-16T12:00:00Z');
+    $year = 2027+$cycle;
+    $renewal = $paidRenewal($year);
     if($cycle===0){ foreach([1,2,3,4] as $nth){
         $remaining=$nth; $failRead=static function($command)use(&$failRead,&$remaining,$wire){ if(--$remaining===0){ throw new RuntimeException('Synthetic transport outage'); } $wire->during=$failRead; };
         $wire->during=$failRead; same('queued',$engine->run($renewal->id,$writer)->state,'Required NameSilo read'.$nth.' outage stays retryable');
@@ -112,14 +80,9 @@ for ($cycle=0;$cycle<2;$cycle++) {
     same('pending',$sentRenewal->state,'No-ID renewal acknowledged after all required reads recover without staff release');
     same(8,count($wire->commands),'Full status, margin, flags and balance repeated before send');
     same($year.'-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement is not expiry');
-    $wire->historyId=(string)(902+$cycle); $wire->expiry=($year+1).'-10-18'; $wire->historyAction='renewal'; $wire->historyDate=$clock->now()->setTimezone(new DateTimeZone('America/Los_Angeles'))->modify('+1 second')->format('Y-m-d H:i:s');
-    Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'namesilo_renewal_v1'));
-    same('namesilo_registration_v1',Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::load($binding)->vocabulary,'Renewal acceptance preserves registration recovery');
-    $clock->instant=$clock->now()->modify('+301 seconds');
+    $observeCompletedRenewal($year,(string)(902+$cycle));
     if($cycle===0){ require __DIR__.'/Support/namesilo-renewal-readback.php'; }
-    same('succeeded',$completion->run($renewal->id)->state,'Accepted renewal history and owned expiry complete no-ID renewal');
-    same(null,$holding->fresh()->provider_domain_id,'No invented provider domain ID');
-    same(null,$renewal->fresh()->getRawOriginal('attempt'),'Original nonpremium evidence remains on registration only');
+    $completeRenewal($renewal);
 }
 same(2,$writes,'Repeated cycles send once each');
 $clock->instant=new DateTimeImmutable('2029-09-27T12:00:00Z'); $observeRenewal(); $bill=$billing->invoice($holding->id,$user);
