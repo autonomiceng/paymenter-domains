@@ -114,7 +114,6 @@ final class DomainHistory
     public static function row(Operation|array $entry, Domain $domain, bool $ordersOff): array
     {
         if (is_array($entry)) { return $entry; }
-        $reason=RequestFacts::reason($entry,$ordersOff);
         $dsAction=in_array($entry->action,['ds_add','ds_delete'],true);
         $idle=false;
         if($dsAction&&$entry->state==='queued'&&$ordersOff){
@@ -125,8 +124,9 @@ final class DomainHistory
             $ds=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::event($entry,$domain,true);
             return ['time'=>self::when($entry),'event'=>'Request #'.$entry->id.' DNSSEC','sub'=>$ds['text'],'status'=>['label'=>$ds['state'],'tone'=>$ds['tone']],'by'=>self::requester($entry,$domain)];
         }
-        if ($entry->state==='queued'&&$ordersOff&&$reason!==null) { $reason=StaffDomainStatus::sentence($reason).RequestFacts::ordersStep($reason); }
         $status=RequestFacts::status($entry,$ordersOff,$domain);
+        $reason=$status['reason'];
+        if ($entry->state==='queued'&&$ordersOff&&$reason!==null) { $reason=StaffDomainStatus::sentence($reason).RequestFacts::ordersStep($reason); }
         // Keep an evidence warning when the separate terminal event does not express it.
         if($entry->completed_at!==null&&in_array($entry->state,['succeeded','rejected','disposed','cancelled'],true)
             &&$status['label']===Labels::requestStatus($entry)['label']){$status=null;}
