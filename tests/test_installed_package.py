@@ -238,9 +238,10 @@ def main(scenario, *, private_copy=False):
             # Model removal of runtime files / database restoration in this private copy.
             shutil.rmtree(installed)
             phase('reinstall', 'current')
-            phase('verify')
+            phase('verify-reinstall')
             evidence.update(same_zip_reinstall=True, native_delete_refused=True,
-                            retained_install_branch=True, uninstall_hook_retained=True)
+                            retained_install_branch=True, uninstall_hook_retained=True,
+                            retained_contact_and_partial_return_replay=True)
             evidence['fresh_install'] = True
         print(json.dumps(evidence))
         print(json.dumps({'timing': 'scenario', 'scenario': scenario,
