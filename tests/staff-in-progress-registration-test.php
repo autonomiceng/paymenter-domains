@@ -4,16 +4,22 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/native-app.php';
+require_once __DIR__.'/Support/FakeRegistrar.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, DB, Schema};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ListDomains;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,NavigationCount,Staff,StaffDomainInputs};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
+$instant = new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);
+$clock = new FakeClock($instant);
+app()->instance(Clock::class, $clock);
 staffPanel(); [, $seed]=staffData(); Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
 $viewer=staffUser([Staff::VIEW,'admin.domains.manage']);Auth::setUser($viewer);
 Schema::disableForeignKeyConstraints();
@@ -48,7 +54,7 @@ foreach(['ds_add'=>['pending',$sent],'ds_delete'=>['queued',$created]] as $actio
     DB::table('domains_operations')->where('id',$ds->id)->delete();
 }
 // A review alert left from before the send (a dispatch or balance refusal) does not put the domain under Open alerts.
-ObligationAlerts::record($d,'operation_review',time()-900,(int)$op->id);
+ObligationAlerts::record($d,'operation_review',$instant->getTimestamp()-900,(int)$op->id);
 same([],StaffDomainInputs::for([$d->fresh()])[$d->id]['alerts'],'A request back with the registrar has no open review alert');
 // The real Open alerts filter and the uncached menu count agree with the row.
 $open=fn():array=>Livewire::actingAs($viewer)->test(ListDomains::class)->filterTable('alerts',true)->instance()->getTableRecords()->pluck('id')->all();
@@ -63,17 +69,14 @@ $active=$row('active','succeeded',['completed_at'=>now()]);
 $customer=App\Models\User::create(['first_name'=>'Read','last_name'=>'Waiting','email'=>'read-waiting@example.test','password'=>'synthetic-password']);
 DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$customer->id]);
 DB::table('domains_observation_work')->insert(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,'domain_id'=>$active->id,
-    'generation'=>$active->authority_generation,'phase'=>'holding','due_at'=>time()]);
+    'generation'=>$active->authority_generation,'phase'=>'holding','due_at'=>$instant->getTimestamp()]);
 // Staff contacts and registrar records use the same injected time, including overdue work.
-$future=new DateTimeImmutable('+2 hours');
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new class($future) implements Paymenter\Extensions\Servers\Domains\Contracts\Clock {
-    public function __construct(private DateTimeImmutable $at){} public function now():DateTimeImmutable{return $this->at;}
-});
+$clock->instant = $instant->modify('+2 hours');
 $late=DomainFacts::for($active->fresh());
 expect(!Missing::needsNothing($late['Contacts']['sub']??null),'An overdue first read cannot promise contacts will fill automatically');
 $shared=DomainFacts::for($active->fresh(),families:['initial_read_pending'=>true]);
 expect(Missing::needsNothing($shared['Contacts']['sub']??null),'Contacts reuse the record state already read for the page');
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Data\SystemClock);
+$clock->instant = $instant;
 $facts=DomainFacts::for($active->fresh());
 expect(array_key_exists('Contacts',$facts)&&$facts['Contacts']['value']===null,'This fixture has no saved contacts yet');
 expect(Missing::needsNothing($facts['Contacts']['sub']??null),'Contacts fill in after the first read: '.($facts['Contacts']['sub']??''));

@@ -2,8 +2,12 @@
 // Native DS presentation: no provider or registry grants. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
+require_once __DIR__.'/Support/FakeRegistrar.php';
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
+app()->instance(Clock::class, new FakeClock(new DateTimeImmutable(NATIVE_FIXTURE_INSTANT)));
 $failures=[];
 $check=static function(bool $ok,string $message)use(&$failures):void{if(!$ok){$failures[]=$message;}};
 $same=static function($expected,$actual,string $message)use($check):void{$check($expected===$actual,$message);};
