@@ -360,8 +360,7 @@ final class RequestFacts
         return self::readReadyMessage($op, $accounts, $release);
     }
 
-    /** @param (\Closure(): ?string)|null $readBalanceReason */
-    private static function readReadyMessage(Operation $op, ?array $accounts=null, ?array $release=null, ?\Closure $readBalanceReason=null): ?string
+    private static function readReadyMessage(Operation $op, ?array $accounts=null, ?array $release=null, ?bool $balancePending=null, ?string $balanceReason=null): ?string
     {
         if ($release!==null && $op->state==='held') { return 'Not sent.'; }
         $read=fn():?Account=>$release!==null&&array_key_exists($key=OperationQueries::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint),$release['accounts'])
@@ -385,12 +384,12 @@ final class RequestFacts
             if (ContactStepRetries::waitsForOrders($op,$on)) { return self::ordersPaused($op); }
             if ($on&&$op->safe_code==='processing'&&ContactStepRetries::candidate($op)) { return 'Not sent. It retries by itself, so Release hold is optional.'; }
         }
-        if (BalanceRetries::pending($op)) {
-            $reason=$readBalanceReason === null ? AcquisitionRetryProof::balanceAdmissionReason($op) : $readBalanceReason();
+        if ($balancePending ?? BalanceRetries::pending($op)) {
+            $reason=$balancePending === null ? AcquisitionRetryProof::balanceAdmissionReason($op) : $balanceReason;
             if(self::heldByOrders($reason,$op,$read(),$accounts)){return 'Not sent. '.self::ORDERS_OFF;}
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
             if(in_array($op->safe_code,BalanceRetries::READ_CODES,true)){return Labels::reason($op->safe_code).'. It will retry automatically.';}
-            if(BalanceRetries::legacyHold($op)){return Labels::operationReason($op).'.';}
+            if(BalanceRetries::legacyHold($op)){return Labels::LEGACY_BALANCE_RECHECK.'.';}
             if($op->safe_code==='write_rate_limited'){return 'Not sent: our request limit reached. It will retry automatically.';}
             return $op->safe_code==='registrar_balance_insufficient'
                 ?BalanceRetries::MESSAGE:'Not sent. It will retry automatically.';
@@ -526,7 +525,7 @@ final class RequestFacts
         $balancePending=BalanceRetries::pending($op);
         $balanceReason=$balancePending ? AcquisitionRetryProof::balanceAdmissionReason($op) : null;
         $review=$balancePending ? $balanceReason : (in_array($op->safe_code,BalanceRetries::REVIEW_CODES,true)?$op->safe_code:null);
-        if(BalanceRetries::pending($op)&&self::heldByOrders($review,$op,RequestReads::account($op)['account'])){$review=null;}
+        if($balancePending&&self::heldByOrders($review,$op,RequestReads::account($op)['account'])){$review=null;}
         if($op->state==='held'&&$review==='pre_send_interrupted'){return ['title'=>rtrim(Labels::reason($review),'.').'.','body'=>'Check status before retrying or cancelling this request.','tone'=>'warning','action'=>'recheck'];}
         if($op->state==='held'&&$review!==null){
             $payment=$review==='balance_retry_funding_changed';
@@ -545,11 +544,11 @@ final class RequestFacts
             $open=$owes===null&&$op->safe_code!=='contact_details_required';
             $sends=$open&&EnomTestRegistration::releaseSends($op,$account)&&$releasable;
             if ($owes!==null) { $body??=$owes==='payment' ? 'Customer has not paid the invoice. You can release it once it is paid.' : 'Customer has not added the auth code. You can release it once they add it.'; }
-            if (($ready=self::readReadyMessage($op, readBalanceReason: $balancePending ? static fn () => $balanceReason : null))!==null) {
+            if (($ready=self::readReadyMessage($op, balancePending: $balancePending, balanceReason: $balanceReason))!==null) {
                 $reason=$ready;$fix=$account->processing_enabled?($op->safe_code==='registrar_balance_insufficient'?'Go to balance':null):self::ORDERS_SWITCH;
                 if(!$account->processing_enabled){$recovery['link']='registrars';}
             }
-            if(in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&!BalanceRetries::pending($op)&&$releasable){$body??=BalanceRetries::READ_STOPPED;}
+            if(in_array($op->safe_code,BalanceRetries::READ_CODES,true)&&!$balancePending&&$releasable){$body??=BalanceRetries::READ_STOPPED;}
             if(BalanceRetries::legacyHold($op)){$fix=null;$recovery['link']=null;if($releasable){$body??='Release to check this order again.';}}
             // Release hold puts paid work back in the queue, so the button says what it starts before staff press it.
             $queues=!$sends&&$open&&$account?->processing_enabled&&in_array($op->action,['register','transfer','renew'],true)&&$releasable;
@@ -557,13 +556,13 @@ final class RequestFacts
             // Release does not approve a higher complimentary cost, so it is only a retry and approval is the way forward.
             $approval=$open&&ComplimentaryCosts::awaitingApproval($op);
             if ($approval) { $next=($releasable?'Release hold only retries the price check. ':'').'The '.($account?self::queueWords($op,$account):'request').' holds again while the registrar cost is above the usual. It goes ahead at this cost once the registrar cost is approved on the domain page.'; }
-            if($recovery['blocked']!==null&&!BalanceRetries::pending($op)){$body=$recovery['blocked'];}
+            if($recovery['blocked']!==null&&!$balancePending){$body=$recovery['blocked'];}
             elseif ($next!==null) {
                 // The title already says it retries by itself (readyMessage), so no staff step follows the optional release.
                 $automatic=$op->safe_code==='processing'&&$account?->processing_enabled&&(AcquisitionRetryProof::ordersOffReturns($op)||ContactStepRetries::candidate($op));
                 $body=$body===null?$next.($automatic?'':' '.$recovery['body']):$next.' '.$body;
             }
-            elseif(!BalanceRetries::pending($op)){$body??=$recovery['body'];}
+            elseif(!$balancePending){$body??=$recovery['body'];}
             return ['title'=>rtrim($reason??Labels::reason(null),'.').'.','body'=>$body,'tone'=>'warning','action'=>in_array($op->safe_code,WriteHeld::FINAL_REFUSALS,true)&&OperationActions::relevant('refund',$op)?'refund':($releasable?'release':null),
                 'link'=>$approval?'domain':$recovery['link'],'link_label'=>$fix,'next_try'=>self::nextTry($op)];
         }
