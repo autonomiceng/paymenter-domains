@@ -24,6 +24,11 @@ final readonly class AcquisitionWindow
         return $this->inputCutoff === null ? $this->end : min($this->end, $this->inputCutoff);
     }
 
+    public function transferCutoffFits(?\DateTimeImmutable $currentCutoff, \DateTimeImmutable $requestUntil): bool
+    {
+        return $currentCutoff !== null && min($currentCutoff, $this->inputCutoff ?? $currentCutoff) >= $requestUntil;
+    }
+
     public function fits(\DateTimeImmutable $now): bool
     {
         return $this->start <= $now

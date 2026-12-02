@@ -55,7 +55,7 @@ final readonly class AcquisitionDispatch
                 $requestUntil = $now->modify('+'.RunOperation::REQUEST_SECONDS.' seconds');
                 $cutoff = $op->action === 'transfer' ? TransferInputs::deadline($op, $now) : null;
                 $window = $continuation->window ?? throw new \DomainException('Missing acquisition window.');
-                if ($op->action === 'transfer' && ($cutoff === null || min($cutoff, $window->inputCutoff ?? $cutoff) < $requestUntil)) {
+                if ($op->action === 'transfer' && !$window->transferCutoffFits($cutoff, $requestUntil)) {
                     $reason = 'transfer_setup_review_required';
                     throw new \DomainException('Transfer input deadline is unavailable.');
                 }

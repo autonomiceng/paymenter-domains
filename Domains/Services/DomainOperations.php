@@ -138,7 +138,7 @@ final class DomainOperations
             $requestUntil = $now->modify('+'.RunOperation::REQUEST_SECONDS.' seconds');
             $window = AcquisitionResult::window($op) ?? throw new \DomainException('Missing acquisition window.');
             $cutoff = $op->action === 'transfer' ? TransferInputs::deadline($op, $now) : null;
-            if ($op->action === 'transfer' && ($cutoff === null || min($cutoff, $window->inputCutoff ?? $cutoff) < $requestUntil)) {
+            if ($op->action === 'transfer' && !$window->transferCutoffFits($cutoff, $requestUntil)) {
                 return $this->interrupted($op, $binding, $result, 'transfer_setup_review_required');
             }
             if (!$window->fits($now)) { throw new WriteHeld($window->blockedReason($now)); }
