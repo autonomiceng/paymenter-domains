@@ -9,6 +9,7 @@ final class Labels
 {
     /** The renewal check's catch-all: registrar facts moved during the check (a date boundary, a read, a rotation). It retries by itself, so it is not an account change. */
     public const RENEWAL_RECHECK='Not sent yet: registrar details changed during the check. It will retry automatically.';
+    public const LEGACY_BALANCE_RECHECK='Not sent: checking this order again';
     /** The Invoice sub-line on the request page. */
     public static function autoPay(mixed $evidence): string
     {
@@ -70,7 +71,7 @@ final class Labels
             if (\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->exists()) { return 'Order cancelled: payment attempted later'; }
         }
         if (\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::legacyHold($op)) {
-            return \Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::pending($op) ? 'Not sent: checking this order again' : 'Not sent: reason not saved';
+            return \Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::pending($op) ? self::LEGACY_BALANCE_RECHECK : 'Not sent: reason not saved';
         }
         // The domain page notice names one step for this hold. The reason names the same one, not Cancel or Release hold.
         if ($op->funding_basis==='complimentary'&&$op->safe_code==='registrar_price_increased') {
