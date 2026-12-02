@@ -47,6 +47,20 @@ def php_command(unshare, php, scratch, *fixture):
         'disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,stream_socket_server,socket_connect,socket_sendto,mail']
 
 
+def worker_logs(work):
+    # A sibling of the client mount, visible only to the supervisor.
+    return work.with_name(work.name + '-logs')
+
+
+def read_barrier(path):
+    # The caller uses a direct child of the fixed per-prefix client mount.
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, encoding='ascii') as marker:
+        if not stat.S_ISREG(os.fstat(marker.fileno()).st_mode):
+            raise ValueError('Expected a regular fixture barrier.')
+        return marker.read(128)
+
+
 def run(*, exercise=None):
     os.umask(0o077)
     scratch_root = Path(os.environ.get('TMPDIR', ''))
@@ -125,7 +139,6 @@ def run(*, exercise=None):
                 env=sealed_environment(scratch, PHPRC='', PHP_INI_SCAN_DIR=''))
         original = native.verify(source)[1]
         app = scratch/'app'; native.prepare(source, app)
-        work = scratch/'work'; work.mkdir(mode=0o700)
         installed = None
         if exercise is None:
             import build
@@ -160,8 +173,11 @@ def run(*, exercise=None):
             if time.monotonic() > ready_by:
                 raise RuntimeError('MariaDB socket not ready.')
             time.sleep(0.5)
-        php_args = php_command(unshare, php, scratch, app, work)
         for index, prefix in enumerate(['', 'p']):
+            work = scratch/('work-'+str(index))
+            work.mkdir(mode=0o700)
+            worker_logs(work).mkdir(mode=0o700)
+            php_args = php_command(unshare, php, scratch, app, work)
             database = 'schema_proof_'+str(index)
             command('database', sql, data=('CREATE DATABASE '+database+' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;').encode())
             env = php_environment(scratch, app, socket, database, password, prefix)

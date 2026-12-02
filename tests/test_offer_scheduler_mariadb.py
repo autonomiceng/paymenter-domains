@@ -5,12 +5,17 @@ import json
 import subprocess
 import sys
 import time
-from test_schema_mariadb import ROOT, run
+from test_schema_mariadb import ROOT, read_barrier, run
 
 
 def exercise(command, php_args, env, scratch):
     script = str(ROOT/'tests/Support/mariadb-offer-scheduler.php')
-    barrier = scratch/('offer-'+env['SCHEMA_PREFIX'])
+    barrier = scratch/'offer'
+    def ready():
+        try:
+            return read_barrier(barrier.with_suffix('.ready')) == 'ready'
+        except FileNotFoundError:
+            return False
     env = dict(env, OFFER_BARRIER=str(barrier))
     def phase(name):
         return command('offer-'+name, php_args+[script], env=dict(env, OFFER_PHASE=name), timeout=180)
@@ -19,14 +24,15 @@ def exercise(command, php_args, env, scratch):
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as first:
         try:
             until = time.monotonic()+30
-            while not barrier.with_suffix('.ready').exists() and time.monotonic() < until:
+            while not ready() and time.monotonic() < until:
                 if first.poll() is not None:
                     raise AssertionError('First worker stopped before its claimed feed: '+first.communicate()[1].decode())
                 time.sleep(0.05)
-            if not barrier.with_suffix('.ready').exists():
+            if not ready():
                 raise AssertionError('First connection did not reach the claimed physical read')
             phase('second')
-            barrier.with_suffix('.release').write_text('release')
+            with barrier.with_suffix('.release').open('x') as release:
+                release.write('release')
             out, err = first.communicate(timeout=40)
             if first.returncode:
                 raise AssertionError('First worker failed: '+out.decode()+err.decode())

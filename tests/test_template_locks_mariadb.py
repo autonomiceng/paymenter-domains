@@ -4,7 +4,7 @@
 import json
 import subprocess
 import sys
-from test_schema_mariadb import ROOT, run
+from test_schema_mariadb import ROOT, read_barrier, run, worker_logs
 
 # late: a new registration default commits while the writer waits, after the write's repeatable-read view began.
 # timeout and deadlock: the waiting write fails and rolls back with the template still on.
@@ -12,8 +12,8 @@ CASES = [(case, action) for case in ('late', 'timeout', 'deadlock') for action i
 
 
 def exercise(command, php_args, env, scratch):
-    barriers = scratch/('template-locks-'+(env['SCHEMA_PREFIX'] or 'plain'))
-    barriers.mkdir(mode=0o700)
+    barriers = scratch
+    logs = worker_logs(scratch)
     env = dict(env, TPL_BARRIERS=str(barriers))
     script = str(ROOT/'tests/Support/mariadb-template-locks.php')
     command('template-locks-seed', php_args+[script], env=dict(env, TPL_PHASE='seed'), timeout=180)
@@ -21,12 +21,12 @@ def exercise(command, php_args, env, scratch):
     for case, action in CASES:
         name = case+'-'+action
         cell = dict(env, TPL_CASE=case, TPL_ACTION=action)
-        with (barriers/(name+'.stdout')).open('wb') as stdout, (barriers/(name+'.stderr')).open('wb') as stderr:
+        with (logs/(name+'.stdout')).open('xb') as stdout, (logs/(name+'.stderr')).open('xb') as stderr:
             holder = subprocess.Popen(php_args+[script], cwd=ROOT, env=dict(cell, TPL_PHASE='hold'), stdout=stdout, stderr=stderr)
             try:
                 result = command('template-locks-'+name, php_args+[script], env=dict(cell, TPL_PHASE='mutate'), timeout=90)
                 if holder.wait(timeout=45) != 0:
-                    raise AssertionError('Template lock holder failed; inspect private logs: '+str(barriers))
+                    raise AssertionError('Template lock holder failed; inspect private logs: '+str(logs))
             finally:
                 if holder.poll() is None:
                     holder.terminate()
@@ -38,7 +38,7 @@ def exercise(command, php_args, env, scratch):
         if not proof['complete'] or (proof['case'], proof['action']) != (case, action):
             raise AssertionError('Wrong template lock proof for '+name)
         expected_table = 'domains_business_settings' if case == 'late' else 'domains_dns_templates'
-        if (barriers/(name+'-lock-wait')).read_text() != expected_table:
+        if read_barrier(barriers/(name+'-lock-wait')) != expected_table:
             raise AssertionError('Registration settings lock wait was not observed for '+name)
         proofs.append(proof)
     return {'complete': True, 'prefix': env['SCHEMA_PREFIX'], 'cases': proofs, 'real_provider_calls': 0}

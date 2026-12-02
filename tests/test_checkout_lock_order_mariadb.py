@@ -4,7 +4,7 @@
 import json
 import subprocess
 import sys
-from test_schema_mariadb import ROOT, run
+from test_schema_mariadb import ROOT, read_barrier, run, worker_logs
 
 
 def proof(text):
@@ -12,20 +12,20 @@ def proof(text):
 
 
 def exercise(command, php_args, env, scratch):
-    barriers = scratch/('checkout-locks-'+(env['SCHEMA_PREFIX'] or 'plain'))
-    barriers.mkdir(mode=0o700)
+    barriers = scratch
+    logs = worker_logs(scratch)
     env = dict(env, CHECKOUT_BARRIERS=str(barriers))
     script = str(ROOT/'tests/Support/mariadb-checkout-lock-order.php')
     command('checkout-lock-seed', php_args+[script], env=dict(env, CHECKOUT_PHASE='seed'), timeout=180)
     cases = []
     for case in ('decision', 'contact'):
         cell = dict(env, CHECKOUT_CASE=case)
-        with (barriers/(case+'.stdout')).open('wb') as stdout, (barriers/(case+'.stderr')).open('wb') as stderr:
+        with (logs/(case+'.stdout')).open('xb') as stdout, (logs/(case+'.stderr')).open('xb') as stderr:
             checkout = subprocess.Popen(php_args+[script], cwd=ROOT, env=dict(cell, CHECKOUT_PHASE='checkout'), stdout=stdout, stderr=stderr)
             try:
                 result = command('checkout-lock-'+case, php_args+[script], env=dict(cell, CHECKOUT_PHASE='writer'), timeout=90, check=False)
                 if checkout.wait(timeout=45) != 0:
-                    raise AssertionError('Checkout failed; inspect private logs: '+str(barriers))
+                    raise AssertionError('Checkout failed; inspect private logs: '+str(logs))
             finally:
                 if checkout.poll() is None:
                     checkout.terminate()
@@ -36,9 +36,9 @@ def exercise(command, php_args, env, scratch):
         writer = proof(result.stdout.decode())
         if result.returncode != 0 or not writer['complete'] or writer['error'] is not None or not writer['customer_first']:
             raise AssertionError('Unexpected writer outcome for '+case+': '+str(writer))
-        if not proof((barriers/(case+'.stdout')).read_text())['complete']:
+        if not proof((logs/(case+'.stdout')).read_text())['complete']:
             raise AssertionError('Wrong checkout proof for '+case)
-        if (barriers/(case+'-customer-wait')).read_text() != 'proved':
+        if read_barrier(barriers/(case+'-customer-wait')) != 'proved':
             raise AssertionError('The '+case+' writer did not wait on the checkout customer row')
         cases.append(writer)
     return {'complete': True, 'prefix': env['SCHEMA_PREFIX'], 'cases': cases, 'real_provider_calls': 0}
