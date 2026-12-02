@@ -4,6 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/FakeRegistrar.php';
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
@@ -12,17 +13,22 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{L
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{AcquisitionActions, DomainEditActions, DomainFacts, HoldingActions, Staff};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, DomainAudit};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement, ObligationAlerts, ObservationProjection, StaffHoldingReview};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 // Saving global settings reloads Paymenter settings from the table.
 App\Models\Setting::updateOrCreate(['key'=>'company_name','settingable_type'=>null,'settingable_id'=>null],['value'=>'Example Hosting','type'=>'string','encrypted'=>false]);config(['settings.company_name'=>'Example Hosting']);
 
 (new Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
+// Keep the saved October reads and history earlier than the page's current time.
+$instant = (new DateTimeImmutable(NATIVE_FIXTURE_INSTANT))->modify('+14 days');
+$timestamp = $instant->getTimestamp();
+app()->instance(Clock::class, new FakeClock($instant));
 staffPanel(); [$held,$active,$long]=staffData(); staffRenewalsOn($held,$active,$long); Paymenter\Extensions\Servers\Domains\Services\DomainAuditSchema::install();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
-app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Data\SystemClock);
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 $customer=App\Models\User::create(['first_name'=>'Ada','last_name'=>'Lovelace','email'=>'ada@example.test','password'=>'synthetic-password']);
 DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$customer->id]);$active=$active->fresh();
@@ -313,13 +319,13 @@ $headOf=static fn(?int $held=null)=>(string)DomainFacts::head($active->fresh(),D
 $done=$request('done-ui','succeeded','readback_confirmed');
 expect(!str_contains($headOf(),'Check request'),'A finished request is no step for staff');
 $stuck=$request('stuck-ui','held','management_unconfirmed'); $closed=$request('closed-ui','rejected','management_retired');
-ObligationAlerts::record($active->fresh(),'operation_review',time(),(int)$stuck->id);
+ObligationAlerts::record($active->fresh(),'operation_review',$timestamp,(int)$stuck->id);
 expect(str_contains($headOf(),'Check request #'.$stuck->id.'<')&&!str_contains($headOf(),'#'.$closed->id),'The head names the request that needs staff, not the newest');
 expect(!str_contains((string)$sub($active,'Registrar'),'Check'),'The head names it, so the row does not');
-$second=$request('second-ui','held','management_unconfirmed');ObligationAlerts::record($active->fresh(),'operation_review',time(),(int)$second->id);
+$second=$request('second-ui','held','management_unconfirmed');ObligationAlerts::record($active->fresh(),'operation_review',$timestamp,(int)$second->id);
 expect(str_contains($headOf(),'Check request #'.$stuck->id.'<')&&!str_contains((string)$sub($active,'Registrar'),'Check'),'With two held requests the head names one and the row names neither');
 same(1,substr_count($headOf(777),'Check request #777'),'The request holding changes comes first');
-ObligationAlerts::record($active->fresh(),'below_cost',time());
+ObligationAlerts::record($active->fresh(),'below_cost',$timestamp);
 // A request to check leads over a cost alert, as in the list Note (journeys-r2 item 10), so the row still leaves it to the head.
 expect(str_contains($headOf(),'Check request #'.$stuck->id.'<')&&!str_contains((string)$sub($active,'Registrar'),'Check'),'A request to check leads the head over a cost alert: '.$sub($active,'Registrar'));
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSee('Check request #'.$stuck->id);
@@ -337,7 +343,7 @@ DB::table('domains_obligation_alerts')->where('domain_id',$active->id)->delete()
 DB::table('domains_operations')->whereIn('id',[$done->id,$stuck->id,$closed->id,$second->id])->delete();
 Auth::setUser($viewer);
 // Nothing syncs on a domain that has ended, so a stopped sync is no step and has no button.
-ObligationAlerts::record($active->fresh(),'observation_review',time());
+ObligationAlerts::record($active->fresh(),'observation_review',$timestamp);
 // Saved DNS failure evidence, read at its own time, is history once the domain ends.
 $beforeEnded=$active->fresh()->observation;$endedReadAt='2026-10-19T08:17:00+00:00';
 ObservationRecords::save($active->fresh(),['glue'=>['state'=>'partial','records'=>[$glueHost=>'8.8.8.8']]],new DateTimeImmutable($endedReadAt));
@@ -464,21 +470,21 @@ try {
 // Open alerts: every recorded kind shows on the row it concerns with its cause. A row is Missing only when its own value is absent.
 $moneyAlerts=['refund_repair'=>'Service','funds_wait_review'=>'Registrar','renewal_funds'=>'Registrar'];
 foreach($moneyAlerts as $code=>$row){
-    ObligationAlerts::record($active->fresh(),$code,time());
+    ObligationAlerts::record($active->fresh(),$code,$timestamp);
     expect(str_contains((string)$sub($active,$row),DomainFacts::alertCause($code)),$code.' appears under '.$row);
 }
 $moneyPage=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id]);
 foreach($moneyAlerts as $code=>$row){$moneyPage->assertSee(DomainFacts::alertCause($code));}
-DB::table('domains_obligation_alerts')->where('domain_id',$active->id)->whereIn('code',array_keys($moneyAlerts))->update(['resolved_at'=>time()]);
+DB::table('domains_obligation_alerts')->where('domain_id',$active->id)->whereIn('code',array_keys($moneyAlerts))->update(['resolved_at'=>$timestamp]);
 same(['acquisition_late_money'],array_values(array_diff(array_keys(ObligationAlerts::LABELS),array_keys(DomainFacts::ALERTS))),'Every alert kind has a row; late payment shows in the status and notice');
-ObligationAlerts::record($active->fresh(),'native_identity_missing',time());
+ObligationAlerts::record($active->fresh(),'native_identity_missing',$timestamp);
 same([null,'Service #'.$active->service_id." not found. Check the Services page. Customer, order or service missing. The name stays reserved. Don't restore records by hand.",'danger'],[$value($active,'Service'),$sub($active,'Service'),DomainFacts::for($active->fresh())['Service']['tone']],'Missing records alert on the Service row');
-ObligationAlerts::record($active->fresh(),'missing_obligation',time());
+ObligationAlerts::record($active->fresh(),'missing_obligation',$timestamp);
 same([today()->addDays(120-21)->format('M j, Y'),'Renewal invoice missing. Check billing before expiry.','danger'],[$value($active,'Next invoice'),$sub($active,'Next invoice'),DomainFacts::for($active->fresh())['Next invoice']['tone']],'A Next invoice date stays, with the missing invoice below in danger');
-ObligationAlerts::record($active->fresh(),'renewal_unpaid',time());
+ObligationAlerts::record($active->fresh(),'renewal_unpaid',$timestamp);
 same(['On','warning'],[$value($active,'Renewal'),DomainFacts::for($active->fresh())['Renewal']['tone']],'Review alerts keep the value');
 expect(str_ends_with((string)$sub($active,'Renewal'),DomainFacts::alertCause('renewal_unpaid')),'Review alerts add the cause to the line');
-ObligationAlerts::record($active->fresh(),'observation_review',time());
+ObligationAlerts::record($active->fresh(),'observation_review',$timestamp);
 same(['Oct 20, 2026, 3:05 PM UTC',null],[$value($active,'Last sync'),$sub($active,'Last sync')],'A sync that is not stopped has nothing to resume');
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,
     'domain_id'=>$active->id,'generation'=>$active->authority_generation,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>1]);
@@ -488,7 +494,7 @@ DB::table('domains_observation_work')->where('id',$work)->delete();
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$active->id])->assertSeeInOrder(['Service',\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead->label(),'Customer, order or service missing'])->assertSee('Unpaid renewal invoice cancelled');
 // held requests and unreadable data need staff even without saved alert rows.
 $filter(Livewire::actingAs($viewer)->test(ListDomains::class),'alerts',true)->assertCanSeeTableRecords([$active,$held,$long])->assertCanNotSeeTableRecords([$demo]);
-DB::table('domains_obligation_alerts')->update(['resolved_at'=>time()]);
+DB::table('domains_obligation_alerts')->update(['resolved_at'=>$timestamp]);
 same(['Service #'.$active->service_id.' not found. Check the Services page.','On'],[$sub($active,'Service'),$value($active,'Renewal')],'Resolved alerts leave the rows');
 expect(!str_contains((string)$sub($active,'Renewal'),DomainFacts::alertCause('renewal_unpaid')),'A resolved alert leaves the Renewal line');
 
@@ -507,10 +513,10 @@ $nameservers=static function()use($viewer,$unreadDomain):array{
 [$state,$red,$failedTitle,$lateTitle,$row]=$nameservers();
 expect([$state,$red,$failedTitle,$lateTitle]===['Not read yet',false,false,false],'Before any read, Nameservers is a neutral Not read with no read notice: '.json_encode([$state,$red,$failedTitle,$lateTitle]).' '.preg_replace('/\s+/',' ',$row));
 $unreadWork=DB::table('domains_observation_work')->insertGetId(['server_id'=>$unreadDomain->server_id,'account_fingerprint'=>$unreadDomain->account_fingerprint,
-    'domain_id'=>$unreadDomain->id,'generation'=>$unreadDomain->authority_generation,'due_at'=>time()-3600,'safe_code'=>null,'tries'=>0]);
+    'domain_id'=>$unreadDomain->id,'generation'=>$unreadDomain->authority_generation,'due_at'=>$timestamp - 3600,'safe_code'=>null,'tries'=>0]);
 [$state,$red,$failedTitle,$lateTitle,$row]=$nameservers();
 expect([$state,$red,$failedTitle,$lateTitle]===['Not read yet',false,false,true],'A late read leaves Nameservers Not read yet under Registrar records are out of date: '.json_encode([$state,$red,$failedTitle,$lateTitle]).' '.preg_replace('/\s+/',' ',$row));
-DB::table('domains_observation_work')->where('id',$unreadWork)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>time()+3600]);
+DB::table('domains_observation_work')->where('id',$unreadWork)->update(['safe_code'=>'read_failed','tries'=>1,'due_at'=>$timestamp + 3600]);
 [$state,$red,$failedTitle,$lateTitle,$row]=$nameservers();
 expect([$state,$red,$failedTitle,$lateTitle]===["Couldn't read",true,true,false],'A failed read leaves Nameservers Couldn\'t read under Registrar read failed, which gives the cause once: '.json_encode([$state,$red,$failedTitle,$lateTitle]).' '.preg_replace('/\s+/',' ',$row));
 
