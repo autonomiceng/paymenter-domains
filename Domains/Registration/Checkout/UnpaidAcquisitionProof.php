@@ -6,10 +6,10 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceBinding, InvoiceScope, RefundProof};
-/** Caller owns HoldingLocks. No transaction, status or absence of provider reads proves a send failed. */
 final class UnpaidAcquisitionProof
 {
     public const CODE='acquisition_cancelled_unpaid';
+    /** Caller owns HoldingLocks. No transaction, status or absence of provider reads proves a send failed. */
     public static function require(array $l,bool $terminal=false): Operation
     {
         InvoiceScope::requireFull($l);
@@ -58,6 +58,12 @@ final class UnpaidAcquisitionProof
     /** A declined card is not money, so it never keeps a name. */
     private static function money(array $l,iterable $invoices): bool
     {return $l['transactions']->whereIn('invoice_id',$invoices)->contains(fn($t)=>$t->status!==\App\Enums\InvoiceTransactionStatus::Failed);}
+    /** A closed unpaid order: no payment arrived, before or after it closed. */
+    public static function neverPaid(Operation $op): bool
+    {
+        return $op->state==='rejected'&&$op->safe_code===self::CODE&&!\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('status',\App\Enums\InvoiceTransactionStatus::Succeeded)->exists()
+            &&\App\Models\Invoice::whereKey($op->invoice_id)->value('status')!=='paid';
+    }
     public static function terminal(Operation $op,\Paymenter\Extensions\Servers\Domains\Models\Domain $d): bool
     {
         $bound = $op->safe_code===self::CODE&&$op->state==='rejected'&&$op->completed_at!==null

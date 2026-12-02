@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{User,Service};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus,DomainSummary,Missing};
@@ -80,7 +79,7 @@ final class DomainSummaries
                 renewalOff:$off,renewalReminderOff:$reminderOff,renewalDueProjected:$projected,testEnvironment:in_array($t->server_id,$testServers),
                 nameservers:ObservationProjection::nameservers($t)?->toArray(),statusState:$status,statusReason:$reason,demo:DemoData::is($t),
                 daysLeft:$expiry?intdiv(strtotime($expiry.' 00:00:00 UTC')-strtotime(gmdate('Y-m-d',$now).' 00:00:00 UTC'),86400):null,
-                renewalInvoiceMissing:$invoiceMissing,expiryWaits:$waits,renewalIssueAt:$issue,order:$order,abandoned:$op && UnpaidAcquisitionProof::terminal($op,$t) && RequestFacts::neverPaid($op),
+                renewalInvoiceMissing:$invoiceMissing,expiryWaits:$waits,renewalIssueAt:$issue,order:$order,abandoned:$op && UnpaidAcquisitionProof::terminal($op,$t) && UnpaidAcquisitionProof::neverPaid($op),
                 renewalInvoicePaid:$invoicePaid,renewalInvoiceReview:$invoiceReview,renewalGoesAt:$goes,renewalClosed:$renewalClosed,
                 renewalInvoiceCancelled:$invoiceCancelled,renewalInvoiceOverdue:$invoiceOverdue);
         }

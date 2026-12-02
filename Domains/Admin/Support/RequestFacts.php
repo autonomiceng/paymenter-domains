@@ -111,7 +111,7 @@ final class RequestFacts
                 unset($out['admission']);
             }
             // The refund row appears once money is in question: a refund was recorded, one is possible, or a paid request ended.
-            $closed=in_array($op->state,['rejected','disposed'],true); $neverPaid=self::neverPaid($op); $waits=false;
+            $closed=in_array($op->state,['rejected','disposed'],true); $neverPaid=UnpaidAcquisitionProof::neverPaid($op); $waits=false;
             if ($neverPaid) { /* No money moved, so no refund row. */ }
             elseif ($returned=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($op)) {
                 // A return to the card is a refund, not credit, so the row is named for what happened.
@@ -764,12 +764,6 @@ final class RequestFacts
     /** What release queues: the request type, marked test on a test account. */
     private static function queueWords(Operation $op, Account $account): string
     { return ($account->environment==='live'?'':'test ').['register'=>'registration','transfer'=>'transfer','renew'=>'renewal'][$op->action]; }
-    /** A closed unpaid order: no payment arrived, before or after it closed. */
-    public static function neverPaid(Operation $op): bool
-    {
-        return $op->state==='rejected'&&$op->safe_code===UnpaidAcquisitionProof::CODE&&!\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('status',\App\Enums\InvoiceTransactionStatus::Succeeded)->exists()
-            &&\App\Models\Invoice::whereKey($op->invoice_id)->value('status')!=='paid';
-    }
     /** What the saved request lacks, now that the account has it, and what "Use updated account details" does. */
     private static function contactReady(Operation $op): string
     {

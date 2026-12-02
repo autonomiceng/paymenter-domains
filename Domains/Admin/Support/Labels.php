@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus, TransferNotice};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, RegistrationDns};
 final class Labels
 {
@@ -64,8 +65,8 @@ final class Labels
             return $op->state==='succeeded'||$op->safe_code==='registration_correction_required' ? 'Still to fix: '.self::corrections($op) : 'Sent. Waiting for the registrar charge.';
         }
         // Money can still arrive after the order closes, so "not paid" may no longer be true.
-        if ($op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE) {
-            if (!RequestFacts::neverPaid($op)) { return 'Order cancelled: payment recorded later'; }
+        if ($op->safe_code===UnpaidAcquisitionProof::CODE) {
+            if (!UnpaidAcquisitionProof::neverPaid($op)) { return 'Order cancelled: payment recorded later'; }
             if (\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->exists()) { return 'Order cancelled: payment attempted later'; }
         }
         if (\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::legacyHold($op)) {
