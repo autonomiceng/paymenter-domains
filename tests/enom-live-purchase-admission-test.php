@@ -108,9 +108,11 @@ $resumeThroughQueue = static function (Operation $order, DateTimeImmutable $at) 
         $worker->runNextJob('database', $name, $options);
         $sealed = $order->fresh()->acquisitionSealWindow();
         return [$published, $paused, $resumed, $purchases(),
-            $window !== null && ($sealed['authority_id'] ?? null) === $window->authorityId
-                && ($sealed['start'] ?? null) === OperationAttempts::at($window->start)
-                && ($sealed['end'] ?? null) === OperationAttempts::at($window->effectiveEnd())];
+            $window !== null && $sealed === [
+                'authority_id' => $window->authorityId,
+                'start' => OperationAttempts::at($window->start),
+                'end' => OperationAttempts::at($window->effectiveEnd()),
+            ]];
     } finally {
         Queue::swap($previous);
         config(['queue.default' => $default, 'queue.connections.database.queue' => $defaultName]);
