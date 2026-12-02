@@ -68,7 +68,7 @@ $caps??=null;$ports??=null;
 $fundedRegistration = ($restoredRegistration ?? false)
     ? \Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain', fundedRegistrationFixtureName())->sole()->operations()->sole()
     : null;
-$prepare = static function (string $name, string $mode = 'accepted', ?\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence $nameservers = null) use (&$fundedRegistration, $user, $paidRegistration, $claims, $preflight, $clock, $observation,$caps,$ports) {
+$prepare = static function (string $name, string $mode = 'accepted', ?\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence $nameservers = null, bool $refreshCatalogue = true) use (&$fundedRegistration, $user, $paidRegistration, $claims, $preflight, $clock, $observation,$caps,$ports) {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z');
     if ($fundedRegistration !== null) {
@@ -80,7 +80,7 @@ $prepare = static function (string $name, string $mode = 'accepted', ?\Paymenter
         $op = $fundedRegistration;
         $fundedRegistration = null;
     } else {
-        if ($caps !== null) { activeCommerceFacts($clock->now(), $clock->now()->modify('+1 day'), $ports); }
+        if ($refreshCatalogue && $caps !== null) { activeCommerceFacts($clock->now(), $clock->now()->modify('+1 day'), $ports); }
         $op = $paidRegistration($name);
     }
     [$claimed, $domain, $binding] = $claims->claim($op->id);

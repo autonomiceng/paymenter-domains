@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck;
 same(5,Paymenter\Extensions\Servers\Domains\Services\OperationReconciliation::POLL_LIMIT,'Shared engine poll limit stays five');
 foreach (['generation', 'cancelled', 'reversal', 'changed', 'paused'] as $race) {
-    [$op, $binding] = $prepare(placeholderComFixtureName('authority-'.$race.'-placeholder.com'));
+    // These cases share the catalogue at the same fixture instant until processing is re-enabled.
+    [$op, $binding] = $prepare(placeholderComFixtureName('authority-'.$race.'-placeholder.com'), refreshCatalogue: $race === 'generation');
     $observation->during = static function () use ($op, $race, $readBindings, $binding): void {
         if ($race === 'generation') { DB::table('domains_domains')->where('id', $op->domain_id)->update(['authority_generation' => 2]); }
         if ($race === 'cancelled') { DB::table('services')->where('id', $op->service_id)->update(['status' => 'cancelled']); }
@@ -26,6 +27,7 @@ foreach (['generation', 'cancelled', 'reversal', 'changed', 'paused'] as $race) 
     if ($race !== 'paused') { same(null, $result->domain->provider_expires_at, 'No resurrection or anchoring after authority change'); }
     if ($race === 'paused') { $readBindings->setProcessing($binding->serverId, true, syntheticActivation()); }
 }
+// Re-enabling processing advanced the publication revision. Refresh before the next checkout.
 [$op] = $prepare(placeholderComFixtureName('bounded-poll-placeholder.com')); $observation->fault = 'term';
 for ($i = 0; $i < 7; $i++) { $reconcile->run($op->id); }
 same(5, $op->fresh()->policy['reconciliation']['polls'], 'Unresolved cost poll capped at five');
@@ -35,18 +37,18 @@ $reconcile->resume($op->id, 'provider_facts_updated'); $observation->fault = '';
 same('succeeded', $reconcile->run($op->id)->state, 'Audited resume permits later decisive observation without replay');
 commerceReject(fn () => $op->fresh()->update(['policy' => [...$op->fresh()->policy, 'reconciliation_resumptions' => []]]));
 foreach (['info_missing', 'expiry_missing'] as $missing) {
-    [$op] = $prepare(placeholderComFixtureName('retry-'.str_replace('_', '-', $missing).'-placeholder.com')); $observation->fault = $missing;
+    [$op] = $prepare(placeholderComFixtureName('retry-'.str_replace('_', '-', $missing).'-placeholder.com'), refreshCatalogue: false); $observation->fault = $missing;
     for ($i = 0; $i < 6; $i++) { $reconcile->run($op->id); }
     same(0, $op->fresh()->policy['reconciliation']['polls'], 'Failed required ownership/expiry reads never consume covered polls');
     $observation->fault = ''; same('succeeded', $reconcile->run($op->id)->state, 'Recovered required read completes without manual resume');
 }
-[$op] = $prepare(placeholderComFixtureName('active-lease-placeholder.com'), 'absent');
+[$op] = $prepare(placeholderComFixtureName('active-lease-placeholder.com'), 'absent', refreshCatalogue: false);
 $reconcile->run($op->id); same([], $observation->calls, 'Live sealed worker cannot race reconciliation');
-[$op, $binding] = $prepare(placeholderComFixtureName('before-dispatch-placeholder.com'), 'preseal');
+[$op, $binding] = $prepare(placeholderComFixtureName('before-dispatch-placeholder.com'), 'preseal', refreshCatalogue: false);
 $clock->instant = new DateTimeImmutable('2026-10-18T12:06:01Z');
 \Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances::save(new \Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($binding, 'America/Los_Angeles', 0, 86400, 'enom_registration_v1'));
 same('uncertain', $reconcile->run($op->id)->state, 'Charge before sealed dispatch cannot belong to original attempt');
-[$op] = $prepare(placeholderComFixtureName('atomic-completion-placeholder.com')); $failOnce = true;
+[$op] = $prepare(placeholderComFixtureName('atomic-completion-placeholder.com'), refreshCatalogue: false); $failOnce = true;
 App\Models\Service::updated(static function ($service) use ($op, &$failOnce): void {
     if ($failOnce && $service->id === $op->service_id && $service->status === 'active') { $failOnce = false; throw new RuntimeException('Synthetic completion persistence failure'); }
 });
@@ -56,7 +58,7 @@ same('pending', $op->fresh()->state, 'Operation remains unresolved after failed 
 same(null, $op->fresh()->domain->provider_expires_at, 'No partial anchor after persistence failure');
 
 // An inline request with an otherwise valid claim key has no registrar-read authority.
-[$op] = $prepare(placeholderComFixtureName('legacy-adoption-refused-placeholder.com'), 'captured');
+[$op] = $prepare(placeholderComFixtureName('legacy-adoption-refused-placeholder.com'), 'captured', refreshCatalogue: false);
 $legacy = $op->acquisitionAttempt()?->attempt();
 restoreAcquisitionFixture([...$op->getRawOriginal(), 'attempt' => Crypt::encryptString(json_encode($legacy, JSON_THROW_ON_ERROR)),
     'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
