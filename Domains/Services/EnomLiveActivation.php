@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,HistoryAcceptance,PriceSnapshot};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Price,SalesPolicy,Tld};
 /** Local activation only. Provider evidence comes from reviewed deployment input, never a staff checkbox or TEST defaults. */
@@ -31,7 +31,7 @@ final class EnomLiveActivation
     {return new LiveActivation(($b instanceof Account?$b->registrar_key:$b->registrarKey)==='namesilo'?new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ActivationEvidence:new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ActivationEvidence);}
     public static function stamp(Account $a,bool $balance=false): string
     {
-        $stamp=self::engine($a)->stamp($a,$balance);$offers=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness::routed();
+        $stamp=self::engine($a)->stamp($a,$balance);$offers=OfferReadiness::routed();
         return $offers?hash('sha256',json_encode([$stamp,$offers->stamp($a)],JSON_THROW_ON_ERROR)):$stamp;
     }
     private static function balance(Account $a): ?object {return self::engine($a)->balance($a);}
@@ -50,27 +50,15 @@ final class EnomLiveActivation
     public static function problems(Account $a,array $features): array {return self::readiness($a,$features);}
     private static function readiness(Account $a,array $features,?array $projection=null): array
     {
-        return self::engine($a)->problems($a,$features,static function(AccountBinding $b,\DateTimeImmutable $now)use($a,$features,$projection):void {
-            if($projection===null){self::prices($a,$b,$features,$now);}
-            elseif($projection['missing']!==null){throw new \DomainException($projection['missing']);}
+        return self::engine($a)->problems($a,$features,static function()use($a,$features,$projection):void {
+            $review=$projection??self::priceReview($a,$features);
+            if($review['missing']!==null){throw new \DomainException($review['missing']);}
         });
     }
-    /** Display only: retain readable rows beside named failures. Never used by Activate's strict check. */
-    private static function priceReview(Account $a,AccountBinding $b,array $features,\DateTimeImmutable $now): array
+    private static function priceReview(Account $a,array $features): array
     {
-        $costs=[];$failures=[];$missing=null;
-        try{$costs=self::prices($a,$b,$features,$now,$failures);}catch(\DomainException $e){$missing=$e->getMessage();}
-        if($failures!==[]){$missing=self::PRICE_MISSING;}
-        return compact('costs','failures','missing');
-    }
-    /** Strict by default. Only the display supplies a failure list to continue after a bad action/term. No price writes. */
-    private static function prices(Account $a,AccountBinding $b,array $features,\DateTimeImmutable $now,?array &$failures=null): array
-    {
-        $offers=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness::routed()
-            ?? throw new \DomainException(FreshInstallation::MESSAGE);
-        $r=$offers->review($a,$features,DB::transactionLevel()>0);
-        if($failures!==null){$failures=$r['failures'];} elseif($r['missing']!==null){throw new \DomainException($r['missing']);}
-        return $r['costs'];
+        $offers=OfferReadiness::routed()??throw new \DomainException(FreshInstallation::MESSAGE);
+        return $offers->review($a,$features,DB::transactionLevel()>0);
     }
 
     public static function requireReady(Account $a,array $features): void
@@ -122,7 +110,12 @@ final class EnomLiveActivation
         $details[]='Balance '.($balance?->amount??'Missing: use Check balance').' '.($balance?->currency??'USD').'. '.$limits;
         $billing=RenewalBillingSettings::read((int)$a->server_id);
         $details[]='Renewal invoices '.$billing['issue_days'].' days before expiry, due '.$billing['due_days'].' days before. Renewals also enable scheduled invoices and customer early renewals.'.($provider==='Enom'?' Late renewal has a separate account switch.':'');
-        $review=self::priceReview($a,$b,$features,app(Clock::class)->now());$costs=$review['costs'];$missing=$review['missing'];
+        try{$review=self::priceReview($a,$features);}catch(\DomainException $e){
+            $missing=(($features['registration']??false)||($features['transfer']??false))
+                ? self::PRICE_MISSING : $e->getMessage();
+            $review=['costs'=>[],'failures'=>[],'missing'=>$missing];
+        }
+        $costs=$review['costs'];
         $counts=['register'=>0,'transfer'=>0,'renew'=>0];$min=$max=null;$exceptions=[];
         foreach($costs as $row){
             $counts[$row['action']]++;
@@ -131,10 +124,9 @@ final class EnomLiveActivation
             }
             if($row['note']!==null){$exceptions[$row['tld']]=['tld'=>$row['tld'],'note'=>$row['note']];}
         }
-        foreach(['registration'=>'register','transfer'=>'transfer'] as $feature=>$action){if(($features[$feature]??false)&&!$counts[$action]){$missing=self::PRICE_MISSING;}}
         return ['text'=>'Activate the selected Live features. '.$provider.' takes domain costs from this account’s balance.',
             'help'=>implode("\n",$details),'costs'=>$costs,'counts'=>$counts,'tlds'=>count(array_unique(array_column($costs,'tld'))),
             'range'=>$min===null?null:[PricingRule::decimal($min,4),PricingRule::decimal($max,4)],'exceptions'=>array_values($exceptions),'failures'=>$review['failures'],
-            'missing'=>self::readiness($a,$features,['missing'=>$missing])];
+            'missing'=>self::readiness($a,$features,$review)];
     }
 }
