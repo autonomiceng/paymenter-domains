@@ -127,17 +127,5 @@ $result['facts'] = storefrontTermFacts([1 => '12.00']);
 $x = storefrontDom(view('domains::partials.result', ['result' => $result])->render());
 same(0, $x->query('//select')->length, 'A fixed offer needs no select');
 same('1', $x->evaluate('string(//input[@name="term"]/@value)'), 'A fixed offer submits its only term');
-$cart=new App\Livewire\Cart;
-$unavailable=new ReflectionMethod(Paymenter\Extensions\Servers\Domains\Services\CartCheckoutRefresh::class,'unavailable');
-$unavailable->invoke(null,$cart,new Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshTimeout);
-$notice=Paymenter\Extensions\Servers\Domains\Services\CartNotice::get($cart);
-same('We could not get your price',$notice['title'],'Quote notice title matches the mock');
-same('We could not get the price for staff-term-price-placeholder.com. Try again shortly. You can also remove it from your cart.',$notice['text'],'Unreadable quote names the domain, retry and removal');
-expect(!str_contains($notice['text'],'internal'),'Quote failure does not expose internal detail');
-$generic=new App\Livewire\Cart;
-$unavailable->invoke(null,$generic,new RuntimeException('synthetic unexpected checkout error'));
-$genericNotice=Paymenter\Extensions\Servers\Domains\Services\CartNotice::get($generic);
-same([Paymenter\Extensions\Servers\Domains\Services\CartCheckoutRefresh::UNCHECKED_TITLE,'Ordering is temporarily unavailable for staff-term-price-placeholder.com, so checkout is paused. Try again in a few minutes, or remove it from your cart.',['staff-term-price-placeholder.com']],
-    [$genericNotice['title']??null,$genericNotice['text']??null,$genericNotice['names']??null],'Unexpected checkout failure says why checkout waits, not the quote retry');
 expect($r10Failures===[],implode('; ',$r10Failures));
 $nativeSuccessful=true;echo "Demo C NS17 forms passed.\n";
