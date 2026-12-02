@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/staff-filter-lookalikes.php';
+require_once __DIR__.'/Support/FakeRegistrar.php';
 require_once __DIR__.'/Support/renewal-attempts.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
@@ -13,10 +14,12 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Relation
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Labels,OneLine,RequestFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Policies\DomainPolicy;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork;
+use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 staffPanel(); [$held,$active,$long]=staffData();
 function staffFilter($page, string $name, mixed $value) {
     // Filament 4 defers filters: exercise the same Apply action as its native form.
@@ -143,8 +146,22 @@ DB::table('domains_domains')->where('id',$held->id)->update(['last_synced_at'=>'
 $readAt=$held->fresh()->last_synced_at->getTimestamp();
 $syncAt=static fn()=>DomainFacts::for($held->fresh())['Last sync']['at']??null;
 same($readAt,$syncAt(),'Last sync shows the saved read time');
-DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>null,'claim'=>str_repeat('a',32),'lease_until'=>time()+300,'tries'=>1]);
-same([$readAt,true],[$syncAt(),HoldingObservationWork::leased($held->fresh(),new DateTimeImmutable)],'An in-progress sync preserves the last read time');
+$previousClock=app(Clock::class);
+$expiry=new DateTimeImmutable('2026-10-20T16:00:00Z');
+$leaseClock=new FakeClock($expiry->modify('-1 second'));
+app()->instance(Clock::class,$leaseClock);
+try {
+    DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>null,'claim'=>str_repeat('a',32),'lease_until'=>$expiry->getTimestamp(),'tries'=>1]);
+    $row=DomainFacts::for($held->fresh())['Last sync'];
+    $hint=$row['sub'];
+    same([$readAt,true],[$row['at'],is_string($hint)&&$hint!==''],'Last sync shows an in-progress hint and keeps the saved read time before lease expiry');
+    Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSee($hint);
+
+    $leaseClock->instant=$expiry;
+    $row=DomainFacts::for($held->fresh())['Last sync'];
+    same([$readAt,null],[$row['at'],$row['sub']],'Last sync drops the in-progress hint and keeps the saved read time at lease expiry');
+    Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertDontSee($hint);
+} finally {app()->instance(Clock::class,$previousClock);}
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'unmapped_reason_code']);
 expect(!str_contains(json_encode(DomainFacts::for($held->fresh())),'unmapped_reason_code'),'Unknown saved work code never echoes');
 DB::table('domains_observation_work')->where('id',$work)->update(['safe_code'=>'read_unavailable','generation'=>$held->authority_generation+1]);

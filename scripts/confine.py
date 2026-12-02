@@ -1,6 +1,7 @@
-"""Run a command that can write only inside its case root: confine.py [--nested] [--cgroup DIR] ROOT -- COMMAND [ARG ...].
+"""Run a command that can write only inside its case root.
 
 --nested keeps CAP_SETFCAP, which a command needs only to confine another command (the runner's own tests).
+--hide-siblings makes the rest of the case root's parent directory inaccessible.
 --cgroup DIR keeps one delegated cgroup subtree writable for a command that limits its own phases."""
 # MIT, Copyright (c) 2026 Autonomic Engineering.
 import ctypes
@@ -78,7 +79,29 @@ def writable_mounts() -> list[str]:
     return found
 
 
-def confine(root: str, *, nested: bool, cgroup: str | None = None) -> None:
+def writable_bind(source: str, target: str) -> None:
+    mount(source, target, None, MS_BIND | MS_REC)
+    read_only(target, False, recursive=True)
+
+
+def bind_case(root: str, *, hide_siblings: bool) -> None:
+    if not hide_siblings:
+        writable_bind(root, root)
+        return
+    cases = os.path.dirname(root)
+    directory = os.open(root, os.O_PATH | os.O_DIRECTORY)
+    try:
+        # Cover the whole directory so cases created later are hidden too. Bind this command's original
+        # directory back at the path already in its environment.
+        mount('tmpfs', cases, 'tmpfs', MS_NOSUID | MS_NODEV, 'mode=0700')
+        os.mkdir(root, mode=0o700)
+        writable_bind(f'/proc/self/fd/{directory}', root)
+        read_only(cases, True)
+    finally:
+        os.close(directory)
+
+
+def confine(root: str, *, nested: bool, hide_siblings: bool = False, cgroup: str | None = None) -> None:
     """In new user and mount namespaces with this identity and these capabilities: every other mount read-only,
     and a private /dev/shm. Only a NESTED command keeps CAP_SETFCAP; only the CGROUP subtree stays writable."""
     uid, gid, kept = os.geteuid(), os.getegid(), effective_capabilities()
@@ -97,9 +120,9 @@ def confine(root: str, *, nested: bool, cgroup: str | None = None) -> None:
                 raise
     if os.path.isdir('/dev/shm'):
         mount('tmpfs', '/dev/shm', 'tmpfs', MS_NOSUID | MS_NODEV, 'mode=1777')
-    for writable in (root, cgroup) if cgroup else (root,):
-        mount(writable, writable, None, MS_BIND | MS_REC)
-        read_only(writable, False, recursive=True)
+    bind_case(root, hide_siblings=hide_siblings)
+    if cgroup:
+        writable_bind(cgroup, cgroup)
     os.chdir(os.getcwd())
     # The new namespace grants every capability; the command keeps only those it had, so it cannot undo the mounts.
     with open('/proc/sys/kernel/cap_last_cap') as last:
@@ -114,9 +137,11 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     nested = args[:1] == ['--nested']
     args = args[nested:]
+    hide_siblings = args[:1] == ['--hide-siblings']
+    args = args[hide_siblings:]
     cgroup = args[1] if args[:1] == ['--cgroup'] and len(args) > 1 else None
     args = args[2:] if cgroup else args
     if len(args) < 3 or args[1] != '--' or not os.path.isabs(args[0]) or (cgroup and not os.path.isabs(cgroup)):
-        raise SystemExit('Usage: confine.py [--nested] [--cgroup DIR] ROOT -- COMMAND [ARG ...]')
-    confine(args[0], nested=nested, cgroup=cgroup)
+        raise SystemExit('Usage: confine.py [--nested] [--hide-siblings] [--cgroup DIR] ROOT -- COMMAND [ARG ...]')
+    confine(args[0], nested=nested, hide_siblings=hide_siblings, cgroup=cgroup)
     os.execvp(args[2], args[2:])

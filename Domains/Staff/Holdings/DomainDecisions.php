@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,RegistrarFacts,Staff,StaffDomainInputs,StaffDomainStatus};
 use Illuminate\Support\Facades\{DB,Schema};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus,Missing,RequestStatus,StaffTime};
 use Paymenter\Extensions\Servers\Domains\Services\{BillingCalendar,DomainStates,HoldingObservationWork,ObligationAlerts,ObservationProjection,ObservationWork,OwnedDomains,OwnerRecords,RenewalCycles,RenewalOwnership,RenewalStop,StaffHoldingReview,StaffOperationReview};
@@ -146,7 +147,9 @@ final class DomainDecisions
             $paused=>Facts::row('Paused',sub:'Demo registrar is off while Enom Test mode is on',tone:'warning'),
             $sync==='failed'=>Facts::row('Read stopped',tone:'danger'),
             default=>['at'=>$d->last_synced_at?->getTimestamp(),...Facts::row($d->last_synced_at ? StaffTime::at($d->last_synced_at->getTimestamp()) : null,
-                sub:$job&&$job->claim!==null&&$job->lease_until>time()?($d->last_synced_at?'Syncing now':Missing::fills('when this sync finishes')):($d->last_synced_at?null:Missing::fills('within a day')))],
+                sub:$job&&HoldingObservationWork::reading($job,app(Clock::class)->now()->getTimestamp())
+                    ?($d->last_synced_at?'Syncing now':Missing::fills('when this sync finishes'))
+                    :($d->last_synced_at?null:Missing::fills('within a day')))],
         }; }
         $user=$d->user;
         $f['Customer']=$user?Facts::row(trim($user->first_name.' '.$user->last_name)?:$user->email,sub:$user->email,

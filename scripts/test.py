@@ -396,7 +396,8 @@ def run(commands, env, output, selected, suites, dependency=None, *, jobs=1, wor
             keep = test_workers.MARIADB_HOST_PATHS if kind == 'mariadb' else frozenset()
             with test_workers.command_environment(source_env or {}, cases, keep=keep) as (case, child), \
                     test_workers.delegated_subtree(child, phased) as (child, subtree):
-                test = argv if kind == 'mariadb' else test_workers.confined(argv, case, nested=argv[-1] in test_workers.NESTED, cgroup=subtree)
+                test = argv if kind == 'mariadb' else test_workers.confined(
+                    argv, case, nested=argv[-1] in test_workers.NESTED, hide_siblings=True, cgroup=subtree)
                 launched = ([sys.executable, env['DOMAINS_TEST_BUDGET'], '--name', argv[-1],
                              '--test-scope', '--wall', str(test_limits['wall_seconds']),
                              '--memory', str(test_limits['memory_bytes']),

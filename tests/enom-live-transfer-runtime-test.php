@@ -1,19 +1,88 @@
 <?php
 // Native paid runtime and physical transfer guards; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-$liveTransferRuntime=true;
-require __DIR__.'/enom-live-transfer-test.php';
-
 use App\Models\Credit;
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
-use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
+use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, ReconciliationEvidence, Refunds, Runtime, RuntimeWork, StaffOperationReview, StaffOperations, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomLive, EnomLiveCalls, EnomLiveCallSchema, HistoryAcceptances, NativeCatalogue, PricingRule, ReconciliationEvidence, Refunds, Runtime, RuntimeWork, StaffOperationReview, StaffOperations, TransferInputs, TransferReadBudget};
+use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
-$nativeSuccessful = false;
+$transferEnvironment = 'live';
+require __DIR__.'/Support/enom-transfer-setup.php';
+
+$activate();$write('publish',[],$tld->id);$transferProduct=app(NativeCatalogue::class)->product($tld,'transfer');
+expect($transferProduct!==null,'Reviewed active runtime fixture publishes a transfer product');
+$cart=commerceCart($user);commerceAdd($cart,$transferProduct,placeholderComFixtureName('live-transfer-runtime-placeholder.com'));commerceCheckout($user,$cart)->assertHasNoErrors();
+$op=Domain::where('domain',placeholderComFixtureName('live-transfer-runtime-placeholder.com'))->sole()->operations()->sole();App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount);
+$request=Illuminate\Http\Request::create('/code','POST',['transfer_code'=>'Live:Case-Sensitive + %']);$request->setUserResolver(fn()=>$user);app(TransferInputs::class)->submitCode($request,$op->id);
+$run=static fn()=>app(RuntimeWork::class)->operation($op->id);
+$reflection=new ReflectionClass(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::class);$wire=$reflection->newInstanceWithoutConstructor();$credentialReads=0;
+$reflection->getConstructor()->invoke($wire,$binding,static function()use(&$credentialReads):array {$credentialReads++;return ['uid'=>'live-uid','token'=>'SYNTHETIC-LIVE-TOKEN'];});
+$exchange=$reflection->getMethod('exchange')->invoke($wire,'transfer');
+foreach(['config','acceptance','calls','spend'] as $missing){
+    $reset();$accountConfig=config('domains.enom_live.accounts');
+    if($missing==='config'){config(['domains.enom_live.transfer'=>false]);}
+    if($missing==='acceptance'){$write('live_transfer',['accept'=>false]);}
+    if($missing==='calls'){config(['domains.enom_live.accounts.live-uid.daily_call_cap'=>1]);}
+    if($missing==='spend'){config(['domains.enom_live.accounts.live-uid.daily_spend_limit_usd'=>'0.00']);}
+    if(in_array($missing,['config','acceptance'],true)){
+        try{$exchange(EnomLive::route(),'TP_CreateOrder',[],25000);throw new RuntimeException('Physical transfer should refuse');}catch(\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit){}
+        same(0,$credentialReads,'Physical transfer refuses before credentials: '.$missing);
+    }
+    $run();
+    expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'No Live transfer without '.$missing);
+    expect(!isset(($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Refusal is before seal: '.$missing);
+    config(['domains.enom_live.transfer'=>true,'domains.enom_live.accounts'=>$accountConfig]);$write('live_transfer',['accept'=>true]);
+    if($op->fresh()->state==='held'){
+        DB::transaction(static function()use($op,$clock):void {$l=\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($op->domain()->firstOrFail());HeldRelease::release($l['operations']->firstWhere('id',$op->id),$l,$clock)->requireApplied();});
+    }
+}
+$reset();$run();same('uncertain',$op->fresh()->state,'Live transfer pending status');
+same(['Check','PE_GetProductPrice','GetBalance','Check','PE_GetProductPrice','GetBalance','TP_CreateOrder'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Two fresh preflights and one Live send');
+same(10000000,(int)DB::table(EnomLiveCallSchema::TABLE)->value('spend_micros'),'Transfer reserves its exact cost under the Live guard');
+same(null,$op->fresh()->provider_order_id,'Transfer reference is never a billing ID');
+// Unknown status remains visible and never retries the purchase; opting out still permits recovery reads.
+HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_transfer_v1'));
+config(['domains.enom_live.transfer'=>false]);$writeOff=$server->settings()->where('key','domains_enom_live_transfer')->first();$writeOff->value='null';$writeOff->save();
+$transferState->pending=false;
+$reset();$GLOBALS['enomWire']['reply']=static fn(array $p):string=>$p['Command']==='TP_GetOrder'?str_replace('<StatusID>3</StatusID>','<StatusID>999</StatusID>',$setupReply($p)):$setupReply($p);
+$run();same('uncertain',$op->fresh()->state,'Unknown Live status holds visibly');same(true,$op->fresh()->policy['reconciliation']['staff_alert']??false,'Unknown status raises a visible review alert');expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Unknown status cannot replay');
+$clock->at=(new DateTimeImmutable('@'.$op->fresh()->policy['reconciliation']['next_at']))->setTimezone(new DateTimeZone('UTC'));Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
+$reset();$run();same('succeeded',$op->fresh()->state,'Live status, original history charge and full-year expiry reconcile after opt-out');
+expect(in_array('TP_GetOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Live status was read');expect(in_array('GetOrderDetail',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Live charge history was read');
+$reset();$run();same([],$GLOBALS['enomWire']['forms'],'Duplicate completion sends nothing');
+// A real provider may use a reply shape we have never seen. Preserve the sent attempt without guessing an ID.
+DB::table('domains_runtime_turns')->where('server_id',$server->id)->update(['finished_at'=>$clock->now()->getTimestamp()]);
+config(['domains.enom_live.transfer'=>true]);$write('live_transfer',['accept'=>true]);
+$cart=commerceCart($user);$lostName=placeholderComFixtureName('live-transfer-lost-placeholder.com');commerceAdd($cart,$transferProduct,$lostName);commerceCheckout($user,$cart)->assertHasNoErrors();
+$lost=Domain::where('domain',$lostName)->sole()->operations()->sole();App\Helpers\ExtensionHelper::addPayment($lost->invoice_id,null,$lost->amount);
+$request=Illuminate\Http\Request::create('/code','POST',['transfer_code'=>'Another:Case + %']);$request->setUserResolver(fn()=>$user);app(TransferInputs::class)->submitCode($request,$lost->id);
+$reset();$GLOBALS['enomWire']['reply']=static function(array $p)use($setupReply):string {$reply=$setupReply($p);return $p['Command']==='TP_CreateOrder'?'<interface-response><Command>TP_CreateOrder</Command><ErrCount>0</ErrCount><Done>true</Done><UnknownOrder>7002</UnknownOrder></interface-response>':$reply;};
+app(RuntimeWork::class)->operation($lost->id);same('uncertain',$lost->fresh()->state,'Unknown Live acknowledgement is uncertain');
+$reply = $lost->fresh()->acquisitionAttempt()?->reply();
+expect($reply !== null, 'Unknown acknowledgement retains its reply');
+same(null, $reply['evidence']['evidence']['transferReference'] ?? null, 'Unknown acknowledgement cannot invent a reference');
+same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn(array $p)=>$p['Command']==='TP_CreateOrder')),'Unknown acknowledgement still represents one physical send');
+$reset();app(RuntimeWork::class)->operation($lost->id);same('uncertain',$lost->fresh()->state,'Unknown acknowledgement never completes by guess');expect(!in_array('TP_CreateOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Unknown acknowledgement cannot charge twice');
+// Another worker can reserve after admission; only the atomic physical guard can preserve checkout headroom.
+EnomLiveCalls::reserve($binding);
+$ledger=DB::table(EnomLiveCallSchema::TABLE)->where(['account'=>hash('sha256','live-uid'),'day'=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::day()]);
+$ledger->update(['used'=>499]);$budget=new TransferReadBudget($clock);$origin=RequestOrigin::Background;$token=$budget->acquire($binding,$origin);
+try {
+    EnomLiveCalls::reserve($binding);$refused=false;
+    try{$budget->run($binding,static fn()=>EnomLiveCalls::reserve($binding));}catch(\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit){$refused=true;}
+    expect($refused,'Live transfer physical reservation preserves checkout headroom after admission');
+    same(500,(int)$ledger->value('used'),'Refused background reservation spends no checkout headroom');
+}finally{$budget->release($binding,$origin,$token);}
+EnomLiveCalls::reserve($binding);same(501,(int)$ledger->value('used'),'Checkout retains its allowance after the background scope throws');
+// Retired fixed 172800-second legacy-column age algorithm: offer-evaluator-test.php proves independent
+// cost/facts freshness at freshUntil and future observations; offer-installed-readiness-test.php proves real local activation routing.
+echo "Live transfer gates, one guarded send and opt-out recovery passed without sockets.\n";
+
 $instant = $clock->now();
 $setTime = static function (DateTimeImmutable $date) use ($clock): void {
     $clock->at = $date;

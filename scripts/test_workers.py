@@ -230,10 +230,12 @@ def command_environment(env: dict[str, str], cases: Path, *, keep: frozenset[str
 NESTED = frozenset({'tests/test_lint.py', 'tests/test_runner.py', 'tests/test_runner_receipts.py', 'tests/test_runner_speed.py'})
 
 
-def confined(argv: list[str], root: Path, *, nested: bool = False, cgroup: Path | None = None) -> list[str]:
+def confined(argv: list[str], root: Path, *, nested: bool = False, hide_siblings: bool = False,
+             cgroup: Path | None = None) -> list[str]:
     """ARGV run so that its case ROOT, and its own CGROUP subtree when given, are the only places it can write; only a
     NESTED command may confine another."""
     return [sys.executable, '-I', '-S', str(CONFINE), *(['--nested'] if nested else []),
+            *(['--hide-siblings'] if hide_siblings else []),
             *(['--cgroup', str(cgroup)] if cgroup else []), str(root), '--', *argv]
 
 

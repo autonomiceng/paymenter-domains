@@ -144,6 +144,7 @@
     "tests/Support/enom-test-management.php": ["tests/test_installed_package_enom_management.py"],
     "tests/Support/enom-test-management-fixture.php": ["tests/test_installed_package_enom_management.py"],
     "tests/Support/enom-transfer-cases-fixture.php": ["tests/test_installed_package_enom_transfer.py"],
+    "tests/Support/enom-transfer-setup.php": ["tests/test_installed_package_enom_transfer.py"],
     "tests/Support/enom-transfer-capacity-cases.php": ["tests/test_installed_package_enom_transfer.py"],
     "tests/Support/enom-transfer-contacts-cases.php": ["tests/test_installed_package_enom_transfer.py"],
     "tests/Support/enom-transfer-arrival-cases.php": ["tests/test_installed_package_enom_transfer.py"],

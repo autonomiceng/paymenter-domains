@@ -626,17 +626,20 @@ sudo() {
                  "names = ['HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'TMPDIR']; "
                  "git = subprocess.run(['git', 'config', '--get', 'user.name'], capture_output=True, text=True); "
                  "setfcap = [line.split(':')[0] for line in open('/proc/self/status') if line.startswith('Cap') and int(line.split()[1], 16) >> 31 & 1]; "
-                 "open(sys.argv[1]).read(); "
+                 "marker = Path(open(sys.argv[1]).read()); "
                  "print(json.dumps({'paths': [os.environ[n] for n in names] + [scratch], 'git': git.stdout, "
-                 "'zone': time.strftime('%Z'), 'locale': os.environ['LC_ALL'], 'setfcap': setfcap}), flush=True)")
+                 "'zone': time.strftime('%Z'), 'locale': os.environ['LC_ALL'], 'setfcap': setfcap, "
+                 "'sibling_scratch_readable': marker.is_file() and marker.read_text() == 'example'}), flush=True)")
         # Fixed names where a later command could find them.
-        leak = ("import ctypes, errno, json, os, signal, sys; signal.alarm(20); gate, recorded, *paths = sys.argv[1:]; outcome = {}\n"
+        leak = ("import ctypes, errno, json, os, signal, sys; from pathlib import Path; signal.alarm(20); gate, recorded, *paths = sys.argv[1:]; outcome = {}\n"
                 "libc = ctypes.CDLL(None); watch = libc.inotify_init(); libc.inotify_add_watch(watch, os.path.dirname(recorded).encode(), 0x100)\n"
                 "for path in paths:\n"
                 "    try: open(path, 'w').write('state'); outcome[path] = 'written'\n"
                 "    except OSError as error: outcome[path] = errno.errorcode[error.errno]\n"
                 "setfcap = [line.split(':')[0] for line in open('/proc/self/status') if line.startswith('Cap') and int(line.split()[1], 16) >> 31 & 1]\n"
-                "print(json.dumps({'writes': outcome, 'setfcap': setfcap}), flush=True); open(gate, 'w').close()\n"
+                "marker = Path.home()/'sibling-example'; marker.write_text('example')\n"
+                "print(json.dumps({'writes': outcome, 'setfcap': setfcap}), flush=True)\n"
+                "with open(gate, 'w') as handoff: handoff.write(str(marker))\n"
                 "while not os.path.exists(recorded): os.read(watch, 4096)\n"
                 "sys.exit(set(outcome.values()) != {'written'})")
         with tempfile.TemporaryDirectory() as temp:
@@ -665,6 +668,7 @@ sudo() {
             self.assertEqual(len(cases), 1, report)
             self.assertTrue(next(iter(cases)).startswith('domains-case-'), report)
             self.assertEqual((report['git'], report['zone'], report['locale'], report['setfcap']), ('', 'UTC', 'C.UTF-8', []))
+            self.assertFalse(report['sibling_scratch_readable'], 'A live command cannot read another command’s scratch marker')
             self.assertEqual(list((output/'cases').iterdir()), [], 'Each case root is removed with its command')
             self.assertEqual(sorted(str(path.relative_to(host)) for path in host.rglob('*')), ['.gitconfig', 'git', 'git/config'])
 
