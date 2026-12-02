@@ -142,13 +142,13 @@ trait GuardsOperation
 
     private static function guardFunding(self $operation): void
     {
+        $before = $operation->getOriginal('funding') ?? [];
+        $after = $operation->funding ?? [];
         foreach (['claim', 'seal', 'refund_authorization', 'refund'] as $key) {
-            $before = $operation->getOriginal('funding') ?? []; $after = $operation->funding ?? [];
             if (array_key_exists($key, $before) && (!array_key_exists($key, $after) || $after[$key] !== $before[$key])) {
                 throw new \DomainException('Claim funding evidence is frozen.');
             }
         }
-        $before=$operation->getOriginal('funding')??[];$after=$operation->funding??[];
         foreach(['late_credits','dispute_holds'] as $key){
             $history=$before[$key]??[];$next=$after[$key]??[];
             if(!is_array($history)||!is_array($next)||!array_is_list($next)||array_slice($next,0,count($history))!==$history){throw new \DomainException('Money evidence is append-only.');}
@@ -161,13 +161,12 @@ trait GuardsOperation
             }
         }
         foreach (['auto_pay', 'auto_pay_result'] as $key) {
-            $before = $operation->getOriginal('funding') ?? []; $after = $operation->funding ?? [];
             if (array_key_exists($key, $before) && (!array_key_exists($key, $after) || $after[$key] !== $before[$key])) {
                 throw new \DomainException('Auto Pay evidence is write-once.');
             }
         }
-        $history = $operation->getOriginal('funding')['financial_adjustments'] ?? [];
-        $next = $operation->funding['financial_adjustments'] ?? [];
+        $history = $before['financial_adjustments'] ?? [];
+        $next = $after['financial_adjustments'] ?? [];
         if (!is_array($history) || !array_is_list($history) || !is_array($next) || !array_is_list($next)
             || count($next) > 20 || count($next) < count($history) || array_slice($next, 0, count($history)) !== $history) {
             throw new \DomainException('Financial adjustments are append-only.');
