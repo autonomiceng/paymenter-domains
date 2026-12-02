@@ -5,24 +5,48 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Projection,Writer};
-use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Projection,Retail,Writer};
+use Paymenter\Extensions\Servers\Domains\Models\{Price,SalesPolicy,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRule,StaffSettingsReview as Review};
 extract(commerceFixture(registrars:['enom']));tldPanel();$target=$tlds[0];
-$sibling=$target->replicate();$sibling->tld='net';$sibling->save();
-foreach(Price::where('server_id',$target->server_id)->where('tld',$target->tld)->get() as $price){$copy=$price->replicate();$copy->tld='net';$copy->save();}
-$policy=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$target->tld)->sole()->replicate();$policy->tld='net';
-\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::withPolicyWrite(static fn()=>$policy->save());
+$followers=[$target];
+$targetPrices=Price::where('server_id',$target->server_id)->where('tld',$target->tld)->get();
+$targetPolicy=SalesPolicy::where('tld',$target->tld)->sole();
+foreach(['net','org','biz'] as $ending){
+    $sibling=$target->replicate();$sibling->tld=$ending;$sibling->save();$followers[]=$sibling;
+    foreach($targetPrices as $price){$copy=$price->replicate();$copy->tld=$ending;$copy->save();}
+    $policy=$targetPolicy->replicate();$policy->tld=$ending;
+    SalesPolicy::withPolicyWrite(static fn()=>$policy->save());
+}
+$siblings=array_slice($followers,1);
 $actor=staffUser([...array_keys(Staff::permissions()),...array_map(Review::permission(...),array_keys(Review::ACTIONS))]);Auth::setUser($actor);
 $writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
 $rule=PricingRule::validate(['mode'=>'markup_percent','markup'=>'40','round_up'=>'none']);
 $save=static fn()=>$writer->defaultPricing(pricingReview($actor->id),$rule,CardFee::NONE);
 $priceRows=static fn(Tld $t)=>DB::table('domains_prices')->where('server_id',$t->server_id)->where('tld',$t->tld)->orderBy('id')->get()->toJson();
 $state=static fn(Tld $t)=>[$priceRows($t),$t->fresh()->catalogue_revision,$t->fresh()->catalogue_published_revision];
-same(['published'=>2,'failed'=>[],'skipped'=>[]],$save(),'Start with current publications');
-foreach(['null','true','1','"invalid"','{broken','{}','{"offer":1}','{"retailRule":'.\Paymenter\Extensions\Servers\Domains\Catalogue\Retail::VERSION.'}'] as $marker){
+same(['published'=>4,'failed'=>[],'skipped'=>[]],$save(),'Start with current publications');
+$review=pricingReview($actor->id);
+DB::flushQueryLog();DB::enableQueryLog();
+try{
+    $caughtUp=$writer->defaultPricing($review,$rule,CardFee::NONE);
+    $queries=DB::getQueryLog();
+}finally{DB::disableQueryLog();DB::flushQueryLog();}
+same(['published'=>0,'failed'=>[],'skipped'=>[]],$caughtUp,'Caught-up followers need no publication');
+$policySelects=count(array_filter($queries,static fn(array $query): bool =>
+    str_starts_with(strtolower($query['query']),'select ')&&str_contains($query['query'],'domains_sales_policies')));
+echo "Sales policy SELECTs during caught-up save with four followers: $policySelects\n";
+foreach(['extra key','stale version','legacy',
+    'null','true','1','"invalid"','{broken','{}','{"offer":1}','{"retailRule":'.Retail::VERSION.'}'] as $marker){
+    $current=OfferState::decode($target->fresh()->catalogue_published_revision);
+    $marker=match($marker){
+        'extra key'=>OfferState::json([...$current,'extra'=>1]),
+        'stale version'=>OfferState::json([...$current,'retailRule'=>Retail::VERSION-1]),
+        'legacy'=>OfferState::json(array_diff_key($current,['retailRule'=>true])),
+        default=>$marker,
+    };
     DB::table('domains_tlds')->where('id',$target->id)->update(['catalogue_published_revision'=>$marker]);
-    $siblingBefore=$state($sibling);
+    $siblingsBefore=array_map($state,$siblings);
     // A single-TLD read takes the bad marker as a publication still to come, as the batch read does.
     $single=$ports->readOffers(new \Paymenter\Extensions\Servers\Domains\Catalogue\Query(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$target->server_id)->sole()),[$target->tld],'register'),\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0];
     same([false,'publication_pending'],[$single->available,$single->reason],'A single-TLD read reads a bad marker as publication pending: '.$marker);
@@ -31,9 +55,11 @@ foreach(['null','true','1','"invalid"','{broken','{}','{"offer":1}','{"retailRul
     $policy=DB::table('domains_sales_policies')->where('tld',$t->tld)->first();
     same(get_object_vars(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::revision($t,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($account->catalogue_defaults),$policy)),
         \Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($t->catalogue_published_revision),'The repaired marker contains the complete current revision');
-    same($siblingBefore,$state($sibling),'Repair leaves the healthy sibling unchanged');
+    same($siblingsBefore,array_map($state,$siblings),'Repair leaves healthy siblings unchanged');
     same('8.40',$prices->current($target->server_id,$target->account_fingerprint,'com','register',1,'USD',$now)->retail,'Repair publishes the exact saved default');
 }
+// The review check, before and after audit snapshots and outcome audit each read policies once.
+same(5,$policySelects,'The caught-up save adds one policy SELECT for discovery');
 // A marker that names only the current retail version is incomplete. Repair still fixes a paused TLD's kept native
 // price before the marker is replaced; a repeated save then has nothing to do and issued invoices stay as they were.
 $nativePrice=static fn()=>$native->product($target,'register')->plans()->where('billing_period',1)->sole()->prices()->sole();
