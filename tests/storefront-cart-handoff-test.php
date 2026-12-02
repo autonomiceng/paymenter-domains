@@ -117,7 +117,7 @@ foreach ([new DomainException($secret), new DomainException('Domain already in c
 resetWire(['reply'=>static fn()=>'<interface-response><Command>Check</Command><ErrCount>1</ErrCount><Done>true</Done><RRPCode>545</RRPCode></interface-response>']);
 same('error',$store->check('registrar-code-placeholder.com')['status'],'Rejected registrar read remains an error');
 same('545',end($logger->warnings)[1]['registrar_code']??null,'Real Enom parser code reaches the search log');
-// Exercise all three real catch boundaries with typed safe causes; raw messages and nested errors stay private.
+// Search keeps typed safe causes; raw messages and nested errors stay private across search and handoff.
 $faultStore=new class extends Storefront {
     public Throwable $fault;
     public function __construct() {}
@@ -129,10 +129,8 @@ foreach([new \Paymenter\Extensions\Servers\Domains\Services\WriteHeld('registrar
  $context=end($logger->warnings)[1];same('search',$context['phase'],'Search failure carries its phase');
  $expected=$failure instanceof \Paymenter\Extensions\Servers\Domains\Services\WriteHeld?'registrar_read_failed':($failure instanceof \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred?'read_deferred':'eligibility_unconfirmed');
  same($expected,$context['cause'],'Search logs keep structured safe cause');expect(!str_contains(json_encode($context),$secret),'Search logs contain no arbitrary message');
- $component=new App\Livewire\Cart;
- (new ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Services\CartCheckoutRefresh::class,'unavailable'))->invoke(null,$component,$failure);
- same($expected,end($logger->warnings)[1]['cause'],'Checkout failure keeps its structured cause');same('checkout_check',end($logger->warnings)[1]['phase'],'Checkout log names its phase');
- if($failure instanceof \Paymenter\Extensions\Servers\Domains\Services\EligibilityUnconfirmed){same('115',end($logger->warnings)[1]['registrar_code'],'Validated registrar code survives checkout logging');}
+ $checkout=CartHandoffFailure::context($failure,'checkout_check');
+ same(['checkout_check',$expected],[$checkout['phase'],$checkout['cause']],'Checkout diagnostics keep the same structured cause');
 }
 Illuminate\Support\Facades\Event::listen(App\Events\CartItem\Creating::class, static function () use ($secret): never {
     throw new DomainException($secret, previous: new RuntimeException($secret));

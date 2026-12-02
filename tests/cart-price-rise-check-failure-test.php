@@ -2,7 +2,9 @@
 // A price rise shows "Your cart changed" even when the domain check on cart load fails. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerce.php';require __DIR__.'/Support/offer-commerce.php';
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,CartCheckoutRefresh,CartNotice,EligibilityUnconfirmed};
+use App\Models\Order;
+use Illuminate\Support\Facades\Log;
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,CartCheckoutRefresh,CartNotice,CheckoutRefreshTimeout,EligibilityUnconfirmed,ReadDeferred};
 extract(offerCommerceFixture());$user=commerceUser();$cart=commerceCart($user);
 $line=commerceAdd($cart,$storefront->offer('com','register',1)['product'],'risen-price-placeholder.com');
 Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$cart->ulid);
@@ -71,18 +73,44 @@ $admission->succeed=false;
 $call($restored,'updateQuantity',[$line->id,1],null,static function():void{});
 same(null,CartNotice::get($restored),'A relevant edit clears the failed check before rendering');
 commerceAdd($cart,commerceHosting(),'');
-foreach ([new Paymenter\Extensions\Servers\Domains\Services\CheckoutRefreshTimeout,new Paymenter\Extensions\Servers\Domains\Services\ReadDeferred] as $removeDomain=>$error) {
+$orderCount=Order::count();
+$checkout=static function(App\Livewire\Cart $component)use($call,$user,$orderCount):void{
+    $stopped=false;
+    $call($component,'checkout',[['contact'=>commerceOrderContact($user),'save_account'=>false]],null,static function()use(&$stopped):void{$stopped=true;});
+    expect($stopped,'Checkout stops before the native action');
+    same($orderCount,Order::count(),'Checkout creates no native order');
+};
+$offersRecovery=static function(array $notice):void{
+    expect(preg_match('/\b(?:retry|try again)\b/i',$notice['text'])===1,'The notice offers a retry');
+    expect(preg_match('/\bremove\b/i',$notice['text'])===1,'The notice offers domain removal');
+};
+Log::spy();
+$admission->failure=new EligibilityUnconfirmed('115');
+$checkout(new App\Livewire\Cart);
+Log::shouldHaveReceived('warning')->withArgs(static fn ($message,$details)=>
+    ($details['phase']??null)==='checkout_check'&&($details['cause']??null)==='eligibility_unconfirmed'&&($details['registrar_code']??null)==='115'
+)->once();
+$privateDetail='synthetic private checkout detail';
+$admission->failure=new RuntimeException($privateDetail);
+$checkout($refused=new App\Livewire\Cart);
+$notice=CartNotice::get($refused);
+same(['error',['risen-price-placeholder.com']],[$notice['type']??null,$notice['names']??null],'Unexpected failure marks the affected domain');
+same(CartCheckoutRefresh::UNCHECKED_TITLE,$notice['title']??null,'An unexpected failure keeps the checkout refusal reason');
+expect(!str_contains(json_encode($notice),$privateDetail),'The notice withholds internal error detail');
+$offersRecovery($notice);
+
+foreach ([new CheckoutRefreshTimeout,new ReadDeferred] as $removeDomain=>$error) {
     $baseline(null);$admission->failure=$error;$show($restored=new App\Livewire\Cart);
     $notice=CartNotice::get($restored);
     same(['risen-price-placeholder.com'],$notice['names'],'A deferred check names the domain');
-    expect(str_contains($notice['text'],'Try again shortly.')&&str_contains($notice['text'],'remove it from your cart'),'A deferred check explains retry and removal');
+    $offersRecovery($notice);
     $dehydrate($restored,$context);
+    same('',$context->memo['domains_quote'],'A deferred check withholds the quote');
     same(null,$line->fresh()->checkout_config[CartAdmission::PRICE]??null,'Hidden prices cannot be remembered as displayed');
     if ($removeDomain) { $line->delete(); Illuminate\Support\Once::flush(); }
     $hydrate($retry=new App\Livewire\Cart,$context->memo);$retry->total=$restored->total;
-    $admission->succeed=true;$stopped=false;
-    $call($retry,'checkout',[['contact'=>commerceOrderContact($user),'save_account'=>false]],null,static function()use(&$stopped):void{$stopped=true;});
-    expect($stopped,'The first successful retry stops before native checkout');
+    $admission->succeed=true;
+    $checkout($retry);
     $show($retry);$dehydrate($retry,$context);
     expect($removeDomain ? $context->memo['domains_quote']===null && (float)$retry->total->total===5.0 : !empty($context->memo['domains_quote']),
         'The retry displays the recovered domain quote or the remaining hosting total before the next click');
