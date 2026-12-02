@@ -125,6 +125,13 @@ final class OfferState
         return new Facts($v['terms'], $v['registryFields'], $v['renewalSafe'], $v['requiresNameservers'],
             $v['autoRenewOnly'], $v['source'], new \DateTimeImmutable($v['observedAt']), new \DateTimeImmutable($v['freshUntil']), $expansion);
     }
+
+    /** A saved observation only has an age and terms to reuse when it can be read. */
+    public static function savedFacts(?string $json): ?Facts
+    {
+        try { return self::facts($json); } catch (\Throwable) { return null; }
+    }
+
     /** TEST NameSilo evidence is an extra gate; callers still check ordinary freshness. */
     public static function testFactsAccepted(AccountBinding $binding, string $tld, ?Facts $facts, Clock $clock): bool
     { return Offers::testFactsAccepted($binding, $tld, $facts, $clock); }

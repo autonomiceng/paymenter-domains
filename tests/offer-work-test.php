@@ -8,10 +8,10 @@ require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/accounts.php';
 
 use Illuminate\Support\Facades\{DB, Schema};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Context, Edit, FeedObserved, Intent, Projection, Query, Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Context, Cost, Edit, FeedObserved, Intent, OfferState, Projection, Query, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Driver, OfferFeed, ReadAdapter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
@@ -314,6 +314,40 @@ $clock->time = $clock->time->modify('+301 seconds'); $before = count($wire->call
 $worker->wake($b); $worker->tick(2); $worker->tick(2);
 same('ready', $worker->status($b, 'com')['state'], 'Sold set automatically requests unknown metadata');
 same(2, count($wire->calls) - $before, 'Sold-set warming uses two metadata reads and no full-list sweep');
+
+// Damage the first ending after the worker checks the sold set, just before its buffered cost write.
+same(true, $read()->available, 'The affected offer starts with accepted facts and current prices');
+$clock->time = $clock->time->modify('+61 seconds');
+$com = DB::table('domains_tlds')->where('server_id', $b->serverId)->where('tld', 'com');
+$damaged = OfferState::decode($com->value('catalogue_facts'));
+$damaged['observedAt'] = 'invalid observation time';
+$afterFeed = static fn () => $com->update(['catalogue_facts' => OfferState::json($damaged)]);
+$pending = [];
+foreach (['com' => '8.0000', 'org' => '9.0000'] as $ending => $total) {
+    $cost = new Cost('register', 1, true, $total, CostUnit::TermTotal, 'enom_bulk_bucket_1',
+        $clock->now(), $clock->now()->modify('+1 day'));
+    $pending[] = ['tld' => $ending, 'costs' => [OfferState::encodeCost($cost)]];
+}
+$work = OfferState::decode($q->value('offer_work'));
+$q->update(['offer_work' => OfferState::json([...$work, 'pending' => $pending])]);
+$before = count($wire->calls);
+same('worked', $worker->accountTurn($b->serverId), 'Unreadable facts cannot fail a buffered price turn');
+same(0, $worker->status($b)['remaining'], 'The feed drains past the damaged ending to its sibling');
+$costs = OfferState::query('domains_prices')->where('server_id', $b->serverId)->where('action', 'register')
+    ->where('term', 1)->whereIn('tld', ['com', 'org'])->get()->keyBy('tld');
+same(['8.0000', '9.0000'], [OfferState::savedCost($costs['com'])->total, OfferState::savedCost($costs['org'])->total],
+    'Both endings commit their observed costs');
+same($before, count($wire->calls), 'Draining prices does not fetch or fabricate facts');
+same('unknown_facts', $read()->reason, 'Cost publication keeps the affected offer unavailable without current facts');
+$expected = $read()->revision;
+$locked = DB::transaction(static fn () => $writer->readOffers(new Query($b, ['com'], 'register', expected: ['com' => $expected]), Context::Locked)[0]);
+same(false, $locked->available, 'A current price and revision cannot authorize checkout without facts');
+$worker->requestSoldFacts($b, 'com');
+$worker->accountTurn($b->serverId);
+same($before + 2, count($wire->calls), 'The sold-set hint brings the ordinary facts refresh forward');
+same('ready', $worker->status($b, 'com')['state'], 'The worker saves fresh accepted facts');
+same(true, $read()->available, 'Fresh facts reopen the offer using the committed prices');
+
 $clock->time = $clock->time->modify('+31 days'); $before = count($wire->calls);
 $worker->tick(2); $worker->tick(2); $worker->tick(2); $worker->tick(2);
 same(2, count($wire->calls) - $before, 'Sold-set facts expire independently and refresh automatically');
