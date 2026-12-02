@@ -88,10 +88,15 @@ final class RequestFacts
                     $out['registrar_reply']=$reply->words();
                 }
             }
-            $paid=$op->invoice_id||in_array($op->action,self::PAID_ACTIONS,true);$reversals=[];
+            $paid=$op->invoice_id||in_array($op->action,self::PAID_ACTIONS,true);$reversals=[];$invoice=null;
             if ($paid) {
                 $out['invoice']=$op->invoice_id ? Facts::invoiceName((int)$op->invoice_id) : null;
-                if ($op->invoice_id) { $out['payment_reversed']=self::paymentReversed($op,$reversals);$out['invoice_state']=self::invoiceState($op,$reversals); }
+                if ($op->invoice_id) {
+                    // The preloaded invoice has only id and status. Amount and reversal reads need the full row.
+                    $invoice = \App\Models\Invoice::find($op->invoice_id);
+                    $out['payment_reversed'] = self::paymentReversed($invoice, $reversals);
+                    $out['invoice_state'] = self::invoiceState($op, $invoice, $reversals);
+                }
                 $out['invoice_sub']=$op->invoice_id ? (array_key_exists('auto_pay',$f) ? Labels::autoPay($f['auto_pay_result']??$f['auto_pay']) : null) : 'No invoice linked. No action needed.';
             }
             if (array_key_exists('auto_pay',$f)) { $out['auto_pay']=Labels::autoPay($f['auto_pay_result']??$f['auto_pay']); }
@@ -151,7 +156,7 @@ final class RequestFacts
             // receipt, no return still on its way, no open dispute or refund (the reads refundLimit uses). Otherwise the refund row
             // keeps its next step. The amount is this request's own line, not the invoice's.
             if ($op->state==='rejected'&&($out['refund']??null)==='No credit added'&&is_array($reversals)
-                &&($invoice=\App\Models\Invoice::find($op->invoice_id))!==null
+                &&$invoice!==null
                 &&($total=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->total))>0
                 &&array_sum(array_map(fn($r)=>[$r['kind']??null,$r['status']??null]===['dispute','lost']&&is_int($r['amount_minor']??null)?$r['amount_minor']:0,$reversals))>=$total
                 &&self::nothingLeft((int)$op->invoice_id)) {
@@ -636,9 +641,9 @@ final class RequestFacts
     /** Refunds and disputes the gateway recorded on the request's own invoice, so staff see money we no longer hold.
      * Null when there are none; ['words'=>null] when they could not be read. */
     /** The invoice's current state in a word. A refund or dispute after payment has its own Payment row. */
-    private static function invoiceState(Operation $op, ?array $reversals): ?string
+    private static function invoiceState(Operation $op, ?\App\Models\Invoice $invoice, ?array $reversals): ?string
     {
-        if(self::invoiceStatus($op)==='paid'&&($invoice=\App\Models\Invoice::find($op->invoice_id))){
+        if($invoice?->status==='paid'){
             try{
                 $refund=$op->funding['refund']??null;$original=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::originalRefund($op);
                 // What actually went back: a share released after a lost dispute no longer counts as refunded.
@@ -649,7 +654,7 @@ final class RequestFacts
                 if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['amount_minor']??null)&&$row['amount_minor']>0){$minor+=$row['amount_minor'];}
             }if($minor>0&&$minor>=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->total)){return 'Refunded';}}catch(\Throwable){}
         }
-        return match(self::invoiceStatus($op)){'paid'=>'Paid','pending'=>'Not paid','cancelled'=>'Cancelled',default=>null};
+        return match($invoice?->status){'paid'=>'Paid','pending'=>'Not paid','cancelled'=>'Cancelled',default=>null};
     }
     /** Why staff see less returned than this request paid, from the money still held on its invoice. $none: nothing was
      * returned yet. Null when nothing limits the return or the invoice money cannot be read; other rows cover a read failure. */
@@ -694,9 +699,9 @@ final class RequestFacts
         $own=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$item->price)*(int)$item->quantity;
         return $own>0?min($own,$total):$total;
     }
-    private static function paymentReversed(Operation $op, ?array &$rows): ?array
+    private static function paymentReversed(?\App\Models\Invoice $invoice, ?array &$rows): ?array
     {
-        $invoice=\App\Models\Invoice::find($op->invoice_id); if (!$invoice) { return null; }
+        if (!$invoice) { return null; }
         try { $rows=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($invoice); }
         catch (\Throwable) { $rows=null;return ['words'=>null,'act'=>true]; }
         $lines=[];$act=false;$hold=null;
