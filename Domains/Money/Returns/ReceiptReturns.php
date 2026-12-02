@@ -65,7 +65,8 @@ final class ReceiptReturns
         $money=InvoiceMoney::load($l,(int)$op->invoice_id);$done=RefundPayment::lateCredited($op);$allocations=[];$payments=[];$minor=0;
         foreach($l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->sortBy('id') as $row){
             if(PricingRule::minor($row->amount)<=0||!self::capable($row->gateway)){continue;}
-            $entry=collect($money['ledger'])->first(fn($r)=>$r['gateway_id']===(int)$row->gateway_id&&$r['payment_intent_id']===$row->transaction_id&&$r['allocation_key']===self::CLOSED_ALLOCATION);
+            $entry = InvoiceMoney::ledgerAllocation($money,
+                ['gateway_id'=>(int)$row->gateway_id, 'receipt'=>$row->transaction_id], self::CLOSED_ALLOCATION);
             if($existingOnly&&!$entry){continue;}
             $gross=$entry?(int)$entry['amount_minor']:InvoiceMoney::heldFor($money,(int)$row->id)['card'];
             $prior=$done[$row->id]??0;if($gross===0||$prior===$gross){continue;}
@@ -301,7 +302,14 @@ final class ReceiptReturns
         if($money['overdrawn']||array_filter($money['receipts'],fn($r)=>$r['hold'])){return self::REVIEW;}
         try{$effective=self::effective($op);}catch(\DomainException){return self::REVIEW;} // An unreadable released credit.
         foreach($effective as $p){if(($p['to']??null)==='account_credit'){$bridge+=PricingRule::minor($p['amount']);}}
-        foreach($effective as $p){if(($p['to']??null)!=='original_payment'){continue;}$bridge+=$p['bridge_minor'];foreach($p['allocations'] as $a){$entry=collect($money['ledger'])->first(fn($e)=>$e['gateway_id']===$a['gateway_id']&&$e['payment_intent_id']===$a['receipt']&&$e['allocation_key']===($a['gateway_key']??$a['key']));$states[]=$entry['state']??$op->funding['receipt_return_results'][$a['key']]['state']??'reserved';}}
+        foreach ($effective as $p) {
+            if (($p['to'] ?? null) !== 'original_payment') { continue; }
+            $bridge += $p['bridge_minor'];
+            foreach ($p['allocations'] as $a) {
+                $entry = InvoiceMoney::ledgerAllocation($money, $a, $a['gateway_key'] ?? $a['key']);
+                $states[] = $entry['state'] ?? $op->funding['receipt_return_results'][$a['key']]['state'] ?? 'reserved';
+            }
+        }
         if(!$states&&$bridge===0){return null;}
         if(array_intersect($states,['review'])){return self::REVIEW;}
         if(array_diff($states,['refunded','credited'])){return ['Refund processing','We are returning your payment and checking its progress automatically.'];}
@@ -316,7 +324,7 @@ final class ReceiptReturns
         $local=[];
         foreach(self::plans($op) as $plan){foreach($plan['allocations'] as $a){
             if(isset($a['gateway_key'])||!empty($op->funding['receipt_return_results'][$a['key']])){continue;}
-            $entry=collect($money['ledger'])->first(fn($r)=>$r['gateway_id']===$a['gateway_id']&&$r['payment_intent_id']===$a['receipt']&&$r['allocation_key']===$a['key']);
+            $entry = InvoiceMoney::ledgerAllocation($money, $a, $a['key']);
             if(!$entry){$local[]=$a;}
         }}
         return $local;
@@ -333,7 +341,7 @@ final class ReceiptReturns
         $known=$op->funding['receipt_return_results'][$key]??[];
         if($known){return;} // Sending and gateway-owned results can never be released.
         $money=$reason==='recovery'?InvoiceMoney::lockedRecord($l,(int)$op->invoice_id,Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->lockForUpdate()->get(),$key):InvoiceMoney::load($l,(int)$op->invoice_id,$key);
-        $entry=collect($money['ledger'])->first(fn($r)=>$r['gateway_id']===$a['gateway_id']&&$r['payment_intent_id']===$a['receipt']&&$r['allocation_key']===($a['gateway_key']??$key));
+        $entry = InvoiceMoney::ledgerAllocation($money, $a, $a['gateway_key'] ?? $key);
         if($entry){
             $result=[...$entry,'amount_minor'=>(int)$entry['amount_minor']];
             if(isset($entry['return_key'])){$result['key']=$entry['return_key'];}
@@ -442,8 +450,7 @@ final class ReceiptReturns
                             self::requireReceipt($op, $l['domain'], $l['transactions']->firstWhere('id', $a['transaction_id']),
                                 $l['invoices']->firstWhere('id', $op->invoice_id), $a);
                             $money = InvoiceMoney::load($l, (int) $op->invoice_id, $a['key']);
-                            $entry = collect($money['ledger'])->first(fn ($entry) => $entry['gateway_id'] === $a['gateway_id']
-                                && $entry['payment_intent_id'] === $a['receipt'] && $entry['allocation_key'] === $a['key']);
+                            $entry = InvoiceMoney::ledgerAllocation($money, $a, $a['key']);
                             if ($entry) {
                                 if ($entry['state'] === 'sending') { return [false, null]; }
                                 $result = [...$entry, 'amount_minor' => (int) $entry['amount_minor']];

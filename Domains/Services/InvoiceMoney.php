@@ -121,6 +121,13 @@ final class InvoiceMoney
             'attentionFingerprint'=>hash('sha256',json_encode([$rows,$funding,$ledger],JSON_THROW_ON_ERROR))];
     }
 
+    /** First ledger row matching the receipt identity and the caller's chosen allocation key. */
+    public static function ledgerAllocation(array $money, array $receipt, mixed $key): ?array
+    {
+        return collect($money['ledger'])->first(fn ($entry) => $entry['gateway_id'] === $receipt['gateway_id']
+            && $entry['payment_intent_id'] === $receipt['receipt'] && $entry['allocation_key'] === $key);
+    }
+
     /** Plain native rows (cardOk supplied by load), peer funding arrays and raw gateway ledger rows. No queries or I/O. */
     public static function record(iterable $rows, iterable $peers, array $ledger, bool $ownerHold = false): array
     {
