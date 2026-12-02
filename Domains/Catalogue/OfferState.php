@@ -172,15 +172,11 @@ final class OfferState
      * retail upgrade, which repairs kept native prices before the marker is replaced. */
     public static function currentPublication(?string $marker): bool
     {
-        try { $saved = self::decode($marker); } catch (\Throwable) { return false; }
-        $keys = array_keys($saved); sort($keys);
-        if ($keys !== ['defaults', 'offer', 'retailRule', 'selection']) { return false; }
-        foreach ($saved as $value) { if (!is_int($value) || $value < 0) { return false; } }
-        return $saved['retailRule'] === Retail::VERSION;
+        return self::published($marker)?->retailRule === Retail::VERSION;
     }
     /** The saved publication, or null when there is none or it can't be read. Null reads as publication pending,
      * so a bad marker never counts as current. A marker without retailRule predates retail versions. */
-    private static function published(mixed $marker): ?Revision
+    public static function published(mixed $marker): ?Revision
     {
         try { $saved = self::decode($marker); } catch (\JsonException|\TypeError) { return null; }
         $keys = array_keys($saved); sort($keys);

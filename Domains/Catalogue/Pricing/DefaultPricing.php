@@ -52,7 +52,9 @@ final class DefaultPricing
         BusinessSetting::saveLocked(PricingRules::KEY,$rule);
         BusinessSetting::saveLocked(CardFee::KEY,$fee);
         $targets=[];$accounts=Account::orderBy('server_id')->lockForUpdate()->get()->keyBy('server_id');
-        foreach(Tld::orderBy('id')->lockForUpdate()->get() as $t){
+        $tlds=Tld::orderBy('id')->lockForUpdate()->get();
+        $policies=DB::table('domains_sales_policies')->whereIn('tld',$tlds->pluck('tld')->unique())->orderBy('tld')->get()->keyBy('tld');
+        foreach($tlds as $t){
             $a=$accounts[$t->server_id]??null;
             if($a===null||$t->account_fingerprint!==$a->account_fingerprint||$t->registrar_key!==$a->registrar_key){continue;}
             // Read the saved rule independently of the new fee; unreadable rules keep their TLD warning.
@@ -61,7 +63,7 @@ final class DefaultPricing
             catch(\DomainException|\InvalidArgumentException){continue;}
             if($own!==null&&$own['mode']!=='markup_fee_percent'){continue;}
             $feeMode=($own??$rule)['mode']==='markup_fee_percent';
-            if(!self::pending($t,$a)&&!($own===null&&$ruleChanged)&&!($feeMode&&$feeChanged)){continue;}
+            if(!self::pending($t,$a,$policies->get($t->tld))&&!($own===null&&$ruleChanged)&&!($feeMode&&$feeChanged)){continue;}
             $targets[$t->server_id][]=['id'=>(int)$t->id,'pricing'=>['own'=>$own,'rule'=>Pricing::rule($t,$rule,$fee)]];
             // Failed publications must not leave old prices purchasable after the shared rule changes.
             $t->increment('catalogue_revision');
@@ -70,12 +72,12 @@ final class DefaultPricing
     }
 
     /** Discovery invalidates the offer revision before publication. A failed turn remains pending. */
-    private static function pending(Tld $t, Account $a): bool
+    private static function pending(Tld $t, Account $a, ?object $policy): bool
     {
         try{
-            $published=OfferState::decode($t->catalogue_published_revision);
-            $revision=OfferState::revision($t,OfferState::decode($a->catalogue_defaults),DB::table('domains_sales_policies')->where('tld',$t->tld)->first());
-            return ($published['offer']??null)!==$revision->offer||($published['defaults']??null)!==$revision->defaults||($published['selection']??null)!==$revision->selection;
+            $published=OfferState::published($t->catalogue_published_revision);
+            return $published===null||!$published->matches(
+                OfferState::revision($t,OfferState::decode($a->catalogue_defaults),$policy));
         }
         catch(\JsonException|\TypeError){return true;}
     }
