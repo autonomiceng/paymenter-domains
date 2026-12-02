@@ -66,8 +66,6 @@ abstract class RegistrationBridge implements AdmittedRegistrarDriver, WriteGate
     }
     final public function transferIn(AdmittedOperation $op, RequestContext $context): DriverResult
     { return $this->dispatch($op, $context, Action::Transfer); }
-    final public function renew(AdmittedOperation $op, RequestContext $context): DriverResult
-    { $this->requireEnabled(Action::Renew); throw new WriteHeld('write_acceptance_required'); }
     final public function __debugInfo(): array { return ['registrar' => $this->binding->registrarKey]; }
     final public function __serialize(): never { throw new \LogicException('Write bridges cannot be persisted.'); }
     final public function __clone(): void { throw new \LogicException('Write bridges cannot be cloned.'); }

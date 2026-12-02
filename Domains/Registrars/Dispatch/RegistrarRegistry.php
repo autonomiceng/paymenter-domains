@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 
-use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, AdoptionSource, Clock, CredentialAuthenticator, RegistrarDriver};
+use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, AdoptionSource, AdmittedRegistrarDriver, Clock, CredentialAuthenticator, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit, EnomTestCalls, IdentityRefused, LocalAccountEnrollment, NameSiloSandbox};
 
@@ -93,7 +93,7 @@ final class RegistrarRegistry
             $driver = $factory($binding, $this->credentials($binding->registrarKey, $credentials)); }
         catch (IdentityRefused $error) { throw new IdentityRefused($error->reason); }
         catch (\Throwable) { throw new \RuntimeException('Registrar reader could not be created.'); }
-        if (!$driver instanceof RegistrarDriver || $driver instanceof \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver) {
+        if (!$driver instanceof RegistrarDriver || $driver instanceof AdmittedRegistrarDriver || $driver instanceof RenewalWriter) {
             throw new \RuntimeException('Registrar reader factory returned an invalid handle.');
         }
         $binding->requireMatch($driver->binding());
@@ -108,7 +108,7 @@ final class RegistrarRegistry
             $driver=$factory($binding,$this->credentials($binding->registrarKey,$credentials));
         } catch (IdentityRefused $error) { throw new IdentityRefused($error->reason); }
         catch (\Throwable) { throw new \RuntimeException('Registrar preflight reader could not be created.'); }
-        if(!$driver instanceof RegistrarDriver||$driver instanceof \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver){
+        if (!$driver instanceof RegistrarDriver || $driver instanceof AdmittedRegistrarDriver || $driver instanceof RenewalWriter) {
             throw new \RuntimeException('Registrar preflight factory returned an invalid handle.');
         }
         $binding->requireMatch($driver->binding());return $driver;
@@ -127,7 +127,7 @@ final class RegistrarRegistry
         $this->requireAdoptionSource($binding->registrarKey);
         $factory = $this->entry($binding->registrarKey)[6];
         $reader = $factory($binding, $this->credentials($binding->registrarKey, $credentials), $clock);
-        if (!$reader instanceof AdoptionSource || $reader instanceof \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver) {
+        if (!$reader instanceof AdoptionSource || $reader instanceof AdmittedRegistrarDriver || $reader instanceof RenewalWriter) {
             throw new \DomainException('Invalid import reader.');
         }
         $binding->requireMatch($reader->binding());

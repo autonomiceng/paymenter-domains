@@ -24,7 +24,6 @@ $proxy = new class implements AdmittedRegistrarDriver, WriteGate {
         if ($this->before) { ($this->before)($op, $ctx); } return $this->bridge->register($op, $ctx);
     }
     public function transferIn(AdmittedOperation $op, RequestContext $ctx): DriverResult { return $this->bridge->transferIn($op, $ctx); }
-    public function renew(AdmittedOperation $op, RequestContext $ctx): DriverResult { return $this->bridge->renew($op, $ctx); }
 };
 $build = static function ($binding, ?WriteFeatures $features = null, ?WriteAcceptance $acceptance = null) use (&$engine, $claims, $preflight, $clock, $proxy, $transport) {
     $features ??= new WriteFeatures(registration: true);
