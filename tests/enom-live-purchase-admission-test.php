@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Auth, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationAttempts};
 use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, LiveActivation, NativeCatalogue, OperationClaims, PricingRule, Runtime, RuntimeDispatch, RuntimeWork, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
@@ -108,7 +108,9 @@ $resumeThroughQueue = static function (Operation $order, DateTimeImmutable $at) 
         $worker->runNextJob('database', $name, $options);
         $sealed = $order->fresh()->acquisitionSealWindow();
         return [$published, $paused, $resumed, $purchases(),
-            $window !== null && $sealed === $window->seal(false)];
+            $window !== null && ($sealed['authority_id'] ?? null) === $window->authorityId
+                && ($sealed['start'] ?? null) === OperationAttempts::at($window->start)
+                && ($sealed['end'] ?? null) === OperationAttempts::at($window->effectiveEnd())];
     } finally {
         Queue::swap($previous);
         config(['queue.default' => $default, 'queue.connections.database.queue' => $defaultName]);
