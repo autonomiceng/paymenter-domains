@@ -13,14 +13,28 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult
 use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, LiveActivation, NativeCatalogue, OperationClaims, PricingRule, Runtime, RuntimeDispatch, RuntimeWork, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
-$liveTransferRuntime = true;
-require __DIR__.'/enom-live-transfer-test.php';
-$nativeSuccessful = false;
+$transferEnvironment = 'live';
+$purchaseReply = static function (array $form): string {
+    same(0, DB::transactionLevel(), 'Purchase fixture requests stay outside financial locks');
+    same('https://reseller.enom.com/interface.asp', $GLOBALS['enomWire']['options'][CURLOPT_URL], 'Purchase uses the Live route');
+    $command = $form['Command'];
+    $body = match ($command) {
+        'Check' => '<Domains><Domain><Name>'.$form['SLD'].'.'.$form['TLD'].'</Name><RRPCode>210</RRPCode>'
+            .'<IsPremium>0</IsPremium><IsPlatinum>0</IsPlatinum><IsEAP>0</IsEAP></Domain></Domains>',
+        'GetBalance' => '<AvailableBalance>100.00</AvailableBalance>',
+        'PE_GetProductPrice' => '<ProductPrice><ProductEnabled>true</ProductEnabled><Price>10.0000</Price></ProductPrice>',
+        'Purchase' => '<RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-21</ExpirationDate>',
+        default => throw new LogicException('Unreviewed Purchase fixture command '.$command),
+    };
+    return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
+};
+require __DIR__.'/Support/enom-transfer-setup.php';
+same([0, 0, 0], [App\Models\Order::count(), App\Models\Invoice::count(), Operation::count()],
+    'Purchase starts before any native orders, invoices or registrar operations');
 
 $reset();
-$config = 'domains.enom_live.accounts.live-uid.daily_spend_limit_usd';
-config(['domains.enom_live.registration' => true, $config => '300.00']);
-$write('activate', ['registration' => true, 'renewal' => true, 'management' => false, 'transfer' => true, 'confirmed' => true]);
+config(['domains.enom_live.registration' => true, 'domains.enom_live.accounts.live-uid.daily_spend_limit_usd' => '300.00']);
+$write('activate', ['registration' => true, 'renewal' => true, 'management' => false, 'transfer' => false, 'confirmed' => true]);
 $write('publish', [], $tld->id);
 $product = app(NativeCatalogue::class)->product($tld->fresh(), 'register');
 expect($product !== null, 'Synthetic Live registration is active');
@@ -32,13 +46,8 @@ $setTime = static function (DateTimeImmutable $time) use ($clock): void {
 $wire = static function (bool $funded = true, string $registrationPrice = '10.0000') use ($reset, $setupReply): void {
     $reset();
     $GLOBALS['enomWire']['reply'] = static function (array $form) use ($setupReply, $funded, $registrationPrice): string {
-        if ($form['Command'] === 'Purchase') {
-            return '<interface-response><Command>Purchase</Command><ErrCount>0</ErrCount><Done>true</Done>'
-                .'<RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-21</ExpirationDate></interface-response>';
-        }
         $reply = $setupReply($form);
         return match ($form['Command']) {
-            'Check' => str_replace('<RRPCode>211</RRPCode>', '<RRPCode>210</RRPCode>', $reply),
             'GetBalance' => $funded ? $reply : str_replace('<AvailableBalance>100.00</AvailableBalance>', '<AvailableBalance>0.01</AvailableBalance>', $reply),
             'PE_GetProductPrice' => str_replace('<Price>10.0000</Price>', '<Price>'.$registrationPrice.'</Price>', $reply),
             default => $reply,
@@ -156,7 +165,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     $setTime($day->modify('+'.(4 * $index).' days'));
     $wire();
     Auth::setUser($staff);
-    installedOfferEvidence($binding, $clock, true);
+    installedOfferEvidence($binding, $clock);
     DB::table('domains_runtime_turns')->where('server_id', $server->id)->update(['finished_at' => $clock->now()->getTimestamp()]);
     $cart = commerceCart($user);
     $name = placeholderComFixtureName('live-admission-'.$case.'-placeholder.com');
@@ -166,7 +175,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     App\Helpers\ExtensionHelper::addPayment($order->invoice_id, null, $order->amount);
     $setTime($clock->now()->modify('+31 seconds'));
     Auth::setUser($staff);
-    installedOfferEvidence($binding, $clock, true);
+    installedOfferEvidence($binding, $clock);
     // Let the seal commit, then end the job before the transport consumes its grant.
     $atSeal = static fn () => $setTime($clock->now()->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'));
     $run($order);
@@ -206,7 +215,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
         $queuedWake = $case === 'balance-real-wake';
         $setTime($deadline->modify($queuedWake ? '-5 minutes' : '-120 seconds'));
         Auth::setUser($staff);
-        installedOfferEvidence($binding, $clock, true);
+        installedOfferEvidence($binding, $clock);
         expect(app(OperationClaims::class)->readmitBalance($order->id), 'The last automatic wait admits one replacement before day three');
         if ($queuedWake) {
             $observed[$case] = $resumeThroughQueue($order->fresh(), $clock->now()->modify('+245 seconds'));
@@ -304,7 +313,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
         same(['held', 0], [$order->fresh()->state, $purchases()], 'The earliest retry observes the 900-second pacing');
         $setTime($firstWait->modify('+901 seconds'));
         Auth::setUser($staff);
-        installedOfferEvidence($binding, $clock, true);
+        installedOfferEvidence($binding, $clock);
         $run($order);
         $order->refresh();
         if ($case === 'funded') {
