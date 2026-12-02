@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\Server;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RegistrarDriver};
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 
@@ -279,6 +279,18 @@ final class AccountBindings
         $this->server($serverId);
         $account = Account::where('server_id', $serverId)->firstOrFail();
         return $this->registry->reader($this->binding($account), $this->configuration($account, true), $balanceOnly);
+    }
+
+    public function acquisitionPreflightReader(AccountBinding $expected, Action $action): RegistrarDriver
+    {
+        $targeted = $expected->registrarKey === 'enom' && match ($action) {
+            Action::Register => EnomTestRegistration::enabled($expected),
+            Action::Transfer => EnomTestTransfer::enabled($expected),
+            default => false,
+        };
+        $reader = $targeted ? $this->registrationPreflightReader($expected) : $this->reader($expected->serverId);
+        $expected->requireMatch($reader->binding());
+        return $reader;
     }
 
     /** Bound real reads for one targeted, paid TEST acquisition preflight. */

@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\SealPreflight;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, DispatchReadiness, RequestContext, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, BalanceRetries, ContactSetup, EnomTestTransfer, OperationClaims, RegistrationProfiles, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
 /** Both observations are unlocked. The second immediately precedes the seal and local consumption. */
 final readonly class TransferPreflight implements SealPreflight
 {
@@ -32,12 +32,7 @@ final readonly class TransferPreflight implements SealPreflight
     {
         OperationClaims::outside(); $query = OperationClaims::query($op, $domain); $this->features->requireEnabled(Action::Transfer);
         if ($query->action !== Action::Transfer || $query->years !== 1 || !TransferInputs::validCode($op->payload['epp'] ?? null)) { throw new \DomainException('Transfer inputs incomplete.'); }
-        $retryBalance=null;
-        if(BalanceRetries::active($op)){
-            $probe=$context->binding->registrarKey==='enom'&&EnomTestTransfer::enabled($context->binding)
-                ?$this->bindings->registrationPreflightReader($context->binding):$this->bindings->reader($context->binding->serverId);
-            $context->binding->requireMatch($probe->binding());$retryBalance=BalanceRetries::probe($op,$probe,$context);
-        }
+        $retryBalance = BalanceRetries::probe($op, $this->bindings, $context, Action::Transfer);
         ContactSetup::requireReady($op); $privacy = $op->payload['privacy'] ?? false; $servers = $op->payload['nameservers'] ?? [];
         if (!is_bool($privacy)) { throw new WriteHeld('order_not_supported'); }
         if ($context->binding->registrarKey === 'enom') {
@@ -50,7 +45,7 @@ final readonly class TransferPreflight implements SealPreflight
             if (!$this->profiles->hasProof($op)) { $this->profiles->prepare($op, $context); }
         }
         $capability = $this->accepted->requireCurrent($context->binding, $query, $op);
-        $reader = $context->binding->registrarKey==='enom'&&EnomTestTransfer::enabled($context->binding)?$this->bindings->registrationPreflightReader($context->binding):$this->bindings->reader($context->binding->serverId); $context->binding->requireMatch($reader->binding());
+        $reader = $this->bindings->acquisitionPreflightReader($context->binding, Action::Transfer);
         $observed = $context->now(); $transfer = $this->precheck->check($query->name, self::selection($op, $domain), $reader, $context);
         $quote = $reader->quote($query, $context); $balance = $retryBalance??BalanceReads::read($reader, $context, 'preflight');
         WriteMoney::requireRead($context->binding, $quote, $balance);
