@@ -51,4 +51,19 @@ same('$55.00',$storefront->offer('com','register',1)['price'],'An existing fixed
 $staleReview=$review('default_pricing');advanceOfferGeneration();$before=StaffCommands::stamp(Review::ALL_ACCOUNTS);commerceReject(fn()=>$writes->run($staleReview,$data('50.00'),$now));same($before,StaffCommands::stamp(Review::ALL_ACCOUNTS),'Superseded review changes no rule, fee, intent, projection or audit');
 commerceReject(fn()=>$writes->run($review('default_pricing',$binding->serverId),$data('50.00'),$now));
 same($ids,Product::orderBy('id')->pluck('id')->all(),'All saves retain native product identities');same($calls,$reads->calls,'Global save and retry require no provider I/O');
-$nativeSuccessful=true;echo "Offer global pricing: ok\n";
+
+// Publication prechecks use the account's current age policy, not the feed's original deadline.
+foreach([$binding,$second] as $b){
+    App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::KEY],['value'=>'72','type'=>'integer','encrypted'=>false]);
+    foreach(DB::table('domains_prices')->where('server_id',$b->serverId)->get() as $p){
+        $cost=OfferState::decode(costEvidence($p));$cost['source']='enom_bulk_bucket_'.((int)$p->term===3?2:1);
+        $cost['observed_at']=$now->modify('-60 hours')->format(DATE_ATOM);$cost['fresh_until']=$now->modify('-12 hours')->format(DATE_ATOM);
+        DB::table('domains_prices')->where('id',$p->id)->update([...costColumns(OfferState::json($cost))]);
+    }
+}
+$result=$save('41.00');same([],$result['failed'],'Global pricing honors the saved 72-hour policy');
+same('$47.00',$storefront->offer('com','register',1)['price'],'Fresh-under-policy costs publish into native offers');
+foreach([$binding,$second] as $b){App\Models\Server::findOrFail($b->serverId)->settings()->where('key',\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::KEY)->update(['value'=>'24']);}
+$result=$save('42.00');expect(count($result['failed'])>=2,'Shorter account policy rejects the same old observations');
+same($calls,$reads->calls,'Account freshness uses retained prices without provider I/O');
+$nativeSuccessful=true;echo "Offer global pricing and account freshness: ok\n";
