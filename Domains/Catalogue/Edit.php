@@ -14,7 +14,8 @@ final readonly class Edit implements Command
     private function __construct(private AccountBinding $account, private string $ending,
         public string $kind, public ?Intent $intent = null, public ?array $rule = null,
         public ?string $retail = null, public array $actions = [], public ?bool $sellerTransfers = null,
-        public string $pricing = 'keep', public bool $sellerChanged = false, public bool $ruleChanged = false)
+        public string $pricing = 'keep', public bool $sellerChanged = false, public bool $ruleChanged = false,
+        public ?array $expectedPricing = null)
     { CanonicalName::parse('example.'.$ending, [$ending]); }
 
     public static function defaults(AccountBinding $b, string $tld, Intent $intent): self
@@ -53,7 +54,9 @@ final readonly class Edit implements Command
         return new self($b, $tld, 'retail', retail: PricingRule::decimal(PricingRule::units($retail, 2)));
     }
     public static function requestSync(AccountBinding $b, string $tld): self { return new self($b, $tld, 'sync'); }
-    public static function republish(AccountBinding $b, string $tld): self { return new self($b, $tld, 'republish'); }
+    /** A default pricing save supplies the inputs it reviewed and requires current costs. */
+    public static function republish(AccountBinding $b, string $tld, ?array $expectedPricing = null): self
+    { return new self($b, $tld, 'republish', expectedPricing: $expectedPricing); }
     public function binding(): AccountBinding { return $this->account; }
     public function tld(): string { return $this->ending; }
 }

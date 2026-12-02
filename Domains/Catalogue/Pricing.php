@@ -3,6 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
+use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRules};
 
@@ -17,6 +20,33 @@ final class Pricing
     public static function own(Tld $t): ?array
     {
         return OfferState::decode($t->catalogue_intent)['pricing_rule'] ?? null;
+    }
+    public static function matchesPublication(Tld $tld, array $expected): bool
+    {
+        return self::own($tld) === $expected['own'] && self::rule($tld) === $expected['rule'];
+    }
+
+    /** Fresh registration facts require its annual inputs and can retire a longer retained quote. */
+    public static function currentCosts(Tld $tld, AccountBinding $binding, iterable $prices, CatalogueFreshness $freshness, Clock $clock): bool
+    {
+        $now = $clock->now();
+        $facts = OfferState::facts($tld->catalogue_facts);
+        $registrationTerms = $facts?->fresh($now) ? ($facts->terms['register'] ?? null) : null;
+        $required = $registrationTerms ? ['register:1' => true, 'renew:1' => true] : [];
+        $currentTerms = null;
+        $checked = false;
+        foreach ($prices as $price) {
+            if ($price->action === 'register' && (int) $price->term > 1 && $registrationTerms !== null
+                && !in_array((int) $price->term, $registrationTerms, true)) {
+                $currentTerms ??= OfferState::readyFacts($binding, $tld->tld, $facts, $clock);
+                if ($currentTerms) { continue; }
+            }
+            $cost = CurrentCost::read($price);
+            if ($cost === null || !$freshness->cost($cost)->fresh($now)) { return false; }
+            if ($cost->enabled) { unset($required[$cost->key()]); }
+            $checked = true;
+        }
+        return $checked && $required === [];
     }
     public static function rule(?Tld $t=null,?array $default=null,?array $fee=null,bool $lock=false): array
     {

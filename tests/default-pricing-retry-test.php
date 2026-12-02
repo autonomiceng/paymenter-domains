@@ -5,9 +5,9 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Projection,Writer};
-use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRule,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Facts,FactsObserved,Projection,Query,TermSupport,Writer};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Price,Tld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,PricingRule,StaffSettingsReview as Review};
 extract(commerceFixture(registrars:['enom']));tldPanel();$target=$tlds[0];
 $sibling=$target->replicate();$sibling->tld='net';$sibling->save();
 foreach(Price::where('server_id',$target->server_id)->where('tld',$target->tld)->get() as $price){$copy=$price->replicate();$copy->tld='net';$copy->save();}
@@ -43,5 +43,45 @@ foreach(['defaults','selection'] as $component){
     expect($before[2]!==$target->fresh()->catalogue_published_revision,'The stale '.$component.' marker is replaced');
     same(['published'=>0,'failed'=>[],'skipped'=>[]],$save(),'The repaired '.$component.' revision is current on the next save');
 }
+// A required annual observation can expire while a publication waits to enter the writer.
+$requiredRow = DB::table('domains_prices')->where('id', $missing->id);
+$originalDeadline = $requiredRow->value('fresh_until');
+$deadline = $now->modify('+1 second');
+$requiredRow->update(['fresh_until' => $deadline]);
+$expiryWriter = new Writer(new Projection($native), $clock, static function ($command) use ($clock, $deadline): void {
+    if ($command instanceof Edit && $command->kind === 'republish' && DB::transactionLevel() === 0) {
+        $clock->instant = $deadline;
+    }
+}, static fn () => true);
+$before = $priceRows($target);
+$expiryRule = PricingRule::validate(['mode' => 'markup_percent', 'markup' => '45', 'round_up' => 'none']);
+$result = $expiryWriter->defaultPricing(pricingReview($actor->id), $expiryRule, CardFee::NONE);
+same(['published' => 1, 'failed' => ['Synthetic #'.$target->server_id => ['.com']], 'skipped' => []],
+    $result, 'A required cost that expires at admission must leave its offer pending: '.json_encode($result));
+same($before, $priceRows($target), 'Refused publication leaves the saved price rows unchanged');
+$requiredRow->update(['fresh_until' => $originalDeadline]);
+
+// A new term observation may retire a term whose cost was omitted from the latest feed.
+$binding = AccountBindings::binding(Account::where('server_id', $target->server_id)->sole());
+$annual = new Query($binding, ['com'], 'register');
+$long = new Query($binding, ['com'], 'register', 3);
+$clock->instant = $now->modify('+1 hour');
+$retired = Price::where('server_id', $binding->serverId)->where('tld', 'com')->where('action', 'register')->where('term', 3)->sole();
+DB::table('domains_prices')->where('id', $retired->id)->update(['fresh_until' => $clock->now()]);
+$facts = new Facts(['register' => [1], 'renew' => [1], 'transfer' => [1]], [], true, false, false,
+    'synthetic', $clock->now(), $now->modify('+1 day'), TermSupport::evidence($binding, 'com'));
+$writer->apply(new FactsObserved($binding, 'com', $facts), $writer->readOffers($annual, Context::Staff)[0]->revision);
+same(true, $writer->readOffers($annual, Context::Public)[0]->available, 'The current annual term is still offered before the save');
+same('unsupported_term', $writer->readOffers($long, Context::Staff)[0]->reason, 'Current registrar facts withdraw the retained term');
+$newRule = PricingRule::validate(['mode' => 'markup_percent', 'markup' => '50', 'round_up' => 'none']);
+$summary = $writer->defaultPricing(pricingReview($actor->id), $newRule, CardFee::NONE);
+same(['published' => 2, 'failed' => [], 'skipped' => []], $summary, 'An expired retired term does not block the annual publication: '.json_encode($summary));
+$decision = $writer->readOffers($annual, Context::Public)[0];
+same([true, '9.00'], [$decision->available, $decision->retail], 'The supported annual term stays on sale at the new price');
+same('unsupported_term', $writer->readOffers($long, Context::Staff)[0]->reason, 'Republishing annual prices cannot restore the retired term');
+DB::table('domains_prices')->where('server_id', $binding->serverId)->where('tld', 'com')->where('action', 'register')->where('term', 1)->delete();
+$withoutAnnual = $writer->defaultPricing(pricingReview($actor->id), $rule, CardFee::NONE);
+same(['published' => 1, 'failed' => ['Synthetic #'.$target->server_id => ['.com']], 'skipped' => []], $withoutAnnual,
+    'A fresh renewal observation cannot replace an absent annual registration quote: '.json_encode($withoutAnnual));
 same(0,$reads->calls,'Publication retries use only local evidence');
 $nativeSuccessful=true;echo "Default pricing retries missed publications once without republishing current siblings.\n";

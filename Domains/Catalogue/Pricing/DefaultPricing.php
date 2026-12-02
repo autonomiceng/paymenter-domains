@@ -6,9 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Pricing;
 use App\Models\Server;
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, Edit, OfferState, Pricing, StaffCommands, Writer};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BusinessSetting, CardFee, PricingRule, PricingRules, StaffSettingsReview, StorefrontCatalogueCache};
 
@@ -64,7 +62,7 @@ final class DefaultPricing
             if($own!==null&&$own['mode']!=='markup_fee_percent'){continue;}
             $feeMode=($own??$rule)['mode']==='markup_fee_percent';
             if(!self::pending($t,$a)&&!($own===null&&$ruleChanged)&&!($feeMode&&$feeChanged)){continue;}
-            $targets[$t->server_id][]=['id'=>(int)$t->id,'own'=>$own,'rule'=>Pricing::rule($t,$rule,$fee)];
+            $targets[$t->server_id][]=['id'=>(int)$t->id,'pricing'=>['own'=>$own,'rule'=>Pricing::rule($t,$rule,$fee)]];
             // Failed publications must not leave old prices purchasable after the shared rule changes.
             $t->increment('catalogue_revision');
         }
@@ -85,29 +83,16 @@ final class DefaultPricing
     /** Publish one target under current costs; a rule switched since discovery is no longer this save's target. */
     private function republish(Account $a, array $target, string $name, array &$summary): void
     {
-        $id=$target['id'];$t=Tld::findOrFail($id);$pricingChanged=false;
+        $id=$target['id'];$t=Tld::findOrFail($id);
         try{
-            // Compare the saved pricing inputs. The writer rechecks the loaded offer revision under lock.
-            if(Pricing::own($t)!==$target['own']||Pricing::rule($t)!==$target['rule']){return;}
-            $rows=OfferState::query('domains_prices')->where('server_id',$a->server_id)->where('tld',$t->tld)->where('account_fingerprint',$a->account_fingerprint)->where('currency','USD')->get();
-            if($rows->isEmpty()){throw new \DomainException('Current costs required.');}
-            $freshness=CatalogueFreshness::forAccount((int)$a->server_id);
-            foreach($rows as $p){if($p->cost_enabled===null||!$freshness->cost(CurrentCost::read($p))->fresh($this->clock->now())){throw new \DomainException('Current costs required.');}}
+            if(!Pricing::matchesPublication($t,$target['pricing'])){return;}
             $b=AccountBindings::binding($a);
-            // Target discovery precedes this turn. Recheck after acquiring its writer mutexes.
-            $this->writer->withGuard(static function()use($id,$target,&$pricingChanged):void {
-                if(Pricing::own(Tld::findOrFail($id))!==$target['own']){
-                    $pricingChanged=true;throw new \DomainException('TLD pricing changed during publication.');
-                }
-            })->apply(Edit::republish($b,$t->tld),OfferState::revision($t,OfferState::decode($a->catalogue_defaults),DB::table('domains_sales_policies')->where('tld',$t->tld)->first()));
+            $this->writer->apply(Edit::republish($b,$t->tld,$target['pricing']),
+                OfferState::revision($t,OfferState::decode($a->catalogue_defaults),DB::table('domains_sales_policies')->where('tld',$t->tld)->first()));
             $summary['published']++;
         }catch(\Throwable $error){
-            // Cost preflight can fail before the locked check.
-            if(!$pricingChanged){
-                try{$pricingChanged=Pricing::own(Tld::findOrFail($id))!==$target['own'];}
-                catch(\Throwable){/* Preserve the original publication failure when current pricing cannot be read. */}
-            }
-            if($pricingChanged){return;}
+            try{if(!Pricing::matchesPublication(Tld::findOrFail($id),$target['pricing'])){return;}}
+            catch(\Throwable){/* Preserve the original publication failure when current pricing cannot be read. */}
             $summary['failed'][$name.' #'.$a->server_id][]='.'.$t->tld;
             if(!$error instanceof \DomainException){Log::warning('Domains default pricing publish failed.',['tld'=>$t->tld,'exception_class'=>$error::class]);}
         }

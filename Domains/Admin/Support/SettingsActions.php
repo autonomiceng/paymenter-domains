@@ -4,9 +4,11 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,SalesSetup};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,State};
 use Paymenter\Extensions\Servers\Domains\Services\StaffReason;
 use Filament\Actions\{Action,ActionGroup};
@@ -16,7 +18,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,EnomTestSendLimit,EnomTestTransfer,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,EnomTestTransfer,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
 final class SettingsActions
 {
     private const OUTCOME_NEXT='Open the account page before you try again. Orders paused: it saved, so check the label is yours. Not connected and not set up yet: nothing saved. Off in Paymenter: turn it on in Servers first. Anything else: don’t try again here. Check the site logs. Trying again may send another key check.';
@@ -506,23 +508,26 @@ final class SettingsActions
     /** What saving Default pricing publishes: TLDs on enabled accounts, and who waits for a price sync. */
     private static function reach(): array
     {
-        $off=\App\Models\Server::where('extension','Domains')->where('enabled',false)->whereIn('id',Account::pluck('server_id'))->orderBy('id')->pluck('name','id');
+        $accounts=Account::get(['server_id','registrar_key','environment','stable_identity','account_fingerprint'])->keyBy('server_id');
+        $off=\App\Models\Server::where('extension','Domains')->where('enabled',false)->whereIn('id',$accounts->keys())->orderBy('id')->pluck('name','id');
         $tlds=TldFacts::bound(Tld::query())->whereNotIn('server_id',$off->keys())->orderBy('tld')->get();
-        $own=static fn(Tld $t)=>\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::own($t);
+        $own=Pricing::own(...);
         $tlds=$tlds->filter(function(Tld $t)use($own):bool{
             try{$rule=$own($t);return $rule===null||$rule['mode']==='markup_fee_percent';}
             // The table's sell-note names unreadable own rules and their fix; they cannot follow this save.
             catch(\DomainException|\InvalidArgumentException){return false;}
         });
         $followers=$tlds->filter(fn($t)=>$own($t)===null);
-        $prices=\Paymenter\Extensions\Servers\Domains\Models\Price::whereIn('server_id',$followers->pluck('server_id')->unique())->whereIn('tld',$followers->pluck('tld')->unique())->where('currency','USD')->orderBy('id')->get()
+        $servers=$followers->pluck('server_id')->unique()->values()->all();
+        $prices=\Paymenter\Extensions\Servers\Domains\Models\Price::whereIn('server_id',$servers)->whereIn('tld',$followers->pluck('tld')->unique())->where('currency','USD')->orderBy('id')->get()
             ->groupBy(fn($p)=>$p->server_id.':'.$p->registrar_key.':'.$p->account_fingerprint.':'.$p->tld);
-        $now=now()->toDateTimeImmutable();
-        $waiting=$followers->filter(function(Tld $t)use($now,$prices){
+        $freshness=CatalogueFreshness::forAccounts($servers, omitInvalid: true);
+        $clock=app(Clock::class);
+        $waiting=$followers->filter(function(Tld $t)use($accounts,$freshness,$clock,$prices):bool{
             $rows=$prices->get($t->server_id.':'.$t->registrar_key.':'.$t->account_fingerprint.':'.$t->tld,collect());
-            if($rows->isEmpty()){return true;}
-            foreach($rows as $row){try{if($row->cost_enabled===null||!\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost::read($row)->fresh($now)){return true;}}catch(\Throwable){return true;}}
-            return false;
+            if(!isset($accounts[$t->server_id],$freshness[$t->server_id])){return true;}
+            try{return !Pricing::currentCosts($t,AccountBindings::binding($accounts[$t->server_id]),$rows,$freshness[$t->server_id],$clock);}
+            catch(\Throwable){return true;}
         });
         return ['default'=>$followers->count(),'own'=>$tlds->count()-$followers->count(),'waiting'=>$waiting->pluck('tld')->unique()->values()->all(),'off'=>$off->values()->all()];
     }
