@@ -151,9 +151,17 @@ final class RefundProof
             if ($op->started_at !== null || $op->request_fingerprint !== null || array_key_exists('claim', $f) || array_key_exists('seal', $f)) { throw new \DomainException('Unknown attempt identity.'); }
             return;
         }
-        $funded = $op->funding_basis === 'paid_invoice'
-            ? !$r->observed() && !array_key_exists('claim', $f) && !array_key_exists('seal', $f) && RenewalFundingLedger::funded($op, $ledger)
-            : isset($f['claim'], $f['seal']) && $f['claim'] === $f['seal'];
+        $seal = $f['seal'] ?? null;
+        if (is_array($seal) && array_key_exists('attempt_id', $seal)) {
+            $authorization = $op->policy['complimentary'] ?? null;
+            $funded = $op->funding_basis === 'complimentary' && !array_key_exists('claim', $f) && is_array($authorization)
+                && $seal === ['attempt_id' => $r->attempt()->token->attemptId,
+                    'funding' => ['basis' => 'complimentary', 'authorization' => $authorization]];
+        } else {
+            $funded = $op->funding_basis === 'paid_invoice'
+                ? !$r->observed() && !array_key_exists('claim', $f) && !array_key_exists('seal', $f) && RenewalFundingLedger::funded($op, $ledger)
+                : isset($f['claim'], $f['seal']) && $f['claim'] === $f['seal'];
+        }
         $claimKey = $r->claimKey();
         if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved'], true) || !$r->locallyRefused() || $r->reply() !== self::REFUSAL
             || !is_string($claimKey) || !preg_match('/^[a-f0-9]{32}$/D', $claimKey) || $r->claimedAt() === null || $r->requestDigest() === null
