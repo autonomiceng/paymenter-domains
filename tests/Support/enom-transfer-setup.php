@@ -27,7 +27,11 @@ if ($withTransfer) {
         public function __construct() { $this->at = new DateTimeImmutable('2026-10-22T00:10:00Z'); }
         public function now(): DateTimeImmutable { return $this->at; }
     };
-    $rdap = new Rdap(static fn () => throw new LogicException('Purchase fixture does not use RDAP'));
+    $purchaseRdapCalls = 0;
+    $rdap = new Rdap(static function () use (&$purchaseRdapCalls): never {
+        ++$purchaseRdapCalls;
+        throw new LogicException('Purchase fixture does not use RDAP');
+    });
 }
 app()->instance(Clock::class,$clock);\Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Rdap::class,$rdap);
