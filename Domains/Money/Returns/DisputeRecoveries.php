@@ -172,7 +172,7 @@ final readonly class DisputeRecoveries
                 foreach($plan['allocations']??[] as $a){
                     $split[$a['transaction_id']]=($split[$a['transaction_id']]??0)-$a['amount_minor'];
                     if($a['transaction_id']!==$receiptId){continue;}
-                    $e=collect($money['ledger'])->first(fn($e)=>$e['gateway_id']===$a['gateway_id']&&$e['payment_intent_id']===$a['receipt']&&$e['allocation_key']===($a['gateway_key']??$a['key']));
+                    $e = InvoiceMoney::ledgerAllocation($money, $a, $a['gateway_key'] ?? $a['key']);
                     $state=$e['state']??$f['receipt_return_results'][$a['key']]['state']??'reserved';
                     if(in_array($state,['refunded','credited'],true)){$share+=$a['amount_minor'];}
                     elseif($state==='reserved'&&!$e&&!isset($f['receipt_return_results'][$a['key']])&&$free<=0){
