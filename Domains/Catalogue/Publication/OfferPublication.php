@@ -5,10 +5,10 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Command, Edit, FeedObserved, Intent, OfferState, Projection, Revision};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Command, Edit, FeedObserved, Intent, OfferState, Pricing, Projection, Revision};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSettingsReview, StorefrontCatalogueCache};
 
@@ -42,9 +42,17 @@ final class OfferPublication
         if ($this->current) { ($this->current)(); }
         if ($defaultsEdit) { return $this->saveDefaults($command, $servers[$binding->serverId], $account, $revision, $now, $reviewed); }
         if ($command instanceof Edit && $command->kind === 'sync') { return $revision; }
+        $targetPrices = $rows->where('server_id', $binding->serverId);
+        if ($command instanceof Edit && $command->expectedPricing !== null) {
+            if (!Pricing::matchesPublication($target, $command->expectedPricing)) { throw new \DomainException('TLD pricing changed during publication.'); }
+            $freshness = CatalogueFreshness::forAccount($binding->serverId);
+            if (!Pricing::currentCosts($target, $binding, $targetPrices->where('currency', 'USD'), $freshness, $this->clock)) {
+                throw new \DomainException('Current costs required.');
+            }
+        }
         $preserveRetained = $command instanceof Edit && ($command->kind === 'seller' || $command->kind === 'override'
             && ($command->rule === (OfferState::decode($target->catalogue_intent)['pricing_rule'] ?? null)));
-        $changed = (new OfferMutation($this->clock, $this->prices))->apply($command, $target, $rows->where('server_id', $binding->serverId), $now) || $created;
+        $changed = (new OfferMutation($this->clock, $this->prices))->apply($command, $target, $targetPrices, $now) || $created;
         if (!$changed) { return $revision; }
         $policy = $this->select($command, $target, $policy, $revision, $now, $seller);
         foreach ($seller ? $offers : [$target] as $offer) {

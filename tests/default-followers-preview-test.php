@@ -51,14 +51,15 @@ $seed('foreign');DB::table('domains_prices')->where('server_id',$t->server_id)->
 $eur=$base->first()->replicate();$eur->currency='EUR';$eur->fresh_until=$now;$eur->save();
 DB::table('domains_prices')->where('server_id',$tlds[1]->server_id)->update(['fresh_until'=>$now]);
 $outside=$tlds[1]->replicate();$outside->tld='outside';$outsideIntent=OfferState::decode($outside->catalogue_intent);$outsideIntent['pricing_rule']=null;$outside->catalogue_intent=OfferState::json($outsideIntent);$outside->save();
-$waiting='.excluded, .foreign, .future and 3 more';
+$waiting=['excluded','foreign','future','missing','nocost','norenew','outside','stale'];
 $actual=$preview();echo 'Follower Price SELECTs (ten followers): '.count($selects)."\n";
 same(1,count($selects),'Ten followers still use one Price SELECT');
-expect(str_starts_with($actual,'10 TLDs')&&str_contains($actual,$waiting),'Batched preview retains ordering, current observation warnings and saved costs: '.$actual);
+expect(str_starts_with($actual,'10 TLDs'),'Batched preview counts all followers: '.$actual);
+same($waiting,$reach->invoke(null)['waiting'],'Preview lists expired and missing required observations, including annual renewal');
 foreach(['growing','more','largest'] as $ending){$seed($ending);}
 $text=$preview();same(1,count($selects),'Thirteen followers still use one Price SELECT');
 expect(str_starts_with($text,'13 TLDs use Default pricing.'),'Follower count grows');
-expect(str_contains($text,$waiting),'Growing the preview preserves the waiting list');
+same($waiting,$reach->invoke(null)['waiting'],'Growing the preview preserves the waiting list');
 // A server-held empty observation never falls back to a persisted price or an extra query.
 $b=AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole());
 $query=new Query($b,[$t->tld],'renew',1);
@@ -74,4 +75,43 @@ tldRefusal(fn()=>$requireCost($missing),'No current normalized cost.');
 same('8.0000',$requireCost($excluded)->wholesale,'Unselected acquisition terms do not replace the independently proved annual renewal cost');
 // The dialog describes saved observations; pending intent still cannot supply a missing annual renewal cost.
 foreach(['norenew','nocost'] as $ending){$row=Tld::where('server_id',$t->server_id)->where('tld',$ending)->sole();tldRefusal(fn()=>$requireCost($row),'No current normalized cost.');}
+$withdrawn = $seed('withdrawn', static function (array &$cost) use ($now): bool {
+    if ($cost['action'] === 'register' && $cost['term'] === 3) {
+        $cost['observed_at'] = $now->modify('-1 day')->format(DATE_ATOM);
+        $cost['fresh_until'] = $now->format(DATE_ATOM);
+    }
+    return true;
+});
+$facts = OfferState::decode($withdrawn->catalogue_facts);
+$facts['terms']['register'] = [1];
+unset($facts['term_evidence'], $facts['renewal_families']);
+$withdrawn->update(['catalogue_facts' => OfferState::json($facts)]);
+expect(!in_array('withdrawn', $reach->invoke(null)['waiting'], true), 'The preview agrees that a retired term cannot block the surviving annual price');
+
+// Annual-only NameSilo TEST followers do not need a credential lookup to evaluate costs.
+$other = $other->fresh();
+$otherIntent = OfferState::decode($other->catalogue_intent);
+unset($otherIntent['pricing_rule']);
+$other->update(['catalogue_intent' => OfferState::json($otherIntent)]);
+$queries = 0;
+DB::listen(static function ($query) use (&$queries, &$evaluating): void {
+    if ($evaluating && preg_match('/^select\b.*\bfrom\s+["`](domains_accounts|settings)["`]/i', $query->sql)) { $queries++; }
+});
+$preview();
+$oneAccount = $queries;
+$otherCosts = Price::where('server_id', $other->server_id)->where('tld', $other->tld)->get();
+foreach (['twin', 'third', 'fourth'] as $ending) {
+    $copy = $other->replicate();
+    $copy->tld = $ending;
+    $copy->save();
+    foreach ($otherCosts as $row) {
+        $cost = $row->replicate();
+        $cost->tld = $ending;
+        $cost->save();
+    }
+}
+$queries = 0;
+$preview();
+same(1, count($selects), 'The preview still uses one Price SELECT across both registrars');
+same($oneAccount, $queries, 'Adding NameSilo TEST followers adds no account or credential reads');
 echo "Default follower preview batches USD prices while retaining saved costs and sale exclusions.\n";$nativeSuccessful=true;

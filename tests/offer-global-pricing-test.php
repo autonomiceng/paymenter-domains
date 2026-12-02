@@ -8,14 +8,20 @@ use App\Models\{Price as NativePrice,Product};
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Support\Facades\{Auth,DB,Event};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,SettingsActions};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,Projection,StaffCommands,CatalogueActivation,Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit,OfferState,Pricing,Projection,StaffCommands,CatalogueActivation,Writer};
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
 require __DIR__.'/Support/offer-commerce.php';
 $fixture=offerCommerceFixture();extract($fixture);[$second]=offerCommerceSecond($fixture);tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
-$writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
+$beforePublication = null;
+$writer = new Writer(new Projection($native), $clock, static function ($command) use (&$beforePublication): void {
+    if ($beforePublication === null || !$command instanceof Edit || $command->kind !== 'republish' || DB::transactionLevel() !== 0) { return; }
+    $next = $beforePublication;
+    $beforePublication = null;
+    $next();
+}, static fn () => true);
 $commands=new StaffCommands($writer,$bindings,static fn()=>throw new RuntimeException('Global save does not enqueue old account defaults'));
 $writes=new class($native,$sellers,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
 $review=static fn(string $action,int $server=Review::ALL_ACCOUNTS,?int $tld=null)=>new Review($actor->id,$server,$tld,$action,Review::ticket($actor->id,$server,$tld,$action,StaffCommands::stamp($server,$tld)),'Synthetic global pricing review');
@@ -92,6 +98,26 @@ same('$56.00',$storefront->offer('com','register',1)['price'],'Concurrent retain
 same(['Synthetic second account #'.$second->serverId=>['.net']],$result['failed'],'An independent freshness edit does not suppress a projection failure');
 commerceReject(fn()=>$storefront->offer('net','register',1));
 same([],$save('50.00')['failed'],'Retry publishes the deferred offer');same('$55.00',$storefront->offer('net','register',1)['price'],'Retry publishes the reviewed default');
+// The new review can commit after the first turn's preflight but before it takes the writer locks.
+$laterResult = null;
+$beforePublication = static function () use (&$laterResult, $laterActor, $actor, $writes, $earlierData, $now): void {
+    Auth::setUser($laterActor);
+    try {
+        $scope = Review::ALL_ACCOUNTS;
+        $action = 'default_pricing';
+        $id = $laterActor->id;
+        $laterReview = new Review($id, $scope, null, $action,
+            Review::ticket($id, $scope, null, $action, StaffCommands::stamp($scope)), 'Synthetic later fee review');
+        $laterResult = $writes->run($laterReview, [...$earlierData, 'fee_fixed' => '4.00'], $now);
+    } finally {
+        Auth::setUser($actor);
+    }
+};
+$result = $writes->run($review('default_pricing'), [...$earlierData, 'fee_fixed' => '3.00'], $now);
+expect($laterResult !== null && $laterResult['published'] > 0, 'A later staff save supersedes the in-flight publication');
+same('$10.00', $storefront->offer('com', 'register', 1)['price'], 'The later fee determines the published price');
+same(['published' => 0, 'failed' => [], 'skipped' => []], $result,
+    'A superseded writer refusal contributes no publication outcome: '.json_encode($result));
 // Saved fixed defaults still read and publish, and fixed TLD overrides remain supported above.
 DB::transaction(static fn()=>\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::saveLocked(PricingRules::KEY,
     \Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate(['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'55','renew'=>'56','transfer'=>'57']])));
