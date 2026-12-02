@@ -109,8 +109,7 @@
  "Registration/Checkout/RegistrationPreflight.php": [
   "Registrars\\Enom\\Registration",
   "Registrars\\NameSilo\\Api\\PurchaseMapping",
-  "Registrars\\NameSilo\\Registration",
-  "Services\\EnomTestRegistration"
+  "Registrars\\NameSilo\\Registration"
  ],
  "Renewal/Execution/RenewalAdmission.php": [
   "Services\\EnomLateRenewal"
@@ -396,8 +395,7 @@
  ],
  "Transfer/Input/TransferPreflight.php": [
   "Registrars\\NameSilo\\Api\\PurchaseMapping",
-  "Registrars\\NameSilo\\Transfer",
-  "Services\\EnomTestTransfer"
+  "Registrars\\NameSilo\\Transfer"
  ],
  "resources/views/partials/owner-dns.blade.php": [
   "Registrars\\NameSilo\\DnsForm"

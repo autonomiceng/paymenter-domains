@@ -3,10 +3,10 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Contracts\SealPreflight;
-use Paymenter\Extensions\Servers\Domains\Data\{Capabilities, DispatchReadiness, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, DispatchReadiness, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, BalanceRetries, ContactSetup, EnomTestRegistration, OperationClaims, RegistrationProfiles, RegistryInputs, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, RegistryInputs, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
 /** Fresh bound reads outside locks; the local acceptance is checked again under seal locks. */
 final readonly class RegistrationPreflight implements SealPreflight
 {
@@ -42,21 +42,13 @@ final readonly class RegistrationPreflight implements SealPreflight
             try { \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping::register($query->name, $query->years, $privacy, '1', $servers, $nexus); }
             catch (\InvalidArgumentException) { throw new WriteHeld('nameservers_required'); }
         }
-        $retryBalance=null;
-        if(BalanceRetries::active($op)){
-            $probe=$context->binding->registrarKey==='enom'&&EnomTestRegistration::enabled($context->binding)
-                ?$this->bindings->registrationPreflightReader($context->binding):$this->bindings->reader($context->binding->serverId);
-            $context->binding->requireMatch($probe->binding());$retryBalance=BalanceRetries::probe($op,$probe,$context);
-        }
+        $retryBalance = BalanceRetries::probe($op, $this->bindings, $context, Action::Register);
         if ($this->profiles && $context->binding->registrarKey === 'namesilo') {
             $this->accepted->requireCurrent($context->binding, $query, $op, profile: false);
             $this->profiles->prepare($op, $context);
         }
         $capability = $this->accepted->requireCurrent($context->binding, $query, $op);
-        $reader = $context->binding->registrarKey==='enom'&&EnomTestRegistration::enabled($context->binding)
-            ?$this->bindings->registrationPreflightReader($context->binding)
-            :$this->bindings->reader($context->binding->serverId);
-        $context->binding->requireMatch($reader->binding());
+        $reader = $this->bindings->acquisitionPreflightReader($context->binding, Action::Register);
         $observed = $context->now();
         $availability = $reader->availability($query, $context); $quote = $reader->quote($query, $context); $balance = $retryBalance??BalanceReads::read($reader, $context, 'preflight');
         WriteMoney::requireRead($context->binding, $availability, $quote, $balance);

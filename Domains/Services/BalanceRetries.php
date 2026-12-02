@@ -3,8 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
-use Paymenter\Extensions\Servers\Domains\Data\{BalanceRetry,DriverResult,Disposition,Money,RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{Action,BalanceRetry,DriverResult,Disposition,Money,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 /** Scheduling and the cheap first read. Readmission itself belongs to OperationClaims' ordered financial locks. */
@@ -111,8 +110,10 @@ final class BalanceRetries
         }
     }
     /** Use the last fresh quote only to stop early. A positive result still needs the full fresh preflight. */
-    public static function probe(Operation $op,RegistrarDriver $reader,RequestContext $context): ?DriverResult
+    public static function probe(Operation $op, AccountBindings $bindings, RequestContext $context, Action $action): ?DriverResult
     {
+        if (!self::active($op)) { return null; }
+        $reader = $bindings->acquisitionPreflightReader($context->binding, $action);
         $retry=BalanceRetry::from($op);if(!$retry){return null;}
         $balance=BalanceReads::read($reader,$context,'preflight');$funds=$balance->evidence()->balance;
         $context->binding->requireMatch($balance->binding);
