@@ -43,10 +43,13 @@ class RegistrarAnswers
     public static function identity(Operation $op, ?RenewalAttempt $renewal = null): string
     {
         $purchase = $op->acquisitionAttempt();
-        $attempt = $op->action === 'renew' ? ($renewal ?? RenewalAttempt::of($op))->identity()
-            : (in_array($op->action, ['register', 'transfer'], true) ? $purchase?->attempt() ?? [] : $op->attempt ?? []);
-        if ($op->action !== 'renew') { unset($attempt['reconciliation']); }
-        $digest = in_array($op->action, ['register', 'transfer'], true) ? $purchase?->digest() : $op->request_fingerprint;
+        $renewal = $op->action === 'renew' ? ($renewal ?? RenewalAttempt::of($op)) : null;
+        $attempt = $renewal?->identity()
+            ?? (in_array($op->action, ['register', 'transfer'], true) ? $purchase?->attempt() ?? [] : $op->attempt ?? []);
+        if ($renewal === null) { unset($attempt['reconciliation']); }
+        // A retained fingerprint preserves the exact input used for saved answer and read hashes.
+        $digest = in_array($op->action, ['register', 'transfer'], true) ? $purchase?->digest()
+            : ($op->request_fingerprint ?? $renewal?->requestDigest());
         return hash('sha256', json_encode([$op->operation_key, $op->account_fingerprint, $op->authority_generation, $attempt, $digest], JSON_THROW_ON_ERROR));
     }
     public static function reviewIdentity(Operation $op): string
