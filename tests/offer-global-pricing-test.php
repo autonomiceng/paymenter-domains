@@ -5,9 +5,11 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';require __DIR__.'/Support/native-commerce.php';require __DIR__.'/Support/staff-tlds.php';
 use App\Models\{Price as NativePrice,Product};
-use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Database\Events\TransactionCommitted;
+use Illuminate\Support\Facades\{Auth,DB,Event};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,SettingsActions};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,Projection,StaffCommands,CatalogueActivation,Writer};
+use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
 require __DIR__.'/Support/offer-commerce.php';
@@ -42,6 +44,54 @@ same('$46.00',$storefront->offer('com','register',1)['price'],'Healthy account s
 same('40.00',Pricing::rule($net->fresh())['markup'],'Failed account still adopts saved global rule');
 $text=(new ReflectionMethod(SettingsActions::class,'published'))->invoke(null,$result);expect(str_contains($text,'Check the exact missing cost or pricing rule on the TLD page. Sync prices is an optional retry.'),'Failure keeps main retry wording');
 $fail=false;$result=$save('40.00');same([],$result['failed'],'Saving again retries failed account');same('$45.00',$storefront->offer('net','register',1)['price'],'Retry completes failed native publication');
+// A second staff member changes only the fee after the first review commits, before its first publication.
+$laterActor=staffUser(array_keys(Staff::permissions()));
+$earlierReview=$review('default_pricing');
+$earlierData=[...$data('0.00'),'mode'=>'markup_fee_percent','fee_percent'=>'0.00','fee_fixed'=>'1.00'];
+$armed=true;$laterResult=null;$newerRevisions=null;
+Event::listen(TransactionCommitted::class,static function()use(&$armed,&$laterResult,&$newerRevisions,&$fail,$laterActor,$actor,$writes,$earlierData,$now,$com,$net):void {
+    if(!$armed){return;}
+    $armed=false;
+    same(['percent'=>'0.00','fixed'=>'1.00'],CardFee::read(),'First review committed before the second review opens');
+    Auth::setUser($laterActor);
+    $id=$laterActor->id;$scope=Review::ALL_ACCOUNTS;$action='default_pricing';
+    $laterReview=new Review($id,$scope,null,$action,Review::ticket($id,$scope,null,$action,StaffCommands::stamp($scope)), 'Synthetic concurrent pricing review');
+    $fail=true;
+    try{$laterResult=$writes->run($laterReview,[...$earlierData,'fee_fixed'=>'2.00'],$now);}
+    finally{$fail=false;Auth::setUser($actor);}
+    $newerRevisions=[$com->fresh()->catalogue_revision,$net->fresh()->catalogue_revision];
+});
+$earlierResult=$writes->run($earlierReview,$earlierData,$now);
+same(['Synthetic second account #'.$second->serverId=>['.net']],$laterResult['failed'],'Later review retains its independent projection failure');
+expect($laterResult['published']>0,'Later staff review publishes the healthy account');
+same(0,$earlierResult['published'],'Superseded staff review claimed '.$earlierResult['published'].' publications');
+same([],$earlierResult['failed'],'Superseded staff review claims no failures from the later save');
+same($newerRevisions,[$com->fresh()->catalogue_revision,$net->fresh()->catalogue_revision],'Earlier turn leaves both newer offer revisions intact');
+same('$8.00',$storefront->offer('com','register',1)['price'],'Published retail retains the later reviewed fee');
+commerceReject(fn()=>$storefront->offer('net','register',1));
+foreach([$binding,$second] as $b){
+    $outcomes=array_column(array_filter(Review::historyRows(App\Models\Server::findOrFail($b->serverId)),
+        static fn(array $row)=>$row['phase']==='publication_completed'),'outcome','actor_id');
+    same($earlierResult,$outcomes[$actor->id],'Each account audits the earlier staff result');
+    same($laterResult,$outcomes[$laterActor->id],'Each account audits the later staff result');
+}
+// Independent staff edits can advance an offer revision without publishing the new default.
+$editPending=true;
+Event::listen(TransactionCommitted::class,static function()use(&$editPending,$writes,$review,$commands,$binding,$second,$com,$now):void {
+    if(!$editPending){return;}
+    $editPending=false;
+    $writes->run($review('tld_settings',$binding->serverId,$com->id),['retained_annual_retail'=>'23.00'],$now);
+    same('23.00',OfferState::money($com->fresh()->catalogue_retained_annual_retail,2),'Concurrent retained renewal edit reached the writer');
+    $id=$second->serverId;$action='price_freshness';$actor=Auth::id();
+    $freshnessReview=new Review($actor,$id,null,$action,Review::ticket($actor,$id,null,$action,Review::stamp($id,null)),'Synthetic concurrent freshness review');
+    expect(CatalogueFreshness::save($freshnessReview,['hours'=>72]),'Concurrent freshness save invalidates the offer');
+    expect($commands->republishSold($id,0)['left']>0,'Freshness republish leaves a sold offer beyond its immediate budget');
+});
+$fail=true;$result=$save('50.00');$fail=false;
+same('$56.00',$storefront->offer('com','register',1)['price'],'Concurrent retained renewal edit must not hide old registration pricing');
+same(['Synthetic second account #'.$second->serverId=>['.net']],$result['failed'],'An independent freshness edit does not suppress a projection failure');
+commerceReject(fn()=>$storefront->offer('net','register',1));
+same([],$save('50.00')['failed'],'Retry publishes the deferred offer');same('$55.00',$storefront->offer('net','register',1)['price'],'Retry publishes the reviewed default');
 // Saved fixed defaults still read and publish, and fixed TLD overrides remain supported above.
 DB::transaction(static fn()=>\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::saveLocked(PricingRules::KEY,
     \Paymenter\Extensions\Servers\Domains\Services\PricingRule::validate(['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'55','renew'=>'56','transfer'=>'57']])));
