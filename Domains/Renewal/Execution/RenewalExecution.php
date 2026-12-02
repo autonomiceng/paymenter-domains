@@ -131,9 +131,7 @@ final class RenewalExecution
         // The sealed attempt records the post-seal revision; for a paid renewal it identifies the reserved postings.
         if ($funding instanceof RenewalReservation) { RenewalFundingLedger::reserve($funding); $reservation = []; }
         else { $reservation = ['funding' => [...($op->funding ?? []), 'claim' => $funding, 'seal' => $funding]]; }
-        // The seal is the attempt row; the operation keeps its run state, start and request digest.
-        $op->update([...$reservation, 'state' => 'running', 'started_at' => $now, 'lease_expires_at' => $now->modify('+360 seconds'),
-            'request_fingerprint' => $digest]);
+        $op->update([...$reservation, 'state' => 'running', 'started_at' => $now, 'lease_expires_at' => $now->modify('+360 seconds')]);
         if ($this->attempts->seal($token, new SealTerms($op->transition_revision, $digest, $ready->cost, $ready->status->value, $now->modify('+360 seconds'))) !== Transition::Applied) {
             throw new \DomainException('Renewal claim changed.');
         }

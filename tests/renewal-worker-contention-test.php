@@ -65,10 +65,11 @@ try {
     same([$invoice->id, [$op->invoice_item_id => PricingRule::minor($op->amount)], [$invoice->transactions()->sole()->id => PricingRule::minor($op->amount)]],
         [$reservation?->invoiceId, $reservation?->postings(PostingSource::Item), $reservation?->postings(PostingSource::Payment)],
         'One original invoice line and signed payment are reserved');
-    // The sealed attempt row is the reservation; the renewal keeps no attempt JSON beside it.
+    // The sealed row owns the reservation and request digest.
     $sealed = OperationAttempts::sealed((int) $op->id, StepKey::renew());
-    same([4, 2, null], [$sealed->operationRevision, $sealed->token->ordinal, $reply->fresh()->getRawOriginal('attempt')],
-        'The original reservation and observations remain immutable after a late reply');
+    $raw = $reply->fresh()->getRawOriginal();
+    same([4, 2, null, null], [$sealed->operationRevision, $sealed->token->ordinal, $raw['attempt'], $raw['request_fingerprint']],
+        'The late reply keeps the original seal as the only saved send identity');
     same(['accepted', true], [OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'reply')['outcome'], $sealed->grantConsumedAt !== null],
         'The sealed attempt keeps its one spent grant and late reply');
     $runSecond();

@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationSchema, OperationWriter, SealTerms, StepKey, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{FoundationSchema, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{FoundationSchema, RegistrarCheck, WriteMoney};
 
 // The renewal reader returns the facts of the sealed attempt and evidence rows in the shapes their writers save.
 FoundationSchema::install();
@@ -122,6 +122,22 @@ $rows = Operation::whereKey([$settled, $unpaid, $register])->get(); DB::enableQu
 $page = RenewalAttempt::loaded($rows); $count = count(DB::getQueryLog()); DB::disableQueryLog();
 same([2, [$settled, $unpaid], true], [$count, array_keys($page), $page[$unpaid]->closedUnsent()], 'A page reads its loaded renewals in two reads');
 same([$facts[$settled]->settlement(), $facts[$settled]->sentAt()->format(DATE_ATOM), $facts[$settled]->claimKey()], [$one->settlement(), $one->sentAt()->format(DATE_ATOM), $one->claimKey()], 'One renewal reads the same facts');
+$row = $rows->find($settled);
+$digest = $one->requestDigest();
+$savedCheck = static fn (string $fingerprint): array => ['outcome' => 'checked', 'attempt_identity' => hash('sha256', json_encode(
+    [$row->operation_key, $row->account_fingerprint, $row->authority_generation, $one->identity(), $fingerprint], JSON_THROW_ON_ERROR))];
+$check = $savedCheck($digest);
+$row->policy = ['status_check' => $check];
+DB::enableQueryLog(); DB::flushQueryLog();
+$current = RegistrarCheck::status($row, renewal: $page[$settled]); $count = count(DB::getQueryLog()); DB::disableQueryLog();
+same([$check, 0], [$current, $count], 'A check uses the loaded seal digest when the operation has no fingerprint');
+$row->request_fingerprint = $digest;
+same($check, RegistrarCheck::status($row, renewal: $page[$settled]), 'A retained check keeps its original identity');
+$row->request_fingerprint = str_repeat('e', 64);
+same(null, RegistrarCheck::status($row, renewal: $page[$settled]), 'A conflicting retained fingerprint cannot match a check bound to the seal digest');
+$check = $savedCheck($row->request_fingerprint);
+$row->policy = ['status_check' => $check];
+same($check, RegistrarCheck::status($row, renewal: $page[$settled]), 'A check bound to the original retained fingerprint keeps its identity');
 // An unreadable renewal between two readable ones is left out of the same two reads; of() refuses it alone.
 $reply = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $lost, 'kind' => 'reply'])->first();
 DB::table(OperationSchema::EVIDENCE)->where('id', $reply->id)->update(['evidence' => 'unreadable-fixture']);
