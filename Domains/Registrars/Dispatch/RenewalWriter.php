@@ -2,7 +2,7 @@
 // Enom d1392a8 Extend/UpdateExpiredDomains; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver,WriteReservation};
+use Paymenter\Extensions\Servers\Domains\Contracts\WriteReservation;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, Disposition, DriverResult, Evidence, RenewalEvidence, RejectionBasis, Money, RequestContext, RequestDeadlineReached, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{RegistrationCommand, ResponseParser as EnomParser};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment as NameSiloEnvironment, Outcome, PurchaseMapping, ResponseParser as NameSiloParser};
@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution;
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit, EnomTestWriteReservation, OperationClaims, ReadDeferred, RenewalAcceptance, WriteFeatures, WriteHeld};
 /** Named bounded protocol port; default composition supplies no sender. One call consumes one live grant, in the
  * final transport callback. The registrar command comes from that grant: the caller's descriptor only names it. */
-final class RenewalWriter implements AdmittedRegistrarDriver
+final class RenewalWriter
 {
     private readonly \SensitiveParameterValue $exchange;
     private ?WriteReservation $reservation=null;
@@ -101,8 +101,6 @@ final class RenewalWriter implements AdmittedRegistrarDriver
     { if (!is_string($body) || strlen($body) > 1048576) { throw new \RuntimeException('Renewal response unavailable.'); } return $body; }
     private static function unknown(AccountBinding $binding): DriverResult
     { return new DriverResult($binding, Disposition::Unknown, SendState::PossiblySent, ResultReason::Unresolved); }
-    public function register(AdmittedOperation $op, RequestContext $context): DriverResult { throw new \DomainException('Renewal writer only.'); }
-    public function transferIn(AdmittedOperation $op, RequestContext $context): DriverResult { throw new \DomainException('Renewal writer only.'); }
     public function __debugInfo(): array { return []; }
     public function __serialize(): never { throw new \LogicException('Renewal writers cannot be persisted.'); }
     public function __clone(): void { throw new \LogicException('Renewal writers cannot be cloned.'); }

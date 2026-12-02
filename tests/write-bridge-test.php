@@ -54,7 +54,8 @@ $accepted = new WriteAcceptance($enomBinding, true, true, 25,catalogue: $GLOBALS
 commerceReject(fn () => $transport->register($forged, $call['context'], $engine, new WriteFeatures(registration: true), $accepted));
 commerceReject(fn () => $transport->register($call['op'], $call['context'], $engine, new WriteFeatures(registration: true), $accepted));
 try { $transport->sendRegistration($forged, $call['context'], [], 'https://invalid.example', 1); expect(false, 'Wire method must be inaccessible'); } catch (Error) {}
-commerceReject(fn () => $bridge->transferIn($call['op'], $call['context'])); commerceReject(fn () => $bridge->renew($call['op'], $call['context']));
+commerceReject(fn () => $bridge->transferIn($call['op'], $call['context']));
+expect(!is_callable([$bridge, 'renew']), 'The acquisition bridge has no renewal entry point');
 same(1, count($transport->calls), 'Descriptors, clones, contexts and other methods confer no authority');
 $transport->fail = true; $build($enomBinding); $op = $new(placeholderComFixtureName('bridge-lost-placeholder.com')); $result = $engine->execute($op->id); $transport->fail = false;
 $reply = $result->acquisitionAttempt()?->reply()['evidence'] ?? [];

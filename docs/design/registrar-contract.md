@@ -2,7 +2,7 @@
 
 PR03 defines immutable typed values and a synthetic seam, not a working financial engine.
 `RegistrarDriver` exposes named read/reconcile methods with an explicit bound context.
-`AdmittedRegistrarDriver` is a separate writer interface, never a reader subtype. It declares register/transfer/renew methods using `AdmittedOperation`;
+`AdmittedRegistrarDriver` is the writer interface for registration and transfer. Both methods use `AdmittedOperation`;
 no generic execute/command/parameter map exists. No real driver implements either interface yet.
 The existing NameSilo API client retains its own read-only types and has no neutral write bridge.
 
