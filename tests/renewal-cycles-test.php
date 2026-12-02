@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, PricingRule, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, PricingRule, RefundProof, RenewalFunding};
 // Every case starts from the same batch of paid, registered and unsent original holdings and buys its renewals from
 // its own group of them. Shared routes are registered before the checkpoint; the late case reads them.
 require_once dirname(__DIR__).'/Domains/routes/owned.php';require_once dirname(__DIR__).'/Domains/routes/web.php';app('router')->getRoutes()->refreshNameLookups();
@@ -290,7 +291,13 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
         commerceReject(fn () => $cycles->complimentary($d->id, $staff, 2, new Money('16.00','USD'), 'staff_reviewed'));
         commerceReject(fn () => $comp->update(['authorized_by'=>$user->id])); commerceReject(fn () => $comp->fresh()->update(['funding_reason'=>'other']));
         [$engine,$writer,$completion] = $compose($b); $writes = $state->writes;
-        if ($case === 'revoked') { $d->refresh()->update(['renewal_policy'=>array_diff_key($d->renewal_policy,['complimentary'=>true])]); }
+        if ($case === 'revoked') {
+            Operation::updated(static function (Operation $row) use ($comp, $d): void {
+                if ($row->id === $comp->id && $row->state === 'running') {
+                    $d->refresh()->update(['renewal_policy' => array_diff_key($d->renewal_policy, ['complimentary' => true])]);
+                }
+            });
+        }
         if ($case === 'unknown') { $state->price='?'; }
         if ($case === 'over') { $state->price='8.01'; }
         if ($case === 'unauthorized') { $role->update(['permissions'=>[]]); }
@@ -300,6 +307,38 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
         $refused = in_array($case,['revoked','unknown','over'],true);
         same($refused ? 'held':'pending', $sent->state, 'Complimentary '.$case.' disposition');
         same($writes+($refused?0:1),$state->writes,'Complimentary bounded send');
+        if ($case === 'revoked') {
+            $attempt = RenewalAttempt::of($sent);
+            expect($attempt->locallyRefused(), 'Revocation after seal records a typed prewire refusal');
+            $attemptId = $attempt->attempt()->token->attemptId;
+            $issued = ['basis' => 'complimentary', 'authorization' => $comp->policy['complimentary']];
+            $seal = ['attempt_id' => $attemptId, 'funding' => $issued];
+            same(['seal' => $seal], $sent->funding, 'The refusal keeps one funding snapshot for the sealed attempt');
+
+            DB::table('domains_operations')->where('id', $sent->id)->update(['attempt' => 'retired-unreadable-fixture']);
+            $proveUnsent = static fn () => RefundProof::requireUnsent($sent->fresh(), $d->fresh());
+            $proveUnsent();
+            // Use the funding cast to substitute historical and damaged evidence on the same real refusal.
+            $retain = static fn (array $funding) => Operation::withoutEvents(fn () => $sent->fresh()->update(['funding' => $funding]));
+            $retain(['claim' => $issued, 'seal' => $issued]);
+            $proveUnsent();
+            $nullId = [...$seal, 'attempt_id' => null];
+            foreach ([
+                ['seal' => $issued],
+                ['claim' => $issued],
+                ['claim' => null, 'seal' => $issued],
+                ['claim' => $issued, 'seal' => [...$issued, 'authorization' => []]],
+                ['seal' => [...$seal, 'attempt_id' => $attemptId + 1]],
+                ['seal' => [...$seal, 'attempt_id' => (string) $attemptId]],
+                ['seal' => [...$seal, 'funding' => [...$issued, 'authorization' => []]]],
+                ['claim' => null, 'seal' => $seal],
+                ['claim' => $nullId, 'seal' => $nullId],
+            ] as $funding) {
+                $retain($funding);
+                commerceReject($proveUnsent);
+            }
+            $retain(['seal' => $seal]);
+        }
         if (in_array($case, ['complete', 'exact', 'term'], true)) {
             $d->refresh()->update(['renewal_policy'=>array_diff_key($d->renewal_policy,['complimentary'=>true])]);
             $state->expiry=(2027+$years).'-10-18'; $state->after=$state->expiry; $state->charge='8.00';
