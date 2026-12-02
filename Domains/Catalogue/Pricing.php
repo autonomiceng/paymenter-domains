@@ -26,13 +26,14 @@ final class Pricing
         return self::own($tld) === $expected['own'] && self::rule($tld) === $expected['rule'];
     }
 
-    /** Fresh registration facts require its annual inputs and can retire a longer retained quote. */
+    /** Saved registration support requires annual inputs. Current facts can retire a longer retained quote. */
     public static function currentCosts(Tld $tld, AccountBinding $binding, iterable $prices, CatalogueFreshness $freshness, Clock $clock): bool
     {
         $now = $clock->now();
         $facts = OfferState::facts($tld->catalogue_facts);
-        $registrationTerms = $facts?->fresh($now) ? ($facts->terms['register'] ?? null) : null;
-        $required = $registrationTerms ? ['register:1' => true, 'renew:1' => true] : [];
+        $savedRegistrationTerms = $facts?->terms['register'] ?? null;
+        $registrationTerms = $facts?->fresh($now) ? $savedRegistrationTerms : null;
+        $required = $savedRegistrationTerms ? ['register:1' => true, 'renew:1' => true] : [];
         $currentTerms = null;
         $checked = false;
         foreach ($prices as $price) {
