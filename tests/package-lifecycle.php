@@ -31,7 +31,7 @@ const TEMPLATE_UPGRADE_AT='2026-10-23 12:00:00';
 const TEMPLATE_BEFORE_AT='2026-10-22 12:00:00';
 function retained(): array
 {
-    $tables=array_filter(Schema::getTableListing(null,false),fn($t)=>str_starts_with($t,'domains_')||in_array($t,['users','orders','services','invoices','invoice_items','invoice_transactions','credits','settings','email_templates','notification_templates'],true));
+    $tables=array_filter(Schema::getTableListing(null,false),fn($t)=>str_starts_with($t,'domains_')||in_array($t,['users','orders','services','invoices','invoice_items','invoice_transactions','credits','gateways','settings','email_templates','notification_templates'],true));
     $result=[];sort($tables);
     foreach($tables as $table){
         $query=DB::table($table);
@@ -251,6 +251,7 @@ if($phase==='server-delete'){
     fixturePurchaseAttempt($op, $now, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution' => null]));
     App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','transaction_id'=>'package-payment']);
     App\Models\Credit::create(['user_id'=>$user->id,'currency_code'=>'USD','amount'=>'4.25']);
+    installedFreshRetention($bindings,$native,$clock,$user,$native->product($tlds[0],'register'),$receipt);
     foreach($tlds as $t){$bindings->setProcessing($t->server_id,false);}
     expect(Account::where('processing_enabled',true)->doesntExist(),'Processing parked for retained acceptance');
     same(1,DB::table('notification_templates')->where('key','domains_domain_expiring')->update([
@@ -264,7 +265,7 @@ if($phase==='server-delete'){
     file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
     file_put_contents((string)getenv('PACKAGE_MIGRATION_RECEIPT'),json_encode(DB::table('migrations')->orderBy('id')->get()->map(fn($r)=>(array)$r)->all(),JSON_THROW_ON_ERROR));
     echo "Native checkout, uncertain evidence, invoice/payment/credit and reservations seeded.\n";
-}elseif(in_array($phase,['verify','verify-repeat-upgrade'],true)){
+}elseif(in_array($phase,['verify','verify-repeat-upgrade','verify-reinstall'],true)){
     assertBooted(); // Native provider discovery must supply these before any manual boot.
     same('active',Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::routeState()['state'],'Fresh catalogue remains active across upload, upgrade and reinstall');
     // The cold boot must match the recorded verification before the repeat upgrade runs.
@@ -297,6 +298,11 @@ if($phase==='server-delete'){
     $entry=new Paymenter\Extensions\Servers\Domains\Domains;$entry->boot();$entry->boot();
     assertBooted();
     expect(Account::where('processing_enabled',true)->doesntExist(),'Boot keeps processing parked');
+    if($phase==='verify-reinstall'){
+        require __DIR__.'/Support/installed-fresh.php';
+        verifyInstalledFreshRetention($receipt);
+        echo "Reinstalled contact and partial gateway return recovered without duplicate writes.\n";
+    }
     echo "Fresh installed boot: migrations verified, data retained, nav/pages/routes/scheduler registered once.\n";
 }else{throw new RuntimeException('Unknown package fixture phase');}
 $nativeSuccessful=true;
