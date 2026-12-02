@@ -35,9 +35,9 @@ final class OperationClaims
             $continuation = AcquisitionResult::continuation($op, true);
             if ($op->state !== 'held' || $continuation?->lane !== AcquisitionLane::BalanceWait
                 || !$account->processing_enabled) { return false; }
-            $facts=$funding->initialFacts($domain)+['account'=>$account,'operations'=>$all];
-            $reason=AcquisitionRetryProof::balanceAdmissionReason($op,$facts);
-            if($reason===null){try{$this->authority->requireProcessingLocked($server,$account);}catch(\Throwable){$reason='balance_retry_authority_changed';}}
+            $facts = $funding->initialFacts($domain) + ['account' => $account, 'operations' => $all];
+            $reason = AcquisitionRetryProof::balanceAdmissionReason($op, $facts,
+                requireLockedProcessing: fn () => $this->authority->requireProcessingLocked($server, $account));
             $now = $this->clock->now();
             if (!$continuation->due($now)) { return false; }
             $transferExpired = ExecutionWindow::pastTransferCutoff($op, $now);
