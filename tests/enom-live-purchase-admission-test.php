@@ -397,4 +397,5 @@ same([
         'registrar_sends' => 0,
     ],
 ], $observed, 'Purchase admission and financial outcomes follow the retained authorization '.json_encode($observed, JSON_THROW_ON_ERROR));
+same(0, $purchaseRdapCalls, 'Purchase never calls the RDAP transport');
 $nativeSuccessful = true;

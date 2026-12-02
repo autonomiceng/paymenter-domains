@@ -221,8 +221,8 @@ final class AcquisitionRetryProof
             && self::releasedForReadmission($op, $prior, $lock);
     }
 
-    /** Same local proof for the advisory offer and locked readmission; never grants spending. */
-    public static function balanceAdmissionReason(Operation $op,?array $facts=null): ?string
+    /** Local proof for readmission. The worker supplies its locked processing check. */
+    public static function balanceAdmissionReason(Operation $op, ?array $facts = null, ?\Closure $requireLockedProcessing = null): ?string
     {
         if (AcquisitionAttempt::key($op->action) === null) { return 'balance_retry_authority_changed'; }
         try {
@@ -232,7 +232,11 @@ final class AcquisitionRetryProof
             RefundProof::requireUnsent($op, $op->domain);
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'pre_send_interrupted';}
         try {
-            if(!app(AccountBindings::class)->configurationAvailable((int)$op->server_id)){return 'balance_retry_authority_changed';}
+            if ($requireLockedProcessing !== null) {
+                $requireLockedProcessing();
+            } elseif (!app(AccountBindings::class)->configurationAvailable((int) $op->server_id)) {
+                return 'balance_retry_authority_changed';
+            }
             $facts??=HoldingLocks::take($op->domain,advisory:true,completeInvoices:true);
             $domain=$facts['domain'];AcquisitionAuthority::requireAcquisitionAuthority($op,$domain,$facts['operations'],$facts['account'],app(Clock::class)->now());
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_authority_changed';}
