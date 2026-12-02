@@ -285,6 +285,24 @@ foreach ([[$b, 'net', $missingDefault], [$n, 'org', $missingSelected]] as [$bind
 $orgPolicy = DB::table('domains_sales_policies')->where('tld', 'org')->sole();
 same([$b->serverId, $orgSelection], [(int) $orgPolicy->server_id, (int) $orgPolicy->revision],
     'Other-account discovery cannot change the existing seller or its revision');
+
+// A fresh observation can replace damaged saved facts without resetting the observation clock.
+$orgRow = DB::table('domains_tlds')->where('id', $org->id);
+$orgRevision = $orgRead()->revision;
+$damaged = OfferState::decode((clone $orgRow)->value('catalogue_facts'));
+$damaged['observedAt'] = 'invalid observation time';
+(clone $orgRow)->update(['catalogue_facts' => OfferState::json($damaged)]);
+$fresh = $facts($clock->now(), [1]);
+$freshRevision = $writer->apply(new FactsObserved($b, 'org', $fresh), $orgRevision);
+$saved = (clone $orgRow)->value('catalogue_facts');
+$restored = OfferState::facts($saved);
+same([$fresh->source, $fresh->observedAt->getTimestamp(), $fresh->freshUntil->getTimestamp(), [1]],
+    [$restored->source, $restored->observedAt->getTimestamp(), $restored->freshUntil->getTimestamp(), $restored->terms['register']],
+    'A fresh observation replaces unreadable facts with its own source, age and terms');
+same(true, $orgRead()->available, 'Fresh facts restore an otherwise eligible offer');
+commerceReject(static fn () => $writer->apply(new FactsObserved($b, 'org', $facts($fresh->observedAt, [2])), $freshRevision));
+commerceReject(static fn () => $writer->apply(new FactsObserved($b, 'org', $facts($fresh->observedAt->modify('+1 second'))), $freshRevision));
+same($saved, $orgRow->value('catalogue_facts'), 'Conflicting and future observations preserve readable facts');
 same($obligations, $frozen(), 'Discovery preserves existing service, financial and operation snapshots');
 $nativeSuccessful = true;
 echo "Dormant offer writer, revisions, atomic native projection and retained renewal checks passed.\n";

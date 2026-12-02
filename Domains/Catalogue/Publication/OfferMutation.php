@@ -36,7 +36,7 @@ final class OfferMutation
 
     private function facts(FactsObserved $command, Tld $target, $prices, \DateTimeImmutable $now): bool
     {
-        $old = OfferState::facts($target->catalogue_facts); $new = $command->facts;
+        $old = OfferState::savedFacts($target->catalogue_facts); $new = $command->facts;
         $costs = [];
         foreach ($prices as $p) { if (($cost = OfferState::savedCost($p)) !== null) { $costs[] = $cost; } }
         $new = (new FeedObserved($command->binding(), $command->tld(), $costs))->facts($new);
@@ -61,14 +61,19 @@ final class OfferMutation
     private function costs(FeedObserved $command, Tld $target, $prices, \DateTimeImmutable $now): bool
     {
         $changed = $this->prices->observe($command, $target, $prices, $now);
-        if ($changed && $target->catalogue_facts !== null) {
-            $costs = [];
-            // A damaged cost the feed left out stays damaged; it can't undo the costs the feed replaced.
-            foreach (OfferState::query('domains_prices')->where('server_id', $target->server_id)->where('tld', $target->tld)->where('currency', 'USD')->get() as $p) {
-                if (($cost = OfferState::savedCost($p)) !== null) { $costs[] = $cost; }
-            }
-            $target->catalogue_facts = OfferState::encodeFacts((new FeedObserved($command->binding(), $command->tld(), $costs))->facts(OfferState::facts($target->catalogue_facts)));
+        if (!$changed || $target->catalogue_facts === null) { return $changed; }
+        $facts = OfferState::savedFacts($target->catalogue_facts);
+        if ($facts === null) {
+            // Publish with missing facts until the facts worker can replace the unreadable observation.
+            $target->catalogue_facts = null;
+            return true;
         }
-        return $changed;
+        $costs = [];
+        // A damaged cost the feed left out stays damaged; it can't undo the costs the feed replaced.
+        foreach (OfferState::query('domains_prices')->where('server_id', $target->server_id)->where('tld', $target->tld)->where('currency', 'USD')->get() as $p) {
+            if (($cost = OfferState::savedCost($p)) !== null) { $costs[] = $cost; }
+        }
+        $target->catalogue_facts = OfferState::encodeFacts((new FeedObserved($command->binding(), $command->tld(), $costs))->facts($facts));
+        return true;
     }
 }

@@ -55,7 +55,7 @@ final class OfferWork
         $this->queue->edit($binding, function ($q, $row) use ($binding, $tld, $soldOnly): void {
             $t = Tld::where('server_id', $binding->serverId)->where('tld', $tld)->firstOrFail();
             $this->queue->offerBinding($binding, $t); $work = OfferState::decode($row->offer_work);
-            $facts = OfferState::facts($t->catalogue_facts);
+            $facts = OfferState::savedFacts($t->catalogue_facts);
             $state = $work['facts'][$tld] ?? null;
             $authority = hash('sha256', OfferState::json(TermSupport::evidence($binding, $tld)));
             if ($state === null) {
@@ -69,7 +69,7 @@ final class OfferWork
             } else {
                 // Promote an old freshness deadline, while preserving failures and unsupported readers.
                 if (!empty($state['tries']) || !empty($state['unsupported']) || ($state['due_at'] ?? 0) <= $this->at()
-                    || OfferState::testFactsAccepted($binding, $tld, $facts, $this->clock)) { return; }
+                    || ($facts !== null && OfferState::testFactsAccepted($binding, $tld, $facts, $this->clock))) { return; }
                 $work['facts'][$tld]['due_at'] = $this->at();
             }
             $q->update(['offer_work' => OfferState::json($work)]);
