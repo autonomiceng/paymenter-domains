@@ -357,6 +357,12 @@ final class RequestFacts
      * words, and the release check only chooses the wording of an Orders-off request. The words it returns are never shown. */
     public static function readyMessage(Operation $op, ?array $accounts=null, ?array $release=null): ?string
     {
+        return self::readReadyMessage($op, $accounts, $release);
+    }
+
+    /** @param (\Closure(): ?string)|null $readBalanceReason */
+    private static function readReadyMessage(Operation $op, ?array $accounts=null, ?array $release=null, ?\Closure $readBalanceReason=null): ?string
+    {
         if ($release!==null && $op->state==='held') { return 'Not sent.'; }
         $read=fn():?Account=>$release!==null&&array_key_exists($key=OperationQueries::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint),$release['accounts'])
             ?$release['accounts'][$key]:RequestReads::account($op)['account'];
@@ -380,7 +386,7 @@ final class RequestFacts
             if ($on&&$op->safe_code==='processing'&&ContactStepRetries::candidate($op)) { return 'Not sent. It retries by itself, so Release hold is optional.'; }
         }
         if (BalanceRetries::pending($op)) {
-            $reason=AcquisitionRetryProof::balanceAdmissionReason($op);
+            $reason=$readBalanceReason === null ? AcquisitionRetryProof::balanceAdmissionReason($op) : $readBalanceReason();
             if(self::heldByOrders($reason,$op,$read(),$accounts)){return 'Not sent. '.self::ORDERS_OFF;}
             if($reason){return rtrim(Labels::reason($reason,$op->funding_basis==='complimentary'),'.').'.';}
             if(in_array($op->safe_code,BalanceRetries::READ_CODES,true)){return Labels::reason($op->safe_code).'. It will retry automatically.';}
@@ -517,8 +523,9 @@ final class RequestFacts
         }
         if (($until=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::until($op))!==null) { return self::repeatWait($op,$until); }
         if ($op->state==='held'&&$op->safe_code==='management_unconfirmed'&&ManagementEvidence::idle($op)) { return self::unsent($op); }
-        $review=BalanceRetries::pending($op)?AcquisitionRetryProof::balanceAdmissionReason($op)
-            :(in_array($op->safe_code,BalanceRetries::REVIEW_CODES,true)?$op->safe_code:null);
+        $balancePending=BalanceRetries::pending($op);
+        $balanceReason=$balancePending ? AcquisitionRetryProof::balanceAdmissionReason($op) : null;
+        $review=$balancePending ? $balanceReason : (in_array($op->safe_code,BalanceRetries::REVIEW_CODES,true)?$op->safe_code:null);
         if(BalanceRetries::pending($op)&&self::heldByOrders($review,$op,RequestReads::account($op)['account'])){$review=null;}
         if($op->state==='held'&&$review==='pre_send_interrupted'){return ['title'=>rtrim(Labels::reason($review),'.').'.','body'=>'Check status before retrying or cancelling this request.','tone'=>'warning','action'=>'recheck'];}
         if($op->state==='held'&&$review!==null){
@@ -538,7 +545,7 @@ final class RequestFacts
             $open=$owes===null&&$op->safe_code!=='contact_details_required';
             $sends=$open&&EnomTestRegistration::releaseSends($op,$account)&&$releasable;
             if ($owes!==null) { $body??=$owes==='payment' ? 'Customer has not paid the invoice. You can release it once it is paid.' : 'Customer has not added the auth code. You can release it once they add it.'; }
-            if (($ready=self::readyMessage($op))!==null) {
+            if (($ready=self::readReadyMessage($op, readBalanceReason: $balancePending ? static fn () => $balanceReason : null))!==null) {
                 $reason=$ready;$fix=$account->processing_enabled?($op->safe_code==='registrar_balance_insufficient'?'Go to balance':null):self::ORDERS_SWITCH;
                 if(!$account->processing_enabled){$recovery['link']='registrars';}
             }
