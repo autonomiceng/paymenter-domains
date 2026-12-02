@@ -39,12 +39,34 @@ def php_environment(scratch, app, socket, database, password, prefix):
         CONVERSION_PHASE='schema')
 
 
+def php_command(unshare, php, scratch, *fixture):
+    writable = (scratch/'home', scratch/'tmp', *fixture)
+    return [unshare, '--user', '--map-root-user', '--net', '--mount', sys.executable, '-I', '-B',
+        str(ROOT/'tests/Support/mariadb-client.py'), str(scratch/'client-root'), *map(str, writable), '--', str(php),
+        '-d', 'allow_url_fopen=0', '-d', 'zend.exception_ignore_args=1', '-d',
+        'disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,stream_socket_server,socket_connect,socket_sendto,mail']
+
+
+def worker_logs(work):
+    # A sibling of the client mount, visible only to the supervisor.
+    return work.with_name(work.name + '-logs')
+
+
+def read_barrier(path):
+    # The caller uses a direct child of the fixed per-prefix client mount.
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, encoding='ascii') as marker:
+        if not stat.S_ISREG(os.fstat(marker.fileno()).st_mode):
+            raise ValueError('Expected a regular fixture barrier.')
+        return marker.read(128)
+
+
 def run(*, exercise=None):
     os.umask(0o077)
     scratch_root = Path(os.environ.get('TMPDIR', ''))
     if not scratch_root.is_absolute() or not scratch_root.is_dir():
         raise ValueError('Set TMPDIR to an existing private scratch root.')
-    scratch = Path(tempfile.mkdtemp(prefix='domains-schema-mariadb-', dir=scratch_root))
+    scratch = Path(tempfile.mkdtemp(prefix='domains-schema-mariadb-', dir=scratch_root.resolve()))
     receipt = {'complete': False, 'real_provider_calls': 0, 'image': IMAGE, 'commands': [], 'runs': []}
     began = time.monotonic()
     owner = secrets.token_hex(16)
@@ -103,12 +125,18 @@ def run(*, exercise=None):
         source = os.environ.get('PAYMENTER_TEST_APP')
         if not php or not source:
             raise ValueError('Set CONVERSION_MARIADB_PHP and PAYMENTER_TEST_APP.')
+        php = shutil.which(php, path='/usr/bin:/bin')
+        if not php:
+            raise ValueError('CONVERSION_MARIADB_PHP is not executable.')
+        php = Path(php).resolve(strict=True)
         unshare = shutil.which('unshare')
         if not unshare:
             raise ValueError('Network namespace isolation requires unshare.')
-        command('php-driver', [php, '-r', 'if(!in_array("mysql",PDO::getAvailableDrivers(),true)){exit(1);}'],
-                env=sealed_environment(scratch, PHPRC='', PHP_INI_SCAN_DIR=''))
         command('netns', [unshare, '--user', '--map-root-user', '--net', 'true'])
+        (scratch/'client-root').mkdir(mode=0o700)
+        command('php-driver', php_command(unshare, php, scratch)+
+                ['-r', 'if(!in_array("mysql",PDO::getAvailableDrivers(),true)){exit(1);}'],
+                env=sealed_environment(scratch, PHPRC='', PHP_INI_SCAN_DIR=''))
         original = native.verify(source)[1]
         app = scratch/'app'; native.prepare(source, app)
         installed = None
@@ -146,18 +174,19 @@ def run(*, exercise=None):
                 raise RuntimeError('MariaDB socket not ready.')
             time.sleep(0.5)
         for index, prefix in enumerate(['', 'p']):
+            work = scratch/('work-'+str(index))
+            work.mkdir(mode=0o700)
+            worker_logs(work).mkdir(mode=0o700)
+            php_args = php_command(unshare, php, scratch, app, work)
             database = 'schema_proof_'+str(index)
             command('database', sql, data=('CREATE DATABASE '+database+' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;').encode())
             env = php_environment(scratch, app, socket, database, password, prefix)
-            php_args = [unshare, '--user', '--map-root-user', '--net', php, '-d', 'allow_url_fopen=0',
-                '-d', 'zend.exception_ignore_args=1', '-d',
-                'disable_functions=curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,stream_socket_server,socket_connect,socket_sendto,mail']
             if installed is not None:
                 env['DOMAINS_SCHEMA_PACKAGE'] = str(installed/'Domains')
                 result = command('lifecycle-'+str(index), php_args+[str(ROOT/'tests/Support/mariadb-schema.php')], env=env, timeout=180)
                 proof = json.loads(result.stdout)
             else:
-                proof = exercise(command, php_args, env, scratch)
+                proof = exercise(command, php_args, env, work)
             if not proof['complete'] or proof['prefix'] != prefix:
                 raise AssertionError('Lifecycle did not complete for the intended prefix.')
             receipt['runs'].append(proof)

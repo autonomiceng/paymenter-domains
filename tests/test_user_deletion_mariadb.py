@@ -6,24 +6,24 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from test_schema_mariadb import ROOT, run
+from test_schema_mariadb import ROOT, read_barrier, run, worker_logs
 
 
 def exercise(command, php_args, env, scratch):
-    barriers = scratch/('user-deletion-'+(env['SCHEMA_PREFIX'] or 'plain'))
-    barriers.mkdir(mode=0o700)
+    barriers = scratch
+    logs = worker_logs(scratch)
     env = dict(env, USERDEL_BARRIERS=str(barriers))
     script = str(ROOT/'tests/Support/mariadb-user-deletion.php')
     command('user-deletion-seed', php_args+[script], env=dict(env, USERDEL_PHASE='seed'), timeout=180)
     for case in ('intent', 'checkout', 'snapshot', 'receipt'):
         child_env = dict(env, USERDEL_CASE=case, USERDEL_PHASE='checkout')
-        with (barriers/(case+'.stdout')).open('wb') as stdout, (barriers/(case+'.stderr')).open('wb') as stderr:
+        with (logs/(case+'.stdout')).open('xb') as stdout, (logs/(case+'.stderr')).open('xb') as stderr:
             child = subprocess.Popen(php_args+[script], cwd=ROOT, env=child_env, stdout=stdout, stderr=stderr)
             try:
                 command('user-deletion-'+case, php_args+[script], env=dict(env, USERDEL_CASE=case, USERDEL_PHASE='delete'), timeout=90)
                 if child.wait(timeout=45) != 0:
-                    raise AssertionError('Checkout failed; inspect private logs: '+str(barriers))
-                proof = json.loads((barriers/(case+'.stdout')).read_text().splitlines()[-1])
+                    raise AssertionError('Checkout failed; inspect private logs: '+str(logs))
+                proof = json.loads((logs/(case+'.stdout')).read_text().splitlines()[-1])
                 if not proof['complete'] or proof['case'] != case:
                     raise AssertionError('Wrong checkout proof')
             finally:
@@ -33,9 +33,9 @@ def exercise(command, php_args, env, scratch):
                         child.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         child.kill(); child.wait()
-    if (barriers/'checkout-lock-wait').read_text() != 'proved':
+    if read_barrier(barriers/'checkout-lock-wait') != 'proved':
         raise AssertionError('Real user row lock wait was not observed')
-    if (barriers/'receipt-lock-wait').read_text() != 'proved':
+    if read_barrier(barriers/'receipt-lock-wait') != 'proved':
         raise AssertionError('Deletion did not wait on the receipt invoice')
     refunds = refund_contention(command, php_args, env, scratch) if env['SCHEMA_PREFIX'] == '' else None
     return {'complete': True, 'prefix': env['SCHEMA_PREFIX'], 'intent_first': True,
@@ -48,12 +48,13 @@ def refund_contention(command, php_args, env, scratch):
     barriers.mkdir(mode=0o700)
     env = dict(env, REFUND_BARRIERS=str(barriers))
     script = str(ROOT/'tests/Support/mariadb-refund-contention.php')
-    with (barriers/'holder.stdout').open('wb') as stdout, (barriers/'holder.stderr').open('wb') as stderr:
+    logs = worker_logs(scratch)
+    with (logs/'holder.stdout').open('xb') as stdout, (logs/'holder.stderr').open('xb') as stderr:
         holder = subprocess.Popen(php_args+[script], cwd=ROOT, env=dict(env, REFUND_ROLE='holder'), stdout=stdout, stderr=stderr)
         try:
             result = command('refund-contention', php_args+[script], env=dict(env, REFUND_ROLE='victim'), timeout=120)
             if holder.wait(timeout=45) != 0:
-                raise AssertionError('Refund contention holder failed; inspect private logs: '+str(barriers))
+                raise AssertionError('Refund contention holder failed; inspect private logs: '+str(logs))
         finally:
             if holder.poll() is None:
                 holder.terminate()

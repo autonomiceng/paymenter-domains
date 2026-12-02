@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from test_schema_mariadb import ROOT, run
+from test_schema_mariadb import ROOT, run, worker_logs
 
 
 def proof(text):
@@ -14,15 +14,15 @@ def proof(text):
 
 
 def exercise(command, php_args, env, scratch):
-    barriers = scratch/('receipt-locks-'+(env['SCHEMA_PREFIX'] or 'plain'))
-    barriers.mkdir(mode=0o700)
+    barriers = scratch
+    logs = worker_logs(scratch)
     env = dict(env, RECEIPT_BARRIERS=str(barriers))
     script = str(ROOT/'tests/Support/mariadb-receipt-lock-order.php')
     command('receipt-seed', php_args+[script], env=dict(env, RECEIPT_PHASE='seed'), timeout=180)
     proofs = []
     for case in ('other', 'checkout'):
         cell = dict(env, RECEIPT_CASE=case, RECEIPT_NAME=case)
-        with (barriers/(case+'.stdout')).open('wb') as stdout, (barriers/(case+'.stderr')).open('wb') as stderr:
+        with (logs/(case+'.stdout')).open('xb') as stdout, (logs/(case+'.stderr')).open('xb') as stderr:
             receipt = subprocess.Popen(php_args+[script], cwd=ROOT, env=dict(cell, RECEIPT_PHASE='receipt'), stdout=stdout, stderr=stderr)
             try:
                 result = command('receipt-runner-'+case, php_args+[script], env=dict(cell, RECEIPT_PHASE='runner'), timeout=90, check=False)
@@ -34,10 +34,10 @@ def exercise(command, php_args, env, scratch):
                         receipt.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         receipt.kill(); receipt.wait()
-        native = proof((barriers/(case+'.stdout')).read_text())
+        native = proof((logs/(case+'.stdout')).read_text())
         other = proof(result.stdout.decode())
         if receipt_code != 0 or not native['complete'] or result.returncode != 0 or not other['complete']:
-            raise AssertionError('Unexpected receipt outcome for '+case+': '+str((native, other))+'; inspect '+str(barriers))
+            raise AssertionError('Unexpected receipt outcome for '+case+': '+str((native, other))+'; inspect '+str(logs))
         proofs.append(dict(native, other=other))
     return {'complete': True, 'prefix': env['SCHEMA_PREFIX'], 'cases': proofs, 'real_provider_calls': 0}
 
