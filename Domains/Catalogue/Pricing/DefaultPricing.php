@@ -64,8 +64,7 @@ final class DefaultPricing
             if($own!==null&&$own['mode']!=='markup_fee_percent'){continue;}
             $feeMode=($own??$rule)['mode']==='markup_fee_percent';
             if(!self::pending($t,$a)&&!($own===null&&$ruleChanged)&&!($feeMode&&$feeChanged)){continue;}
-            if($own!==null){PricingRule::validate([...$own,'card_fee'=>$fee]);}
-            $targets[$t->server_id][]=['id'=>(int)$t->id,'own'=>$own];
+            $targets[$t->server_id][]=['id'=>(int)$t->id,'own'=>$own,'rule'=>Pricing::rule($t,$rule,$fee)];
             // Failed publications must not leave old prices purchasable after the shared rule changes.
             $t->increment('catalogue_revision');
         }
@@ -88,6 +87,8 @@ final class DefaultPricing
     {
         $id=$target['id'];$t=Tld::findOrFail($id);$pricingChanged=false;
         try{
+            // Compare the saved pricing inputs. The writer rechecks the loaded offer revision under lock.
+            if(Pricing::own($t)!==$target['own']||Pricing::rule($t)!==$target['rule']){return;}
             $rows=OfferState::query('domains_prices')->where('server_id',$a->server_id)->where('tld',$t->tld)->where('account_fingerprint',$a->account_fingerprint)->where('currency','USD')->get();
             if($rows->isEmpty()){throw new \DomainException('Current costs required.');}
             $freshness=CatalogueFreshness::forAccount((int)$a->server_id);
