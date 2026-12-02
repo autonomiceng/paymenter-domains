@@ -26,6 +26,7 @@ same('28.60', $item->price, 'Native invoice keeps original checkout total');
 $frozenCheckout = $domain->snapshot['checkout'];
 same($originalPlan, $frozenCheckout['plan_id'], 'Original native plan frozen');
 expect(!array_key_exists('checkout', $op->policy), 'New operation omits the checkout copy');
+expect(!array_key_exists('seller_revision', $op->policy), 'New operation omits the seller revision copy');
 same(CheckoutEvidence::digest($domain, $frozenCheckout), $op->policy[CheckoutEvidence::DIGEST], 'New operation points to its exact holding checkout');
 same(1, (int) $service->plan->billing_period, 'Same product annual service plan'); same($product->id, $service->product_id, 'Permanent product retained');
 same('10.40', number_format((float) $service->price, 2, '.', ''), 'Annual renewal uses holder retail');
@@ -47,12 +48,16 @@ $writePolicy = static function (array $policy) use ($op): void {
     DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $fixture->getAttributes()['policy']]);
 };
 $digestPolicy = $op->policy;
-$legacyPolicy = array_diff_key($digestPolicy, [CheckoutEvidence::DIGEST => true]);
+$legacyPolicy = [...array_diff_key($digestPolicy, [CheckoutEvidence::DIGEST => true]), 'seller_revision' => 7];
 try {
-    $writePolicy([...$legacyPolicy, 'checkout' => $frozenCheckout]);
+    $legacyCheckoutPolicy = [...$legacyPolicy, 'checkout' => $frozenCheckout];
+    $writePolicy($legacyCheckoutPolicy);
     $legacyCiphertext = $op->fresh()->getRawOriginal('policy');
     $rebind();
     same($legacyCiphertext, $op->fresh()->getRawOriginal('policy'), 'Exact legacy checkout copy still binds without rewriting');
+    commerceReject(static fn () => $op->fresh()->update(['policy' => [...$legacyCheckoutPolicy, 'seller_revision' => 8]]));
+    commerceReject(static fn () => $op->fresh()->update(['policy' => array_diff_key($legacyCheckoutPolicy, ['seller_revision' => true])]));
+    same($legacyCiphertext, $op->fresh()->getRawOriginal('policy'), 'Refused seller revision edits preserve the legacy policy');
     commerceReject(static fn () => $op->fresh()->update(['policy' => $digestPolicy]));
     foreach ([
         $legacyPolicy,
@@ -79,7 +84,7 @@ foreach (['term' => 1, 'amount' => '1.00', 'currency' => 'EUR', 'invoice_item_id
     commerceReject(static fn () => $op->fresh()->fill([$key => $value])->save());
 }
 // Nested checkout and cost evidence is frozen, including removal of an existing key.
-foreach (['policy' => [CheckoutEvidence::DIGEST, 'price', 'seller_revision'], 'cost' => ['estimated', 'currency', 'unit']] as $field => $keys) {
+foreach (['policy' => [CheckoutEvidence::DIGEST, 'price'], 'cost' => ['estimated', 'currency', 'unit']] as $field => $keys) {
     $saved = $op->fresh()->$field;
     foreach ($keys as $key) {
         foreach (['change', 'remove'] as $mutation) {

@@ -151,7 +151,7 @@ final class InvoiceBinding
             'action' => $s->action, 'term' => $s->term, 'funding_basis' => $line['complimentary']?'complimentary':'paid_invoice', 'state' => $line['complimentary']?'queued':'awaiting_payment',
             'amount' => $line['retail']['total'], 'currency' => 'USD', 'policy' => [
                 CheckoutEvidence::DIGEST => CheckoutEvidence::digest($domain, $checkout), 'price' => self::price($s),
-                'seller_revision' => $line['selection']->policyRevision, ...($line['complimentary']?['account_complimentary'=>$line['complimentary']]:[])],
+                ...($line['complimentary']?['account_complimentary'=>$line['complimentary']]:[])],
             'cost' => ['estimated' => $s->wholesale, 'currency' => 'USD', 'unit' => 'term_total'], 'payload' => OrderContact::capture($service->user()->firstOrFail(), $line['setup_tld']) + $defaults]);
         $service->forceFill(['plan_id' => $line['annual_plan_id'], 'price' => $line['annual_price'], 'label' => $line['name'], 'expires_at' => null]);
         NativeDomainGuard::initial($service, $domain);
