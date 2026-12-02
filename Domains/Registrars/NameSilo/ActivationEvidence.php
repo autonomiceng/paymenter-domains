@@ -30,17 +30,22 @@ final class ActivationEvidence implements LiveActivationEvidence
             ||$site!==rtrim((string)config('app.url'),'/')){throw new \DomainException('Live NameSilo site unavailable.');}
         return $site;
     }
-    public function account(AccountBinding $binding): array
+    /** @return array{Account,array} The enabled server's account on this Live site and its USD balance-funded row. */
+    public function siteAccount(AccountBinding $binding): array
     {
-        if(!$this->deployment($binding)){throw new \DomainException('Live NameSilo account required.');}
         $site=$this->site();$account=Account::where('server_id',$binding->serverId)->sole();
         $binding->requireMatch(AccountBindings::binding($account));
         Server::whereKey($binding->serverId)->where('extension','Domains')->where('enabled',true)->sole();
         $rows=config('domains.namesilo_live.accounts',[]);$row=is_array($rows)?($rows[$account->stable_identity]??null):null;
-        if(!LocalAccountEnrollment::enrolled($account)||$account->live_site!==$site||!is_array($row)
-            ||($row['fingerprint']??null)!==$binding->fingerprint||($row['currency']??null)!=='USD'||($row['balance_funding']??null)!==true){
-            throw new \DomainException('Live NameSilo account unavailable.');
-        }
+        if($account->live_site!==$site||!is_array($row)||($row['fingerprint']??null)!==$binding->fingerprint
+            ||($row['currency']??null)!=='USD'||($row['balance_funding']??null)!==true){throw new \DomainException('Live NameSilo account unavailable.');}
+        return [$account,$row];
+    }
+    public function account(AccountBinding $binding): array
+    {
+        if(!$this->deployment($binding)){throw new \DomainException('Live NameSilo account required.');}
+        [$account,$row]=$this->siteAccount($binding);
+        if(!LocalAccountEnrollment::enrolled($account)){throw new \DomainException('Live NameSilo account unavailable.');}
         app(AccountBindings::class)->credentialRevision($binding);
         return $row;
     }
