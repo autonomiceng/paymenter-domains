@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, FactsObserved, Projection, Revision, Writer};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, FactsObserved, OfferState, Projection, Revision, Writer};
 use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
@@ -72,5 +72,22 @@ $clock->instant = $now->modify('+1 day');
 $refuse([]);
 $clock->instant = $now->modify('-1 second');
 $refuse([]);
+
+// TEST evidence can be withdrawn or replaced without changing the account fingerprint.
+$clock->instant = $now;
+$facts = fixtureNameSiloFacts($binding, 'net', $facts);
+DB::table('domains_tlds')->where('id', $tld->id)->update(['catalogue_facts'=>OfferState::encodeFacts($facts)]);
+$account = Account::where('server_id', $binding->serverId)->sole();
+$evidence = config('domains.namesilo_test.accounts');
+foreach (['revision', 'withdrawn', 'schema'] as $change) {
+    $changed = $evidence;
+    if ($change === 'revision') { $changed[$account->stable_identity]['credential_revision'] = 'withdrawn-revision'; }
+    elseif ($change === 'withdrawn') { unset($changed[$account->stable_identity]['facts']['net']); }
+    else { $changed[$account->stable_identity]['facts']['net']['registry_fields'] = [['name'=>'unaccepted']]; }
+    config(['domains.namesilo_test.accounts'=>$changed]);
+    $refuse([]);
+    config(['domains.namesilo_test.accounts'=>$evidence]);
+}
+
 $nativeSuccessful = true;
 echo "NameSilo contacts use current account-bound typed registry facts.\n";
