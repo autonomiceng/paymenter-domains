@@ -11,7 +11,7 @@ final class RequestHoldReasons
     public const ORDERS_FIRST='Turn Orders on for this registrar first.';
     private const REASONS=[
         'staff'=>['staff_review_required'],
-        'retry'=>['pre_send_interrupted','renewal_term_refused','registry_details_unsupported'],
+        'retry'=>['pre_send_interrupted','renewal_term_refused','registry_details_unsupported','acquisition_definitely_unsent'],
         'orders'=>['processing','processing_off'],
         'balance'=>['funding','balance','registrar_balance_insufficient_or_unknown','registrar_balance_insufficient'],
         'feature'=>['awaiting_acceptance','write_disabled','write_acceptance_required','renewal_acceptance_required','late_renewal_paused','grace_capability_unaccepted'],
@@ -29,7 +29,7 @@ final class RequestHoldReasons
         'renewal'=>['provider_auto_renew_unconfirmed','renewal_state_unconfirmed','state','target_changed'],
         'availability'=>['name_unavailable','premium_name'],
         'unsupported'=>['order_not_supported','term','renewal_restore_refused'],
-        'outcome'=>['prior_attempt','reconciliation_required','renewal_prior_outcome_unresolved','management_unconfirmed','renewal_confirmation_required','acquisition_definitely_unsent','renewal_definitely_unsent','management_definitely_unsent'],
+        'outcome'=>['prior_attempt','reconciliation_required','renewal_prior_outcome_unresolved','management_unconfirmed','renewal_confirmation_required','renewal_definitely_unsent','management_definitely_unsent'],
     ];
     // Owner, next step, destination, link label. Causes remain the closed vocabulary in Labels::reason.
     private const FIXES=[
