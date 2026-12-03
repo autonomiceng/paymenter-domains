@@ -84,7 +84,7 @@ function offerCommerceSecond(array $fixture): array
 /** Synthetic authentication proves a same-identity credential rotation, without a provider. */
 function offerCommerceRotate($binding, string $token): void
 {
-    $registry = new Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+    $registry = new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
     $registry->register('enom', ['token'], new class(Account::where('server_id', $binding->serverId)->sole()->stable_identity) implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
         public function __construct(private string $identity) {}
         public function verify($env, array $credentials): string { return $this->identity; }

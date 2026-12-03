@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\{Event,Gate,Schedule,View};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\SystemClock;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 final class Runtime
 {
     private bool $booted=false;
@@ -21,7 +22,7 @@ final class Runtime
             RegistrarBalances::class,CatalogueSync::class,Reminders::class,Refunds::class,PayCheck::class,RuntimeWork::class,RuntimePorts::class,NativePresenter::class] as $class){
             if(!$app->bound($class)){$app->singleton($class);}
         }
-        $app->alias(RegistrarRegistry::class, \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::class);
+        $app->alias(RegistrarRegistry::class, __NAMESPACE__.'\\RegistrarRegistry');
         if (!$app->bound(\Paymenter\Extensions\Servers\Domains\Contracts\DnsReader::class)) {
             $app->bind(\Paymenter\Extensions\Servers\Domains\Contracts\DnsReader::class,
                 fn($a) => $a->make(DnsResolverSettings::class)->reader());

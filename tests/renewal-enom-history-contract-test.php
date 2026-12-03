@@ -7,7 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
 
 // Keep the normal funded/sealed renewal and its lost reply; replace only recovery reads.

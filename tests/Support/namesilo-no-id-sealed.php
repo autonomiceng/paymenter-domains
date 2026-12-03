@@ -9,8 +9,9 @@ use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Enviro
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $clock->now());
 $cart = commerceCart($user); commerceAdd($cart, $native->product($tlds[1], 'register'), 'native-history-placeholder.com'); commerceCheckout($user, $cart);
 $op = Domain::where('domain', 'native-history-placeholder.com')->sole()->operations()->sole();

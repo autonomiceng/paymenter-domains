@@ -75,7 +75,7 @@ same($beforeClosed,count($GLOBALS['enomWire']['forms']),'General TEST reader blo
 $GLOBALS['enomWire']['execFail']=true;$beforeFailedSend=count($GLOBALS['enomWire']['forms']);$beforeFailedReservation=enomTestSendCount();$reader->balance($readContext);$GLOBALS['enomWire']['execFail']=false;
 same($beforeFailedSend+1,count($GLOBALS['enomWire']['forms']),'Failed synthetic send entered the transport once');same($beforeFailedReservation+1,enomTestSendCount(),'Failed send stays counted');
 $limitUsed=enomTestSendCount();config(['domains.enom_test_sends_per_day'=>$limitUsed]);
-$beforeIdentity=count($GLOBALS['enomWire']['forms']);try{app(Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry::class)->verify('enom',$server->id,Environment::Test,['uid'=>'test-uid','token'=>'TEST-SECRET-TOKEN']);throw new LogicException('Identity at the send limit must keep its typed local refusal.');}catch(EnomTestCallLimit){}
+$beforeIdentity=count($GLOBALS['enomWire']['forms']);try{app(Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::class)->verify('enom',$server->id,Environment::Test,['uid'=>'test-uid','token'=>'TEST-SECRET-TOKEN']);throw new LogicException('Identity at the send limit must keep its typed local refusal.');}catch(EnomTestCallLimit){}
 same($limitUsed,enomTestSendCount(),'Refused identity send records no attempt');
 same($beforeIdentity,count($GLOBALS['enomWire']['forms']),'Identity at the send limit stops before curl_exec');config(['domains.enom_test_sends_per_day'=>1000]);
 

@@ -9,7 +9,7 @@ $clock->instant = $now;
 foreach ($original as $row) { DB::table('domains_prices')->where('id', $row['id'])->update($row); }
 // Inspect the real RequestContext at the synthetic registrar boundary, without waiting.
 $deadline = (object) ['value' => null];
-$registry = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$registry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $registry->register('enom', ['token'], new class implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
     public function verify($env, array $credentials): string { return $credentials['token']; }
 }, static fn ($b) => new class($b, $clock, $deadline) implements \Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver {

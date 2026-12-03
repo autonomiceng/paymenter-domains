@@ -7,7 +7,8 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,IdentityRefused,RegistrarRegistry,Runtime,RuntimePorts,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, IdentityRefused, Runtime, RuntimePorts, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 require_once __DIR__.'/staff-tlds.php';
 config(['domains.enom_identity.environment'=>'test','domains.namesilo_account.environment'=>'']);
 // Prepare retained C6 catalogue behavior before exercising the extension lifecycle.

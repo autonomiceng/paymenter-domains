@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Real read adapter, synthetic transport only.
 function storefrontTransferReader(object $state): Paymenter\Extensions\Servers\Domains\Services\AccountBindings
 {
-    $registry = new Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+    $registry = new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
     $verifier = new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
         public function verify($environment, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
     };

@@ -14,7 +14,7 @@ function installedFreshCommerceFixture(): array
     same('active',CatalogueActivation::routeState()['state'],'Fresh ZIP starts with the offer catalogue active');
     App\Models\Currency::firstOrCreate(['code'=>'USD'],['name'=>'US Dollar','format'=>'1,000.00','prefix'=>'$','suffix'=>'']);
     App\Models\Category::create(['name'=>'Domains','slug'=>'domains','description'=>'Domains']);
-    $registry=new Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+    $registry=new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
     $reads=(object)['calls'=>0];
     $verifier=new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
         public function verify(Paymenter\Extensions\Servers\Domains\Data\Environment $env,#[SensitiveParameter] array $credentials): string {return $credentials['token'];}

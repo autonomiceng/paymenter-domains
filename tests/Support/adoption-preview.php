@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AdoptionSchema, DomainAuditSchema, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AdoptionSchema, DomainAuditSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionMapping, AdoptionReader};
 function adoptionFixture(Environment $environment = Environment::Test, array $registrars = ['enom','namesilo'], bool $nameSiloLocal = true): array
 {
