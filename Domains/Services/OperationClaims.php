@@ -259,7 +259,7 @@ final class OperationClaims
 
     private function holdRecovered(Operation $op, AcquisitionAttempt $prior, string $reason, \DateTimeImmutable $now): void
     {
-        if (AcquisitionAuthority::retirePreSeal($op, $prior->facts, $reason, $now)) {
+        if (AcquisitionResult::holdPreSeal($op, $prior->facts, $reason, OperationWriter::at($now))) {
             self::recordHold($op, $now);
         }
     }
@@ -348,6 +348,14 @@ final class OperationClaims
             }
             if (!$sealed && AcquisitionRetryProof::expiredClaim($op, $now)) { return $op; }
             $expired = $late || !$op->lease_expires_at || $op->lease_expires_at <= $now;
+            if (!$sealed && !$expired) {
+                $reason = $holdReason ?? 'pre_send_interrupted';
+                AcquisitionResult::holdPreSeal($op, $worker, $reason, $this->attempts);
+                if ($op->state === 'held') {
+                    self::recordHold($op, $now, $holdCost, $reason === 'registrar_balance_insufficient');
+                }
+                return $op;
+            }
             $hasReply = $op->acquisitionAttempt()?->reply() !== null;
             $unsent = $facts !== null && !$hasReply && $locallyUnsent
                 && ($op->registrar_key === 'namesilo' || $op->registrar_key === 'enom' && $facts->grantConsumedAt === null)
@@ -368,17 +376,16 @@ final class OperationClaims
             // Ack/rejection still require action-specific correlation/completion in 21/22.
             $completion = !$expired && $sealed && $result
                 ? $this->recordDecision($op, $domain, $claimed->acquisitionWorker, $result) : null;
-            $state = $unsent || (!$sealed && !$expired) ? 'held' : 'uncertain';
+            $state = $unsent ? 'held' : 'uncertain';
             $reason = match (true) {
                 $unsent => 'acquisition_definitely_unsent',
                 $expired => 'stale_claim',
-                $sealed => 'reconciliation_required',
-                default => $holdReason ?? 'pre_send_interrupted',
+                default => 'reconciliation_required',
             };
             $next = ['state' => $state, 'safe_code' => $reason, 'lease_expires_at' => null];
             $op->update(array_replace($next, $completion ?? []));
             if ($op->state === 'held') {
-                self::recordHold($op, $now, $holdCost, !$sealed && $reason === 'registrar_balance_insufficient');
+                self::recordHold($op, $now, $holdCost);
             } elseif (!in_array($op->state, ['succeeded', 'rejected', 'disposed'], true)) {
                 AcquisitionResult::schedule($op, null, null);
             }

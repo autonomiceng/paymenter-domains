@@ -76,7 +76,7 @@ final readonly class AcquisitionDispatch
                 $reason ??= $error instanceof WriteHeld ? $error->reason :
                     ($error instanceof RuntimeIneligible && $error->reason === RuntimeReason::ProcessingOff
                         ? 'processing' : 'seal_authority_invalid');
-                if (AcquisitionAuthority::retirePreSeal($op, $attempt, $reason, $now)) {
+                if (AcquisitionResult::holdPreSeal($op, $attempt, $reason, OperationWriter::at($now))) {
                     OperationClaims::recordHold($op, $now);
                 }
                 return null;

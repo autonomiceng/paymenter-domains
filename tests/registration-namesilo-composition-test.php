@@ -4,6 +4,9 @@ declare(strict_types=1);
 require __DIR__.'/Support/namesilo-registration-base.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, Money, Query, RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Models\ProfileContactOperation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
+use Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
 $makeEngine($binding,$exchange);
 $attacker = new class extends RegistrationTransport {
@@ -32,4 +35,23 @@ $result = $engine->execute($op->id); same($op->state, $result->state, 'Missing d
 same(null, $result->acquisitionAttempt()?->attempt(), 'Missing desired servers consume no acquisition attempt');
 same($op->safe_code, $result->safe_code, 'No unrecoverable hold is invented before owner setup');
 same($before, $registration->calls, 'No profile or purchase without desired servers');
+
+$registration->mode = 'wrongcontact';
+$registration->calls = [];
+$op = $nsNew(placeholderComFixtureName('profile-composition-recovery-placeholder.com'));
+$held = $runRegistration($op)->fresh();
+$send = OperationAttempts::purchaseSend($held);
+same(['held', ContactProfileHold::CODE, null], [$held->state, $held->safe_code, $held->lease_expires_at], 'Preflight refusal saves its contact hold');
+same(PurchaseSendState::Released, $send->state, 'Preflight refusal releases the unsealed purchase worker');
+same(null, $held->acquisitionAttempt()?->reply(), 'No purchase reply is invented on a contact refusal');
+same(['contactAdd', 'contactList'], $registration->calls, 'Contact refusal reaches no purchase');
+$contact = ProfileContactOperation::where('operation_id', $held->id)->sole();
+same('created', $contact->state, 'Contact ledger retains the received create reply');
+
+$registration->mode = '300';
+$makeEngine($binding, $exchange);
+$result = $engine->execute($held->id);
+$assertRetained($result, []);
+same(['contactAdd', 'contactList', 'contactList', 'registerDomain', 'getDomainInfo'], $registration->calls, 'Recovery verifies the saved contact before one purchase');
+same('verified', $contact->fresh()->state, 'Recovery verifies the same contact row');
 $nativeSuccessful=true;echo "Native NameSilo registration scenario passed.\n";
