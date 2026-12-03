@@ -17,6 +17,9 @@ INDEX = r'(?:primary|unique|index|fullText|spatialIndex)'
 COLUMN_LITERAL = r"""(?:'\w+'|"\w+")"""
 INDEX_COLUMNS = re.compile(
     rf'\s*({COLUMN_LITERAL}|\[\s*{COLUMN_LITERAL}(?:\s*,\s*{COLUMN_LITERAL})*\s*,?\s*\])\s*(?=[,)])')
+IF_BRANCH = re.compile(r'\bif\s*\(')
+ELSE_BRANCH = re.compile(r'\s*else(?:(?:if|\s+if)\s*(\()|\s*(\{))')
+BLOCK_START = re.compile(r'\s*\{')
 AUTO_ID = {'id', 'increments', 'bigIncrements', 'mediumIncrements', 'smallIncrements', 'tinyIncrements'}
 WRITE = r'->\s*(?:insert(?:GetId|OrIgnore)?|upsert|update(?:OrInsert|OrCreate|Quietly)?|delete(?:Quietly)?|truncate|increment|decrement|save(?:Quietly)?|forceDelete|restore|create(?:Quietly)?|firstOrCreate|forceCreate)\s*\('
 PROVIDER = r"""['"](?:enom|namesilo)['"]"""
@@ -65,13 +68,50 @@ def without_strings(source):
     return re.sub(STRING, blank, source)
 
 
-def closing_brace(source, start):
+def closing_delimiter(source, start, opening='{', closing='}'):
     depth = 1
-    for brace in re.finditer(r'[{}]', source[start:]):
-        depth += 1 if brace[0] == '{' else -1
+    for token in re.finditer(re.escape(opening) + '|' + re.escape(closing), source[start:]):
+        depth += 1 if token[0] == opening else -1
         if depth == 0:
-            return start + brace.start()
+            return start + token.start()
     raise ValueError('Unclosed declaration')
+
+
+def count_indexes(body, declarations):
+    """Add sequential declarations and take the highest multiplicity across alternatives."""
+    def count_range(start, end):
+        counts = Counter()
+        cursor = search_from = start
+        while branch := IF_BRANCH.search(body, search_from, end):
+            condition_end = closing_delimiter(body, branch.end(), '(', ')')
+            block = BLOCK_START.match(body, condition_end + 1, end)
+            if not block:
+                # There is no braced alternative to coalesce.
+                search_from = condition_end + 1
+                continue
+
+            counts.update(index for offset, index in declarations if cursor <= offset < branch.start())
+            block_end = closing_delimiter(body, block.end())
+            alternatives = count_range(block.end(), block_end)
+            cursor = block_end + 1
+            while alternative := ELSE_BRANCH.match(body, cursor, end):
+                block_start = alternative.end()
+                if alternative[1]:
+                    condition_end = closing_delimiter(body, block_start, '(', ')')
+                    block = BLOCK_START.match(body, condition_end + 1, end)
+                    if not block:
+                        break
+                    block_start = block.end()
+                block_end = closing_delimiter(body, block_start)
+                alternatives |= count_range(block_start, block_end)
+                cursor = block_end + 1
+            counts.update(alternatives)
+            search_from = cursor
+
+        counts.update(index for offset, index in declarations if cursor <= offset < end)
+        return counts
+
+    return count_range(0, len(body)).total()
 
 
 def imports(source):
@@ -123,9 +163,10 @@ def schema_metrics(sources, namespaces, scopes, constants):
             table = match[2] or keys[match[3]]
             if table in tables:
                 raise ValueError(f'Duplicate schema declaration for {table}')
-            body = source[match.end():closing_brace(masked, match.end())]
+            body_end = closing_delimiter(masked, match.end())
+            body = source[match.end():body_end]
             columns = set()
-            indexes = set()
+            indexes = []
             unparsed_indexes, primary = 0, False
             for call in re.finditer(re.escape(match[4]) + r"""->(\w+)\s*\(([^;]*);""", body):
                 method, arguments = call.groups()
@@ -136,7 +177,7 @@ def schema_metrics(sources, namespaces, scopes, constants):
                     indexed = INDEX_COLUMNS.match(arguments)
                     if indexed:
                         index_columns = tuple(literal[1:-1] for literal in re.findall(COLUMN_LITERAL, indexed[1]))
-                        indexes.add((method, index_columns))
+                        indexes.append((call.start(), (method, index_columns)))
                     else:
                         unparsed_indexes += 1
                 elif method != 'foreign':
@@ -146,7 +187,7 @@ def schema_metrics(sources, namespaces, scopes, constants):
                     elif method in {'morphs', 'nullableMorphs'} and name:
                         morph_columns = (name[1] + '_type', name[1] + '_id')
                         columns.update(morph_columns)
-                        indexes.add(('index', morph_columns))
+                        indexes.append((call.start(), ('index', morph_columns)))
                     elif name:
                         columns.add(name[1])
                     elif method == 'id':
@@ -158,10 +199,12 @@ def schema_metrics(sources, namespaces, scopes, constants):
                     for modifier in modifiers:
                         if modifier != 'primary':
                             if name or method == 'id':
-                                indexes.add((modifier, (name[1] if name else 'id',)))
+                                column = name[1] if name else 'id'
+                                indexes.append((call.start(), (modifier, (column,))))
                             else:
                                 unparsed_indexes += 1
-            tables[table] = (len(columns), len(indexes) + unparsed_indexes + primary)
+            logical_indexes = count_indexes(masked[match.end():body_end], indexes)
+            tables[table] = (len(columns), logical_indexes + unparsed_indexes + primary)
         if not count:
             raise ValueError(f'No Blueprint table definitions in {path}')
     return tables
@@ -254,7 +297,7 @@ def measure(root):
             namespaces[qualified] = path
             constants[qualified] = table_constants(source)
             by_name[name].add(path)
-            end = closing_brace(masked, declaration.end())
+            end = closing_delimiter(masked, declaration.end())
             length = masked.count('\n', declaration.start(), end) + 1
             if kind == 'class' and length > 350:
                 metrics[f'Classes over 350 lines/{path} ({name})'] = length

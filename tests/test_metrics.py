@@ -33,6 +33,7 @@ final class WidgetSchema {
                 $t->unsignedBigInteger('id')->primary();
                 $t->string('name');
                 $t->unique(["name"], 'widgets_name_unique');
+                $t->unique('name', 'widgets_name_secondary_unique');
             }
         }];
     }
@@ -45,12 +46,12 @@ class Writer { function put() { DB::table(WidgetSchema::TABLE)->insert([]); } }
 """)
             command = [sys.executable, str(ROOT / 'scripts/metrics.py'), '--root', scratch]
             baseline = subprocess.check_output([*command, '--json'], text=True)
-            self.assertEqual(2, json.loads(baseline)['Schema/indexes'])
+            self.assertEqual(3, json.loads(baseline)['Schema/indexes'])
             self.assertEqual(2, json.loads(baseline)['Schema/columns'])
             base = root / 'base.json'
             base.write_text(baseline)
-            schema.write_text(definition.replace("->unique()", "").replace(
-                "                $t->unique([\"name\"], 'widgets_name_unique');\n", ""
+            schema.write_text(definition.replace(
+                "                $t->unique('name', 'widgets_name_secondary_unique');\n", ""
             ).replace("            }\n        }];", "            }\n            $t->boolean('hidden');\n        }];"))
             writer.unlink()
             delta = subprocess.check_output([*command, '--compare', str(base)], text=True)
