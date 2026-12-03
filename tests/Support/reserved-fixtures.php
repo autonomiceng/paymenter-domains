@@ -5,7 +5,7 @@ declare(strict_types=1);
 /** Explicit opt-in for valid synthetic domain fixtures; never checks availability. */
 function reservedFixtureName(string $name): string
 {
-    Paymenter\Extensions\Servers\Domains\Data\CanonicalName::requireCanonical($name);
+    Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName::requireCanonical($name);
     foreach (['example.com', 'example.net', 'example.org'] as $example) {
         if ($name === $example || str_ends_with($name, '.'.$example)) { return $name; }
     }
@@ -16,7 +16,7 @@ function reservedFixtureName(string $name): string
 /** Explicit opt-in for .com-only fixtures that require a single-label SLD. */
 function placeholderComFixtureName(string $name): string
 {
-    $parsed = Paymenter\Extensions\Servers\Domains\Data\CanonicalName::parse($name, ['com']);
+    $parsed = Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName::parse($name, ['com']);
     if (!str_contains($parsed['sld'], 'placeholder')) {
         throw new InvalidArgumentException('Synthetic .com fixture label must include placeholder.');
     }

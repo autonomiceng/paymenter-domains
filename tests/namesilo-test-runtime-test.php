@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/Support/namesilo-test-activation.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,LiveReservationLimit,LiveReservations,RuntimePorts,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, LiveReservations, RuntimePorts, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 function curl_init(): object {return new \stdClass;}
 function curl_setopt_array($h,array $options): bool {$GLOBALS['testRuntimeOptions']=array_replace($GLOBALS['testRuntimeOptions']??[],$options);return true;}
 function curl_getinfo($h,int $option): int {return 200;}

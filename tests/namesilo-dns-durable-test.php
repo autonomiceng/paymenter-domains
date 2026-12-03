@@ -127,7 +127,7 @@ Cache::flush();same('succeeded',$management->run($fresh->id,$driver)->state,'New
 // Genuine admitted physical handoff, with namespace cURL fakes and no sockets.
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\AdmittedTransport;
 foreach(['dnsListRecords'=>'catalogue','dnsAddRecord'=>'management','dnsUpdateRecord'=>'management','dnsDeleteRecord'=>'management'] as $command=>$feature) {
-    $actual=null;try{$actual=AdmittedTransport::feature($command);}catch(\Paymenter\Extensions\Servers\Domains\Services\LiveReservationLimit){}
+    $actual=null;try{$actual=AdmittedTransport::feature($command);}catch(\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit){}
     same($feature,$actual,'DNS physical admission classifies each child and inventory read');
 }
 require __DIR__.'/Support/namesilo-write-wire.php';

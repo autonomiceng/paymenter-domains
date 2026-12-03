@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom\EnomLiveReservationPolicy,NameSilo\NameSiloLiveReservationPolicy};
-use Paymenter\Extensions\Servers\Domains\Services\{LiveReservationLimit,LiveReservations,EnomLiveCallSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{LiveReservations, EnomLiveCallSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 $clock=new FakeClock(new DateTimeImmutable('2026-11-11T12:00:00Z'));app()->instance(Clock::class,$clock);

@@ -102,7 +102,7 @@ final class RenewalProbe
                 foreach ($items as $item) {
                     $description = $item['description'] ?? '';
                     if (!preg_match('/^(.+) - ((?i:registration|renewal|transfer))$/D', $description, $parts)) { $healthy = false; continue; }
-                    try { $normalized = \Paymenter\Extensions\Servers\Domains\Data\CanonicalName::normalize($parts[1]); }
+                    try { $normalized = \Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName::normalize($parts[1]); }
                     catch (\InvalidArgumentException) { $healthy = false; continue; }
                     if ($normalized === $data['name'] && strtolower($parts[2]) === 'renewal') { $sameNameRows++; }
                 }

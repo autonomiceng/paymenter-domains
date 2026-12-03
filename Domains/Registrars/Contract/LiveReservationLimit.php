@@ -8,6 +8,3 @@ final class LiveReservationLimit extends \DomainException
 {
     public function __construct() { parent::__construct('Our live account safety check stopped this request before sending.'); }
 }
-
-// PHP does not autoload a catch type. Register the old name before this exception can be thrown.
-class_alias(LiveReservationLimit::class, 'Paymenter\Extensions\Servers\Domains\Services\LiveReservationLimit');

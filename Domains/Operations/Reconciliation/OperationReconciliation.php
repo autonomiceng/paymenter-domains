@@ -2,9 +2,8 @@
 // Enom 444f31c reconciliation-registration/provider-disposition; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomBillZones, EnomTestCallLimit,
-    FreshTransaction, HistoryResumption, LiveReservationLimit, OperationClaims, ReadDeferred, ReconciliationEvidence, RegistrarCheck,
-    Runtime, StaffOperationReview, StaffReviewRefused, TransferFollowup, TransferPolling, TransferReadBudget};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomBillZones, EnomTestCallLimit, FreshTransaction, HistoryResumption, OperationClaims, ReadDeferred, ReconciliationEvidence, RegistrarCheck, Runtime, StaffOperationReview, StaffReviewRefused, TransferFollowup, TransferPolling, TransferReadBudget};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Contracts\TransferPoller;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;

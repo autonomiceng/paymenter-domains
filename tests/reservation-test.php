@@ -6,7 +6,8 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/accounts.php';
 
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Data\{CanonicalName, Query};
+use Paymenter\Extensions\Servers\Domains\Data\Query;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DomainName;
