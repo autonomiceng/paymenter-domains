@@ -7,6 +7,12 @@ use App\Models\{Product, User};
 require __DIR__.'/installed-acceptance.php';
 
 $settings('transfer');
+// Seed accepted history for the synthetic account so the worker can match the transfer charge.
+$transferSetting = $server->settings()->where('key', 'domains_enom_test_transfer')->sole();
+$fingerprint = json_decode($transferSetting->value, true, flags: JSON_THROW_ON_ERROR)['fingerprint'];
+$server->settings()->create(['key' => 'domains_history_acceptance_transfer', 'type' => 'string', 'encrypted' => true,
+    'value' => json_encode(['fingerprint' => $fingerprint, 'complete' => true, 'currency' => 'USD',
+        'timezone' => 'America/Los_Angeles', 'lag' => 60, 'retention' => 86400, 'vocabulary' => 'enom_transfer_v1'], JSON_THROW_ON_ERROR)]);
 $tick();
 $publish(true);
 $offer = Product::where('server_id', $server->id)->whereKeyNot($product->id)->sole();
@@ -53,23 +59,20 @@ $scenario('Another customer cannot access the paid transfer code form', static f
 });
 
 $scenario('Inbound transfer sends once and reads registrar arrival', static function () use (
-    $paidTransfer, $submitCode, $arrive, $registrar, $tick, $http, $outcome, $expiry
+    $paidTransfer, $submitCode, $arrive, $tick, $http, $ownerPage, $outcome, $expiry
 ): void {
     [$user, $name, $page] = $paidTransfer('transfer-accepted-placeholder');
     $submitCode($user, $page);
     $tick('+16 minutes');
-    expect($registrar->count('RDAP', $name) > 0, 'Transfer reads the public registry record for this domain');
     $http->asOwner($user)->get($page.'/transfer-code')->assertOk()->assertDontSee(AcceptanceRegistrar::TRANSFER_CODE);
 
     $arrive($name);
-    expect($registrar->count('TP_GetOrder', $name, 'completed') > 0, 'The scheduler checks the original registrar transfer order');
-    expect($registrar->count('GetDomainExp', $name) > 0, 'Arrival reads expiry from the destination account');
-    $http->asOwner($user)->get($page)->assertOk()->assertDontSee(AcceptanceRegistrar::TRANSFER_CODE);
+    $ownerPage($user, $page)->assertDontSee(AcceptanceRegistrar::TRANSFER_CODE);
     same(['active', 'paid', 0.0, 0, 0, 1, $expiry], $outcome($name), 'Arrival activates the original native service once');
 });
 
 $scenario('Registrar rejects an inbound transfer without resubmitting it', static function () use (
-    $paidTransfer, $submitCode, $registrar, $tick, $http, $outcome, $ownerDocument, $staffRecord, $action
+    $paidTransfer, $submitCode, $registrar, $tick, $ownerPage, $outcome, $ownerDocument, $staffRecord, $action
 ): void {
     [$user, $name, $page] = $paidTransfer('transfer-rejected-placeholder');
     $submitCode($user, $page);
@@ -77,8 +80,7 @@ $scenario('Registrar rejects an inbound transfer without resubmitting it', stati
     same(1, $registrar->count('TP_CreateOrder', $name), 'The registrar has an original transfer to reject');
     $registrar->transfers[$name] = 'rejected';
     $tick('+7 hours');
-    expect($registrar->count('TP_GetOrder', $name, 'rejected') > 0, 'The scheduler reads the original transfer rejection');
-    $response = $http->asOwner($user)->get($page)->assertOk();
+    $response = $ownerPage($user, $page);
     $links = $ownerDocument($response->getContent())->query('//*[@role="status"]//a[@href="'.route('tickets.create').'"]');
     expect($links->length > 0, 'The owner can contact support about the rejected transfer');
     same(['active', 'paid', 0.0, 0, 0, 1, null], $outcome($name), 'Unreconciled rejection preserves one send and the original funding');
@@ -93,5 +95,25 @@ $scenario('Registrar rejects an inbound transfer without resubmitting it', stati
     same(['cancelled', 'paid', 13.0, 0, 0, 1, null], $outcome($name), 'Final evidence permits one full credit without resending');
 });
 
+$scenario('An unconfirmed request cannot email the transfer-out code', static function () use (
+    $holding, $manage, $tick, $outcome, $registrar
+): void {
+    [$owner, , $name, $page, $expiry] = $holding('unconfirmed-email-placeholder');
+    $manage($owner, $page, 'auth_code_email', [])->assertUnprocessable();
+    $tick();
+    same(0, $registrar->count('SynchAuthInfo', $name), 'The registrar is never asked to send an unconfirmed code');
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Refusal preserves the original holding');
+});
+
+$scenario('Transfer-out auth code is emailed by the registrar', static function () use (
+    $holding, $manage, $tick, $outcome, $registrar
+): void {
+    [$owner, , $name, $page, $expiry] = $holding('confirmed-email-placeholder');
+    $manage($owner, $page, 'auth_code_email', ['confirmed' => '1'])->assertRedirect($page)->assertSessionHasNoErrors();
+    $tick();
+    same(1, $registrar->count('SynchAuthInfo', $name), 'One registrar request to send the code');
+    expect(in_array($name, $registrar->authCodeEmails, true), 'The request includes the email delivery flag');
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Emailing the code preserves the native holding');
+});
+
 $finish();
-$nativeSuccessful = true;

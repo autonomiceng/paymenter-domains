@@ -184,32 +184,11 @@ $order = static function (string $label, ?Product $offer = null) use ($buyer, $c
 $pay = static function (Invoice $invoice, ?float $amount = null) {
     App\Helpers\ExtensionHelper::addPayment($invoice->id, null, $amount ?? $invoice->total);
 };
-$outcome = static function (string $name) use (&$customers, $registrar): array {
-    $user = $customers[$name];
-    return [
-        Service::whereBelongsTo($user)->value('status'),
-        Invoice::whereBelongsTo($user)->latest('id')->value('status'),
-        (float) $user->credits()->sum('amount'),
-        $registrar->count('Purchase', $name),
-        $registrar->count('Extend', $name),
-        $registrar->count('TP_CreateOrder', $name),
-        $registrar->registered[$name] ?? null,
-    ];
-};
 $ownerUrl = static function (User $user, Service $service) use ($extension): string {
     Auth::setUser($user);
     $action = collect($extension->getActions($service))->firstWhere('type', 'button');
     expect(is_string($action['url'] ?? null), 'Native service links to its customer domain');
     return $action['url'];
-};
-$holding = static function (string $label) use ($order, $pay, $tick, $outcome, $ownerUrl): array {
-    [$user, $invoice, $service, $name] = $order($label);
-    $expiry = now()->addYear()->toDateString();
-    $pay($invoice);
-    $tick();
-    $tick();
-    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The original service has a paid registrar holding');
-    return [$user, $service, $name, $ownerUrl($user, $service), $expiry];
 };
 $staffRecord = static function (string $name, string $list = 'requests') use ($panel, $staffPage) {
     $listing = $staffPage($panel[$list])->searchTable($name)->instance();
@@ -224,15 +203,49 @@ $ownerDocument = static function (string $html): DOMXPath {
     return new DOMXPath($document);
 };
 
-$ownerExpiry = static function (User $user, string $page, string $expected) use ($http, $ownerDocument): void {
-    $response = $http->asOwner($user)->get($page)->assertOk();
-    $dates = [];
-    foreach ($ownerDocument($response->getContent())->query('//time[@datetime]') as $time) {
-        $dates[] = (new DateTimeImmutable($time->getAttribute('datetime')))->format('Y-m-d');
+$ownerPage = static function (User $user, string $url) use ($http, $registrar) {
+    $registrar->sealed = true;
+    try {
+        return $http->asOwner($user)->get($url)->assertOk();
+    } finally {
+        $registrar->sealed = false;
     }
-    expect(in_array($expected, $dates, true), 'The owner page shows the confirmed registrar expiry');
 };
 
+$outcome = static function (string $name) use (&$customers, $registrar, $ownerUrl, $ownerPage, $ownerDocument): array {
+    $user = $customers[$name];
+    $service = Service::whereBelongsTo($user)->first();
+    $expiry = $registrar->registered[$name] ?? null;
+    $observedExpiry = null;
+    if ($expiry !== null) {
+        $page = $ownerPage($user, $ownerUrl($user, $service));
+        $observedExpiry = 'not shown';
+        foreach ($ownerDocument($page->getContent())->query('//time[@datetime]') as $time) {
+            if ((new DateTimeImmutable($time->getAttribute('datetime')))->format('Y-m-d') === $expiry) {
+                $observedExpiry = $expiry;
+                break;
+            }
+        }
+    }
+    return [
+        $service?->status,
+        Invoice::whereBelongsTo($user)->latest('id')->value('status'),
+        (float) $user->credits()->sum('amount'),
+        $registrar->count('Purchase', $name),
+        $registrar->count('Extend', $name),
+        $registrar->count('TP_CreateOrder', $name),
+        $observedExpiry,
+    ];
+};
+$holding = static function (string $label) use ($order, $pay, $tick, $outcome, $ownerUrl): array {
+    [$user, $invoice, $service, $name] = $order($label);
+    $expiry = now()->addYear()->toDateString();
+    $pay($invoice);
+    $tick();
+    $tick();
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The original service has a paid registrar holding');
+    return [$user, $service, $name, $ownerUrl($user, $service), $expiry];
+};
 // Use the rendered form's signed intent and the same session for its next request.
 $ownerForm = static function (User $user, string $page, string $action) use ($http, $ownerDocument): array {
     $response = $http->asOwner($user)->get($page)->assertOk();
@@ -251,6 +264,12 @@ $ownerForm = static function (User $user, string $page, string $action) use ($ht
     expect(isset($input['_request_key']), 'Owner form has a request key');
     return $input;
 };
-$finish = static function () use (&$failures): void {
+$manage = static function (User $owner, string $page, string $action, array $values) use ($ownerForm, $http) {
+    $url = $page.'/manage/'.$action;
+    return $http->post($url, [...$ownerForm($owner, $page, $url), ...$values]);
+};
+
+$finish = static function () use (&$failures, &$nativeSuccessful): void {
     expect($failures === [], 'Acceptance failures: '.implode(', ', $failures));
+    $nativeSuccessful = true;
 };

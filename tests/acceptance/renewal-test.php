@@ -44,7 +44,7 @@ $issueRenewal = static function (User $user, string $page, string $expiry) use (
 };
 
 $scenario('Manual renewal issues a native invoice and extends only after it is paid', static function () use (
-    $holding, $ownerForm, $http, $pay, $tick, $outcome, $ownerExpiry
+    $holding, $ownerForm, $http, $pay, $tick, $outcome
 ): void {
     [$user, $service, $name, $page, $expiry] = $holding('manual-renewal-placeholder');
     $url = $page.'/renew';
@@ -59,7 +59,6 @@ $scenario('Manual renewal issues a native invoice and extends only after it is p
     $tick();
     $tick();
     $extended = (new DateTimeImmutable($expiry))->modify('+1 year')->format('Y-m-d');
-    $ownerExpiry($user, $page, $extended);
     same(null, $service->fresh()->expires_at, 'Native renewal does not own registrar expiry');
     same(['active', 'paid', 0.0, 1, 1, 0, $extended], $outcome($name), 'Payment authorizes one annual extension');
 });
@@ -94,4 +93,3 @@ $scenario('An unpaid scheduled renewal stays payable past due and cancels at exp
 });
 
 $finish();
-$nativeSuccessful = true;

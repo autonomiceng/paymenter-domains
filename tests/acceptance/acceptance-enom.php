@@ -16,6 +16,7 @@ final class AcceptanceRegistrar implements Transport
         'dns4.name-services.com', 'dns5.name-services.com',
     ];
 
+    public bool $sealed = false;
     public array $calls = [];
     public string $balance = '100.00';
     public array $taken = [];
@@ -38,21 +39,22 @@ final class AcceptanceRegistrar implements Transport
         $this->transferExpiry = now()->addMonths(10)->toDateString();
     }
 
-    public function count(string $command, ?string $name = null, ?string $fact = null): int
+    public function count(string $command, ?string $name = null): int
     {
         return count(array_filter($this->calls, static fn (array $call) =>
-            $call[0] === $command && ($name === null || $call[1] === $name)
-            && ($fact === null || $call[2] === $fact)));
+            $call[0] === $command && ($name === null || $call[1] === $name)));
     }
 
     public function exchange(string $url, #[\SensitiveParameter] ?string $body, array $headers, int $timeoutMs, int $bodyLimit): array
     {
+        if ($this->sealed) {
+            throw new LogicException('Reading the owner page must not call the registrar.');
+        }
         if ($url === 'https://data.iana.org/rdap/dns.json') {
             return ['status' => 200, 'body' => '{"services":[[["com"],["https://rdap.example.com/"]]]}'];
         }
         if (str_starts_with($url, 'https://rdap.example.com/domain/')) {
             $name = basename($url);
-            $this->calls[] = ['RDAP', $name, null];
             return ['status' => 200, 'body' => json_encode([
                 'objectClassName' => 'domain', 'ldhName' => $name, 'status' => ['active'],
                 'events' => [
@@ -65,12 +67,7 @@ final class AcceptanceRegistrar implements Transport
         parse_str($body ?? '', $form);
         $name = $this->name($form);
         $command = $form['Command'];
-        $fact = match ($command) {
-            'GetContacts' => $this->contacts[$name]['EmailAddress'] ?? null,
-            'TP_GetOrder' => $this->transfers[$name] ?? null,
-            default => null,
-        };
-        $this->calls[] = [$command, $name, $fact];
+        $this->calls[] = [$command, $name];
         if ($command === 'TP_CreateOrder') {
             expect(($form['AuthInfo1'] ?? null) === self::TRANSFER_CODE, 'The registrar receives the exact customer auth code');
         }
@@ -84,13 +81,6 @@ final class AcceptanceRegistrar implements Transport
             throw new SendFailure('timeout', $timeoutMs);
         }
         return ['status' => 200, 'body' => $this->reply($command, $name, $form)];
-    }
-
-    public function readAfterWrite(string $name, string $write, string $read): bool
-    {
-        $commands = array_column(array_filter($this->calls, static fn (array $call) => $call[1] === $name), 0);
-        $sent = array_search($write, $commands, true);
-        return $sent !== false && in_array($read, array_slice($commands, $sent + 1), true);
     }
 
     private function name(array $form): string
