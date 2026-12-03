@@ -11,7 +11,7 @@ app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views')
 require_once __DIR__.'/Support/FakeRegistrar.php';
 use App\Models\{Category,Currency,Invoice,Setting};
 use Illuminate\Support\Facades\{Auth, DB, Queue};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions, Staff};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions, RequestHoldReasons, Staff};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Capabilities,CallerPorts,CallerRouting,Context,Edit,Intent,OfferReadiness,OfferScheduler,Query,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferPorts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -230,6 +230,10 @@ $reviewOrder = static function (string $action) use ($op, $clock, $creditActor):
     (new StaffOperations($clock))->run($creditActor, $op->domain_id, $op->id, $action, $ticket, 'Review the refused NameSilo purchase');
 };
 $clock->instant = $clock->now()->modify('+31 seconds');
+Auth::setUser($creditActor);
+$op->refresh();
+$releaseOffer = [OperationActions::relevant('release', $op), RequestHoldReasons::releaseBlocked($op)];
+same([true, null], $releaseOffer, 'The offered Release hold is enabled '.json_encode($releaseOffer, JSON_THROW_ON_ERROR));
 $reviewOrder('release');
 same('queued', $op->fresh()->state, 'Staff Release authorizes the retired purchase');
 $config = 'domains.namesilo_test.registration';
