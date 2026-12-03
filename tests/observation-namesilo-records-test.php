@@ -36,7 +36,7 @@ $ms->profiles['900001']['first_name']='Synthetic';$clock->instant=$clock->now()-
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d->fresh(),$ns15->discover($request,$ctx()),$clock->now(),$ns15->observationCapabilities());
 $good=$d->fresh()->observation['records'];
 same(false,\Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::incomplete($d->fresh()),'DS mutation Off / supported read is not a perpetual failure');
-$inventory=\Paymenter\Extensions\Servers\Domains\Services\OwnerRecords::nameSilo($d->fresh());
+$inventory=\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::nameSilo($d->fresh());
 same($discovered['dns']['records'],$inventory['records'],'Encrypted CAA, TTL, provider IDs and opaque SRV survive projection');
 $view=\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsForm::view($inventory);
 same(['CAA','SRV'],array_column($view['fixed'],'type'),'Unsupported edit types stay read-only');
@@ -49,7 +49,7 @@ $partial=$ns15->discover($request,$ctx());
 \Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords::save($d->fresh(),$partial,$clock->now(),$ns15->observationCapabilities());
 same('partial',$d->fresh()->observation['records']['families']['dns']['state'],'Malformed sibling withdraws whole-list completeness');
 same(3,count($d->fresh()->observation['records']['families']['dns']['records']),'Valid partial siblings retained');
-same(null,\Paymenter\Extensions\Servers\Domains\Services\OwnerRecords::nameSilo($d->fresh()),'Partial DNS cannot authorize whole-list editing');
+same(null,\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::nameSilo($d->fresh()),'Partial DNS cannot authorize whole-list editing');
 $status=\Paymenter\Extensions\Servers\Domains\Services\ObservationProjection::recordStatus($d->fresh(),$clock->now()->modify('+1 day'));
 same('supported',$status['families']['ds']['expectation'],'DS read and mutation support remain separate');
 same('unknown',$status['families']['ds']['state'],'Unattempted DS after partial DNS remains unknown');

@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus,Missing,RequestStatus,StaffTime};
-use Paymenter\Extensions\Servers\Domains\Services\{BillingCalendar,DomainStates,HoldingObservationWork,ObligationAlerts,ObservationProjection,ObservationWork,OwnedDomains,OwnerRecords,RenewalCycles,RenewalOwnership,RenewalStop,StaffHoldingReview,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{BillingCalendar, DomainStates, HoldingObservationWork, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains, RenewalCycles, RenewalOwnership, RenewalStop, StaffHoldingReview, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** Staff domain page rows and the status, sync and alert decisions behind them. Request-local allowlisted projection. Never cache across actors, call providers or serialize models.
@@ -130,7 +131,7 @@ final class DomainDecisions
             }
             $glue=$records['glue']??[];
             if ($glue) {
-                $at=\Paymenter\Extensions\Servers\Domains\Services\GlueRecords::asOf($d,$sections);
+                $at=\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::asOf($d,$sections);
                 $f['Glue records']=[...Facts::row(array_map(fn($row)=>$row['host'].' '.$row['ip'],$glue),help:'Needed when nameservers are named under this domain.'),'asOf'=>$at?:null];
             }
             $locked=OwnedDomains::storedFlag($d,'lock','locked');

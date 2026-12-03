@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainReadResource, Staff};
-use Paymenter\Extensions\Servers\Domains\Services\DnsTemplateWrites;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\{EditConfiguration,ListConfiguration,ViewConfiguration};
 class RoutingProfileResource extends DomainReadResource

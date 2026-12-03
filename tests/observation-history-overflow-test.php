@@ -6,7 +6,8 @@ require __DIR__.'/Support/observation-records.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationProjection,ObservationSchema,ObservationWork,OwnerRecords,ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationProjection, ObservationSchema, ObservationWork, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 // History alone can overflow while partial child-host history stays below its separate cap.
 $observation->years=1;
@@ -84,7 +85,7 @@ expect(count($observation->calls)>$domainIo,'Daily domain reads continue across 
 // Overflow keeps fresh per-host evidence, and later confirmed deletion wins over inventory/preflight.
 $directHost='ns-direct.'.$d->domain;$overflowHost='ns-new.'.$d->domain;$inventoryHost='ns1.'.$d->domain;
 $state->glue[$directHost]='1.1.1.1';
-\Paymenter\Extensions\Servers\Domains\Services\GlueRecords::prepared($d->fresh(),['glue'=>['host'=>$directHost,'ip'=>'1.1.1.1']],$clock->now());
+\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($d->fresh(),['glue'=>['host'=>$directHost,'ip'=>'1.1.1.1']],$clock->now());
 $observed=['fresh direct read'=>ObservationProjection::sections($d->fresh())['known_glue'][$directHost]??null];
 require_once __DIR__.'/Support/FakeDnsReader.php';
 foreach (['glue_add'=>['host'=>$overflowHost,'ip'=>'1.1.1.1'],'glue_delete'=>['host'=>$overflowHost]] as $action=>$payload) {

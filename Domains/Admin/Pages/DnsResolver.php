@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,SettingsR
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{SettingsPage,Section};
 use Paymenter\Extensions\Servers\Domains\Dns\DohEndpoint;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries,DnsResolverSettings,FundsWaits,SiteDnsDefault,DnsTemplateWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, DnsResolverSettings, FundsWaits, SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 class DnsResolver extends SettingsPage
 {
     protected static string|\UnitEnum|null $navigationGroup='Domains';

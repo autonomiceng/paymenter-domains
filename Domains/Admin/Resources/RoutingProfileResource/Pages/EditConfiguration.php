@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\DnsTemplateActions;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\{SiteDnsDefault,DnsTemplateWrites as Writes};
+use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 
 class EditConfiguration extends RecordDetailPage
 {

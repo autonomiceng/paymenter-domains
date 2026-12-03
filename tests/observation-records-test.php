@@ -6,7 +6,8 @@ require __DIR__.'/Support/observation-records-ready.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationProjection,ObservationSchema,ObservationWork,OwnerRecords,ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationProjection, ObservationSchema, ObservationWork, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 // Run the queued worker through the real observer and fake wire, then revoke its staff permission.
 require_once __DIR__.'/Support/staff-panel.php';
@@ -45,12 +46,12 @@ same($beforeEmpty,$d->fresh()->observation,'Rejected child-host snapshot keeps p
 // A same-second inventory supersedes old preflight evidence, while a later preflight still wins.
 $beforeSequence=$d->fresh()->observation;
 $oldRows=[['name'=>'@','type'=>'TXT','address'=>'old preflight','mx_pref'=>10]];
-\Paymenter\Extensions\Servers\Domains\Services\GlueRecords::prepared($d->fresh(),['dns'=>['records'=>$oldRows]],$clock->now());
+\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($d->fresh(),['dns'=>['records'=>$oldRows]],$clock->now());
 $families=$beforeSequence['records']['families'];$families['dns']['records']=[['name'=>'@','type'=>'TXT','address'=>'new inventory','mx_pref'=>10]];$families['glue']['read_failed']=true;
 ObservationRecords::save($d->fresh(),$families,$clock->now());
 same('new inventory',OwnerRecords::forDomain($d->fresh())['dns'][0]['address'],'Same-second inventory supersedes old preflight');
 $oldRows[0]['address']='new preflight';
-\Paymenter\Extensions\Servers\Domains\Services\GlueRecords::prepared($d->fresh(),['dns'=>['records'=>$oldRows]],$clock->now());
+\Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords::prepared($d->fresh(),['dns'=>['records'=>$oldRows]],$clock->now());
 same('new preflight',OwnerRecords::forDomain($d->fresh())['dns'][0]['address'],'Same-second later preflight remains current');
 $d->fresh()->update(['observation'=>$beforeSequence]);
 // Refresh replaces stale records, preserves complete empty vs unknown, stops at first failed wire.

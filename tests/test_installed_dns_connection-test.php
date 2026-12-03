@@ -99,7 +99,7 @@ same($thirteen->id,SiteDnsDefault::profile()->id,'Later Enom connection never re
 $twelve=$make(12);$select($twelve,[$silo,$enom],$enomRule);
 // Change needs both DNS templates and the right to change the default there; the writer still refuses the rest.
 $all=array_keys(Staff::permissions());
-foreach(['view only'=>[Staff::VIEW],'no settings page'=>array_values(array_diff($all,[\Paymenter\Extensions\Servers\Domains\Services\DnsTemplateWrites::VIEW])),
+foreach(['view only'=>[Staff::VIEW],'no settings page'=>array_values(array_diff($all,[\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::VIEW])),
     'no domain policy'=>array_values(array_diff($all,[Staff::POLICY])),'no site DNS default'=>array_values(array_diff($all,[SiteDnsDefault::MANAGE])),'full'=>$all] as $case=>$grants){
     $user=staffUser($grants);$full=$case==='full';
     $dns=$dnsRow(Livewire::actingAs($user)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful()->html());
