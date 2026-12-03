@@ -17,6 +17,7 @@ class ListOperations extends RecordListPage
     protected static ?SubNavigationPosition $subNavigationPosition = SubNavigationPosition::Top;
     /** Request-scoped reads of the Orders switches and this reader's grants, so the Status filter and every row's word agree. Protected, so never part of the Livewire snapshot. */
     protected ?array $read = null;
+    protected ?\WeakMap $rowStatus = null;
     public function getSubNavigation(): array { return StaffTabs::registrars('Registrar requests'); }
     protected function head(): Head { Staff::requireView(); return Head::make('Registrars', Reader::Staff); }
     public function getBreadcrumbs(): array { return []; }
@@ -28,7 +29,10 @@ class ListOperations extends RecordListPage
         return $this->read['off'];
     }
     private function status(Operation $o): array
-    { return RequestFacts::status($o, OperationQueries::ordersOff($o, $this->off()), grants: $this->grants(), accounts: $this->off()); }
+    {
+        $rows = $this->rowStatus ??= new \WeakMap();
+        return $rows[$o] ??= RequestFacts::status($o, OperationQueries::ordersOff($o, $this->off()), grants: $this->grants(), accounts: $this->off());
+    }
     protected function query(): Builder
     {
         return OperationResource::getEloquentQuery()->afterQuery(static function ($rows): void {
@@ -45,7 +49,8 @@ class ListOperations extends RecordListPage
             Column::value('state', 'Status', fn (Operation $o): Value => Value::state(RequestFacts::state($this->status($o)), Reader::Staff, null, 'request-'.$o->id)),
             Column::domain('domain.domain', 'Domain', false)->searchable(),
             Column::text('action', 'Type', fn (Operation $o): string => Labels::action($o->action)),
-            Column::note('note', 'Note', fn (Operation $o): ?string => RequestFacts::reason($o, OperationQueries::ordersOff($o, $this->off()), $this->grants(), $this->off())),
+            Column::note('note', 'Note', fn (Operation $o): ?string => isset($this->rowStatus[$o]) ? $this->rowStatus[$o]['reason']
+                : RequestFacts::reason($o, OperationQueries::ordersOff($o, $this->off()), $this->grants(), $this->off())),
             Column::value('created_at', 'Created', fn (Operation $o): Value => Value::fact(Fact::date($o->created_at->getTimestamp(), Reader::Staff)))->sortable(),
             // The account starts under Columns so the default columns fit inside the card at 1440px; the request page and the filter name it.
             Column::value('server_id', 'Registrar account', static fn (Operation $o): Value => isset($servers[$o->server_id])
