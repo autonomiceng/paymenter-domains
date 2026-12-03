@@ -367,7 +367,7 @@ $test=$domain(['testEnvironment'=>true]);$dom=storefrontDom($render($test));
 same(1,$dom->query('//h1//span[contains(@class,"domains-demo-tag--test")]')->length,'Test tag');
 same(0,$dom->query('//div[contains(@class,"domains-notice")]')->length,'Test mode adds no banner');
 same(false,DomainPage::notice($domain())!==null,'No notice for an active domain');
-same('Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.',DomainPage::notice($domain(['changesUnavailable'=>true,'changesRefused'=>Paymenter\Extensions\Servers\Domains\Services\DomainManagement::SWITCH_OFF]),'/tickets/create')['text']??null,'Customers read the same reason and their next step');
+same('Changes are on hold: DNS, nameservers and contacts are Off. Contact us to turn them on.',DomainPage::notice($domain(['changesUnavailable'=>true,'changesRefused'=>Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF]),'/tickets/create')['text']??null,'Customers read the same reason and their next step');
 same('Changes are on hold until we finish checking an earlier request. There’s nothing you need to do.',DomainPage::notice($domain(['changesUnavailable'=>true,'changesRefused'=>7]),'/tickets/create')['text']??null,'A request in the way says who acts');
 // With Orders off, a renewal check notice says the pause, not that changes open once the renewal is confirmed.
 $renewalCheck=['body'=>'We’re checking your renewal.'];$offText=DomainPage::notice($domain(['changesUnavailable'=>true,'changesRefused'=>'Registrar processing is disabled.','renewNow'=>['status'=>'review','check'=>$renewalCheck]]),'/tickets/create')['text']??'';
