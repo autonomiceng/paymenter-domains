@@ -67,6 +67,34 @@ jobs:
               assert '.private.' not in path.name, f'Private file tracked: {name}'
           print('Repository hygiene passed.')
 
+      - name: Check out PR base for metrics
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: metrics-base
+          persist-credentials: false
+
+      - name: Check out PR head for metrics
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: metrics-head
+          persist-credentials: false
+
+      - name: Summarize Domains metrics delta
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          base_json="$RUNNER_TEMP/domains-metrics-base.json"
+          python3 metrics-head/scripts/metrics.py --root metrics-base --json > "$base_json"
+          {
+            printf '%s\n' '### Domains metrics delta' '```text'
+            python3 metrics-head/scripts/metrics.py --root metrics-head --compare "$base_json"
+            printf '%s\n' '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   offline:
     name: Offline PHP suites
     runs-on: ubuntu-24.04

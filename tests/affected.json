@@ -21,6 +21,8 @@
     "composer.lock"
   ],
   "explicit": {
+    "scripts/metrics.py": ["tests/test_metrics.py"],
+    ".github/workflows/ci.yml": ["tests/test_metrics.py"],
     "Domains/Http/Controllers/OwnedTransferController.php": ["tests/test_registration_browser.py"],
     "Domains/Http/Controllers/StorefrontController.php": ["tests/test_registration_browser.py"],
     "Domains/Presentation/TermFacts.php": ["tests/test_registration_browser.py"],
