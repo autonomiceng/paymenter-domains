@@ -27,7 +27,7 @@ PROVIDERS = ('Registrars/Enom/', 'Registrars/NameSilo/')
 COMPOSITION = {'Registrars/Dispatch/Accounts.php', 'Registrars/Dispatch/Offers.php', 'Registrars/Dispatch/RegistrarFactories.php',
                'Registrars/Dispatch/RegistrarRegistry.php', 'Registrars/Dispatch/RenewalWriter.php'}
 SHARED_CONTRACT = {'Registrars\\Contract\\CanonicalName', 'Registrars\\Contract\\LiveReservationLimit',
-                   'Registrars\\Contract\\ReadRefusal'}
+                   'Registrars\\Contract\\ReadRefusal', 'Registrars\\CurlExchange'}
 
 ALLOWED = {}
 
