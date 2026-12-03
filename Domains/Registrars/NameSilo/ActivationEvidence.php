@@ -41,13 +41,14 @@ final class ActivationEvidence implements LiveActivationEvidence
             ||($row['currency']??null)!=='USD'||($row['balance_funding']??null)!==true){throw new \DomainException('Live NameSilo account unavailable.');}
         return [$account,$row];
     }
-    public function account(AccountBinding $binding): array
+    public function account(AccountBinding $binding): array {return $this->verified($binding)[0];}
+    /** @return array{array,string} The account row and the credential revision this check verified. */
+    private function verified(AccountBinding $binding): array
     {
         if(!$this->deployment($binding)){throw new \DomainException('Live NameSilo account required.');}
         [$account,$row]=$this->siteAccount($binding);
         if(!LocalAccountEnrollment::enrolled($account)){throw new \DomainException('Live NameSilo account unavailable.');}
-        app(AccountBindings::class)->credentialRevision($binding);
-        return $row;
+        return [$row,app(AccountBindings::class)->credentialRevision($binding)];
     }
     public function enabled(AccountBinding $binding,string $feature): bool
     {
@@ -75,11 +76,11 @@ final class ActivationEvidence implements LiveActivationEvidence
     public function transferProofRequired(): bool {return false;}
     public function receiptContext(AccountBinding $binding): array
     {
-        $this->account($binding);$revision=config('domains.namesilo_live.runtime_revision');
+        [,$credentialRevision]=$this->verified($binding);$revision=config('domains.namesilo_live.runtime_revision');
         if(!is_string($revision)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/D',$revision)){
             throw new \DomainException('NameSilo runtime revision Missing. Ask your site admin to install the admitted runtime.');
         }
-        return ['credential_revision'=>app(AccountBindings::class)->credentialRevision($binding),
+        return ['credential_revision'=>$credentialRevision,
             'deployment'=>hash('sha256',json_encode($this->configuration(Account::where('server_id',$binding->serverId)->sole()),JSON_THROW_ON_ERROR))];
     }
 }
