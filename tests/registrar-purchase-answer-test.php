@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
-require_once __DIR__.'/Support/fixture-checkpoint.php';
+require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/native-financial-snapshot.php';
 require __DIR__.'/Support/WireLimit.php';
 use App\Models\Credit;
@@ -395,79 +395,99 @@ foreach ([...$nativeInquiries, ...$recordedInquiries] as $fault) {
 }
 expect($inquiryFailures === [], implode(PHP_EOL, $inquiryFailures));
 
-// A prior empty check allows a support answer. A later matching charge must survive missing ownership,
-// competing or unreadable order details, and a concurrent check that loses the read claim.
-$failures = [];
+// Start each late-charge case at the same committed paid purchase and empty status check.
+$clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z');
+$makeEngine($binding, $exchange);
+$registration->mode = 'unknown';
+$sendOffset = count($registration->calls);
+$op = $runRegistration($nsNew(placeholderComFixtureName('support-charge-placeholder.com')));
+same(['contactAdd', 'contactList', 'registerDomain'], array_slice($registration->calls, $sendOffset),
+    'The shared paid purchase sends once before the reply is lost');
+$clock->instant = $clock->now()->modify('+25 hours');
+HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 172800, 'namesilo_registration_v1'));
+$wireState->name = $op->domain->domain;
+$wireState->orders = [];
+$wireState->fault = 'unowned';
+$wireState->calls = [];
+$reconcile->run($op->id);
+$op->refresh();
+same(['listOrders', 'getDomainInfo'], $wireState->calls, 'The shared first check reads empty history and a domain refusal');
+expect(RegistrarCheck::attempted($op), 'The empty first check is bound to the original attempt');
+$policy = $op->policy;
+$policy['reconciliation']['polls'] = OperationReconciliation::POLL_LIMIT - 1;
+$op->update(['policy' => $policy]);
+$chargeOperationId = $op->id;
+$chargeSends = $registration->calls;
+$chargeCases = [];
 foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'partial-list', 'partial-detail'] as $scenario) {
-    $clock->instant = new DateTimeImmutable('2026-10-18T12:00:00Z'); $makeEngine($binding, $exchange);
-    $registration->mode = 'unknown';
-    $op = $runRegistration($nsNew(placeholderComFixtureName('support-charge-'.$scenario.'-placeholder.com')));
-    $clock->instant = $clock->now()->modify('+25 hours');
-    HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,172800,'namesilo_registration_v1'));
-    $wireState->name = $op->domain->domain; $wireState->orders = []; $wireState->fault = 'unowned';
-    $reconcile->run($op->id); $op->refresh();
-    expect(RegistrarCheck::attempted($op), 'The empty first check is bound to the original attempt');
-    $policy = $op->policy;
-    $policy['reconciliation']['polls'] = OperationReconciliation::POLL_LIMIT - 1;
-    $op->update(['policy'=>$policy]);
-    $complete = in_array($scenario, ['overlap', 'status-change'], true);
-    $partial = in_array($scenario, ['partial-list','partial-detail'], true);
-    $wireState->orders = $complete || $partial || $scenario === 'read-limit' ? ['9001'] : ['9001','9002'];
-    $wireState->fault = $scenario;
-    if ($scenario === 'overlap') {
-        $wireState->during = static function () use ($op, $reconcile, &$failures): void {
-            $policy = $op->fresh()->policy;
-            if ($reconcile->run($op->id)->policy !== $policy) { $failures[] = 'Busy check changed the active reader’s policy'; }
-        };
-    }
-    if ($scenario === 'status-change') {
-        $wireState->during = static fn () => $op->fresh()->update(['safe_code'=>'staff_review']);
-    }
-    if ($scenario === 'read-limit') {
-        app()->instance(Runtime::class, new stdClass);
-        app()->instance(ReadLimiter::class, $limiter = new WireLimit(2));
-    }
-    try { $result = $reconcile->run($op->id); }
-    finally {
-        if ($scenario === 'read-limit') {
-            app()->offsetUnset(Runtime::class);
-            app()->offsetUnset(ReadLimiter::class);
-            same(2, $limiter->released, 'Order history returned before the ownership read reached its limit');
-            same(3, $limiter->calls, 'The ownership read was refused at admission');
+    $chargeCases['charge-'.$scenario] = static function () use (
+        $scenario, $chargeOperationId, $wireState, $reconcile, $clock, $settings, $review, $input, $staffCredit, $registration, $chargeSends
+    ): void {
+        $op = Operation::findOrFail($chargeOperationId);
+        $failures = [];
+        $complete = in_array($scenario, ['overlap', 'status-change'], true);
+        $partial = in_array($scenario, ['partial-list','partial-detail'], true);
+        $wireState->orders = $complete || $partial || $scenario === 'read-limit' ? ['9001'] : ['9001','9002'];
+        $wireState->fault = $scenario;
+        if ($scenario === 'overlap') {
+            $wireState->during = static function () use ($op, $reconcile, &$failures): void {
+                $policy = $op->fresh()->policy;
+                if ($reconcile->run($op->id)->policy !== $policy) { $failures[] = 'Busy check changed the active reader’s policy'; }
+            };
         }
-    }
-    if ($partial) {
-        $wireState->orders = []; $wireState->fault = 'no-domain';
-        $clock->instant = $clock->now()->modify('+251 seconds');
-        $result = $reconcile->run($op->id);
-    }
-    $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
-    $evidence = $sealed->purchaseEvidence;
-    if ([$evidence?->order['reference'] ?? null, $evidence?->order['charged_usd'] ?? null] !== ['9001', '99.00']
-        || ($scenario === 'incomplete' && $evidence->conflict)) {
-        $failures[] = 'Matching charge lost: '.$scenario;
-    }
-    if ($partial && !$sealed->readUnresolved) { $failures[] = 'Malformed sibling did not leave a gap: '.$scenario; }
-    if (OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement') !== null) {
-        $failures[] = 'Charge alone settled the registration: '.$scenario;
-    }
-    $action = EnomAnswerAction::make($result, Review::stamp($op->server_id, null));
-    $outcomes = $action->getSchema(Schema::make(new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
-        use Filament\Schemas\Concerns\InteractsWithSchemas;
-    }))->getFlatFields(withHidden: true)['outcome']->getOptions();
-    if (array_keys($outcomes) !== ['accepted']) { $failures[] = 'Staff offered a negative answer: '.$scenario; }
-    $deny = fn () => $settings->run($review($result), $input($result, 'not_processed'), $clock->now());
-    if ($partial) {
-        $before = nativeFinancialSnapshot($result);
-        $funding = $result->funding;
-        commerceReject($deny);
-        commerceReject(fn () => $staffCredit($result));
-        expect(!PurchaseFinalAnswer::hasHistory($sealed), 'A matching charge rules out a fresh case-backed negative answer');
-        same(null, RefundProof::purchaseReturn($result->fresh(), $result->domain), 'A malformed sibling cannot create return authority');
-        same([$before, $funding], [nativeFinancialSnapshot($result), $result->fresh()->funding], 'Both refusals preserve money and funding');
-    } else { commerceReject($deny); }
-    $after = $result->fresh();
-    if ($after->state !== $result->state || isset($after->funding['refund'])) { $failures[] = 'Matching charge allowed a refund: '.$scenario; }
+        if ($scenario === 'status-change') {
+            $wireState->during = static fn () => $op->fresh()->update(['safe_code'=>'staff_review']);
+        }
+        if ($scenario === 'read-limit') {
+            app()->instance(Runtime::class, new stdClass);
+            app()->instance(ReadLimiter::class, $limiter = new WireLimit(2));
+        }
+        try { $result = $reconcile->run($op->id); }
+        finally {
+            if ($scenario === 'read-limit') {
+                app()->offsetUnset(Runtime::class);
+                app()->offsetUnset(ReadLimiter::class);
+                same(2, $limiter->released, 'Order history returned before the ownership read reached its limit');
+                same(3, $limiter->calls, 'The ownership read was refused at admission');
+            }
+        }
+        if ($partial) {
+            $wireState->orders = []; $wireState->fault = 'no-domain';
+            $clock->instant = $clock->now()->modify('+251 seconds');
+            $result = $reconcile->run($op->id);
+        }
+        $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('register', 1));
+        $evidence = $sealed->purchaseEvidence;
+        if ([$evidence?->order['reference'] ?? null, $evidence?->order['charged_usd'] ?? null] !== ['9001', '99.00']
+            || ($scenario === 'incomplete' && $evidence->conflict)) {
+            $failures[] = 'Matching charge lost: '.$scenario;
+        }
+        if ($partial && !$sealed->readUnresolved) { $failures[] = 'Malformed sibling did not leave a gap: '.$scenario; }
+        if (OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement') !== null) {
+            $failures[] = 'Charge alone settled the registration: '.$scenario;
+        }
+        $action = EnomAnswerAction::make($result, Review::stamp($op->server_id, null));
+        $outcomes = $action->getSchema(Schema::make(new class extends Livewire\Component implements Filament\Schemas\Contracts\HasSchemas {
+            use Filament\Schemas\Concerns\InteractsWithSchemas;
+        }))->getFlatFields(withHidden: true)['outcome']->getOptions();
+        if (array_keys($outcomes) !== ['accepted']) { $failures[] = 'Staff offered a negative answer: '.$scenario; }
+        $deny = fn () => $settings->run($review($result), $input($result, 'not_processed'), $clock->now());
+        if ($partial) {
+            $before = nativeFinancialSnapshot($result);
+            $funding = $result->funding;
+            commerceReject($deny);
+            commerceReject(fn () => $staffCredit($result));
+            expect(!PurchaseFinalAnswer::hasHistory($sealed), 'A matching charge rules out a fresh case-backed negative answer');
+            same(null, RefundProof::purchaseReturn($result->fresh(), $result->domain), 'A malformed sibling cannot create return authority');
+            same([$before, $funding], [nativeFinancialSnapshot($result), $result->fresh()->funding], 'Both refusals preserve money and funding');
+        } else { commerceReject($deny); }
+        $after = $result->fresh();
+        if ($after->state !== $result->state || isset($after->funding['refund'])) { $failures[] = 'Matching charge allowed a refund: '.$scenario; }
+        same($chargeSends, $registration->calls, 'A late charge never repeats the purchase');
+        expect($failures === [], implode(PHP_EOL, $failures));
+    };
 }
-expect($failures === [], implode(PHP_EOL, $failures));
+$chargeRows = nativeCaseRows();
+nativeFixtureCases($chargeCases, compact('clock', 'registration', 'wireState'));
+same($chargeRows, nativeCaseRows(), 'Late-charge cases restore the paid attempt, holding and all native money rows');
 echo "NameSilo support answers retain account, attempt, exact order/time and original financial evidence.\n";$nativeSuccessful=true;
