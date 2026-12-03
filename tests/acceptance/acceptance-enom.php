@@ -34,7 +34,7 @@ final class AcceptanceRegistrar implements Transport
     private array $transferIds = [];
     private array $domainIds = [];
 
-    public function __construct()
+    public function __construct(private readonly bool $live, private readonly string $historyTimezone)
     {
         $this->transferExpiry = now()->addMonths(10)->toDateString();
     }
@@ -63,7 +63,8 @@ final class AcceptanceRegistrar implements Transport
                 ],
             ], JSON_THROW_ON_ERROR)];
         }
-        same('https://resellertest.enom.com/interface.asp', $url, 'Only the synthetic Enom test endpoint');
+        $origin = $this->live ? 'https://reseller.enom.com' : 'https://resellertest.enom.com';
+        same($origin.'/interface.asp', $url, 'Only the configured Enom endpoint');
         parse_str($body ?? '', $form);
         $name = $this->name($form);
         $command = $form['Command'];
@@ -76,7 +77,7 @@ final class AcceptanceRegistrar implements Transport
             if ($outcome === 'lost') {
                 $this->register($name);
             } else {
-                $this->unreported[$name] = now()->tz('America/Denver')->format('n/j/Y g:i:s A');
+                $this->unreported[$name] = now()->tz($this->historyTimezone)->format('n/j/Y g:i:s A');
             }
             throw new SendFailure('timeout', $timeoutMs);
         }
@@ -104,7 +105,7 @@ final class AcceptanceRegistrar implements Transport
             'name' => $name,
             'type' => $type,
             'expiry' => $expiry,
-            'date' => now()->tz('America/Denver')->format('n/j/Y g:i:s A'),
+            'date' => now()->tz($this->historyTimezone)->format('n/j/Y g:i:s A'),
         ];
         $this->domainIds[$name] ??= $id;
         $this->registered[$name] = $expiry;
@@ -212,7 +213,7 @@ final class AcceptanceRegistrar implements Transport
             'TP_CreateOrder' => $this->startTransfer($name),
             'TP_GetOrder' => $this->transferReply($name, (int) $form['TransferOrderID']),
             'GetDomainInfo' => isset($this->registered[$name])
-                ? '<GetDomainInfo><DomainName DomainNameID="'.$this->domainIds[$name].'">'.$name.'</DomainName><Status><Belongs-To>test-uid</Belongs-To><Expiration>'.$this->registered[$name].'T12:00:00Z</Expiration></Status></GetDomainInfo>'
+                ? '<GetDomainInfo><DomainName DomainNameID="'.$this->domainIds[$name].'">'.$name.'</DomainName><Status><Belongs-To>acceptance-uid</Belongs-To><Expiration>'.$this->registered[$name].'T12:00:00Z</Expiration></Status></GetDomainInfo>'
                 : (isset($this->transfers[$name]) ? '<GetDomainInfo><DomainName DomainNameID="900">'.$name.'</DomainName><Status><Belongs-To>other-account</Belongs-To><Expiration>'.$this->transferExpiry.'</Expiration></Status></GetDomainInfo>' : ''),
             'GetDomainExp' => '<ExpirationDate>'.($this->registered[$name] ?? '').'</ExpirationDate>',
             'GetRenew' => '<RenewName>0</RenewName>',

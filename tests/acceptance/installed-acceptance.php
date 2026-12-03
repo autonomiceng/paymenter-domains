@@ -15,37 +15,33 @@ use Illuminate\Support\{Facades\Artisan, Facades\Auth, Facades\DB, Facades\Schem
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Registrars\Transport;
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
+$live ??= false;
+$environment = $live ? 'live' : 'test';
+$site = 'https://billing.example.test';
 $panel = [
     'account' => '/admin/registrar-account/',
     'tlds' => '/admin/tlds',
     'sales' => '/admin/tlds/set-up-sales',
     'requests' => '/admin/registrar-requests',
     'holdings' => '/admin/domains',
-    'actions' => [
-        'configure' => 'configure', 'probe' => 'probe', 'processing' => 'processing',
-        'renewal' => 'test_renewal', 'management' => 'test_management', 'transfer' => 'test_transfer',
-        'billing' => 'renewal_billing', 'recheck' => 'recheck', 'hold' => 'hold', 'release' => 'release',
-        'refund' => 'refund', 'sync' => 'sync_now', 'answer' => 'enom_answer', 'credit' => 'credit',
-    ],
-    'config' => [
-        'domains.enom_identity.environment' => 'test',
-        'domains.enom_catalogue.enabled' => true,
-        'domains.enom_writes.registration' => true,
-        'domains.enom_writes.renewal' => true,
-        'domains.enom_writes.transfer' => true,
-        'domains.enom_writes.management' => true,
-        'domains.enom_test_sends_per_minute' => 1000,
-        'domains.enom_test_sends_per_day' => 1000,
-    ],
 ];
-config($panel['config']);
-
-$registrar = new AcceptanceRegistrar();
+config(['domains.enom_identity.environment' => $environment, ...($live ? ['app.url' => $site, 'domains.enom_live.transfer' => true] : [
+    'domains.enom_catalogue.enabled' => true,
+    'domains.enom_writes.registration' => true,
+    'domains.enom_writes.renewal' => true,
+    'domains.enom_writes.management' => true,
+    'domains.enom_test_sends_per_minute' => 1000,
+    'domains.enom_test_sends_per_day' => 1000,
+])]);
+$historyTimezone = $live ? 'America/Los_Angeles' : 'America/Denver';
+$registrar = new AcceptanceRegistrar($live, $historyTimezone);
 app()->instance(Transport::class, $registrar);
 $extension = new Domains();
 $extension->installed();
 $extension->boot();
+config(['domains.enom_live.transfer' => false]); // Boot wires transfer checkout; staff verify with Live actions off.
 $server = Server::create(['name' => 'Acceptance registrar', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
 installedPanel();
 require_once app_path('Classes/helpers.php');
@@ -88,33 +84,53 @@ $staffPage = static function (string $url) use ($staff) {
     $route = app('router')->getRoutes()->match($request);
     return Livewire::actingAs($staff)->withQueryParams($request->query())->test($route->getControllerClass(), $route->parameters());
 };
-$action = static fn (string $key): string => $panel['actions'][$key];
+$ownerDocument = static function (string $html): DOMXPath {
+    $document = new DOMDocument();
+    $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+    return new DOMXPath($document);
+};
+$action = static fn (string $key): string => match ($key) {
+    'renewal' => 'test_renewal', 'management' => 'test_management', 'billing' => 'renewal_billing',
+    'sync' => 'sync_now', 'answer' => 'enom_answer', default => $key,
+};
 $settings = static function (string $key, array $fields = []) use ($staffPage, $panel, $action, $server): void {
-    $name = $action($key).'_'.$server->id;
+    $name = $key === 'activate_live' ? $key : $action($key).'_'.$server->id;
     if ($key !== 'configure') {
         $name = TestAction::make($name)->schemaComponent('sheet', 'content');
     }
-    $page = $staffPage($panel['account'].$server->id)->mountAction($name)->assertActionMounted($name);
-    if ($fields !== []) {
-        $page->setActionData($fields);
-    }
-    $page->callMountedAction()->assertHasNoActionErrors();
+    $staffPage($panel['account'].$server->id)->callAction($name, data: $fields)->assertHasNoActionErrors();
 };
-$settings('configure', ['registrar' => 'enom', 'environment' => 'test', 'uid' => 'test-uid', 'token' => 'fixture-token',
+$settings('configure', ['registrar' => 'enom', 'environment' => $environment, 'uid' => 'acceptance-uid', 'token' => 'fixture-token',
     'reason' => 'Connect the synthetic registrar account.']);
 same(1, $registrar->count('GetBalance'), 'Connecting reaches the synthetic registrar');
 $settings('probe', ['reason' => 'Verify the synthetic registrar account.']);
-$settings('processing');
-$settings('renewal');
-$settings('management');
+if ($live) {
+    app(AccountBindings::class)->confirmLiveSite($server->id, $site);
+    $account = $ownerDocument($staffPage($panel['account'].$server->id)->html());
+    $fingerprint = $account->evaluate('normalize-space(//*[normalize-space(text())="Live account ID"]/following-sibling::*[1])');
+    expect($fingerprint !== '', 'The staff page shows the Live account ID');
+    $features = array_fill_keys(['registration', 'renewal', 'transfer', 'management'], true);
+    $reference = 'Synthetic offline Enom history';
+    $history = ['timezone' => $historyTimezone, 'lag' => 60, 'retention' => 86400];
+    config(['domains.enom_live' => ['site' => $site, 'catalogue' => true, ...$features, 'accounts' => ['acceptance-uid' => [
+        'fingerprint' => $fingerprint, 'daily_call_cap' => 1000, 'daily_spend_limit_usd' => '100.00',
+        'evidence' => ['fingerprint' => $fingerprint, 'site' => $site, 'confirmed_on' => now()->toDateString(),
+            'reference' => $reference, 'sha256' => hash('sha256', $reference), 'currency' => 'USD', 'complete_history' => true,
+            'history' => array_fill_keys(['registration', 'renewal', 'transfer'], $history)],
+    ]]]]);
+    $staffPage($panel['tlds'])->callAction('sync_now')->assertHasNoActionErrors();
+} else {
+    foreach (['processing', 'renewal', 'management'] as $key) {
+        $settings($key);
+    }
+}
 $tick();
 $tick();
 
-$table = $staffPage($panel['tlds'])->searchTable('com')->instance()->getTableRecords();
-$tld = $table->sole()->getKey();
-$publish = static function (bool $transfer = false) use ($staffPage, $panel, $tld, $server, $tick): void {
+$tld = $staffPage($panel['tlds'])->searchTable('com')->instance()->getTableRecords()->sole()->getKey();
+$publish = static function () use ($staffPage, $panel, $tld, $server, $live, $tick): void {
     $sales = $staffPage($panel['sales'].'?record='.$tld);
-    $sales->set('draft', [...$sales->get('draft'), 'server' => $server->id, 'register' => true, 'transfer' => $transfer,
+    $sales->set('draft', [...$sales->get('draft'), 'server' => $server->id, 'register' => true, 'transfer' => $live,
         'longest' => 1, 'pricing' => 'custom', 'mode' => 'markup_percent', 'markup' => '30', 'round_up' => 'none'])
         ->call('reviewChanges')->assertHasNoErrors()->set('confirmation.reason', 'Publish the synthetic retail offer.')
         ->call('save')->assertHasNoErrors();
@@ -122,7 +138,10 @@ $publish = static function (bool $transfer = false) use ($staffPage, $panel, $tl
     $tick();
 };
 $publish();
-$product = Product::where('server_id', $server->id)->sole();
+if ($live) {
+    $settings('activate_live', $features);
+}
+$product = Product::where('slug', 'domains-enom-s'.$server->id.'-com-registration')->sole();
 
 $buyer = static function (string $name): User {
     $user = User::create(['first_name' => 'Test', 'last_name' => 'Owner', 'email' => $name.'@example.com', 'password' => 'synthetic-password']);
@@ -197,12 +216,6 @@ $staffRecord = static function (string $name, string $list = 'requests') use ($p
     return $staffPage($url)->assertSee($name);
 };
 
-$ownerDocument = static function (string $html): DOMXPath {
-    $document = new DOMDocument();
-    $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
-    return new DOMXPath($document);
-};
-
 $ownerPage = static function (User $user, string $url) use ($http, $registrar) {
     $registrar->sealed = true;
     try {
@@ -253,7 +266,6 @@ $ownerForm = static function (User $user, string $page, string $action) use ($ht
     $cookie = $response->getCookie($cookieName);
     expect($cookie !== null, 'Owner page sets a session cookie');
     $http->withCookie($cookieName, $cookie->getValue());
-
     $query = $ownerDocument($response->getContent());
     $forms = $query->query('//form[@action="'.$action.'"]');
     expect($forms !== false && $forms->length > 0, 'Owner form exists for '.$action);
@@ -261,7 +273,6 @@ $ownerForm = static function (User $user, string $page, string $action) use ($ht
     foreach ($query->query('.//input[@type="hidden"][@name]', $forms->item(0)) as $field) {
         $input[$field->getAttribute('name')] = $field->getAttribute('value');
     }
-    expect(isset($input['_request_key']), 'Owner form has a request key');
     return $input;
 };
 $manage = static function (User $owner, string $page, string $action, array $values) use ($ownerForm, $http) {

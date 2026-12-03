@@ -4,18 +4,10 @@ declare(strict_types=1);
 
 use App\Models\{Product, User};
 
+$live = true;
 require __DIR__.'/installed-acceptance.php';
 
-$settings('transfer');
-// Seed accepted history for the synthetic account so the worker can match the transfer charge.
-$transferSetting = $server->settings()->where('key', 'domains_enom_test_transfer')->sole();
-$fingerprint = json_decode($transferSetting->value, true, flags: JSON_THROW_ON_ERROR)['fingerprint'];
-$server->settings()->create(['key' => 'domains_history_acceptance_transfer', 'type' => 'string', 'encrypted' => true,
-    'value' => json_encode(['fingerprint' => $fingerprint, 'complete' => true, 'currency' => 'USD',
-        'timezone' => 'America/Los_Angeles', 'lag' => 60, 'retention' => 86400, 'vocabulary' => 'enom_transfer_v1'], JSON_THROW_ON_ERROR)]);
-$tick();
-$publish(true);
-$offer = Product::where('server_id', $server->id)->whereKeyNot($product->id)->sole();
+$offer = Product::where('slug', 'domains-enom-s'.$server->id.'-com-transfer')->sole();
 $paidTransfer = static function (string $label) use ($offer, $registrar, $order, $ownerUrl, $pay): array {
     $registrar->transfers[$label.'.com'] = 'pending';
     [$user, $invoice, $service, $name] = $order($label, $offer);
