@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 use App\Models\{Credit, Role, Server, Service};
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestHoldReasons};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,TransferPoller};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Money,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,ProfileContactOperation};
@@ -208,6 +208,27 @@ $staff->update(['role_id'=>Role::create(['name'=>'Purchase returns','permissions
 ]])->id]);
 Auth::login($staff);
 $staffOperations=new StaffOperations($clock);
+
+// Staff should be directed to the site switch before retrying a paid registration.
+require_once __DIR__.'/Support/fixture-checkpoint.php';
+$restore = nativeFixtureCheckpoint();
+$registrationId = $orders['register']['allowed'];
+$before = count($GLOBALS['liveCalls']);
+try {
+    config(['domains.namesilo_live.management' => false]);
+    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock, $ports))->operation($registrationId);
+    $held = Operation::findOrFail($registrationId);
+    same(['held', 'write_disabled'], [$held->state, $held->safe_code], 'Worker saves a no-send hold');
+    expect(OperationActions::relevant('release', $held), 'Staff can otherwise release this held purchase');
+    expect(RequestHoldReasons::releaseBlocked($held) !== null, 'Release is blocked until Live Management is on');
+    config(['domains.namesilo_live.management' => true]);
+    same(null, RequestHoldReasons::releaseBlocked($held->fresh()), 'Restoring Live Management removes that block');
+    same($before, count($GLOBALS['liveCalls']), 'The hold and guidance made no registrar requests');
+} finally {
+    config(['domains.namesilo_live.management' => true]);
+    $restore();
+}
+
 $creditMinor=static fn():int=>PricingRule::minor((string)(Credit::where('user_id',$user->id)
     ->where('currency_code','USD')->value('amount')??'0.00'));
 $refundTicket=static fn(Operation $op):string=>StaffOperationReview::ticket(

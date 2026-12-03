@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryCosts,ContactProfileHold,ContactStepRetries};
 /** Local recovery guidance shared by the notice and its release button. No registrar reads or write authority. */
@@ -83,6 +84,11 @@ final class RequestHoldReasons
             $key=$op->registrar_key==='namesilo'?'domains.namesilo_'.($test?'test':'live').'.'.$feature:'domains.'.($test?'enom_writes':'enom_live').'.'.$feature;
             if(config($key,$op->registrar_key==='namesilo'&&$test)!==true){
                 $blocked='This request type is off on this site; the site administrator must enable it before this order can retry.';
+            } elseif ($blocked===null && $op->safe_code==='write_disabled' && $feature==='registration'
+                && $op->registrar_key==='namesilo' && $account->environment==='live' && Accounts::nameSiloLiveContactCreationDisabled($feature)) {
+                $step='turn on Management in the NameSilo Live site configuration';
+                $link=$label=null;
+                $blocked=$owner.' must '.$step.' before this order can retry.';
             }
         }
         return ['kind'=>$kind,'owner'=>$owner,'step'=>$step,'body'=>$owner.' must '.$step.'.','link'=>$link,'link_label'=>$label,'blocked'=>$blocked];
