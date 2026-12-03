@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, InvoiceBinding, InvoiceMoney, InvoiceScope, OperationFailure, OperationRefused, PricingRule, PrivacyRetirement, RefundProof, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, InvoiceBinding, InvoiceMoney, OperationFailure, OperationRefused, PricingRule, PrivacyRetirement, RefundProof, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPrivacy;
 /** Exact issued line and complete signed native funding, under HoldingLocks. No lifecycle/price inference. */

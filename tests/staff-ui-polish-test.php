@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{PaidUncertainty,RequestFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
-use Paymenter\Extensions\Servers\Domains\Services\{NativePaidHooks,OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Services\OwnedDomains;
+use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 staffPanel();[$held,$active,$uncertain]=staffData();
 $viewer=staffUser([Staff::VIEW]);Auth::setUser($viewer);
 Server::whereKey($held->server_id)->update(['name'=>'Offline registrar (synthetic)']);

@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, NativePaidHooks, PricingRule, RegistrarCheck, Refunds, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, PricingRule, RegistrarCheck, Refunds, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 require __DIR__.'/Support/renewal-runtime.php';
 
 // The real financial fixture is required: a lost paid reply must retain both the sealed attempt

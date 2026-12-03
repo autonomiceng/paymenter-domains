@@ -7,7 +7,8 @@ use App\Models\{Gateway,Setting};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{HookDiagnostics, InvoiceMoney, InvoiceScope, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, OperationClaims, PricingRule, Reminders};
+use Paymenter\Extensions\Servers\Domains\Services\{HookDiagnostics, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, OperationClaims, PricingRule, Reminders};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 /** Lost bank disputes remove only unused returned credit. Fixed alerts retain the rest for staff. */
 final readonly class DisputeRecoveries
 {

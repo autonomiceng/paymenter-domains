@@ -5,7 +5,8 @@ require __DIR__.'/Support/operation-fixture.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, HoldingLocks, InvoiceFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, HoldingLocks};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 $op = $new(placeholderComFixtureName('identity-writer-placeholder.com')); $domain = $op->domain; $service = $domain->service;
 $other = commerceUser(); $orderId = $service->order_id;
 $role = Role::create(['name' => 'Identity manager', 'permissions' => ['admin.domains.manage']]);
@@ -43,7 +44,7 @@ foreach (['domains_action', 'domains_tld_id', 'domains_catalogue', 'domains_regi
     $holding();
     // Native uniqueness prevents duplicate persistence. Exercise a duplicate captured prefix directly.
     DB::transaction(function () use ($domain, $key): void {
-        $n = \Paymenter\Extensions\Servers\Domains\Services\HoldingNativeLocks::take($domain->user_id, $domain->service_id, seed: $domain);
+        $n = \Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks::take($domain->user_id, $domain->service_id, seed: $domain);
         $tld = \Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id', $domain->server_id)->where('tld', $domain->tld)->sole();
         \Paymenter\Extensions\Servers\Domains\Services\HoldingNativeIdentity::capture($domain, $n, $tld);
         $n['markers']->push(clone $n['markers']->where('key', $key)->sole());

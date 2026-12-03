@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema, OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, HoldingObservationWork, InvoiceDescription, InvoiceFunding, OperationClaims, PriceCatalogue, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, HoldingObservationWork, InvoiceDescription, OperationClaims, PriceCatalogue, RegistrarAnswers};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 /** Each opted-in test starts with one real paid acquisition. Subsequent cases get independent copies of its retained history. */

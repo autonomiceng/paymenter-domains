@@ -5,7 +5,8 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
 use App\Models\{InvoiceTransaction,Service,ServiceCancellation};
 use Illuminate\Support\Facades\{Auth,DB,Queue,View};
-use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,HoldingLocks,InvoiceFunding,NativeCancellation,NativeDomainGuard,NativeExpiry,NativeIdentity,NativeIntentSchema,RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing, HoldingLocks, NativeCancellation, NativeDomainGuard, NativeExpiry, NativeIdentity, NativeIntentSchema, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NativeEditorNotice;
 Queue::fake();NativeIntentSchema::install();
 // Guard-first boot used to clear numeric model attrs while the SQL extras stayed non-null.

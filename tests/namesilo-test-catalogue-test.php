@@ -18,7 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,NativePaidHooks,OperationTerminalProof,PricingRule,Refunds,Runtime,RuntimeDispatch,RuntimePorts,RuntimeWork,SellerPolicies,StaffOperationReview,StaffOperations,Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationTerminalProof, PricingRule, Refunds, Runtime, RuntimeDispatch, RuntimePorts, RuntimeWork, SellerPolicies, StaffOperationReview, StaffOperations, Storefront};
+use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 expect(CallerRouting::supportsSales('namesilo'),'Installed catalogue routes NameSilo sales through neutral gates');
 \Illuminate\Support\Facades\Schema::create('cache',static function($t):void {

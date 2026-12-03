@@ -13,15 +13,15 @@ if ($changes) { fwrite(STDERR, implode("\n", $changes)."\n"); exit(1); }
 $temp = sys_get_temp_dir().'/domains-tripwire-'.bin2hex(random_bytes(8));
 $relative = 'app/Services/Invoice/Existing.php'; $added = 'app/Services/Invoice/NewWriter.php';
 mkdir($temp.'/app/Services/Invoice', 0700, true);
-$contract = ['consumers'=>['Domains/Services/InvoiceFunding.php'], 'review'=>'Re-review payment timing.', 'files'=>[$relative=>hash('sha256', '<?php original')]];
+$contract = ['consumers'=>['Domains/Money/Native/InvoiceFunding.php'], 'review'=>'Re-review payment timing.', 'files'=>[$relative=>hash('sha256', '<?php original')]];
 $synthetic = ['test'=>['contracts'=>['funding'=>$contract], 'watch'=>['app/Services/Invoice'=>'funding']]];
 try {
     file_put_contents($temp.'/'.$relative, '<?php original');
     same([], paymenterUpgradeChanges($temp, 'test', $synthetic), 'Exact baseline passes');
     file_put_contents($temp.'/'.$relative, '<?php changed');
-    same(['changed '.$relative.' -> Domains/Services/InvoiceFunding.php -> Re-review payment timing.'], paymenterUpgradeChanges($temp, 'test', $synthetic), 'Changed member names its dependent and review');
+    same(['changed '.$relative.' -> Domains/Money/Native/InvoiceFunding.php -> Re-review payment timing.'], paymenterUpgradeChanges($temp, 'test', $synthetic), 'Changed member names its dependent and review');
     unlink($temp.'/'.$relative); file_put_contents($temp.'/'.$added, '<?php');
-    same(['added '.$added.' -> Domains/Services/InvoiceFunding.php -> Re-review payment timing.', 'missing '.$relative.' -> Domains/Services/InvoiceFunding.php -> Re-review payment timing.'], paymenterUpgradeChanges($temp, 'test', $synthetic), 'Removed and new writers both require review');
+    same(['added '.$added.' -> Domains/Money/Native/InvoiceFunding.php -> Re-review payment timing.', 'missing '.$relative.' -> Domains/Money/Native/InvoiceFunding.php -> Re-review payment timing.'], paymenterUpgradeChanges($temp, 'test', $synthetic), 'Removed and new writers both require review');
     expect(str_contains(paymenterUpgradeChanges($temp, 'unknown', $synthetic)[0], 'Qualify this exact release'), 'Unlisted release has no implicit baseline');
 } finally {
     foreach ([$relative, $added] as $file) { if (is_file($temp.'/'.$file)) { unlink($temp.'/'.$file); } }

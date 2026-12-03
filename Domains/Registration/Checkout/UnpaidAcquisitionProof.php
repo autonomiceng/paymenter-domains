@@ -5,7 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceBinding, InvoiceScope, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceBinding, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 final class UnpaidAcquisitionProof
 {
     public const CODE='acquisition_cancelled_unpaid';

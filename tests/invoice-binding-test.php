@@ -9,7 +9,8 @@ use App\Models\{Coupon, Invoice, InvoiceItem, InvoiceTransaction, Order, Service
 use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, InvoiceBinding, InvoiceFunding, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, InvoiceBinding, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true)); $clock = new FakeClock($now);
 $admission = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock), $clock); $admission->boot();
