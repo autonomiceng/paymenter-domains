@@ -66,7 +66,7 @@ $wire=new class($wireState) implements DeadlineTransport {
         return new TransportResponse(200,json_encode(['request'=>['operation'=>$r->command],'reply'=>$reply]));
     }
 };
-$readRegistry=new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$readRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $readRegistry->register('namesilo',['token'],$verifier,fn($b,$c)=>new Driver(new Client($b,$c['token'],$wire),['renew'],$clock),authenticator:new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {public function authenticate(Environment $environment,array $credentials):void { /* Synthetic local authentication. */ }});
 $reads=new AccountBindings($readRegistry);$reconcile=new OperationReconciliation($claims,$reads,$clock);
 foreach(['accepted','not_processed','inline_claim','expired_read','inherited_read','late_observation'] as $scenario){

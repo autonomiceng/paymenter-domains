@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/Support/enom-identity-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,IdentityRefused,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit, IdentityRefused};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 ini_set('zend.exception_ignore_args','0');
 $verifier=new AccountVerifier(Environment::Test);$GLOBALS['identityCalls']=[];
 $refused=static function(#[SensitiveParameter] callable $work,string $reason):void {

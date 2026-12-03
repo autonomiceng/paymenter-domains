@@ -48,7 +48,7 @@ $creditedWire = new class($wire) implements \Paymenter\Extensions\Servers\Domain
         return new \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\TransportResponse(200, json_encode($data, JSON_THROW_ON_ERROR));
     }
 };
-$creditedRegistry = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$creditedRegistry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $creditedRegistry->register('namesilo', ['token'], $verifier, fn ($b, $c) => new
     \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Driver(new
         \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client($b, $c['token'], $creditedWire), ['renew'], $clock), authenticator: $verifier);

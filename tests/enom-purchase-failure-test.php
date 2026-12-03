@@ -27,7 +27,7 @@ $wire=(new ReflectionFunction($factory))->getStaticVariables()['wire'];
 $exchange=(new ReflectionMethod($wire,'exchange'))->invoke($wire,'registration');
 $transfer=(new ReflectionMethod($wire,'exchange'))->invoke($wire,'transfer');
 // Preflight reads stay on the fixture's socket-free registrar, so only the write reaches the counted wire.
-$preflightRegistry=new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$preflightRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $read=static fn($b,$c)=>$registry->reader($b,$c);
 $preflightRegistry->register('enom',['token'],$verifier,$read,registrationPreflightFactory:$read);
 $preflightBindings=new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($preflightRegistry);

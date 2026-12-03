@@ -31,7 +31,7 @@ $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3,
 NativeIntentSchema::install(); ReminderSchema::install(); NativeIdentity::boot(); NativeCancellation::boot();
 app()->instance(AcquisitionRetirement::class, new AcquisitionRetirement($clock));
 $live = (object)['available' => true, 'reads' => 0, 'duringRead' => null];
-$registry = new Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$registry = new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $registry->register('enom', ['token'], new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
     public function verify($environment, array $credentials): string { return $credentials['token']; }
 }, static function ($b) use ($live) {

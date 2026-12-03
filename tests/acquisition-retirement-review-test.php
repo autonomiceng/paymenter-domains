@@ -66,7 +66,7 @@ foreach(['register','transfer'] as $action){
         candidates:[new OrderEvidence($binding,$r->query,new Money('99.00','USD'),'9001',new DateEvidence($now->format(DATE_ATOM),ExpiryPrecision::Instant,'synthetic','UTC'),$expiry)],
         historyComplete:true,transfer:$action==='transfer'?TransferStatus::Completed:TransferStatus::Unknown,transferReference:$action==='transfer'?'7001':null);
     $reader=new FakeRegistrar($binding,new Capabilities($binding,[]),new DriverResult($binding,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,$facts));
-    $registry=new Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+    $registry=new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
     $registry->register('enom',['token'],new class implements AccountVerifier {public function verify(Environment $e,array $c):string{return $c['token'];}},static fn()=>$reader);
     HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,86400,$action==='transfer'?'enom_transfer_v1':'enom_registration_v1'));
     $clock->instant=$now->modify('+6 minutes');$raise($op);

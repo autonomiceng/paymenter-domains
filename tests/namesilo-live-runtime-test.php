@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,TransferPoller};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Money,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,ContactStepRetries,Installation,LiveActivation,LiveReservations,LocalAccountEnrollment,OperationClaims,OperationFailure,OperationRefused,PricingRule,RegistrarBalances,RegistrarFactories,RegistrarRegistry,RuntimePorts,StaffOperationReview,StaffOperations,StaffReviewRefused,WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, ContactStepRetries, Installation, LiveActivation, LiveReservations, LocalAccountEnrollment, OperationClaims, OperationFailure, OperationRefused, PricingRule, RegistrarBalances, RegistrarFactories, RuntimePorts, StaffOperationReview, StaffOperations, StaffReviewRefused, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 function curl_init(): object {return (object)['options'=>[]];}
 function curl_setopt_array($h,array $options): bool {$h->options=array_replace($h->options,$options);return true;}
 function curl_getinfo($h,int $option): int {return 200;}
