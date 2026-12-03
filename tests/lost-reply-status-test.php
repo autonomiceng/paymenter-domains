@@ -7,7 +7,7 @@ $binding=$bindingFor(0);
 $makeEngine($binding,static function():never{throw new RuntimeException('PRIVATE-REPLY');});
 $op=$new(placeholderComFixtureName('status-lost-placeholder.com'));$result=$runRegistration($op);
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.invoices.update']);Illuminate\Support\Facades\Auth::setUser($staff);
-$service=new Paymenter\Extensions\Servers\Domains\Services\OperationReconciliation($claims,$freshBindings,$clock);
+$service=new Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation($claims,$freshBindings,$clock);
 $result=$service->run($result->id)->fresh();
 same('awaiting_answer',$result->policy['status_check']['outcome'],'A local rule is not a failed registrar read');
 config(['domains.time_zone'=>'America/Los_Angeles']);

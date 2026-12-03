@@ -52,7 +52,7 @@ $creditedRegistry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatc
 $creditedRegistry->register('namesilo', ['token'], $verifier, fn ($b, $c) => new
     \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Driver(new
         \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client($b, $c['token'], $creditedWire), ['renew'], $clock), authenticator: $verifier);
-$creditedRead = new \Paymenter\Extensions\Servers\Domains\Services\OperationReconciliation($claims, new AccountBindings($creditedRegistry), $clock);
+$creditedRead = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation($claims, new AccountBindings($creditedRegistry), $clock);
 $revisions = [];
 for ($read = 0; $read < 3; $read++) {
     $creditedRead->run($credited->id);
