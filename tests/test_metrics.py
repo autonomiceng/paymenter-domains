@@ -28,10 +28,12 @@ final class WidgetSchema {
         return [self::TABLE => static function (Blueprint $t): void {
             if ($sqlite) {
                 $t->id();
+                $t->string('name')->unique();
             } else {
                 $t->unsignedBigInteger('id')->primary();
+                $t->string('name');
+                $t->unique(["name"], 'widgets_name_unique');
             }
-            $t->string('name')->unique();
         }];
     }
 }
@@ -48,7 +50,8 @@ class Writer { function put() { DB::table(WidgetSchema::TABLE)->insert([]); } }
             base = root / 'base.json'
             base.write_text(baseline)
             schema.write_text(definition.replace("->unique()", "").replace(
-                "            $t->string", "            $t->boolean('hidden');\n            $t->string"))
+                "                $t->unique([\"name\"], 'widgets_name_unique');\n", ""
+            ).replace("            }\n        }];", "            }\n            $t->boolean('hidden');\n        }];"))
             writer.unlink()
             delta = subprocess.check_output([*command, '--compare', str(base)], text=True)
             for metric, change in [('Schema/columns', '+1'), ('Schema/indexes', '-1'),
