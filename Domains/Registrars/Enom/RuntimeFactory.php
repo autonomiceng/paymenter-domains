@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,SendFailure};
+use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ManagementCommand,ReadCommand,RegistrationCommand,ResponseParser};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestRegistration,EnomTestTransfer,OperationClaims,RenewalAcceptance,Runtime,RuntimeComposition,TransferPrecheck,WriteAcceptance,WriteFeatures};
 
@@ -113,9 +114,17 @@ final class RuntimeFactory
                 if(!curl_setopt_array($handle,$options)){throw new \RuntimeException('Enom exchange incomplete.');}
                 if($reserved!==null){\Paymenter\Extensions\Servers\Domains\Services\EnomTestWriteReservation::consume($this->binding,$role,$day);}
                 else{\Paymenter\Extensions\Servers\Domains\Services\EnomTestCalls::authorizeSend($this->binding,$purchase,$day);}
-                if (curl_exec($handle)===false||curl_getinfo($handle,CURLINFO_RESPONSE_CODE)!==200) {
-                    throw \Paymenter\Extensions\Servers\Domains\Data\SendFailure::curl(curl_errno($handle),curl_getinfo($handle,CURLINFO_RESPONSE_CODE),$timeoutMs);
+                $reply = CurlExchange::exchange($origin, $options[CURLOPT_POSTFIELDS], $options[CURLOPT_HTTPHEADER],
+                    $timeoutMs, $named->bodyLimit(), static function () use ($handle, &$body, $timeoutMs): array {
+                        if (curl_exec($handle) === false) {
+                            throw SendFailure::curl(curl_errno($handle), curl_getinfo($handle, CURLINFO_RESPONSE_CODE), $timeoutMs);
+                        }
+                        return ['status' => curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => $body];
+                    });
+                if ($reply['status'] !== 200 || strlen($reply['body']) > $named->bodyLimit()) {
+                    throw SendFailure::curl(0, $reply['status'], $timeoutMs);
                 }
+                $body = $reply['body'];
                 // Classify malformed Purchase replies here, where the actual cURL limit is known.
                 if ($named===RegistrationCommand::Purchase && in_array((new ResponseParser)->parse($named,$body)->code,['invalid_response','invalid_envelope'],true)) {
                     throw new \Paymenter\Extensions\Servers\Domains\Data\SendFailure('parse',$timeoutMs);

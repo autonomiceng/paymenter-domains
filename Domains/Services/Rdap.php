@@ -3,6 +3,8 @@
 
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
+use Paymenter\Extensions\Servers\Domains\Data\SendFailure;
+use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
 use DateTimeImmutable;
 use DateTimeZone;
 use RuntimeException;
@@ -165,6 +167,17 @@ final class Rdap
 
     private function send(string $url, int $timeout, ?array $pins = null): array
     {
+        $headers = ['Accept: application/rdap+json, application/json'];
+        try {
+            return CurlExchange::exchange($url, null, $headers, $timeout, self::BODY_LIMIT,
+                fn () => $this->curl($url, $timeout, $pins, $headers));
+        } catch (SendFailure) {
+            throw new RuntimeException('Lookup response is unavailable.');
+        }
+    }
+
+    private function curl(string $url, int $timeout, ?array $pins, array $headers): array
+    {
         $host = parse_url($url, PHP_URL_HOST);
         $records = $pins === null ? dns_get_record($host, DNS_A | DNS_AAAA) : array_map(static fn($ip) => ['ip' => $ip], $pins);
         $addresses = [];
@@ -188,7 +201,7 @@ final class Rdap
             CURLOPT_PROXY => '', CURLOPT_NOPROXY => '*', CURLOPT_VERBOSE => false,
             CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
             CURLOPT_CONNECTTIMEOUT_MS => min(3000, $timeout), CURLOPT_TIMEOUT_MS => $timeout, CURLOPT_RESOLVE => [$host.':443:'.implode(',', $addresses)],
-            CURLOPT_HTTPHEADER => ['Accept: application/rdap+json, application/json'],
+            CURLOPT_HTTPHEADER => $headers,
             CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$retryAfter): int {
                 if (preg_match('/^Retry-After:\s*(.{1,128})\s*$/iD', trim($line), $m)) { $retryAfter = trim($m[1]); }
                 return strlen($line);
