@@ -117,7 +117,7 @@ final class RequestContext
             // A refusal raised inside the wire before sending is not an exchange; any other failure may have reached the registrar.
             $this->exchanges++;
             try { return $wire($remaining); }
-            catch (\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit|\Paymenter\Extensions\Servers\Domains\Services\LiveReservationLimit|\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred $refused) { $this->exchanges--; throw $refused; }
+            catch (\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit|\Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit|\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred $refused) { $this->exchanges--; throw $refused; }
         }
         finally { $this->wireUntil=null; if ($token !== null) { $this->limiter->release($driver, $this->origin, $token); } }
     }

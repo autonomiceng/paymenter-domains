@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,Clock,Creden
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom\EnomLiveReservationPolicy,NameSilo\NameSiloLiveReservationPolicy};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,Installation,LiveReservationLimit,LiveReservations,EnomLiveCallSchema,LocalAccountEnrollment,NativeCatalogue,PriceCatalogue,PricingRules,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Installation, LiveReservations, EnomLiveCallSchema, LocalAccountEnrollment, NativeCatalogue, PriceCatalogue, PricingRules, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 (new Installation)->install();
 $clock=new FakeClock(new DateTimeImmutable('2026-11-04T12:00:00Z'));app()->instance(Clock::class,$clock);

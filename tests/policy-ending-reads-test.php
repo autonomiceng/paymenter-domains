@@ -8,7 +8,7 @@ require __DIR__.'/Support/storefront.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth, Cache, DB, Schema};
-use Paymenter\Extensions\Servers\Domains\Data\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries, PolicyEndings, Rdap, Storefront, TransferPrecheck};
