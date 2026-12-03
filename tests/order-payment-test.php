@@ -8,7 +8,8 @@ use App\Models\Invoice;
 use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow, DomainPage, DomainSummary, Missing, OwnedDomain, StatusPill};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement, DomainSummaryStrings, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 storefrontViews();
 $norm=static fn(string $html)=>preg_replace('/\s+/',' ',trim(html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5)));

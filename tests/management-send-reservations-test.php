@@ -67,7 +67,7 @@ $reservation = static function (string $action, array $payload) use ($holding, $
     same((int) $op->id, $refused, 'The refusal names the request that blocks');
     $setting->value = json_encode(null); $setting->save();
     $refused = null; same([], $engine->available($user, $d->fresh(), $driver, [$action], $refused), 'The Off switch blocks edits');
-    same(Paymenter\Extensions\Servers\Domains\Services\DomainManagement::SWITCH_OFF, $refused, 'The refusal names the switch, not the request');
+    same(Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::SWITCH_OFF, $refused, 'The refusal names the switch, not the request');
     app()->offsetUnset(Runtime::class);
     config($previousPolicy);
 };

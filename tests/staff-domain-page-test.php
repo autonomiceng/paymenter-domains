@@ -16,7 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{AcquisitionActions, Doma
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, DomainSnapshot, ExpiryPrecision, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, DomainAudit};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement, ObligationAlerts, ObservationProjection, StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, ObservationProjection, StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 // Saving global settings reloads Paymenter settings from the table.
