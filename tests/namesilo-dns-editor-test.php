@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{DnsForm,DnsManagement};
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement,ObservationProjection,OwnedDomains,OwnerPorts,OwnerSetup,Refunds,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 // A middle change that used its five unsent tries keeps the editor after a settings change, and a fresh save finishes the rest.
 $setup('dns-form',[$a,$txt,$caa,$srv]);
 $seed=$submit($d,$driver,'dns',['records'=>[$a,$txt,$cname]]);Cache::flush();

@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnerSetup, DomainManagement};
+use Paymenter\Extensions\Servers\Domains\Services\OwnerSetup;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 // An unpaid transfer explains payment before the first code is saved, beside the open form.
 $controller=new OwnedDomainController($owners);
 foreach ([false,true] as $paid) {

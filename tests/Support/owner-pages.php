@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native fixture composition only.
 declare(strict_types=1);
 require_once __DIR__.'/storefront.php';
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, DomainManagement, HolderPricing, NativeDomainGuard, OwnedDomains, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, NativeDomainGuard, OwnedDomains, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 $ports=new OwnerPorts(static function($b) {
     $class='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($b->registrarKey==='enom'?'Enom':'NameSilo').'\\Management';
     return new $class($b,static fn()=>throw new RuntimeException('No owner page may perform I/O.'));

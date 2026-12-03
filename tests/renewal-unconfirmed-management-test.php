@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainManagement, HoldingLocks, ManagementEvidence, RenewalFunding, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HoldingLocks, ManagementEvidence, RenewalFunding, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 $management = new DomainManagement($bindings, $clock, new WriteFeatures(management: true), true);
 $failures = [];

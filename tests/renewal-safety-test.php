@@ -183,7 +183,7 @@ foreach (['term', 'wrong_term', 'order_expiry', 'charge', 'owner', 'id', 'second
         same(['auto_renew'], \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($done)->settlement()['evidence']['observed_corrections'], 'Enom auto-renew drift is correction evidence, not a completion veto');
         // The settled renewal's read proof schedules its own auto-renew correction; scheduling makes no registrar call.
         $scheduled = \Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d->fresh(),
-            new \Paymenter\Extensions\Servers\Domains\Services\DomainManagement($bindings, $clock, new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management: true), true),
+            new \Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($bindings, $clock, new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management: true), true),
             new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b, static fn () => throw new LogicException('Scheduling makes no management exchange')));
         same(['auto_renew_off', 'queued', $op->operation_key], [$scheduled?->action, $scheduled?->state, $scheduled?->policy['management']['correction'] ?? null],
             'A settled Enom renewal with auto-renew on schedules its auto-renew correction');

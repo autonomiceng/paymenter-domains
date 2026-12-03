@@ -42,7 +42,7 @@ Cache::flush();$forms->submit($user,$d,'privacy_disable',[],$key());$toggle=$d->
 // Disabled and staff requests, unrepresentable balances and the leap-day term.
 $cases['gates']=static function()use($fixed):void {extract($fixed);
     $pin();
-[$d,$driver]=$holding(placeholderComFixtureName('manage-privacy-gates-placeholder.com'));$state->privacy=false;$off=new \Paymenter\Extensions\Servers\Domains\Services\DomainManagement($bindings,$clock);$n=Invoice::count();commerceReject(fn()=>$off->request($user,$d->id,'privacy_purchase',[],$key(),$driver));commerceReject(fn()=>$management->request($staff,$d->id,'privacy_purchase',[],$key(),$driver));same([],$state->calls,'Disabled/staff paid requests no provider reads');same($n,Invoice::count(),'Disabled/staff requests no customer invoice');
+[$d,$driver]=$holding(placeholderComFixtureName('manage-privacy-gates-placeholder.com'));$state->privacy=false;$off=new \Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($bindings,$clock);$n=Invoice::count();commerceReject(fn()=>$off->request($user,$d->id,'privacy_purchase',[],$key(),$driver));commerceReject(fn()=>$management->request($staff,$d->id,'privacy_purchase',[],$key(),$driver));same([],$state->calls,'Disabled/staff paid requests no provider reads');same($n,Invoice::count(),'Disabled/staff requests no customer invoice');
 foreach(['privacy_purchase','privacy_renew'] as $action) {
     [$d,$driver]=$holding(placeholderComFixtureName(str_replace('_','-',$action).'-balance-placeholder.com'));
     $state->privacy=$action==='privacy_renew';$state->enabled=true;$state->expiry='2027-10-18';$state->cost='8.00';

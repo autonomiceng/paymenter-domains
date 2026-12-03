@@ -12,7 +12,7 @@ $lateViewer=staffUser([Paymenter\Extensions\Servers\Domains\Admin\Support\Staff:
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $actions=new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController($owners,
     new Paymenter\Extensions\Servers\Domains\Services\OwnerSetup($clock,$ports),$inputs,
-    new Paymenter\Extensions\Servers\Domains\Services\DomainManagement($bindings,$clock),$ports);
+    new Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($bindings,$clock),$ports);
 foreach([0,1]as$i){
     $clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);
     $user->properties()->where('key','phone')->update(['value'=>'']);$user->unsetRelation('properties');
