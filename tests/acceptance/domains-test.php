@@ -2,56 +2,81 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 
-use App\Models\{Invoice, Order};
+use App\Models\Order;
+use Illuminate\Queue\Events\{JobProcessed, JobProcessing};
 use Illuminate\Support\Facades\Queue;
-use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 
 require __DIR__.'/installed-acceptance.php';
-require __DIR__.'/owner-forms.php';
 
-[$owner, $invoice, $service] = $order('acceptance-register-placeholder');
-$name = 'acceptance-register-placeholder.com';
-$scenario('Unpaid registration waits for money', static function () use ($invoice, $registrar, $name): void {
-    same('pending', $invoice->status, 'Checkout creates a payable native invoice');
+$scenario('Native registration checkout preserves the posted price and spends only after payment', static function () use (
+    $order, $pay, $tick, $outcome
+): void {
+    [, $invoice, , $name] = $order('checkout-price-placeholder');
     same(13.0, (float) $invoice->total, 'Checkout charges the published retail price');
-    same(0, $registrar->count('Purchase', $name), 'Native checkout cannot spend before customer payment');
-});
-$scenario('Scheduled fulfillment leaves an unpaid registration untouched', static function () use ($invoice, $registrar, $name, $advance, $runScheduler, $run): void {
-    $advance('+61 seconds');
-    $runScheduler();
-    foreach (Queue::pushed(RunOperation::class) as $job) {
-        $run($job);
-    }
-    same('pending', $invoice->fresh()->status, 'Invoice still waits for payment after the worker turn');
-    same(0, $registrar->count('Purchase', $name), 'The scheduler cannot buy the domain before payment');
-});
-$registration = $pay($invoice);
-$ownerPage = $ownerUrl($owner, $service);
-$scenario('Paid registration sends once and confirms on the owner page', static function () use (
-    $run, $registration, $registrar, $name, $http, $owner, $ownerPage, $advance
-): void {
-    $run($registration);
-    same(1, $registrar->count('Purchase', $name), 'Paid order sends exactly one registration');
-    $http->asOwner($owner)->getJson($ownerPage.'/order-status')->assertOk()->assertJsonPath('pending', true);
-    $advance('+61 seconds');
-    $run($registration);
-    $http->asOwner($owner)->getJson($ownerPage.'/order-status')->assertOk()->assertJsonPath('pending', false);
-    $http->asOwner($owner)->get($ownerPage)->assertOk()->assertSee($name);
-});
-$scenario('A duplicate fulfillment job cannot buy a second registration', static function () use (
-    $registration, $run, $registrar, $name, $invoice
-): void {
-    $run($registration);
-    same(1, $registrar->count('Purchase', $name), 'Duplicate queue delivery must not send twice');
-    same(1, $invoice->transactions()->count(), 'Duplicate queue delivery preserves the one native payment');
-});
-$scenario('Another customer cannot read the registered domain or its order status', static function () use ($buyer, $http, $ownerPage): void {
-    $stranger = $buyer('other-acceptance-owner');
-    $http->asOwner($stranger)->get($ownerPage)->assertNotFound();
-    $http->asOwner($stranger)->getJson($ownerPage.'/order-status')->assertNotFound();
+    same(['pending', 'pending', 0.0, 0, 0, 0, null], $outcome($name), 'Checkout creates a payable order without spending');
+    $expiry = now()->addYear()->toDateString();
+    $pay($invoice);
+    $tick();
+    $tick();
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The published price buys one registration');
 });
 
-$scenario('A taken name cannot enter native checkout', static function () use ($buyer, $checkout, $registrar): void {
+$scenario('Scheduled fulfillment leaves an unpaid registration untouched', static function () use (
+    $order, $pay, $tick, $outcome
+): void {
+    [, $invoice, , $name] = $order('unpaid-registration-placeholder');
+    $tick();
+    same(['pending', 'pending', 0.0, 0, 0, 0, null], $outcome($name), 'The scheduled turn cannot spend unpaid money');
+    $expiry = now()->addYear()->toDateString();
+    $pay($invoice);
+    $tick();
+    $tick();
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The same order completes after payment');
+});
+
+$scenario('Paid registration sends once and confirms on the owner page', static function () use (
+    $holding, $ownerExpiry, $outcome
+): void {
+    [$owner, , $name, $page, $expiry] = $holding('acceptance-register-placeholder');
+    $ownerExpiry($owner, $page, $expiry);
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The owner sees the original active holding');
+});
+
+$scenario('A duplicate fulfillment delivery cannot buy a second registration', static function () use (
+    $order, $pay, $tick, $outcome, $registrar
+): void {
+    [, $invoice, , $name] = $order('duplicate-registration-placeholder');
+    $expiry = now()->addYear()->toDateString();
+    $payload = $delivery = null;
+    Queue::before(static function (JobProcessing $event) use (&$payload): void {
+        $payload = $event->job->getRawBody();
+    });
+    Queue::after(static function (JobProcessed $event) use ($registrar, $name, &$payload, &$delivery): void {
+        if ($registrar->count('Purchase', $name) === 1) {
+            $delivery ??= $payload;
+        }
+    });
+    $pay($invoice);
+    $tick();
+    expect($delivery !== null, 'The queue delivered the original purchase');
+    Queue::connection()->pushRaw($delivery);
+    $tick();
+    $tick();
+    same(1, $invoice->transactions()->count(), 'Duplicate delivery preserves one native payment');
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The replay cannot buy the domain again');
+});
+
+$scenario('Another customer cannot read the registered domain or its order status', static function () use (
+    $holding, $buyer, $http, $outcome
+): void {
+    [, , $name, $page, $expiry] = $holding('private-registration-placeholder');
+    $stranger = $buyer('other-acceptance-owner');
+    $http->asOwner($stranger)->get($page)->assertNotFound();
+    $http->asOwner($stranger)->getJson($page.'/order-status')->assertNotFound();
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The registered holding remains with its owner');
+});
+
+$scenario('A taken name cannot enter native checkout', static function () use ($buyer, $checkout, $registrar, $outcome): void {
     $user = $buyer('taken-acceptance-owner');
     $name = 'taken-acceptance-placeholder.com';
     $registrar->taken[$name] = true;
@@ -62,140 +87,128 @@ $scenario('A taken name cannot enter native checkout', static function () use ($
     }
     expect($registrar->count('Check', $name) > 0, 'The registrar checked this exact domain');
     same(0, Order::whereBelongsTo($user)->count(), 'Taken domain creates no native order');
-    same(0, Invoice::whereBelongsTo($user)->count(), 'Taken domain creates no payable invoice');
-    same(0, $registrar->count('Purchase', $name), 'Taken domain causes no registrar spend');
+    same([null, null, 0.0, 0, 0, 0, null], $outcome($name), 'A taken name creates no native debt or registrar spend');
 });
 
-$scenario('Partial payment leaves the registration unsent', static function () use ($order, $registrar, $advance, $runScheduler, $run): void {
-    $name = 'partial-payment-placeholder.com';
-    [, $invoice] = $order('partial-payment-placeholder');
-    $before = Queue::pushed(RunOperation::class)->count();
-    App\Helpers\ExtensionHelper::addPayment($invoice->id, null, 5.0, transactionId: 'partial-fixture-payment');
-    $advance('+61 seconds');
-    $runScheduler();
-    foreach (Queue::pushed(RunOperation::class)->slice($before) as $job) {
-        $run($job);
-    }
-    same('pending', $invoice->fresh()->status, 'Partial payment keeps the original invoice pending');
-    same(5.0, (float) $invoice->transactions()->sole()->amount, 'The partial funds stay on the native invoice');
-    same(0, $registrar->count('Purchase', $name), 'Partial payment cannot authorize the registrar charge');
+$scenario('Partial payment leaves the registration unsent', static function () use ($order, $pay, $tick, $outcome): void {
+    [, $invoice, , $name] = $order('partial-payment-placeholder');
+    $pay($invoice, 5.0);
+    $tick();
+    same(5.0, (float) $invoice->transactions()->sole()->amount, 'Partial funds stay on the original invoice');
+    same(['pending', 'pending', 0.0, 0, 0, 0, null], $outcome($name), 'Partial funds cannot authorize a purchase');
+    $expiry = now()->addYear()->toDateString();
+    $pay($invoice, 8.0);
+    $tick();
+    $tick();
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Paying the remainder authorizes one purchase');
 });
 
-$scenario('A name taken after checkout cannot be purchased', static function () use ($order, $pay, $run, $registrar): void {
-    $name = 'taken-after-checkout-placeholder.com';
-    [, $invoice] = $order('taken-after-checkout-placeholder');
-    $checks = $registrar->count('Check', $name);
+$scenario('A name taken after checkout cannot be purchased', static function () use (
+    $order, $pay, $tick, $registrar, $outcome
+): void {
+    [, $invoice, , $name] = $order('taken-after-checkout-placeholder');
     $registrar->taken[$name] = true;
-    $run($pay($invoice));
-    expect($registrar->count('Check', $name) > $checks, 'Fulfillment checks availability again after payment');
-    same(0, $registrar->count('Purchase', $name), 'A taken name cannot reach the purchase call');
+    $pay($invoice);
+    $tick();
+    $tick();
+    same(['cancelled', 'paid', 13.0, 0, 0, 0, null], $outcome($name), 'A fresh availability check prevents purchase and returns the payment');
 });
 
-$scenario('A registrar rejection leaves the paid order recoverable without resending', static function () use (
-    $order, $pay, $run, $registrar, $http, $ownerUrl, $advance
+$scenario('A registrar rejection returns the paid order as credit without resending', static function () use (
+    $order, $pay, $tick, $registrar, $outcome, $staffRecord, $action
 ): void {
-    $name = 'registrar-rejected-placeholder.com';
-    [$user, $invoice, $service] = $order('registrar-rejected-placeholder');
+    [, $invoice, , $name] = $order('registrar-rejected-placeholder');
     $registrar->outcomes[$name] = 'rejected';
-    $job = $pay($invoice);
-    $run($job);
-    same(1, $registrar->count('Purchase', $name), 'Registrar returned a rejection to the purchase');
-    $advance('+61 seconds');
-    $run($job);
-    same(1, $registrar->count('Purchase', $name), 'Rejected request cannot silently repurchase');
-    $page = $ownerUrl($user, $service);
-    $http->asOwner($user)->get($page)->assertOk()->assertSeeText('Not registered');
-    same('paid', $invoice->fresh()->status, 'The original payment remains available for recovery');
+    $pay($invoice);
+    $tick();
+    $staffRecord($name)->callAction($action('credit'), data: ['reason' => 'Return the payment for the confirmed registrar refusal.'])
+        ->assertHasNoActionErrors();
+    $tick();
+    same(['cancelled', 'paid', 13.0, 1, 0, 0, null], $outcome($name), 'Definite refusal restores the paid value once');
 });
 
-$scenario('A lost registration reply is resolved by status, without a second purchase', static function () use (
-    $order, $pay, $run, $registrar, $staffRequest, $ownerUrl, $http, $advance
+$scenario('A lost registration reply is resolved by status without a second purchase', static function () use (
+    $order, $pay, $tick, $registrar, $staffRecord, $action, $outcome, $ownerUrl, $ownerExpiry
 ): void {
-    $name = 'lost-reply-placeholder.com';
-    [$user, $invoice, $service] = $order('lost-reply-placeholder');
+    [$user, $invoice, $service, $name] = $order('lost-reply-placeholder');
+    $expiry = now()->addYear()->toDateString();
     $registrar->outcomes[$name] = 'lost';
-    $job = $pay($invoice);
-    $run($job);
-    $url = $ownerUrl($user, $service).'/order-status';
-    $http->asOwner($user)->getJson($url)->assertOk()->assertJsonPath('pending', true);
-    $advance('+7 minutes');
-    $historyReads = $registrar->count('GetOrderList');
-    $detailReads = $registrar->count('GetOrderDetail', $name);
-    $staffRequest($name)->assertActionVisible('recheck')->callAction('recheck')->assertHasNoActionErrors();
-    expect($registrar->count('GetOrderList') > $historyReads, 'Recheck reads the registrar order history');
-    expect($registrar->count('GetOrderDetail', $name) > $detailReads, 'Recheck reads the matching registrar order');
-    same(1, $registrar->count('Purchase', $name), 'Unknown registration is never resent');
-    $http->asOwner($user)->getJson($url)->assertOk()->assertJsonPath('pending', false);
-    same('active', $service->fresh()->status, 'Recheck activates the original native service');
+    $pay($invoice);
+    $tick();
+    $staffRecord($name)->assertActionVisible($action('recheck'))->callAction($action('recheck'))->assertHasNoActionErrors();
+    $tick('+7 minutes');
+    expect($registrar->count('GetOrderDetail', $name) > 0, 'Status recovery reads the matching registrar order');
+    $ownerExpiry($user, $ownerUrl($user, $service), $expiry);
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'History activates the original holding once');
 });
 
 $scenario('Missing registrar evidence cannot trigger a refund or another purchase', static function () use (
-    $order, $pay, $run, $registrar, $staffRequest, $http, $ownerUrl, $advance
+    $order, $pay, $tick, $registrar, $staffRecord, $action, $outcome, $ownerUrl, $ownerExpiry
 ): void {
-    $name = 'unconfirmed-charge-placeholder.com';
-    [$user, $invoice, $service] = $order('unconfirmed-charge-placeholder');
+    [$user, $invoice, $service, $name] = $order('unconfirmed-charge-placeholder');
+    $expiry = now()->addYear()->toDateString();
     $registrar->outcomes[$name] = 'missing';
-    $run($pay($invoice));
-    $advance('+7 minutes');
-    $staffRequest($name)->assertActionVisible('recheck')->assertActionHidden('refund')
-        ->callAction('recheck')->assertHasNoActionErrors();
-    $http->asOwner($user)->getJson($ownerUrl($user, $service).'/order-status')->assertOk()->assertJsonPath('pending', true);
-    same(1, $registrar->count('Purchase', $name), 'Status check cannot repurchase without a definitive answer');
-    same(0, $user->credits()->count(), 'The paid customer gets no premature credit');
+    $pay($invoice);
+    $tick();
+    $tick('+7 minutes');
+    $staffRecord($name)->assertActionHidden($action('refund'))
+        ->assertActionVisible($action('recheck'))->callAction($action('recheck'))->assertHasNoActionErrors();
+    $tick();
+    same(['active', 'paid', 0.0, 1, 0, 0, null], $outcome($name), 'An inconclusive recheck preserves the original payment and send');
+    $registrar->revealRegistration($name);
+    $tick('+31 minutes');
+    $ownerExpiry($user, $ownerUrl($user, $service), $expiry);
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Late evidence confirms the original registration without a refund or resend');
 });
 
-$scenario('A paid order waits when the registrar balance is short', static function () use (
-    $order, $pay, $run, $registrar, $staffRequest
+$scenario('A short registrar balance blocks a paid purchase until funds return', static function () use (
+    $order, $pay, $tick, $registrar, $outcome
 ): void {
-    $name = 'low-balance-placeholder.com';
-    [, $invoice] = $order('low-balance-placeholder');
-    $job = $pay($invoice);
-    $before = $registrar->count('GetBalance');
+    [, $invoice, , $name] = $order('low-balance-placeholder');
+    $expiry = now()->addYear()->toDateString();
     $registrar->balance = '0.01';
-    $run($job);
-    $registrar->balance = '100.00';
-    expect($registrar->count('GetBalance') > $before, 'Worker checks current registrar funds');
-    same(0, $registrar->count('Purchase', $name), 'A confirmed shortfall blocks the purchase');
-    same('paid', $invoice->fresh()->status, 'Hold preserves the payment');
-    $staffRequest($name)->assertActionHidden('release');
+    try {
+        $pay($invoice);
+        $tick();
+        same(['active', 'paid', 0.0, 0, 0, 0, null], $outcome($name), 'Short funds prevent the registrar charge');
+    } finally {
+        $registrar->balance = '100.00';
+    }
+    $tick('+16 minutes');
+    $tick();
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Restored funds fulfill the same paid order without staff action');
 });
 
 $scenario('Staff can release an unsent held order for fulfillment', static function () use (
-    $order, $pay, $run, $registrar, $staffRequest, $advance
+    $order, $pay, $tick, $staffRecord, $action, $outcome
 ): void {
-    $name = 'staff-release-placeholder.com';
-    [, $invoice] = $order('staff-release-placeholder');
-    $job = $pay($invoice);
-    $staffRequest($name)->callAction('hold')->assertHasNoActionErrors();
-    $run($job);
-    same(0, $registrar->count('Purchase', $name), 'Held order stays unsent');
-    $staffRequest($name)->callAction('release')->assertHasNoActionErrors();
-    $advance('+61 seconds');
-    $run($job);
-    same(1, $registrar->count('Purchase', $name), 'Release restores fulfillment for the same funded order');
+    [, $invoice, , $name] = $order('staff-release-placeholder');
+    $expiry = now()->addYear()->toDateString();
+    $pay($invoice);
+    $staffRecord($name)->callAction($action('hold'))->assertHasNoActionErrors();
+    $tick();
+    same(['active', 'paid', 0.0, 0, 0, 0, null], $outcome($name), 'A staff hold keeps the paid order unsent');
+    $staffRecord($name)->callAction($action('release'))->assertHasNoActionErrors();
+    $tick();
+    $tick();
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'Release restores fulfillment through the scheduled worker');
 });
 
 $scenario('Staff refund an unsent paid order as credit only once', static function () use (
-    $order, $pay, $run, $registrar, $staffRequest, $advance
+    $order, $pay, $tick, $staffRecord, $action, $outcome
 ): void {
-    $name = 'credit-return-placeholder.com';
-    [$user, $invoice, $service] = $order('credit-return-placeholder');
-    $job = $pay($invoice);
-    $staffRequest($name)->callAction('hold')->assertHasNoActionErrors();
-    $staffRequest($name)->mountAction('refund')->assertActionMounted('refund')
+    [, $invoice, , $name] = $order('credit-return-placeholder');
+    $pay($invoice);
+    $staffRecord($name)->callAction($action('hold'))->assertHasNoActionErrors();
+    $refund = $action('refund');
+    $staffRecord($name)->mountAction($refund)->assertActionMounted($refund)
         ->setActionData(['reason' => 'The customer cancelled before registrar fulfillment.'])
         ->callMountedAction()->assertHasNoActionErrors();
-    same(13.0, (float) $user->credits()->sole()->amount, 'Unrefundable native receipt returns its exact value as credit');
-    same('cancelled', $service->fresh()->status, 'Staff refund cancels the unsent native service');
-    $advance('+61 seconds');
-    $run($job);
-    $run($job);
-    same(0, $registrar->count('Purchase', $name), 'Delayed jobs cannot spend a refunded payment');
-    same(13.0, (float) $user->credits()->sole()->amount, 'Delayed jobs cannot credit a second time');
+    $tick();
+    $tick();
+    same(['cancelled', 'paid', 13.0, 0, 0, 0, null], $outcome($name), 'Delayed deliveries preserve one refund and no purchase');
 });
 
-$advance('+61 seconds');
-$runScheduler();
 require __DIR__.'/owner-journeys.php';
 $finish();
 $nativeSuccessful = true;

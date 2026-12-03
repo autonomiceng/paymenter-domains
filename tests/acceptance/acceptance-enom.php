@@ -2,15 +2,19 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 
-require_once dirname(__DIR__).'/Support/enom-wire.php';
 require_once dirname(__DIR__).'/Support/enom-history.php';
 
-use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
+use Paymenter\Extensions\Servers\Domains\Data\SendFailure;
+use Paymenter\Extensions\Servers\Domains\Registrars\Transport;
 
 /** Synthetic registrar replies feed the installed driver's real readers and writers. */
-final class AcceptanceRegistrar
+final class AcceptanceRegistrar implements Transport
 {
     public const TRANSFER_CODE = 'SyntheticTransfer123!';
+    public const DEFAULT_NAMESERVERS = [
+        'dns1.name-services.com', 'dns2.name-services.com', 'dns3.name-services.com',
+        'dns4.name-services.com', 'dns5.name-services.com',
+    ];
 
     public array $calls = [];
     public string $balance = '100.00';
@@ -20,43 +24,73 @@ final class AcceptanceRegistrar
     public array $nameservers = [];
     public array $contacts = [];
     public array $transfers = [];
+    public array $sentHosts = [];
+    public array $sentContacts = [];
     public array $authCodeEmails = [];
     public readonly string $transferExpiry;
     private array $orders = [];
+    private array $unreported = [];
     private array $transferIds = [];
     private array $domainIds = [];
 
     public function __construct()
     {
         $this->transferExpiry = now()->addMonths(10)->toDateString();
-        resetWire(['reply' => $this->reply(...), 'during' => $this->send(...)]);
     }
 
-    public function count(string $command, ?string $name = null): int
+    public function count(string $command, ?string $name = null, ?string $fact = null): int
     {
         return count(array_filter($this->calls, static fn (array $call) =>
-            $call[0] === $command && ($name === null || $call[1] === $name)));
+            $call[0] === $command && ($name === null || $call[1] === $name)
+            && ($fact === null || $call[2] === $fact)));
     }
 
-    private function send(array $form): void
+    public function exchange(string $url, #[\SensitiveParameter] ?string $body, array $headers, int $timeoutMs, int $bodyLimit): array
     {
-        same('https://resellertest.enom.com/interface.asp', $GLOBALS['enomWire']['options'][CURLOPT_URL], 'Only the test registrar');
+        if ($url === 'https://data.iana.org/rdap/dns.json') {
+            return ['status' => 200, 'body' => '{"services":[[["com"],["https://rdap.example.com/"]]]}'];
+        }
+        if (str_starts_with($url, 'https://rdap.example.com/domain/')) {
+            $name = basename($url);
+            $this->calls[] = ['RDAP', $name, null];
+            return ['status' => 200, 'body' => json_encode([
+                'objectClassName' => 'domain', 'ldhName' => $name, 'status' => ['active'],
+                'events' => [
+                    ['eventAction' => 'registration', 'eventDate' => '2020-01-01T00:00:00Z'],
+                    ['eventAction' => 'expiration', 'eventDate' => $this->transferExpiry.'T00:00:00Z'],
+                ],
+            ], JSON_THROW_ON_ERROR)];
+        }
+        same('https://resellertest.enom.com/interface.asp', $url, 'Only the synthetic Enom test endpoint');
+        parse_str($body ?? '', $form);
         $name = $this->name($form);
         $command = $form['Command'];
-        $this->calls[] = [$command, $name];
-        if ($command === 'Purchase') {
-            $this->updateContacts($name, $form);
-        }
+        $fact = match ($command) {
+            'GetContacts' => $this->contacts[$name]['EmailAddress'] ?? null,
+            'TP_GetOrder' => $this->transfers[$name] ?? null,
+            default => null,
+        };
+        $this->calls[] = [$command, $name, $fact];
         if ($command === 'TP_CreateOrder') {
             expect(($form['AuthInfo1'] ?? null) === self::TRANSFER_CODE, 'The registrar receives the exact customer auth code');
         }
         $outcome = $this->outcomes[$name] ?? null;
-        $lost = $command === 'Purchase' && in_array($outcome, ['lost', 'missing'], true);
-        if ($lost && $outcome === 'lost') {
-            $this->register($name);
+        if ($command === 'Purchase' && in_array($outcome, ['lost', 'missing'], true)) {
+            if ($outcome === 'lost') {
+                $this->register($name);
+            } else {
+                $this->unreported[$name] = now()->tz('America/Denver')->format('n/j/Y g:i:s A');
+            }
+            throw new SendFailure('timeout', $timeoutMs);
         }
-        $GLOBALS['enomWire']['execFail'] = $lost;
-        $GLOBALS['enomWire']['reply'] = $lost ? static fn () => '' : $this->reply(...);
+        return ['status' => 200, 'body' => $this->reply($command, $name, $form)];
+    }
+
+    public function readAfterWrite(string $name, string $write, string $read): bool
+    {
+        $commands = array_column(array_filter($this->calls, static fn (array $call) => $call[1] === $name), 0);
+        $sent = array_search($write, $commands, true);
+        return $sent !== false && in_array($read, array_slice($commands, $sent + 1), true);
     }
 
     private function name(array $form): string
@@ -92,6 +126,12 @@ final class AcceptanceRegistrar
         return $this->order($name, 'Register', now()->addYear()->toDateString());
     }
 
+    public function revealRegistration(string $name): void
+    {
+        $id = $this->register($name);
+        $this->orders[$id]['date'] = $this->unreported[$name];
+    }
+
     private function renew(string $name): int
     {
         return $this->order($name, 'Renew', Carbon\CarbonImmutable::parse($this->registered[$name])->addYearNoOverflow()->toDateString());
@@ -102,6 +142,11 @@ final class AcceptanceRegistrar
         $id = 7001 + count($this->transferIds);
         $this->transferIds[$id] = $name;
         return '<transferorder><transferorderid>'.$id.'</transferorderid></transferorder>';
+    }
+
+    public function transferReference(string $name): string
+    {
+        return (string) array_search($name, $this->transferIds, true);
     }
 
     public function completeTransfer(string $name): void
@@ -123,39 +168,25 @@ final class AcceptanceRegistrar
             '</TLD><StatusID>'.$item.'</StatusID></TransferOrderDetail></TransferOrder>';
     }
 
-    private function updateNameservers(string $name, array $form): string
-    {
-        $this->nameservers[$name] = array_values(array_filter($form, static fn (string $key) => preg_match('/^NS[0-9]+$/D', $key), ARRAY_FILTER_USE_KEY));
-        return '';
-    }
-
-    private function updateContacts(string $name, array $form): string
-    {
-        foreach ($form as $key => $value) {
-            if (preg_match('/^(Registrant|Admin|Tech|AuxBilling).+$/D', $key, $matches)) {
-                $this->contacts[$name][$matches[1]][$key] = $value;
-            }
-        }
-        return '';
-    }
-
     private function contactReply(string $name): string
     {
-        $roles = '';
-        foreach ($this->contacts[$name] ?? [] as $role => $fields) {
-            $roles .= '<'.$role.'>';
-            foreach ($fields as $key => $value) {
-                $roles .= '<'.$key.'>'.htmlspecialchars($value, ENT_XML1).'</'.$key.'>';
+        $registrant = ($this->contacts[$name] ?? []) + ['FirstName' => 'Test', 'LastName' => 'Owner', 'Address1' => '1 Synthetic Street',
+            'City' => 'Seattle', 'StateProvince' => 'WA', 'PostalCode' => '98101', 'Country' => 'US',
+            'Phone' => '+1.2065550100', 'EmailAddress' => 'registrant@example.com'];
+        $body = '';
+        foreach (['Registrant', 'Admin', 'Tech', 'AuxBilling'] as $role) {
+            $body .= '<'.$role.'>';
+            foreach ($registrant as $key => $value) {
+                $tag = $role.$key;
+                $body .= '<'.$tag.'>'.htmlspecialchars($value, ENT_XML1).'</'.$tag.'>';
             }
-            $roles .= '</'.$role.'>';
+            $body .= '</'.$role.'>';
         }
-        return '<GetContacts>'.$roles.'</GetContacts>';
+        return '<GetContacts>'.$body.'</GetContacts>';
     }
 
-    private function reply(array $form): string
+    private function reply(string $command, string $name, array $form): string
     {
-        $command = $form['Command'];
-        $name = $this->name($form);
         if ($command === 'PE_GetRetailPricing') {
             return implode("\n", [
                 'tld1: com', 'regprice1: 99.00', 'resellerpricereg1: 10.00', 'registerenabled1: true',
@@ -165,7 +196,15 @@ final class AcceptanceRegistrar
             ]);
         }
         if ($command === 'Purchase' && ($this->outcomes[$name] ?? null) === 'rejected') {
-            return '<interface-response><Command>Purchase</Command><ErrCount>1</ErrCount><errors><Err1>Validation error. Failed to create order.</Err1></errors><RRPCode>541</RRPCode><ResponseCount>0</ResponseCount><Done>true</Done></interface-response>';
+            require dirname(__DIR__).'/Support/registration-refusal-reply.php';
+            return $purchaseRefusal;
+        }
+        if ($command === 'ModifyNS') {
+            $this->sentHosts[$name][] = array_values(array_filter($form,
+                static fn (string $key) => preg_match('/^NS[0-9]+$/D', $key), ARRAY_FILTER_USE_KEY));
+        }
+        if ($command === 'Contacts') {
+            $this->sentContacts[$name][] = $form['RegistrantEmailAddress'] ?? null;
         }
         if ($command === 'SynchAuthInfo' && ($form['EmailEPP'] ?? null) === 'True') {
             $this->authCodeEmails[] = $name;
@@ -190,13 +229,12 @@ final class AcceptanceRegistrar
             'GetRegLock' => '<Reg-Lock>1</Reg-Lock>',
             'GetWPPSInfo' => '<GetWPPSInfo><WPPSAllowed>1</WPPSAllowed><WPPSExists>0</WPPSExists><WPPSEnabled>0</WPPSEnabled></GetWPPSInfo>',
             'GetDNS' => implode('', array_map(static fn (string $server) => '<dns>'.$server.'</dns>',
-                $this->nameservers[$name] ?? ['ns1.provider.example', 'ns2.provider.example'])),
+                $this->nameservers[$name] ?? self::DEFAULT_NAMESERVERS)),
             'GetContacts' => $this->contactReply($name),
             'GetHosts' => '<DomainServices><HostRecords>true</HostRecords></DomainServices>',
             'GetDomainSRVHosts' => '<srv-records/>',
             'GetDnsSec' => '<success>true</success><DnsSecDataCount>0</DnsSecDataCount><DnsSecData><result><ResponseCode>200</ResponseCode></result></DnsSecData>',
-            'ModifyNS' => $this->updateNameservers($name, $form),
-            'Contacts' => $this->updateContacts($name, $form),
+            'ModifyNS', 'Contacts' => '',
             'SynchAuthInfo' => '<InfoSynched>'.(($form['EmailEPP'] ?? null) === 'True' ? 'true' : 'false').'</InfoSynched>',
             'GetOrderList' => enomHistoryPage(array_map(static fn (int $id, array $order) => ['id' => $id, 'date' => $order['date']],
                 array_keys($this->orders), array_values($this->orders))),

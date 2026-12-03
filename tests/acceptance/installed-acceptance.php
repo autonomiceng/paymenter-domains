@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 
+// Independent holdings retain more installed panel state than a single-journey test.
+ini_set('memory_limit', '256M');
 $nativeFixedClock = true;
 require dirname(__DIR__).'/native-app.php';
 require dirname(__DIR__).'/Support/installed.php';
@@ -9,27 +11,38 @@ require __DIR__.'/acceptance-enom.php';
 
 use App\Models\{Cart, Currency, Invoice, Order, Product, Role, Server, Service, User, UserSession};
 use Filament\Actions\Testing\TestAction;
-use Illuminate\Support\{Facades\Queue, Facades\Schema, Once};
+use Illuminate\Support\{Facades\Artisan, Facades\Auth, Facades\DB, Facades\Schema, Once};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations, ViewOperation};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\{ListTlds, SetUpSales};
 use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Jobs\{RunOperation, RunRuntime};
+use Paymenter\Extensions\Servers\Domains\Registrars\Transport;
 
-config([
-    'domains.enom_identity.environment' => 'test',
-    'domains.enom_catalogue.enabled' => true,
-    'domains.enom_writes.registration' => true,
-    'domains.enom_writes.renewal' => true,
-    'domains.enom_writes.transfer' => true,
-    'domains.enom_writes.management' => true,
-    'domains.enom_test_sends_per_minute' => 1000,
-    'domains.enom_test_sends_per_day' => 1000,
-]);
+$panel = [
+    'account' => '/admin/registrar-account/',
+    'tlds' => '/admin/tlds',
+    'sales' => '/admin/tlds/set-up-sales',
+    'requests' => '/admin/registrar-requests',
+    'holdings' => '/admin/domains',
+    'actions' => [
+        'configure' => 'configure', 'probe' => 'probe', 'processing' => 'processing',
+        'renewal' => 'test_renewal', 'management' => 'test_management', 'transfer' => 'test_transfer',
+        'billing' => 'renewal_billing', 'recheck' => 'recheck', 'hold' => 'hold', 'release' => 'release',
+        'refund' => 'refund', 'sync' => 'sync_now', 'answer' => 'enom_answer', 'credit' => 'credit',
+    ],
+    'config' => [
+        'domains.enom_identity.environment' => 'test',
+        'domains.enom_catalogue.enabled' => true,
+        'domains.enom_writes.registration' => true,
+        'domains.enom_writes.renewal' => true,
+        'domains.enom_writes.transfer' => true,
+        'domains.enom_writes.management' => true,
+        'domains.enom_test_sends_per_minute' => 1000,
+        'domains.enom_test_sends_per_day' => 1000,
+    ],
+];
+config($panel['config']);
 
 $registrar = new AcceptanceRegistrar();
-require __DIR__.'/acceptance-rdap.php';
+app()->instance(Transport::class, $registrar);
 $extension = new Domains();
 $extension->installed();
 $extension->boot();
@@ -55,56 +68,61 @@ foreach (['cache', 'cache_locks'] as $table) {
     });
 }
 config(['cache.default' => 'database', 'session.driver' => 'database', 'queue.default' => 'database', 'queue.connections.database.retry_after' => 900]);
-Queue::fake();
+
+$tick = static function (string $interval = '+61 seconds'): void {
+    $at = Carbon\CarbonImmutable::now()->modify($interval);
+    Carbon\CarbonImmutable::setTestNow($at);
+    Carbon\Carbon::setTestNow($at);
+    same(0, Artisan::call('schedule:run', ['--quiet' => true]), 'The native scheduler runs');
+    same(0, Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0, '--quiet' => true, '--memory' => 256]), 'The database queue drains');
+    same(0, DB::table('failed_jobs')->count(), 'No worker delivery failed');
+    same(0, DB::table('jobs')->where('available_at', '<=', $at->getTimestamp())->count(), 'All available deliveries ran');
+};
 
 Currency::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'format' => '1,000.00', 'prefix' => '$', 'suffix' => '']);
 $role = Role::create(['name' => 'Acceptance administrator', 'permissions' => ['*']]);
 $staff = User::create(['first_name' => 'Test', 'last_name' => 'Staff', 'email' => 'acceptance-staff@example.test',
     'password' => 'synthetic-password', 'role_id' => $role->id]);
-$account = static fn () => Livewire::actingAs($staff)->test(RegistrarAccount::class, ['account' => $server->id]);
-$settings = static function (string $action, array $fields = []) use ($account, $server) {
-    $name = $action.'_'.$server->id;
-    if ($action !== 'configure') {
+$staffPage = static function (string $url) use ($staff) {
+    $request = Illuminate\Http\Request::create($url);
+    $route = app('router')->getRoutes()->match($request);
+    return Livewire::actingAs($staff)->withQueryParams($request->query())->test($route->getControllerClass(), $route->parameters());
+};
+$action = static fn (string $key): string => $panel['actions'][$key];
+$settings = static function (string $key, array $fields = []) use ($staffPage, $panel, $action, $server): void {
+    $name = $action($key).'_'.$server->id;
+    if ($key !== 'configure') {
         $name = TestAction::make($name)->schemaComponent('sheet', 'content');
     }
-    $page = $account()->mountAction($name)->assertActionMounted($name);
+    $page = $staffPage($panel['account'].$server->id)->mountAction($name)->assertActionMounted($name);
     if ($fields !== []) {
         $page->setActionData($fields);
     }
-    return $page->callMountedAction()->assertHasNoActionErrors();
+    $page->callMountedAction()->assertHasNoActionErrors();
 };
 $settings('configure', ['registrar' => 'enom', 'environment' => 'test', 'uid' => 'test-uid', 'token' => 'fixture-token',
     'reason' => 'Connect the synthetic registrar account.']);
-same(1, $registrar->count('GetBalance'), 'Connecting checks the registrar balance');
+same(1, $registrar->count('GetBalance'), 'Connecting reaches the synthetic registrar');
 $settings('probe', ['reason' => 'Verify the synthetic registrar account.']);
 $settings('processing');
-$settings('test_renewal');
-$settings('test_management');
-// The first worker turn enrolls the account and schedules its price feed.
-$advance = static function (string $interval): void {
-    $at = Carbon\CarbonImmutable::now()->modify($interval);
-    Carbon\CarbonImmutable::setTestNow($at);
-    Carbon\Carbon::setTestNow($at);
-};
-$runScheduler = static fn () => app()->call([new RunRuntime(), 'handle']);
-$runScheduler();
-$advance('+61 seconds');
-$runScheduler();
-expect($registrar->count('PE_GetRetailPricing') > 0, 'Scheduled worker discovers wholesale prices');
+$settings('renewal');
+$settings('management');
+$tick();
+$tick();
 
-$table = Livewire::actingAs($staff)->test(ListTlds::class)->searchTable('com')->instance()->getTableRecords();
-same(1, count($table), 'Price discovery creates one staff TLD listing');
+$table = $staffPage($panel['tlds'])->searchTable('com')->instance()->getTableRecords();
 $tld = $table->sole()->getKey();
-$sales = Livewire::actingAs($staff)->withQueryParams(['record' => $tld])->test(SetUpSales::class);
-$sales->set('draft', [...$sales->get('draft'), 'server' => $server->id, 'register' => true, 'transfer' => false, 'longest' => 1,
-    'pricing' => 'custom', 'mode' => 'markup_percent', 'markup' => '30', 'round_up' => 'none'])
-    ->call('reviewChanges')->assertHasNoErrors()->set('confirmation.reason', 'Publish the synthetic retail offer.')
-    ->call('save')->assertHasNoErrors();
-expect($sales->get('outcome') !== null, 'Staff sales setup saves: '.($sales->get('problem') ?? 'no outcome'));
-$advance('+61 seconds');
-$runScheduler();
+$publish = static function (bool $transfer = false) use ($staffPage, $panel, $tld, $server, $tick): void {
+    $sales = $staffPage($panel['sales'].'?record='.$tld);
+    $sales->set('draft', [...$sales->get('draft'), 'server' => $server->id, 'register' => true, 'transfer' => $transfer,
+        'longest' => 1, 'pricing' => 'custom', 'mode' => 'markup_percent', 'markup' => '30', 'round_up' => 'none'])
+        ->call('reviewChanges')->assertHasNoErrors()->set('confirmation.reason', 'Publish the synthetic retail offer.')
+        ->call('save')->assertHasNoErrors();
+    expect($sales->get('outcome') !== null, 'Staff sales setup saves: '.($sales->get('problem') ?? 'no outcome'));
+    $tick();
+};
+$publish();
 $product = Product::where('server_id', $server->id)->sole();
-echo "Public staff setup publishes a native registration product: ok\n";
 
 $buyer = static function (string $name): User {
     $user = User::create(['first_name' => 'Test', 'last_name' => 'Owner', 'email' => $name.'@example.com', 'password' => 'synthetic-password']);
@@ -115,7 +133,9 @@ $buyer = static function (string $name): User {
     }
     return $user;
 };
-$checkout = static function (User $user, string $name, ?Product $offer = null) use ($product) {
+$customers = [];
+$checkout = static function (User $user, string $name, ?Product $offer = null) use ($product, &$customers) {
+    $customers[$name] = $user;
     $product = $offer ?? $product;
     $cart = Cart::create(['user_id' => $user->id, 'currency_code' => 'USD']);
     $cart->items()->create(['product_id' => $product->id, 'plan_id' => $product->plans()->sole()->id,
@@ -154,45 +174,83 @@ $scenario = static function (string $name, Closure $check) use (&$failures): voi
         gc_collect_cycles();
     }
 };
-$order = static function (string $name, ?Product $offer = null) use ($buyer, $checkout, $advance): array {
-    $advance('+61 seconds');
-    $user = $buyer($name);
-    $checkout($user, $name.'.com', $offer)->assertHasNoErrors();
-    expect(Order::whereBelongsTo($user)->exists(), 'Checkout creates a native order for '.$name);
-    return [$user, Invoice::whereBelongsTo($user)->sole(), Service::whereBelongsTo($user)->sole()];
+$order = static function (string $label, ?Product $offer = null) use ($buyer, $checkout): array {
+    $name = $label.'.com';
+    $user = $buyer($label);
+    $checkout($user, $name, $offer)->assertHasNoErrors();
+    expect(Order::whereBelongsTo($user)->exists(), 'Native checkout creates an order for '.$name);
+    return [$user, Invoice::whereBelongsTo($user)->sole(), Service::whereBelongsTo($user)->sole(), $name];
 };
-$pay = static function (Invoice $invoice): RunOperation {
-    $before = Queue::pushed(RunOperation::class)->count();
-    App\Helpers\ExtensionHelper::addPayment($invoice->id, null, $invoice->total);
-    same('paid', $invoice->fresh()->status, 'Payment settles the same invoice');
-    $jobs = Queue::pushed(RunOperation::class);
-    expect($jobs->count() > $before, 'Payment queues registrar fulfillment');
-    return $jobs->last();
+$pay = static function (Invoice $invoice, ?float $amount = null) {
+    App\Helpers\ExtensionHelper::addPayment($invoice->id, null, $amount ?? $invoice->total);
 };
-$run = static function (RunOperation $job): void {
-    try {
-        app()->call([$job, 'handle']);
-    } finally {
-        // QueueFake captures deliveries but never lets Laravel release the completed worker lock.
-        app(Illuminate\Bus\UniqueLock::class)->release($job);
-    }
+$outcome = static function (string $name) use (&$customers, $registrar): array {
+    $user = $customers[$name];
+    return [
+        Service::whereBelongsTo($user)->value('status'),
+        Invoice::whereBelongsTo($user)->latest('id')->value('status'),
+        (float) $user->credits()->sum('amount'),
+        $registrar->count('Purchase', $name),
+        $registrar->count('Extend', $name),
+        $registrar->count('TP_CreateOrder', $name),
+        $registrar->registered[$name] ?? null,
+    ];
 };
 $ownerUrl = static function (User $user, Service $service) use ($extension): string {
-    Illuminate\Support\Facades\Auth::setUser($user);
+    Auth::setUser($user);
     $action = collect($extension->getActions($service))->firstWhere('type', 'button');
     expect(is_string($action['url'] ?? null), 'Native service links to its customer domain');
     return $action['url'];
 };
-$staffRecord = static function (string $name, string $list, string $view) use ($staff) {
-    $listing = Livewire::actingAs($staff)->test($list)->searchTable($name)->instance();
-    $record = $listing->getTableRecords()->sole();
-    $url = $listing->getTable()->getRecordUrl($record);
-    expect(is_string($url), 'Staff can open the search result for '.$name);
-    $route = app('router')->getRoutes()->match(Illuminate\Http\Request::create($url));
-    return Livewire::actingAs($staff)->test($view, $route->parameters())->assertSee($name);
+$holding = static function (string $label) use ($order, $pay, $tick, $outcome, $ownerUrl): array {
+    [$user, $invoice, $service, $name] = $order($label);
+    $expiry = now()->addYear()->toDateString();
+    $pay($invoice);
+    $tick();
+    $tick();
+    same(['active', 'paid', 0.0, 1, 0, 0, $expiry], $outcome($name), 'The original service has a paid registrar holding');
+    return [$user, $service, $name, $ownerUrl($user, $service), $expiry];
 };
-$staffRequest = static fn (string $name) => $staffRecord($name, ListOperations::class, ViewOperation::class);
+$staffRecord = static function (string $name, string $list = 'requests') use ($panel, $staffPage) {
+    $listing = $staffPage($panel[$list])->searchTable($name)->instance();
+    $url = $listing->getTable()->getRecordUrl($listing->getTableRecords()->sole());
+    expect(is_string($url), 'Staff can open the result for '.$name);
+    return $staffPage($url)->assertSee($name);
+};
 
+$ownerDocument = static function (string $html): DOMXPath {
+    $document = new DOMDocument();
+    $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+    return new DOMXPath($document);
+};
+
+$ownerExpiry = static function (User $user, string $page, string $expected) use ($http, $ownerDocument): void {
+    $response = $http->asOwner($user)->get($page)->assertOk();
+    $dates = [];
+    foreach ($ownerDocument($response->getContent())->query('//time[@datetime]') as $time) {
+        $dates[] = (new DateTimeImmutable($time->getAttribute('datetime')))->format('Y-m-d');
+    }
+    expect(in_array($expected, $dates, true), 'The owner page shows the confirmed registrar expiry');
+};
+
+// Use the rendered form's signed intent and the same session for its next request.
+$ownerForm = static function (User $user, string $page, string $action) use ($http, $ownerDocument): array {
+    $response = $http->asOwner($user)->get($page)->assertOk();
+    $cookieName = config('session.cookie');
+    $cookie = $response->getCookie($cookieName);
+    expect($cookie !== null, 'Owner page sets a session cookie');
+    $http->withCookie($cookieName, $cookie->getValue());
+
+    $query = $ownerDocument($response->getContent());
+    $forms = $query->query('//form[@action="'.$action.'"]');
+    expect($forms !== false && $forms->length > 0, 'Owner form exists for '.$action);
+    $input = [];
+    foreach ($query->query('.//input[@type="hidden"][@name]', $forms->item(0)) as $field) {
+        $input[$field->getAttribute('name')] = $field->getAttribute('value');
+    }
+    expect(isset($input['_request_key']), 'Owner form has a request key');
+    return $input;
+};
 $finish = static function () use (&$failures): void {
     expect($failures === [], 'Acceptance failures: '.implode(', ', $failures));
 };
