@@ -130,18 +130,8 @@ final readonly class AcquisitionAuthority
             || $send->latest->token != $worker->token) {
             return self::FUNDS_WAIT;
         }
-        return self::retirePreSeal($op, $worker, 'registrar_balance_insufficient', $now)
+        return AcquisitionResult::holdPreSeal($op, $worker, 'registrar_balance_insufficient', OperationWriter::at($now))
             ? self::FUNDS_RETIRED_FOR_CREDIT : self::FUNDS_WAIT;
-    }
-
-    /** Archive the unsealed attempt before a hold. The original clock remains available for the credit sweep. */
-    public static function retirePreSeal(Operation $op, AttemptFacts $attempt, string $reason, \DateTimeImmutable $now): bool
-    {
-        if ($attempt->current && OperationWriter::at($now)->releasePreSeal($attempt->token) !== Transition::Applied) {
-            return false;
-        }
-        $op->reloadAcquisitionAttempt();
-        return $op->update(['state' => 'held', 'safe_code' => $reason, 'lease_expires_at' => null]);
     }
 
     public function expire(Operation $op, ?\DateTimeImmutable $now = null): bool

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation, ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactRecovery, ContactStepRetries, TransferInputs};
 
-/** The admission state shared by successive workers of one acquisition. Writes hold the operation lock. */
+/** Admission, pre-seal holds and retry schedules for an acquisition. Writes hold the operation lock. */
 final class AcquisitionResult
 {
     public static function continuation(Operation $operation, bool $lock = false): ?AcquisitionContinuation
@@ -40,6 +40,16 @@ final class AcquisitionResult
         $continuation = self::continuation($operation);
         return $continuation === null
             || AcquisitionAuthority::fundsCutoff($operation, $continuation, $now) === AcquisitionAuthority::FUNDS_PROCEED;
+    }
+
+    /** Commit the hold against the exact unsealed worker, which recovery may already have released. */
+    public static function holdPreSeal(Operation $op, AttemptFacts $attempt, string $reason, OperationWriter $writer): bool
+    {
+        if ($attempt->current && $writer->releasePreSeal($attempt->token) !== Transition::Applied) {
+            return false;
+        }
+        $op->reloadAcquisitionAttempt();
+        return $op->update(['state' => 'held', 'safe_code' => $reason, 'lease_expires_at' => null]);
     }
 
     /** Retry outcomes never change the existing admission or the attempt's sealed bounds. */
