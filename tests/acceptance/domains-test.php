@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Queue;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 
 require __DIR__.'/installed-acceptance.php';
+require __DIR__.'/owner-forms.php';
 
 [$owner, $invoice, $service] = $order('acceptance-register-placeholder');
 $name = 'acceptance-register-placeholder.com';
@@ -91,10 +92,10 @@ $scenario('A name taken after checkout cannot be purchased', static function () 
 });
 
 $scenario('A registrar rejection leaves the paid order recoverable without resending', static function () use (
-    $order, $pay, $run, $registrar, $staffRequest, $advance
+    $order, $pay, $run, $registrar, $http, $ownerUrl, $advance
 ): void {
     $name = 'registrar-rejected-placeholder.com';
-    [, $invoice] = $order('registrar-rejected-placeholder');
+    [$user, $invoice, $service] = $order('registrar-rejected-placeholder');
     $registrar->outcomes[$name] = 'rejected';
     $job = $pay($invoice);
     $run($job);
@@ -102,7 +103,9 @@ $scenario('A registrar rejection leaves the paid order recoverable without resen
     $advance('+61 seconds');
     $run($job);
     same(1, $registrar->count('Purchase', $name), 'Rejected request cannot silently repurchase');
-    $staffRequest($name);
+    $page = $ownerUrl($user, $service);
+    $http->asOwner($user)->get($page)->assertOk()->assertSeeText('Not registered');
+    same('paid', $invoice->fresh()->status, 'The original payment remains available for recovery');
 });
 
 $scenario('A lost registration reply is resolved by status, without a second purchase', static function () use (
@@ -116,10 +119,14 @@ $scenario('A lost registration reply is resolved by status, without a second pur
     $url = $ownerUrl($user, $service).'/order-status';
     $http->asOwner($user)->getJson($url)->assertOk()->assertJsonPath('pending', true);
     $advance('+7 minutes');
+    $historyReads = $registrar->count('GetOrderList');
+    $detailReads = $registrar->count('GetOrderDetail', $name);
     $staffRequest($name)->assertActionVisible('recheck')->callAction('recheck')->assertHasNoActionErrors();
-    expect($registrar->count('GetOrderList') > 0, 'Status check reads the registrar order history');
+    expect($registrar->count('GetOrderList') > $historyReads, 'Recheck reads the registrar order history');
+    expect($registrar->count('GetOrderDetail', $name) > $detailReads, 'Recheck reads the matching registrar order');
     same(1, $registrar->count('Purchase', $name), 'Unknown registration is never resent');
     $http->asOwner($user)->getJson($url)->assertOk()->assertJsonPath('pending', false);
+    same('active', $service->fresh()->status, 'Recheck activates the original native service');
 });
 
 $scenario('Missing registrar evidence cannot trigger a refund or another purchase', static function () use (

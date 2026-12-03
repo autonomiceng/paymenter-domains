@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 
 require __DIR__.'/installed-acceptance.php';
 require __DIR__.'/owner-forms.php';
-require __DIR__.'/acceptance-rdap.php';
 
 $transferOffer = static function () use ($settings, $staff, $server, $tld, $product, $advance, $runScheduler): Product {
     $settings('test_transfer');
@@ -28,31 +27,29 @@ $transferOffer = static function () use ($settings, $staff, $server, $tld, $prod
     $runScheduler();
     return Product::where('server_id', $server->id)->whereKeyNot($product->id)->sole();
 };
-$transferOrder = static function (string $label, Product $offer) use ($registrar, $order, $ownerUrl): array {
+$offer = $transferOffer();
+$paidTransfer = static function (string $label) use ($offer, $registrar, $order, $ownerUrl): array {
     $name = $label.'.com';
     $registrar->transfers[$name] = 'pending';
     [$user, $invoice, $service] = $order($label, $offer);
-    return [$user, $invoice, $service, $ownerUrl($user, $service)];
-};
-
-$transfer = null;
-$scenario('Paid inbound transfer waits until the customer supplies an auth code', static function () use (
-    &$transfer, $transferOffer, $transferOrder, $registrar, $runScheduler, $advance, $runNewJobs
-): void {
-    $offer = $transferOffer();
-    [$user, $invoice, , $page] = $transferOrder('transfer-accepted-placeholder', $offer);
-    $transfer = [$offer, $user, $invoice, $page];
-    $before = Queue::pushed(RunOperation::class)->count();
     ExtensionHelper::addPayment($invoice->id, null, $invoice->total);
     same('paid', $invoice->fresh()->status, 'Native checkout pays the transfer invoice');
+    return [$user, $service, $ownerUrl($user, $service)];
+};
+
+$scenario('Paid inbound transfer waits until the customer supplies an auth code', static function () use (
+    $paidTransfer, $registrar, $runScheduler, $advance, $runNewJobs
+): void {
+    $before = Queue::pushed(RunOperation::class)->count();
+    $paidTransfer('transfer-awaiting-code-placeholder');
     $advance('+61 seconds');
     $runScheduler();
     $runNewJobs($before);
-    same(0, $registrar->count('TP_CreateOrder', 'transfer-accepted-placeholder.com'), 'Missing transfer code leaves transfer unsent');
+    same(0, $registrar->count('TP_CreateOrder', 'transfer-awaiting-code-placeholder.com'), 'Missing transfer code leaves transfer unsent');
 });
-$scenario('Another customer cannot access the paid transfer code form', static function () use (&$transfer, $http, $buyer): void {
-    expect($transfer !== null, 'The paid transfer setup must succeed');
-    [, , , $page] = $transfer;
+$scenario('Another customer cannot access the paid transfer code form', static function () use ($paidTransfer, $http, $buyer): void {
+    [$user, , $page] = $paidTransfer('transfer-private-code-placeholder');
+    $http->asOwner($user)->get($page.'/transfer-code')->assertOk();
     $http->asOwner($buyer('unrelated-transfer-owner'))->get($page.'/transfer-code')->assertNotFound();
 });
 $submitCode = static function ($user, string $page) use ($ownerForm, $http): void {
@@ -63,50 +60,52 @@ $submitCode = static function ($user, string $page) use ($ownerForm, $http): voi
         content: http_build_query($fields))->assertRedirect($page)->assertSessionHasNoErrors();
 };
 $scenario('Inbound transfer sends once and reads registrar arrival', static function () use (
-    &$transfer, $submitCode, $registrar, $runScheduler, $staffRequests, $deliverRequest, $advance, $http
+    $paidTransfer, $submitCode, $registrar, $runScheduler, $runNewJobs, $advance, $http, &$rdapRequests
 ): void {
-    expect($transfer !== null, 'The paid transfer setup must succeed');
-    [, $user, , $page] = $transfer;
+    [$user, $service, $page] = $paidTransfer('transfer-accepted-placeholder');
     $name = 'transfer-accepted-placeholder.com';
+    $before = Queue::pushed(RunOperation::class)->count();
     $submitCode($user, $page);
     $advance('+16 minutes');
     $runScheduler();
-    $record = $staffRequests($name)[0];
-    $deliverRequest($record);
+    $runNewJobs($before);
+    expect(in_array('https://rdap.example.com/domain/'.$name, $rdapRequests, true), 'Transfer reads its public registry record');
     same(1, $registrar->count('TP_CreateOrder', $name), 'One provider transfer after code submission');
     $http->asOwner($user)->get($page.'/transfer-code')->assertOk()->assertDontSee(AcceptanceRegistrar::TRANSFER_CODE);
 
     $registrar->completeTransfer($name);
     $expiryReads = $registrar->count('GetDomainExp', $name);
+    $polls = $registrar->count('TP_GetOrder', $name);
     $advance('+7 hours');
+    $before = Queue::pushed(RunOperation::class)->count();
     $runScheduler();
-    $deliverRequest($record);
+    $runNewJobs($before);
     same(1, $registrar->count('TP_CreateOrder', $name), 'Status checks cannot resubmit an accepted transfer');
-    expect($registrar->count('TP_GetOrder', $name) > 0, 'Arrival checks the original transfer reference');
+    expect($registrar->count('TP_GetOrder', $name) > $polls, 'The scheduler queues a new poll of the original transfer');
     expect($registrar->count('GetDomainExp', $name) > $expiryReads, 'Arrival reads the registered expiry from the destination account');
+    same('active', $service->fresh()->status, 'Arrival activates the original native service');
     $http->asOwner($user)->get($page)->assertOk()->assertDontSee(AcceptanceRegistrar::TRANSFER_CODE);
 });
 $scenario('Registrar rejects an inbound transfer without resubmitting it', static function () use (
-    &$transfer, $transferOrder, $submitCode, $registrar, $runScheduler, $runNewJobs, $advance, $staffRequest
+    $paidTransfer, $submitCode, $registrar, $runScheduler, $runNewJobs, $advance, $http
 ): void {
-    expect($transfer !== null, 'The transfer catalogue setup must succeed');
-    [$offer] = $transfer;
     $name = 'transfer-rejected-placeholder.com';
-    [$user, $invoice, , $page] = $transferOrder('transfer-rejected-placeholder', $offer);
+    [$user, , $page] = $paidTransfer('transfer-rejected-placeholder');
     $before = Queue::pushed(RunOperation::class)->count();
-    ExtensionHelper::addPayment($invoice->id, null, $invoice->total);
     $submitCode($user, $page);
     $advance('+16 minutes');
     $runScheduler();
     $runNewJobs($before);
     same(1, $registrar->count('TP_CreateOrder', $name), 'One provider transfer enters polling');
     $registrar->transfers[$name] = 'rejected';
+    $polls = $registrar->count('TP_GetOrder', $name);
     $advance('+7 hours');
+    $before = Queue::pushed(RunOperation::class)->count();
     $runScheduler();
     $runNewJobs($before);
-    expect($registrar->count('TP_GetOrder', $name) > 0, 'Staff has evidence from the provider rejection');
+    expect($registrar->count('TP_GetOrder', $name) > $polls, 'The scheduler queues a new poll that reads the rejection');
     same(1, $registrar->count('TP_CreateOrder', $name), 'Provider rejection does not create a second order');
-    $staffRequest($name)->assertActionHidden('hold');
+    $http->asOwner($user)->get($page)->assertOk()->assertSeeText('Registrar rejected the transfer');
 });
 
 $finish();

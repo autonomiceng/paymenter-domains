@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 
+$nativeFixedClock = true;
 require dirname(__DIR__).'/native-app.php';
 require dirname(__DIR__).'/Support/installed.php';
 require __DIR__.'/acceptance-enom.php';
@@ -28,6 +29,7 @@ config([
 ]);
 
 $registrar = new AcceptanceRegistrar();
+require __DIR__.'/acceptance-rdap.php';
 $extension = new Domains();
 $extension->installed();
 $extension->boot();
@@ -79,7 +81,6 @@ $settings('processing');
 $settings('test_renewal');
 $settings('test_management');
 // The first worker turn enrolls the account and schedules its price feed.
-Carbon\CarbonImmutable::setTestNow(now()->toImmutable());
 $advance = static function (string $interval): void {
     $at = Carbon\CarbonImmutable::now()->modify($interval);
     Carbon\CarbonImmutable::setTestNow($at);
@@ -182,20 +183,15 @@ $ownerUrl = static function (User $user, Service $service) use ($extension): str
     expect(is_string($action['url'] ?? null), 'Native service links to its customer domain');
     return $action['url'];
 };
-$staffRequests = static function (string $name) use ($staff) {
-    $listing = Livewire::actingAs($staff)->test(ListOperations::class)->searchTable($name);
-    return $listing->instance()->getTableRecords()->modelKeys();
+$staffRecord = static function (string $name, string $list, string $view) use ($staff) {
+    $listing = Livewire::actingAs($staff)->test($list)->searchTable($name)->instance();
+    $record = $listing->getTableRecords()->sole();
+    $url = $listing->getTable()->getRecordUrl($record);
+    expect(is_string($url), 'Staff can open the search result for '.$name);
+    $route = app('router')->getRoutes()->match(Illuminate\Http\Request::create($url));
+    return Livewire::actingAs($staff)->test($view, $route->parameters())->assertSee($name);
 };
-$staffRequest = static function (string $name) use ($staff, $staffRequests) {
-    $records = $staffRequests($name);
-    same(1, count($records), 'Staff can find the one registrar request for '.$name);
-    return Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $records[0]])->assertSee($name);
-};
-$deliverRequest = static function (int $record) use ($run): void {
-    $job = Queue::pushed(RunOperation::class, static fn (RunOperation $candidate) => $candidate->operationId === $record)->last();
-    expect($job !== null, 'The application queued this registrar request');
-    $run($job);
-};
+$staffRequest = static fn (string $name) => $staffRecord($name, ListOperations::class, ViewOperation::class);
 
 $finish = static function () use (&$failures): void {
     expect($failures === [], 'Acceptance failures: '.implode(', ', $failures));

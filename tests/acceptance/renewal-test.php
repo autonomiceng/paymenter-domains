@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Helpers\ExtensionHelper;
 use App\Models\{BillingAgreement, Gateway, Invoice};
+use Illuminate\Support\Facades\Queue;
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 
 require __DIR__.'/installed-acceptance.php';
 require __DIR__.'/owner-forms.php';
@@ -78,11 +80,9 @@ $scenario('An unpaid manual renewal remains payable from the owner page', static
     same(0, $registrar->count('Extend', $name), 'Repeat requests still require payment');
 });
 
-$unpaid = null;
 $scenario('Scheduled Auto Pay settles the renewal once and fulfills the paid invoice', static function () use (
-    &$unpaid, $registerForRenewal, $ownerUrl, $ownerForm, $http, $registrar, $runScheduler, $deliverRequest, $staffRequests, $advance, $issueDays
+    $registerForRenewal, $ownerUrl, $ownerForm, $http, $registrar, $runScheduler, $runNewJobs, $advance, $issueDays
 ): void {
-    $unpaid = $registerForRenewal('unpaid-renewal-placeholder');
     [$user, $service, $name] = $registerForRenewal('autopay-renewal-placeholder');
     Gateway::create(['extension' => 'Acceptance', 'type' => 'gateway', 'name' => 'Acceptance gateway', 'enabled' => true]);
     $agreement = ExtensionHelper::makeBillingAgreement($user, 'Acceptance', 'Test account', 'fixture-agreement', 'card', now()->addYear());
@@ -101,6 +101,7 @@ $scenario('Scheduled Auto Pay settles the renewal once and fulfills the paid inv
     $runScheduler();
     expect($registrar->count('PE_GetRetailPricing') > $pricesBefore, 'The worker refreshes renewal costs before the issue window');
     same(1, Invoice::whereBelongsTo($user)->count(), 'The renewal invoice starts on the issue date');
+    $before = Queue::pushed(RunOperation::class)->count();
     $advance($expiry->modify('-'.$issueDays.' days')->setTime(0, 1)->format(DATE_ATOM));
     $runScheduler();
     $advance('+61 seconds');
@@ -109,28 +110,43 @@ $scenario('Scheduled Auto Pay settles the renewal once and fulfills the paid inv
     same(2, Invoice::whereBelongsTo($user)->count(), 'Scheduler issues one new invoice alongside the registration');
     same('paid', $invoice->status, 'Native saved-payment charge settles the scheduled invoice');
     same([[$invoice->id, 13.0, $user->id]], AcceptanceGateway::$charges, 'Saved agreement charges the exact native amount once');
-    $record = max($staffRequests($name));
     $advance('+61 seconds');
-    $deliverRequest($record);
+    $runNewJobs($before);
     $advance('+61 seconds');
-    $deliverRequest($record);
+    $before = Queue::pushed(RunOperation::class)->count();
     $runScheduler();
+    $runNewJobs($before);
     same([[$invoice->id, 13.0, $user->id]], AcceptanceGateway::$charges, 'The next scheduler turn cannot duplicate payment');
     same(1, $registrar->count('Extend', $name), 'Auto Pay reaches registrar renewal');
 });
 
 $scenario('An unpaid scheduled renewal cancels at expiry with no registrar spend', static function () use (
-    &$unpaid, $ownerUrl, $ownerForm, $http, $registrar, $runScheduler, $advance
+    $registerForRenewal, $ownerUrl, $ownerForm, $http, $registrar, $runScheduler, $advance, $issueDays
 ): void {
-    expect($unpaid !== null, 'The unpaid renewal registration must succeed');
-    [$user, $service, $name] = $unpaid;
+    [$user, $service, $name] = $registerForRenewal('unpaid-renewal-placeholder');
     $page = $ownerUrl($user, $service);
     $url = $page.'/auto-renew';
     $http->post($url, [...$ownerForm($user, $page, $url), 'enabled' => '1'])->assertRedirect($page)->assertSessionHasNoErrors();
+
+    $expiry = new DateTimeImmutable($registrar->registered[$name]);
+    $advance($expiry->modify('-'.($issueDays + 1).' days')->setTime(23, 55)->format(DATE_ATOM));
+    $runScheduler();
+    $advance('+61 seconds');
+    $runScheduler();
+    $advance($expiry->modify('-'.$issueDays.' days')->setTime(0, 1)->format(DATE_ATOM));
+    $runScheduler();
     $advance('+61 seconds');
     $runScheduler();
     $invoice = Invoice::whereBelongsTo($user)->where('status', 'pending')->sole();
-    $advance((new DateTimeImmutable($registrar->registered[$name]))->modify('+1 day')->format(DATE_ATOM));
+
+    $afterDue = $invoice->due_at->toImmutable()->addDay();
+    expect($afterDue < $expiry, 'There is still time to renew after the invoice due date');
+    $advance($afterDue->format(DATE_ATOM));
+    $runScheduler();
+    same('pending', $invoice->fresh()->status, 'The same invoice remains payable after its due date');
+    $http->asOwner($user)->get($page)->assertOk()->assertSee(route('invoices.show', $invoice));
+
+    $advance($expiry->modify('+1 day')->format(DATE_ATOM));
     $runScheduler();
     same('cancelled', $invoice->fresh()->status, 'Unpaid native invoice retires at registrar expiry');
     same(0, $registrar->count('Extend', $name), 'No registrar extension was sent');

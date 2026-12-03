@@ -20,6 +20,7 @@ final class AcceptanceRegistrar
     public array $nameservers = [];
     public array $contacts = [];
     public array $transfers = [];
+    public array $authCodeEmails = [];
     public readonly string $transferExpiry;
     private array $orders = [];
     private array $transferIds = [];
@@ -65,6 +66,9 @@ final class AcceptanceRegistrar
         }
         if (isset($form['SLD'], $form['TLD'])) {
             return $form['SLD'].'.'.$form['TLD'];
+        }
+        if ($form['Command'] === 'GetOrderDetail') {
+            return $this->orders[(int) ($form['OrderID'] ?? 0)]['name'] ?? '';
         }
         return $this->transferIds[(int) ($form['TransferOrderID'] ?? 0)] ?? $form['DomainName'] ?? '';
     }
@@ -163,6 +167,9 @@ final class AcceptanceRegistrar
         if ($command === 'Purchase' && ($this->outcomes[$name] ?? null) === 'rejected') {
             return '<interface-response><Command>Purchase</Command><ErrCount>1</ErrCount><errors><Err1>Validation error. Failed to create order.</Err1></errors><RRPCode>541</RRPCode><ResponseCount>0</ResponseCount><Done>true</Done></interface-response>';
         }
+        if ($command === 'SynchAuthInfo' && ($form['EmailEPP'] ?? null) === 'True') {
+            $this->authCodeEmails[] = $name;
+        }
         $body = match ($command) {
             'GetBalance' => '<AvailableBalance>'.$this->balance.'</AvailableBalance>',
             'GetTLDList' => '<TLDList><TLD>com</TLD></TLDList>',
@@ -190,7 +197,7 @@ final class AcceptanceRegistrar
             'GetDnsSec' => '<success>true</success><DnsSecDataCount>0</DnsSecDataCount><DnsSecData><result><ResponseCode>200</ResponseCode></result></DnsSecData>',
             'ModifyNS' => $this->updateNameservers($name, $form),
             'Contacts' => $this->updateContacts($name, $form),
-            'SynchAuthInfo' => '<InfoSynched>true</InfoSynched>',
+            'SynchAuthInfo' => '<InfoSynched>'.(($form['EmailEPP'] ?? null) === 'True' ? 'true' : 'false').'</InfoSynched>',
             'GetOrderList' => enomHistoryPage(array_map(static fn (int $id, array $order) => ['id' => $id, 'date' => $order['date']],
                 array_keys($this->orders), array_values($this->orders))),
             'GetOrderDetail' => $this->orderDetail((int) ($form['OrderID'] ?? 0)),
