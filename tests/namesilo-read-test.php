@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEv
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, Prices};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, PurchaseMapping,
     RegistrarRequest, RequestContext as WireContext, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 
 final class SyntheticNameSiloWire implements DeadlineTransport
 {

@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, OperationReconciliation, RegistrarRegistry, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, OperationReconciliation, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $out = renderOutput($argv[1] ?? null);
 $history = new class implements Transport {
     public ?Transport $domain = null; public ?DateTimeImmutable $sent = null;

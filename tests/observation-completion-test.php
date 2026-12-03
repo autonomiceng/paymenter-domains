@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObser
 ObservationSchema::install(); $budget=new AccountReadBudget($clock);
 [$d,$unused,$original]=$holding(placeholderComFixtureName('completion-holder-placeholder.com'));
 $before=$original->fresh()->getAttributes();
-$registry=new Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$registry=new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $registry->register('enom',['token'],new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
     public function verify(Environment $e,array $c):string {return 'account-enom';}
 },fn($b,$c)=>new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b,'account-enom',$c['token'],$wire),['com']));

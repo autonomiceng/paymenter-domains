@@ -30,7 +30,7 @@ $dnsWire = new class($wire, $observation, $dnsFault) implements \Paymenter\Exten
         return '<interface-response><Command>GetDNS</Command><ErrCount>0</ErrCount><Done>true</Done>'.$dns.'</interface-response>';
     }
 };
-$dnsRegistry = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$dnsRegistry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $dnsRegistry->register('enom', ['token'], $verify, fn ($b, $c) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
     new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b, 'account-enom', $c['token'], $dnsWire), [$fixtureEnding]));
 $dnsBindings = new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($dnsRegistry);

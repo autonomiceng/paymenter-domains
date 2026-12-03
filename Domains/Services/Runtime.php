@@ -19,6 +19,7 @@ final class Runtime
             RegistrarBalances::class,CatalogueSync::class,Reminders::class,Refunds::class,PayCheck::class,RuntimeWork::class,RuntimePorts::class,NativePresenter::class] as $class){
             if(!$app->bound($class)){$app->singleton($class);}
         }
+        $app->alias(RegistrarRegistry::class, \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::class);
         if (!$app->bound(\Paymenter\Extensions\Servers\Domains\Contracts\DnsReader::class)) {
             $app->bind(\Paymenter\Extensions\Servers\Domains\Contracts\DnsReader::class,
                 fn($a) => $a->make(DnsResolverSettings::class)->reader());

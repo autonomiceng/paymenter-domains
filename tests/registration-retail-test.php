@@ -194,7 +194,7 @@ $wire = new class implements \Paymenter\Extensions\Servers\Domains\Registrars\En
         return '<interface-response><Command>'.$command->value.'</Command><ErrCount>0</ErrCount><Done>true</Done><ProductPrice><ProductEnabled>true</ProductEnabled><Price>'.$price.'</Price></ProductPrice></interface-response>';
     }
 };
-$registry = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$registry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $registry->register('enom', ['token'], new class implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
     public function verify($environment, array $credentials): string { return $credentials['token']; }
 }, fn ($b, $credentials) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(

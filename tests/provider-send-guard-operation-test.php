@@ -26,7 +26,7 @@ $factory=RuntimeFactory::make($binding,$freshBindings,$clock,new WriteFeatures(r
 $wire=(new ReflectionFunction($factory))->getStaticVariables()['wire'];
 $exchange=(new ReflectionMethod($wire,'exchange'))->invoke($wire,'registration');
 // Reuse the fixture's socket-free reads through the explicit paid-preflight factory seam.
-$preflightRegistry=new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$preflightRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $read=static fn($b,$c)=>$registry->reader($b,$c);
 $preflightRegistry->register('enom',['token'],$verifier,$read,registrationPreflightFactory:$read);
 $preflightBindings=new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($preflightRegistry);

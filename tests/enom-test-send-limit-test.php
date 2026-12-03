@@ -77,7 +77,7 @@ $write=static fn($r,$day,$minute=3)=>ApiCallLimits::save($r,['day'=>$day,'minute
 same(true,admits($uid),'Seed current usage before lowering the guard');
 $before=\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::usage($binding);
 // Real encrypted credential binding; synthetic verifier performs no provider I/O.
-$allowanceRegistry=new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$allowanceRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $allowanceRegistry->register('enom',['uid','token'],new class implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
  public function verify(Environment $environment,array $credentials):string{return $credentials['uid'];}
 },static fn()=>throw new LogicException('Allowance never resolves a provider'));

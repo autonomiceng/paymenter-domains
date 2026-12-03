@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CredentialAuthenticato
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,SystemClock};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Installation,LiveActivation,RegistrarRegistry,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Installation, LiveActivation, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 (new Installation)->install();
 app()->instance(Clock::class,new SystemClock);
 $registry=new RegistrarRegistry;

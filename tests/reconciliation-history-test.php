@@ -8,7 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, Disposition, DriverResult, Evidence, ExpiryPrecision, HistoryAcceptance, RegistrationEvidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, Driver, EnomTestReconciliationReader, ReadAdapter};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, OperationReconciliation, ReconciliationEvidence, RegistrarRegistry, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances, OperationReconciliation, ReconciliationEvidence, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 // Exercise the installed reader's gate as well as the underlying history proof.
 $registry = new RegistrarRegistry;
 $registry->register('enom', ['token'], $verify, static function ($binding, $credentials) use ($wire) {
