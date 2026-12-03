@@ -83,7 +83,7 @@ same(422,$response->getStatusCode(),'Stale SRV source indexes require a reload b
 expect(str_contains($response->getContent(),'We couldn’t save this change. Reload the page and try again.'),'Stale source error is visible');
 same($before,Operation::count(),'Stale source creates no operation');same($payloads,Operation::orderBy('id')->get()->map(fn($op)=>$op->payload)->all(),'Stale source creates or changes no frozen payload');
 same($io,count($state->calls),'Stale source validation performs no provider I/O');
-try { \Paymenter\Extensions\Servers\Domains\Services\OwnerRecords::restoreSrv($d->fresh(),['records'=>[$record],'record_sources'=>['0'],'preimage_digest'=>$renderDigest]);expect(false,'Stale source must fail field validation'); }
+try { \Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::restoreSrv($d->fresh(),['records'=>[$record],'record_sources'=>['0'],'preimage_digest'=>$renderDigest]);expect(false,'Stale source must fail field validation'); }
 catch (\Paymenter\Extensions\Servers\Domains\Services\OwnerFormValidation $error) { same(['srv.records'],$error->fields,'Stale source identifies the reload field'); }
 // Reloaded indexes/digest still select the original HostID, even though raw readback order differs.
 $record['_source']='1';Cache::flush();$r=$post('srv',['records'=>[$record],'preimage_digest'=>$current['digest']]);$controller->manage($r,$d->id,'srv');

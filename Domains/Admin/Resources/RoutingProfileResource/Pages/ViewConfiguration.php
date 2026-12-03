@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,DnsTemplateActions
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Plain,Reader,State};
-use Paymenter\Extensions\Servers\Domains\Services\{SiteDnsDefault,DnsTemplateWrites};
+use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 /** A DNS template: its nameservers and availability for new registrations. Edit and Delete are
  * the page's native header actions. */
 class ViewConfiguration extends RecordDetailPage

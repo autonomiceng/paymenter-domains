@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\ListConfiguration as ListTemplates;
 use Paymenter\Extensions\Servers\Domains\Models\DnsTemplate;
-use Paymenter\Extensions\Servers\Domains\Services\DnsTemplateWrites as Writes;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 $count=DnsTemplate::count();
 $page=Livewire::actingAs($manager)->test(ListTemplates::class)->mountAction('save');
 $page->setActionData(['name'=>'New template','nameservers'=>"ns1.new.test\nnot a host!!"])->callMountedAction()

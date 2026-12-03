@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\{ListConfiguration as ListTemplates,ViewConfiguration as ViewTemplate};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,DomainAudit};
-use Paymenter\Extensions\Servers\Domains\Services\DnsTemplateWrites as Writes;
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 // DNS templates.
 $templates=Livewire::actingAs($manager)->test(ListTemplates::class)->assertCanSeeTableRecords([$profile])->assertActionVisible('save');$clean($templates->html(),'DNS templates');staffRowsStandard($templates);
