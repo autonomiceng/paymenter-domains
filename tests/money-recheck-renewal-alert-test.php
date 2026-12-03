@@ -11,8 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomAnswers, HistoryAcceptances, HoldingLocks, InvoiceMoney, ObligationAlerts, OperationTerminalProof, PricingRule, Refunds, ReminderSchema, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomAnswers, HistoryAcceptances, HoldingLocks, InvoiceMoney, ObligationAlerts, PricingRule, Refunds, ReminderSchema, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
 
 ReminderSchema::install();

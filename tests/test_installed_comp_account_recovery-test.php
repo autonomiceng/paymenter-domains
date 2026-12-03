@@ -90,7 +90,7 @@ $check('elapsed complimentary funds wait closes without payment or refund',funct
     same('rejected',$wait->fresh()->state,'Elapsed unsent complimentary acquisition closes');
     same('registration_rejected',$wait->domain->fresh()->status,'The domain shows the terminal outcome');
     same('cancelled',Service::findOrFail($wait->service_id)->status,'Funds closure cancels the native service in its transaction');
-    expect(Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::safe($wait->fresh(),$wait->domain->fresh()),'Closure retains negative proof');
+    expect(Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($wait->fresh(),$wait->domain->fresh()),'Closure retains negative proof');
     same(0,DB::table('domains_obligation_alerts')->where('operation_id',$wait->id)->whereNull('resolved_at')->whereIn('code',['funds_wait_review','refund_repair'])->count(),'Complimentary closure never asks for nonexistent payment/refund repair');
     FundsWaits::sweep($account,$clock->now());same($before,$money(),'Repeated sweep changes no invoice, transaction or credit');
     same('paid',Invoice::findOrFail($wait->invoice_id)->status,'The zero receipt stays Paid');

@@ -44,7 +44,7 @@ $render(Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$complet
     $closed = $new(placeholderComFixtureName('staff-render-closed-placeholder.com'));
     [$claim] = $claims->claim($closed->id);
     $claims->finish($claim);
-    return [$held->fresh(), \Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::encode($claims, $closed->id)];
+    return [$held->fresh(), \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::encode($claims, $closed->id)];
 })();
 $rows=[];
 foreach(StaffOperationReview::ACTIONS as $action=>$label){

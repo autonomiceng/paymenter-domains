@@ -6,7 +6,8 @@ require __DIR__.'/Support/operation-fixture.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, OperationTerminalProof, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, Refunds};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 // The synthetic catalogue explicitly supports the reserved compound ending example.com.
 $op = $new(reservedFixtureName('unsent.example.com')); [$claimed] = $claims->claim($op->id); $held = $claims->finish($claimed);
 same('held', $held->state, 'Completed unsealed worker held');

@@ -86,7 +86,7 @@ same($calls,count($GLOBALS['identityCalls']),'Adoption factory refuses before an
 // Retained live account plus TEST deployment must refuse staff reads before transport construction.
 config(['app.url'=>'https://identity.example.invalid']);
 $liveRegistry=new RegistrarRegistry;
-Paymenter\Extensions\Servers\Domains\Services\RegistrarFactories::install($liveRegistry,new Paymenter\Extensions\Servers\Domains\Registrars\Enom\AccountVerifier(Paymenter\Extensions\Servers\Domains\Data\Environment::Live));
+Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories::install($liveRegistry,new Paymenter\Extensions\Servers\Domains\Registrars\Enom\AccountVerifier(Paymenter\Extensions\Servers\Domains\Data\Environment::Live));
 $liveBindings=new AccountBindings($liveRegistry);$liveServer=Server::create(['name'=>'Synthetic retained live account','type'=>'server','extension'=>'Domains','enabled'=>true]);
 $GLOBALS['identityMode']='empty_account';$liveBindings->configure($liveServer->id,'enom',Paymenter\Extensions\Servers\Domains\Data\Environment::Live,['uid'=>'retained-live','token'=>'synthetic-live']);
 $liveBindings->confirmLiveSite($liveServer->id,'https://identity.example.invalid');$GLOBALS['identityMode']='credentials';

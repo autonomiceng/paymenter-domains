@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/write-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, Money, Query, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{RegistrarFactories, RegistrarRegistry, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{RegistrarRegistry, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 $off = new WriteFeatures;
 foreach ([Action::Register, Action::Transfer, Action::Renew] as $action) { commerceReject(fn () => $off->requireEnabled($action)); }
 commerceReject(fn () => $off->requireManagement());

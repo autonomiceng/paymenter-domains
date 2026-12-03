@@ -456,7 +456,7 @@ $cases = [
         $beforeCredit=$credit();$beforeSend=$writer->calls;$refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);
         $refunds->refundHeld($staff,(int)$legacy->id,'acceptance_unavailable');$legacy=$legacy->fresh();
         same('rejected',$legacy->state,'Pre-claim retry can close without enabling purchases');
-        expect(\Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::safe($legacy,$legacy->domain),'Existing terminal unsent proof remains valid');
+        expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($legacy,$legacy->domain),'Existing terminal unsent proof remains valid');
         same($retry,$legacy->policy['balance_retry'],'Closing retains immutable retry history');
         same((float)$beforeCredit+(float)$legacy->amount,(float)$credit(),'Pre-claim cancellation credits the paid order');
         $refunds->creditRejected((int)$legacy->id);same((float)$beforeCredit+(float)$legacy->amount,(float)$credit(),'Pre-claim credit is idempotent');

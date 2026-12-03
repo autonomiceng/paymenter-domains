@@ -178,7 +178,7 @@ same($beforeCallback,$result->fresh()->acquisitionAttempt()?->attempt(),'A repea
 same(null,$refunds->creditRejected($result->id),'Callback retry cannot create another credit');
 $engine->execute($result->id);same(['Purchase'],$calls,'Terminal refusal never replays the original Purchase');
 same('registration_rejected',$result->domain->fresh()->status,'Existing credit recovery retains the rejected registration');
-expect(\Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::safe($result->fresh(),$result->domain->fresh()),'Terminal provider proof stays bound to its original holding');
+expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($result->fresh(),$result->domain->fresh()),'Terminal provider proof stays bound to its original holding');
 \Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($result->domain->domain);
 same(null,$result->domain->fresh()->reservation_name,'Only completed refusal and credit can release the name');
 
