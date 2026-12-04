@@ -185,7 +185,8 @@ final class DepartureConfirm
         foreach($p['credit_minor'] as $invoice=>$minor){
             if($invoice===$shown){continue;}
             $url=Facts::invoiceUrl((int)$invoice);$name=self::invoice((int)$invoice);
-            $total=(string)\App\Models\Invoice::find($invoice)?->formattedTotal;
+            $paid=\App\Models\Invoice::find($invoice);
+            $total=$paid ? MoneyDisplay::charge((string)$paid->total, $paid->currency_code) : '';
             $rest=($total!==''?', '.$total:'').', paid, never sent to the registrar. '.$outcome((int)$invoice);
             $facts['Next invoice']=[...($facts['Next invoice']??Facts::row('Paused')),'value'=>'Paused',
                 'sub'=>new HtmlString(e($name.$rest.' '.DepartureChecks::RENEWAL_WAITS).($url?' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>':''))];

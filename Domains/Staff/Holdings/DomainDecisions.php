@@ -204,7 +204,7 @@ final class DomainDecisions
             if ($fenced&&$renewalInvoice&&\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d)) {
                 $open=\App\Models\Invoice::findOrFail($renewalInvoice->id);
                 $name=Facts::invoiceName((int)$open->id);$name=ctype_digit($name)?'Invoice #'.$name:$name;
-                $rest=', '.(string)$open->formattedTotal.($open->due_at?', due '.StaffTime::day($open->due_at):'').'. '.\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::RENEWAL_WAITS;
+                $rest=', '.MoneyDisplay::charge((string)$open->total, $open->currency_code).($open->due_at?', due '.StaffTime::day($open->due_at):'').'. '.\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::RENEWAL_WAITS;
                 // This line names the open renewal invoice and links it, so Billing does not list it again. The link
                 // becomes the row's Open invoice action; the name stays in the sentence.
                 $url=Facts::invoiceUrl((int)$open->id);

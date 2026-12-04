@@ -59,7 +59,8 @@ final class DepartedHistory
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
                 $credits[] = ['event' => 'Credit added', 'sub' => MoneyDisplay::charge((int) ($outcome['credit_minor'] ?? 0)).' to account credit, from '.$name.'.', 'status' => $done, 'by' => 'System'];
             } else {
-                $total = (string) \App\Models\Invoice::find($outcome['invoice_id'])?->formattedTotal;
+                $invoice = \App\Models\Invoice::find($outcome['invoice_id']);
+                $total = $invoice ? MoneyDisplay::charge((string) $invoice->total, $invoice->currency_code) : '';
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Unpaid renewal'.($total !== '' ? ', '.$total : '').'.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
             }
         }
