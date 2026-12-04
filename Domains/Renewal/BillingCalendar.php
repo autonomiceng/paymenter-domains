@@ -1,0 +1,51 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Renewal;
+
+/** Shared read-only calendar for native billing and adoption review. */
+final class BillingCalendar
+{
+    public const DEFAULT_ISSUE = 21;
+    public const DEFAULT_DUE = 7;
+    public const MIN_DUE = 1;
+    public const MAX_ISSUE = 365;
+
+    public static function timing(\Illuminate\Support\Collection $settings): array
+    {
+        $values = $settings->pluck('value', 'key');
+        $issue = self::days($values->get('domains_issue_days', self::DEFAULT_ISSUE)); $due = self::days($values->get('domains_due_days', self::DEFAULT_DUE));
+        self::requireTiming($issue, $due); return compact('issue', 'due');
+    }
+    public static function dates(\DateTimeImmutable $expiry, int $issue = self::DEFAULT_ISSUE, int $due = self::DEFAULT_DUE): array
+    {
+        self::requireTiming($issue, $due);
+        return ['expiry' => $expiry->format('Y-m-d'), 'issue' => self::shift($expiry, -$issue),
+            'due' => self::shift($expiry, -$due)];
+    }
+    public static function requireTiming(int $issue, int $due): void
+    { if ($issue <= $due || $due < self::MIN_DUE || $issue > self::MAX_ISSUE) { throw new \DomainException('Valid billing calendar required.'); } }
+
+    public static function shift(\DateTimeImmutable $day, int $days): string
+    { return $day->modify(sprintf('%+d days', $days))->format('Y-m-d'); }
+
+    /** Billing compares the clock's local date with confirmed or frozen dates. */
+    public static function reached(?string $day, \DateTimeImmutable $now): bool
+    { return $day !== null && $day <= $now->format('Y-m-d'); }
+
+    public static function passed(?string $day, \DateTimeImmutable $now): bool
+    { return $day !== null && $day < $now->format('Y-m-d'); }
+
+    /** Compare the holding expiry label with the current UTC day. */
+    public static function daysLeft(?string $expiry, \DateTimeImmutable $now): ?int
+    {
+        if ($expiry === null) { return null; }
+        $today = $now->setTimezone(new \DateTimeZone('UTC'))->setTime(0, 0);
+        return (int) $today->diff(new \DateTimeImmutable($expiry, $today->getTimezone()))->format('%r%a');
+    }
+
+    public static function expiryWarning(?int $days): bool { return $days !== null && $days >= 0 && $days <= 30; }
+
+    private static function days(mixed $value): int
+    { if (filter_var($value, FILTER_VALIDATE_INT) === false) { throw new \DomainException('Invalid renewal timing.'); } return (int) $value; }
+}

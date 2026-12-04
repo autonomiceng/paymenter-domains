@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 /** The one status set for a domain on client and staff pages, /services, the Dashboard and invoice lines.
  * Tones are Filament colours (success, info, warning, danger, gray). The reason line sits under the pill;
  * callers pass the real cause when the state alone cannot name it (held, uncertain, needs_review). */
@@ -23,7 +24,7 @@ final class DomainStatus
     public const STOPPED = ['registration_held' => 'warning', 'registration_unconfirmed' => 'warning'];
     /** Internal state => [status key, default reason line]. Domain status column values, request states seen on a domain,
      * derived states: renewal_off_expiring (auto-renew off, expiry within 30 days),
-     * active_no_expiry (active without a confirmed expiry), expires_today (DomainStatus::expiry) and setup_required (held until the customer finishes setup). */
+     * active_no_expiry (active without a confirmed expiry), expires_today and setup_required (held until the customer finishes setup). */
     public const STATES = [
         'active' => ['active', null], 'registration_pending' => ['pending_registration', null], 'transfer_pending' => ['pending_transfer', null],
         'registration_held' => ['pending_registration', self::ON_IT], 'registration_unconfirmed' => ['pending_registration', self::ON_IT],
@@ -42,10 +43,12 @@ final class DomainStatus
     ];
     /** Ended domains: the customer list groups them under Inactive, outside the default list. */
     public const INACTIVE = ['cancelled', 'transferred_away', 'deleted'];
-    /** The expiry-day rule, the same for customers and staff (UTC dates, Y-m-d): before the expiry date the domain is
-     * active, on the date it expires today, and after it it has expired. */
-    public static function expiry(string $expiry, string $today): string
-    { return $expiry < $today ? 'expired' : ($expiry === $today ? 'expires_today' : 'active'); }
+    public static function expiry(?int $days): array
+    {
+        $warning = BillingCalendar::expiryWarning($days);
+        return ['tone' => $days !== null && $days < 0 ? 'bad' : ($warning ? 'warn' : null),
+            'note' => $warning && $days > 0 ? 'In '.$days.($days === 1 ? ' day' : ' days') : null];
+    }
     /** @return array{label:string,tone:string,reason:?string} */
     public static function for(?string $state, ?string $reason = null): array
     {

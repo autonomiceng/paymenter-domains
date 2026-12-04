@@ -48,6 +48,17 @@ foreach([$held,$active] as $domain){
 }
 unset($accountsPage);
 
+// The staff expiry filter includes today and the upper date, excluding yesterday and day 31.
+$expiry=$active->getRawOriginal('provider_expires_at');
+$expiryPage=Livewire::actingAs($viewer)->test(ListDomains::class);
+foreach ([-1=>false,0=>true,30=>true,31=>false] as $day=>$included) {
+    DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>today()->addDays($day)->format('Y-m-d')]);
+    $expiryPage->filterTable('expiring','30');
+    same($included,$expiryPage->instance()->getTableRecords()->contains('id',$active->id),'Thirty-day staff filter at day '.$day);
+}
+DB::table('domains_domains')->where('id',$active->id)->update(['provider_expires_at'=>$expiry]);
+unset($expiryPage);
+
 // Auto-renew applies to every domain state (status-model.md 3, rules 1 and 4): pending and under-review rows show On, Off or Missing, never blank.
 $cases=['registration pending'=>['registration_pending','register','queued',null],'transfer pending'=>['transfer_pending','transfer','queued',null],
     'awaiting payment'=>['registration_pending','register','awaiting_payment',null],'held request'=>['transfer_pending','transfer','held','transfer_needs_action'],

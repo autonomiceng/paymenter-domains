@@ -46,9 +46,7 @@ final class DomainListRow
             $cause = $wait ? Missing::fills($wait) : null;
             return ['missing' => true, 'cause' => $cause, 'fix' => $cause === null ? Missing::support($s->urls['support'] ?? null) : null];
         }
-        $days = $s->daysLeft;
-        $soon = $days !== null && $days > 0 && $days <= 30;
-        return ['missing' => false, 'tone' => $days !== null && $days < 0 ? 'bad' : ($soon || $days === 0 ? 'warn' : null), 'note' => $soon ? 'In '.$days.($days === 1 ? ' day' : ' days') : null];
+        return ['missing' => false] + DomainStatus::expiry($s->daysLeft);
     }
     /** Auto-renew state, price, cancellation date or missing next invoice. */
     public static function renewal(DomainSummary $s): array

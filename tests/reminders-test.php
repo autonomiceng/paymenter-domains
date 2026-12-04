@@ -73,10 +73,31 @@ foreach(['expiry','cost','price','held','missing'] as $case){
     DB::table('domains_prices')->where('id',$rate->id)->update($original);DB::table('domains_tlds')->where('id',$tld->id)->update(['catalogue_retained_annual_retail'=>$retained]);
 }
 // Owner Off sends expiry information without promising scheduled renewal or a new invoice.
-[$ownerOff]=$make(placeholderComFixtureName('owner-off-reminder-placeholder.com'),false);$ownerOff->update(['renewal_policy'=>[...$ownerOff->renewal_policy,'owner_auto_renew'=>false]]);
-$enable(0,'30,7','3');$clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
-expect($reminders->remind($ownerOff->id),'Owner Off still receives expiry information');
-Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$ownerOff->domain&&!$mail->data['invoice']&&$mail->data['invoice_on']===null&&!$mail->data['complimentary']);
+foreach ([false, true] as $sentBeforeUpgrade) {
+    $name = $sentBeforeUpgrade ? 'owner-off-upgraded-placeholder.com' : 'owner-off-reminder-placeholder.com';
+    [$ownerOff]=$make(placeholderComFixtureName($name),false);
+    $ownerOff->update(['renewal_policy'=>[...$ownerOff->renewal_policy,'owner_auto_renew'=>false]]);
+    $enable(0,'30,7','3');
+    $originalZone = date_default_timezone_get();
+    try {
+        date_default_timezone_set('Pacific/Auckland');
+        $clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');
+        if ($sentBeforeUpgrade) {
+            // The previous worker sent on September 17 under the UTC-converted expiry date.
+            $sent = (new DateTimeImmutable('2027-09-17T12:00:00Z'))->getTimestamp();
+            $identity = $ownerOff->id.':renew:'.$ownerOff->authority_generation.':2027-10-17:30';
+            DB::table('domains_reminder_deliveries')->insert([
+                'delivery_key'=>hash('sha256',$identity),'domain_id'=>$ownerOff->id,'template'=>'domains_domain_expiring',
+                'state'=>'accepted','created_at'=>$sent,'accepted_at'=>$sent,
+            ]);
+            same(false,$reminders->remind($ownerOff->id),'A reminder sent before the upgrade does not send again');
+        } else {
+            expect($reminders->remind($ownerOff->id),'Owner Off still receives expiry information');
+            Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$ownerOff->domain
+                &&$mail->data['days']===30&&!$mail->data['invoice']&&$mail->data['invoice_on']===null&&!$mail->data['complimentary']);
+        }
+    } finally { date_default_timezone_set($originalZone); }
+}
 [$ownerIssued,$ownerInvoice]=$make(placeholderComFixtureName('owner-off-issued-reminder-placeholder.com'));$ownerIssued->update(['renewal_policy'=>[...$ownerIssued->renewal_policy,'owner_auto_renew'=>false]]);
 expect($reminders->remind($ownerIssued->id),'Owner Off preserves issued invoice reminder');
 Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['domain']===$ownerIssued->domain&&$mail->data['invoice']&&$mail->data['invoice_url']===route('invoices.show',$ownerInvoice));

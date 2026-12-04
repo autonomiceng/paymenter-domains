@@ -21,7 +21,7 @@ $money=$nativeMoney();$originalBefore=$original->fresh()->getAttributes();
 $clock->instant=$clock->now()->modify('+61 seconds');$observation->fault='absent';
 same('domain_not_in_account',$observer->run($d->id,readRecords:true),'A definite absence is recorded');
 staffAlerts(null,null,$noticeUrl,$eligible());
-same('departure_suspected',DomainStates::managed($d->fresh(),null,$clock->now()->format('Y-m-d'),false)[0],'Absence derives suspected departure');
+same('departure_suspected',DomainStates::managed($d->fresh(),null,null,false)[0],'Absence derives suspected departure');
 $wire=0;
 $dns=new class implements DnsReader {
     public function read(DnsQuery $q,DnsContext $c):DnsAnswer { $c->reserve();return $q->type==='A'?DnsAnswer::rrset($q,[['host'=>$q->name,'type'=>'A','class'=>'IN','ttl'=>60,'ip'=>'8.8.8.8']]):DnsAnswer::negative($q); }

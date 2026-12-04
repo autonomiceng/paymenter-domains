@@ -2,9 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
+use Paymenter\Extensions\Servers\Domains\{Dns\CompanyLabels, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 /** The one DomainStatus state for a customer domain. The Domains list, the domain page, the service card and
  * /services all resolve through here, so a domain carries the same label on every page.
@@ -12,8 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
  * project() builds the whole customer state (status, order, renewal and its invoice) the list and the page share. */
 final class DomainStates
 {
-    /** Auto-renew off turns Active into Action required this many days before expiry. */
-    public const WINDOW = 30;
     /** A confirmed departure reads from its saved record: Deleted for a registry deletion, else Transferred away, with the
      * saved reason. @return array{0:string,1:?string} */
     public static function departed(Domain $d): array
@@ -22,7 +19,7 @@ final class DomainStates
         return [$reason === 'deleted' ? 'departed_deleted' : 'departed', isset(HoldingDeparture::REASONS[$reason]) ? rtrim(HoldingDeparture::REASONS[$reason], '.') : null];
     }
     /** @return array{0:string,1:?string} */
-    public static function managed(Domain $d, ?Operation $op, string $today, bool $renewalOff): array
+    public static function managed(Domain $d, ?Operation $op, ?int $daysLeft, bool $renewalOff): array
     {
         if ($d->adoptionPending()) { return ['adoption_pending', null]; }
         try { if (DepartureChecks::suspected($d)) { return ['departure_suspected', null]; } }
@@ -40,29 +37,29 @@ final class DomainStates
         }
         if ($d->status === 'departed') { return self::departed($d); }
         if ($d->status !== 'active') { return [$d->status, null]; }
-        $expiry = $d->provider_expires_at?->format('Y-m-d');
         return match (true) {
-            $expiry === null => ['active_no_expiry', null],
-            ($day = DomainStatus::expiry($expiry, $today)) !== 'active' => [$day, null],
-            $renewalOff && $expiry <= (new \DateTimeImmutable($today, new \DateTimeZone('UTC')))->modify('+'.self::WINDOW.' days')->format('Y-m-d') => ['renewal_off_expiring', null],
+            $daysLeft === null => ['active_no_expiry', null],
+            $daysLeft < 0 => ['expired', null],
+            $daysLeft === 0 => ['expires_today', null],
+            $renewalOff && BillingCalendar::expiryWarning($daysLeft) => ['renewal_off_expiring', null],
             default => ['active', null],
         };
     }
     /** One owned domain's customer state from batch-loaded inputs. The Domains list and the domain page both call this. */
     public static function project(Domain $d, DomainStateInputs $in, \DateTimeImmutable $now): DomainState
     {
-        $today = $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d'); $stops = $in->stops($d);
-        if ($d->adoptionPending()) { return new DomainState(['adoption_pending', null], [], null, $stops, '', true); }
+        $daysLeft = BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'), $now); $stops = $in->stops($d);
+        if ($d->adoptionPending()) { return new DomainState(['adoption_pending', null], [], null, $stops, '', true, daysLeft: $daysLeft); }
         $op = $in->acquisition($d); $policy = $stops['policy']; $off = RenewalStop::stopped($stops);
         $order = $op ? OwnedDomains::order($d, $op, $in->invoice($op->invoice_id, $d), OwnedDomains::closed($in->service($d)?->status, $in->stopped($d)), $in->paying()) : [];
-        $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $today, $off), $d, $order);
+        $status = $policy === null ? ['needs_review', null] : OwnedDomains::orderStatus(self::managed($d, $op, $daysLeft, $off), $d, $order);
         $renewal = $policy !== null && $d->status === 'active' ? ($off ? 'Off' : 'On') : '';
         // Unreadable renewal settings show no renewal invoice: the status already says we are checking the domain.
         try { $cycle = $policy === null ? [] : self::cycle($d, $in, $now); } catch (\Throwable) { $cycle = ['current' => ['status' => 'review']]; }
-        try { $calendar = $d->provider_expires_at ? DomainBilling::calendarFor(['domain' => $d, 'settings' => $in->settings($d)]) : null; } catch (\Throwable) { $calendar = null; }
+        try { $calendar = $d->provider_expires_at ? BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($in->settings($d))) : null; } catch (\Throwable) { $calendar = null; }
         // Billing stops issuing on the clock's own date, so the projection uses that date too, not UTC.
-        $imported = $d->provenance === 'adopted' && $renewal === 'On' && !isset($cycle['current']) && $d->provider_expires_at !== null && ($calendar === null || $now->format('Y-m-d') >= $calendar['due']);
-        return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $cycle['early'] ?? false, $calendar, $imported);
+        $imported = $d->provenance === 'adopted' && $renewal === 'On' && !isset($cycle['current']) && $d->provider_expires_at !== null && ($calendar === null || BillingCalendar::reached($calendar['due'], $now));
+        return new DomainState($status, $order, $op, $stops, $renewal, $off, $cycle['current'] ?? null, $cycle['retained'] ?? null, $cycle['due'] ?? null, $cycle['early'] ?? false, $calendar, $imported, $daysLeft);
     }
     /** This expiry's renewal invoice as billing sees it: current (its pending invoice link or an owner status), or retained once
      * settled when nothing replaces it, with the current invoice's due date. A renewal without an expiry is ours to check. */

@@ -6,11 +6,11 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 use App\Models\{Invoice, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\{Registrars\Contract\CanonicalName, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BillingCalendar, DepartureProof, FreshInstallation, HoldingIdentityLock, NativeCatalogue, NativeDomainGuard, PriceCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DepartureProof, FreshInstallation, HoldingIdentityLock, NativeCatalogue, NativeDomainGuard, PriceCatalogue, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 

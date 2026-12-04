@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-use Carbon\CarbonImmutable;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
@@ -133,14 +132,13 @@ final class DomainPage
             if (isset($list['value'])) { return $list; }
             return ['missing' => true, 'cause' => $list['cause'] ?? Missing::fills('after the next sync'), 'fix' => isset($list['cause']) ? $list['fix'] : null];
         }
-        $days = $d->daysLeft ?? $s?->daysLeft ?? (int) CarbonImmutable::now('UTC')->startOfDay()->diffInDays(CarbonImmutable::parse($d->expiry, 'UTC'), false);
+        $timing = DomainStatus::expiry($d->daysLeft ?? $s?->daysLeft);
         $note = match (true) {
             ($d->renewNow['status'] ?? $d->renewalInvoice['state'] ?? null) === 'paid' => self::EXPIRY_PENDING,
             $d->renewalOff !== null => 'Cancels '.StaffTime::day($d->expiry),
-            $days > 0 && $days <= 30 => 'In '.$days.($days === 1 ? ' day' : ' days'),
-            default => null,
+            default => $timing['note'],
         };
-        return ['missing' => false, 'tone' => $days < 0 ? 'bad' : ($days <= 30 ? 'warn' : null), 'note' => $note];
+        return ['missing' => false, 'tone' => $timing['tone'], 'note' => $note];
     }
     /** The renewal invoice's state in words, the same on the domain page and the Domains list (DomainStates::cycle). */
     /** The open renewal invoice's last charge failed, whether Auto Pay or a card made it. */

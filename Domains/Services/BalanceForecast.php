@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\{Money\Allocations\RenewalFundingLedger, Catalogue\TermSupport};
+use Paymenter\Extensions\Servers\Domains\{Money\Allocations\RenewalFundingLedger, Catalogue\TermSupport, Renewal\BillingCalendar};
 use App\Models\{Invoice,Server,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Adoption,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -62,7 +62,7 @@ final class BalanceForecast
                 $cycle=$ops->filter(fn($o)=>$o->base_expires_at?->format('Y-m-d')===$expiry);
                 if($cycle->contains(fn($o)=>self::sent($o,$d,$ledger,$attempts[$o->id]??null)||in_array($o->state,['succeeded','rejected','cancelled'],true)
                     ||$o->safe_code==='renewal_cancelled_unpaid'||self::cancelledInvoice($o,$invoices)||RenewalReplacements::reviewed($o,$d))){continue;}
-                $due=$expiry&&$timing?BillingCalendar::dates($d->provider_expires_at,$timing['issue'],$timing['due'])['due']:null;
+                $due=$expiry&&$timing?BillingCalendar::dates($d->provider_expires_at,...$timing)['due']:null;
                 // A retained invoice may provide the only known date; it is never derived from native service expiry.
                 foreach($cycle as $op){$invoiceDue=$invoices->get($op->invoice_id)?->due_at?->format('Y-m-d');if($invoiceDue){$due=$due?min($due,$invoiceDue):$invoiceDue;}}
                 $within=self::withinWindow($due,$expiry,$now);
@@ -76,11 +76,10 @@ final class BalanceForecast
         return ['total'=>$total,'currency'=>'USD','unknown'=>$unknown,'count'=>$count,'unreadable'=>$unreadable,'unpriced'=>$unpriced,'unobserved'=>$unobserved];
     }
     /** Earlier of the Paymenter renewal due date and confirmed expiry; a missing pair stays unknown. */
-    public static function withinWindow(?string $due,?string $expiry,\DateTimeImmutable $now): ?bool
+    private static function withinWindow(?string $due,?string $expiry,\DateTimeImmutable $now): ?bool
     {
         $dates=array_filter([$due,$expiry]);if(!$dates){return null;}
-        $date=min($dates);$utc=$now->setTimezone(new \DateTimeZone('UTC'));
-        return $date<=$utc->modify('+30 days')->format('Y-m-d');
+        return min($dates)<=BillingCalendar::shift($now->setTimezone(new \DateTimeZone('UTC')),30);
     }
     private static function cancelledInvoice($op,$invoices): bool
     {return $op->invoice_id!==null&&$invoices->get($op->invoice_id)?->status==='cancelled';}

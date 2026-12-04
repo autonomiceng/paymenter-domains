@@ -16,7 +16,7 @@ final readonly class DomainState
 {
     public function __construct(public array $status, public array $order, public ?Operation $acquisition, public array $stops,
         public string $renewal, public bool $renewalOff, public ?array $cycle = null, public ?array $retained = null, public ?string $due = null,
-        public bool $early = false, public ?array $calendar = null, public bool $imported = false) {}
+        public bool $early = false, public ?array $calendar = null, public bool $imported = false, public ?int $daysLeft = null) {}
     /** The renewal invoice a reader without a Renew now action sees: the current one, a settled one, or an imported domain's missing one. */
     public function invoice(): array
     { return $this->cycle ?? $this->retained ?? ($this->imported ? ['status' => 'review'] : []); }

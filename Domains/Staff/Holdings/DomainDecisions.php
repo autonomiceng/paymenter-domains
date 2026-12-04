@@ -7,8 +7,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,Regi
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime};
-use Paymenter\Extensions\Servers\Domains\Services\{BillingCalendar, DomainStates, HoldingObservationWork, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains, RenewalCycles, RenewalOwnership, RenewalStop, StaffHoldingReview, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\Missing, Presentation\RequestStatus, Presentation\StaffTime, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainStates, HoldingObservationWork, ObligationAlerts, ObservationProjection, ObservationWork, OwnedDomains, RenewalCycles, RenewalOwnership, RenewalStop, StaffHoldingReview, StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
@@ -108,7 +108,7 @@ final class DomainDecisions
                 ||$drift&&!\Paymenter\Extensions\Servers\Domains\Services\HoldingReadRetry::ownedAfter($d,$observation['record_hold']['at']??null);
             $f['In registrar account']=Facts::row($absent?'No':Facts::flag($facts['owned']??null,'Yes','No'),sub:$absent||isset($facts['owned'])?null:$unread);
             // Before the first registrar read, the customer page says Checking (RecordFamilies initial_read_pending); the staff row waits too.
-            try { $first=!$pending&&!$d->last_synced_at&&(($families??\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()))['initial_read_pending']??false); }
+            try { $first=!$pending&&!$d->last_synced_at&&(($families??\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($d,app(Clock::class)->now()))['initial_read_pending']??false); }
             catch (\Throwable) { $first=false; }
             try { $contact=OwnedDomains::owner(OwnedDomains::contacts($d)); $none=$pending?self::unread($d,$sync):($first?Missing::fills('after the first registrar read'):(Staff::can('admin.domains.manage')?self::ADD_CONTACTS:'Ask the customer to add them on the domain page')); }
             catch (\Throwable) { $contact=null; $none=self::UNREADABLE; }
@@ -187,9 +187,8 @@ final class DomainDecisions
                 $calendar = [];
                 if ($d->provider_expires_at !== null && !$renewalInvoice && !$settledRenewal) {
                     $server = \App\Models\Server::with('settings')->find($d->server_id);
-                    $timing = BillingCalendar::timing($server?->settings ?? collect());
-                    $dates = BillingCalendar::dates($d->provider_expires_at, $timing['issue'], $timing['due']);
-                    if ($dates['issue'] >= app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d')) { $calendar = $dates; }
+                    $dates = BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($server?->settings ?? collect()));
+                    if (!BillingCalendar::passed($dates['issue'], app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')))) { $calendar = $dates; }
                 }
                 $autoPay = \Paymenter\Extensions\Servers\Domains\Services\RenewalAutoPay::ready($service);
                 $amount = $f['Renewal price']['value'] === null ? null : preg_replace('~ / year$~', '', $f['Renewal price']['value']);
@@ -197,7 +196,7 @@ final class DomainDecisions
                 $f['Renewal']['sub'] = $off ?: \Paymenter\Extensions\Servers\Domains\Presentation\RenewalPayment::line(true, $amount, $autoPay, $autoPay ? $service->billingAgreement->name : null, $calendar, $d->price_mode === 'complimentary');
                 $f['Renewal']['help'] = null;
             }
-            $expired=$d->provider_expires_at&&$d->provider_expires_at->format('Y-m-d')<=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
+            $expired=BillingCalendar::reached($d->provider_expires_at?->format('Y-m-d'), app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC')));
             $fenced=RenewalOwnership::blocked($d);
             if ($fenced) { $f['Renewal']['sub']=ObligationAlerts::LABELS[RenewalOwnership::REVIEW]; $f['Renewal']['help']=null; }
             // An ownership fence pauses collection too; existing debt stays accessible in Open invoice.
@@ -243,7 +242,7 @@ final class DomainDecisions
     }
     /** Safe cause text shared by the domain page and the list. Unknown saved kinds still need review. With the domain, a stopped sync names the control these staff have. */
     public static function alertCause(string $code, ?Domain $d=null): string
-    { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::attention($d,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?'Sync stopped. '.self::stoppedStep($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
+    { if($code==='departure_review'&&$d){$a=\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::attention($d,app(Clock::class)->now()->getTimestamp());return ($a['state']==='delayed'?'Delayed. ':'').'Check the departure. Not in our registrar account. Expires '.(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::day($a['expiry'])?->text??'unknown').'.';} return $code==='observation_review'?'Sync stopped. '.self::stoppedStep($d):(ObligationAlerts::LABELS[$code]??'Domain alert needs review.'); }
     /** Puts each cause under its row, collecting causes without a row on the Open alerts row. */
     private static function alerts(Domain $d, array $f, array|false|null $notice=false): array
     {
@@ -295,7 +294,7 @@ final class DomainDecisions
         // so staff drop the unpaid mark and skip its payment read.
         try { $order=OwnedDomains::order($d,$op,$inputs['invoice'],$inputs['closed'],[]); } catch (\Throwable) { $order=[]; }
         unset($order['unpaid']);
-        [$state,$reason]=OwnedDomains::orderStatus(DomainStates::managed($d,$op,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d'),(bool)$inputs['off']),$d,$order);
+        [$state,$reason]=OwnedDomains::orderStatus(DomainStates::managed($d,$op,BillingCalendar::daysLeft($d->provider_expires_at?->format('Y-m-d'),app(Clock::class)->now()),(bool)$inputs['off']),$d,$order);
         $shared=['key'=>DomainStatus::key($state),...DomainStatus::for($state,$reason)];
         if ($inputs['late']) { return StaffDomainStatus::late($shared); }
         return StaffDomainStatus::for($shared,$state,$d,$op,$inputs['alerts'],$inputs['renewal'],$inputs['waiting'],$inputs['orders_off']??false,$inputs['accounts']??null,$inputs['release']??null);
@@ -376,7 +375,7 @@ final class DomainDecisions
     /** When a held family is read again, in the staff time zone. A due time that has passed means the read runs as soon as the worker gets to it. */
     private static function untilRead(array $next): string
     {
-        $now=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
+        $now=app(Clock::class)->now();
         $at=$next['due']>$now->getTimestamp()?StaffTime::at($next['due']):null;
         return match($next['wait']) { 'first'=>'while the first registrar check runs',
             'retry'=>'until the registrar check retries'.($at===null?'':' at '.$at),
@@ -462,7 +461,7 @@ final class DomainDecisions
             $value='Standard renewal price '.MoneyDisplay::charge((string)$service->price,$service->currency_code ?: 'USD').' / year, complimentary';
         } elseif ($service->currency_code==='USD') {
             try {
-                $value=MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::shown($d,$service,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())).' / year';
+                $value=MoneyDisplay::charge(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::shown($d,$service,app(Clock::class)->now())).' / year';
             } catch (\Throwable) {}
         }
         return Facts::row($value,
@@ -473,9 +472,8 @@ final class DomainDecisions
     {
         if (!$d->provider_expires_at) { return Facts::row(null,sub:Missing::fills('after the expiry date syncs')); }
         $server=\App\Models\Server::with('settings')->find($d->server_id);
-        $timing=BillingCalendar::timing($server?->settings??collect());
-        $issue=BillingCalendar::dates($d->provider_expires_at,$timing['issue'],$timing['due'])['issue'];
-        return $issue>=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d') ? Facts::row(StaffTime::day($issue)) : Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.');
+        $issue=BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($server?->settings??collect()))['issue'];
+        return !BillingCalendar::passed($issue, app(Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))) ? Facts::row(StaffTime::day($issue)) : Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.');
     }
     /** Progress takes its own line under a row's words, so Contacts keeps its email; a Missing cause gives way to it. A settled or replaced result says nothing.
      * A stopped change reads its request's line, never the sentence written for the customer. It names its request only when that is $named, the one the head names (headRequest),

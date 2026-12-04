@@ -5,6 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/reconciliation-fixture.php';
 $cataloguePorts=$ports;
 require __DIR__.'/Support/owner-pages.php';
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use App\Models\{Invoice,Role};
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -28,7 +29,7 @@ $request=Request::create('/domains/'.$d->id,'GET');$request->setUserResolver(fn(
 $render=fn()=>(new OwnedDomainController($owners))->show($request,$d->id)->render();
 // Renewal On and no renewal invoice yet: the page says when it issues, then that it is missing. After expiry the list shows Expired
 // and the page still says the invoice was never issued, never that it issues on a passed date.
-$dates=Paymenter\Extensions\Servers\Domains\Services\DomainBilling::calendarFor(['domain'=>$d->fresh(),'settings'=>$server->fresh()->settings]);
+$dates=BillingCalendar::dates($d->fresh()->provider_expires_at, ...BillingCalendar::timing($server->fresh()->settings));
 $expires=$d->fresh()->provider_expires_at->format('Y-m-d');$at=$clock->instant;$contact=Paymenter\Extensions\Servers\Domains\Presentation\Missing::support(null);
 expect($d->fresh()->provenance!=='adopted'&&$dates['issue']<$expires,'A registered domain with its renewal invoice issued before expiry');
 $facts=static function(string $day)use($clock,$user,$d,$owners):array {

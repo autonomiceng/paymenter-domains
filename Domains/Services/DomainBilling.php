@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use App\Models\{Invoice, User};
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock};
+use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
@@ -15,12 +15,6 @@ final class DomainBilling
 {
     public const KIND = 'renewal_issue';
     public function __construct(private readonly AccountBindings $bindings, private readonly NativeDomainGuard $native, private readonly Clock $clock, private readonly ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue = null) {}
-
-    public static function calendar(Domain $domain, int $issueDays = 21, int $dueDays = 7): array
-    {
-        if (!$domain->provider_expires_at) { throw new RuntimeIneligible(RuntimeReason::MissingAnchor); }
-        return BillingCalendar::dates($domain->provider_expires_at, $issueDays, $dueDays);
-    }
 
     /** A null actor selects scheduled billing, skipped on native cancellation; manual billing requires the current owner. */
     public function invoice(int $domainId, ?User $actor = null, ?int $years = null): ?Invoice
@@ -168,13 +162,6 @@ final class DomainBilling
             'cost'=>['amount'=>$decision->cost->amount,'currency'=>'USD']];
     }
 
-    /** Validated saved calendar, shared by billing and its month-out notice. */
-    public static function calendarFor(array $l):array
-    {
-        $timing = BillingCalendar::timing($l['settings']);
-        return self::calendar($l['domain'], $timing['issue'], $timing['due']);
-    }
-
     /** Read-only eligibility shared by billing, owner previews and notices; writer callers hold HoldingLocks. */
     public static function requireAuthority(array $l,AccountBindings $bindings,bool $manual=false):void
     {
@@ -239,14 +226,14 @@ final class DomainBilling
             $l['items'] = \App\Models\InvoiceItem::whereIn('invoice_id', $l['invoices']->pluck('id'))->orderBy('id')->get();
             RenewalCycles::next($l);
             $late = self::expired($l['domain'], $this->clock->now()) && EnomLateRenewal::accepted(AccountBindings::binding($l['account']));
-            $calendar = $this->requireRequest($l, true, $late ? 1 : null, $late);
+            $this->requireRequest($l, true, $late ? 1 : null, $late);
             if ($late) { return ['terms' => [1], 'order_by' => null, 'late' => true]; }
             $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
             $support = self::renewalTerms($l, $this->clock);
             $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));
             $scheduled = self::enabled($l['settings']->pluck('value', 'key')->get(RenewalBillingSettings::SCHEDULED, false))
                 && !RenewalStop::stopped($l) && in_array(1, $terms, true);
-            return ['terms' => $terms, 'order_by' => (new \DateTimeImmutable($calendar['expiry']))->modify('-1 day')->format('Y-m-d'),
+            return ['terms' => $terms, 'order_by' => BillingCalendar::shift($l['domain']->provider_expires_at, -1),
                 'lines' => array_combine($terms, array_map(static fn (int $y) => TermSupport::lines($annual, $annual, $y)
                     + ['expiry' => $support[$y]['expiry']], $terms)), 'next_annual' => $annual,
                 'scheduled_annual' => $scheduled ? $annual : null];
@@ -257,8 +244,10 @@ final class DomainBilling
     private function requireRequest(array $l, bool $manual, ?int $years = null, bool $late = false): array
     {
         self::requireAuthority($l, $this->bindings, $manual);
-        $expiry = $l['domain']->provider_expires_at;
-        $calendar = self::calendarFor($l); $settings = $l['settings']->pluck('value', 'key');
+        $timing = BillingCalendar::timing($l['settings']);
+        $expiry = $l['domain']->provider_expires_at ?? throw new RuntimeIneligible(RuntimeReason::MissingAnchor);
+        $calendar = BillingCalendar::dates($expiry, ...$timing);
+        $settings = $l['settings']->pluck('value', 'key');
         if (!self::enabled($settings->get($manual ? 'domains_manual_renewals_enabled' : 'domains_billing_enabled', false))) {
             throw new RuntimeIneligible(RuntimeReason::BillingOff);
         }
@@ -266,7 +255,7 @@ final class DomainBilling
         if (EnomTestRenewal::holdsInvoices(AccountBindings::binding($l['account']))) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
         $now = $this->clock->now();
         $today = $now->format('Y-m-d');
-        if (!$late && (($manual && self::expired($l['domain'], $this->clock->now())) || (!$manual && ($today >= $calendar['due'] || $today < $calendar['issue'])))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
+        if (!$late && ($manual ? $today >= $calendar['expiry'] : ($today < $calendar['issue'] || $today >= $calendar['due']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
         $term = $years ?? 1;
         if (!TermSupport::valid($term) || TermSupport::beyondHorizon(TermSupport::extend($expiry, $term), $now)) {
             throw new \DomainException('Renewal term exceeds the registry horizon.');
@@ -274,16 +263,12 @@ final class DomainBilling
         // Expiry must not turn a prior scheduled debit into another attempt on a new invoice.
         if ($late && !$manual && $l['operations']->contains(fn ($op) => $op->action === 'renew' && $op->authority_generation === $l['domain']->authority_generation && $op->base_expires_at == $l['domain']->provider_expires_at && isset($op->funding['auto_pay']) && ($op->funding['auto_pay']['status'] ?? null) !== 'skipped')) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
         if ($late && $l['operations']->contains(fn ($op) => $op->action === 'renew' && $op->base_expires_at == $l['domain']->provider_expires_at && isset($op->policy['renewal']['late']))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
-        if ($late) { $calendar['issue'] = $today; $calendar['due'] = $today; }
+        if ($late) { $calendar['issue'] = $calendar['due'] = $today; }
         elseif ($manual) { $calendar['due'] = min($calendar['expiry'], max($calendar['due'], $today)); }
         return $calendar;
     }
 
-    /** Billing uses the clock date and confirmed expiry date, without converting time zones. */
-    public static function expired(Domain $domain, \DateTimeImmutable $now): bool
-    {
-        return $domain->provider_expires_at !== null && $now->format('Y-m-d') >= $domain->provider_expires_at->format('Y-m-d');
-    }
+    public static function expired(Domain $domain, \DateTimeImmutable $now): bool { return BillingCalendar::reached($domain->provider_expires_at?->format('Y-m-d'), $now); }
 
     private static function enabled(mixed $value): bool
     {

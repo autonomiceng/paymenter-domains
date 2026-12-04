@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pa
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
+use Paymenter\Extensions\Servers\Domains\{Admin\Resources\DomainResource, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,NavigationCount,OperationQueries,PaidUncertainty,Sheet,Staff,StaffDomainInputs,StaffTabs};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\{DomainDecisions,DomainQueries};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Row, Value};
@@ -72,8 +72,10 @@ class ListDomains extends RecordListPage
             Filter::select('server_id', 'Registrar account', $accounts),
             Filter::select('expiring', 'Expires within', ['7' => '7 days', '30' => '30 days', '60' => '60 days', '90' => '90 days'])->query(function (Builder $query, array $data): Builder {
                 $days = (int) ($data['value'] ?? 0);
-                return in_array($days, [7, 30, 60, 90], true) ? $query->whereDate('provider_expires_at', '>=', CarbonImmutable::today())
-                    ->whereDate('provider_expires_at', '<=', CarbonImmutable::today()->addDays($days)) : $query;
+                if (!in_array($days, [7, 30, 60, 90], true)) { return $query; }
+                $today = CarbonImmutable::today();
+                return $query->whereDate('provider_expires_at', '>=', $today->format('Y-m-d'))
+                    ->whereDate('provider_expires_at', '<=', BillingCalendar::shift($today, $days));
             }),
             // The account page's Domain alerts row links here with this filter and the account.
             Filter::toggle('alerts', 'Needs attention', fn (Builder $query): Builder => DomainQueries::alerting($query)),

@@ -2,6 +2,7 @@
 // Enom 444f31c/b561b9f domain-billing and billing-integration scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/reconciliation-fixture.php';
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use App\Models\{Invoice, Service};
 use Illuminate\Support\Facades\{Artisan, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
@@ -24,8 +25,8 @@ Queue::assertPushed(App\Jobs\Server\CreateJob::class,1);
 Queue::assertNotPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class); Queue::fake();
 same('succeeded', $reconcile->run($original->id)->state, 'Provider evidence alone confirms owned registration');
 $d->refresh(); same('active', $s->fresh()->status, 'Confirmed registration active');
-same(['expiry' => '2027-10-18', 'issue' => '2027-09-27', 'due' => '2027-10-11'], DomainBilling::calendar($d), '21/7 calendar uses confirmed expiry');
-commerceReject(fn () => DomainBilling::calendar($d, 7, 7));
+same(['expiry' => '2027-10-18', 'issue' => '2027-09-27', 'due' => '2027-10-11'], BillingCalendar::dates($d->provider_expires_at), '21/7 calendar uses confirmed expiry');
+commerceReject(fn () => BillingCalendar::dates($d->provider_expires_at, 7, 7));
 $server = $product->server; $setting = static fn ($key, $value) => $server->settings()->updateOrCreate(['key' => $key], ['value' => $value, 'type' => 'boolean']);
 $setting('domains_billing_enabled', true); $setting('domains_manual_renewals_enabled', false);
 commerceReject(fn () => $billing->invoice($d->id)); // too early for scheduled issue
@@ -60,7 +61,7 @@ foreach ([[true, false, 60, 30], [false, true, 21, 7]] as [$scheduled, $manual, 
     $ticket = StaffSettingsReview::ticket($staff->id, $server->id, null, 'renewal_billing', StaffSettingsReview::stamp($server->id, null));
     $staffWrites->run(new StaffSettingsReview($staff->id, $server->id, null, 'renewal_billing', $ticket, 'Move the renewal calendar after issue'),
         ['scheduled' => $scheduled, 'manual' => $manual, 'issue_days' => $issue, 'due_days' => $due, 'confirmed' => true]);
-    same(['issue' => $issue, 'due' => $due], Paymenter\Extensions\Servers\Domains\Services\BillingCalendar::timing($server->settings()->get()), 'Reviewed calendar '.$issue.'/'.$due.' saved');
+    same(['issue' => $issue, 'due' => $due], BillingCalendar::timing($server->settings()->get()), 'Reviewed calendar '.$issue.'/'.$due.' saved');
     same($renewal->id, $billing->invoice($d->id, $user, 1)->id, 'Calendar '.$issue.'/'.$due.' returns the issued invoice');
     same($debtBefore, $issuedDebt(), 'Calendar '.$issue.'/'.$due.' leaves issued due date, term and amount unchanged');
 }
