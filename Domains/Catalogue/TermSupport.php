@@ -168,8 +168,10 @@ final class TermSupport
 
     /** Feb 29 becomes Feb 28 in a common year. Keep the expiry's date label. */
     public static function extend(?\DateTimeImmutable $date, int $years): ?\DateTimeImmutable
+    { return $date === null ? null : self::addYears($date, $years); }
+
+    private static function addYears(\DateTimeImmutable $date, int $years): \DateTimeImmutable
     {
-        if ($date === null) { return null; }
         $year = (int) $date->format('Y') + $years;
         $month = (int) $date->format('m');
         $first = $date->setDate($year, $month, 1);
@@ -177,7 +179,7 @@ final class TermSupport
     }
 
     public static function horizon(\DateTimeImmutable $now, int $years = self::HORIZON_YEARS): \DateTimeImmutable
-    { return self::extend($now->setTimezone(new \DateTimeZone('UTC')), $years); }
+    { return self::addYears($now->setTimezone(new \DateTimeZone('UTC')), $years); }
 
     /** Stored expiry and normalized RDAP dates are inclusive through the horizon day. */
     public static function beyondHorizon(?\DateTimeImmutable $expiry, \DateTimeImmutable $now, int $years = self::HORIZON_YEARS): bool

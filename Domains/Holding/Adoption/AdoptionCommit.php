@@ -68,7 +68,7 @@ final class AdoptionCommit
             $now = $this->clock->now();
             $expiry = new \DateTimeImmutable($e['expiry']['value'] ?? '1970-01-01T00:00:00Z');
             if ($a->state !== 'preview' || $a->environment !== 'live' || $extension['account']->environment !== 'live'
-                || $expiry <= $now || $expiry > TermSupport::extend($now, TermSupport::HORIZON_YEARS)
+                || $expiry <= $now || TermSupport::beyondHorizon($expiry, $now)
                 || $a->observed_at->getTimestamp() !== (new \DateTimeImmutable($e['read_started_at']))->getTimestamp()
                 || new \DateTimeImmutable($e['read_ended_at']) > $now
                 || $a->observed_at > $now || $now >= $a->valid_until || $now >= $a->observed_at->modify('+120 seconds')

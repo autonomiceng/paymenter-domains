@@ -48,7 +48,7 @@ final class AdoptionReader
         $expiry = $facts['expiry'] ?? null;
         if ($code === 'ready' && $expiry->precision === \Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision::Local) { $code = 'expiry_unconfirmed'; }
         if ($code === 'ready' && new \DateTimeImmutable($expiry->value) <= $this->clock->now()) { $code = 'expired'; }
-        if ($code === 'ready' && new \DateTimeImmutable($expiry->value) > TermSupport::extend($observed, TermSupport::HORIZON_YEARS)) { $code = 'state_unconfirmed'; }
+        if ($code === 'ready' && TermSupport::beyondHorizon(new \DateTimeImmutable($expiry->value), $observed)) { $code = 'state_unconfirmed'; }
         if ($code === 'ready' && $expiry && $before['expected_expiry'] !== null && substr($expiry->value, 0, 10) !== $before['expected_expiry']) { $code = 'expiry_disagrees'; }
         if ($this->clock->now() >= $observed->modify('+90 seconds')) { $code = 'read_failed'; }
         $calendar = $expiry ? BillingCalendar::dates(new \DateTimeImmutable($expiry->value), $before['calendar_timing']['issue'], $before['calendar_timing']['due']) : null;
