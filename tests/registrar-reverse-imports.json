@@ -101,8 +101,6 @@
   "Registrars\\NameSilo\\DsRegistryPolicy"
  ],
  "Registration/Checkout/RegistrationPreflight.php": [
-  "Registrars\\Enom\\Registration",
-  "Registrars\\NameSilo\\Api\\PurchaseMapping",
   "Registrars\\NameSilo\\Registration"
  ],
  "Renewal/Execution/RenewalAdmission.php": [
@@ -271,10 +269,6 @@
   "Registrars\\NameSilo\\AccountVerifier",
   "Registrars\\NameSilo\\Client",
   "Registrars\\NameSilo\\Driver"
- ],
- "Services/NewDomainDns.php": [
-  "Registrars\\Enom\\Registration",
-  "Registrars\\NameSilo\\Api\\PurchaseMapping"
  ],
  "Services/OperationClaims.php": [
   "Services\\EnomTestCalls"

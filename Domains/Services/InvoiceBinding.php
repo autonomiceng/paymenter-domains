@@ -96,8 +96,8 @@ final class InvoiceBinding
             $product = Product::findOrFail($line['product_id']); $annual = $this->native->annualPlan($product);
             $price = new \App\Classes\Price(['price' => $renew->retail, 'currency' => $order->currency],
                 apply_exclusive_tax: true, tax: \App\Classes\Settings::tax($order->user));
-            $defaults=NewDomainDns::capture($s->serverId,$s->action);
-            try{if($defaults){NewDomainDns::validate($s->registrar,$defaults['nameservers'],$line['name']);}}
+            $defaults=NewDomainDns::capture($s->action);
+            try{if($defaults){AcquisitionSetup::nameservers($s->registrar,$defaults['nameservers'],$line['name']);}}
             catch(\InvalidArgumentException){throw new \App\Exceptions\DisplayException('The default nameservers cannot be used for '.$line['name'].'. Ask support to choose nameservers outside this domain before payment.');}
             $this->prepared[$line['item_id']] = ['annual_plan_id' => $annual->id, 'annual_price' => RetailLine::decimal($price->price), 'renewal' => self::price($renew), 'setup_tld' => $tld, 'default_dns'=>$defaults];
         }

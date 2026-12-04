@@ -2,35 +2,49 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-/** Local purchase grammar shared by owner capture and the production pre-claim check. No transport. */
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration as EnomRegistration;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping;
+/** Local purchase grammar for owner input and frozen paid preflight. */
 final class AcquisitionSetup
 {
-    public static function validate(Domain $d, Operation $op, array $servers, bool $privacy): array
+    public static function nameservers(string $registrar, array $servers, ?string $domain = null): array
     {
-        if (!in_array($d->registrar_key,['enom','namesilo'],true)) { throw new SetupValidation(['nameservers']); }
-        if (!$servers && $op->action==='register') { $servers=NewDomainDns::forOperation($op); }
-        if ($privacy && ($d->registrar_key==='enom'||$d->tld==='us')) { throw new SetupValidation(['privacy']); }
+        return array_values($registrar === 'enom' ? EnomRegistration::nameservers($servers) : PurchaseMapping::nameservers($servers, $domain));
+    }
+    public static function validate(Domain $domain, Operation $op, mixed $servers, bool $privacy, ?string $registrar = null): array
+    {
+        $registrar ??= $domain->registrar_key;
+        if (!in_array($registrar, ['enom', 'namesilo'], true)) { throw new SetupValidation(['nameservers']); }
+        if ($privacy && ($registrar === 'enom' || $domain->tld === 'us')) { throw new SetupValidation(['privacy']); }
         try {
-            if ($d->registrar_key==='enom') {
-                if ($op->action==='transfer' && $servers) { throw new \InvalidArgumentException; }
-                $servers=array_values(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration::nameservers($servers));
+            if ($registrar === 'enom') {
+                if ($op->action === 'transfer' && $servers) { throw new \InvalidArgumentException; }
+                $servers = self::nameservers($registrar, $servers);
             } else {
-                $mapping='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\NameSilo\\Api\\PurchaseMapping';
-                if ($op->action==='transfer') { $mapping::transfer($d->domain,'validation-only',$privacy,'1',$servers); }
+                if ($op->action === 'transfer') { PurchaseMapping::transfer($domain->domain, 'validation-only', $privacy, '1', $servers); }
                 else {
-                    $nexus=RegistryInputs::nameSiloNexus($d->tld,$op->payload['registry']??null);
-                    $mapping::register($d->domain,(int)$op->term,$privacy,'1',$servers,$nexus);
+                    $nexus = RegistryInputs::nameSiloNexus($domain->tld, $op->payload['registry'] ?? null);
+                    PurchaseMapping::register($domain->domain, (int) $op->term, $privacy, '1', $servers, $nexus);
                 }
-                $servers=array_map('strtolower',$servers);
+                $servers = array_map('strtolower', $servers);
             }
         } catch (\InvalidArgumentException) { throw new SetupValidation(['nameservers']); }
-        return ['nameservers'=>$servers,'privacy'=>$privacy];
+        return ['nameservers' => $servers, 'privacy' => $privacy];
     }
     public static function ready(Operation $op): bool
     {
         if (!in_array($op->action,['register','transfer'],true)) { return true; }
-        try { self::validate($op->domain,$op,$op->payload['nameservers']??[],$op->payload['privacy']??false); return true; }
-        catch (\Throwable) { return false; }
+        try {
+            $domain = $op->domain; $servers = $op->payload['nameservers'] ?? [];
+            try { self::validate($domain, $op, $servers, $op->payload['privacy'] ?? false); return true; }
+            catch (SetupValidation $error) {
+                // A usable late template lets a legacy order reach its frozen-input hold.
+                return $servers === [] && $op->action === 'register' && $domain->registrar_key === 'namesilo'
+                    && $error->fields === ['nameservers'] && TermSupport::valid((int) $op->term)
+                    && NewDomainDns::compatibleProfile($op) !== null;
+            }
+        } catch (\Throwable) { return false; }
     }
 }

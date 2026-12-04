@@ -172,10 +172,12 @@ class CartAdmission
     {
         $offers = [];
         $complimentary = $restore && ComplimentaryAccounts::authorization((int) Auth::id());
-        $catalogue = $restore ? $this->catalogue() : null;
+        $catalogue = null;
         foreach (NativeCart::items() as $item) {
             $mapping = $this->native->mapping($item->product, $item->plan);
             if (!$mapping || !in_array($mapping['action'], ['register', 'transfer'], true)) { continue; }
+            // Carts without domain lines never need the catalogue route.
+            $catalogue ??= $restore ? $this->catalogue() : null;
             $name = $this->name($item, $mapping);
             if ($complimentary) {
                 self::overrideRetail($item, '0.00');

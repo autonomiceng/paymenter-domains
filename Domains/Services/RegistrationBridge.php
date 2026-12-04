@@ -17,11 +17,8 @@ abstract class RegistrationBridge implements AdmittedRegistrarDriver, WriteGate
     { $this->transport = new \SensitiveParameterValue($transport); }
     final public function guardAccount(\Paymenter\Extensions\Servers\Domains\Contracts\Clock $clock,\DateTimeImmutable $deadline): void
     {
-        if($this->binding->registrarKey==='namesilo'&&$this->transport->getValue() instanceof RegistrationProtocol){
-            $context=new RequestContext($this->binding,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background,$deadline,
-                new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock,Runtime::limiter());
-            $this->transport->getValue()->guardAccount($context);
-        }
+        $port = $this->transport->getValue();
+        if ($port instanceof RegistrationProtocol) { $port->guardAccount($this->binding, $clock, $deadline); }
     }
     final public function withinReservation(Operation $op,\Closure $work): mixed
     { $port=$this->transport->getValue();return $port instanceof RegistrationProtocol?$port->withinReservation($op,$work):$work(); }
