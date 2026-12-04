@@ -15,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{Installation};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
-expect(is_file(dirname(__DIR__).'/Domains/Catalogue/CallerPorts.php'), 'Caller ports must compose local account gates and shared reader/writer');
 // A native fixture is needed for encrypted credential/processing gates and real price row IDs.
 // All transport factories are synthetic tripwires; no installed/Live acceptance is claimed.
 (new Installation)->install(); extract(commerceFixture(active:true));
@@ -29,7 +28,7 @@ $b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Acc
 $n = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[1]->server_id)->sole());
 $converter = new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture; $converter->batch($b); $converter->batch($n);
 $query = new Query($b, ['com'], 'register', 3); $holder = new Query($b, ['com'], 'renew');
-$rev = static fn () => $ports->readOffers($query, Context::Staff)[0]->revision;
+$rev = static fn () => $ports->loadBatch([$query], Context::Staff)[0][0]->decision->revision;
 $ports->apply(new FactsObserved($b, 'com', new Facts(['register' => [1, 3], 'renew' => [1], 'transfer' => [1]],
     [], true, false, false, 'synthetic_facts', $now, $now->modify('+1 day'))), $rev());
 $ports->apply(Edit::override($b, 'com', new Intent(sell: true, longest: 3, transfers: true)), $rev());
@@ -49,18 +48,18 @@ $public = json_encode($loaded, JSON_THROW_ON_ERROR);
 expect(!str_contains($public, '21.0000') && !str_contains($public, $b->fingerprint) && !str_contains($public, 'synthetic_annual'), 'Public JSON carries neither cost nor private evidence');
 commerceReject(fn () => serialize($loaded));
 $clock->instant = $now->modify('+3 days');
-same(false, $ports->readOffers($query, Context::Public)[0]->available, 'Stale observations close public acquisition');
+same(false, $ports->loadBatch([$query], Context::Public)[0][0]->decision->available, 'Stale observations close public acquisition');
 same('10.40', $ports->loadBatch([$holder], Context::Holder)[0][0]->renewal()->retail, 'Stale observations retain holder retail');
 $clock->instant = $now->modify('+1 minute');
 $feature = false;
-same(false, $ports->readOffers($query, Context::Public)[0]->available, 'Local feature revocation closes acquisition without a price-summary recursion');
+same(false, $ports->loadBatch([$query], Context::Public)[0][0]->decision->available, 'Local feature revocation closes acquisition without a price-summary recursion');
 $feature = true;
 Account::where('server_id', $b->serverId)->update(['processing_enabled' => false]);
-same(false, $ports->readOffers($query, Context::Public)[0]->available, 'Local processing revocation closes acquisition');
+same(false, $ports->loadBatch([$query], Context::Public)[0][0]->decision->available, 'Local processing revocation closes acquisition');
 Account::where('server_id', $b->serverId)->update(['processing_enabled' => true]);
 $expected = $rev();
 $permission = false;
-commerceReject(fn () => $ports->readOffers($query, Context::Staff));
+commerceReject(fn () => $ports->loadBatch([$query], Context::Staff));
 commerceReject(fn () => DB::transaction(fn () => $ports->loadBatch([$holder], Context::Holder, true)));
 commerceReject(fn () => $ports->apply(Edit::republish($b, 'com'), $expected));
 $permission = true;
@@ -69,7 +68,7 @@ same('28.60', DB::transaction(fn () => $ports->loadBatch([$admission], Context::
     'Locked caller ports use current local account gates without a provider callback');
 $proof = Server::findOrFail($b->serverId)->settings()->where('key', 'domains_verified_credentials')->sole();
 $savedProof = $proof->value; $proof->update(['value' => 'synthetic revoked proof']);
-same(false, DB::transaction(fn () => $ports->readOffers($admission, Context::Locked)[0]->available),
+same(false, DB::transaction(fn () => $ports->loadBatch([$admission], Context::Locked)[0][0]->decision->available),
     'Locked admission reloads revoked local credential proof even when offer revisions match');
 $proof->update(['value' => $savedProof]);
 // Holder retail belongs to this frozen account despite EVERY public-sale predicate failing.
@@ -91,7 +90,7 @@ same([null, null, '10.40'], [$retained->id, $retained->revision, $retained->reta
 $foreign = new Query($n, ['com'], 'renew');
 expect($ports->loadBatch([$foreign], Context::Holder)[0][0]->renewal()->retail === '10.40', 'Other account retains only its own retail');
 DB::table('domains_tlds')->where('id', $tlds[1]->id)->update(['catalogue_retained_annual_retail' => null]);
-same(false, $ports->readOffers($foreign, Context::Holder)[0]->available, 'Holder cannot borrow retained retail from another account');
+same(false, $ports->loadBatch([$foreign], Context::Holder)[0][0]->decision->available, 'Holder cannot borrow retained retail from another account');
 same(0, $reads->calls, 'Shared ports never enter a provider factory, including under holder locks');
 $nativeSuccessful = true;
 echo "Caller ports: ok\n";

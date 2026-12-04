@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadB
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true));
 $eligibility = activeFixtureEligibility($bindings, $clock);
-$store = new class($sellers, $prices, $native, $bindings, $eligibility, $clock) extends Storefront {
+$store = new class($native, $bindings, $eligibility, $clock) extends Storefront {
     public Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
     protected function catalogue(): ?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers { return $this->fixtureOffers; }
     protected function waitForRead(): void {}

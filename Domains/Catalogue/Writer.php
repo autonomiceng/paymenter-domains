@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\DefaultPricing;
@@ -13,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSetting
 
 /** Catalogue writer selected by the active installation.
  * Callbacks authorize server-side commands/contexts and check LOCAL readiness, without provider I/O. */
-final class Writer implements Catalogue
+final class Writer
 {
     public function __construct(private readonly Projection $projection, private readonly Clock $clock,
         private readonly \Closure $authorize, private readonly \Closure $ready, private readonly ?int $actorId = null, private readonly ?\Closure $current = null) {}
@@ -23,9 +22,6 @@ final class Writer implements Catalogue
     { return new self($this->projection, $this->clock, $this->authorize, $this->ready, $this->actorId, function () use ($current): void {
         if ($this->current) { ($this->current)(); } $current();
     }); }
-
-    public function readOffers(Query $query, Context $context): array
-    { return (new OfferReader($this->clock, $this->authorize, $this->ready, $this->current))->readOffers($query, $context); }
 
     public function apply(Command $command, Revision $expectedRevision): Revision
     {

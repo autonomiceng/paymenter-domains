@@ -56,11 +56,13 @@ $wire = new class implements Transport {
     }
 };
 $afterFeed = null;
-$writer = new Writer(new Projection($native), $clock, static function ($command) use (&$afterFeed): void {
+$authorize = static function ($command) use (&$afterFeed): void {
     if ($afterFeed && $command instanceof FeedObserved && DB::transactionLevel() === 0) {
         $callback = $afterFeed; $afterFeed = null; $callback();
     }
-}, static fn () => true);
+};
+$writer = new Writer(new Projection($native), $clock, $authorize, static fn () => true);
+$reader = new Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader($clock, $authorize, static fn () => true);
 $nsWire = new class implements DeadlineTransport {
     public int $calls = 0;
     public ?Closure $during = null;
@@ -95,7 +97,7 @@ same(5, count($wire->calls), 'Warm account feed is reused without another read')
 $worker->sync($b, RequestOrigin::Background); $worker->tick(1);
 same(5, count($wire->calls), 'Repeated background hints reuse a warm account feed');
 expect(Tld::where('server_id', $b->serverId)->where('tld', 'co.uk')->exists(), 'An unpriced discovered suffix is retained for cold search');
-same(false, $writer->readOffers(new Query($b, ['co.uk'], 'register'), Context::Public)[0]->available,
+same(false, $reader->loadBatch([new Query($b, ['co.uk'], 'register')], Context::Public)[0][0]->decision->available,
     'Discovery alone cannot publish or select a suffix');
 // Sync after durable provider success must survive the rest of the active writer turn.
 $clock->time = $clock->time->modify('+61 seconds'); $worker->sync($b);
@@ -152,7 +154,7 @@ same($clock->now()->getTimestamp(), $success['succeeded_at'], 'A success is date
 same(false, Schema::hasColumn('domains_tlds', 'offer_facts_work'), 'Queue owns fact attempts; the offer stores only independently aged observations');
 
 // Local rule fan-out shares the worker without consuming any provider allowance.
-$read = static fn ($binding = null, $tld = 'com') => $writer->readOffers(new Query($binding ?? $b, [$tld], 'register'), Context::Staff)[0];
+$read = static fn ($binding = null, $tld = 'com') => $reader->loadBatch([new Query($binding ?? $b, [$tld], 'register')], Context::Staff)[0][0]->decision;
 $writer->apply(Edit::defaults($b, 'com', new Intent(defaultSell: true)), $read()->revision);
 same('staff_stopped', $read()->reason, 'Explicit staff Off keeps automatic metadata discovery stopped during default changes');
 $before = count($wire->calls); $worker->wake($b); $worker->tick(1); $worker->tick(1);
@@ -340,7 +342,7 @@ same(['8.0000', '9.0000'], [OfferState::savedCost($costs['com'])->total, OfferSt
 same($before, count($wire->calls), 'Draining prices does not fetch or fabricate facts');
 same('unknown_facts', $read()->reason, 'Cost publication keeps the affected offer unavailable without current facts');
 $expected = $read()->revision;
-$locked = DB::transaction(static fn () => $writer->readOffers(new Query($b, ['com'], 'register', expected: ['com' => $expected]), Context::Locked)[0]);
+$locked = DB::transaction(static fn () => $reader->loadBatch([new Query($b, ['com'], 'register', expected: ['com' => $expected])], Context::Locked)[0][0]->decision);
 same(false, $locked->available, 'A current price and revision cannot authorize checkout without facts');
 $worker->requestSoldFacts($b, 'com');
 $worker->accountTurn($b->serverId);

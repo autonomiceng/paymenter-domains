@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Runtime, Storefront};
 extract(commerceFixture(true));
 $eligibility = activeFixtureEligibility($bindings, $clock);
-$store = new class($sellers, $prices, $native, $bindings, $eligibility, $clock) extends Storefront {
+$store = new class($native, $bindings, $eligibility, $clock) extends Storefront {
     public Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
     protected function catalogue(): ?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers { return $this->fixtureOffers; }
     public ?Closure $onWait = null;

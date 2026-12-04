@@ -173,7 +173,7 @@ final class StaffCatalogue
         if($tlds->isEmpty()){return [];}
         $accounts=Account::whereIn('server_id',$tlds->pluck('server_id'))->get()->keyBy('server_id');$queries=[];
         foreach($tlds->groupBy('server_id')as$server=>$rows){$queries[]=new Query(AccountBindings::binding($accounts[$server]),$rows->pluck('tld')->all(),'register');}
-        $loaded=$this->ports->staffBatch($queries);$offers=[];
+        $loaded=$this->ports->displayBatch($queries, Context::Staff);$offers=[];
         foreach($queries as$i=>$q){foreach($loaded[$i]as$name=>$rows){$offers[$q->binding->serverId.':'.$name]=$rows;}}
         $ids=[];$once=[];
         foreach($tlds as$t){

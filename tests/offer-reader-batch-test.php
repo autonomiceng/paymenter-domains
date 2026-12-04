@@ -12,7 +12,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
-expect(method_exists(OfferReader::class, 'readBatch'), 'Mixed-account admission requires one shared batch loader');
 // Native SQLite exercises actual binding, projection and local loading. It cannot prove InnoDB
 // current reads or concurrent blocking; the installed two-connection check remains deferred.
 // One active commerce installation supplies both accounts; no second installation or cart helpers.
@@ -30,7 +29,7 @@ $writer = new Writer(new Projection($native), $clock, $authorize, static fn () =
 $b = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
 $n = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[1]->server_id)->sole());
 $converter = new \Paymenter\Extensions\Servers\Domains\Tests\OfferFixture; $converter->batch($b); $converter->batch($n);
-$rev = static fn ($binding) => $writer->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision;
+$rev = static fn ($binding) => $reader->loadBatch([new Query($binding, ['com'], 'register')], Context::Staff)[0][0]->decision->revision;
 foreach ([$b, $n] as $binding) {
     $writer->apply(new FactsObserved($binding, 'com', new Facts(['register' => [1, 3], 'renew' => [1], 'transfer' => [1]],
         [], true, false, false, 'synthetic_facts', $now, $now->modify('+1 day'))), $rev($binding));
@@ -38,16 +37,16 @@ foreach ([$b, $n] as $binding) {
 }
 $writer->apply(Edit::seller($b, 'com', ['register', 'transfer']), $rev($b));
 $queries = [new Query($n, ['com', 'org'], 'register'), new Query($b, ['com'], 'register', 3)];
-$out = $reader->readBatch($queries, Context::Public);
-same([false, false, true], [$out[0][0]->available, $out[0][1]->available, $out[1][0]->available], 'Mixed accounts, missing offers and exact terms preserve input order');
-same('28.60', $out[1][0]->retail, 'Three-year total is not an annual or another-account fallback');
-same(null, $out[1][0]->staffCost, 'Public results redact costs');
-same(false, $reader->readBatch([new Query($b, ['com'], 'register', 2)], Context::Public)[0][0]->available, 'Absent exact-term price cannot borrow a different term');
-same('unavailable', $out[0][0]->reason, 'Public results redact specific seller reasons');
-same('seller_changed', $reader->readBatch([$queries[0]], Context::Staff)[0][0]->reason, 'Authorized staff sees local refusal');
+$out = $reader->loadBatch($queries, Context::Public);
+same([false, false, true], [$out[0][0]->decision->available, $out[0][1]->decision->available, $out[1][0]->decision->available], 'Mixed accounts, missing offers and exact terms preserve input order');
+same('28.60', $out[1][0]->decision->retail, 'Three-year total is not an annual or another-account fallback');
+same(null, $out[1][0]->decision->staffCost, 'Public results redact costs');
+same(false, $reader->loadBatch([new Query($b, ['com'], 'register', 2)], Context::Public)[0][0]->decision->available, 'Absent exact-term price cannot borrow a different term');
+same('unavailable', $out[0][0]->decision->reason, 'Public results redact specific seller reasons');
+same('seller_changed', $reader->loadBatch([$queries[0]], Context::Staff)[0][0]->decision->reason, 'Authorized staff sees local refusal');
 $allowed = false;
-commerceReject(fn () => $reader->readBatch([$queries[1]], Context::Staff));
-commerceReject(fn () => $reader->readBatch([new Query($b, ['com'], 'renew')], Context::Holder));
+commerceReject(fn () => $reader->loadBatch([$queries[1]], Context::Staff));
+commerceReject(fn () => $reader->loadBatch([new Query($b, ['com'], 'renew')], Context::Holder));
 $allowed = true;
 // A change commits after display and BEFORE admission. This is stale-receipt behavior, not
 // simulated SQLite concurrency. Every component of the expected tuple must be reloaded.
@@ -60,11 +59,11 @@ foreach (['offer', 'defaults', 'selection', 'publication'] as $axis) {
     }
     if ($axis === 'selection') { DB::table('domains_sales_policies')->where('tld', 'com')->increment('revision'); }
     if ($axis === 'publication') { DB::table('domains_tlds')->where('id', $tlds[0]->id)->update(['catalogue_published_revision' => null]); }
-    $d = DB::transaction(fn () => $reader->readBatch([new Query($b, ['com'], 'register', 3, expected: ['com' => $expected])], Context::Locked)[0][0]);
-    same(false, $d->available, 'Committed '.$axis.' change refuses old admission evidence');
+    $d = DB::transaction(fn () => $reader->loadBatch([new Query($b, ['com'], 'register', 3, expected: ['com' => $expected])], Context::Locked)[0][0]);
+    same(false, $d->decision->available, 'Committed '.$axis.' change refuses old admission evidence');
     $writer->apply(Edit::republish($b, 'com'), $rev($b));
 }
-commerceReject(fn () => $reader->readBatch($queries, Context::Locked));
+commerceReject(fn () => $reader->loadBatch($queries, Context::Locked));
 // SQLite omits FOR UPDATE in rendered SQL. Observe the actual builder lock flag instead
 // of treating credential-validation SELECTs of an already locked account as new locks.
 $connection = DB::connection(); $original = $connection->getQueryGrammar();
@@ -82,8 +81,8 @@ try {
     DB::transaction(function () use ($reader, $native, $tlds, $b, $n, $rev, $grammar, &$checked): void {
         (new Projection($native))->lock($tlds);
         $expected = $rev($b); $checked = []; $grammar->selects = [];
-        $out = $reader->readBatch([new Query($n, ['com'], 'register'), new Query($b, ['com'], 'register', 3, expected: ['com' => $expected])], Context::Locked);
-        same(true, $out[1][0]->available, 'Locked batch uses the same evaluator and current tuple');
+        $out = $reader->loadBatch([new Query($n, ['com'], 'register'), new Query($b, ['com'], 'register', 3, expected: ['com' => $expected])], Context::Locked);
+        same(true, $out[1][0]->decision->available, 'Locked batch uses the same evaluator and current tuple');
         same([$b->serverId, $n->serverId], $checked, 'Local readiness follows sorted account prefix, not cart order');
     });
 } finally { $connection->setQueryGrammar($original); }

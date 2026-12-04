@@ -19,8 +19,8 @@ $b=AccountBindings::binding(Account::where('server_id',$tlds[0]->server_id)->sol
 $writer=$ports->writer();$failures=[];
 $check=static function(bool $ok,string $message)use(&$failures):void{if(!$ok){$failures[]=$message;echo 'FAIL '.$message."\n";}};
 $stamp=static fn(string $tld)=>SalesPolicy::where('tld',$tld)->sole();
-$apply=static function($command)use($writer):void{
-    $revision=$writer->readOffers(new Query($command->binding(),[$command->tld()],'register'),Context::Staff)[0]->revision;
+$apply=static function($command)use($writer, $ports):void{
+    $revision=$ports->loadBatch([new Query($command->binding(),[$command->tld()],'register')], Context::Staff)[0][0]->decision->revision;
     $writer->apply($command,$revision);
 };
 $created=$stamp('com')->created_at;

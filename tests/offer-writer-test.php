@@ -38,8 +38,9 @@ $authorize = static function ($input, $context) use (&$authorized): void {
     if (!$authorized) { throw new DomainException('Unauthorized offer access.'); }
 };
 $writer = new Writer(new Projection($native), $clock, $authorize, static fn () => true);
-$revision = static function ($binding) use ($writer): Revision {
-    return $writer->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision;
+$reader = new Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader($clock, $authorize, static fn () => true);
+$revision = static function ($binding) use ($reader): Revision {
+    return $reader->loadBatch([new Query($binding, ['com'], 'register')], Context::Staff)[0][0]->decision->revision;
 };
 app()->instance(Clock::class,$clock);
 $apply = static function($command)use($writer,$revision){
@@ -53,7 +54,7 @@ $orgRevision = $writer->apply(new FeedObserved($b, 'org', [
     new Cost('register', 1, true, '5.0000', CostUnit::TermTotal, 'synthetic_feed', $now, $now->modify('+1 day')),
     new Cost('renew', 1, true, '6.0000', CostUnit::TermTotal, 'synthetic_feed', $now, $now->modify('+1 day')),
 ]), new Revision(0, 0, 0));
-$orgRead = static fn () => $writer->readOffers(new Query($b, ['org'], 'register'), Context::Public)[0];
+$orgRead = static fn () => $reader->loadBatch([new Query($b, ['org'], 'register')], Context::Public)[0][0]->decision;
 same(false, $orgRead()->available, 'New provider discovery grants neither facts nor seller authority');
 $orgRevision = $writer->apply(new FactsObserved($b, 'org', $facts($now, [1])), $orgRevision);
 $orgRevision = $writer->apply(Edit::override($b, 'org', new Intent(sell: true)), $orgRevision);
@@ -63,7 +64,7 @@ $org = Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id', $b->s
 $orgProduct = $native->product($org, 'register');
 $products = Product::orderBy('id')->pluck('id')->all(); $plans = Plan::orderBy('id')->pluck('id')->all();
 $registration = $native->product($enom, 'register'); $annual = $native->annualPlan($registration);
-$read = static fn ($binding, $context = Context::Public, $action = 'register', $term = 1) => $writer->readOffers(new Query($binding, ['com'], $action, $term), $context)[0];
+$read = static fn ($binding, $context = Context::Public, $action = 'register', $term = 1) => $reader->loadBatch([new Query($binding, ['com'], $action, $term)], $context)[0][0]->decision;
 $apply(new FactsObserved($b, 'com', $facts($now)));
 same('staff_stopped', $read($b, Context::Staff)->reason, 'Facts cannot release the converted master stop');
 $clock->time = $now->modify('+1 minute');
@@ -229,10 +230,10 @@ commerceReject(static fn () => $read($b, Context::Holder, 'renew'));
 commerceReject(static fn () => $writer->apply(Edit::republish($b, 'com'), new Revision(0, 0, 0)));
 $authorized = true;
 commerceReject(static fn () => $read($n, Context::Locked));
-$locked = DB::transaction(static fn () => $writer->readOffers(new Query($n, ['com'], 'register', expected: ['com' => $revision($n)]), Context::Locked)[0]);
+$locked = DB::transaction(static fn () => $reader->loadBatch([new Query($n, ['com'], 'register', expected: ['com' => $revision($n)])], Context::Locked)[0][0]->decision);
 same(true, $locked->available, 'Locked admission shares current revisions and evaluator');
-DB::transaction(static function () use ($writer, $n): void {
-    $d = $writer->readOffers(new Query($n, ['com'], 'register', expected: ['com' => new Revision(0, 0, 0)]), Context::Locked)[0];
+DB::transaction(static function () use ($reader, $n): void {
+    $d = $reader->loadBatch([new Query($n, ['com'], 'register', expected: ['com' => new Revision(0, 0, 0)])], Context::Locked)[0][0]->decision;
     same(false, $d->available, 'Locked admission refuses stale revisions');
 });
 // Configured hidden endings close every acquisition path, while existing holdings can renew.
@@ -248,8 +249,8 @@ foreach ([Context::Public, Context::Staff] as $context) {
     }
 }
 same('staff_stopped', $read($b, Context::Staff)->reason, 'Hidden ending is an explicit acquisition stop');
-$hiddenLocked = DB::transaction(static fn () => $writer->readOffers(new Query($b, ['com'], 'register',
-    expected: ['com' => $revision($b)]), Context::Locked)[0]);
+$hiddenLocked = DB::transaction(static fn () => $reader->loadBatch([new Query($b, ['com'], 'register',
+    expected: ['com' => $revision($b)])], Context::Locked)[0][0]->decision);
 same(false, $hiddenLocked->available, 'Configured hidden ending refuses locked admission with current revisions');
 $apply(Edit::republish($b, 'com'));
 foreach (['register', 'transfer'] as $action) {
@@ -267,8 +268,8 @@ config(['domains.hidden_endings' => $hiddenConfig]);
 $defaultsRevision = $apply(Edit::defaults($b, 'com', new Intent(defaultSell: true)));
 $orgSelection = $orgRead()->revision->selection;
 expect($defaultsRevision->defaults > 0 && $orgSelection > 0, 'Discovery fixtures have advanced defaults and seller selection');
-$missingDefault = $writer->readOffers(new Query($b, ['net'], 'register'), Context::Staff)[0];
-$missingSelected = $writer->readOffers(new Query($n, ['org'], 'register'), Context::Staff)[0];
+$missingDefault = $reader->loadBatch([new Query($b, ['net'], 'register')], Context::Staff)[0][0]->decision;
+$missingSelected = $reader->loadBatch([new Query($n, ['org'], 'register')], Context::Staff)[0][0]->decision;
 $decisionState = static fn ($d) => [$d->available, $d->retail, $d->revision->offer, $d->revision->defaults, $d->revision->selection];
 same([[false, null, 0, $defaultsRevision->defaults, 0], [false, null, 0, $revision($n)->defaults, $orgSelection]],
     [$decisionState($missingDefault), $decisionState($missingSelected)],
@@ -278,7 +279,7 @@ foreach ([[$b, 'net', $missingDefault], [$n, 'org', $missingSelected]] as [$bind
         CostUnit::TermTotal, 'synthetic_feed', $clock->time, $clock->time->modify('+1 day'))]), $missing->revision);
     same([1, $missing->revision->defaults, $missing->revision->selection],
         [$created->offer, $created->defaults, $created->selection], 'Read revision authorizes first discovery of '.$ending);
-    $discovered = $writer->readOffers(new Query($binding, [$ending], 'register'), Context::Staff)[0];
+    $discovered = $reader->loadBatch([new Query($binding, [$ending], 'register')], Context::Staff)[0][0]->decision;
     expect($created->matches($discovered->revision), 'Discovered offer exposes its committed revision');
     same(false, $discovered->available, 'Discovery grants no facts or seller permission for '.$ending);
 }

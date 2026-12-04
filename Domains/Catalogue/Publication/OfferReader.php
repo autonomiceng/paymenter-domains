@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Revision, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\ReadOffer;
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 use App\Models\Server;
@@ -18,17 +17,7 @@ final class OfferReader
     public function __construct(private readonly Clock $clock, private readonly \Closure $authorize,
         private readonly \Closure $ready, private readonly ?\Closure $current = null) {}
 
-    public function readOffers(Query $query, Context $context): array
-    { return $this->readBatch([$query], $context)[0]; }
-
-    /** @param non-empty-list<Query> $queries @return list<list<Decision>> */
-    public function readBatch(array $queries, Context $context, bool $lock = false): array
-    {
-        return array_map(static fn ($batch) => array_map(static fn (ReadOffer $row) => $row->decision, $batch),
-            $this->loadBatch($queries, $context, $lock));
-    }
-
-    /** Server-only DTO mapping shares exactly the same loaded rows and evaluator as readBatch.
+    /** Server-only rows share the evaluator with the display batch.
      * Lock mode is independent of Holder business context; it never turns it into public admission.
      * @param non-empty-list<Query> $queries @return list<list<ReadOffer>> */
     public function loadBatch(array $queries, Context $context, bool $lock = false): array

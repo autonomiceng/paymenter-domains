@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Facts, Intent, OfferState, Pricing, Query, Retail, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Facts, Intent, OfferState, Pricing, Query, Retail, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 
 use Illuminate\Support\Collection;
@@ -22,7 +22,7 @@ final class Snapshots
         if($tlds->isEmpty()){return [];}
         $accounts=Account::whereIn('server_id',$tlds->pluck('server_id'))->get()->keyBy('server_id');$queries=[];
         foreach($tlds->groupBy('server_id') as $server=>$rows){$queries[]=new Query(AccountBindings::binding($accounts[$server]),$rows->pluck('tld')->all(),'register');}
-        $loaded=$this->ports->staffBatch($queries);$offers=[];
+        $loaded=$this->ports->displayBatch($queries, Context::Staff);$offers=[];
         foreach($queries as $i=>$q){foreach($loaded[$i] as $name=>$offer){$offers[$q->binding->serverId.':'.$name]=$offer;}}
         $policies=DB::table('domains_sales_policies')->whereIn('tld',$tlds->pluck('tld'))->get()->keyBy('tld');
         $sellers=$policies->pluck('server_id','tld');
