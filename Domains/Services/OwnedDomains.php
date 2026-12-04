@@ -94,20 +94,8 @@ final readonly class OwnedDomains
     {
         if ($op->state!=='awaiting_payment' || $invoice?->status==='paid') { return []; }
         $id=$op->invoice_id===null?null:(int)$op->invoice_id;
-        $paying=$id!==null&&in_array($id,$paying??self::paying(\App\Models\InvoiceTransaction::where('invoice_id',$id)
-            ->whereIn('status',[\App\Enums\InvoiceTransactionStatus::Succeeded,\App\Enums\InvoiceTransactionStatus::Processing])->get()),true);
-        return $paying ? [] : ['unpaid'=>true];
-    }
-    /** Invoice ids with a payment that succeeded or is still processing: money that came in or is on its way.
-     * @param iterable<\App\Models\InvoiceTransaction> $transactions
-     * @return list<int> */
-    public static function paying(iterable $transactions): array
-    {
-        $ids=[];
-        foreach ($transactions as $t) {
-            if (in_array($t->status,[\App\Enums\InvoiceTransactionStatus::Succeeded,\App\Enums\InvoiceTransactionStatus::Processing],true)) { $ids[(int)$t->invoice_id]=true; }
-        }
-        return array_keys($ids);
+        $moving=$id!==null&&($paying===null?InvoiceMoney::moving($id):in_array($id,$paying,true));
+        return $moving ? [] : ['unpaid'=>true];
     }
     /** Where a rejected registration or transfer's money goes, for the customer page: see OwnedDomain::$refundTo. */
     public static function refundTo(Domain $d, ?Operation $op, array $order): ?string

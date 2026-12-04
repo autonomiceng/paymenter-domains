@@ -54,7 +54,7 @@ final readonly class RuntimeDispatch
                 if($ready!==null&&$ready+21600>$now){$q->update(['due_at'=>$ready+21600]);return false;}
             }
             $poll=in_array($op->state,['pending','uncertain','running'],true)||TransferPolling::applies($op);$attempts=$poll?(int)$row->attempts+1:0;
-            $waiting=$op->state==='held'||$op->state==='awaiting_payment'&&\App\Models\Invoice::whereKey($op->invoice_id)->value('status')!=='paid'||$op->state==='awaiting_code'&&!TransferInputs::validCode($op->payload['epp']??null);
+            $waiting=$op->state==='held'||$op->state==='awaiting_payment'&&InvoiceMoney::status($op->invoice_id)!=='paid'||$op->state==='awaiting_code'&&!TransferInputs::validCode($op->payload['epp']??null);
             $delay=$slowManagement?21600:($poll?min(21600,300*(2**min(7,$attempts-1))):($waiting?900:60));
             if(TransferPolling::applies($op)){$delay=60;}
             $q->update(['attempts'=>$attempts,'due_at'=>$now+$delay]);return true;
@@ -84,7 +84,7 @@ final readonly class RuntimeDispatch
         }
         if (!$account->processing_enabled) {
             $paidTest = $op->action === 'register' && $op->state === 'awaiting_payment'
-                && \App\Models\Invoice::whereKey($op->invoice_id)->value('status') === 'paid'
+                && InvoiceMoney::status($op->invoice_id) === 'paid'
                 && RuntimeWork::paidRegistrationEnabled($account);
             if ($recovering || $paidTest || $op->state === 'queued'
                 && ($op->acquisitionAttemptFacts() || BalanceRetries::active($op))) {

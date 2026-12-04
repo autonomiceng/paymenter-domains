@@ -64,7 +64,7 @@ final readonly class AcquisitionRetirement
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
         $invoices=Operation::where('server_id',$a->server_id)->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
             ->where('created_at','<',$cut)
-            ->whereIn('invoice_id',Invoice::select('id')->where('status','pending')->whereDoesntHave('transactions',fn($t)=>$t->whereIn('status',[PaymentStatus::Succeeded,PaymentStatus::Processing])))
+            ->whereIn('invoice_id',Invoice::select('id')->where('status','pending')->whereDoesntHave('transactions',fn($t)=>$t->whereIn('status',InvoiceMoney::MOVING)))
             ->whereNotIn('domain_id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'))
             ->orderBy('id')->limit(25)->pluck('invoice_id')->unique();
         foreach($invoices as $id){
@@ -143,7 +143,7 @@ final readonly class AcquisitionRetirement
         if($l['items']->where('invoice_id',$op->invoice_id)->count()!==1
             ||$l['transactions']->whereIn('invoice_id',$billed)->contains(fn($t)=>$t->status===PaymentStatus::Processing)
             ||$l['invoices']->whereIn('id',$billed)->where('id','!=',$op->invoice_id)->contains('status','paid')
-            ||$l['transactions']->whereIn('invoice_id',$billed)->where('invoice_id','!=',$op->invoice_id)->contains(fn($t)=>$t->status!==PaymentStatus::Failed)){return false;}
+            ||$l['transactions']->whereIn('invoice_id',$billed)->where('invoice_id','!=',$op->invoice_id)->whereInStrict('status',InvoiceMoney::MOVING)->isNotEmpty()){return false;}
         $paid=InvoiceFunding::requireInitialFacts($op,$l);$binding=AccountBindings::binding($l['account']);
         $attempt = $op->acquisitionAttempt();
         foreach ([$attempt?->claimFunding(), $attempt?->sealFunding()] as $saved) {
@@ -245,13 +245,13 @@ final readonly class AcquisitionRetirement
         $hit=$ops->contains(function($op)use($seed,$service,$cancelled,$observed,$invoices,$payments,$peers,$money){
             if(self::needsSnapshot($op,$service)){return true;}
             if(!self::closed($op,$seed,$service,$cancelled)){return false;}
-            $status=$observed?($invoices[$op->invoice_id]?->status??null):Invoice::whereKey($op->invoice_id)->value('status');
-            $transactions=$observed?($payments[$op->invoice_id]??collect()):InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->get();
-            $projection=$observed?($money[$op->invoice_id]??['unreadable'=>true]):null;
-            if(!self::activity($op,$service,$status,$transactions,$observed?($peers[$op->invoice_id]??collect()):null,$projection)){
+            $status=$observed?($invoices[$op->invoice_id]?->status??null):InvoiceMoney::status($op->invoice_id);
+            $transactions=$observed?($payments[$op->invoice_id]??collect()):InvoiceMoney::postings($op->invoice_id)->orderBy('id')->get();
+            $projection=$observed?$money[$op->invoice_id]??null:self::money($op,$transactions);
+            if(!self::activity($op,$service,$status,$transactions,$projection,$observed?($peers[$op->invoice_id]??collect()):null)){
                 return DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->exists();
             }
-            $key=ObligationAlerts::key($seed,'acquisition_late_money',(int)$op->id,self::identity($seed,$service,$status,$transactions,$op,$observed?($peers[$op->invoice_id]??collect()):null,$projection));
+            $key=ObligationAlerts::key($seed,'acquisition_late_money',(int)$op->id,self::identity($seed,$service,$status,$transactions,$projection));
             return !DB::table('domains_obligation_alerts')->where('alert_key',$key)->whereNull('resolved_at')->exists();
         });
         if(!$hit){return;}
@@ -267,21 +267,22 @@ final readonly class AcquisitionRetirement
                     continue;
                 }
                 if(!self::closed($op,$d,$service,$cancelled)){continue;}
-                if(!self::activity($op,$service,$status,$transactions)){
+                $projection=self::money($op,$transactions);
+                if(!self::activity($op,$service,$status,$transactions,$projection)){
                     DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
                     continue;
                 }
                 // Existing alert identities distinguish later activity from repeated observations.
-                $identity=self::identity($d,$service,$status,$transactions,$op);
+                $identity=self::identity($d,$service,$status,$transactions,$projection);
                 ObligationAlerts::record($d,'acquisition_late_money',$this->clock->now()->getTimestamp(),(int)$op->id,$identity);
             }
         });
     }
-    private static function identity(Domain $d,?string $service,?string $invoice,\Illuminate\Support\Collection $transactions,Operation $op,?\Illuminate\Support\Collection $peers=null,?array $projection=null): string
+    private static function money(Operation $op, \Illuminate\Support\Collection $transactions): ?array
+    { try{return InvoiceMoney::project((int)$op->invoice_id,$transactions);}catch(\Throwable){return null;} }
+    private static function identity(Domain $d,?string $service,?string $invoice,\Illuminate\Support\Collection $transactions,?array $projection): string
     {
-        try{$money=($projection??InvoiceMoney::project((int)$op->invoice_id,$transactions,$peers))['attentionFingerprint']??'unreadable';}
-        catch(\Throwable){$money='unreadable';}
-        $basis=[$service,$invoice,AcquisitionClosure::payments($transactions),$money];
+        $basis=[$service,$invoice,AcquisitionClosure::payments($transactions),$projection['attentionFingerprint']??'unreadable'];
         // The native guard retains each reactivation before its status SQL.
         if($service==='active'&&isset($d->renewal_policy['late_payment_service_event'])){$basis[]=$d->renewal_policy['late_payment_service_event'];}
         return hash('sha256',json_encode($basis,JSON_THROW_ON_ERROR));
@@ -310,13 +311,11 @@ final readonly class AcquisitionRetirement
     public static function retainClosure(Operation $op, \Illuminate\Support\Collection $transactions, ?string $invoice,
         \DateTimeInterface $at, bool $cancelled = false): void
     { AcquisitionClosure::retain($op, $transactions, $invoice, $at, $cancelled); }
-    private static function activity($op,?string $service,?string $invoice,\Illuminate\Support\Collection $transactions,?\Illuminate\Support\Collection $observedPeers=null,?array $projection=null): bool
+    private static function activity($op,?string $service,?string $invoice,\Illuminate\Support\Collection $transactions,?array $money,?\Illuminate\Support\Collection $observedPeers=null): bool
     {
         if($service==='active'&&(isset($op->policy['native_acquisition_cancelled_at'])||!isset($op->funding['refund_authorization'])||isset($op->funding['refund']))){return true;}
         try{
-            $money=$projection??InvoiceMoney::project((int)$op->invoice_id,$transactions,$observedPeers);
-            if(isset($money['unreadable'])){return true;}
-            if(InvoiceMoney::returnBlocked($money)||$money['pending']){return true;}
+            if(!$money||InvoiceMoney::returnBlocked($money)||$money['pending']){return true;}
             $closure=$op->policy['native_acquisition_closure']??null;
             if(is_array($closure)){
                 $activity=ReceiptReturns::activityTransactions($op,$transactions);

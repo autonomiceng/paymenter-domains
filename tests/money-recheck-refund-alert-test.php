@@ -80,7 +80,8 @@ DB::table('invoice_transactions')->where('id',$retiredPayment->id)->update(['amo
 DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rejected','safe_code'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE]);
 $retired->refresh()->update(['funding'=>['late_credits'=>[['to'=>'account_credit','amount'=>'1.00','currency'=>'USD','payments'=>[['id'=>(int)$retiredPayment->id,'amount_minor'=>100]]]]]]);
 $activity=new ReflectionMethod(AcquisitionRetirement::class,'activity');
-$retiredActivity=static fn()=>$activity->invoke(null,$retired->fresh(),'cancelled','cancelled',InvoiceTransaction::where('invoice_id',$retired->invoice_id)->orderBy('id')->get());
+$retiredActivity=static fn()=>$activity->invoke(null,$retired->fresh(),'cancelled','cancelled',
+    InvoiceMoney::postings($retired->invoice_id)->orderBy('id')->get(),InvoiceMoney::project((int)$retired->invoice_id));
 same(false,$retiredActivity(),'A fully credited retired receipt needs no inspection');
 DB::table('invoice_transactions')->where('id',$retiredPayment->id)->update(['amount'=>'2.00']);
 same(true,$retiredActivity(),'The same receipt grown past its credit needs inspection');

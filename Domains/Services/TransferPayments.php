@@ -23,9 +23,8 @@ final class TransferPayments
         }
         $net = 0; $total = 0;
         foreach ($l['items']->where('invoice_id', $op->invoice_id) as $item) { $total += PricingRule::minor($item->price) * (int) $item->quantity; }
-        $rows = $l['transactions']->where('invoice_id', $op->invoice_id)->sortBy(static fn ($t) => $t->created_at?->format('Y-m-d H:i:s.u').sprintf('%020d', $t->id));
+        $rows = $l['transactions']->where('invoice_id', $op->invoice_id)->where('status', InvoiceTransactionStatus::Succeeded)->sortBy(static fn ($t) => $t->created_at?->format('Y-m-d H:i:s.u').sprintf('%020d', $t->id));
         foreach ($rows as $t) {
-            if ($t->status !== InvoiceTransactionStatus::Succeeded) { continue; }
             if (!$t->created_at || !$t->updated_at || !$t->created_at->equalTo($t->updated_at)) { return null; }
             $net += PricingRule::minor($t->amount);
             if ($net >= $total) { return $valid($t->created_at); }

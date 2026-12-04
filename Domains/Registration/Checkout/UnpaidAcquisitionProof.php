@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceBinding, RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceBinding, InvoiceMoney, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 final class UnpaidAcquisitionProof
 {
@@ -58,12 +58,12 @@ final class UnpaidAcquisitionProof
     }
     /** A declined card is not money, so it never keeps a name. */
     private static function money(array $l,iterable $invoices): bool
-    {return $l['transactions']->whereIn('invoice_id',$invoices)->contains(fn($t)=>$t->status!==\App\Enums\InvoiceTransactionStatus::Failed);}
+    {return $l['transactions']->whereIn('invoice_id',$invoices)->whereInStrict('status',InvoiceMoney::MOVING)->isNotEmpty();}
     /** A closed unpaid order: no payment arrived, before or after it closed. */
     public static function neverPaid(Operation $op): bool
     {
-        return $op->state==='rejected'&&$op->safe_code===self::CODE&&!\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('status',\App\Enums\InvoiceTransactionStatus::Succeeded)->exists()
-            &&\App\Models\Invoice::whereKey($op->invoice_id)->value('status')!=='paid';
+        return $op->state==='rejected'&&$op->safe_code===self::CODE&&!InvoiceMoney::succeeded($op->invoice_id)
+            &&InvoiceMoney::status($op->invoice_id)!=='paid';
     }
     public static function terminal(Operation $op,\Paymenter\Extensions\Servers\Domains\Models\Domain $d): bool
     {
