@@ -6,11 +6,12 @@ require __DIR__.'/Support/renewal-cycle-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\{InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, PricingRule, RefundProof, RenewalFunding};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing, HoldingLocks, NativeDomainGuard, PricingRule, RefundProof, RenewalFunding};
 // Every case starts from the same batch of paid, registered and unsent original holdings and buys its renewals from
 // its own group of them. Shared routes are registered before the checkpoint; the late case reads them.
 require_once dirname(__DIR__).'/Domains/routes/owned.php';require_once dirname(__DIR__).'/Domains/routes/web.php';app('router')->getRoutes()->refreshNameLookups();
@@ -18,7 +19,7 @@ $consumed=static function(string $group)use($cycleGroups):void{same([],array_val
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
 $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$carbon,$immutable]=$pinned;Carbon\Carbon::setTestNow($carbon);Carbon\CarbonImmutable::setTestNow($immutable);};
-$fixed=compact('makeRenewal','runRenewal','earlyRenewal','compose','clock','at','billing','cycles','user','product','state','native','prices','consumed','pin');
+$fixed=compact('makeRenewal','runRenewal','earlyRenewal','compose','clock','at','billing','cycles','user','product','state','native','prices','bindings','consumed','pin');
 
 // Cancelled unpaid debt gets one replacement, and expiry cancels only provably unsent unpaid renewals.
 $cases['unpaid']=static function()use($fixed):void {extract($fixed);
@@ -273,15 +274,33 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
     $pin();
     $staff = commerceUser(); $role = Role::create(['name'=>'Renewal funding','permissions'=>['admin.domains.manage','admin.domains.fund']]); $staff->update(['role_id'=>$role->id]);
     foreach (['complete', 'revoked', 'unknown', 'over', 'exact', 'term', 'unauthorized'] as $case) {
-        [$unpaid, $d, $b] = $makeRenewal(placeholderComFixtureName('complimentary-'.$case.'-placeholder.com'), false);
-        $cycles->retireUnpaid($unpaid->id); $years = 1;
-        commerceReject(fn () => $cycles->complimentary($d->id, $user, $years, new Money('8.00','USD'), 'staff_reviewed'));
+        [$unpaid, $d, $b, $invoice] = $makeRenewal(placeholderComFixtureName('complimentary-'.$case.'-placeholder.com'), false);
+        $years = 1;
         if ($case === 'term') {
-            same([1],array_keys($cycles->complimentaryOptions($d->id,$staff)['terms']),'No exact quote offers annual complimentary funding only');
-            $beforeLonger=serialize([$d->fresh()->getRawOriginal(),$d->service->fresh()->getRawOriginal(),Operation::where('domain_id',$d->id)->get()->map->getRawOriginal()->all()]);
-            commerceReject(fn () => $cycles->complimentary($d->id,$staff,3,new Money('24.00','USD'),'staff_reviewed'));
-            same($beforeLonger,serialize([$d->fresh()->getRawOriginal(),$d->service->fresh()->getRawOriginal(),Operation::where('domain_id',$d->id)->get()->map->getRawOriginal()->all()]),'Refused longer gift changes no authority or debt');
-        }
+            $clock->instant = $at('2027-09-27T12:00:00Z');
+            $caps = Capabilities::routed();
+            $capabilitiesRoute = new ReflectionProperty(CallerRouting::class, 'active');
+            $routes = $capabilitiesRoute->getValue();
+            // Keep the installed gate and annual pricing; simulate the nullable capabilities route.
+            $withoutRoute = new DomainBilling($bindings, new NativeDomainGuard(new HolderPricing($prices, $caps), $clock), $clock);
+            $capabilitiesRoute->setValue(null, array_diff_key($routes, [Capabilities::class => true]));
+            try {
+                $snapshot = static fn () => serialize([$d->fresh()->getRawOriginal(), $d->service->fresh()->getRawOriginal(),
+                    $invoice->fresh()->getRawOriginal(), Operation::where('domain_id',$d->id)->get()->map->getRawOriginal()->all()]);
+                $before = $snapshot();
+                same($invoice->id, $withoutRoute->invoice($d->id, $user, 1)->id, 'Missing capability route keeps the existing invoice');
+                same($before, $snapshot(), 'Retained debt keeps its term, amount and dates');
+                $cycles->retireUnpaid($unpaid->id);
+                same([1], $withoutRoute->requestOptions($d)['terms'], 'Missing capability route offers only annual owner renewal');
+                same([1], array_keys($cycles->complimentaryOptions($d->id, $staff)['terms']), 'Missing capability route offers only annual staff renewal');
+                $before = $snapshot();
+                commerceReject(fn () => $withoutRoute->invoice($d->id, $user, 2));
+                commerceReject(fn () => $cycles->complimentary($d->id, $staff, 3, new Money('24.00','USD'), 'staff_reviewed'));
+                same($before, $snapshot(), 'Refused longer terms leave authority and debt intact');
+            } finally { $capabilitiesRoute->setValue(null, $routes); }
+            $clock->instant = $at('2027-10-18T11:59:00Z');
+        } else { $cycles->retireUnpaid($unpaid->id); }
+        commerceReject(fn () => $cycles->complimentary($d->id, $user, $years, new Money('8.00','USD'), 'staff_reviewed'));
         $nativePrice = $d->service->fresh()->price; $nativeMode = $d->fresh()->price_mode;
         $comp = $cycles->complimentary($d->id, $staff, $years, new Money('8.00','USD'), 'staff_reviewed');
         same('complimentary', $comp->funding_basis, 'Independent audited authority'); same($years, (int)$comp->term, 'Explicit fixed complimentary term');

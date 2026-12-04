@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use App\Classes\Cart as NativeCart;
 use App\Models\CartItem;
 use Illuminate\Http\Request;
-use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
+use Paymenter\Extensions\Servers\Domains\{Http\FormKeys, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Services\{NativeCatalogue,NativePresenter};
 final readonly class CartEditController
 {
@@ -24,8 +24,8 @@ final readonly class CartEditController
     {
         $line=$this->item($r,$item);FormKeys::verify($r,'cart_edit:'.$item);FormKeys::consume($r,'cart_edit:'.$item);
         try{
-            $name=$r->input('domain');$term=$r->input('term');if(!is_string($name)||strlen($name)>253||!is_string($term)||!preg_match('/^(?:[1-9]|10)$/D',$term)){throw new \DomainException;}
-            $plan=$line->product->plans()->where('billing_period',(int)$term)->sole();$this->catalogue->mapping($line->product,$plan);
+            $name=$r->input('domain');$term=TermSupport::parse($r->input('term'));if(!is_string($name)||strlen($name)>253||$term===null){throw new \DomainException;}
+            $plan=$line->product->plans()->where('billing_period',$term)->sole();$this->catalogue->mapping($line->product,$plan);
             NativeCart::add($line->product,$plan,[],['domain'=>$name],1,$line->id);
         }catch(\Throwable $e){\Illuminate\Support\Facades\Log::warning('Domains cart edit refused.',['exception_class'=>$e::class]);return redirect()->route('domains.cart.edit',['item'=>$item])->with('domains_notice','We couldn’t update this domain. Check the name and retry. If the price changed, remove this line from your cart and search again.');}
         return redirect()->route('cart');

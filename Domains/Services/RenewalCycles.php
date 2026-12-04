@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, Transition};
-use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
@@ -236,7 +236,7 @@ final readonly class RenewalCycles
             }
             $d = $l['domain']; $s = $l['service']; $binding = AccountBindings::binding($l['account']);
             $this->bindings->requireProcessingLocked($l['server'], $l['account']);
-            if ($years < 1 || $years > 10 || $d->provider_expires_at?->addYearsNoOverflow($years) > $this->clock->now()->modify('+10 years')
+            if (!TermSupport::valid($years) || TermSupport::beyondHorizon(TermSupport::extend($d->provider_expires_at, $years), $this->clock->now())
                 || $s->status !== 'active' || RenewalStop::blocksRenewal($l) || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException('Complimentary lifecycle unavailable.'); }
             $anchor = HoldingAnchor::resolve($l);
             if ($anchor->operation) { RenewalAuthority::requireCostAnchor($anchor->operation); }
@@ -248,8 +248,9 @@ final readonly class RenewalCycles
             if(RenewalStop::stopped($l)){throw new \DomainException('Future renewals are stopped for this domain.');}
             // NS17: the owner's eligibility, after the idempotent return. A longer term needs its reviewed exact cost, and the cap must cover it.
             $term = null;
-            if ($years !== 1 && ($terms = DomainBilling::renewalTerms($l)) !== null) {
-                \Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::cap($terms, $years); $term = $terms[$years]['rule'];
+            if ($years !== 1) {
+                $terms = DomainBilling::renewalTerms($l, $this->clock);
+                TermSupport::cap($terms, $years); $term = $terms[$years]['rule'];
                 if (WriteMoney::compare($cap->amount, $term['cost']['amount']) < 0) { throw new \DomainException('Complimentary cap is below the registrar cost.'); }
             }
             $key = self::next($l);
@@ -261,7 +262,7 @@ final readonly class RenewalCycles
                 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'operation_key' => $key,
                 'action' => 'renew', 'term' => $years, 'funding_basis' => 'complimentary', 'state' => 'queued', 'amount' => '0.00', 'currency' => 'USD',
                 'authorized_by' => $staff->id, 'funding_reason' => $reason, 'base_expires_at' => $d->provider_expires_at,
-                'expected_expires_at' => $d->provider_expires_at->addYearsNoOverflow($years), 'payload' => [],
+                'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years), 'payload' => [],
                 'policy' => ['complimentary' => $authorization, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
                     'provider_domain_id' => $d->provider_domain_id, 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
                     'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id, 'cost_cap' => $authorization['cap'],
@@ -276,17 +277,11 @@ final readonly class RenewalCycles
             $l = HoldingLocks::take($seed, (int) $actor->id, advisory: true); $staff = $l['staff']; $d = $l['domain'];
             if (!$staff || !$staff->hasPermission('admin.domains.manage') || !$staff->hasPermission('admin.domains.fund')) { throw new \DomainException('Audited complimentary funding required.'); }
             if (!$d->provider_expires_at) { throw new \DomainException('Complimentary lifecycle unavailable.'); }
-            if (($terms = DomainBilling::renewalTerms($l)) === null) {
-                // A holding without a catalogue offer keeps today's horizon-bounded years, without a known cost.
-                $terms = [];
-                foreach (DomainBilling::terms($d->provider_expires_at->toDateTimeImmutable(), $this->clock->now()) as $y) {
-                    $terms[$y] = ['years' => $y, 'available' => true, 'expiry' => $d->provider_expires_at->addYearsNoOverflow($y)->format('Y-m-d'), 'cost' => null];
-                }
-            }
+            $terms = DomainBilling::renewalTerms($l, $this->clock);
             $offered = array_map(static fn (array $t) => array_intersect_key($t, ['years' => 1, 'expiry' => 1, 'cost' => 1]),
                 array_filter($terms, static fn (array $t) => $t['available']));
             return ['terms' => $offered, 'max_years' => $offered === [] ? 0 : max(array_keys($offered)),
-                'horizon' => $this->clock->now()->modify('+'.\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::HORIZON_YEARS.' years')->format('Y-m-d')];
+                'horizon' => TermSupport::horizon($this->clock->now())->format('Y-m-d')];
         });
     }
     public static function virgin(Operation $op): bool

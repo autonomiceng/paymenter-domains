@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Disposition, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, TermFacts, TransferWay};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
@@ -254,7 +254,7 @@ class Storefront
     private function registerOffers(StorefrontCatalogueRead $read, string $ending): array
     {
         $offers = [];
-        foreach (range(1, 10) as $term) { try { $offers[$term] = $read->offer($ending, 'register', $term); } catch (\Throwable) {} }
+        foreach (TermSupport::years() as $term) { try { $offers[$term] = $read->offer($ending, 'register', $term); } catch (\Throwable) {} }
         return $offers;
     }
 

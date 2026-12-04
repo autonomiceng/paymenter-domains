@@ -32,14 +32,14 @@ final class Capabilities
     public function requireRenewal(AccountBinding $b, string $name, ?Tld $locked = null): Facts
     {
         $f = $this->facts($b, $name, $locked);
-        if ($f->renewalSafe !== true || !in_array(1, $f->terms['renew'] ?? [], true)
+        if ($f->renewalSafe !== true || !$f->supports('renew', 1)
             || $f->autoRenewOnly !== false) { throw new \DomainException('Renewal capability unavailable.'); }
         return $f;
     }
     public function requireOrder(AccountBinding $b, string $name, string $action, int $years, ?Tld $locked = null): array
     {
         $f = $this->requireRenewal($b, $name, $locked);
-        if (!in_array($years, $f->terms[$action] ?? [], true) || $f->requiresNameservers !== false
+        if (!$f->supports($action, $years) || $f->requiresNameservers !== false
             || !RegistryInputs::supported($b->registrarKey, $name, $f->registryFields)) { throw new \DomainException('Order capability unavailable.'); }
         return $f->terms[$action];
     }

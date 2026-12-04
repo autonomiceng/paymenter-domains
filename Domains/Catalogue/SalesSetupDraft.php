@@ -42,7 +42,7 @@ final readonly class SalesSetupDraft
             || !is_bool($options['register'] ?? null) || !is_bool($options['transfer'] ?? null)
             || !$options['register'] && !$options['transfer']
             || !in_array($options['pricing'] ?? null, ['keep','default','custom'], true)
-            || isset($options['longest']) && (!is_int($options['longest']) || $options['longest'] < 1 || $options['longest'] > 10)) {
+            || isset($options['longest']) && (!is_int($options['longest']) || !TermSupport::valid($options['longest']))) {
             throw new \InvalidArgumentException('Invalid sales setup options.');
         }
         $this->actions = array_values(array_filter(['register','transfer'], static fn ($a) => $options[$a]));
@@ -320,7 +320,7 @@ final readonly class SalesSetupDraft
     {
         $terms = [];
         foreach (['renew','register','transfer'] as $action) {
-            foreach ($action === 'register' ? range(1, 10) : [1] as $term) {
+            foreach (TermSupport::publicYears($action) as $term) {
                 $key = $action.':'.$term;
                 $q = new Query($s->feed->binding(), [$s->feed->tld()], $action, $term);
                 $retail = $s->retail[$key] ?? null;

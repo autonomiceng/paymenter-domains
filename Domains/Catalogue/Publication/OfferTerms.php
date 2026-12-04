@@ -73,9 +73,9 @@ final class OfferTerms
         if (!$facts || !$facts->fresh($now)) { return null; }
         if (!RegistryInputs::supported($registrarKey, $tld, $facts->registryFields) || $facts->renewalSafe !== true
             || $facts->requiresNameservers !== false || $facts->autoRenewOnly !== false) { return 'unsupported_facts'; }
-        if (!in_array(1, $facts->terms['renew'] ?? [], true)
+        if (!$facts->supports('renew', 1)
             || $register && !array_filter($facts->terms['register'] ?? [], static fn ($term) => $term <= $longest)
-            || $transfer && !in_array(1, $facts->terms['transfer'] ?? [], true)) { return 'unsupported_term'; }
+            || $transfer && !$facts->supports('transfer', 1)) { return 'unsupported_term'; }
         return null;
     }
 
@@ -83,7 +83,7 @@ final class OfferTerms
     public static function transfersSupported(Tld $t, \DateTimeImmutable $now): bool
     {
         $facts = OfferState::facts($t->catalogue_facts);
-        return $facts?->fresh($now) === true && in_array(1, $facts->terms['transfer'] ?? [], true);
+        return $facts?->fresh($now) === true && $facts->supports('transfer', 1);
     }
 
     /** Both review and publication require every offer and price being written to match its account. */

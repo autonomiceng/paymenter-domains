@@ -15,7 +15,7 @@ final readonly class Cost
         public \DateTimeImmutable $observedAt, public \DateTimeImmutable $freshUntil,
         public string $currency = 'USD', bool $normalized = false)
     {
-        if (!in_array($action, ['register', 'renew', 'transfer'], true) || $term < 1 || $term > 10
+        if (!in_array($action, ['register', 'renew', 'transfer'], true) || !TermSupport::valid($term)
             || ($action === 'transfer' && $term !== 1)
             // A longer renewal is an exact provider total; annual units would be a guessed annual-times-years cap.
             || ($action === 'renew' && $term !== 1 && $sourceUnit !== CostUnit::TermTotal) || $currency !== 'USD'

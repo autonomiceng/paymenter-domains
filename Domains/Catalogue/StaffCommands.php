@@ -172,7 +172,7 @@ final class StaffCommands
     }
     private function settings($binding,Tld $t,array $raw,array $data,?array $rule): Edit
     {
-        if(($data['min_years']??1)!=1){throw new \DomainException('Offer terms start at one year.');}
+        if(($data['min_years']??TermSupport::MIN_YEARS)!=TermSupport::MIN_YEARS){throw new \DomainException('Offer terms start at one year.');}
         if(in_array($data['sales']??null,['start','stop'],true)){return $this->sales($binding,$t,$raw,$data,$rule);}
         if(($data['enabled']??false)&&(($data['register']??false)||($data['transfer']??false))){
             $defaults=OfferState::decode(Account::where('server_id',$binding->serverId)->sole()->catalogue_defaults);

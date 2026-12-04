@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
-use Paymenter\Extensions\Servers\Domains\{Models\Price, Models\Tld, Money\MoneyDisplay};
+use Paymenter\Extensions\Servers\Domains\{Models\Price, Models\Tld, Money\MoneyDisplay, Catalogue\TermSupport};
 /** Saved exact-term totals only. Never republishes, recomputes retail or contacts a registrar. */
 class PriceList
 {
@@ -17,7 +17,7 @@ class PriceList
     public function read(int $years=1,string $filter='all',?int $serverId=null): array
     {
         self::authorize();
-        if($years<1||$years>10||!array_key_exists($filter,self::FILTERS)){throw new \InvalidArgumentException('Choose 1 to 10 years and a price filter.');}
+        if(!TermSupport::valid($years)||!array_key_exists($filter,self::FILTERS)){throw new \InvalidArgumentException('Choose 1 to 10 years and a price filter.');}
         if(($catalogue=$this->catalogue())!==null){
             $tlds=TldFacts::bound(Tld::query())->when($serverId!==null,fn($q)=>$q->where('server_id',$serverId))->orderBy('tld')->orderBy('server_id')->get();
             return $catalogue->matrix($tlds,$years,$filter);

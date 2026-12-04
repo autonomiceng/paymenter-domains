@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\{Auth,Blade,Log};
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\{Locked,Url};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
+use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{CatalogueSalesNotice,HelpHint,SellTable,SettingsActions,Sheet,Staff,StaffTabs,StatusMark,TldFacts,TldTerms};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\SetUpSales;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
@@ -113,7 +113,7 @@ class WhatYouSell extends Page implements HasTable
     /** An address or a stale form can name anything, so a choice stays one this page offers. */
     private function keepChoices(): void
     {
-        $ids=array_keys($this->accounts());$this->years=min(10,max(1,$this->years));
+        $ids=array_keys($this->accounts());$this->years=min(TermSupport::MAX_YEARS,max(TermSupport::MIN_YEARS,$this->years));
         if(!in_array($this->account,$ids,true)&&!($this->account===self::ALL&&count($ids)>1)){$this->account=$ids[0]??null;}
     }
     /** Another account or term is another list: the old page and ticks don't carry over. */
@@ -310,7 +310,7 @@ class WhatYouSell extends Page implements HasTable
                     // Staff without Costs don't see the limit; their save keeps the saved one.
                     TextInput::make('max_cost')->label('Cost limit')->numeric()->minValue(0)->prefix('$')->visible(fn()=>$this->canSeeCosts())
                         ->hintAction(HelpHint::make('Skips a TLD when its register or renew cost, whichever is higher, is above this. Premium is per name, not per TLD: those names are checked at checkout.')),
-                    TextInput::make('years')->label('Longest term')->integer()->required()->minValue(1)->maxValue(10)->suffix('years'),
+                    TextInput::make('years')->label('Longest term')->integer()->required()->minValue(TermSupport::MIN_YEARS)->maxValue(TermSupport::MAX_YEARS)->suffix('years'),
                     Toggle::make('transfers')->label('Transfers'),
                 ])->action(function(array $data):void {
                     $this->write(['rule'=>['mode'=>$data['sell_new']==='yes'?'except':'only','max_cost'=>$data['max_cost']??null,'years'=>(int)($data['years']??1),'transfers'=>(bool)$data['transfers']]]);
@@ -468,12 +468,13 @@ class WhatYouSell extends Page implements HasTable
             catch(\JsonException|\TypeError){$transfer=null;} // Leave unreadable intent unchanged; the save still refuses it.
         }
         $readiness=$one===null?[]:\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termReadiness($this->bindingOf((int)$one->server_id),$one->tld);
+        $years=TermSupport::years();
         $keep=static fn(?string $now)=>[self::KEEP=>$now===null?'Leave as is':'Leave as is ('.$now.')'];
         return [
             Select::make('choice')->label('Sell')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)->options([self::KEEP=>'Leave as is','rule'=>'Use the default rule','sell'=>'Sell','skip'=>"Don't sell"])
                 ->hintAction(HelpHint::make($one===null?'Use the default rule clears Sell or Don’t sell for these TLDs. Cost limits and each row’s terms still apply.':'Use the default rule clears Sell or Don’t sell for this TLD. Cost limits and its terms still apply.')),
             Select::make('longest')->label('Longest term')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)
-                ->options($keep($longest===null?null:$longest.' '.($longest===1?'year':'years'))+array_combine(range(1,10),array_map(fn(int $y)=>$y.' '.($y===1?'year':'years'),range(1,10)))),
+                ->options($keep($longest===null?null:$longest.' '.($longest===1?'year':'years'))+array_map(fn(int $y)=>$y.' '.($y===1?'year':'years'),array_combine($years,$years))),
             Select::make('transfer')->label('Transfers')->inlineLabel()->required()->selectablePlaceholder(false)->default(self::KEEP)->options($keep($transfer===null?null:($transfer?'On':'Off'))+['on'=>'On','off'=>'Off']),
             ...($tld!==null?[\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.term-prices',['prices'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::termPrices($tld),'refresh'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::snapshot($tld)['refresh']??[]]))]:[]),
             ...($readiness?[\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.term-readiness',['readiness'=>$readiness]))]:[]),

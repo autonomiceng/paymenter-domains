@@ -82,7 +82,7 @@ final class Evaluator
         if (!$facts->fresh($now)) { return 'stale_facts'; }
         if ($facts->renewalSafe !== true || $facts->requiresNameservers !== false || $facts->autoRenewOnly !== false
             || !RegistryInputs::supported($offer->feed->binding()->registrarKey, $offer->feed->tld(), $facts->registryFields)) { return 'unsupported_facts'; }
-        if (!in_array($term, $facts->terms[$action] ?? [], true) || !in_array(1, $facts->terms['renew'] ?? [], true)) { return 'unsupported_term'; }
+        if (!$facts->supports($action, $term) || !$facts->supports('renew', 1)) { return 'unsupported_term'; }
         // A new acquisition always has a current annual renewal path, on this same account.
         foreach (Retail::terms($action, $term) as [$needed, $years]) {
             $key = $needed.':'.$years;
@@ -96,7 +96,7 @@ final class Evaluator
         }
         if ($intent->maxAnnualCost !== null) {
             foreach ($offer->costs as $cost) {
-                $offered = in_array($cost->term, $facts->terms[$cost->action] ?? [], true)
+                $offered = $facts->supports($cost->action, $cost->term)
                     && ($cost->action !== 'register' || $cost->term <= ($intent->longest ?? $intent->defaultLongest))
                     && ($cost->action !== 'transfer' || ($intent->transfers ?? $intent->defaultTransfers))
                     && ($cost->action === 'renew' || !in_array($cost->action, $intent->stops, true));

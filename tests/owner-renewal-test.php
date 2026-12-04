@@ -41,9 +41,6 @@ $form=storefrontDom($html);$options=$form->query('//select[@id="renew-years"]/op
 same(['1'],array_map(fn($option)=>$option->getAttribute('value'),iterator_to_array($options)),'Owner form offers exactly the supported annual term');
 $option=$options->item(0);$total=$option?->getAttribute('data-total');expect($total!==''&&str_starts_with(trim($option->textContent),TermChoice::years(1))&&str_ends_with(trim($option->textContent),$total),'Owner form visibly pairs the term and its exact total');
 foreach (range(2,10) as $years) { same(0,$form->query('//select[@id="renew-years"]/option[@value="'.$years.'"]')->length,'Unsupported longer term is not offered'); }
-same(range(1,10),DomainBilling::terms(new DateTimeImmutable('2027-10-18'),new DateTimeImmutable('2027-10-18T00:00:00Z')),'Horizon admits ten years from expiry day');
-same([1,2],DomainBilling::terms(new DateTimeImmutable('2035-08-01'),new DateTimeImmutable('2027-09-01T12:00:00Z')),'Far expiry narrows the term list');
-same([],DomainBilling::terms(new DateTimeImmutable('2037-10-18'),new DateTimeImmutable('2027-09-01T12:00:00Z')),'Expiry past the horizon offers no term');
 
 // Term bounds and malformed input refuse before or at billing; none creates debt.
 $before=$ledger();

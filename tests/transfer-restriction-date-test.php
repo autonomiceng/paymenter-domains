@@ -48,6 +48,11 @@ $created='2026-10-01T00:00:00Z';$dated=$rdap->precheck('example.com',60,60,$now)
 same(['transfer_creation_lock','2026-11-30T00:00:00+00:00'],[$dated['code'],$dated['retry_at']??null],'Missing expiry does not hide a dated lock');
 $created='2020-01-01T00:00:00Z';$statuses=['active'];$missing=$rdap->precheck('example.com',60,60,$now);
 same([true,null,Rdap::UNCHECKED],[$missing['allowed'],$missing['code'],$missing['warning']],'Only an unlocked missing expiry falls back to unverified guidance');
+$leapDay=new DateTimeImmutable('2028-02-28T16:30:00-08:00');
+$expiry='2037-02-28T23:59:59Z';
+same(true,$rdap->precheck('example.com',60,60,$leapDay)['allowed'],'Transfer may extend to the inclusive UTC horizon');
+$expiry='2037-03-01T00:00:00Z';
+same('transfer_maximum_term',$rdap->precheck('example.com',60,60,$leapDay)['code'],'Transfer may not extend to March 1 after the leap-day horizon');
 $expiry='2027-01-01T00:00:00Z';
 $statuses=['active'];$reads->available=false;commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));
 echo "Native transfer eligibility retains dated restrictions and registrar authority\n";$nativeSuccessful=true;

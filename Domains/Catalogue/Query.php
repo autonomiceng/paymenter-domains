@@ -13,7 +13,7 @@ final readonly class Query
         public int $term = 1, public string $currency = 'USD', public array $expected = [])
     {
         if ($tlds === [] || count($tlds) > 500 || count(array_unique($tlds)) !== count($tlds)
-            || !in_array($action, ['register', 'renew', 'transfer'], true) || $term < 1 || $term > 10
+            || !in_array($action, ['register', 'renew', 'transfer'], true) || !TermSupport::valid($term)
             || ($action !== 'register' && $term !== 1) || $currency !== 'USD') {
             throw new \InvalidArgumentException('Invalid offer query.');
         }

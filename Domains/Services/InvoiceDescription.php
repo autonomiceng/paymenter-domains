@@ -3,8 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
-use Carbon\CarbonImmutable;
+use Paymenter\Extensions\Servers\Domains\{Presentation\StaffTime, Catalogue\TermSupport};
 
 /**
  * Creation-time text only; never rebuild an issued line from current holding facts.
@@ -48,8 +47,7 @@ final class InvoiceDescription
 
     private static function period(\DateTimeInterface $start, int $years): string
     {
-        $date = CarbonImmutable::instance($start);
-        return StaffTime::day($date).' to '.StaffTime::day($date->addYearsNoOverflow($years));
+        return StaffTime::day($start).' to '.StaffTime::day(TermSupport::extend(\DateTimeImmutable::createFromInterface($start), $years));
     }
 
     private static function line(string $prefix, string $name, string $period): string

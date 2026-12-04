@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\Invoice;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class AccountComplimentaryRenewals
 {
@@ -12,7 +12,7 @@ final class AccountComplimentaryRenewals
     {
         $d=$l['domain'];$s=$l['service'];$a=ComplimentaryAccounts::authorization((int)$d->user_id);
         if(!$a||$d->price_mode!=='complimentary'){throw new \DomainException('Complimentary account setting required.');}
-        $terms=DomainBilling::renewalTerms($l);
+        $terms=DomainBilling::renewalTerms($l, $clock);
         $cost=$years===1?($l['offer']['cost']?->total??null):($terms[$years]['rule']['cost']['amount']??null);
         if($cost===null||WriteMoney::compare($cost,'0.00')<=0){throw new \DomainException('Normal registrar cost required.');}
         $cap=['amount'=>$cost,'currency'=>'USD'];
@@ -25,7 +25,7 @@ final class AccountComplimentaryRenewals
             'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>$key,'action'=>'renew','term'=>$years,
             'invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'funding_basis'=>'complimentary','state'=>'queued','amount'=>'0.00','currency'=>'USD',
             'authorized_by'=>$a['actor'],'funding_reason'=>'account_complimentary','base_expires_at'=>$d->provider_expires_at,
-            'expected_expires_at'=>$d->provider_expires_at->addYearsNoOverflow($years),'payload'=>[],
+            'expected_expires_at'=>TermSupport::extend($d->provider_expires_at, $years),'payload'=>[],
             'policy'=>['account_complimentary'=>$a,'complimentary'=>$auth,'calendar'=>$calendar,'renewal'=>['confirmed_revision'=>$d->confirmed_revision,
                 'provider_domain_id'=>$d->provider_domain_id,...($late!==null?['late'=>['expiry'=>$late['expiry'],'deadline'=>$late['deadline']]]:[]),'term'=>$years,'product_id'=>(int)$s->product_id,'annual_plan_id'=>(int)$s->plan_id,
                 'user_id'=>(int)$s->user_id,'order_id'=>(int)$s->order_id,'cost_cap'=>$cap,...($years!==1?['term_rule'=>$terms[$years]['rule']]:[])]]]);

@@ -92,9 +92,9 @@ foreach (['enom', 'namesilo'] as $registrar) {
     }
 
     // Date boundaries: the ten-year registry horizon, the family horizon and Feb 29.
-    $midnight = $at('2026-11-04T00:00:00+00:00');
-    same(range(1, 9), array_keys($renew($registrar, 'com', $facts($evidence()), $costs, $at('2027-11-04T00:00:00+00:00'), $midnight)), $registrar.': exactly ten years ahead is inside');
-    same(range(1, 8), array_keys($renew($registrar, 'com', $facts($evidence()), $costs, $at('2027-11-05T00:00:00+00:00'), $midnight)), $registrar.': one day past is outside');
+    $midnight = $at('2028-02-29T00:00:00Z');
+    same([1], array_keys($renew($registrar, 'com', $facts($evidence()), $costs, $at('2037-02-28T00:00:00Z'), $midnight)), $registrar.': Feb 28 at the registry horizon is inside');
+    same([], array_keys($renew($registrar, 'com', $facts($evidence()), $costs, $at('2037-03-01T00:00:00Z'), $midnight)), $registrar.': March 1 after the leap-day horizon is outside');
     same('2029-02-28', $renew($registrar, 'com', $facts(), $costs, $at('2028-02-29T00:00:00+00:00'), $now)[1]['expiry'], $registrar.': Feb 29 does not overflow');
     $short = $renew($registrar, 'com', $facts($evidence(['horizon_years' => 3])), $costs, $at('2027-01-10T00:00:00+00:00'), $now);
     same($exact ? [null, 'horizon'] : ['no_exact_quote', 'no_exact_quote'], [$short[2]['reason'], $short[3]['reason']], $registrar.': family horizon bounds longer terms');
@@ -135,17 +135,13 @@ same([range(1, 10), null, 'unknown_price', 'reviewed'], [array_keys($ready['rene
 $zone = date_default_timezone_get();
 try {
     date_default_timezone_set('America/Los_Angeles');
-    $midnight = $at('2026-11-04T00:30:00+00:00');
+    $midnight = $at('2028-02-28T16:30:00-08:00');
     $utcReady = TermSupport::readiness('enom', 'com', null, [], $midnight);
     same(range(1, 10), array_keys($utcReady['renew']), 'Staff readiness keeps all ten UTC calendar years in a western timezone');
 } finally { date_default_timezone_set($zone); }
 
-// Price lines and cart rechecks, using the approved mock amounts.
+// Price lines using the approved mock amounts.
 same(['years' => 3, 'first_year' => '12.00', 'renewal' => '14.00', 'renewal_years' => 2, 'total' => '40.00'], TermSupport::lines('12.00', '14.00', 3), 'First year plus renewal x (years - 1)');
 same(['26.00', '138.00', '28.00'], [TermSupport::lines('12', '14.00', 2)['total'], TermSupport::lines('12.00', '14.00', 10)['total'], TermSupport::lines('14.00', '14.00', 2)['total']], 'Mock totals');
 $throws(fn () => TermSupport::lines('12.00', '14.00', 11), 'Lines stop at ten years');
-$cart = [2 => TermSupport::lines('12.00', '14.00', 2)];
-same(['same', 'changed', 'removed', 'missing'], [TermSupport::recheck(2, '26.00', $cart)['state'], TermSupport::recheck(2, '26.00', [2 => TermSupport::lines('12.00', '16.00', 2)])['state'],
-    TermSupport::recheck(2, '26.00', [1 => TermSupport::lines('12.00', '14.00', 1)])['state'], TermSupport::recheck(2, '26.00', [2 => ['total' => null]])['state']], 'Cart cases');
-same(['state' => 'changed', 'was' => '26.00', 'now' => '28.00'], TermSupport::recheck(2, '26.00', [2 => TermSupport::lines('12.00', '16.00', 2)]), 'Was/now for a changed total');
 echo "demo-c terms: ok\n";

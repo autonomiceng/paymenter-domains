@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\Product;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
-use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\{Models\Tld, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Services\{HookRegistration,NativeIdentity,StorefrontCatalogueRead};
 /** Persistent consequences before and after edits, including Paymenter's native plan repeater. */
 final class PricingEditorNotice
@@ -60,7 +60,7 @@ final class PricingEditorNotice
             $read=app(StorefrontCatalogueRead::class);
             foreach(['register'=>'Registration','transfer'=>'Transfer'] as $action=>$label){
                 $available=false;
-                foreach($action==='register'?range(1,10):[1] as $term){
+                foreach(TermSupport::publicYears($action) as $term){
                     try{$read->offer($tld->tld,$action,$term);$available=true;break;}
                     catch(\Throwable){ /* Same fail-closed offer rules as the public catalogue. */ }
                 }

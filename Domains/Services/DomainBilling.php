@@ -5,8 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use App\Models\{Invoice, User};
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
@@ -59,8 +58,11 @@ final class DomainBilling
                 return AccountComplimentaryRenewals::issue($l,$key,$years,$calendar,$this->clock,$late);
             }
             // NS17: a longer term needs reviewed evidence and an exact-term cost, frozen below as its cap.
-            $term = null; $terms = $years === 1 ? null : self::renewalTerms($l, $this->catalogue);
-            if ($terms !== null) { $cap = TermSupport::cap($terms, $years); $term = $terms[$years]['rule']; }
+            $term = null;
+            if ($years !== 1) {
+                $terms = self::renewalTerms($l, $this->clock);
+                $cap = TermSupport::cap($terms, $years); $term = $terms[$years]['rule'];
+            }
             if ($late !== null && ($l['stamp'] !== $late['stamp'] || $late['valid_until'] <= $this->clock->now()->modify('+25 seconds') || !EnomLateRenewal::accepted(AccountBindings::binding($l['account'])))) { throw new \DomainException('Renewal quote changed. Try again.'); }
             // Holding retail is independent of current seller, sales/renew flags and provider cost.
             $price = $this->native->project($l);
@@ -77,7 +79,7 @@ final class DomainBilling
                 'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation,
                 'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => $key, 'action' => 'renew', 'term' => $years,
                 'funding_basis' => 'paid_invoice', 'state' => 'awaiting_payment', 'amount' => $amount, 'currency' => 'USD',
-                'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => $d->provider_expires_at->addYearsNoOverflow($years)->format('Y-m-d'),
+                'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
                 'policy' => ['calendar' => $calendar, 'price' => $price, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
                     'provider_domain_id' => $d->provider_domain_id, 'cost_cap' => $cap, ...($term !== null ? ['term_rule' => $term] : []), ...($late !== null ? ['late' => ['expiry' => $late['expiry'], 'deadline' => $late['deadline']]] : []), 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
                     'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id]], 'payload' => []]);
@@ -166,13 +168,6 @@ final class DomainBilling
             'cost'=>['amount'=>$decision->cost->amount,'currency'=>'USD']];
     }
 
-    /** Renewal terms of 1 to 10 years whose new expiry stays within ten years of now. */
-    public static function terms(\DateTimeImmutable $expiry, \DateTimeImmutable $now): array
-    {
-        $horizon = $now->modify('+10 years');
-        return array_values(array_filter(range(1, 10), static fn (int $years) => \Carbon\CarbonImmutable::instance($expiry)->addYearsNoOverflow($years) <= $horizon));
-    }
-
     /** Validated saved calendar, shared by billing and its month-out notice. */
     public static function calendarFor(array $l):array
     {
@@ -214,7 +209,7 @@ final class DomainBilling
             || (string) $item->quantity !== '1' || PricingRule::minor($item->price) !== PricingRule::minor($op->amount)
             || PricingRule::minor($op->amount) <= 0 || $op->currency !== 'USD'
             || $op->base_expires_at?->format('Y-m-d') !== ($op->policy['calendar']['expiry'] ?? null)
-            || $op->expected_expires_at?->format('Y-m-d') !== $op->base_expires_at?->addYearsNoOverflow((int) $op->term)->format('Y-m-d')
+            || $op->expected_expires_at?->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)?->format('Y-m-d')
             || $invoice->due_at?->format('Y-m-d') !== ($op->policy['calendar']['due'] ?? null)) { throw new \DomainException('Existing renewal obligation requires review.'); }
         return $invoice;
     }
@@ -227,15 +222,12 @@ final class DomainBilling
      * Totals equal the invoice amount (annual price times years); renewal invoices after it stay annual. */
     public function renewalChoices(Domain $d): array { return $this->options($d); }
 
-    /** NS17 renewal years for the locked holding; null for a holding without a catalogue offer (legacy, no cap).
-     * Shared by owner requests and staff complimentary renewals, so both use the same eligibility. */
-    public static function renewalTerms(array $l, ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue = null): ?array
+    /** Renewal years for the locked holding. Without a catalogue offer, only annual renewal is supported. */
+    public static function renewalTerms(array $l, Clock $clock): array
     {
-        if (!isset($l['offer'])) { return null; }
-        $caps = $catalogue ?? (($l['advisory'] ?? false) ? \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()
-            : \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::afterPrefix(\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::class));
-        if (!$caps) { throw new \DomainException('Renewal term unavailable.'); }
-        return $caps->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $l['domain']->provider_expires_at->toDateTimeImmutable());
+        $d = $l['domain'];
+        return $l['catalogue']?->renewalTerms(AccountBindings::binding($l['account']), $l['tld'], $l['prices'], $d->provider_expires_at)
+            ?? TermSupport::renewal($d->registrar_key, $d->tld, null, null, $d->provider_expires_at, $clock->now());
     }
 
     private function options(Domain $d): array
@@ -250,15 +242,13 @@ final class DomainBilling
             $calendar = $this->requireRequest($l, true, $late ? 1 : null, $late);
             if ($late) { return ['terms' => [1], 'order_by' => null, 'late' => true]; }
             $annual = $l['domain']->price_mode==='complimentary'?'0.00':$this->native->quote($l)['annual_gross'];
-            $terms = self::terms($l['domain']->provider_expires_at->toDateTimeImmutable(), $this->clock->now());
-            if (($support = self::renewalTerms($l, $this->catalogue)) !== null) {
-                $terms = array_values(array_filter($terms, static fn (int $y) => $support[$y]['available'] ?? false));
-            }
+            $support = self::renewalTerms($l, $this->clock);
+            $terms = array_keys(array_filter($support, static fn (array $term) => $term['available']));
             $scheduled = self::enabled($l['settings']->pluck('value', 'key')->get(RenewalBillingSettings::SCHEDULED, false))
                 && !RenewalStop::stopped($l) && in_array(1, $terms, true);
             return ['terms' => $terms, 'order_by' => (new \DateTimeImmutable($calendar['expiry']))->modify('-1 day')->format('Y-m-d'),
                 'lines' => array_combine($terms, array_map(static fn (int $y) => TermSupport::lines($annual, $annual, $y)
-                    + ['expiry' => $l['domain']->provider_expires_at->addYearsNoOverflow($y)->format('Y-m-d')], $terms)), 'next_annual' => $annual,
+                    + ['expiry' => $support[$y]['expiry']], $terms)), 'next_annual' => $annual,
                 'scheduled_annual' => $scheduled ? $annual : null];
         })();
     }
@@ -267,16 +257,18 @@ final class DomainBilling
     private function requireRequest(array $l, bool $manual, ?int $years = null, bool $late = false): array
     {
         self::requireAuthority($l, $this->bindings, $manual);
+        $expiry = $l['domain']->provider_expires_at;
         $calendar = self::calendarFor($l); $settings = $l['settings']->pluck('value', 'key');
         if (!self::enabled($settings->get($manual ? 'domains_manual_renewals_enabled' : 'domains_billing_enabled', false))) {
             throw new RuntimeIneligible(RuntimeReason::BillingOff);
         }
         // No new Enom invoice for a renewal that can't go out, site gate and the other environment included. Issued invoices stay payable; paid renewals wait with their reason.
         if (EnomTestRenewal::holdsInvoices(AccountBindings::binding($l['account']))) { throw new RuntimeIneligible(RuntimeReason::BillingOff); }
-        $today = $this->clock->now()->format('Y-m-d');
+        $now = $this->clock->now();
+        $today = $now->format('Y-m-d');
         if (!$late && (($manual && self::expired($l['domain'], $this->clock->now())) || (!$manual && ($today >= $calendar['due'] || $today < $calendar['issue'])))) { throw new RuntimeIneligible(RuntimeReason::OutsideCalendar); }
-        $terms = self::terms($l['domain']->provider_expires_at->toDateTimeImmutable(), $this->clock->now());
-        if ($terms === [] || ($years !== null && !in_array($years, $terms, true))) {
+        $term = $years ?? 1;
+        if (!TermSupport::valid($term) || TermSupport::beyondHorizon(TermSupport::extend($expiry, $term), $now)) {
             throw new \DomainException('Renewal term exceeds the registry horizon.');
         }
         // Expiry must not turn a prior scheduled debit into another attempt on a new invoice.

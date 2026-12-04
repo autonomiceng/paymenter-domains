@@ -102,8 +102,8 @@ final class StaffCatalogue
     public function restorable(Tld $t): array
     {
         $facts=$this->page(collect([$t]))[$t->id]['facts'];
-        $safe=$facts&&$facts->fresh($this->clock->now())&&\Paymenter\Extensions\Servers\Domains\Services\RegistryInputs::supported($t->registrar_key,$t->tld,$facts->registryFields)&&$facts->renewalSafe===true&&$facts->requiresNameservers===false&&$facts->autoRenewOnly===false&&in_array(1,$facts->terms['renew']??[],true);
-        return ['register'=>$safe&&!empty($facts->terms['register']),'transfer'=>$safe&&in_array(1,$facts->terms['transfer']??[],true)];
+        $safe=$facts&&$facts->fresh($this->clock->now())&&\Paymenter\Extensions\Servers\Domains\Services\RegistryInputs::supported($t->registrar_key,$t->tld,$facts->registryFields)&&$facts->renewalSafe===true&&$facts->requiresNameservers===false&&$facts->autoRenewOnly===false&&$facts->supports('renew', 1);
+        return ['register'=>$safe&&!empty($facts->terms['register']),'transfer'=>$safe&&$facts->supports('transfer', 1)];
     }
     /** Desired term limit stays saved, including inheritance. Current support only gates availability. */
     public function start(Tld $t): array
@@ -154,7 +154,7 @@ final class StaffCatalogue
         try{$d=OfferState::decode(Account::where('server_id',$server)->sole()->catalogue_defaults);}catch(\JsonException|\TypeError){return [];}
         $d+=get_object_vars(new Intent);$fields=[];
         if(is_bool($d['defaultSell'])){$fields['mode']=$d['defaultSell']?'except':'only';}
-        if(is_int($d['defaultLongest'])&&$d['defaultLongest']>=1&&$d['defaultLongest']<=10){$fields['years']=$d['defaultLongest'];}
+        if(is_int($d['defaultLongest'])&&TermSupport::valid($d['defaultLongest'])){$fields['years']=$d['defaultLongest'];}
         if(is_bool($d['defaultTransfers'])){$fields['transfers']=$d['defaultTransfers'];}
         if($grants->costs&&($d['maxAnnualCost']===null||is_string($d['maxAnnualCost'])&&PricingRule::wholesale($d['maxAnnualCost'])!==null)){$fields['max_cost']=$d['maxAnnualCost'];}
         return $fields;

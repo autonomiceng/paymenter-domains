@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Value;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Pricing,SalesSetup,TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -266,16 +266,11 @@ final class SettingsActions
                 if($name==='tld_settings'){
                 // Offer only what the saved account terms allow; the writer still checks every change.
                 $allowed=self::cached(static fn()=>self::allowedTerms($server,$tld));
-                $years=static function(string $bound)use($allowed):int{$a=$allowed();return $a===null?($bound==='min'?1:10):$a[$bound];};
                 $fields[]=\Filament\Schemas\Components\Text::make(fn()=>($a=$allowed())===null?'':($a['register']===[]?'This account is not set up to sell new .'.$a['ending'].' registrations. Change sales under What you sell.':'This account is set up to sell .'.$a['ending'].' for '.self::years($a['register']).'. Change years under What you sell.'))->key('allowed')->visible(fn()=>$allowed()!==null);
                 foreach(['min_years'=>'Minimum registration years','max_years'=>'Maximum registration years'] as $key=>$label){
-                    $field=TextInput::make($key)->label($label)->integer()->minValue(fn()=>$years('min'))->maxValue(fn()=>$years('max'))->required()->default(fn()=>SettingsCatalogue::setting($tld,$key,$key))
-                        ->validationMessages(['min'=>fn()=>'Pick from '.$years('min').' to '.$years('max').'.','max'=>fn()=>'Pick from '.$years('min').' to '.$years('max').'.']);
-                    // A failed rule keeps the dialog and its input open.
-                    if($key==='max_years'){$field->rules([fn(\Filament\Schemas\Components\Utilities\Get $get)=>static function(string $attribute,mixed $value,\Closure $fail)use($get,$years):void{
-                        if((int)$get('min_years')>(int)$value){$fail('The minimum is above the maximum. Pick from '.$years('min').' to '.$years('max').'.');}
-                    }]);}
-                    $fields[]=$field;
+                    $max=fn()=>$key==='min_years'?TermSupport::MIN_YEARS:($allowed()['max']??TermSupport::MAX_YEARS);
+                    $fields[]=TextInput::make($key)->label($label)->integer()->minValue(TermSupport::MIN_YEARS)->maxValue($max)->required()->default(fn()=>SettingsCatalogue::setting($tld,$key,$key))
+                        ->validationMessages(['min'=>fn()=>'Pick from '.TermSupport::MIN_YEARS.' to '.$max().'.','max'=>fn()=>'Pick from '.TermSupport::MIN_YEARS.' to '.$max().'.']);
                 }
                 foreach(['enabled'=>'For sale','register'=>'Allow registrations','transfer'=>'Allow transfers','renew'=>'Allow renewals'] as $key=>$label){
                     $column=match($key){'enabled'=>'enabled',default=>$key.'_enabled'};
@@ -641,7 +636,6 @@ final class SettingsActions
         $a=self::allowedTerms($server,$tld);$ending=isset($a['ending'])?'.'.$a['ending']:'this TLD';
         $min=filter_var($data['min_years']??null,FILTER_VALIDATE_INT);$max=filter_var($data['max_years']??null,FILTER_VALIDATE_INT);
         $text=match($message){
-            'Valid term bounds required.'=>'Pick from '.($a['min']??1).' to '.($a['max']??10).', with the minimum no more than the maximum.',
             'Explicit verified widening required.'=>match(true){
                 $a!==null&&$a['register']===[]=>'This account is not set up to sell new '.$ending.' registrations. Change this under What you sell.',
                 $a!==null&&(!in_array($min,$a['register'],true)||!in_array($max,$a['register'],true))=>'This account is set up to sell '.$ending.' for '.self::years($a['register']).'. '.(count($a['register'])===max($a['register'])-min($a['register'])+1?'Pick from '.min($a['register']).' to '.max($a['register']).', or change What you sell.':'Pick only those, or change What you sell.'),

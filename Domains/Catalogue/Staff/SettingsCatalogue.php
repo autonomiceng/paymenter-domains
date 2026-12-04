@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState, Pricing, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState, Pricing, StaffCatalogue, TermSupport};
 
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
@@ -50,8 +50,8 @@ final class SettingsCatalogue
             $account=Account::where('server_id',$server)->sole();$t=Tld::findOrFail($tld);
             $catalogue=StaffCatalogue::routed();
             if($catalogue!==null){$facts=$catalogue->page(collect([$t]))[$t->id]['facts'];$safe=$catalogue->restorable($t);$register=$safe['register']?$facts->terms['register']:[];
-                $bounds=[...$register,$catalogue->setting($t,'min_years'),$catalogue->setting($t,'max_years')];
-                return ['ending'=>$t->tld,'register'=>$register,'min'=>min($bounds),'max'=>max($bounds),'register_allowed'=>$safe['register'],'transfer_allowed'=>$safe['transfer']];}
+                $max=max(TermSupport::MIN_YEARS,$catalogue->setting($t,'max_years'),...$register);
+                return ['ending'=>$t->tld,'register'=>$register,'max'=>$max,'register_allowed'=>$safe['register'],'transfer_allowed'=>$safe['transfer']];}
             return null;
         }catch(\Throwable){return null;}
     }

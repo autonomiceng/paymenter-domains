@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Catalogue\TermSupport};
 use InvalidArgumentException;
 
 /** Decimal pricing without floating-point money arithmetic. */
@@ -139,7 +139,7 @@ final class PricingRule
 
     public static function total(string $perYear, int $years): string
     {
-        if ($years < 1 || $years > 10) { throw new InvalidArgumentException('Terms are 1 to 10 years.'); }
+        if (!TermSupport::valid($years)) { throw new InvalidArgumentException('Terms are 1 to 10 years.'); }
         $minor = self::units($perYear, 2) * $years;
         if ($minor > 999999999999) { throw new InvalidArgumentException('The calculated price is too large.'); }
         return self::decimal($minor);

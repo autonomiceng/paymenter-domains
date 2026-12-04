@@ -23,7 +23,23 @@ final class TermSupport
             'states' => ['Active'], 'expiry_precision' => 'instant', 'horizon_years' => 10,
             'safe_boundary' => 'before_confirmed_expiry']]],
     ]]];
+    public const MIN_YEARS = 1;
+    public const MAX_YEARS = 10;
     public const HORIZON_YEARS = 10;
+
+    public static function valid(int $years): bool { return $years >= self::MIN_YEARS && $years <= self::MAX_YEARS; }
+    public static function years(): array { return range(self::MIN_YEARS, self::MAX_YEARS); }
+
+    /** Public renewal and transfer quotes are annual. */
+    public static function publicYears(string $action): array
+    { return $action === 'register' ? self::years() : [self::MIN_YEARS]; }
+
+    public static function parse(mixed $value): ?int
+    {
+        if (!is_string($value) || !preg_match('/^[1-9][0-9]*$/D', $value)) { return null; }
+        $years = (int) $value;
+        return self::valid($years) ? $years : null;
+    }
 
     /** The carried expansion is the reviewed authority version. A changed/removed approval
      * needs fresh provider facts, even when the old independent observation has not expired. */
@@ -54,15 +70,15 @@ final class TermSupport
     }
 
     /** Renewal years for one holding, keyed by years, inside the registry horizon from today.
-     * Year 1 is today's annual renewal. Each entry names its new expiry, exact cost and frozen rule, or why it is held. */
-    public static function renewal(string $registrar, string $tld, ?Facts $facts, array $costs,
+     * A missing catalogue (null costs) allows annual renewal only. Each term carries the new expiry and its exact cost or a reason it is held. */
+    public static function renewal(string $registrar, string $tld, ?Facts $facts, ?array $costs,
         \DateTimeImmutable $expiry, \DateTimeImmutable $now, array $exactQuotes = self::EXACT_QUOTES, Environment $environment = Environment::Live): array
     {
-        $registry = $now->modify('+'.self::HORIZON_YEARS.' years'); $out = [];
+        $out = [];
         $annual = self::current($costs['renew:1'] ?? null, $now);
-        foreach (range(1, self::HORIZON_YEARS) as $years) {
-            $until = self::addYears($expiry, $years);
-            if ($until > $registry) { break; }
+        foreach ($costs === null ? [1] : self::years() as $years) {
+            $until = self::extend($expiry, $years);
+            if (self::beyondHorizon($until, $now)) { break; }
             [$reason, $rule] = $years === 1 ? [null, null] : self::held($registrar, $tld, $facts, $costs, $years, $until, $now, $exactQuotes, $environment);
             $out[$years] = ['years' => $years, 'available' => $reason === null, 'reason' => $reason,
                 'expiry' => $until->format('Y-m-d'), 'cost' => $years === 1 ? $annual?->total : ($rule['cost']['amount'] ?? null), 'rule' => $rule];
@@ -115,20 +131,10 @@ final class TermSupport
     /** One price line: first year plus the renewal price for each later year, 2-decimal USD. */
     public static function lines(string $firstYear, string $renewal, int $years): array
     {
-        if ($years < 1 || $years > self::HORIZON_YEARS) { throw new \InvalidArgumentException('Terms are 1 to 10 years.'); }
+        if (!self::valid($years)) { throw new \InvalidArgumentException('Terms are 1 to 10 years.'); }
         $total = PricingRule::units($firstYear, 2) + PricingRule::units($renewal, 2) * ($years - 1);
         return ['years' => $years, 'first_year' => PricingRule::decimal(PricingRule::units($firstYear, 2)),
             'renewal' => PricingRule::decimal(PricingRule::units($renewal, 2)), 'renewal_years' => $years - 1, 'total' => PricingRule::decimal($total)];
-    }
-
-    /** Cart recheck of one line against current lines keyed by years; a null total is Missing. */
-    public static function recheck(int $years, string $was, array $current): array
-    {
-        $line = $current[$years] ?? null;
-        if ($line === null) { return ['state' => 'removed', 'was' => $was, 'now' => null]; }
-        $now = $line['total'] ?? null;
-        if ($now === null) { return ['state' => 'missing', 'was' => $was, 'now' => null]; }
-        return ['state' => PricingRule::units($now, 2) === PricingRule::units($was, 2) ? 'same' : 'changed', 'was' => $was, 'now' => $now];
     }
 
     private static function held(string $registrar, string $tld, ?Facts $facts, array $costs, int $years,
@@ -139,10 +145,10 @@ final class TermSupport
         if ($environment !== Environment::Test) { return ['live_proof_required', null]; }
         if ($facts === null) { return ['unknown_facts', null]; }
         if (!$facts->fresh($now)) { return ['stale_facts', null]; }
-        if ($facts->renewalSafe !== true || $facts->autoRenewOnly !== false || !in_array(1, $facts->terms['renew'] ?? [], true)) { return ['unsupported_facts', null]; }
+        if ($facts->renewalSafe !== true || $facts->autoRenewOnly !== false || !$facts->supports('renew', 1)) { return ['unsupported_facts', null]; }
         $family = ExpansionFacts::family($facts->expansion, 'ordinary', $now);
         if ($family === null) { return ['family_unreviewed', null]; }
-        if ($until > $now->modify('+'.$family['horizon_years'].' years')) { return ['horizon', null]; }
+        if (self::beyondHorizon($until, $now, $family['horizon_years'])) { return ['horizon', null]; }
         $term = ExpansionFacts::term($facts->expansion, 'renew', $years, $now);
         if ($term === null || !in_array($years, $family['terms'], true)) { return ['term_unreviewed', null]; }
         // Reviewed totals are stored in term units; annual observations cannot masquerade as a longer total.
@@ -157,14 +163,26 @@ final class TermSupport
             'family' => ['name' => 'ordinary'] + $pick($family, ['source', 'version', 'rule', 'reviewed_at', 'valid_until', 'states', 'expiry_precision', 'horizon_years', 'safe_boundary']),
             'term' => $pick($term, ['source', 'version', 'rule', 'reviewed_at', 'valid_until', 'price_unit']),
             'cost' => ['amount' => $cost->total, 'currency' => 'USD', 'source' => $cost->source, 'observed_at' => $cost->observedAt->format(DATE_ATOM)],
-            'boundary' => ['expiry' => $until->format('Y-m-d'), 'horizon' => $now->modify('+'.$family['horizon_years'].' years')->format(DATE_ATOM)]]];
+            'boundary' => ['expiry' => $until->format('Y-m-d'), 'horizon' => self::horizon($now, $family['horizon_years'])->format(DATE_ATOM)]]];
     }
 
-    /** Carbon addYearsNoOverflow without the framework: Feb 29 becomes Feb 28 in a common year. */
-    private static function addYears(\DateTimeImmutable $date, int $years): \DateTimeImmutable
+    /** Feb 29 becomes Feb 28 in a common year. Keep the expiry's date label. */
+    public static function extend(?\DateTimeImmutable $date, int $years): ?\DateTimeImmutable
     {
-        [$y, $m, $d] = array_map('intval', explode('-', $date->format('Y-m-d'))); $y += $years;
-        return $date->setDate($y, $m, min($d, (int) $date->setDate($y, $m, 1)->format('t')));
+        if ($date === null) { return null; }
+        $year = (int) $date->format('Y') + $years;
+        $month = (int) $date->format('m');
+        $first = $date->setDate($year, $month, 1);
+        return $first->setDate($year, $month, min((int) $date->format('d'), (int) $first->format('t')));
+    }
+
+    public static function horizon(\DateTimeImmutable $now, int $years = self::HORIZON_YEARS): \DateTimeImmutable
+    { return self::extend($now->setTimezone(new \DateTimeZone('UTC')), $years); }
+
+    /** Stored expiry and normalized RDAP dates are inclusive through the horizon day. */
+    public static function beyondHorizon(?\DateTimeImmutable $expiry, \DateTimeImmutable $now, int $years = self::HORIZON_YEARS): bool
+    {
+        return $expiry !== null && $expiry->format('Y-m-d') > self::horizon($now, $years)->format('Y-m-d');
     }
 
     private static function current(?Cost $cost, \DateTimeImmutable $now): ?Cost

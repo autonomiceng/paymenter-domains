@@ -34,7 +34,7 @@ final readonly class Intent
         $years = $rule['years'] ?? null; $rawCost = $rule['max_cost'] ?? null;
         $cost = $rawCost === null || $rawCost === '' ? null : PricingRule::wholesale((string) $rawCost);
         if (!in_array($rule['mode'] ?? null, ['all', 'except', 'only'], true)
-            || !is_int($years) || $years < 1 || $years > 10 || !is_bool($rule['transfers'] ?? null)
+            || !is_int($years) || !TermSupport::valid($years) || !is_bool($rule['transfers'] ?? null)
             || (($rule['max_cost'] ?? '') !== '' && $cost === null)) {
             throw new \InvalidArgumentException('Invalid sell rule.');
         }
@@ -47,7 +47,7 @@ final readonly class Intent
         public array $stops = [], public bool $salesPaused = false)
     {
         foreach ([$defaultLongest, $longest ?? $defaultLongest] as $years) {
-            if ($years < 1 || $years > 10) { throw new \InvalidArgumentException('Invalid intended term.'); }
+            if (!TermSupport::valid($years)) { throw new \InvalidArgumentException('Invalid intended term.'); }
         }
         if ($maxAnnualCost !== null) { PricingRule::units($maxAnnualCost); }
         if (array_diff($stops, ['register', 'renew', 'transfer']) !== []) {
