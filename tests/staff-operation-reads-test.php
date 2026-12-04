@@ -410,6 +410,21 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lostRenew->id]
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::button($lostRenew))->assertSee('Check status')
     // Whoever can record the answer can copy the request's facts for the support ticket; nothing else on the page offers them.
     ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\SupportDetails::LABEL)->assertSee('Our reference: Request #'.$lostRenew->id);
+$renewalAnswerOptions = static function () use ($staff, $lostRenew): array {
+    $page = Livewire::actingAs($staff)->test(ViewOperation::class, ['record' => $lostRenew->id])
+        ->mountAction('enom_answer')->assertActionMounted('enom_answer')->instance();
+    $form = $page->getSchema($page->getMountedActionSchemaName());
+    return array_keys($form->getFlatFields(withHidden: true)['outcome']->getOptions());
+};
+DB::beginTransaction();
+try {
+    $observations = DB::table(OperationSchema::EVIDENCE)->where([
+        'operation_id' => $lostRenew->id, 'kind' => 'observation',
+    ]);
+    same(1, $observations->delete(), 'The lost renewal retained one positive observation');
+    same(['accepted', 'not_processed'], $renewalAnswerOptions(), 'A lost reply without proof offers both answers');
+} finally { DB::rollBack(); }
+same(['accepted'], $renewalAnswerOptions(), 'A lost reply with retained expiry proof offers only the processed answer');
 // The copied details survive any account name: a quote or an entity in it never cuts the text or becomes markup.
 $serverName=\App\Models\Server::whereKey($lostRenew->server_id)->value('name');
 \App\Models\Server::whereKey($lostRenew->server_id)->update(['name'=>'Enom "Primary" &amp; <b>main</b>']);

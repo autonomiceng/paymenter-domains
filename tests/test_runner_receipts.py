@@ -320,6 +320,40 @@ sudo() {
             self.assertEqual(missing.returncode, 1, missing.stderr)
             self.assertFalse(missing.stdout)
 
+    def test_hosted_runc_diagnostics_keep_available_proc_fields(self):
+        suite = runner.php_suite
+        fields = {'exe': ('42/exe', '/fixture/runc'), 'profile': ('42/attr/apparmor/current', 'runc-profile'),
+                  'service_profile': ('self/attr/apparmor/current', 'service-profile')}
+        unavailable = mock.Mock(side_effect=OSError('unavailable'))
+        for missing in fields:
+            reads = {Path('/proc')/path: mock.Mock(return_value=value)
+                     for field, (path, value) in fields.items() if field != missing}
+            read = mock.Mock(side_effect=lambda path: reads.get(path, unavailable)())
+            with self.subTest(missing=missing), contextlib.redirect_stderr(io.StringIO()) as stderr, \
+                 mock.patch.object(Path, 'readlink', autospec=True, side_effect=read), \
+                 mock.patch.object(Path, 'read_text', autospec=True, side_effect=read):
+                suite.log_runc_attachment(42)
+                for field in fields.keys() - {missing}:
+                    self.assertIn(f'{field}={fields[field][1]}', stderr.getvalue())
+
+    def test_failed_scope_launch_keeps_startup_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            launcher = Path(directory)/'systemd-run'
+            launcher.write_text('#!/bin/sh\nexit 29\n')
+            launcher.chmod(0o700)
+            probe = '''from pathlib import Path
+import php_suite
+php_suite.CGROUP = Path.cwd()
+php_suite.membership = lambda: Path('/fixture.slice')
+php_suite.domains(Path.cwd(), [], coverage='full')
+'''
+            result = subprocess.run([sys.executable, '-B', '-c', probe], cwd=directory, capture_output=True, timeout=10,
+                                    env=dict(PATH=directory, TMPDIR=directory, PYTHONPATH=str(ROOT/'scripts')))
+            self.assertEqual(result.returncode, 29, result.stderr.decode())
+            receipt, = Path(directory).glob('domains-tests-*/receipt.json')
+            expected = dict(complete=False, phase='setup', coverage='full', runtime_unchanged=False)
+            self.assertEqual(json.loads(receipt.read_text()), expected)
+
     def test_container_forwards_mounted_timing_receipt_and_requires_complete_output(self):
         suite = runner.php_suite
         with tempfile.TemporaryDirectory() as directory:
@@ -365,30 +399,32 @@ sudo() {
 
     def test_container_setup_failure_leaves_an_incomplete_receipt(self):
         suite = runner.php_suite
-        for reason in ('cgroup', 'dependency', 'alternates'):
+        for reason in ('cgroup', 'dotenv', 'alternates'):
             with self.subTest(reason=reason), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                root = Path(directory).resolve()
                 group = root/'cgroup'/'fixture.scope'
                 group.mkdir(parents=True)
                 (group/'cgroup.procs').write_text(str(os.getpid()))
                 (group/'cgroup.subtree_control').write_text('memory')
                 app = root/'paymenter'
                 app.mkdir()
-                if reason == 'dependency':
+                if reason == 'dotenv':
                     (app/'.env').touch()
-                expected = RuntimeError if reason == 'cgroup' else ValueError
                 admitted = (contextlib.nullcontext() if reason == 'cgroup' else
                             mock.patch.object(suite, 'grant_scope', return_value=group))
                 with admitted, mock.patch.dict(os.environ, {'PAYMENTER_TEST_APP': str(app)}, clear=True), \
                      mock.patch.object(suite, 'CGROUP', group.parent), \
                      mock.patch.object(suite, 'membership', return_value=Path('/fixture.scope')), \
                      mock.patch.object(tempfile, 'tempdir', directory), \
-                     mock.patch.object(suite, 'git_inputs', side_effect=ValueError('Invalid Git alternate object directory.')), \
+                     mock.patch.object(suite, 'git_inputs', side_effect=ValueError('Invalid Git alternate object directory.')) as git_inputs, \
                      mock.patch.object(suite, 'image_root') as image, contextlib.redirect_stderr(io.StringIO()):
-                    with self.assertRaises(expected) as failure:
+                    with self.assertRaises(RuntimeError if reason == 'cgroup' else ValueError) as failure:
                         suite.domains(root, [], coverage='full')
                 if reason == 'cgroup':
                     self.assertIn('delegated memory controller', str(failure.exception))
+                if reason == 'dotenv':
+                    self.assertIn('pristine development dependency', str(failure.exception))
+                    git_inputs.assert_not_called()
                 image.assert_not_called()
                 receipt, = root.glob('domains-tests-*/receipt.json')
                 self.assertEqual(json.loads(receipt.read_text()),
