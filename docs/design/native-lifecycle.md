@@ -156,11 +156,13 @@ late-money or native Active
 discrepancies for staff review. They never reopen registrar work.
 
 Refund rules are unchanged: current full signed funding, exact eligible line, definitely-unsent
-negative proof, and one atomic account credit/refund marker. Acquisition credit rejects the
-owned acquisition and cancels its native service (`D/Domains/Services/Refunds.php:41–73`).
-Sent/possibly-sent/unknown acquisitions, fallback purchases and sent transfer rejection grant no
-credit (`D/Domains/Services/RefundProof.php:9–20,40–49`;
-`D/Domains/Services/RefundProof.php:70–85`). No automatic gateway refund exists.
+negative proof or a matched final registrar answer, and one atomic account credit/refund marker.
+Acquisition credit rejects the owned acquisition and cancels its native service
+(`D/Domains/Services/Refunds.php:41–73`). Possibly-sent/unknown acquisitions and fallback purchases
+grant no credit (`D/Domains/Services/RefundProof.php:70–85`). A sent purchase is returnable only on
+a matched final registrar answer, a proved registration refusal or a transfer rejection whose final
+accounting matches, and a paid invoice then needs staff review (`D/Domains/Services/RefundProof.php:33–68`;
+`D/Domains/Money/Returns/CreditsRejectedRequests.php:99–103`). No automatic gateway refund exists.
 
 ## Credentials and unsupported native features
 
