@@ -2,9 +2,38 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
+use Paymenter\Extensions\Servers\Domains\Services\ManagementPayload;
 /** Pure provider deltas and unique independent readback. No grants, queue or sender. */
 final class DnsSequence
 {
+    public const DEFAULT_TTL=7207;
+
+    /** Show only the editable fields and the TTLs. IDs remain on the server. */
+    public static function editor(array $inventory): array
+    {
+        $digest=self::digest($inventory);$records=[];$ttls=[];$fixed=[];
+        foreach ($inventory['records'] as $row) {
+            if (in_array($row['type'],Dns::STANDARD,true)) {
+                $records[]=['name'=>$row['name'],'type'=>$row['type'],'address'=>$row['address'],'mx_pref'=>$row['mx_pref']];$ttls[]=$row['ttl']??null;
+            } else { $fixed[]=['name'=>$row['name'],'type'=>$row['type'],'address'=>$row['address'],'ttl'=>$row['ttl']??null]; }
+        }
+        return compact('records','ttls','fixed','digest');
+    }
+    public static function replacement(array $inventory,#[\SensitiveParameter] array $payload): array
+    {
+        if (self::digest($inventory)!==($payload['preimage_digest']??null)) { throw new \DomainException('Current records required.'); }
+        $saved=array_values(array_filter($inventory['records'],fn($row)=>in_array($row['type'],Dns::STANDARD,true)));
+        $originals=ManagementPayload::recordSources($payload,$saved,'dns');$desired=[];
+        foreach ($payload['records'] as $i=>$row) {
+            $old=$originals[$i]??null;$type=strtoupper($row['type']);$keep=$old!==null&&$old['type']===$type;
+            $desired[]=['name'=>$row['name'],'type'=>$type,'address'=>$row['address'],'mx_pref'=>$type==='MX'?$row['mx_pref']:10,
+                ...($keep?['record_id'=>$old['record_id']]:[]),'ttl'=>$keep?$old['ttl']:self::DEFAULT_TTL];
+        }
+        return ['records'=>$desired,'preimage'=>$inventory['records']];
+    }
+    private static function digest(array $inventory): string
+    { return hash('sha256',json_encode(self::records($inventory),JSON_THROW_ON_ERROR)); }
+
     public static function plan(string $name, array $inventory, array $desired): array
     {
         $before=self::records($inventory);

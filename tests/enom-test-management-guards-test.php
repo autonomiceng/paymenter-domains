@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement as Policy,
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 app()->instance(Clock::class,$clock);EnomTestSendLimitSchema::install();
 [$d,$driver]=$holding(placeholderComFixtureName('management-test-policy-placeholder.com'));$b=$driver->capabilities()->binding;
+$driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$exchange,testManagement:true);
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true,'domains.enom_test_sends_per_day'=>1000]);
 $setting=$product->server->settings()->firstOrNew(['key'=>Policy::KEY]);$setting->encrypted=true;$setting->type='string';$setting->value=json_encode(['fingerprint'=>$b->fingerprint,...Policy::protocol()]);$setting->save();
 foreach([false,'true',1,null] as $off){config(['domains.enom_writes.management'=>$off]);expect(!Policy::enabled($b),'Strict boolean opt-in');}config(['domains.enom_writes.management'=>true]);
@@ -41,7 +42,7 @@ $liveSetting->value=json_encode([...$legacyLive,'route'=>'https://resellertest.e
 expect(!Policy::stored($live),'Wrong-environment legacy route refused');
 $liveSetting->value=json_encode(['fingerprint'=>$live->fingerprint,'feature'=>'management','version'=>1]);$liveSetting->save();
 expect(Policy::stored($live)&&!Policy::accepted($live),'New Live consent still requires activation');
-$engine=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true,testManagement:true);
+$engine=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 foreach(['domains.enom_writes.management'=>false,'domains.enom_catalogue.enabled'=>false,'domains.enom_identity.environment'=>'live'] as $key=>$value){$old=config($key);config([$key=>$value]);commerceReject(fn()=>$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256',$key),$driver));config([$key=>$old]);}
 $op=$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256','proof'),$driver);$valid=['seal'=>'sealed','send_state'=>'definitely_unsent','management_claim'=>str_repeat('a',32),'management_test_unsent'=>true];
 foreach (['management_unsent', 'management_test_unsent'] as $marker) {

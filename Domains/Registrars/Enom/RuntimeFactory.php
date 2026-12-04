@@ -25,7 +25,7 @@ final class RuntimeFactory
         $wire=new self($binding,$credentials,EnomTestTransfer::enabled($binding));
         return static fn()=>RuntimeComposition::make($binding,$bindings,$clock,$features,$accepted,$renewalAccepted,$precheck,
             new Registration($binding,$wire->exchange('registration')),new Transfer($binding,$wire->exchange('transfer')),
-            $wire->exchange('renewal'),new Management($binding,$wire->exchange('management')),$managementAccepted,testManagement:$testManagement,
+            $wire->exchange('renewal'),new Management($binding,$wire->exchange('management'),$testManagement),$managementAccepted,
             observationReader:new ObservationReader($binding,$wire->exchange('management')));
     }
 

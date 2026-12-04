@@ -25,5 +25,5 @@ same([],array_values(array_intersect($asked,['dnsListRecords','dnsSecListRecords
 same(['unsupported','unsupported'],[$reader->observationCapabilities()['families']['dns'],$reader->observationCapabilities()['families']['ds']],'DNS records and DNSSEC are reported as not offered');
 same([null,'complete','complete'],[$out['failed_family']??null,$out['glue']['state'],$out['settings']['contacts']['state']],'Glue and contacts are read in full');
 ObservationRecords::save($d,$out,$clock->now(),$reader->observationCapabilities());
-same(false,ObservationRecords::incomplete($d->fresh()),'Families NameSilo does not offer are not a failed sync');
+same(null,\Paymenter\Extensions\Servers\Domains\Services\RecordInventory::firstIncomplete(ObservationRecords::current($d->fresh())),'Families NameSilo does not offer are not a failed sync');
 $nativeSuccessful=true; echo "NameSilo sync reads only what is offered passed.\n";

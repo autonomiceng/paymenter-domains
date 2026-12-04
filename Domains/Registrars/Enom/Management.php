@@ -3,14 +3,35 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
-use Paymenter\Extensions\Servers\Domains\Services\BalanceReads;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceReads, EnomTestCallLimit, EnomTestCalls, EnomTestManagement, EnomTestWriteReservation, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, ManagementRequest, ManagementResult, PrivacyMode, RequestContext, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ManagementCommand as M, ProtocolResult, ReadCommand as R, ResponseParser};
 final class Management extends ManagementProtocol
 {
+    public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly bool $testManagement = false)
+    { parent::__construct($binding, $exchange); }
+    protected function changeAccepted(AccountBinding $current): bool
+    { return !$this->testManagement || EnomTestManagement::accepted($current); }
+    protected function checkChange(AccountBinding $current, string $action, bool $correction): void
+    { if ($this->testManagement) { EnomTestManagement::requireAction($current, $action, $correction); } }
+    protected function withinProviderReservation(Operation $op, \Closure $work): mixed
+    {
+        $enter = fn() => $work(EnomTestCalls::refusalGeneration());
+        if (!$this->testManagement || !EnomTestManagement::enabled($this->binding)) { return $enter(); }
+        if (!$this->matchesOperation($op)) { throw new WriteHeld('write_acceptance_required'); }
+        return EnomTestWriteReservation::run($this->binding, 'management', (int)$op->id, $enter);
+    }
+    protected function providerSendRefusal(int $id, bool $sealed, bool $free, \Throwable $error, int $generation): ?string
+    {
+        return $this->testManagement && (!$sealed && EnomTestCalls::refusedSince($generation)
+            || $free && $error instanceof EnomTestCallLimit && EnomTestWriteReservation::unconsumed($this->binding, 'management', $id))
+            ? 'test_capacity' : null;
+    }
     public function observationCapabilities(): array
-    { return ['revision'=>'enom-records-1','families'=>array_fill_keys(['dns','srv','ds','glue'],'supported')]; }
+    { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey); }
     public function capabilities(): Capabilities
     { return new Capabilities($this->binding, array_fill_keys(['nameservers','contacts','lock','privacy','dns','ds','glue','auto_renew_off','auth_code_email'],new Capability(Support::Supported))+['auth_code_display'=>new Capability(Support::Unsupported)],PrivacyMode::Paid); }
     public function validate(string $action, #[\SensitiveParameter] array $payload, string $name): array { return ManagementInput::validate($action,$payload,$name); }
@@ -75,6 +96,17 @@ final class Management extends ManagementProtocol
         $hosts=$out['glue']['records'];
         if (count($hosts)>$limit) { $out['glue']['records']=array_slice($hosts,$limit,null,true)+array_slice($hosts,0,$limit,true); }
         return $out;
+    }
+    protected function preparationKeys(string $action, #[\SensitiveParameter] array $frozen, #[\SensitiveParameter] array $prepared): array
+    {
+        if ($action === 'glue_update') { return ['old_ip']; }
+        if (!in_array($action, ['privacy_purchase', 'privacy_renew'], true)) { return []; }
+        // Purchase target follows dispatch day; renewal target follows its frozen base.
+        foreach ($action === 'privacy_purchase' ? ['base'] : ['base', 'expected'] as $field) {
+            if (isset($frozen['privacy_terms'])
+                && ($prepared['privacy_terms'][$field] ?? null) !== ($frozen['privacy_terms'][$field] ?? null)) { throw new \DomainException('Privacy obligation changed.'); }
+        }
+        return ['privacy_terms'];
     }
     public function prepare(ManagementRequest $r, RequestContext $c): array { return $this->preflight($r,$c,false); }
     public function billingTerms(ManagementRequest $r, RequestContext $c): array { return $this->preflight($r,$c,true); }

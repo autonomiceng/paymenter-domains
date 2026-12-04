@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, OwnedDomains, OwnerPorts, OwnerSetup, OwnerFormValidation, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactRecovery, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 /** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
@@ -78,7 +78,7 @@ final readonly class OwnerActionController
                 $request->request->set('records',$p['records']??[]);
             }
             if ($action==='nameservers' && ($p['fill_site_default']??null)==='1') {
-                $servers=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::defaults($d,$this->ports);
+                $servers=\Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers::choice($d,$this->ports)['servers'];
                 if (!$servers) { throw new OwnerFormValidation(['nameservers']); }
                 unset($p['confirmed']);$request->request->remove('confirmed');
                 $p['nameservers']=implode("\n",$servers);
@@ -92,31 +92,29 @@ final readonly class OwnerActionController
         $owned=$this->owners->owned($request->user(),$domain); $context='owner:'.$domain.':'.$action;
         $nonce=FormKeys::verify($request,$context); FormKeys::consume($request,$context);
         try { $work($nonce); return redirect()->route('domains.domains.show',$domain)->with('domains_status',$message); }
-        catch (\Paymenter\Extensions\Servers\Domains\Services\OwnerConfirmRequired) {
-            // Without script the confirm step renders inline on the same page, with the submitted values kept.
-            $view=(new OwnedDomainController($this->owners))->show($request,$domain);
-            $dto=\Paymenter\Extensions\Servers\Domains\Services\OwnerRecordDraft::apply($view->getData()['domain'],$action,$request->request->all(),confirm:true);
-            return response($view->with(['domain'=>$dto]),422)->header('Cache-Control','no-store, private');
-        } catch (\Paymenter\Extensions\Servers\Domains\Services\OwnerFormValidation $error) {
-            if (in_array($action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true)) {
-                $view=(new OwnedDomainController($this->owners))->show($request,$domain);
-                $dto=\Paymenter\Extensions\Servers\Domains\Services\OwnerRecordDraft::apply($view->getData()['domain'],$action,$request->request->all());
-                $messages=in_array($action,['ds_delete','glue_delete'],true)?['owner_action'=>'We couldn’t save this change. Reload the page and try again.']:$error->messages($dto->name,$request->request->all());
-                $errors=(new \Illuminate\Support\ViewErrorBag)->put('default',new \Illuminate\Support\MessageBag($messages));
-                return response($view->with(['domain'=>$dto,'errors'=>$errors]),422)->header('Cache-Control','no-store, private');
+        catch (OwnerConfirmRequired|OwnerFormValidation $error) {
+            $input=$request->request->all();$confirm=$error instanceof OwnerConfirmRequired;
+            if (!$confirm && !in_array($action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true)) {
+                return $this->failed($request,$domain,$action,$error->messages($owned->domain,$input,$owned->registrar_key));
             }
-            return $this->failed($request,$domain,$action,$error->messages($owned->domain,$request->request->all(),$owned->registrar_key));
+            $view=(new OwnedDomainController($this->owners))->show($request,$domain);
+            $view->with('domain',OwnerRecordDraft::apply($view->getData()['domain'],$action,$input,confirm:$confirm));
+            if (!$confirm) {
+                $messages=in_array($action,['ds_delete','glue_delete'],true)?['owner_action'=>'We couldn’t save this change. Reload the page and try again.']:$error->messages($owned->domain,$input,$owned->registrar_key);
+                $view->with('errors',(new \Illuminate\Support\ViewErrorBag)->put('default',new \Illuminate\Support\MessageBag($messages)));
+            }
+            return response($view,422)->header('Cache-Control','no-store, private');
         } catch (\Paymenter\Extensions\Servers\Domains\Services\SetupValidation $error) {
             return $this->failed($request,$domain,$action,array_intersect_key([
                 'nameservers'=>$owned->registrar_key==='enom'&&$this->owners->operation($owned)?->action==='transfer'?'Keep your current nameservers during this transfer. You can change them after the transfer finishes.':'These nameservers cannot be used for this order. Contact support.','privacy'=>'WHOIS privacy isn’t available for this domain.'],array_flip($error->fields)));
         } catch (\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error) {
+            $messages=OwnerFormValidation::contact($error)->messages($owned->domain,[],$owned->registrar_key);
             if ($action==='recovery') {
                 $view=(new OwnedDomainController($this->owners))->setup($request,$domain);
-                $messages=OwnerFormValidation::contact($error)->messages($owned->domain,registrar:$owned->registrar_key);
                 $errors=(new \Illuminate\Support\ViewErrorBag)->put('default',new \Illuminate\Support\MessageBag($messages));
                 return response($view->with(['recoveryContact'=>$request->request->all()['contact']??[], 'saveAccount'=>($request->request->all()['save_account']??'0')==='1', 'errors'=>$errors]),422)->header('Cache-Control','no-store, private');
             }
-            return $this->failed($request,$domain,$action,OwnerFormValidation::contact($error)->messages($owned->domain,registrar:$owned->registrar_key));
+            return $this->failed($request,$domain,$action,$messages);
         } catch (\Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale) {
             // Nothing typed is kept, so Edit opens on the current saved details.
             return redirect()->route('domains.domains.show',$domain)->withErrors(['owner_action'=>\Paymenter\Extensions\Servers\Domains\Services\OwnerFormStale::MESSAGE]);
@@ -128,10 +126,10 @@ final readonly class OwnerActionController
         $input=[];$p=$request->request->all();
         if (in_array($action,['contacts','contact_profile'],true)) {
             $contact=is_array($p['contact']??null)?$p['contact']:[];$input['contact']=[];
-            foreach (array_keys(\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::limits('enom')) as $field) {
+            foreach (ContactDetails::FIELDS as $field) {
                 if (array_key_exists($field,$contact) && ($contact[$field]===null || is_string($contact[$field]) && strlen($contact[$field])<=4096)) { $input['contact'][$field]=$contact[$field]??''; }
             }
-            if (is_string($p['role']??null) && in_array($p['role'],['all',...\Paymenter\Extensions\Servers\Domains\Services\ContactDetails::ROLES],true)) { $input['role']=$p['role']; }
+            if (is_string($p['role']??null) && in_array($p['role'],['all',...ContactDetails::ROLES],true)) { $input['role']=$p['role']; }
         }
         if (in_array($action,['nameservers','setup'],true) && is_string($p['nameservers']??null) && strlen($p['nameservers'])<=4096) { $input['nameservers']=$p['nameservers']; }
         if ($action==='setup' && in_array($p['privacy']??null,['0','1'],true)) { $input['privacy']=$p['privacy']; }

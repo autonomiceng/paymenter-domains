@@ -165,7 +165,7 @@ final class ObservationProjection
         $out=[...$read,'at'=>$r['at']??null,'last_complete_at'=>$r['last_complete_at']??null,
             'stale'=>$failed||!$r||new \DateTimeImmutable($r['at'])<=$now->modify('-1 day'),
             'resume'=>ObservationRecords::held($d)&&$read['next_read']===null,'failed_family'=>ObservationRecords::held($d)?($d->observation['record_hold']['family']??null):null,'families'=>[],'settings'=>[]];
-        foreach (['families'=>RecordFormat::FAMILIES,'settings'=>['nameservers','contacts','flags']] as $group=>$kinds) {
+        foreach (['families'=>RecordInventory::FAMILIES,'settings'=>RecordInventory::SETTINGS] as $group=>$kinds) {
             foreach ($kinds as $kind) {
                 $f=$r[$group][$kind]??[];$out[$group][$kind]=[
                     // A legacy snapshot has no settings group: that read never covered them.

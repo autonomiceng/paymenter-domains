@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Services\OwnerFormValidation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 /** Browser input grammar only. Provider and operation validation still apply. */
 final class OwnerNameservers
 {
@@ -12,7 +13,7 @@ final class OwnerNameservers
     }
     public static function parse(#[\SensitiveParameter] mixed $text,bool $defaults,string $registrar,?string $purchaseDomain=null): array
     {
-        $max=$registrar==='enom'?12:13;
+        $max=Accounts::nameserverLimit($registrar);
         $fail=static function(string $kind,?int $row=null)use($defaults,$max):never {
             throw new OwnerFormValidation(['nameservers'],['kind'=>$kind,'row'=>$row,'defaults'=>$defaults,'max'=>$max]);
         };
@@ -26,8 +27,7 @@ final class OwnerNameservers
         foreach ($lines as $i=>$line) {
             $host=strtolower(str_ends_with($line,'.')?substr($line,0,-1):$line);
             if (strlen($host)>253||str_ends_with($host,'.')||!filter_var($host,FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)||!str_contains($host,'.')
-                ||filter_var($host,FILTER_VALIDATE_IP)||($registrar==='namesilo'&&preg_match('/\.[0-9]+$/D',$host))) { $fail('hostname',$i); }
-            if ($registrar==='namesilo'&&$purchaseDomain===null&&!preg_match('/[a-z]/',substr($host,strrpos($host,'.')+1))) { $fail('hostname',$i); }
+                ||filter_var($host,FILTER_VALIDATE_IP)||!Accounts::nameserverSuffix($registrar,$host,$purchaseDomain!==null)) { $fail('hostname',$i); }
             if ($purchaseDomain!==null&&$registrar==='namesilo') {
                 foreach (explode('.',$host) as $label) { if (str_starts_with($label,'xn--')) { $fail('hostname',$i); } }
                 if ($host===$purchaseDomain||str_ends_with($host,'.'.$purchaseDomain)) { $fail('external',$i); }

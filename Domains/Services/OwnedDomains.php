@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\OwnedDomain, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Dns;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
@@ -20,8 +20,6 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, Recei
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 final readonly class OwnedDomains
 {
-    /** Legacy registrar-reset evidence only; management forms use the saved site DNS choice. */
-    public const DEFAULT_NAMESERVERS=['dns1.name-services.com','dns2.name-services.com','dns3.name-services.com','dns4.name-services.com','dns5.name-services.com'];
     /** Owner and staff see the same reason and next step while records can't be changed here. */
     public const DNS_OFF='You can’t change DNS records here yet. Contact support for a change.';
     /** History change label for each management request action. */
@@ -181,7 +179,7 @@ final readonly class OwnedDomains
     }
     /** Who sends it: the registrar mails the code itself, so no mail from us follows. */
     public static function authCodeSender(Domain $d): string
-    { return $d->registrar_key==='namesilo'?'NameSilo':'Enom'; }
+    { return Accounts::displayName($d->registrar_key)??'Enom'; }
     /** The domain and registrar take this change at all, whatever a switch says right now. */
     private static function supported(Domain $d, ?Capabilities $caps, string $cap): bool
     { return $d->status==='active' && $d->service?->status==='active' && $caps?->get($cap==='srv'?'dns':$cap)->support===Support::Supported; }
@@ -278,11 +276,11 @@ final readonly class OwnedDomains
             $label=['contacts'=>'Contacts','nameservers'=>'Nameservers','privacy'=>'WHOIS privacy','auto_renew'=>'Auto-renew'][$row['section']??'']??null;
             if ($label) { $progress[]=['label'=>$label,'state'=>'Under review','date'=>$entries->firstWhere('operation_key',$row['operation_key']??null)?->updated_at?->toIso8601String()]; }
         }
-        if ($caps) { $setup['maxNameservers']=$d->registrar_key==='enom'?12:13; }
+        if ($caps) { $setup['maxNameservers']=Accounts::nameserverLimit($d->registrar_key); }
         try { $contactOperations=$forms?self::contactOperations($d):collect(); $contacts=self::contacts($d,$contactOperations); } catch (\Throwable) { $contacts=null; }
         if ($forms) {
             $labels=['glue'=>'Glue records','nameservers'=>'Nameservers','contacts'=>'Contacts','lock'=>'Transfer lock','privacy'=>'WHOIS privacy','auto_renew_off'=>'Renewal settings','auth_code_email'=>'Auth code'];
-            if ($d->registrar_key==='enom') { $labels+=['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DNSSEC','glue'=>'Glue records']; }
+            if ($d->registrar_key==='enom') { $labels+=['dns'=>'DNS records','srv'=>'SRV records','ds'=>'DNSSEC']; }
             if ($d->registrar_key==='namesilo') { $labels+=['dns'=>'DNS records']; }
             foreach ($labels as $cap=>$label) {
                 $supported=self::supported($d,$caps,$cap);
@@ -319,12 +317,12 @@ final readonly class OwnedDomains
             $recordCheckHeld=$forms&&$management&&ObservationRecords::stopped($d)&&!DepartureChecks::suspected($d);
             foreach ($management as &$section) { $section['recordCheckHeld']=$recordCheckHeld; } unset($section);
             foreach (['dns','srv','ds','glue'] as $kind) {
-                if (isset($management[$kind])) { $management[$kind]['records']=$records[$kind]??null; $management[$kind]['asOf']=$kind==='glue'?GlueRecords::asOf($d,$sections):($sections[$kind]['at']??null); if ($kind==='glue') { $management[$kind]['ipv4Only']=$d->registrar_key==='namesilo'; } }
-                if (isset($management[$kind])&&in_array($kind,['dns','srv'],true)&&isset($records[$kind])&&$d->registrar_key==='enom') { $management[$kind]['digest']=ManagementPayload::digest($records[$kind],$kind); }
+                if (isset($management[$kind])) { $management[$kind]['records']=$records[$kind]??null; $management[$kind]['asOf']=$kind==='glue'?GlueRecords::asOf($d,$sections):($sections[$kind]['at']??null); if ($kind==='glue') { $management[$kind]['ipv4Only']=RegistrarRegistry::ipv4Glue($d->registrar_key); } }
+                if (isset($management[$kind])&&in_array($kind,['dns','srv'],true)&&isset($records[$kind])&&!RegistrarRegistry::dnsDelta($d->registrar_key)) { $management[$kind]['digest']=ManagementPayload::digest($records[$kind],$kind); }
             }
             // NameSilo: standard rows are editable, others are shown as read; the digest covers the whole saved list.
-            if (isset($management['dns'])&&$d->registrar_key==='namesilo') {
-                $management['dns']=['fixed'=>$records['dns_fixed']??[],'ttls'=>$records['dns_ttls']??[],'digest'=>$records['dns_digest']??null,'types'=>Dns::STANDARD,'sources'=>true]+$management['dns'];
+            if (isset($management['dns'])&&RegistrarRegistry::dnsDelta($d->registrar_key)) {
+                $management['dns']=['fixed'=>$records['dns_fixed']??[],'ttls'=>$records['dns_ttls']??[],'digest'=>$records['dns_digest']??null,'types'=>RegistrarRegistry::dnsEditTypes($d->registrar_key),'sources'=>true]+$management['dns'];
             }
         }
         $renewal=$state->renewal; $price=null;
@@ -426,8 +424,7 @@ final readonly class OwnedDomains
     /** The editor: one form for the whole domain, prefilled from the owner, the role every registrar reads back. */
     private static function contactForm(Domain $d, array $saved): array
     {
-        $staged = $d->registrar_key === 'namesilo';
-        return ['staged' => $staged, 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? []];
+        return ['staged' => $d->registrar_key==='namesilo', 'limits' => ContactDetails::limits($d->registrar_key), 'saved' => $saved['registrant'] ?? []];
     }
     /** The owner's name and email from contacts(), or null. */
     public static function owner(array $contacts): ?array

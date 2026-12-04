@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,ManagementRequest,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationProjection, ObservationSchema, ObservationWork, ReadDeferred};
-use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
+use Paymenter\Extensions\Servers\Domains\Management\Records\{GlueRecords,OwnerRecords};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 // NS15 uses the native encrypted model and existing synthetic provider transport: a plain codec cannot prove owner authority.
 [$d,$driver,$original]=$holding(placeholderComFixtureName('ns15-enom-placeholder.com'));
@@ -27,17 +27,31 @@ same('partial',$view['settings']['contacts']['state'],'Staff can identify failed
 $state->contacts=array_fill_keys(['registrant','admin','tech','auxbilling'],['FirstName'=>'Synthetic','LastName'=>'Person','Address1'=>'1 Example Street','City'=>'Portland','PostalCode'=>'97201','Country'=>'US','EmailAddress'=>'synthetic@example.com','Phone'=>'+1.5035550123']);
 $discovered=$ns15->discover($request,$ctx());
 ObservationRecords::save($d->fresh(),$discovered,$clock->now(),$ns15->observationCapabilities());
-same(false,ObservationRecords::incomplete($d->fresh()),'Successful bounded partial Enom glue is sufficient');
+same(null,\Paymenter\Extensions\Servers\Domains\Services\RecordInventory::firstIncomplete(ObservationRecords::current($d->fresh())),'Successful bounded partial Enom glue is sufficient');
 $good=$d->fresh()->observation['records'];
 $state->fault='GetDomainSRVHosts';$state->calls=[];$clock->instant=$clock->now()->modify('+1 minute');
 $partial=$ns15->discover($request,$ctx());
 ObservationRecords::save($d->fresh(),$partial,$clock->now(),$ns15->observationCapabilities());
-expect(ObservationRecords::incomplete($d->fresh()),'Failed expected Enom family needs resume');
+expect(\Paymenter\Extensions\Servers\Domains\Services\RecordInventory::firstIncomplete(ObservationRecords::current($d->fresh()))!==null,'Failed expected Enom family needs resume');
 same('complete',$d->fresh()->observation['records']['families']['dns']['state'],'Independent DNS remains complete');
 same($good['at'],ObservationProjection::recordStatus($d->fresh(),$clock->now())['families']['srv']['last_good_at'],'Failed family retains last-good time');
 expect(!in_array('GetDnsSec',array_column($state->calls,0),true),'Reader stops after first failed wire');
 $state->fault='';
 $future=$d->fresh()->observation;$future['records']['at']=$clock->now()->modify('+1 hour')->format(DATE_ATOM);$d->update(['observation'=>$future]);
 same(null,ObservationRecords::current($d->fresh(),$clock->now()),'Future inventory grants no current authority');
+
+// A preflight IP outside this Sync's host rotation cannot invalidate independent settings evidence.
+$discovered['glue']['candidates']=array_map(fn($i)=>'ns'.$i.'.'.$d->domain,range(1,13));
+ObservationRecords::save($d->fresh(),$discovered,$clock->now(),$ns15->observationCapabilities());
+GlueRecords::prepared($d->fresh(),['glue'=>['host'=>'ns14.'.$d->domain,'ip'=>'10.0.0.1']],$clock->now());
+$state->contacts['registrant']['FirstName']='Updated';$state->calls=[];
+$observation->nameservers=$state->ns;
+$clock->instant=$clock->now()->modify('+61 seconds');
+(new DomainObservation($readBindings,$clock,$budget,observationReader:fn()=>$ns15))->run($d->id);
+expect(in_array('GetContacts',array_column($state->calls,0),true),'Sync reaches the dedicated contacts read');
+$status=ObservationProjection::recordStatus($d->fresh(),$clock->now());
+same('Updated',$status['settings']['contacts']['facts']['contacts']['registrant']['first_name']??null,'Sync saves fresh contacts despite rejected glue');
+same(['complete','complete','complete'],array_column($status['settings'],'state'),'Independent settings stay complete');
+same(['glue','unknown',[]],[$status['failed_family'],$status['families']['glue']['state'],$status['families']['glue']['records']],'Rejected glue stays unknown and requires a fresh read');
 
 $nativeSuccessful=true;echo "Versioned dedicated Enom records, partial contacts, last-good evidence and future refusal passed.\n";

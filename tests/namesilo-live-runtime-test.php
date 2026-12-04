@@ -111,7 +111,7 @@ same(4,$usage()['used'],'Daily worker uses admitted accounting');
 $composition=static fn()=>(new \ReflectionMethod(RuntimePorts::class,'composition'))->invoke($ports,$account);
 $initial=$composition();
 foreach(RuntimePorts::TYPES as $key=>$type){expect($initial[$key] instanceof $type,'Real shared runtime port: '.$key);}
-expect($initial['observation_dedicated']&&$initial['observation_reader'] instanceof ObservationReader,'Dedicated read-only observation is installed');
+expect($ports->dedicatedObservationReader($binding) instanceof ObservationReader,'Dedicated read-only observation is installed');
 expect($ports->observationReader($binding)->bindsTo($binding),'Observation reader has the same immutable account');
 $engine=new LiveActivation(new ActivationEvidence);
 $receipt=static function(bool $registration=true)use($save,$engine,$binding):void {$save(LiveActivation::KEY,[...$engine->receiptFor($binding),'registration'=>$registration]);};
@@ -316,15 +316,15 @@ $owner=77;$domain=new \Paymenter\Extensions\Servers\Domains\Models\Domain(['user
 $holding=['domain'=>$domain,'account'=>$account->fresh(),'server'=>$server,'staff'=>null,'service'=>new \App\Models\Service(['status'=>'active']),'cancel'=>collect()];
 $authority=new \ReflectionMethod($guarded['management'],'authority');
 foreach(['lock','privacy_enable','glue_add'] as $action){
-    $authority->invoke($guarded['management'],$holding,$owner,$action,$guarded['management_protocol'],true,null,true);
+    $authority->invoke($guarded['management'],$holding,$owner,$action,$guarded['management_protocol'],null,true);
 }
 $save('domains_namesilo_management',['fingerprint'=>$binding->fingerprint,'enabled'=>false]);
 foreach(['lock','privacy_enable','glue_add'] as $action){
-    $deny(fn()=>$authority->invoke($guarded['management'],$holding,$owner,$action,$guarded['management_protocol'],true,null,true));
+    $deny(fn()=>$authority->invoke($guarded['management'],$holding,$owner,$action,$guarded['management_protocol'],null,true));
 }
 $save('domains_namesilo_management',['fingerprint'=>$binding->fingerprint,'enabled'=>true]);
 $server->settings()->where('key',LiveActivation::KEY)->delete();
-$deny(fn()=>$authority->invoke($guarded['management'],$holding,$owner,'lock',$guarded['management_protocol'],true,null,true));
+$deny(fn()=>$authority->invoke($guarded['management'],$holding,$owner,'lock',$guarded['management_protocol'],null,true));
 $receipt();DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 $cached=$composition();$accepted=(new \ReflectionProperty($cached['renewal'],'accepted'))->getValue($cached['renewal']);$accepted->requireCurrent($binding);
 $server->settings()->where('key',LiveActivation::KEY)->delete();

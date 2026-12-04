@@ -11,7 +11,7 @@ final class ContactDetails
     public const STATE_REQUIRED_COUNTRIES = ['US', 'CA', 'AU'];
     public const ROLES = ['registrant', 'admin', 'tech', 'auxbilling'];
     public const REQUIRED_PROPERTIES = ['address', 'city', 'state', 'zip', 'country', 'phone'];
-    private const FIELDS = ['first_name', 'last_name', 'organization_name', 'address1', 'address2', 'city',
+    public const FIELDS = ['first_name', 'last_name', 'organization_name', 'address1', 'address2', 'city',
         'state_province', 'postal_code', 'country', 'email_address', 'phone'];
     private const NS_LIMITS = [32, 32, 64, 128, 128, 64, 64, 16, 4, 128, 32];
 
@@ -47,14 +47,14 @@ final class ContactDetails
     public static function validate(string $registrar, #[\SensitiveParameter] mixed $contacts): array
     {
         if (!in_array($registrar, ['enom', 'namesilo'], true)) { throw new \DomainException('Contact schema unavailable.'); }
-        $errors = []; $clean = [];
+        $limits = self::limits($registrar); $errors = []; $clean = [];
         if (!is_array($contacts) || array_diff(array_keys($contacts), self::ROLES)) { $errors[] = 'contacts'; }
         foreach (self::ROLES as $role) {
             $input = is_array($contacts) && is_array($contacts[$role] ?? null) ? $contacts[$role] : [];
             $row = [];
             if (array_diff(array_keys($input), self::FIELDS)) { $errors[] = 'contacts.'.$role; }
-            foreach (self::FIELDS as $i => $field) {
-                $value = $input[$field] ?? ''; $limit = self::limits($registrar)[$field];
+            foreach (self::FIELDS as $field) {
+                $value = $input[$field] ?? ''; $limit = $limits[$field];
                 if (!is_string($value) || strlen($value) > $limit || preg_match('/[\x00-\x1f\x7f]/', $value)) {
                     $errors[] = 'contacts.'.$role.'.'.$field; $value = '';
                 }

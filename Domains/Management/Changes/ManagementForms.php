@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsForm;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -59,8 +59,8 @@ final readonly class ManagementForms
             default=>false,
         };
         if ($risky&&($p['confirmed']??null)!=='1') { throw new OwnerConfirmRequired; }
-        if ($action==='dns'&&$d->registrar_key==='namesilo') {
-            $payload=DnsForm::payload(OwnerRecords::nameSilo($d)??throw new \DomainException('Current records required.'),$payload['records'],$payload['record_sources'],$payload['preimage_digest']);
+        if ($action==='dns'&&RegistrarRegistry::dnsDelta($d->registrar_key)) {
+            $payload=RegistrarRegistry::dnsReplacement(OwnerRecords::nameSilo($d)??throw new \DomainException('Current records required.'),$payload);
         }
         $engine=Runtime::management($d,$this->management); $driver=$this->ports->forDomain($d);
         $op=$engine->request($actor,(int)$d->id,$action,$payload,$nonce,$driver,recordIdentity:$records?ObservationRecords::identity($d):null,contactsDigest:$contactsDigest);

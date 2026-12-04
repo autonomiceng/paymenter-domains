@@ -35,11 +35,8 @@ final class RuntimePorts
         $factory = $this->factories[$binding->fingerprint] ?? RegistrarFactories::runtimeFactory($binding);
         $ports=$factory($binding);
         foreach(self::TYPES as $key=>$type){if(!($ports[$key]??null) instanceof $type){throw new \DomainException('Incomplete runtime composition.');}}
-        // Old deployment factories remain compatible; no new reader or sender is selected by default.
-        $ports['observation_dedicated']=isset($ports['observation_reader']);
-        $ports['observation_reader'] ??= $ports['management_protocol'];
-        if (!$ports['observation_reader'] instanceof ObservationReader
-            || !$ports['observation_reader']->bindsTo($binding)) { throw new \DomainException('Runtime observation binding changed.'); }
+        $observation=$ports['observation_reader']??$ports['management_protocol'];
+        if (!$observation instanceof ObservationReader || !$observation->bindsTo($binding)) { throw new \DomainException('Runtime observation binding changed.'); }
         $ports['acquisition']->requireBinding($binding);
         if(!$ports['management_protocol']->bindsTo($binding)){throw new \DomainException('Runtime management binding changed.');}
         return $ports;
@@ -64,10 +61,10 @@ final class RuntimePorts
     public function managementEngine(AccountBinding $binding): DomainManagement
     { return $this->boundComposition($binding)['management']; }
     public function observationReader(AccountBinding $binding): ObservationReader
-    { return $this->boundComposition($binding)['observation_reader']; }
+    { $ports=$this->boundComposition($binding);return $ports['observation_reader']??$ports['management_protocol']; }
     /** The factory's own read-only observation port, or null so refresh keeps the legacy management read. */
     public function dedicatedObservationReader(AccountBinding $binding): ?ObservationReader
-    { $ports=$this->boundComposition($binding);return $ports['observation_dedicated']?$ports['observation_reader']:null; }
+    { return $this->boundComposition($binding)['observation_reader']??null; }
     public function corrections(Domain $domain): void
     {
         $a=Account::where('server_id',$domain->server_id)->firstOrFail();

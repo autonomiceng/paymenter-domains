@@ -9,7 +9,7 @@ use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\{Auth,Log};
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsForm;
+use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress};
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
@@ -121,7 +121,7 @@ final class DomainEditActions
         return self::edit($d,$kind,$label,$m['label'],[Repeater::make('records')->hiddenLabel()->schema([...$fields,Hidden::make('_source')])->columns(count($fields))->defaultItems(0)->maxItems(50)->addActionLabel('Add record'),Hidden::make('preimage_digest')],
             fn(array $data)=>['records'=>array_map(fn(array $row)=>array_map(fn($value)=>(string)($value??''),$row),array_values($data['records']??[])),'preimage_digest'=>$data['preimage_digest']],
             // Queued, a stale list would only fail later at the registrar's read. Staff can reload now.
-            implode(' ',[ManagementForms::RECORDS_RISK.' Saving replaces the list.',...DnsForm::notes($m['fixed']??[])]),['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']]);
+            implode(' ',[ManagementForms::RECORDS_RISK.' Saving replaces the list.',...OwnerRecords::fixedNotes($m['fixed']??[])]),['records'=>$rows],modal:'5xl',bound:['preimage_digest'=>$m['digest']]);
     }
     /** The form holds everything fixed at open, because this action rebuilds from current state at save. Bound fields must still match at save. A replayed save finds its request first, so a finished form returns it instead of a stale refusal. */
     private static function edit(Domain $d, string $name, string $label, string $heading, array $form, \Closure $input, ?string $risk, array $fill=[], string $submit='Save', string $modal='lg', array $bound=[]): Action

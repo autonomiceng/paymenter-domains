@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, ManagementRequest, ManagementResult, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit, EnomTestWriteReservation, OperationClaims, ReadDeferred, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Named capability port. No default exchange, public command execution, purchase or retry path. */
@@ -15,13 +15,26 @@ abstract class ManagementProtocol implements ObservationReader
     {if($this->reservation||$this->binding->registrarKey!=='namesilo'||!$reservation->bindsTo($this->binding)){throw new \LogicException('Reservation binding unavailable.');}$this->reservation=$reservation;}
     final public function withinReservation(Operation $op,\Closure $work): mixed
     {
-        if(!$this->reservation){return $work();}
-        if(!isset($op->policy['management'])||$op->registrar_key!=='namesilo'||$op->server_id!==$this->binding->serverId||$op->account_fingerprint!==$this->binding->fingerprint){throw new WriteHeld('write_acceptance_required');}
+        if (!$this->reservation) { return $this->withinProviderReservation($op, $work); }
+        if (!$this->matchesOperation($op)) { throw new WriteHeld('write_acceptance_required'); }
         $entered=false;
-        try{return $this->reservation->run('management',(int)$op->id,function()use(&$entered,$work){$entered=true;return $work();});}
+        try{return $this->reservation->run('management',(int)$op->id,function()use(&$entered,$work){$entered=true;return $work(0);});}
         catch(\Throwable $e){if($entered){throw $e;}throw new WriteHeld('write_acceptance_required');}
     }
-    final public function unconsumed(int $id): bool {return $this->reservation?->unconsumed($id)??false;}
+    protected function withinProviderReservation(Operation $op, \Closure $work): mixed { return $work(0); }
+    final protected function matchesOperation(Operation $op): bool
+    {
+        return isset($op->policy['management']) && $op->registrar_key === $this->binding->registrarKey
+            && $op->server_id === $this->binding->serverId && $op->account_fingerprint === $this->binding->fingerprint;
+    }
+    final public function sendRefusal(Operation $op, AccountBinding $current, bool $sealed, \Throwable $error, int $generation): ?string
+    {
+        if (!$this->bindsTo($current) || !$this->matchesOperation($op)) { return null; }
+        $free = $op->funding_basis === 'non_billable_management';
+        if ($sealed && $free && $this->reservation?->unconsumed((int)$op->id)) { return 'unsent'; }
+        return $this->providerSendRefusal((int)$op->id, $sealed, $free, $error, $generation);
+    }
+    protected function providerSendRefusal(int $id, bool $sealed, bool $free, \Throwable $error, int $generation): ?string { return null; }
 
     private ?ManagementRequest $active = null;
     private ?RequestContext $context = null;
@@ -46,6 +59,11 @@ abstract class ManagementProtocol implements ObservationReader
         if (count($knownGlue)>50) { throw new \DomainException('Child-host history limit reached.'); }
         return array_fill_keys(['dns','srv','ds'], ['state'=>'unknown'])+['glue'=>['state'=>'partial','records'=>array_slice($knownGlue,0,50,true)]];
     }
+    final public function acceptsChanges(AccountBinding $current): bool { return $this->changeAccepted($current); }
+    final public function requireChange(AccountBinding $current, string $action, bool $correction): void { $this->checkChange($current, $action, $correction); }
+    protected function changeAccepted(AccountBinding $current): bool { return true; }
+    protected function checkChange(AccountBinding $current, string $action, bool $correction): void {}
+    public function contactCorrectionActions(): array { return ['contacts']; }
     abstract public function capabilities(): Capabilities;
     abstract public function validate(string $action, #[\SensitiveParameter] array $payload, string $name): array;
     public function freeze(string $key, string $name, string $action, #[\SensitiveParameter] array $payload, int $domainId): array { return $payload; }
@@ -56,8 +74,21 @@ abstract class ManagementProtocol implements ObservationReader
     public function plan(ManagementRequest $request, RequestContext $context): array
     { throw new \DomainException('Management sequence unsupported.'); }
     abstract public function prepare(ManagementRequest $request, RequestContext $context): array;
-    /** Local-only provider preconditions, rechecked under the holding locks before sealing a send. */
-    public function requireAtSeal(ManagementRequest $request): void {}
+    final public function requireFrozen(string $action, #[\SensitiveParameter] mixed $frozen, #[\SensitiveParameter] array $prepared): void
+    {
+        if (!is_array($frozen)) { throw new \DomainException('Management input unavailable.'); }
+        $keys = array_flip($this->preparationKeys($action, $frozen, $prepared));
+        if (array_diff_key($prepared, $keys) !== array_diff_key($frozen, $keys)) { throw new \DomainException('Prepared desired state changed.'); }
+    }
+    protected function preparationKeys(string $action, #[\SensitiveParameter] array $frozen, #[\SensitiveParameter] array $prepared): array { return []; }
+    final public function requireAtSeal(ManagementRequest $request, RequestContext $context): void
+    {
+        $this->checkSeal($request);
+        $context->requireReservedCapacity();
+        EnomTestWriteReservation::prepare($this->binding, 'management');
+    }
+    /** Local provider preconditions checked under the holding locks. */
+    protected function checkSeal(ManagementRequest $request): void {}
     abstract public function observe(ManagementRequest $request, RequestContext $context): ManagementResult;
     abstract protected function apply(ManagementRequest $request, RequestContext $context): ManagementResult;
     abstract protected function readCommands(): array;
@@ -85,27 +116,25 @@ abstract class ManagementProtocol implements ObservationReader
     {
         if ($this->active !== $r || $this->context !== $c || $this->sent || !$this->engine || $command!==$this->requestCommand($r)) { throw new \DomainException('No live management grant.'); }
         try{$c->claimRead($this->binding);return $c->withReservedWire(function()use($r,$c,$command,$parameters):string {
-            \Paymenter\Extensions\Servers\Domains\Services\EnomTestWriteReservation::reserve($r->binding,'management');
+            EnomTestWriteReservation::reserve($this->binding,'management');
             if($this->reservation){
                 if($c->origin!==RequestOrigin::Background){throw new WriteHeld('write_acceptance_required');}
                 $this->reservation->reserve($command,$parameters);
             }
             $this->engine->consume($r,$c,$this);return $c->withinClaimedWire($this->binding,function(int $remaining)use($r,$c,$command,$parameters):string{$this->sent=true;return $this->exchange($r,$c,$command,$parameters,$remaining);});
-        });}catch(\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred $e){if(!$this->sent){throw new WriteHeld('write_rate_limited');}throw $e;}
+        });}catch(ReadDeferred $e){if(!$this->sent){throw new WriteHeld('write_rate_limited');}throw $e;}
     }
     final protected function acknowledge(ManagementRequest $r, RequestContext $c, array $facts): void
     {
         if($this->active!==$r||$this->context!==$c||!$this->sent||!$this->engine){throw new \DomainException('No acknowledgement grant.');}
         $this->engine->acknowledge($r,$c,$this,$facts);
     }
-    private function exchange(ManagementRequest $r, RequestContext $c, string $command, #[\SensitiveParameter] array $parameters, ?int $remaining = null): string
+    private function exchange(ManagementRequest $r, RequestContext $c, string $command, #[\SensitiveParameter] array $parameters, int $remaining): string
     {
         OperationClaims::outside(); $this->binding->requireMatch($r->binding); $this->binding->requireMatch($c->binding);
-        $timeout = min(25000, ($remaining ?? $c->claimRead($this->binding)));
-        try { $send=fn(int $available)=>($this->exchange->getValue())($this->origin($c),$command,$parameters,min($timeout,$available));
-            $body=$remaining===null?$c->withinClaimedWire($this->binding,$send):$send($remaining); }
-        catch (\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred $e) { throw $e; }
-        catch (\Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit) { throw new \Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit; }
+        try { $body = ($this->exchange->getValue())($this->origin($c), $command, $parameters, min(25000, $remaining)); }
+        catch (ReadDeferred $e) { throw $e; }
+        catch (EnomTestCallLimit) { throw new EnomTestCallLimit; }
         catch (\Throwable) { throw new \RuntimeException('Management transport unavailable.'); }
         if (!is_string($body) || strlen($body) > 1048576) { throw new \RuntimeException('Management response unavailable.'); }
         return $body;

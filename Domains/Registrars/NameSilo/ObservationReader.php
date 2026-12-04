@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,ManagementRequest,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails,ManagementPayload,ReadFailure};
 /** Named reads only. DNS records and DNSSEC are read only when $records is on: the deployed runtime does not offer them for
  * NameSilo, so its sync reads nameservers, flags, glue and contacts and never reports the families it does not offer as failed.
@@ -13,7 +14,7 @@ final class ObservationReader extends Management
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly bool $records = false)
     { parent::__construct($binding, $exchange); }
     public function observationCapabilities(): array
-    { return $this->records ? ['revision'=>'namesilo-records-1','families'=>['dns'=>'supported','srv'=>'unsupported','ds'=>'supported','glue'=>'supported']] : parent::observationCapabilities(); }
+    { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey,$this->records); }
     protected function writeCommand(string $action): string
     { throw new \DomainException('Observation reader is read-only.'); }
     protected function readCommands(): array { return $this->records ? [...parent::readCommands(),'dnsListRecords','dnsSecListRecords'] : parent::readCommands(); }

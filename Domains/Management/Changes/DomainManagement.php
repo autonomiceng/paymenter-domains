@@ -10,8 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, ReadToken};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountSpendingHolds, DepartureChecks, EnomTestCalls,
-    EnomTestCallLimit, EnomTestManagement, EnomTestWriteReservation, EntryDeadline, FreshTransaction, HoldingLocks,
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountSpendingHolds, DepartureChecks, EntryDeadline, FreshTransaction, HoldingLocks,
     ManagementEvidence, OperationClaims, ReadDeferred, RenewalAuthority, RenewalStop, Runtime, WriteFeatures, WriteHeld};
 /** Dormant engine boundary. All reads/writes outside locks; every request owns one durable attempt. */
 final class DomainManagement
@@ -25,40 +24,35 @@ final class DomainManagement
     private ?ManagementGrant $receiptGrant = null;
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock,
         private readonly WriteFeatures $features = new WriteFeatures, private readonly bool $accepted = false,
-        private readonly int $intervalSeconds = 25, private readonly bool $testManagement = false, private readonly ?\Closure $localCheck = null) { $this->attempts = new ManagementAuthority($clock); }
+        private readonly int $intervalSeconds = 25, private readonly ?\Closure $localCheck = null) { $this->attempts = new ManagementAuthority($clock); }
     public static function capability(string $action): string
     {
-        return match ($action) {
-            'privacy_enable', 'privacy_disable', 'privacy_purchase', 'privacy_renew' => 'privacy',
-            'contact_profile' => 'contacts',
-            'ds_add', 'ds_delete' => 'ds', 'glue_add', 'glue_update', 'glue_delete' => 'glue', 'srv' => 'dns',
-            'nameservers', 'contacts', 'lock', 'dns', 'auto_renew_off', 'auth_code_email' => $action,
-            default => throw new \DomainException('Unsupported management action.'),
-        };
+        if (!in_array($action, ['nameservers', 'contacts', 'contact_profile', 'lock', 'dns', 'srv', 'auto_renew_off', 'auth_code_email', 'ds_add', 'ds_delete',
+            'glue_add', 'glue_update', 'glue_delete', 'privacy_enable', 'privacy_disable', 'privacy_purchase', 'privacy_renew'], true)) { throw new \DomainException('Unsupported management action.'); }
+        return ManagementProgress::setting($action);
     }
     public function run(int $id, ManagementProtocol $driver, RequestOrigin $origin = RequestOrigin::Interactive, int $interactiveSeconds = EntryDeadline::INTERACTIVE_SECONDS): Operation
     {
         if (!ManagementSequence::prepare($id, $this, $driver, $origin, $this->clock->now(), $interactiveSeconds)) { return Operation::findOrFail($id); }
-        $work=fn()=>$driver->withinReservation(Operation::findOrFail($id),fn()=>EntryDeadline::run($this->clock, fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline),
-            $origin === RequestOrigin::Background ? EntryDeadline::BACKGROUND_SECONDS : max(1,min(EntryDeadline::INTERACTIVE_SECONDS,$interactiveSeconds))));
         try {
-            if(!$this->testManagement){return $work();}
-            $op=Operation::findOrFail($id);$b=AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->firstOrFail());
-            return $b->registrarKey==='enom'&&EnomTestManagement::enabled($b)?EnomTestWriteReservation::run($b,'management',$id,$work):$work();
-        }catch(WriteHeld $e){if($e->reason!=='write_acceptance_required'){throw $e;}return Operation::findOrFail($id);}
+            return $driver->withinReservation(Operation::findOrFail($id), fn(int $refusals)=>EntryDeadline::run($this->clock,
+                fn ($deadline) => $this->runEntered($id, $driver, $origin, $deadline, $refusals),
+                $origin === RequestOrigin::Background ? EntryDeadline::BACKGROUND_SECONDS : max(1,min(EntryDeadline::INTERACTIVE_SECONDS,$interactiveSeconds))));
+        } catch (WriteHeld $e) {
+            return $e->reason === 'write_acceptance_required' ? Operation::findOrFail($id) : throw $e;
+        }
     }
-    private function runEntered(int $id, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $deadline): Operation
+    private function runEntered(int $id, ManagementProtocol $driver, RequestOrigin $origin, \DateTimeImmutable $deadline, int $refusals): Operation
     {
-        OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        $op = Operation::findOrFail($id);
-        if (ManagementEvidence::recoverable($op)) { $op = $this->resumePreparation($seed, $id); }
+        OperationClaims::outside(); $op = Operation::findOrFail($id);
+        $seed = $op->domain()->firstOrFail();
+        if (ManagementEvidence::recoverable($op)) { $op = $this->recoverAttempt($seed, $id, expire: false); }
         if(!isset($op->policy['management'])){throw new \DomainException('Not a management operation.');}
         if ($op->state === 'running' && (!$op->lease_expires_at || $op->lease_expires_at <= $this->clock->now())) {
-            return $this->expireRunning($seed, $id);
+            return $this->recoverAttempt($seed, $id, expire: true);
         }
         if (!in_array($op->state, ['queued', 'awaiting_payment'], true) || (($op->attempt ?? []) !== []&&!ManagementEvidence::retryable($op))) { return $op; }
         if ($op->funding_basis === 'paid_invoice' && \App\Models\Invoice::find($op->invoice_id)?->status !== 'paid') { return $op; }
-        $refusals = EnomTestCalls::refusalGeneration();
         $token = $read = null;
         try {
             [$r, $stamp, $token] = $this->locked($seed, $id, $driver, function ($l, $op): array {
@@ -83,7 +77,7 @@ final class DomainManagement
                 if ($op->state !== 'running' || ($op->attempt['seal'] ?? null) !== 'absent') { throw new \DomainException('Management claim changed.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action); $this->features->requireManagement();
                 $this->noInflight($op);
-                ManagementPreparation::requireFrozen($op, $prepared);
+                $driver->requireFrozen($op->action, $op->policy['management']['input'] ?? null, $prepared);
                 GlueRecords::prepared($l['domain'],$records,$this->clock->now());
                 $op->update(['payload' => $prepared]);
                 return [$this->descriptor($op, $l), HoldingLocks::take($l['domain'], (int)$op->authorized_by)['stamp'], self::evidence($l['domain'])];
@@ -101,32 +95,26 @@ final class DomainManagement
         }
     }
 
-    private function expireRunning(Domain $seed, int $id): Operation
+    private function recoverAttempt(Domain $seed, int $id, bool $expire): Operation
     {
-        return FreshTransaction::run(function () use ($seed, $id): Operation {
+        return FreshTransaction::run(function () use ($seed, $id, $expire): Operation {
             $op = HoldingLocks::take($seed)['operations']->firstWhere('id', $id);
-            if ($op->state === 'running' && (!$op->lease_expires_at || $op->lease_expires_at <= $this->clock->now())) {
+            if ($expire && $op->state === 'running' && (!$op->lease_expires_at || $op->lease_expires_at <= $this->clock->now())) {
                 $facts = $op->managementAttempt()?->facts;
                 if ($facts?->reading($this->clock->now())) { return $op; }
                 if ($facts?->current && !$facts->sealed()) { $this->attempts->stop($op, $facts->token); }
                 $op->update(['state'=>($op->attempt['seal']??null)==='sealed'?'uncertain':'held',
                     'safe_code'=>'management_unconfirmed', ...($facts ? [] : ['lease_expires_at'=>null])]);
                 ManagementEvidence::finishExhausted($op, $this->clock->now());
-            }
-            return $op;
-        });
-    }
-
-    private function resumePreparation(Domain $seed, int $id): Operation
-    {
-        return FreshTransaction::run(function()use($seed,$id){
-                $l=HoldingLocks::take($seed);$op=$l['operations']->firstWhere('id',$id);
-                $history=$op->attempt['management_deferrals']??[];
-                $last=$history?new \DateTimeImmutable(end($history)):$op->started_at;
-                if(ManagementEvidence::recoverable($op)&&$last&&$last<=$this->clock->now()->modify('-15 minutes')){
+            } elseif (!$expire && ManagementEvidence::recoverable($op)) {
+                $history = $op->attempt['management_deferrals'] ?? [];
+                $last = $history ? new \DateTimeImmutable(end($history)) : $op->started_at;
+                if ($last && $last <= $this->clock->now()->modify('-15 minutes')) {
                     $this->attempts->restoreDeferred($op);
                     $op->update(['state'=>'queued','safe_code'=>'management_deferred']);
-                }return $op;
+                }
+            }
+            return $op;
         });
     }
 
@@ -140,21 +128,16 @@ final class DomainManagement
             $facts = $token ? OperationAttempts::attempt($token, true) : null;
             if (!$facts?->current || $op->state !== 'running' || (!$read && $facts->sealed())) { return $op; }
 
-            $b = AccountBindings::binding($l['account']); $sealed = $facts->sealed();
-            $unsent = $sealed && $op->funding_basis === 'non_billable_management' && $b->registrarKey === 'namesilo'
-                && $driver->bindsTo($b) && $driver->unconsumed($id);
-            $cap = $this->testManagement && (!$sealed && EnomTestCalls::refusedSince($refusals)
-                || $op->funding_basis === 'non_billable_management' && $error instanceof EnomTestCallLimit
-                    && EnomTestWriteReservation::unconsumed($b, 'management', $id));
-            if ($unsent || $cap) {
-                $this->attempts->stop($op, $token, refusal: $unsent ? 'unsent' : 'test_capacity');
-                $op->update(['state'=>'held', 'safe_code'=>$unsent ? 'management_definitely_unsent' : 'enom_test_management_call_cap']);
+            $sealed = $facts->sealed();
+            $refusal = $driver->sendRefusal($op, AccountBindings::binding($l['account']), $sealed, $error, $refusals);
+            if ($refusal !== null) {
+                $this->attempts->stop($op, $token, refusal: $refusal);
+                $op->update(['state'=>'held', 'safe_code'=>$refusal === 'unsent' ? 'management_definitely_unsent' : 'enom_test_management_call_cap']);
                 return $op;
             }
 
-            $history = $op->attempt['management_deferrals'] ?? [];
             $defer = !$sealed && ($error instanceof ReadDeferred || $error instanceof WriteHeld && $error->reason === 'write_rate_limited')
-                && count($history) < 5;
+                && count($op->attempt['management_deferrals'] ?? []) < 5;
             $this->attempts->stop($op, $token, $defer);
             $op->update(['state'=>$sealed ? 'uncertain' : ($defer ? 'queued' : 'held'),
                 'safe_code'=>$defer ? 'management_deferred' : 'management_unconfirmed']);
@@ -170,8 +153,7 @@ final class DomainManagement
             $this->features->requireManagement(); $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
             if (!$this->accepted || $l['stamp'] !== $g->stamp || $ctx->deadline < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')
                 || $op->state !== 'running' || ($op->attempt['seal'] ?? null) !== 'absent') { throw new \DomainException('Management authority changed.'); }
-            $driver->requireAtSeal($r);
-            $ctx->requireReservedCapacity();EnomTestWriteReservation::prepare($r->binding,'management');
+            $driver->requireAtSeal($r, $ctx);
             if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->attempt['dispatch_attempted_at']??null;if($peer->id!==$op->id&&$peer->action===$op->action&&is_string($at)&&new \DateTimeImmutable($at)>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
@@ -191,28 +173,28 @@ final class DomainManagement
             if($op->action==='dns' && isset($op->policy['management']['sequence_index'])) { $valid=count($facts)===1 && is_string($facts['record_id']??null) && preg_match('/^[a-zA-Z0-9]{1,128}$/D',$facts['record_id']); }
             if(!$valid){throw new \DomainException('Invalid management acknowledgement.');}
             $this->attempts->acknowledge($op, $g->read, $facts);
-        },false,false);
+        }, authorize: false);
     }
     private function descriptor(Operation $op, array $l): ManagementRequest
     { return new ManagementRequest(AccountBindings::binding($l['account']), $op->operation_key, $l['domain']->domain, $op->action, $op->payload ?? [], $l['domain']->provider_domain_id,$op->attempt['management_ack']['order_id']??null,$op->attempt['management_ack']['profile_id']??null, (int) $l['domain']->id, ManagementSequence::context($op,$l)); }
-    private function locked(Domain $seed, int $id, ManagementProtocol $driver, \Closure $use, bool $processing = true, bool $authorize = true): mixed
+    private function locked(Domain $seed, int $id, ManagementProtocol $driver, \Closure $use, bool $authorize = true): mixed
     {
-        return FreshTransaction::run(function () use ($seed, $id, $driver, $use, $processing, $authorize): mixed {
+        return FreshTransaction::run(function () use ($seed, $id, $driver, $use, $authorize): mixed {
             $actor = Operation::findOrFail($id)->authorized_by; $l = HoldingLocks::take($seed, $actor);
             $op = $l['operations']->firstWhere('id', $id);
             if (!$op || !isset($op->policy['management']) || $op->authority_generation !== $l['domain']->authority_generation
                 || $op->account_fingerprint !== $l['domain']->account_fingerprint || $op->service_id !== $l['domain']->service_id
                 || $op->registrar_key !== $l['domain']->registrar_key || $op->server_id !== $l['domain']->server_id) { throw new \DomainException('Management binding changed.'); }
-            if ($authorize) { ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $processing, $op->policy['management']['correction'] ?? null);
+            if ($authorize) { ManagementSequence::requireCurrent($l, $op); $this->authority($l, (int)$op->authorized_by, $op->action, $driver, $op->policy['management']['correction'] ?? null);
                 if (isset($op->policy['management']['correction'])) { ManagementCorrections::require($l, $op->action, $op->policy['management']['input'], $op->policy['management']['correction']); } } return $use($l, $op);
         });
     }
-    private function authority(array $l, int $actor, string $action, ManagementProtocol $driver, bool $processing = true, ?string $correction = null, bool $advisory = false): void
+    private function authority(array $l, int $actor, string $action, ManagementProtocol $driver, ?string $correction = null, bool $advisory = false): void
     {
         $d = $l['domain']; $b = AccountBindings::binding($l['account']);
         if(DepartureChecks::suspected($d)&&in_array($action,DepartureChecks::REGISTRAR,true)){throw new \DomainException(DepartureChecks::PAUSED);}
-        if($processing&&$this->localCheck&&($this->localCheck)($b)!==true){throw new ManagementDeferred('Management acceptance required.');}
-        if($this->testManagement){EnomTestManagement::requireAction($b,$action,$correction!==null);}
+        if($this->localCheck&&($this->localCheck)($b)!==true){throw new ManagementDeferred('Management acceptance required.');}
+        $driver->requireChange($b, $action, $correction !== null);
         if(in_array($action,['privacy_purchase','privacy_renew'],true)){
             if($actor!==(int)$d->user_id){throw new \DomainException('Privacy billing is owner-only.');}
             $this->features->requireManagement(); if(!$this->accepted||$this->intervalSeconds<25||$this->intervalSeconds>86400){throw new \DomainException('Management acceptance required.');}
@@ -221,8 +203,7 @@ final class DomainManagement
         if (!$driver->bindsTo($b) || !$driver->capabilities()->binding->matches($b)
             || $driver->capabilities()->get(self::capability($action))->support !== Support::Supported) { throw new \DomainException('Management capability unsupported.'); }
         if($advisory){$this->bindings->requireProcessing($b);}
-        elseif ($processing) { $this->bindings->requireProcessingLocked($l['server'], $l['account']); }
-        else { $this->bindings->requireReadableLocked($l['server'], $l['account']); }
+        else { $this->bindings->requireProcessingLocked($l['server'], $l['account']); }
         if ((($d->status !== 'active' || $l['service']->status !== 'active') && !ManagementCorrections::pending($l, $action, $correction)) || RenewalStop::blocksExisting($l)
             || ($d->renewal_policy['automatic_spend_paused'] ?? false)) { throw new \DomainException('Management lifecycle held.'); }
         if (in_array($action, ['dns', 'srv', 'ds_add', 'ds_delete'], true)

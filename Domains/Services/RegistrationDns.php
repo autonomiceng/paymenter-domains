@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** A DNS correction cannot undo registration. Keep money and contact problems separate. */
 final class RegistrationDns
 {
@@ -33,11 +34,6 @@ final class RegistrationDns
     public static function registrarDns(Domain $d): bool
     {
         $actual=ObservationProjection::nameservers($d);
-        if($actual?->state!=='observed'){return false;}
-        return match($d->registrar_key){
-            'enom'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementRead::defaultDns($actual->nameservers),
-            'namesilo'=>\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Dns::defaultDns($actual->nameservers),
-            default=>false,
-        };
+        return $actual?->state==='observed' && RegistrarRegistry::registrarDns($d->registrar_key,$actual->nameservers);
     }
 }

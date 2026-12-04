@@ -25,6 +25,14 @@ expect(str_contains($text($row),'Not supported'),'Customer sees the unsupported 
 same(1,$dom->query('.//a[@href="'.$support.'"]',$row)->length,'Customer can reach support for a DNS change');
 same(0,$page()->query('//li[@id="dns"]//form')->length,'No records form while the capability is off');
 expect(str_contains(html_entity_decode($staffPage()->html(),ENT_QUOTES|ENT_HTML5),$off),'Staff sees the same reason and next step');
+$glue = Request::create('/domains/'.$d->id.'/manage/glue_add', 'POST', ['host'=>'ns1.'.$d->domain, 'ip'=>'2606:4700:4700::1111']);
+$glue->setUserResolver(fn()=>$user);
+$glue->setLaravelSession($session);
+$glue->request->set('_request_key', FormKeys::issue($glue, 'owner:'.$d->id.':glue_add'));
+$rejected = $controller->manage($glue, $d->id, 'glue_add');
+$glueError = $rejected->getOriginalContent()->getData()['errors']->first('glue.ip');
+expect($rejected->getStatusCode() === 422 && str_contains($glueError,'IPv4') && !str_contains($glueError,'or IPv6'),
+    'The owner refusal must direct NameSilo glue edits to IPv4 addresses.');
 // The opt-in editor needs observed default delegation, even with a complete saved inventory.
 $setup('dns-form-external',[],true,['ns1.provider.example.net','ns2.provider.example.net']);
 $seed=$submit($d,$driver,'dns',['records'=>[array_diff_key($a,['record_id'=>true])]]);Cache::flush();same('succeeded',$management->run($seed->id,$driver)->state,'Synthetic external-delegation inventory is saved');

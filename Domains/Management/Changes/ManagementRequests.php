@@ -5,11 +5,10 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
-use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, PrivacyMode, RequestBudget, RequestContext, RequestOrigin, Support};
+use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, PrivacyMode, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EntryDeadline, FreshTransaction,
     HoldingLocks, ManagementEvidence, OperationClaims, OwnedDomains, OwnerFormStale, PricingRule, PrivacyRetirement, Runtime,
     RuntimeIneligible, RuntimeReason};
@@ -21,23 +20,19 @@ trait ManagementRequests
     {
         if (!$actions) { return []; }
         try {
-            return (function()use($actor,$seed,$driver,$actions,&$refused):array {
-                $l=HoldingLocks::take($seed,(int)$actor->id,true);
-                if($this->localCheck&&($this->localCheck)(AccountBindings::binding($l['account']))!==true
-                    ||$this->testManagement&&!Accounts::enomManagementAccepted(AccountBindings::binding($l['account']))){$refused=self::SWITCH_OFF;return [];}
-                if(($blocked=$this->unresolved($l))!==null){
-                    $refused=(int)$blocked->id;
-                    $actions=array_values(array_filter($actions,fn($action)=>$this->unresolved($l,action:$action)===null));
-                    if(!$actions){return [];}
-                }
-                return array_values(array_filter($actions,function($action)use($l,$actor,$driver,&$refused):bool {
-                    if ($action==='auth_code_email'&&$this->emailCooling($l)) { return false; }
-                    try { $this->authority($l,(int)$actor->id,$action,$driver,advisory:true); }
-                    // Orders off holds every action, so it is the reason over another action's own refusal; a request in the way stays first.
-                    catch (\Throwable $refusal) { if(!is_int($refused)&&$refusal instanceof RuntimeIneligible&&$refusal->reason===RuntimeReason::ProcessingOff){$refused=$refusal->getMessage();} $refused??=$refusal->getMessage(); return false; }
-                    return $driver->capabilities()->get(self::capability($action))->support===Support::Supported;
-                }));
-            })();
+            $l=HoldingLocks::take($seed,(int)$actor->id,true);
+            $binding = AccountBindings::binding($l['account']);
+            if (($this->localCheck && ($this->localCheck)($binding) !== true) || !$driver->acceptsChanges($binding)) { $refused = self::SWITCH_OFF; return []; }
+            $blocked = $this->unresolved($l);
+            if ($blocked !== null) { $refused = (int)$blocked->id; }
+            return array_values(array_filter($actions,function($action)use($l,$actor,$driver,$blocked,&$refused):bool {
+                if (($blocked !== null && $this->unresolved($l, action:$action) !== null)
+                    || ($action === 'auth_code_email' && $this->emailCooling($l))) { return false; }
+                try { $this->authority($l,(int)$actor->id,$action,$driver,advisory:true); }
+                // Orders off holds every action, so it is the reason over another action's own refusal; a request in the way stays first.
+                catch (\Throwable $refusal) { if(!is_int($refused)&&$refusal instanceof RuntimeIneligible&&$refusal->reason===RuntimeReason::ProcessingOff){$refused=$refusal->getMessage();} $refused??=$refusal->getMessage(); return false; }
+                return true;
+            }));
         } catch (\Throwable) { return []; }
     }
     private function emailCooling(array $l): bool

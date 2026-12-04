@@ -40,7 +40,7 @@
 @endforeach
 @if ($isDns)@foreach ($section['fixed']??[] as $record)<tr data-fixed-records><td class="domains-mono">{{ $record['name'] }}</td><td>{{ $record['type'] }}</td><td>{{ $record['address'] }}</td><td></td><td>{{ $record['ttl'] ?? 'Not reported' }}</td><td>Read-only</td></tr>@endforeach@endif
 </tbody></table></div>
-@if ($section['fixed']??[])@foreach (\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsForm::notes($section['fixed']) as $note)<p class="domains-hint">{{ $note }}</p>@endforeach@endif
+@if ($section['fixed']??[])@foreach (\Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords::fixedNotes($section['fixed']) as $note)<p class="domains-hint">{{ $note }}</p>@endforeach@endif
 @if ($section['ttls'] ?? [])<p class="domains-hint">A saved row keeps its TTL while its type stays the same. A new row, or a saved row with a new type, gets the registrar default.</p>@endif
 <p class="domains-hint">{{ count($draft['records'] ?? $section['records']) === 50 ? 'Up to 50 records. Saving replaces the list. To add one, edit or delete a record first.' : 'Up to 50 records. Saving replaces the list. Fill a blank row to add one.' }}</p>
 @include('domains::partials.edit-buttons', ['open' => $editOpen ?? false, 'cancel' => $domain->actions['show'], 'label' => 'Save'])

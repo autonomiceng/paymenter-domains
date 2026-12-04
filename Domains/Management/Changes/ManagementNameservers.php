@@ -3,15 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Services\{OwnerPorts, SiteDnsDefault};
 /** A saved site choice fills ordinary nameservers; it never resets registrar DNS. */
 final class ManagementNameservers
 {
     public const MISSING='Site default nameservers are not available. Enter your own nameservers.';
     public static function registrar(Domain $d): string
-    { return match($d->registrar_key){'enom'=>'Enom','namesilo'=>'NameSilo',default=>'Unknown'}; }
-    public static function defaults(Domain $d,OwnerPorts $ports): array
-    { return self::choice($d,$ports)['servers']; }
+    { return Accounts::displayName($d->registrar_key)??'Unknown'; }
     /** Missing configuration is distinct from an unreadable or invalid one. Never fall back to registrar DNS. */
     public static function choice(Domain $d,OwnerPorts $ports): array
     {
