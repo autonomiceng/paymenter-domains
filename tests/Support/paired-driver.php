@@ -67,7 +67,7 @@ $scenarioCompose = static function (int $i, string $action, bool $enabled = true
     $fresh = new RegistrationPreflight($freshBindings, $features, $accepted, $profiles);
     $class = 'Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($i === 0 ? 'Enom' : 'NameSilo').'\\';
     $protocol = $i === 0 ? new ($class.'Registration')($binding, $registrationExchange) : new ($class.'Registration')($binding, $profiles, $registrationExchange);
-    $bridge = new ($class.'Writer')($binding, $features, $accepted, static function () use (&$engine) { return $engine; }, $protocol);
+    $bridge = new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding, $features, $accepted, static function () use (&$engine) { return $engine; }, $protocol);
     $engine = new DomainOperations($claims, $fresh, $bridge, $clock);
     Cache::forget('domains-write-slot:'.$binding->fingerprint);
 };

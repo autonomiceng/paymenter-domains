@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactRecovery, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 /** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
@@ -106,7 +107,7 @@ final readonly class OwnerActionController
             return response($view,422)->header('Cache-Control','no-store, private');
         } catch (\Paymenter\Extensions\Servers\Domains\Services\SetupValidation $error) {
             return $this->failed($request,$domain,$action,array_intersect_key([
-                'nameservers'=>$owned->registrar_key==='enom'&&$this->owners->operation($owned)?->action==='transfer'?'Keep your current nameservers during this transfer. You can change them after the transfer finishes.':'These nameservers cannot be used for this order. Contact support.','privacy'=>'WHOIS privacy isn’t available for this domain.'],array_flip($error->fields)));
+                'nameservers'=>Offers::transferKeepsNameservers($owned->registrar_key)&&$this->owners->operation($owned)?->action==='transfer'?'Keep your current nameservers during this transfer. You can change them after the transfer finishes.':'These nameservers cannot be used for this order. Contact support.','privacy'=>'WHOIS privacy isn’t available for this domain.'],array_flip($error->fields)));
         } catch (\Paymenter\Extensions\Servers\Domains\Services\ContactValidation $error) {
             $messages=OwnerFormValidation::contact($error)->messages($owned->domain,[],$owned->registrar_key);
             if ($action==='recovery') {

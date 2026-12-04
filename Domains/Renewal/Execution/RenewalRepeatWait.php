@@ -20,11 +20,12 @@ final class RenewalRepeatWait
     public const STAFF = 'Waiting: Enom refuses a second renewal of the same domain within 24 hours';
     /** Ends with the time: the Renew dialog says it before an invoice is made. */
     public const NEXT = self::WHY.' If you renew now, the renewal goes to the registrar automatically at';
+    public static function applies(string $registrar): bool { return $registrar === 'enom'; }
     /** When a new renewal of this Enom domain may go: the latest completed renewal plus 24 hours, or null when none
      * finished that recently. Execution holds a paid renewal on it; the Renew dialog says it before payment. */
     public static function next(Domain $d, iterable $operations, \DateTimeImmutable $now, AccountBinding $binding): ?\DateTimeImmutable
     {
-        if ($d->registrar_key !== 'enom') { return null; }
+        if (!self::applies($d->registrar_key)) { return null; }
         $until = null;
         foreach ($operations as $prior) {
             if ($prior->action !== 'renew' || $prior->completed_at === null) { continue; }
@@ -36,7 +37,7 @@ final class RenewalRepeatWait
     /** next() for a page. Read failures propagate so the caller keeps its retained invoice state. */
     public static function forDomain(Domain $d, \DateTimeImmutable $now): ?\DateTimeImmutable
     {
-        if ($d->registrar_key !== 'enom') { return null; }
+        if (!self::applies($d->registrar_key)) { return null; }
         try {
             // Read recent candidates in bounded pages: invalid rows must not hide an authoritative completion.
             $ops = Operation::where('domain_id', $d->id)->where('action', 'renew')->whereNotNull('completed_at')

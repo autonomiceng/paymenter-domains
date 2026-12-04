@@ -153,13 +153,16 @@ final class Offers
     public static function knownNameserverVeto(string $registrar, ?Facts $facts): bool
     { return $registrar === 'enom' && $facts?->requiresNameservers === true; }
 
-    /** A saved list narrows external one-year transfer support. */
-    public static function transferEnding(string $registrar, string $tld, mixed $saved, bool $enomDefault = true): bool
+    public static function transferKeepsNameservers(string $registrar): bool { return $registrar === 'enom'; }
+    public static function transferCustomNameservers(string $registrar): bool { return $registrar === 'namesilo'; }
+
+    /** A saved list narrows support. Paid and checkout preflight also recheck the Enom catalogue fallback. */
+    public static function transferEnding(string $registrar, string $tld, mixed $saved, ?int $serverId = null): bool
     {
         return self::supportsSales($registrar)
             && !in_array(substr($tld, (int) strrpos('.'.$tld, '.')), ['uk', 'ca', 'eu', 'ai', 'de'], true)
             && (is_string($saved) ? in_array($tld, array_map('trim', explode(',', $saved)), true)
-                : ($registrar === 'namesilo' || $enomDefault));
+                : ($registrar === 'namesilo' || $serverId === null || in_array($tld, EnomTestTransfer::endings($serverId), true)));
     }
 
     /** True only when NameSilo TEST facts for this ending still wait for accepted local evidence. */

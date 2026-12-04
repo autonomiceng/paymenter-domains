@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
-use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, Environment, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations, EnomTestCallLimit, OperationClaims, WriteAcceptance, WriteFeatures};
 /** Final admitted entry. Every real sender MUST extend RegistrationProtocol with its bound bridge/preflight.
  * Direct subclasses are synthetic seams only. Descriptors/payloads/receipts alone cannot reach real senders.
@@ -21,12 +22,7 @@ abstract class RegistrationTransport
         }
         $payload = $engine->consume($operation, $context, $acceptance, $features, $this);
         $timeout = $this instanceof RegistrationProtocol ? 25000 : min(25000, $context->claimRead($operation->binding));
-        $live = $operation->binding->environment === Environment::Live;
-        $origin = match ($operation->binding->registrarKey) {
-            'enom' => $live ? 'https://reseller.enom.com/interface.asp' : 'https://resellertest.enom.com/interface.asp',
-            'namesilo' => ($live ? \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Live
-                : \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Environment::Sandbox)->origin().'/apibatch',
-        };
+        $origin = RegistrarFactories::purchaseOrigin($operation->binding);
         $this->flight = [$operation, $context, $payload, $origin, $timeout];
         try {
             $result = $this->sendRegistration($operation, $context, $payload, $origin, $timeout);

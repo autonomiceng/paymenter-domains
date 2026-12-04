@@ -1,14 +1,37 @@
 <?php
-// Adapted from Enom 444f31c Services/RegistrarMoney.php and RenewalAdmission.php; MIT, Copyright (c) 2026 Autonomic Engineering.
+// Adapted from Enom 444f31c renewal admission and d1392a8 Extend/UpdateExpiredDomains; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
-use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, DateEvidence, DomainSnapshot, Evidence, ExpiryPrecision, Query, QuoteEvidence, RenewalStatus};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ProtocolResult;
+use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, DateEvidence, DomainSnapshot, Evidence, ExpiryPrecision, Query, QuoteEvidence, RenewalEvidence, RenewalStatus};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, RegistrationCommand, ResponseParser};
 
-/** Provider facts only; slice 23 still owns admission, expected-ID/expiry and policy checks. */
+/** Renewal assessment and command mapping. Operations owns admission and the send grant. */
 final class Renewal
 {
+    public static function command(RenewalStatus $mode, Query $query): array
+    {
+        $command = $mode === RenewalStatus::Grace ? RegistrationCommand::GraceRenew : RegistrationCommand::Renew;
+        [$sld, $tld] = explode('.', $query->name, 2);
+        $params = $command === RegistrationCommand::GraceRenew ? ['DomainName' => $query->name, 'NumYears' => 1]
+            : ['SLD' => $sld, 'TLD' => $tld, 'NumYears' => $query->years];
+        return [$command->value, $params + ['UseCreditCard' => 'no'],
+            static fn (#[\SensitiveParameter] string $body): ?RenewalEvidence => self::acknowledgement($command, $query, $body)];
+    }
+
+    private static function acknowledgement(RegistrationCommand $command, Query $query, #[\SensitiveParameter] string $body): ?RenewalEvidence
+    {
+        $reply = (new ResponseParser)->parse($command, $body); $ref = $reply->value('orderid');
+        $grace = $command === RegistrationCommand::GraceRenew && $reply->value('reactivatedomainname.status') === 'true';
+        if ($grace) {
+            $nested = $reply->value('reactivatedomainname.orderid');
+            if ($ref !== null && $ref !== $nested) { return null; }
+            $ref = $nested;
+        }
+        if ($reply->status !== 'success' || (!$grace && !in_array($reply->code, ['200', '1300'], true))) { return null; }
+        return new RenewalEvidence($query, is_string($ref) && preg_match('/^[1-9][0-9]{0,19}$/D', $ref) ? $ref : null);
+    }
+
     public static function assess(Query $query, DomainSnapshot $domain, ProtocolResult $authenticatedInfo, ProtocolResult $extend, ProtocolResult $check,
         ?ProtocolResult $expired, \DateTimeImmutable $now, \DateTimeImmutable $freshUntil, ?ProtocolResult $lifecycle = null, ?string $tld = null): Evidence
     {

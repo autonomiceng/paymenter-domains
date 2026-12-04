@@ -30,10 +30,9 @@ abstract class RegistrationProtocol extends RegistrationTransport
     { $this->exchange = new \SensitiveParameterValue($exchange); }
     final public function guardAccount(AccountBinding $binding, Clock $clock, \DateTimeImmutable $deadline): void
     {
-        if($this->binding->registrarKey==='namesilo'){
-            $context = new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(1), $clock, Runtime::limiter());
-            \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::checkNameSiloAccount($this->binding,$context,$this->exchange->getValue());
-        }
+        \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::settings($this->binding)->guardPurchase(
+            static fn () => new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(1), $clock, Runtime::limiter()),
+            $this->exchange->getValue());
     }
     final public function bindsTo(AccountBinding $binding): bool { return $this->binding->matches($binding); }
     final protected function request(AdmittedOperation $op, RequestContext $ctx, string $origin, string $command,

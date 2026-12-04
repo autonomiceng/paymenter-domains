@@ -37,7 +37,7 @@ $makeEngine = static function ($binding, $exchange, ?WriteFeatures $features = n
     $fresh = new RegistrationPreflight($freshBindings, $features, $acceptance, $profiles);
     $class = 'Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($binding->registrarKey === 'enom' ? 'Enom' : 'NameSilo').'\\';
     $protocol = $binding->registrarKey === 'enom' ? new ($class.'Registration')($binding, $exchange) : new ($class.'Registration')($binding, $profiles, $exchange);
-    $bridge = new ($class.'Writer')($binding, $features, $acceptance, static function () use (&$engine) { return $engine; }, $protocol);
+    $bridge = new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding, $features, $acceptance, static function () use (&$engine) { return $engine; }, $protocol);
     $engine = new DomainOperations($claims, $fresh, $bridge, $clock);
     Cache::forget('domains-write-slot:'.$binding->fingerprint);
 };

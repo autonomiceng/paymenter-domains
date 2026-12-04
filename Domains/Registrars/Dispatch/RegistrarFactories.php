@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, Query, RenewalStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, EnomTestTransfer,
     FreshInstallation, IdentityRefused, LocalAccountEnrollment, NameSiloSandbox, Runtime, TestCatalogue};
@@ -35,6 +35,24 @@ final class RegistrarFactories
     {
         $provider = self::runtimeProvider($binding) ?? throw new \DomainException('Runtime provider acceptance is required.');
         return $provider::factory($binding);
+    }
+
+    public static function purchaseOrigin(AccountBinding $binding): string
+    {
+        return match ($binding->registrarKey) {
+            'enom' => Enom\RuntimeFactory::originFor($binding->environment),
+            'namesilo' => ($binding->environment === Environment::Live ? NameSilo\Api\Environment::Live
+                : NameSilo\Api\Environment::Sandbox)->origin().'/apibatch',
+        };
+    }
+
+    /** @return \Closure(RenewalStatus, Query): array{string, array, \Closure} */
+    public static function renewalCommand(AccountBinding $binding): \Closure
+    {
+        return match ($binding->registrarKey) {
+            'enom' => Enom\Renewal::command(...),
+            'namesilo' => static fn (RenewalStatus $mode, Query $query): array => NameSilo\Driver::renewalCommand($query),
+        };
     }
 
     /** Deployment opt-in. No default environment and no spending or scheduler port registration. */

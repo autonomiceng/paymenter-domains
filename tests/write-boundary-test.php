@@ -15,13 +15,13 @@ $pin = static function () use ($clock, $pinned): void { [$clock->instant, $nativ
 $boundaryCases = ['funding', 'seal-reference', 'owner', 'generation', 'reservation', 'pause', 'peer', 'acceptance', 'lease',
     'context', 'budget', 'reference', 'charge', 'cost', 'policy', 'candidates', 'refund'];
 foreach ($boundaryCases as $change) {
-    $cases[$change] = static function () use ($change, $new, $pin, $build, $enomBinding, $proxy, $transport, $bindings, $clock, &$engine): void {
+    $cases[$change] = static function () use ($change, $new, $pin, $build, $enomBinding, $dispatch, $transport, $bindings, $clock, &$engine): void {
         $pin();
         $op = $new(placeholderComFixtureName('boundary-'.$change.'-placeholder.com'));
         $beforeClock = $clock->instant;
-        $build($enomBinding);
+        $build($enomBinding, $op);
         $changedSeal = false;
-        $proxy->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock, &$changedSeal) {
+        $dispatch->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock, &$changedSeal) {
             $domain = $op->domain;
             match ($change) {
                 'funding' => InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => '-0.01', 'fee' => '0.00', 'status' => 'succeeded']),
@@ -52,7 +52,7 @@ foreach ($boundaryCases as $change) {
                 'budget' => (static function () use ($context) { while ($context->budget->remaining()) { $context->claimRead($context->binding); } })(),
             };
         };
-        if ($change === 'context') { $proxy->before = static function ($admitted, $context) use (&$engine) {
+        if ($change === 'context') { $dispatch->before = static function ($admitted, $context) use (&$engine) {
             commerceReject(fn () => $engine->consume($admitted, clone $context, new WriteAcceptance($admitted->binding, catalogue: $GLOBALS['caps'] ?? null)));
             throw new RuntimeException('Refuse wrong scope');
         }; }
@@ -61,13 +61,19 @@ foreach ($boundaryCases as $change) {
             same([true, null], [$changedSeal, $result->fresh()->acquisitionAttempt()?->sealFunding()],
                 'Changing the digest invalidates a previously valid funding reference');
         }
-        same($before, count($transport->calls), 'Post-seal '.$change.' refuses transport'); same('uncertain', $result->state, 'Sealed refusal preserves uncertainty');
-        $attempt = $result->acquisitionAttempt()?->reply()['evidence'] ?? [];
-        expect(array_key_exists('execution', $attempt) && $attempt['execution'] === null, 'Sealed refusal records execution null');
+        same($before, count($transport->calls), 'Post-seal '.$change.' refuses transport');
+        $reply = $result->acquisitionAttempt()?->reply()['evidence'] ?? [];
+        if ($change === 'budget') {
+            same('uncertain', $result->state, 'Exhaustion after grant consumption retains uncertainty');
+            expect(array_key_exists('execution', $reply) && $reply['execution'] === null, 'No registrar outcome is recorded');
+        } else {
+            same(['held', 'acquisition_definitely_unsent'], [$result->state, $result->safe_code], 'Refusal with an unconsumed grant holds');
+            same('definitely_unsent', $reply['execution']['send_state'] ?? null, 'The reply records the local unsent proof');
+        }
         if ($change === 'pause') { $bindings->setProcessing($op->server_id, true, syntheticActivation()); }
         if ($change === 'acceptance') { fixtureObserveOfferFacts($enomBinding, ['com' => ['register' => [1, 3], 'renew' => [1], 'transfer' => [1], 'registry' => true, 'renewal_safe' => true]]); }
         if ($change === 'lease') { $clock->instant = $beforeClock; }
     };
 }
-nativeFixtureCases($cases, compact('clock', 'proxy', 'transport', 'preflight', 'writer', 'claims', 'bindings', 'user', 'enomBinding'));
+nativeFixtureCases($cases, compact('clock', 'dispatch', 'transport', 'preflight', 'writer', 'claims', 'bindings', 'user', 'enomBinding'));
 $nativeSuccessful = true; echo "Sealed bridge current authority, evidence, cost, policy and outcome checks passed.\n";

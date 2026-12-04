@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,RegistrationProtocol,TransferProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPreflight;
 /** A fixed action, real preflight and real bridge; construction performs no reads or sends. */
@@ -31,12 +32,9 @@ final readonly class AcquisitionPort
         WriteAcceptance $accepted, RegistrationProtocol $protocol, RegistrationPreflight|TransferPreflight $preflight, Action $action,
         ?RegistrationProfiles $profiles): self
     {
-        $writerClass=match($binding->registrarKey){
-            'enom'=>\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Writer::class,
-            'namesilo'=>\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Writer::class,
-            default=>throw new \DomainException('Acquisition registrar unavailable.')};
+        if (!Offers::supportsSales($binding->registrarKey)) { throw new \DomainException('Acquisition registrar unavailable.'); }
         $engine=null;
-        $writer=new $writerClass($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
+        $writer=new RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
         $writer->checkComposition($preflight);
         $engine=new DomainOperations(new OperationClaims($bindings,$clock),$preflight,$writer,$clock);
         return new self($binding,$action,$engine,$features,$accepted,$profiles);

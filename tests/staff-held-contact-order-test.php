@@ -48,7 +48,7 @@ $compose=static function()use($binding,$claims,$clock,$grants,$wire,$freshBindin
     $profiles=new RegistrationProfiles($binding,new ProfileContactOperations($binding,$claims,$clock,$grants,$wire));
     $acceptance=new WriteAcceptance($binding,true,true,25,$profiles,catalogue:$GLOBALS['caps']??null);
     $protocol=new NameSilo\Registration($binding,$profiles,$wire);
-    $bridge=new NameSilo\Writer($binding,$features,$acceptance,static function()use(&$engine){return $engine;},$protocol);
+    $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$acceptance,static function()use(&$engine){return $engine;},$protocol);
     $engine=new DomainOperations($claims,new RegistrationPreflight($freshBindings,$features,$acceptance,$profiles),$bridge,$clock);
     Cache::forget('domains-write-slot:'.$binding->fingerprint);return $engine;
 };

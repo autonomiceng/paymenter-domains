@@ -32,7 +32,7 @@ final readonly class RenewalAdmission
             // A frozen NS17 rule admits a longer term on TEST accounts only; Live multi-year renewal waits for NS18 proof.
             if($request->years!==1&&!($termRule&&$binding->environment===Environment::Test)){throw new RenewalRefused(RenewalCode::Term);}
             if ($reserve) { $this->accepted->reserve($binding); } else { $this->accepted->requireCurrent($binding); }
-            $reader = $this->bindings->reader($binding->serverId); $binding->requireMatch($reader->binding());
+            $reader = $this->bindings->boundReader($binding);
             $started = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
             $context = new RequestContext($binding, RequestOrigin::Background, min($finishCap, $started->modify('+'.self::READ_SECONDS.' seconds')), new RequestBudget(self::MAX_READS), $this->clock, Runtime::limiter());
             $query = new Query($name, Action::Renew, $request->years);
@@ -46,16 +46,17 @@ final readonly class RenewalAdmission
                 throw new RenewalRefused(RenewalCode::State);
             }
             // Account opt-in is independent of ordinary renewal acceptance.
-            if ($status === RenewalStatus::Grace && (!($binding->registrarKey==='enom'?EnomLateRenewal::accepted($binding):$this->accepted->grace) || $request->years !== 1)) {
-                throw new RenewalRefused($request->years !== 1 ? RenewalCode::Term : RenewalCode::Grace);
-            }
             if ($status === RenewalStatus::Grace) {
+                $accepted = $binding->registrarKey === 'enom' ? EnomLateRenewal::accepted($binding) : $this->accepted->grace;
+                if (!$accepted || $request->years !== 1) {
+                    throw new RenewalRefused($request->years !== 1 ? RenewalCode::Term : RenewalCode::Grace);
+                }
                 $expiry = $facts->domain?->expiry;
-                if ($expiry?->precision !== ExpiryPrecision::Instant) { throw new RenewalRefused(RenewalCode::Grace); }
-                // DateEvidence validates the instant.
-                if ($this->clock->now() < new \DateTimeImmutable($expiry->value)) { throw new RenewalRefused(RenewalCode::Grace); }
+                if ($expiry?->precision !== ExpiryPrecision::Instant || $this->clock->now() < new \DateTimeImmutable($expiry->value)
+                    || (EnomLateRenewal::accepted($binding) && ($facts->renewalUntil === null || $facts->renewalUntil <= $this->clock->now()->modify('+25 seconds')))) {
+                    throw new RenewalRefused(RenewalCode::Grace);
+                }
             }
-            if ($status === RenewalStatus::Grace && EnomLateRenewal::accepted($binding) && ($facts->renewalUntil === null || $facts->renewalUntil <= $this->clock->now()->modify('+25 seconds'))) { throw new RenewalRefused(RenewalCode::Grace); }
             $this->owned($facts->domain, $request, $binding, $name);
             if ($binding->registrarKey === 'namesilo' ? !$nonpremium : $facts->premium !== false) { throw new RenewalRefused(RenewalCode::Cost); }
             $cost = WriteMoney::cost($facts->quote, $query, $started, $this->clock->now());

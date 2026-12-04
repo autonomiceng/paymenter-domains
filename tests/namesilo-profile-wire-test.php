@@ -69,7 +69,7 @@ foreach(['ok','unsent','lost','badread','readfail','drift'] as $mode){
     $profiles=new RegistrationProfiles($binding,$profileOps);
     $accepted=new WriteAcceptance($binding,true,true,25,$profiles,catalogue: $GLOBALS['caps']??null);$fresh=new RegistrationPreflight($freshBindings,$features,$accepted,$profiles);
     $protocol=new Registration($binding,$profiles,$purchaseTransport->exchange());$protocol->useReservation($purchaseTransport->reservation);
-    $bridge=new Writer($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);$engine=new DomainOperations($claims,$fresh,$bridge,$clock);
+    $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);$engine=new DomainOperations($claims,$fresh,$bridge,$clock);
     \Illuminate\Support\Facades\Cache::flush();$before=$ledger->usage($binding);$money=$nativeMoney();$result=$runRegistration($op);
     $row=ProfileContactOperation::where('operation_id',$op->id)->sole();
     same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain',default=>'created'},$row->state,'Durable physical profile outcome');

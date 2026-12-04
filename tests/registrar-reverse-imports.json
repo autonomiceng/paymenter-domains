@@ -45,7 +45,6 @@
   "Services\\EnomTestWriteReservation"
  ],
  "Contracts/RegistrationTransport.php": [
-  "Registrars\\NameSilo\\Api\\Environment",
   "Services\\EnomTestCallLimit"
  ],
  "Data/RequestContext.php": [
@@ -100,13 +99,7 @@
  "Services/AccountBindings.php": [
   "Registrars\\Enom\\RuntimeFactory",
   "Registrars\\NameSilo\\ReadRuntime",
-  "Services\\EnomTestRegistration",
-  "Services\\EnomTestTransfer",
   "Services\\NameSiloSandbox"
- ],
- "Services/AcquisitionPort.php": [
-  "Registrars\\Enom\\Writer",
-  "Registrars\\NameSilo\\Writer"
  ],
  "Services/AcquisitionSetup.php": [
   "Registrars\\Enom\\Registration",
@@ -310,9 +303,6 @@
   "Services\\EnomTestRenewal",
   "Services\\EnomTestTransfer"
  ],
- "Services/TransferPrecheck.php": [
-  "Services\\EnomTestTransfer"
- ],
  "Services/TransferReadBudget.php": [
   "Services\\EnomLive",
   "Services\\EnomLiveCallSchema",
@@ -330,10 +320,6 @@
   "Services\\EnomTestRegistration",
   "Services\\EnomTestRenewal",
   "Services\\EnomTestTransfer"
- ],
- "Transfer/Input/TransferPreflight.php": [
-  "Registrars\\NameSilo\\Api\\PurchaseMapping",
-  "Registrars\\NameSilo\\Transfer"
  ],
  "resources/views/partials/owner-renew.blade.php": [
   "Services\\EnomLateRenewal"

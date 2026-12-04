@@ -145,7 +145,7 @@ final class RuntimeFactory
 
     private function origin(): string { return self::originFor($this->binding->environment); }
 
-    private static function originFor(Environment $environment): string
+    public static function originFor(Environment $environment): string
     { return $environment===Environment::Live?'https://reseller.enom.com/interface.asp':'https://resellertest.enom.com/interface.asp'; }
 
     private function command(string $role,string $command): RegistrationCommand|ManagementCommand|ReadCommand

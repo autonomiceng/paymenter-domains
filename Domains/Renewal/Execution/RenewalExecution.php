@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\{RenewalFundingLedger
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyDecisions, MoneyLockContext};
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, DateEvidence, ExpiryPrecision, Money, Query, RenewalCode, RenewalDecision as AdmissionDecision, RenewalRequest, RequestBudget, RequestContext, RequestOrigin, SendFailure, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, DateEvidence, ExpiryPrecision, Money, Query, RenewalCode, RenewalDecision as AdmissionDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, SendFailure, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, OperationWriter, SealTerms, StepKey, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RenewalUnsent, RenewalWriter};
@@ -38,7 +38,7 @@ final class RenewalExecution
         if (!$capture) { return Operation::findOrFail($id); }
         [$capture, $admissionClaim] = $capture;
         // The account slot is reserved once. The second complete assessment refreshes every provider fact.
-        $deadline = min($finishCap, $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+250 seconds'));
+        $deadline = min($finishCap, $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+'.RenewalAdmission::READ_SECONDS.' seconds'));
         $refusals=EnomTestCalls::refusalGeneration();$first = $this->admission->check($capture, $deadline);
         $ready=null;
         try {
@@ -84,10 +84,8 @@ final class RenewalExecution
         catch (RenewalRefused $refused) { $this->hold($op, $l, $refused->reason->value, $refused->reason === RenewalCode::Acceptance); return null; }
         catch (\PDOException|RenewalBusy $e) { throw $e; }
         catch (\Throwable) { $this->hold($op, $l, 'renewal_funding_or_authority'); return null; }
-        // Enom's Extend contract requires OverrideOrder for another renewal within 24 hours.
-        // Wait from confirmed completion (later than the send), never bypass replay protection.
-        // The time it may go is the latest such completion + 24 hours, stored once so pages show a fixed time.
-        if ($op->registrar_key === 'enom' && ($until = RenewalRepeatWait::next($l['domain'], $l['operations'], $this->clock->now(), AccountBindings::binding($l['account']))) !== null) {
+        // Freeze the earliest send time computed from the latest verified completion.
+        if (RenewalRepeatWait::applies($op->registrar_key) && ($until = RenewalRepeatWait::next($l['domain'], $l['operations'], $this->clock->now(), AccountBindings::binding($l['account']))) !== null) {
             $this->hold($op, $l, RenewalCode::Repeat->value, true, ['staff_alert' => false, 'eligible_at' => $until->format(DATE_ATOM)]);
             return null;
         }
@@ -117,10 +115,10 @@ final class RenewalExecution
             $cap['amount']=ComplimentaryCosts::cap($op,$cap['amount']);
         }
         $late = $op->policy['renewal']['late'] ?? null;
-        if ($ready->status === \Paymenter\Extensions\Servers\Domains\Data\RenewalStatus::Grace && EnomTestRenewal::enabled($binding)) {
-            if (!$late || !EnomLateRenewal::accepted($binding) || $ready->providerExpiry !== $late['expiry'] || !$ready->renewalUntil) { throw new RenewalRefused(\Paymenter\Extensions\Servers\Domains\Data\RenewalCode::Grace); }
+        if ($ready->status === RenewalStatus::Grace && EnomTestRenewal::enabled($binding)) {
+            if (!$late || !EnomLateRenewal::accepted($binding) || $ready->providerExpiry !== $late['expiry'] || !$ready->renewalUntil) { throw new RenewalRefused(RenewalCode::Grace); }
             $until = min($until, new \DateTimeImmutable($late['deadline']));
-        } elseif ($late !== null) { throw new RenewalRefused(\Paymenter\Extensions\Servers\Domains\Data\RenewalCode::Grace); }
+        } elseif ($late !== null) { throw new RenewalRefused(RenewalCode::Grace); }
         if (!$cap || $cap['currency'] !== 'USD' || WriteMoney::compare($ready->cost->amount, (new Money($cap['amount'], 'USD'))->amount) > 0) {
             $d->update(['renewal_policy' => [...$d->renewal_policy, 'automatic_spend_paused' => true]]);
             $this->hold($op, $l, 'renewal_cost_overrun'); return null;
@@ -141,7 +139,7 @@ final class RenewalExecution
             $d->authority_generation, $claim, $digest, $ready->cost, new DateEvidence($op->base_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'renewal_base'));
         $this->grants[$descriptor] = [
             'context' => $reservedContext, 'stamp' => $l['stampForHeldRows'](), 'id' => $id, 'revision' => $op->transition_revision,
-            'mode' => $ready->status->value, 'writer' => $writer, 'binding' => $binding, 'query' => $descriptor->query,
+            'mode' => $ready->status, 'writer' => $writer,
             'digest' => $digest, 'attempt' => $token,
         ];
         return $descriptor;
@@ -197,13 +195,12 @@ final class RenewalExecution
         if ($decision->error) { throw $decision->error; }
         return $decision->value;
     }
-    /** The live grant's sealed command: send mode, query and account binding. Reading it spends nothing.
-     * @return array{string, Query, AccountBinding} */
-    public function command(AdmittedOperation $op, RequestContext $context, RenewalWriter $writer): array
+    /** The mode belongs to the same exact descriptor, writer and context as the send grant. */
+    public function mode(AdmittedOperation $op, RequestContext $context, RenewalWriter $writer): RenewalStatus
     {
         $grant = $this->grants[$op] ?? null;
         if (!$grant || $grant['context'] !== $context || $grant['writer'] !== $writer) { throw new \DomainException('No live renewal grant.'); }
-        return [$grant['mode'], $grant['query'], $grant['binding']];
+        return $grant['mode'];
     }
     /** Exact-object consume in the final reserved transport callback, just before the single wire exchange.
      * The grant is gone before its fresh locked check runs; a refusal here proves the send stopped before the wire. */
@@ -211,9 +208,9 @@ final class RenewalExecution
     {
         OperationClaims::outside(); $grant = $this->grants[$op] ?? null; unset($this->grants[$op]);
         if (!$grant || $grant['context'] !== $context || $grant['writer'] !== $writer) { throw new \DomainException('No live renewal grant.'); }
-        try { FreshTransaction::run(function () use ($context, $grant, $writer) {
+        try { FreshTransaction::run(function () use ($op, $context, $grant, $writer) {
             $row = Operation::findOrFail($grant['id']); $l = HoldingLocks::take($row->domain()->firstOrFail()); $row = $l['operations']->firstWhere('id', $row->id);
-            $funding = $this->standing->current($row, $l); $writer->requirePolicy($grant['binding'], $this->features, $this->accepted);
+            $funding = $this->standing->current($row, $l); $writer->requirePolicy($op->binding, $this->features, $this->accepted);
             $matchesFunding = $funding instanceof RenewalReservation
                 ? RenewalFundingLedger::reservation($row) == $funding
                 : !array_key_exists('claim', $row->funding ?? []) && ($row->funding['seal'] ?? null) === [

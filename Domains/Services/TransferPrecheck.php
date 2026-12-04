@@ -20,7 +20,6 @@ final readonly class TransferPrecheck
         $settings = Server::findOrFail($s->serverId)->settings()->whereIn('key',
             [self::ENDINGS_KEY, 'domains_transfer_creation_lock_days', 'domains_transfer_previous_lock_days'])->when($locked, static fn ($q) => $q->lockForUpdate())->get()->keyBy('key');
         $saved = $settings->get(self::ENDINGS_KEY)?->value;
-        $enomDefault = !is_string($saved) && $s->registrar === 'enom' && in_array($s->tld, EnomTestTransfer::endings($s->serverId), true);
         // Worker selections carry no cart receipt; both paths use the same current provider facts.
         $facts = \Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::facts($tld->catalogue_facts);
         if ($tld->registrar_key !== $s->registrar
@@ -28,10 +27,9 @@ final readonly class TransferPrecheck
             || !$facts->fresh(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())) {
             throw new \DomainException('Current transfer facts unavailable.');
         }
-        $schema = $facts->registryFields;
         if ($s->action !== 'transfer' || $s->term !== 1
-            || !Offers::transferEnding($s->registrar, $s->tld, $saved, $enomDefault)
-            || !RegistryInputs::supported($s->registrar, $s->tld, $schema)) { throw new \DomainException('Transfer ending is not accepted.'); }
+            || !Offers::transferEnding($s->registrar, $s->tld, $saved, $s->serverId)
+            || !RegistryInputs::supported($s->registrar, $s->tld, $facts->registryFields)) { throw new \DomainException('Transfer ending is not accepted.'); }
         $days = [];
         foreach (['domains_transfer_creation_lock_days', 'domains_transfer_previous_lock_days'] as $key) {
             $v = $settings->get($key)?->value ?? 60;
@@ -43,6 +41,7 @@ final readonly class TransferPrecheck
     public function check(string $name, SaleSelection $s, RegistrarDriver $driver, RequestContext $context): array
     {
         CanonicalName::parse($name, [$s->tld]); $days = self::rules($s);
+        $context->binding->requireMatch($driver->binding());
         $r = $driver->availability(new Query($name, Action::Transfer, 1), $context);
         $driver->binding()->requireMatch($r->binding);
         $rdap = $this->rdap->precheck($name, $days[0], $days[1], $context->now(), $context);
