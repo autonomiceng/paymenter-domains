@@ -4,6 +4,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Tests;
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, AttemptEvidence,
     Capabilities, DriverResult, Query, ReconciliationResult, RequestContext};
@@ -47,8 +48,10 @@ final class FakeRegistrar implements RegistrarDriver
         if ($query->action !== Action::Renew) { throw new \InvalidArgumentException('Renewal assessment requires renew action.'); }
         return $this->read('renewal_assessment', $context);
     }
-    public function reconcile(AttemptEvidence $attempt, RequestContext $context): ReconciliationResult
+    public function confirmRenewalExpiry(string $name, RequestContext $context): bool { return $this->account->registrarKey !== 'enom'; }
+    public function reconcile(AttemptEvidence $attempt, RequestContext $context, StatusRead $mode = StatusRead::Full): ReconciliationResult
     {
+        if ($mode === StatusRead::Overdue) { throw new \DomainException('Transfer status reader unavailable.'); }
         $this->account->requireMatch($attempt->binding);
         $response = $this->read('reconcile', $context);
         $this->reconciliationReferences[] = $attempt->providerReference;

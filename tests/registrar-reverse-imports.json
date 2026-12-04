@@ -2,9 +2,6 @@
  "Admin/Pages/RegistrarAccount.php": [
   "Services\\EnomLiveActivation"
  ],
- "Admin/Resources/OperationResource/Pages/ViewOperation.php": [
-  "Services\\EnomAnswers"
- ],
  "Admin/Support/AccountChecklist.php": [
   "Services\\EnomLateRenewal",
   "Services\\EnomLiveActivation",
@@ -47,9 +44,6 @@
  "Contracts/RegistrationTransport.php": [
   "Services\\EnomTestCallLimit"
  ],
- "Data/RequestContext.php": [
-  "Services\\EnomTestCallLimit"
- ],
  "Holding/Retention/HistoryRetention.php": [
   "Services\\EnomTestSendLimitSchema"
  ],
@@ -64,14 +58,8 @@
   "Services\\NameSiloSandbox"
  ],
  "Operations/Reconciliation/OperationReconciliation.php": [
-  "Registrars\\Enom\\Driver",
-  "Registrars\\Enom\\EnomTestReconciliationReader",
-  "Registrars\\NameSilo\\Driver",
   "Services\\EnomBillZones",
   "Services\\EnomTestCallLimit"
- ],
- "Operations/Reconciliation/OperationTerminalProof.php": [
-  "Services\\EnomAnswers"
  ],
  "Presentation/DsState.php": [
   "Registrars\\NameSilo\\DsRegistryPolicy"
@@ -174,23 +162,13 @@
   "Services\\EnomTestTransfer"
  ],
  "Services/EnomTestRenewal.php": [
-  "Registrars\\Enom\\Api\\RegistrationCommand",
-  "Services\\EnomLateRenewal",
-  "Services\\EnomLive",
-  "Services\\EnomLiveActivation",
-  "Services\\NameSiloFeatureSettings"
+  "Services\\EnomLateRenewal"
  ],
  "Services/EnomTestSendLimit.php": [
   "Services\\ApiCallLimits",
   "Services\\EnomTestCallLimit",
   "Services\\EnomTestCalls",
   "Services\\EnomTestSendLimitSchema"
- ],
- "Services/EnomTestTransfer.php": [
-  "Registrars\\Enom\\Api\\RegistrationCommand",
-  "Services\\EnomLive",
-  "Services\\EnomLiveActivation",
-  "Services\\NameSiloFeatureSettings"
  ],
  "Services/EnomTestWriteReservation.php": [
   "Services\\EnomLive",
@@ -251,11 +229,7 @@
   "Services\\EnomTestCalls"
  ],
  "Services/ReconciliationEvidence.php": [
-  "Services\\EnomAnswers",
   "Services\\EnomBillZones"
- ],
- "Services/RefundProof.php": [
-  "Services\\EnomAnswers"
  ],
  "Services/RegistrarBalances.php": [
   "Registrars\\NameSilo\\Api\\Environment",
@@ -271,9 +245,6 @@
  "Services/RenewalAutoPay.php": [
   "Services\\EnomLateRenewal",
   "Services\\EnomTestRenewal"
- ],
- "Services/RenewalRetries.php": [
-  "Services\\EnomAnswers"
  ],
  "Services/Runtime.php": [
   "Services\\EnomTestTransfer"
@@ -297,7 +268,6 @@
  ],
  "Services/StaffSettingsWrites.php": [
   "Services\\ApiCallLimits",
-  "Services\\EnomAnswers",
   "Services\\EnomLateRenewal",
   "Services\\EnomLiveActivation",
   "Services\\EnomTestRenewal",

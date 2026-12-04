@@ -24,7 +24,8 @@ $registry->register('enom', ['token'], new class implements \Paymenter\Extension
     public function readDomain($n, $c): \Paymenter\Extensions\Servers\Domains\Data\DriverResult { throw new LogicException; }
     public function readRenewalDomain($n, $c): \Paymenter\Extensions\Servers\Domains\Data\DriverResult { throw new LogicException; }
     public function renewalAssessment($q, $c): \Paymenter\Extensions\Servers\Domains\Data\DriverResult { throw new LogicException; }
-    public function reconcile($a, $c): \Paymenter\Extensions\Servers\Domains\Data\ReconciliationResult { throw new LogicException; }
+    public function confirmRenewalExpiry(string $name, \Paymenter\Extensions\Servers\Domains\Data\RequestContext $context): bool { return false; }
+    public function reconcile($a, $c, \Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead $mode = \Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead::Full): \Paymenter\Extensions\Servers\Domains\Data\ReconciliationResult { throw new LogicException; }
 });
 $boundedBindings = new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
 $bounded = new class($boundedBindings, $clock, $transfer) extends \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility { use OfferCommerceRoute; };

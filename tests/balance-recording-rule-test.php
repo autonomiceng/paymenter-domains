@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/accounts.php';
 require __DIR__.'/Support/FakeRegistrar.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AttemptEvidence,Disposition,DriverResult,Evidence,Money,Query,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -53,7 +54,8 @@ $cached=new class($binding,$result) implements Paymenter\Extensions\Servers\Doma
     public function readDomain(string $name,RequestContext $c):never{throw new LogicException('Unused');}
     public function readRenewalDomain(string $name,RequestContext $c):never{throw new LogicException('Unused');}
     public function renewalAssessment(Query $q,RequestContext $c):never{throw new LogicException('Unused');}
-    public function reconcile(AttemptEvidence $a,RequestContext $c):never{throw new LogicException('Unused');}
+    public function confirmRenewalExpiry(string $name, RequestContext $context): bool { return false; }
+    public function reconcile(AttemptEvidence $a,RequestContext $c, StatusRead $mode = StatusRead::Full):never{throw new LogicException('Unused');}
 };
 $clock->instant=$clock->now()->modify('+1 second');$c=$context($binding);
 expect(BalanceReads::read($cached,$c,'renewal')===$result,'Recording returns the exact accepted cached result');

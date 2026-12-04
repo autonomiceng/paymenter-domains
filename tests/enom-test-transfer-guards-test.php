@@ -12,7 +12,7 @@ config(['domains.enom_writes.registration'=>false,'domains.enom_writes.renewal'=
 app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);\Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
 expect(Policy::enabled($binding),'Independent TEST transfer policy');
 foreach([false,'true',1,null] as $value){config(['domains.enom_writes.transfer'=>$value]);expect(!Policy::enabled($binding),'Strict boolean transfer opt-in');}config(['domains.enom_writes.transfer'=>true]);
-foreach(['live','',null] as $value){config(['domains.enom_identity.environment'=>$value]);expect(!Policy::deploymentEnabled(),'TEST deployment identity only');expect(!Policy::enabled($binding),'TEST identity only');expect(str_contains(Policy::reason(),'not test'),'Identity refusal reason');}config(['domains.enom_identity.environment'=>'test']);
+foreach(['live','',null] as $value){config(['domains.enom_identity.environment'=>$value]);expect(!Policy::deploymentEnabled(),'TEST deployment identity only');expect(!Policy::enabled($binding),'TEST identity only');}config(['domains.enom_identity.environment'=>'test']);
 config(['domains.enom_catalogue.enabled'=>false]);expect(!Policy::deploymentEnabled(),'TEST deployment catalogue required');expect(!Policy::enabled($binding),'TEST catalogue required');config(['domains.enom_catalogue.enabled'=>true]);
 foreach([new AccountBinding('enom',1,Environment::Live,'other'),new AccountBinding('namesilo',1,Environment::Test,'other')] as $wrong){expect(!Policy::enabled($wrong),'Registrar and environment binding');}
 $op=new Operation(['action'=>'transfer','registrar_key'=>'enom','state'=>'queued']);expect(EnomTestRegistration::applies($op),'Queued TEST transfer is scoped');

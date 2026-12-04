@@ -19,8 +19,7 @@ final class AccountReadBudget implements ReadLimiter
     {
         if($calls<1||$calls>60){throw new \InvalidArgumentException('Invalid read group.');}
         OperationClaims::outside();
-        $refusal=null;
-        $token=DB::transaction(function () use ($binding,$origin,$calls,&$refusal): ?string {
+        $token=DB::transaction(function () use ($binding,$origin,$calls): ?string {
             $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail();
             $binding->requireMatch(AccountBindings::binding($a));
             $now=$this->micros(); $q=DB::table('domains_read_budgets');
@@ -29,33 +28,35 @@ final class AccountReadBudget implements ReadLimiter
             if ($row && $row->account_fingerprint!==$binding->fingerprint) { throw new \DomainException('Read budget binding changed.'); }
             // Lease outlives the adapter's fixed25s timeout. Crashed senders cannot free a live slot early.
             $leases=array_filter($leases,static fn($l)=>$l['until']>$now);
-            $route=$binding->registrarKey==='namesilo'?$origin->value:'enom';
+            $shared = $binding->registrarKey !== 'namesilo';
+            $interactive = $origin === RequestOrigin::Interactive;
+            $route = $shared ? 'enom' : $origin->value;
             $active=count(array_filter($leases,static fn($l)=>$l['route']===$route));
-            $cap=$binding->registrarKey==='namesilo'&&$origin===RequestOrigin::Background?2:1;
+            $cap=!$shared && !$interactive ? 2 : 1;
             $window=$row?(int)$row->window_at:$now; $used=$row?(int)$row->used:0;
             if ($now-$window>=60000000) { $window=$now; $used=0; }
             // Enom searches and background reads share one slot. A search that found it busy leaves a short marker,
             // and background reads give way until it expires, so the search gets the next free slot.
             $waiting=isset($leases[self::WAITING]);
-            if ($origin===RequestOrigin::Background && $route==='enom' && $waiting) { $refusal='Account read budget unavailable.'; return null; }
-            if ($active>=$cap || $used+$calls>($origin===RequestOrigin::Background?$this->backgroundLimit:$this->interactiveLimit)) {
-                if ($origin===RequestOrigin::Interactive && $route==='enom' && $active>=$cap && $row) {
+            if ($active >= $cap || $used + $calls > ($interactive ? $this->interactiveLimit : $this->backgroundLimit)
+                || (!$interactive && $shared && $waiting)) {
+                if ($interactive && $shared && $active>=$cap && $row) {
                     $leases[self::WAITING]=['route'=>self::WAITING,'until'=>$now+self::WAIT_MICROS];
                     (clone $q)->where('server_id',$binding->serverId)->update(['leases'=>json_encode($leases,JSON_THROW_ON_ERROR)]);
                 }
-                $refusal='Account read budget unavailable.'; return null;
+                return null;
             }
-            if ($origin===RequestOrigin::Interactive && $waiting) { unset($leases[self::WAITING]); }
-            if ($binding->registrarKey==='namesilo' && $origin===RequestOrigin::Interactive && $row && $now<(int)$row->next_api_at) {
+            if ($interactive && $waiting) { unset($leases[self::WAITING]); }
+            if (!$shared && $interactive && $row && $now<(int)$row->next_api_at) {
                 throw new ReadDeferred('Account read budget unavailable.', (int)$row->next_api_at-$now);
             }
             $token=bin2hex(random_bytes(16)); $leases[$token]=['route'=>$route,'until'=>$now+max(30000000,$calls*25000000+5000000)];
             $values=['account_fingerprint'=>$binding->fingerprint,'window_at'=>$window,'used'=>$used+$calls,'leases'=>json_encode($leases,JSON_THROW_ON_ERROR),
-                'next_api_at'=>$binding->registrarKey==='namesilo'&&$origin===RequestOrigin::Interactive?$now+1000000:($row->next_api_at??0)];
+                'next_api_at'=>!$shared && $interactive?$now+1000000:($row->next_api_at??0)];
             $q->updateOrInsert(['server_id'=>$binding->serverId],$values); return $token;
         });
         // Thrown after commit, so a waiting search keeps its marker.
-        if ($token===null) { throw new ReadDeferred($refusal??'Account read budget unavailable.'); }
+        if ($token===null) { throw new ReadDeferred('Account read budget unavailable.'); }
         return $token;
     }
     /** Lease key of a waiting Enom search. It never counts as a lease of its own. */

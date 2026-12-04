@@ -30,7 +30,7 @@ final readonly class AcquisitionObservation
         // One Enom charge can be a failed fee. It proves neither finality nor a settled refund.
         $allowed = $attempt->binding->registrarKey === 'enom' && $transfer === TransferStatus::Rejected ? 1 : 0;
         $conflict = in_array($transfer, [TransferStatus::Rejected, TransferStatus::NeedsAction], true) && ($owned || $count > $allowed);
-        $proof = $read->followup && $chargeAnomaly ? null : ReconciliationEvidence::completion($attempt, $facts, $now);
+        $proof = $read->overdue() && $chargeAnomaly ? null : ReconciliationEvidence::completion($attempt, $facts, $now);
         return new self($facts->historyScan, $facts, $covered, $proof, $facts->domain?->nameservers ?? $read->requestedNameservers,
             $conflict, $chargeAnomaly);
     }

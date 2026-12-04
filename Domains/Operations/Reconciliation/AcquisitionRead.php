@@ -6,13 +6,16 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, NameserverEvidence};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ReadToken;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 
 /** Locked snapshot for a read of the original acquisition. */
 final readonly class AcquisitionRead
 {
     public function __construct(public AttemptEvidence $attempt, public string $stamp, public string $contract,
-        public ?NameserverEvidence $requestedNameservers, public bool $watch, public bool $light, public bool $followup,
+        public ?NameserverEvidence $requestedNameservers, public bool $watch, public StatusRead $mode,
         public \DateTimeImmutable $until, public ReadToken $token) {}
+
+    public function overdue(): bool { return $this->mode === StatusRead::Overdue; }
 
     public static function requestedNameservers(Operation $op): ?NameserverEvidence
     {

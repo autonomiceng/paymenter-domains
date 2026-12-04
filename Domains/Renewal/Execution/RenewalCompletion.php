@@ -37,12 +37,11 @@ final readonly class RenewalCompletion
                 $attempt = ReconciliationEvidence::attempt($op, $l['domain'], AccountBindings::binding($l['account']));
                 HistoryResumption::apply($op, $attempt, $this->clock->now());
                 if (RegistrarCheck::lostReply($op, $attempt, $this->clock->now())) {
-                    $check->awaitingAnswer = $attempt->binding->registrarKey === 'enom' ? 'Enom' : 'NameSilo';
-                    $check->answerAfter = $attempt->windowStart->modify('+24 hours')->getTimestamp();
+                    $check->answer = RegistrarCheck::answerFacts($attempt, $attempt->windowStart);
                     // No read can find a captured charge that history no longer covers: the audited read is used up as unavailable.
                     if ($financial) { CapturedChargeReview::retain($op, CapturedChargeReview::reserve($op, $this->clock), null, $this->clock); return null; }
                     // Enom can still read the domain before staff ask for a case; NameSilo waits for its answer.
-                    if ($attempt->binding->registrarKey !== 'enom') { return null; }
+                    if (!RegistrarCheck::readBeforeAnswer($attempt->binding->registrarKey)) { return null; }
                 }
                 // Checks stop at the read limit.
                 if (($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT) { return null; }

@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, State};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, StaffOperationReview, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers, StaffOperationReview, StaffSettingsReview};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** A registrar request: its notice and facts in the sheet, its history on the rail. */
 class ViewOperation extends RecordDetailPage
@@ -49,7 +49,7 @@ class ViewOperation extends RecordDetailPage
     {
         $this->reviewStamp=StaffOperationReview::stamp($op,$op->domain);
         // A settings review requires readable evidence on this request.
-        $this->answerIdentity=EnomAnswers::eligible($op,app(Clock::class)->now())?EnomAnswers::reviewIdentity($op):'';
+        $this->answerIdentity=RegistrarAnswers::eligible($op,app(Clock::class)->now())?RegistrarAnswers::reviewIdentity($op):'';
         $this->answerStamp=$this->answerIdentity===''?'':StaffSettingsReview::stamp((int)$op->server_id,null);
     }
     /** A hidden action unmounts in silence, so an old click is answered here, before Filament drops it. */
@@ -73,8 +73,8 @@ class ViewOperation extends RecordDetailPage
         if ($name !== 'enom_answer' && !isset(StaffOperationReview::ACTIONS[$name])) { return false; }
         RequestReads::renew(); $op=$this->getRecord()->refresh();
         if ($name === 'enom_answer') {
-            return $this->answerIdentity === '' || !EnomAnswers::eligible($op, app(Clock::class)->now())
-                || !hash_equals($this->answerIdentity, EnomAnswers::reviewIdentity($op));
+            return $this->answerIdentity === '' || !RegistrarAnswers::eligible($op, app(Clock::class)->now())
+                || !hash_equals($this->answerIdentity, RegistrarAnswers::reviewIdentity($op));
         }
         return !hash_equals($this->reviewStamp,StaffOperationReview::stamp($op,$op->domain))||!OperationActions::relevant($name,$op);
     }

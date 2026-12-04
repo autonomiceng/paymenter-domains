@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Cost,FeedObserved,Qu
 use Paymenter\Extensions\Servers\Domains\Data\CostUnit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Operation,Price};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainBilling,EnomAnswers,HolderPricing,NativeDomainGuard,RenewalAcceptance,RenewalAuthority,StaffSettingsReview as Review,StaffSettingsWrites,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,DomainBilling,RegistrarAnswers,HolderPricing,NativeDomainGuard,RenewalAcceptance,RenewalAuthority,StaffSettingsReview as Review,StaffSettingsWrites,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
 nameSiloGuardExpected($binding,'expected@example.com');
@@ -37,11 +37,11 @@ $clock->instant=new DateTimeImmutable('2027-10-16T12:00:00Z');
 same('pending',$engine->run($renewal->id,$writer)->state,'No-ID acknowledged renewal is not completed');$renewal->refresh();$attempt=renewalRecord($renewal);
 $wire->historyId='902';$wire->expiry='2028-10-18';$wire->historyAction='renewal';$wire->historyDate='2027-10-16 05:00:01';
 $clock->instant=$clock->now()->modify('+25 hours');
-expect(EnomAnswers::eligible($renewal,$clock->now()),'A sealed no-ID NameSilo renewal can receive support evidence');
+expect(RegistrarAnswers::eligible($renewal,$clock->now()),'A sealed no-ID NameSilo renewal can receive support evidence');
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Renewal answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer']]);$staff->update(['role_id'=>$role->id]);
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$renewBindings);
 $review=new Review($staff->id,$server->id,null,'enom_answer',Review::ticket($staff->id,$server->id,null,'enom_answer',Review::stamp($server->id,null)),'Record exact synthetic renewal answer');
-(new StaffSettingsWrites($native,$sellers,$renewBindings))->run($review,['operation_id'=>$renewal->id,'attempt_hash'=>EnomAnswers::identity($renewal),'outcome'=>'accepted',
+(new StaffSettingsWrites($native,$sellers,$renewBindings))->run($review,['operation_id'=>$renewal->id,'attempt_hash'=>RegistrarAnswers::identity($renewal),'outcome'=>'accepted',
     'order_reference'=>'902','processed_at'=>'2027-10-16T05:00:01-07:00','case_reference'=>'synthetic-renewal-case',
     'evidence'=>'Registrar confirmed the exact account, renewal, order and processing time with UTC offset.','confirmed'=>true],$clock->now());
 same($attempt,renewalRecord($renewal),'Recording support evidence preserves the original renewal attempt');

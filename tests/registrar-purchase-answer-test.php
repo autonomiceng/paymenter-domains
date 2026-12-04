@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport,TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomAnswers, HistoryAcceptances, MoneyWorkSchema, ObservationCandidates, ObservationSchema, ReconciliationEvidence, RefundProof, Refunds, RegistrarCheck, ReminderSchema, RenewalAuthority, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, HistoryAcceptances, MoneyWorkSchema, ObservationCandidates, ObservationSchema, ReconciliationEvidence, RefundProof, Refunds, RegistrarCheck, ReminderSchema, RenewalAuthority, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Purchase answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
@@ -27,7 +27,7 @@ $staffCredit = static function ($op) use ($staff, $clock): void {
     (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed purchase');
 };
 $review=static fn($op)=>new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record exact synthetic purchase answer');
-$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::reviewIdentity($op),'outcome'=>$outcome,
+$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::reviewIdentity($op),'outcome'=>$outcome,
     'order_reference'=>$outcome==='accepted'?'9001':'','processed_at'=>'2026-10-18T05:00:01-07:00',
     'case_reference'=>'synthetic-purchase-case','evidence'=>'Registrar confirmed the account, domain, sealed attempt, exact order number and processing time with UTC offset.','confirmed'=>true];
 $wireState=(object)['name'=>'','calls'=>[],'fault'=>'','orders'=>[],'during'=>null];
@@ -80,7 +80,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
     $clock->instant=$clock->now()->modify('+25 hours');
     // Support is the fallback when the order history cannot confirm the purchase.
     App\Models\Server::find($op->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_register')->delete();
-    expect(EnomAnswers::eligible($op,$clock->now()),'NameSilo no-ID purchase accepts a final account-bound support answer');
+    expect(RegistrarAnswers::eligible($op,$clock->now()),'NameSilo no-ID purchase accepts a final account-bound support answer');
     // TEST NameSilo registrations can read the built-in order history, so staff record an answer only after one status check.
     $early=null;try{$settings->run($review($op),$input($op,$outcome),$clock->now());}catch(DomainException $e){$early=$e->getMessage();}
     same('Use Check status to read this attempt first, then record the registrar’s answer.',$early,'An answer waits for one status check');
@@ -97,7 +97,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
         $op->refresh();
         $policy = $op->policy;
         $policy['status_check'] = [...$policy['status_check'], 'outcome'=>'awaiting_answer', 'registrar'=>'NameSilo',
-            'answer_after'=>$clock->now()->getTimestamp(), 'attempt_identity'=>EnomAnswers::identity($op)];
+            'answer_after'=>$clock->now()->getTimestamp(), 'attempt_identity'=>RegistrarAnswers::identity($op)];
         $op->update(['policy' => $policy]);
         // The saved result provides no answer authority without a recorded attempt.
         $clock->instant = $clock->now()->modify('+31 days');
@@ -107,7 +107,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
         $notice = RequestFacts::notice($op->fresh());
         if ($viewer !== null) { Auth::setUser($viewer); }
         same([null, null, false, []], [$notice['action'] ?? null, $notice['primary'] ?? null,
-            EnomAnswers::ready($op, $clock->now()), $wireState->calls], 'The first view offers no registrar next step and makes no call');
+            RegistrarAnswers::ready($op, $clock->now()), $wireState->calls], 'The first view offers no registrar next step and makes no call');
         $check = RegistrarCheck::status($op->fresh());
         same(['unavailable', RegistrarCheck::ADOPTION_REFUSED, null], [$check['outcome'] ?? null, $check['reason'] ?? null,
             $check['answer_after'] ?? null], 'The projected check shows a local refusal');
@@ -119,7 +119,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
         $notice = RequestFacts::notice($op);
         if ($viewer !== null) { Auth::setUser($viewer); }
         same([null, null, false, []], [$notice['action'] ?? null, $notice['primary'] ?? null,
-            EnomAnswers::ready($op, $clock->now()), $wireState->calls], 'The refusal offers no support step and makes no registrar call');
+            RegistrarAnswers::ready($op, $clock->now()), $wireState->calls], 'The refusal offers no support step and makes no registrar call');
         $snapshot = static fn () => [$op->fresh()->getRawOriginal(), $op->domain->fresh()->getRawOriginal(),
             Credit::where('user_id', $op->domain->user_id)->sum('amount'),
             OperationAttempts::sealed((int) $op->id, new StepKey('register', 1))];

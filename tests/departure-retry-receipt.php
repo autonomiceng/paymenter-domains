@@ -8,7 +8,7 @@ use App\Models\Credit;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers,FundsWaits,HoldingDeparture,HoldingLocks,MoneyOutcome,PricingRule,Refunds,RenewalRetries,StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers,FundsWaits,HoldingDeparture,HoldingLocks,MoneyOutcome,PricingRule,Refunds,RenewalRetries,StaffHoldingReview};
 
 $nativeSuccessful=false;
 staffPanel();
@@ -19,7 +19,7 @@ App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$first->amount,'0
 $childKey=$first->operation_key.':replacement:1';
 $row=$first->fresh()->getRawOriginal();unset($row['id']);
 $row=[...$row,'operation_key'=>$childKey,'retry_number'=>1,'state'=>'queued',
-    'renewal_previous_proof'=>EnomAnswers::identity($first)];
+    'renewal_previous_proof'=>RegistrarAnswers::identity($first)];
 DB::table('domains_operations')->insert($row);
 $child=Operation::where('operation_key',$childKey)->sole();
 $first->fresh()->update(['state'=>'rejected','safe_code'=>'renewal_definitely_unsent']);

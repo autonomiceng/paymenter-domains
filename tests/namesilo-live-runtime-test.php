@@ -4,10 +4,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use App\Models\{Credit, Role, Server, Service};
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestHoldReasons};
-use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,TransferPoller};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Money,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,ProfileContactOperation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
@@ -96,14 +97,13 @@ expect($missing===[],implode('; ',$missing));
 same([], $GLOBALS['liveCalls'],'Composition and readiness are local');
 same(['register'=>false,'transfer'=>false],$ports->acquisitionGates($account),'Deployment flags alone cannot grant acquisition');
 expect(!$account->fresh()->processing_enabled,'Composition cannot enable processing');
-expect($reader instanceof Driver&&$reader instanceof TransferPoller,'Installed reader includes the existing transfer poller');
 expect(!$reader instanceof \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver,'Reader exposes no writer');
 $context=static fn()=>new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+120 seconds'),new RequestBudget(10),$clock,stopOnReadFailure:true);
 $usage=fn()=>(new LiveReservations(new NameSiloLiveReservationPolicy))->usage($binding);
 same('123.45',$bindings->reader($server->id,true)->balance($context())->evidence()->balance?->amount,'Balance-only entry uses admitted reader');
 same(true,$reader->readDomain('example.com',$context())->evidence()->domain?->owned,'Installed holding reads normalize ownership');
 $attempt=new AttemptEvidence($binding,new Query('example.com',Action::Transfer,1),'live-runtime-transfer',1,ExecutionRecord::RecordedNull,SendState::PossiblySent,$clock->now()->modify('-1 minute'),$clock->now());
-same(TransferStatus::Pending,$reader->pollTransfer($attempt,$context())->result()->evidence()->transfer,'Installed pending poll uses existing status adapter');
+same(TransferStatus::Pending,$reader->reconcile($attempt, $context(), StatusRead::Poll)->result()->evidence()->transfer,'Installed pending poll uses existing status adapter');
 same(['used'=>3,'spend_micros'=>0],$usage(),'Read and poll attempts share the existing durable ledger');
 $balances=new RegistrarBalances($bindings,$clock,new AccountReadBudget($clock));$balances->daily($account);$balances->daily($account);
 same(4,count($GLOBALS['liveCalls']),'Daily balance due claim sends once');
@@ -308,7 +308,7 @@ $expected+=array_fill_keys(['register contact during final check','transfer cont
 same($expectedClosures,$closedResults,'Unconsumed contact grants allow one exact staff return for each funded purchase');
 same($expected,$results,'Live withdrawal leaves grants unconsumed and contacts definitely unsent: '.json_encode($results));
 $toggleFeature('transfer')(false);
-same(TransferStatus::Pending,$reader->pollTransfer($attempt,$context())->result()->evidence()->transfer,'Transfer withdrawal retains bound recovery polling');
+same(TransferStatus::Pending,$reader->reconcile($attempt, $context(), StatusRead::Poll)->result()->evidence()->transfer,'Transfer withdrawal retains bound recovery polling');
 $toggleFeature('transfer')(true);
 // Use the engine's real request authority with a synthetic holding snapshot.
 $guarded=$composition();

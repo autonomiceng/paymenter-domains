@@ -35,7 +35,8 @@ $driver = $registry->reader($verified, ['uid' => 'synthetic-uid', 'token' => 'sy
 expect($driver instanceof Driver && $binding->matches($driver->binding()), 'Neutral registry returns bound read-only driver');
 // The installed preview and reconciliation wrappers must retain the surviving reader contract.
 $preview=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview($driver);
-foreach([$preview,new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomTestReconciliationReader($preview,$driver)] as $wrapper){
+$reconciliation = new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview($driver, allowsReconciliation: true);
+foreach([$preview,$reconciliation] as $wrapper){
     $wrappedRegistry=new RegistrarRegistry;$wrappedRegistry->register('enom',['uid','token'],$verifier,static fn()=>$wrapper);
     $calls=count($wire->calls);same($wrapper,$wrappedRegistry->reader($binding,['uid'=>'synthetic-uid','token'=>'synthetic-secret']),'Installed wrapper survives normal reader validation');
     same($calls,count($wire->calls),'Wrapper admission itself makes no provider request');
@@ -43,7 +44,7 @@ foreach([$preview,new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Enom
 
 // Acquisition follow-on renewal is an account/TLD quote for a name not owned yet.
 // Ordinary renewalAssessment must keep its owned-domain semantics.
-foreach ([$driver, $preview, new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomTestReconciliationReader($preview, $driver)] as $reader) {
+foreach ([$driver, $preview, $reconciliation] as $reader) {
     expect($reader instanceof \Paymenter\Extensions\Servers\Domains\Contracts\AcquisitionPriceReader,
         'Installed Enom readers need a bounded acquisition price port');
     $wire->payloads['ProductPrice'] = '<ProductPrice><ProductEnabled>true</ProductEnabled><Price>8.0000</Price></ProductPrice>';

@@ -6,6 +6,7 @@ require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/storefront.php';
 require __DIR__.'/Support/storefront-reader.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AttemptEvidence,Capabilities,DriverResult,Query,ReconciliationResult,RequestContext};
@@ -119,7 +120,8 @@ $registry->registerBoundReader($b,static function($binding,$credentials)use($wir
         public function readDomain(string $n,RequestContext $c):DriverResult{return $this->driver->readDomain($n,$c);}
         public function readRenewalDomain(string $n,RequestContext $c):DriverResult{return $this->driver->readRenewalDomain($n,$c);}
         public function renewalAssessment(Query $q,RequestContext $c):DriverResult{return $this->driver->renewalAssessment($q,$c);}
-        public function reconcile(AttemptEvidence $a,RequestContext $c):ReconciliationResult{return $this->driver->reconcile($a,$c);}
+        public function confirmRenewalExpiry(string $name, RequestContext $context): bool { return $this->driver->confirmRenewalExpiry($name, $context); }
+    public function reconcile(AttemptEvidence $a,RequestContext $c, StatusRead $mode = StatusRead::Full):ReconciliationResult{return $this->driver->reconcile($a,$c,$mode);}
     };
 });
 $q = new Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,['com'],'register');

@@ -6,6 +6,9 @@ use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ProtocolResult;
 final class TransferState
 {
+    public static function validReference(mixed $reference): bool
+    { return is_string($reference) && preg_match('/^[1-9][0-9]{0,19}$/D', $reference) === 1; }
+
     public static function read(AttemptEvidence $attempt, ProtocolResult $reply): TransferStatus
     {
         $h = $reply->value('transferorder'); $d = $reply->value('transferorder.transferorderdetail');

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, OperationClaims, RefundProof, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers, OperationClaims, RefundProof, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -60,7 +60,7 @@ final class OperationTerminalProof
     public static function safe(Operation $op, Domain $domain): bool
     {
         if ($op->action === 'register' && RefundProof::purchaseReturn($op, $domain) !== null) { return true; }
-        if ($op->action === 'renew' && $op->state === 'rejected' && EnomAnswers::unprocessed($op, $domain) && RefundProof::answeredAttempt($op)) { return true; }
+        if ($op->action === 'renew' && $op->state === 'rejected' && RegistrarAnswers::unprocessed($op, $domain) && RefundProof::answeredAttempt($op)) { return true; }
         if ($op->safe_code === UnpaidAcquisitionProof::CODE) { return UnpaidAcquisitionProof::terminal($op, $domain); }
         if ($op->authority_generation < 1 || !is_string($op->account_fingerprint) || $op->state !== 'rejected'
             || !in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->account_fingerprint !== $domain->account_fingerprint

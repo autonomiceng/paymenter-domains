@@ -62,13 +62,12 @@ final class RegistrarFactories
         $environment = \Paymenter\Extensions\Servers\Domains\Data\Environment::tryFrom((string)config('domains.enom_identity.environment', ''));
         if (!$environment) { return $sandbox; }
         $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], new Enom\AccountVerifier($environment),
-            static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\CataloguePreview|Enom\EnomTestReconciliationReader {
+            static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\CataloguePreview {
                 if ($binding->environment !== $environment) { throw new IdentityRefused('identity_environment_refused'); }
                 if (!TestCatalogue::enabled($binding)) { throw new \DomainException('TEST catalogue reads are unavailable.'); }
                 $endings = self::endings($binding);
                 $driver=new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
-                $preview=new Enom\CataloguePreview($driver);
-                return EnomTestRegistration::runtimeEnabled($binding) ? new Enom\EnomTestReconciliationReader($preview,$driver) : $preview;
+                return new Enom\CataloguePreview($driver, EnomTestRegistration::runtimeEnabled($binding));
             },
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\Driver {
                 if ($binding->environment !== $environment) { throw new IdentityRefused('identity_environment_refused'); }

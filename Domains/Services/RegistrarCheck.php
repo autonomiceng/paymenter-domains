@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,PurchaseReadOutcome,ReadToken};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
 final class RegistrarCheck
@@ -19,8 +20,7 @@ final class RegistrarCheck
     public PurchaseReadOutcome $readOutcome = PurchaseReadOutcome::Completed;
     public bool $adoptionRefused = false;
     public ?string $deferred = null;
-    public ?string $awaitingAnswer = null;
-    public ?int $answerAfter = null;
+    public ?array $answer = null;
     /** Set when reconciliation already counted this read toward the read limit. */
     public bool $counted = false;
     /** Set when an order history scan resolved more orders and has more to read: the next turn comes soon. */
@@ -53,6 +53,14 @@ final class RegistrarCheck
     /** A replacement read owns this attempt's status now. */
     public function discard(): void { $this->identity = null; }
 
+    public static function answerFacts(AttemptEvidence $attempt, \DateTimeImmutable $sent): array
+    {
+        return ['outcome' => 'awaiting_answer', 'registrar' => Accounts::displayName($attempt->binding->registrarKey) ?? 'NameSilo',
+            'answer_after' => $sent->modify('+24 hours')->getTimestamp()];
+    }
+
+    public static function readBeforeAnswer(?string $registrar): bool { return $registrar === 'enom'; }
+
     public function finish(Operation $result, ?ReadToken $read = null): Operation
     {
         return DB::transaction(function () use ($result, $read): Operation {
@@ -71,10 +79,10 @@ final class RegistrarCheck
             $stored=$op->policy['status_check']??null;
             if ($stored!==$this->seen && $this->newer($stored)) { return $op; }
             $now = $this->clock->now()->getTimestamp();
-            if ($op->state==='succeeded') { $this->awaitingAnswer=null; }
-            $outcome = $this->awaitingAnswer !== null ? 'awaiting_answer' : ($this->deferred !== null ? 'deferred' : (($this->context?->completedReads() ?? 0) > 0 ? 'checked' : 'unavailable'));
+            if ($op->state==='succeeded') { $this->answer=null; }
+            $outcome = $this->answer !== null ? 'awaiting_answer' : ($this->deferred !== null ? 'deferred' : (($this->context?->completedReads() ?? 0) > 0 ? 'checked' : 'unavailable'));
             // A completed read of a lost reply counts toward the same read limit as any other check, once.
-            if ($this->awaitingAnswer!==null && !$this->counted && ($this->context?->completedReads()??0)>0) {
+            if ($this->answer!==null && !$this->counted && ($this->context?->completedReads()??0)>0) {
                 $policy=$op->policy;
                 if ($op->action==='renew') { $policy['renewal_polls']=($policy['renewal_polls']??0)+1; }
                 else { $policy['reconciliation']['polls']=($policy['reconciliation']['polls']??0)+1; }
@@ -99,7 +107,7 @@ final class RegistrarCheck
             self::saveResult($op, ['outcome' => $outcome, 'at' => $now, 'started' => $this->started, 'order' => $this->order,
                 'next_at' => $next, 'reason' => $this->adoptionRefused ? self::ADOPTION_REFUSED : $this->deferred, 'attempt_identity' => $this->identity,
                 'read_attempted' => ($this->context?->exchanges() ?? 0) > 0 || self::attempted($op), 'facts' => $this->facts,
-                ...($this->awaitingAnswer !== null ? ['registrar' => $this->awaitingAnswer, 'answer_after' => $this->answerAfter] : [])]);
+                ...($this->answer ?? [])]);
             return $op;
         });
     }
@@ -132,7 +140,7 @@ final class RegistrarCheck
     }
     /** Enom still reads the domain on a lost reply; a NameSilo lost reply has nothing to read. */
     public static function unreadable(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): bool
-    { return $attempt->binding->registrarKey!=='enom'&&self::lostReply($op,$attempt,$now); }
+    { return !self::readBeforeAnswer($attempt->binding->registrarKey)&&self::lostReply($op,$attempt,$now); }
     public static function attempted(Operation $op): bool
     {
         if (in_array($op->action, ['register', 'transfer'], true) && !self::answerAttempt($op)) { return false; }
@@ -227,7 +235,7 @@ final class RegistrarCheck
         }
         if (($check['reason'] ?? null) === self::ADOPTION_REFUSED) { return $unresolved ? $check : null; }
         // An Enom lost reply is read before staff ask Enom for a case.
-        if ($op->action==='register'&&$op->registrar_key==='enom'&&in_array($op->state,['running','pending','uncertain'],true)
+        if ($op->action==='register'&&self::readBeforeAnswer($op->registrar_key)&&in_array($op->state,['running','pending','uncertain'],true)
             &&RegistrarAnswers::eligible($op,app(Clock::class)->now())&&!self::attempted($op)) { return ['outcome'=>'not_checked']; }
         if ($op->action !== 'renew' || !in_array($op->state, ['running', 'pending', 'uncertain'], true)
             || isset($op->policy['enom_answer'])) { return $check; }
@@ -243,9 +251,8 @@ final class RegistrarCheck
                 || $op->authority_generation !== $domain->authority_generation) { return $check; }
             $attempt = ReconciliationEvidence::attempt($op, $domain, AccountBindings::binding($account), $known['server'] ?? null, $renewal);
             if (self::lostReply($op, $attempt, $now)) {
-                if ($op->registrar_key==='enom'&&!self::attempted($op)) { return ['outcome'=>'not_checked']; }
-                return [...($check??[]),'outcome'=>'awaiting_answer', 'registrar'=>$attempt->binding->registrarKey === 'enom' ? 'Enom' : 'NameSilo',
-                    'answer_after'=>$renewal->sentAt()->modify('+24 hours')->getTimestamp()];
+                if (self::readBeforeAnswer($op->registrar_key) && !self::attempted($op)) { return ['outcome' => 'not_checked']; }
+                return [...($check ?? []), ...self::answerFacts($attempt, $renewal->sentAt())];
             }
         } catch (\Throwable) {}
         return $check;

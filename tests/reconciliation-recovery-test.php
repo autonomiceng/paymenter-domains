@@ -53,7 +53,7 @@ $role=\App\Models\Role::create(['name'=>'Support answers','permissions'=>$permis
 $settings=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites($native,$sellers,$bindings);
 $review=static fn($op)=>new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($staff->id,$op->server_id,null,'enom_answer',
     \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($staff->id,$op->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp($op->server_id,null)),'Record final synthetic Enom answer');
-$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::reviewIdentity($op),
+$input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::reviewIdentity($op),
     'outcome'=>$outcome,'order_reference'=>$outcome==='accepted'?'9001':'','case_reference'=>'synthetic-case-123','evidence'=>'Enom checked the exact account, domain and attempt time. Final answer as selected.','confirmed'=>true];
 foreach(['accepted','not_processed'] as $outcome){
     [$op]=$prepare(placeholderComFixtureName('support-'.str_replace('_','-',$outcome).'-placeholder.com'),'absent');$attempt=$op->acquisitionAttempt()?->attempt();$before=$writer->calls;
@@ -124,7 +124,7 @@ foreach (['', 'wrong-charge'] as $fault) {
 // A check names its attempt before any early return, and an older check never replaces a newer result.
 [$op] = $prepare(placeholderComFixtureName('check-order-placeholder.com'), 'captured');
 DB::table('domains_domains')->where('id', $op->domain_id)->update(['authority_generation' => 2]); $reconcile->run($op->id);
-same(\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::identity($op->fresh()), $op->fresh()->policy['status_check']['attempt_identity'] ?? null, 'A check that stops before reading still names its attempt');
+same(\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::identity($op->fresh()), $op->fresh()->policy['status_check']['attempt_identity'] ?? null, 'A check that stops before reading still names its attempt');
 DB::table('domains_domains')->where('id', $op->domain_id)->update(['authority_generation' => $op->authority_generation]);
 $observation->fault = 'wrong-charge';
 $observation->during = static function () use ($op, $clock): void { \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::resumed($op->fresh(), $clock->now()->getTimestamp()); };

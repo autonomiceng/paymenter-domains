@@ -3,13 +3,17 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 
+use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, Environment, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview, TransferState};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\RegistrationCommand;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DefaultContact;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomTestManagement, EnomTestRegistration, EnomTestRenewal, EnomTestTransfer, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomLiveActivation, EnomTestManagement, EnomTestRegistration,
+    EnomTestRenewal, EnomTestTransfer, NameSiloFeatureSettings, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview, StorefrontCatalogueCache, TestCatalogue};
 
 final readonly class Accounts
 {
@@ -22,6 +26,14 @@ final readonly class Accounts
 
     public static function displayName(string $registrar): ?string
     { return match ($registrar) { 'enom' => 'Enom', 'namesilo' => 'NameSilo', default => null }; }
+    public static function transferStatusAddressable(string $registrar, mixed $reference): bool
+    {
+        return match ($registrar) {
+            'enom' => TransferState::validReference($reference),
+            'namesilo' => true, // The status lookup uses the sealed domain name.
+            default => false,
+        };
+    }
     public static function nameserverLimit(string $registrar): int { return $registrar === 'enom' ? 12 : 13; }
     public static function nameserverSuffix(string $registrar, string $host, bool $purchase = false): bool
     { return $registrar !== 'namesilo' || ($purchase ? !preg_match('/\.[0-9]+$/D',$host) : (bool) preg_match('/[a-z]/',substr($host,strrpos($host,'.')+1))); }
@@ -31,29 +43,90 @@ final readonly class Accounts
     {
         $class = self::SWITCHES[$feature];
         $b = $this->binding;
-        $stored = $class::stored($b);
-        $available = $stored || $class::enabled($b) || ($feature === 'renewal' && RenewalBillingSettings::anyOn($b->serverId));
-        return ['available' => $available, 'on' => $feature === 'renewal' ? $class::on($b) : $stored];
+        $on = $class::stored($b) || ($feature === 'renewal' && RenewalBillingSettings::anyOn($b->serverId));
+        return ['available' => $on || $class::enabled($b), 'on' => $on];
+    }
+
+    public function purchaseEnabled(string $feature): bool
+    {
+        $b = $this->binding;
+        return EnomLiveActivation::featureEnabled($b, $feature) || (TestCatalogue::testDeployment($b)
+            && config('domains.enom_writes.'.$feature) === true && TestCatalogue::enabled($b));
+    }
+
+    public function purchaseAccepted(string $feature): bool
+    {
+        $b = $this->binding;
+        return $b->registrarKey === 'namesilo' ? NameSiloFeatureSettings::accepted($b, $feature)
+            : $this->purchaseEnabled($feature) && ($b->environment !== Environment::Live || EnomLiveActivation::current($b))
+                && $this->purchaseStored($feature);
+    }
+
+    /** Retained switch state still allows staff to turn it off when deployment or evidence is withdrawn. */
+    public function purchaseStored(string $feature): bool
+    {
+        $b = $this->binding;
+        if ($b->registrarKey === 'namesilo') { return NameSiloFeatureSettings::stored($b, $feature); }
+        try {
+            $s = Server::findOrFail($b->serverId)->settings()->where('key', self::purchaseKey($b, $feature))->first();
+            return $s?->encrypted === true && json_decode($s->value, true, 8, JSON_THROW_ON_ERROR) === self::purchaseEvidence($b, $feature);
+        } catch (\Throwable) { return false; }
+    }
+
+    private static function purchaseKey(AccountBinding $b, string $feature): string
+    { return EnomLive::key($b, $feature === 'renewal' ? EnomTestRenewal::KEY : EnomTestTransfer::KEY); }
+
+    private static function purchaseEvidence(AccountBinding $b, string $feature): array
+    { return ['fingerprint' => $b->fingerprint, ...self::enomPurchaseProtocol($b, $feature)]; }
+
+    public static function enomPurchaseProtocol(?AccountBinding $b, string $feature): array
+    {
+        return ['route' => $b?->environment === Environment::Live ? EnomLive::route() : 'https://resellertest.enom.com/interface.asp',
+            'command' => ($feature === 'renewal' ? RegistrationCommand::Renew : RegistrationCommand::Transfer)->value,
+            'interval' => RunOperation::REQUEST_SECONDS];
+    }
+
+    public function review(string $feature, StaffSettingsReview $review, array $data): void
+    {
+        if (!isset(self::SWITCHES[$feature])) { throw new \InvalidArgumentException('Unsupported feature review.'); }
+        if ($feature === 'management') { EnomTestManagement::review($review, $data, $this->binding); return; }
+        if ($this->binding->registrarKey === 'namesilo') { NameSiloFeatureSettings::review($review, $data, $feature, $this->binding); return; }
+        $review->local(function () use ($review, $data, $feature): void {
+            $b = AccountBindings::binding(Account::where('server_id', $review->serverId)->sole());
+            $this->binding->requireMatch($b);
+            $on = ($data['accept'] ?? false) === true;
+            $live = $b->environment === Environment::Live;
+            $label = $live ? 'Live' : 'TEST';
+            $unavailable = $label.' '.$feature.' deployment is unavailable.';
+            if ((str_starts_with($review->action, 'live_') || $review->action === 'activate') !== $live
+                || ($on && !$this->purchaseEnabled($feature))) { throw new \DomainException($unavailable); }
+            $value = null;
+            if ($on) {
+                EnomLiveActivation::requireFeature($review, $b, $feature);
+                if (!$live && ($data['verified'] ?? false) !== true) {
+                    throw new \DomainException('Independent '.$label.' '.$feature.' review required.');
+                }
+                $value = self::purchaseEvidence($b, $feature);
+                if ($feature === 'renewal' && ($value['command'] !== 'Extend' || $value['interval'] < 25)) {
+                    throw new \DomainException($unavailable);
+                }
+            }
+            Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key' => self::purchaseKey($b, $feature)],
+                ['encrypted' => true, 'type' => 'string', 'value' => json_encode($value, JSON_THROW_ON_ERROR)]);
+            if ($feature === 'renewal') { RenewalBillingSettings::setSwitch($b->serverId, $on); }
+            elseif ($live) { StorefrontCatalogueCache::invalidateAfterCommit(); }
+        });
     }
 
     public function managementAccepted(): bool
     { return EnomTestManagement::accepted($this->binding); }
-
-    public function review(string $feature, StaffSettingsReview $review, array $data): void
-    {
-        if ($feature === 'management') {
-            EnomTestManagement::review($review, $data, $this->binding);
-        } else {
-            self::SWITCHES[$feature]::review($review, $data);
-        }
-    }
 
     public function balanceReader(AccountBindings $bindings, ?Account $refresh = null): RegistrarDriver
     {
         $balanceOnly = $refresh === null || ($this->binding->registrarKey === 'namesilo' && NameSiloSandbox::enrolled($refresh)) || EnomLive::enabled($this->binding, 'catalogue');
         $reader = $bindings->reader($this->binding->serverId, $balanceOnly);
         $this->binding->requireMatch($reader->binding());
-        if ($refresh !== null && $reader instanceof CataloguePreview) {
+        if ($refresh !== null && $reader instanceof CataloguePreview && !$reader->allowsReconciliation) {
             throw new \DomainException('Use the reviewed staff balance probe.');
         }
         return $reader;

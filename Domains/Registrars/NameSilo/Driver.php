@@ -7,11 +7,11 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, CostUnit, DateEvidence, Disposition,
     DomainSnapshot, DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult,
     RejectionBasis, RenewalEvidence, RenewalStatus, RequestContext, ResultReason, SendState, SystemClock, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PriceSource, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DomainName, Outcome, PurchaseMapping, RegistrarRequest as Request, RegistrarResult, ResponseParser};
 
 /** Named reads only. Construction/quotes do not prove provider identity, sale eligibility or renewal safety. */
-final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Domains\Contracts\TransferPoller
+final class Driver implements RegistrarDriver
 {
     public const ORDINARY_EXPIRY_MARGIN_DAYS = 2;
     private readonly array $annualActions;
@@ -149,6 +149,9 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
 
     public function readRenewalDomain(string $name, #[\SensitiveParameter] RequestContext $context): DriverResult
     { return $this->readDomain($name, $context); }
+    public function confirmRenewalExpiry(string $name, RequestContext $context): bool
+    { return true; } // The ownership read already includes expiry.
+
     public function renewalAssessment(Query $query, #[\SensitiveParameter] RequestContext $context): DriverResult
     {
         $this->binding()->requireMatch($context->binding);
@@ -180,11 +183,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         return new DriverResult($this->binding(), Disposition::Unknown,
             $reply->outcome === Outcome::Success ? SendState::Sent : $this->neutral($reply)->sendState, ResultReason::Unverified, $facts);
     }
-    public function reconcile(AttemptEvidence $attempt, #[\SensitiveParameter] RequestContext $context): ReconciliationResult
-    { return $this->reconcileAttempt($attempt,$context,false); }
-    public function pollTransfer(AttemptEvidence $attempt, #[\SensitiveParameter] RequestContext $context, bool $overdue = false): ReconciliationResult
-    { return $this->reconcileAttempt($attempt,$context,true,$overdue); }
-    private function reconcileAttempt(AttemptEvidence $attempt,RequestContext $context,bool $pendingOnly, bool $overdue = false): ReconciliationResult
+    public function reconcile(AttemptEvidence $attempt, #[\SensitiveParameter] RequestContext $context, StatusRead $mode = StatusRead::Full): ReconciliationResult
     {
         $this->binding()->requireMatch($context->binding); $this->binding()->requireMatch($attempt->binding);
         $transfer = TransferStatus::Unknown; $privacyBlocked = false;
@@ -196,7 +195,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
                 $privacyBlocked = $status->value('status') === 'Domain is Private';
             }
         }
-        if ($pendingOnly && ($transfer === TransferStatus::Pending || ($overdue && $transfer === TransferStatus::Unknown))) {
+        if ($mode->statusOnly($transfer)) {
             return new ReconciliationResult($attempt,new DriverResult($this->binding(),Disposition::Unknown,SendState::PossiblySent,
                 ResultReason::Unresolved,new Evidence(transfer:$transfer)));
         }

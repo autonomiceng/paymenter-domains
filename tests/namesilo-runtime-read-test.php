@@ -4,9 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, TransferPoller};
+use Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Installation, LiveReservations, LocalAccountEnrollment, RuntimePorts};
@@ -78,7 +79,6 @@ same([], $GLOBALS['runtimeWire']['calls'],'Factory construction performs no prov
 $registry->registerBoundReader($binding,$factory);
 $deny(fn()=>$registry->registerBoundReader($binding,$factory));
 $reader=$bindings->reader($server->id);
-expect($reader instanceof Driver&&$reader instanceof TransferPoller,'Shared readers and transfer polling use the genuine driver');
 expect(!$reader instanceof AdmittedRegistrarDriver,'Reader factory exposes no writer');
 same([], $GLOBALS['runtimeWire']['calls'],'Creating a runtime reader performs no provider work');
 $usage=fn()=>(new LiveReservations(new NameSiloLiveReservationPolicy))->usage($binding);
@@ -102,7 +102,7 @@ same($before,count($GLOBALS['runtimeWire']['calls']),'No invented multi-year rea
 // Pending transfer polling uses the existing short path, never replaying the paid transfer.
 $GLOBALS['runtimeWire']['fixtures']['checkTransferStatus']=['request'=>['operation'=>'checkTransferStatus'],'reply'=>['code'=>300,'detail'=>'success','date'=>'2026-11-02','status'=>'Pending at Registry','message'=>'synthetic pending']];
 $attempt=new AttemptEvidence($binding,new Query('example.com',Action::Transfer,1),'runtime-transfer',1,ExecutionRecord::RecordedNull,SendState::PossiblySent,$clock->now()->modify('-1 minute'),$clock->now());
-$polled=$reader->pollTransfer($attempt,$context());
+$polled=$reader->reconcile($attempt, $context(), StatusRead::Poll);
 same(TransferStatus::Pending,$polled->result()->evidence()->transfer,'Existing pending transfer vocabulary retained');
 same($before+1,count($GLOBALS['runtimeWire']['calls']),'Pending poll is one physical status read');
 $before=count($GLOBALS['runtimeWire']['calls']);$beforeUsage=$usage();

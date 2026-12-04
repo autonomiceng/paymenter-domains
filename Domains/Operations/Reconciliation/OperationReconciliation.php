@@ -2,15 +2,12 @@
 // Enom 444f31c reconciliation-registration/provider-disposition; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomBillZones, EnomTestCallLimit, FreshTransaction, HistoryResumption, OperationClaims, ReadDeferred, ReconciliationEvidence, RegistrarCheck, Runtime, StaffOperationReview, StaffReviewRefused, TransferFollowup, TransferPolling, TransferReadBudget};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomBillZones, EnomTestCallLimit, FreshTransaction, HistoryResumption, OperationClaims, ReconciliationEvidence, RegistrarCheck, Runtime, StaffOperationReview, StaffReviewRefused, TransferFollowup, TransferPolling, TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Contracts\TransferPoller;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PurchaseReadFact, ReadRefusal, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, Evidence, HistoryScan, RequestBudget, RequestContext, RequestOrigin, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, PurchaseReadOutcome, ReadToken, Transition};
-use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferObservation;
 /** Observation never replays a write. No rejection/refund can be inferred from an empty read. */
@@ -58,13 +55,13 @@ final class OperationReconciliation
                 if (RegistrarCheck::lostReply($op, $attempt, $this->clock->now())) {
                     // NameSilo's order history does not list the order yet. Wait for it; nobody needs to ask NameSilo.
                     if (RegistrarCheck::historyPending($attempt, $this->clock->now())) { $check->deferred = 'scheduled'; return null; }
-                    self::askRegistrar($check, $op, $attempt);
+                    $check->answer = RegistrarCheck::answerFacts($attempt, $sealed->facts->sealedAt);
                     // Enom can still read the domain before staff ask for a case; NameSilo waits for its answer.
-                    if ($attempt->binding->registrarKey !== 'enom') { return null; }
+                    if (!RegistrarCheck::readBeforeAnswer($attempt->binding->registrarKey)) { return null; }
                 }
                 if (($op->policy['reconciliation']['polls'] ?? 0) >= self::POLL_LIMIT && !TransferPolling::expected($op) && !$manual && !($watch&&TransferPolling::expired($op,$now))) {
                     // The order history could not confirm a lost reply within the read limit, so only the registrar's answer can settle it.
-                    if ($op->action !== 'transfer' && $attempt->replyLost()) { self::askRegistrar($check, $op, $attempt); }
+                    if ($op->action !== 'transfer' && $attempt->replyLost()) { $check->answer = RegistrarCheck::answerFacts($attempt, $sealed->facts->sealedAt); }
                     return null;
                 }
                 $requestedNameservers = AcquisitionRead::requestedNameservers($op);
@@ -77,10 +74,11 @@ final class OperationReconciliation
                 if ($watch) { TransferPolling::reserve($op, $now); $op->refresh(); }
                 $stamp = AcquisitionRead::stamp($op, $domain);
                 $contract = self::contract($attempt);
-                $light = $watch && TransferPolling::light($op, $now);
+                $mode = $followup ? StatusRead::Overdue
+                    : ($watch && TransferPolling::light($op, $now) ? StatusRead::Poll : StatusRead::Full);
                 $read = $this->attempts->openRead($sealed->facts->token, $until);
                 if (!$read instanceof ReadToken) { $check->discard(); return null; }
-                return new AcquisitionRead($attempt, $stamp, $contract, $requestedNameservers, $watch, $light, $followup, $until, $read);
+                return new AcquisitionRead($attempt, $stamp, $contract, $requestedNameservers, $watch, $mode, $until, $read);
             } catch (\Throwable) {
                 if($watch){$p=$op->policy;$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';if(TransferPolling::expired($op,$now)){$p['reconciliation']['final_check']='done';}$op->update(['policy'=>$p]);}
                 return null;
@@ -107,9 +105,10 @@ final class OperationReconciliation
     private function exchange(AcquisitionRead $read, RegistrarCheck $check): Evidence
     {
         $attempt = $read->attempt;
-        $limiter = $read->watch ? new TransferReadBudget($this->clock, Runtime::limiter()) : null;
+        $runtime = Runtime::limiter();
+        $limiter = $read->watch ? new TransferReadBudget($this->clock, $runtime) : null;
         $context = $check->context = new RequestContext($attempt->binding, RequestOrigin::Background, $read->until,
-            new RequestBudget(25), $this->clock, $limiter ?? Runtime::limiter(), deferOnReservationLimit: $read->watch);
+            new RequestBudget(25), $this->clock, $limiter ?? $runtime, deferOnReservationLimit: $read->watch);
         $context->observePurchase(function (PurchaseReadFact $fact) use ($read, $attempt): void {
             try {
                 if ($this->attempts->mergePurchaseEvidence($read->token, $attempt, $fact, $this->clock->now()) !== Transition::Applied) {
@@ -119,17 +118,7 @@ final class OperationReconciliation
                 throw new PurchaseEvidenceFailed('Purchase evidence was not saved.', previous: $error);
             }
         });
-        $work = function () use ($read, $attempt, $context) {
-            $reader = $this->bindings->reader($attempt->binding->serverId);
-            if ($read->followup) {
-                if ($reader instanceof Enom\EnomTestReconciliationReader) { return $reader->reconcile($attempt, $context, overdue: true); }
-                if (!$reader instanceof Enom\Driver && !$reader instanceof NameSilo\Driver) {
-                    throw new \DomainException('Transfer status reader unavailable.');
-                }
-                return $reader->pollTransfer($attempt, $context, overdue: true);
-            }
-            return $read->light && $reader instanceof TransferPoller ? $reader->pollTransfer($attempt, $context) : $reader->reconcile($attempt, $context);
-        };
+        $work = fn () => $this->bindings->reader($attempt->binding->serverId)->reconcile($attempt, $context, $read->mode);
         $result = $limiter ? $limiter->run($attempt->binding, $work) : $work();
         $result->requireAttempt($attempt);
         $facts = $result->result()->evidence();
@@ -148,17 +137,14 @@ final class OperationReconciliation
             $observed = $now < $read->until ? AcquisitionObservation::from($read, $facts, $now)
                 : new AcquisitionObservation($facts->historyScan);
             if ($now < $read->until) { $check->observe($read->attempt, $facts, $observed->proof !== null); }
-        } catch (ReadDeferred|LiveReservationLimit) {
-            $check->deferred = 'read_limit';
+        } catch (ReadRefusal $error) {
+            $callCapBlocked = $error instanceof EnomTestCallLimit;
+            $check->deferred = !$callCapBlocked ? 'read_limit' : ($error->reason === 'send_guard' ? 'send_guard' : 'send_limit');
             if ($read->watch) {
-                return $this->deferred($id, $read->stamp, ($check->context?->exchanges() ?? 0) === 0, $read->followup, $read->token);
+                $noWire = ($check->context?->exchanges() ?? 0) === 0;
+                return $this->deferred($id, $read->stamp, $noWire, $read->overdue(), $read->token);
             }
-            return Operation::findOrFail($id);
-        } catch (EnomTestCallLimit $error) {
-            $check->deferred = $error->reason === 'send_guard' ? 'send_guard' : 'send_limit';
-            // Enom’s daily guard runs after limiter admission, before the physical exchange.
-            if ($read->watch){return $this->deferred($id, $read->stamp, ($check->context?->exchanges() ?? 0) === 0, $read->followup, $read->token);}
-            $callCapBlocked = true;
+            if (!$callCapBlocked) { return Operation::findOrFail($id); }
         } catch (PurchaseEvidenceFailed) {
             $check->readOutcome = PurchaseReadOutcome::Interrupted;
             $check->discard();
@@ -179,35 +165,32 @@ final class OperationReconciliation
         // An order history read of a lost reply counts toward the read limit even when it cannot confirm the order.
         $historyRead=!$callCapBlocked&&$attempt->query->action->value!=='transfer'&&$attempt->replyLost()
             &&($attempt->historyAcceptance?->covers($attempt,$this->clock->now())??false)&&($check->context?->exchanges()??0)>0;
-        if (!$callCapBlocked) {
-            return $this->claims->locked($id,function($op,$domain)use ($read, $readStarted, $historyRead, $attempt, $check, $scan):Operation {
-                if (!$this->matchesRead($op, $domain, $read->stamp, $read->token, $scan)) { return $op; }
-                $policy=TransferPolling::finished($op->policy,$readStarted);
-                if ($read->watch && $readStarted) {
-                    $result = $read->followup && ($check->context?->completedReads() ?? 0) > 0 ? 'unknown' : 'unavailable';
-                    $policy = TransferFollowup::record($op, $policy, $this->clock->now()->getTimestamp(), $result);
-                }
-                if($scan){$policy['history_scan']=$scan->saved();}
-                // Every completed history read counts; a scan that resolved more orders runs its next check sooner.
-                if($historyRead){
-                    $policy['reconciliation']['polls']=($policy['reconciliation']['polls']??0)+1;$check->counted=true;$check->continued=(bool)$scan?->progressed;
-                    $limit=$policy['reconciliation']['polls']>=self::POLL_LIMIT;
-                    $policy['reconciliation']['reason']=$limit?'poll_limit_reached':'original_attempt_unresolved';
-                    if($limit){self::askRegistrar($check,$op,$attempt);}
-                }
-                if($read->watch){$policy['reconciliation']['staff_alert']=true;$policy['reconciliation']['reason']=($policy['reconciliation']['final_check']??null)==='done'?'transfer_deadline_passed':'transfer_status_unavailable';}
-                elseif(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap','enom_test_reconciliation_send_guard'],true)){$policy['reconciliation']['reason']='reconciliation_required';$op->safe_code='reconciliation_required';}
-                if($op->action==='transfer'){$policy['reconciliation']['read_failed']=true;}
-                $op->update(['policy'=>$policy]);return $op;
-            });
-        }
-        return $this->claims->locked($id, function ($op, $domain) use ($read, $check): Operation {
-            if (!$this->matchesRead($op, $domain, $read->stamp, $read->token)) { return $op; }
-            $policy = $op->policy;
-            $policy['reconciliation']['staff_alert'] = true;
-            $policy['reconciliation']['reason'] = $check->deferred==='send_guard'?'enom_test_reconciliation_send_guard':($op->action==='transfer'?'enom_test_transfer_reconciliation_call_cap':'enom_test_reconciliation_call_cap');
-            $op->update(['safe_code' => $policy['reconciliation']['reason'], 'policy' => $policy]);
-            return $op;
+        return $this->claims->locked($id, function ($op, $domain) use ($read, $readStarted, $historyRead, $attempt, $check, $scan, $callCapBlocked): Operation {
+            if (!$this->matchesRead($op, $domain, $read->stamp, $read->token, $scan)) { return $op; }
+            if ($callCapBlocked) {
+                $policy = $op->policy;
+                $policy['reconciliation']['staff_alert'] = true;
+                $op->safe_code = $policy['reconciliation']['reason'] = $check->deferred === 'send_guard' ? 'enom_test_reconciliation_send_guard'
+                    : ($op->action === 'transfer' ? 'enom_test_transfer_reconciliation_call_cap' : 'enom_test_reconciliation_call_cap');
+                $op->update(['policy' => $policy]); return $op;
+            }
+            $policy=TransferPolling::finished($op->policy,$readStarted);
+            if ($read->watch && $readStarted) {
+                $result = $read->overdue() && ($check->context?->completedReads() ?? 0) > 0 ? 'unknown' : 'unavailable';
+                $policy = TransferFollowup::record($op, $policy, $this->clock->now()->getTimestamp(), $result);
+            }
+            if($scan){$policy['history_scan']=$scan->saved();}
+            // Every completed history read counts; a scan that resolved more orders runs its next check sooner.
+            if($historyRead){
+                $policy['reconciliation']['polls']=($policy['reconciliation']['polls']??0)+1;$check->counted=true;$check->continued=(bool)$scan?->progressed;
+                $limit=$policy['reconciliation']['polls']>=self::POLL_LIMIT;
+                $policy['reconciliation']['reason']=$limit?'poll_limit_reached':'original_attempt_unresolved';
+                if($limit){$check->answer = RegistrarCheck::answerFacts($attempt, $op->acquisitionAttempt()->facts->sealedAt);}
+            }
+            if($read->watch){$policy['reconciliation']['staff_alert']=true;$policy['reconciliation']['reason']=($policy['reconciliation']['final_check']??null)==='done'?'transfer_deadline_passed':'transfer_status_unavailable';}
+            elseif(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap','enom_test_reconciliation_send_guard'],true)){$policy['reconciliation']['reason']='reconciliation_required';$op->safe_code='reconciliation_required';}
+            if($op->action==='transfer'){$policy['reconciliation']['read_failed']=true;}
+            $op->update(['policy'=>$policy]);return $op;
         });
     }
 
@@ -218,7 +201,7 @@ final class OperationReconciliation
             $token = $read->token;
             if (!$this->matchesRead($op, $domain, $read->stamp, $token, $observation->scan)) { return $op; }
             try {
-                $binding = $this->authority($op, $domain, $all, $funding, $server, $account, $read->followup);
+                $binding = $this->authority($op, $domain, $all, $funding, $server, $account, $read->overdue());
                 $contract = self::contract(ReconciliationEvidence::attempt($op, $domain, $binding));
                 $binding->requireMatch($attempt->binding);
             } catch (\Throwable) {
@@ -268,11 +251,6 @@ final class OperationReconciliation
             $policy['reconciliation']['polls'] = 0; $policy['reconciliation']['reason'] = 'resumed';
             $op->update(['policy' => $policy]); RegistrarCheck::resumed($op, $this->clock->now()->getTimestamp()); $review?->record($l); return $op;
         }, $review?->actorId);
-    }
-    private static function askRegistrar(RegistrarCheck $check, Operation $op, AttemptEvidence $attempt): void
-    {
-        $check->awaitingAnswer = $attempt->binding->registrarKey === 'enom' ? 'Enom' : 'NameSilo';
-        $check->answerAfter = $op->acquisitionAttempt()->facts->sealedAt->modify('+24 hours')->getTimestamp();
     }
     /** Preserve transfer pacing once a provider exchange started. */
     private function deferred(int $id,string $stamp,bool $noWire,bool $followup, ReadToken $token): Operation

@@ -45,7 +45,8 @@ final class ReconciliationEvidence
                 || ($facts['order_reference'] ?? $facts['orderReference'] ?? null) !== $ref)) { throw new \DomainException('Contradictory retained acceptance.'); }
         }
         if ($op->action === 'transfer') { $registration = $raw = null; $ref = null; }
-        if ($op->action !== 'transfer' && $op->provider_order_id !== null && $op->provider_order_id !== $ref && $op->provider_order_id !== (EnomAnswers::answer($op,$domain)['order_reference']??null)) { throw new \DomainException('Order reference changed.'); }
+        $answer = RegistrarAnswers::answer($op, $domain);
+        if ($op->action !== 'transfer' && $op->provider_order_id !== null && $op->provider_order_id !== $ref && $op->provider_order_id !== ($answer['order_reference'] ?? null)) { throw new \DomainException('Order reference changed.'); }
         $execution = null;
         if ($record === ExecutionRecord::Recorded && $raw !== null) {
             $disposition = Disposition::from($reply['disposition']); $send = SendState::from($reply['send_state']);
@@ -54,7 +55,6 @@ final class ReconciliationEvidence
                 $execution = new PersistedExecution($binding, $query, $op->operation_key, $disposition, $send, $ref, $mode);
             }
         }
-        $answer=EnomAnswers::answer($op,$domain);
         if(($answer['outcome']??null)==='accepted'&&$op->action!=='transfer'&&!$execution?->capturedUnknown()){
             if($ref!==null&&$ref!==$answer['order_reference']){throw new \DomainException('Support answer conflicts with original order.');}
             $ref=$answer['order_reference'];$record=ExecutionRecord::StaffAnswer;
@@ -68,7 +68,7 @@ final class ReconciliationEvidence
             beforeExpiry: in_array($op->action, ['renew', 'transfer'], true) && ($op->base_expires_at || ($admission['base_expiry'] ?? null)) ? new DateEvidence($op->action === 'transfer' ? $admission['base_expiry'] : $op->base_expires_at->format('Y-m-d'), ExpiryPrecision::Date, 'acquisition_base') : null, executionFacts: $execution, historyAcceptance: $execution && $ref !== null ? null : HistoryAcceptances::load($binding, $query->action, $server), transferReference: $op->action === 'transfer' ? ($a['evidence']['transferReference'] ?? null) : null,
             expectedPrivacy: $op->action === 'transfer' && is_bool($admission['privacy'] ?? null) ? $admission['privacy'] : null,
             supportedOrderDate: $binding->registrarKey==='namesilo'&&($answer['outcome']??null)==='accepted'
-                ?new DateEvidence($answer['processed_at'],ExpiryPrecision::Instant,'namesilo_support_order',(new \DateTimeImmutable($answer['processed_at']))->getTimezone()->getName()):null,
+                ?RegistrarAnswers::processedAt($answer['processed_at']):null,
             historyScan: \Paymenter\Extensions\Servers\Domains\Data\HistoryScan::load($op->policy['history_scan'] ?? null),
             billZone: $binding->registrarKey === 'enom' ? EnomBillZones::measured($binding, $server) : null);
     }
@@ -91,7 +91,7 @@ final class ReconciliationEvidence
             || !$order->charge || $order->charge->currency !== 'USD' || !$date || !self::processedWithin($attempt, $date, $order->providerReference)
             || (!$attempt->executionFacts && !$history)
             || ($attempt->providerReference === null && !$history)
-            || !$domain || $domain->owned !== true || !$domain->expiry) { return null; }
+            || $domain->owned !== true || !$domain->expiry) { return null; }
         // A captured unknown reply has no accepted charge: only the original authorized USD amount can settle it.
         if ($attempt->executionFacts?->capturedUnknown() && (!$attempt->expectedCharge || $attempt->expectedCharge->currency !== 'USD'
             || WriteMoney::compare($order->charge->amount, $attempt->expectedCharge->amount) !== 0)) { return null; }

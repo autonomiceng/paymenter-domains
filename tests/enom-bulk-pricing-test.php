@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, ResponseParser, Transport, Environment as EnomEnvironment};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{BulkPricing, CataloguePreview, Driver, EnomTestReconciliationReader, ReadAdapter};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{BulkPricing, CataloguePreview, Driver, ReadAdapter};
 
 // Two rows from https://api.enom.com/docs/pe_getretailpricing Text example, metadata omitted.
 $text = <<<'TEXT'
@@ -62,8 +62,7 @@ $wire = new class($text) implements Transport {
 };
 $binding = new AccountBinding('enom', 1, Environment::Test, 'synthetic-uid');
 $driver = new Driver(new ReadAdapter($binding, 'synthetic-uid', 'synthetic-token', $wire), []);
-$preview = new CataloguePreview($driver);
-$reader = new EnomTestReconciliationReader($preview, $driver);
+$reader = new CataloguePreview($driver, allowsReconciliation: true);
 $context = fn (int $budget) => new RequestContext($binding, RequestOrigin::Background, new DateTimeImmutable('+30 seconds'), new RequestBudget($budget));
 same($rows, $reader->bulkPricing(false, 1, $context(1))->facts()['rows'], 'Bound app reader reaches the normal client');
 same('unknown', $reader->bulkPricing(false, 1, $context(0))->status, 'Exhausted budget stays unknown');
