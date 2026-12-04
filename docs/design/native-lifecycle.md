@@ -6,7 +6,8 @@ No fifth native status, detached acquisition invoice references or owned credent
 
 This is the target contract, not completed cutover evidence. Source citations were checked at
 Domains `810f777` (D, paths relative to this repository) and Paymenter 1.5.9
-`ee729f7d99ac18942625b79f3f93d8d8b21255e8` (P, paths relative to upstream).
+`ee729f7d99ac18942625b79f3f93d8d8b21255e8` (P, paths relative to upstream). The acquisition settlement
+and refund owner citations were checked at Domains `2d493e51`.
 These are evidence revisions, never runtime version gates. This decision supersedes older
 completion-tied native activation, finite-stock withdrawal and native-server-admin secrecy
 requirements in [storage](storage.md) and the current [runtime description](../runtime.md).
