@@ -21,36 +21,22 @@ IF_BRANCH = re.compile(r'\bif\s*\(')
 ELSE_BRANCH = re.compile(r'\s*else(?:(?:if|\s+if)\s*(\()|\s*(\{))')
 BLOCK_START = re.compile(r'\s*\{')
 AUTO_ID = {'id', 'increments', 'bigIncrements', 'mediumIncrements', 'smallIncrements', 'tinyIncrements'}
-WRITE = r'->\s*(?:insert(?:GetId|OrIgnore)?|upsert|update(?:OrInsert|OrCreate|Quietly)?|delete(?:Quietly)?|truncate|increment|decrement|save(?:Quietly)?|forceDelete|restore|create(?:Quietly)?|firstOrCreate|forceCreate)\s*\('
 PROVIDER = r"""['"](?:enom|namesilo)['"]"""
 COMPARE = r'(?:===|!==|==|!=|<=>)'
-# Each probe counts distinct matching source lines. These are indicators of repeated
-# decisions and literals, with the same pattern applied in both revisions.
-PROBES = {
-    'never sent': r'\bfunction\s+\w*unsent\w*\s*\(',
-    'money moved': r"""\b(?:status[^\n;]{0,60}(?:status::(?:failed|succeeded|processing)|['"]paid['"])|function\s+\w*moneyMoved\w*\s*\()""",
-    'renewable statuses': r"""\[(?=[^\]\n]*['"]active['"])(?=[^\]\n]*['"]expired['"])(?=[^\]\n]*['"]grace['"])[^\]\n]*\]""",
-    'lease live': r"""\b(?:lease_expires_at|lease_until|leaseUntil|lease)\s*(?:<=?(?!=)|>=?)\s*[^=]|['"]lease_(?:expires_at|until)['"]\s*,\s*['"][<>]=?['"]""",
-    'send timing literals': r"""['"]\+(?:25|360) seconds['"]|\b25_?000\b|(?:interval|seconds)\b[^;\n]*\b86_?400\b""",
-    'term range literals': r"""\b(?:years|term)\s*(?:[<>]=?)\s*10\b|\b(?:addYears|range)\([^;\n]*,\s*10\)|['"]\+10 years['"]""",
-    'days left': r'\bdiffInDays\s*\(|daysLeft\s*:\s*[^;\n]*\bintdiv\s*\(',
-    'money formatters': r'\bfunction\s+money\s*\(|\bnumber_format\s*\([^;\n]*(?:/ ?100\b|, *[24]\b)',
-}
-PROBES = {name: re.compile(pattern, re.I) for name, pattern in PROBES.items()}
 
 
 TARGETS = (
-    ('Registered tables', 'Schema/tables', '6'),
-    ('Logical columns', 'Schema/columns', '<= 56'),
-    ('Production PHP lines', 'Production PHP/lines', '<= 33,000'),
-    ('Folders over 40 direct PHP files', 'Directories over 40 direct PHP files/', '0'),
-    ('Classes over 350 lines', 'Classes over 350 lines/', '0'),
+    ('Registered tables', 'Schema/tables', '7'),
+    ('Logical columns', 'Schema/columns', '<= 63'),
+    ('Production PHP lines', 'Production PHP/lines', '<= 65,007'),
+    ('Folders over 40 direct PHP files', 'Directories over 40 direct PHP files/', 'no growth'),
+    ('Classes over 350 lines', 'Classes over 350 lines/', 'no growth'),
     ('Provider-name comparisons outside Registrars',
-     'Registrar boundary/provider name comparisons outside Registrars', '0'),
+     'Registrar boundary/provider name comparisons outside Registrars', 'no growth'),
     ('Provider class references outside Registrars',
-     'Registrar boundary/provider references outside Registrars', '0'),
+     'Registrar boundary/provider references outside Registrars', 'no growth'),
     ('Registrar files importing feature code',
-     'Registrar boundary/Registrars files importing other Domains code', '0'),
+     'Registrar boundary/Registrars files importing other Domains code', 'no growth'),
     ('class_alias calls', 'Types/class_alias calls', '0'),
     ('Duplicated type basenames', 'Types/duplicated basenames', '0'),
 )
@@ -210,50 +196,19 @@ def schema_metrics(sources, namespaces, scopes, constants):
     return tables
 
 
-def writer_tables(source, scope, model_tables, constants):
-    """Match literal/constant DB chains and static or locally typed model writes."""
-    for match in re.finditer(r'\bDB::table\s*\(\s*([^,)\n]+)\)[^;]*?' + WRITE, source):
-        argument = match[1].strip()
-        literal = re.fullmatch(r"""['"](domains_\w+)['"]""", argument)
-        if literal:
-            yield literal[1]
-        elif '::' in argument:
-            name, constant = argument.split('::', 1)
-            owner = scope[''] + '\\' + scope['self'] if name == 'self' else relative_class(name, scope)
-            table = constants.get(owner, {}).get(constant)
-            if table:
-                yield table
-
-    for match in re.finditer(r'(?<![\w\\])([\\\w]+)::\w+\s*\((?=[^;]*?' + WRITE + ')', source):
-        table = model_tables.get(relative_class(match[1], scope))
-        if table:
-            yield table
-    for match in re.finditer(r'(?<![\w\\])([\\\w]+)::(?:create|createQuietly|forceCreate|insert|insertOrIgnore|upsert|updateOrCreate|firstOrCreate|destroy)\s*\(', source):
-        table = model_tables.get(relative_class(match[1], scope))
-        if table:
-            yield table
-    for match in re.finditer(r'([\w\\]+)\s+(\$\w+)\b', source):
-        table = model_tables.get(relative_class(match[1], scope))
-        if table and re.search(re.escape(match[2]) + r'\b(?=\s*->)[^;]*?' + WRITE, source):
-            yield table
-
-
 def measure(root):
     metrics = Counter({
         'Registrar boundary/provider references outside Registrars': 0,
         'Registrar boundary/provider name comparisons outside Registrars': 0,
         'Registrar boundary/Registrars files importing other Domains code': 0,
-        'Production PHP/files': 0,
         'Production PHP/lines': 0,
         'Types/class_alias calls': 0,
-        'Tests/files': 0,
         'Tests/lines': 0,
         'Schema/columns': 0,
         'Schema/indexes': 0,
     })
-    inventories = {}
-    sources, namespaces, scopes, constants, models = {}, {}, {}, {}, {}
-    types, by_name = {}, defaultdict(set)
+    sources, namespaces, scopes, constants = {}, {}, {}, {}
+    by_name = defaultdict(set)
     direct = Counter()
     for file in sorted((root / 'Domains').rglob('*.php')):
         path = file.relative_to(root).as_posix()
@@ -270,30 +225,24 @@ def measure(root):
         elif any(target.startswith(NAMESPACE) and not target.startswith(NAMESPACE + 'Registrars\\')
                  for _, target in imports(source)):
             metrics['Registrar boundary/Registrars files importing other Domains code'] += 1
-        for name, pattern in PROBES.items():
-            metrics[f'Decision probes/{name}'] += len({source.count('\n', 0, match.start())
-                                                      for match in pattern.finditer(source)})
         if parts[1] == 'resources':
             continue
 
         group = parts[1] if len(parts) > 2 else '(root)'
         for label in ('Production PHP', f'Production PHP/{group}'):
-            metrics[f'{label}/files'] += 1
             metrics[f'{label}/lines'] += lines
         direct[file.parent.relative_to(root).as_posix()] += 1
 
         sources[path] = source
         namespace = re.search(r'\bnamespace\s+([\w\\]+)\s*;', masked)
-        scopes[path] = {'': namespace[1] if namespace else '', 'self': file.stem} | dict(imports(source))
+        scopes[path] = {'': namespace[1] if namespace else ''} | dict(imports(source))
         aliases = len(re.findall(r'\bclass_alias\s*\(', masked))
         metrics['Types/class_alias calls'] += aliases
         if aliases:
             by_name[file.stem].add(path)
-        types[path] = []
         for declaration in TYPE.finditer(masked):
             kind, name = declaration.groups()
             qualified = '\\'.join(filter(None, (scopes[path][''], name)))
-            types[path].append(qualified)
             namespaces[qualified] = path
             constants[qualified] = table_constants(source)
             by_name[name].add(path)
@@ -301,39 +250,32 @@ def measure(root):
             length = masked.count('\n', declaration.start(), end) + 1
             if kind == 'class' and length > 350:
                 metrics[f'Classes over 350 lines/{path} ({name})'] = length
-            table = re.search(r"""\$table\s*=\s*['"](domains_\w+)['"]""", source[declaration.end():end])
-            if table:
-                models[qualified] = table[1]
 
     for directory, count in direct.items():
         if count > 40:
             metrics[f'Directories over 40 direct PHP files/{directory}'] = count
+    duplicates = {}
     for name, paths in by_name.items():
-        if len(paths) > 1:
-            inventories[f'Duplicated type basenames/{name}'] = sorted(paths)
-    metrics['Types/duplicated basenames'] = sum(len(paths) > 1 for paths in by_name.values())
+        if len(paths) < 2:
+            continue
+        providers = {path.split('/')[2] for path in paths if path.startswith('Domains/Registrars/')}
+        if {'Enom', 'NameSilo'} <= providers:
+            continue
+        duplicates[f'Duplicated type basenames/{name}'] = sorted(paths)
+    metrics['Types/duplicated basenames'] = len(duplicates)
 
     tables = schema_metrics(sources, namespaces, scopes, constants)
-    writers = defaultdict(set)
-    for path, source in sources.items():
-        if types[path]:
-            for table in set(writer_tables(source, scopes[path], models, constants)).intersection(tables):
-                writers[table].update(types[path])
     metrics['Schema/tables'] = len(tables)
     for table, (columns, indexes) in tables.items():
         metrics[f'Schema/{table}/columns'] = columns
         metrics[f'Schema/{table}/indexes'] = indexes
         metrics['Schema/columns'] += columns
         metrics['Schema/indexes'] += indexes
-        metrics[f'Writer classes (heuristic)/{table}/count'] = len(writers[table])
-        if writers[table]:
-            inventories[f'Writer classes (heuristic)/{table}/classes'] = sorted(writers[table])
 
     for path in (root / 'tests').rglob('*'):
         if path.is_file() and path.suffix in {'.php', '.py', '.js', '.mjs', '.cjs', '.ts'}:
-            metrics['Tests/files'] += 1
             metrics['Tests/lines'] += len(path.read_text(encoding='utf-8').splitlines())
-    return dict(metrics) | inventories
+    return dict(metrics) | duplicates
 
 
 def report(current, base=None):

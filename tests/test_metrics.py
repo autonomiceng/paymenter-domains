@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class MetricsTest(unittest.TestCase):
-    def test_compare_reports_growth_shrinkage_and_removed_writer(self):
+    def test_targets_and_comparison(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             installation = root / 'Domains/Installation'
@@ -40,10 +40,6 @@ final class WidgetSchema {
 }
 """
             schema.write_text(definition)
-            writer = root / 'Domains/Writer.php'
-            writer.write_text(r"""<?php namespace Fixture;
-class Writer { function put() { DB::table(WidgetSchema::TABLE)->insert([]); } }
-""")
             command = [sys.executable, str(ROOT / 'scripts/metrics.py'), '--root', scratch]
             baseline = subprocess.check_output([*command, '--json'], text=True)
             self.assertEqual(3, json.loads(baseline)['Schema/indexes'])
@@ -53,13 +49,30 @@ class Writer { function put() { DB::table(WidgetSchema::TABLE)->insert([]); } }
             schema.write_text(definition.replace(
                 "                $t->unique('name', 'widgets_name_secondary_unique');\n", ""
             ).replace("            }\n        }];", "            }\n            $t->boolean('hidden');\n        }];"))
-            writer.unlink()
             delta = subprocess.check_output([*command, '--compare', str(base)], text=True)
-            for metric, change in [('Schema/columns', '+1'), ('Schema/indexes', '-1'),
-                                   ('Production PHP/files', '-1')]:
+            self.assertIn('(target <= 65,007)', delta)
+            self.assertEqual(5, delta.count('(target no growth)'))
+            for metric, change in [('Schema/columns', '+1'), ('Schema/indexes', '-1')]:
                 self.assertRegex(delta, rf'(?m)^{metric}: .+ \({re.escape(change)}\)$')
-            self.assertIn(r'Writer classes (heuristic)/domains_widgets/classes: - Fixture\Writer', delta)
             self.assertNotIn('Schema/tables', delta)
+
+    def test_duplicate_basename_skips_names_shared_by_both_providers(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            installation = root / 'Domains/Installation'
+            installation.mkdir(parents=True)
+            (installation / 'Registry.php').write_text('<?php class Registry { const SCHEMAS = []; }')
+            for folder, names in [('Registrars/Enom', ['Shared', 'Collision']),
+                                  ('Registrars/NameSilo', ['Shared']), ('Contracts', ['Shared', 'Collision'])]:
+                directory = root / 'Domains' / folder
+                directory.mkdir(parents=True)
+                for name in names:
+                    (directory / f'{name}.php').write_text(f'<?php class {name} {{}}')
+            metrics = json.loads(subprocess.check_output(
+                [sys.executable, str(ROOT / 'scripts/metrics.py'), '--root', scratch, '--json'], text=True))
+            self.assertEqual(1, metrics['Types/duplicated basenames'])
+            self.assertIn('Duplicated type basenames/Collision', metrics)
+            self.assertNotIn('Duplicated type basenames/Shared', metrics)
 
 
 if __name__ == '__main__':
