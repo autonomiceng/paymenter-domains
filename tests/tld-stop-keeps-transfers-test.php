@@ -67,8 +67,8 @@ Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])->assertActio
 $terms([1]);
 $page->assertActionVisible('start_selling')->mountAction('start_selling')->assertActionMounted('start_selling');
 $description = (string) $page->instance()->getMountedAction()->getModalDescription();
-expect(str_contains($description, 'Transfer '.TldFacts::money($transferPrice))
-    && str_contains($description, 'Renew '.TldFacts::money($renewalPrice))
+expect(str_contains($description, 'Transfer '.'$'.$transferPrice)
+    && str_contains($description, 'Renew '.'$'.$renewalPrice)
     && !str_contains($description, 'Register $'), 'Confirmation quotes only transfer and renewal prices');
 $page->callMountedAction()->assertHasNoActionErrors()
     ->assertActionHidden('start_selling')->assertActionVisible('stop_selling');

@@ -43,7 +43,7 @@ DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active','pr
 DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','state'=>'succeeded','safe_code'=>null]);
 DB::table('services')->where('id',$d->service_id)->update(['price'=>'41.23']);
 [$list,$before]=$render();same(1,$list->query('//tbody/tr')->length,'One row');
-$normalPrice=Paymenter\Extensions\Servers\Domains\Services\Storefront::money(HolderPricing::shown($d->fresh(),$d->service->fresh(),$clock->now()));
+$normalPrice=\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(HolderPricing::shown($d->fresh(),$d->service->fresh(),$clock->now()));
 expect($normalPrice!=='$41.23','Fixture: successful current renewal quote differs from saved price');
 expect(str_contains($norm($list->query('//tbody/tr')->item(0)),$normalPrice.'/yr'),'The normal row displays its current quote');
 [$missing]=$withoutQuote();

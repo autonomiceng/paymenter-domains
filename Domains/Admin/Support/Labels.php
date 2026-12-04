@@ -241,10 +241,4 @@ final class Labels
         return \Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL.$code.'. Check the request history.';
     }
     public static function flag(mixed $value): string { return Facts::flag($value,'Yes','No')??'Missing'; }
-    public static function money(mixed $value): string
-    {
-        if (!is_string($value) || !preg_match('/^\d{1,18}(?:\.\d{1,8})?$/D', $value)) { return 'Unknown'; }
-        [$whole,$fraction] = array_pad(explode('.', $value, 2), 2, '');
-        return '$'.$whole.'.'.str_pad(rtrim($fraction, '0'), 2, '0');
-    }
 }

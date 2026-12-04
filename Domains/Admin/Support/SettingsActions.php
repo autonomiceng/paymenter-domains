@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Services\StaffReason;
 use Filament\Actions\{Action,ActionGroup};
 use Filament\Forms\Components\{Checkbox,Hidden,Radio,Select,Textarea,TextInput};
@@ -444,7 +444,7 @@ final class SettingsActions
         if($rows===[]){return new \Illuminate\Support\HtmlString('<p>Exact registrar costs missing. '.e(TldFacts::refreshText(TldFacts::snapshot($t)['refresh']??[])).'</p>');}
         $registrarRequirement=self::cached(fn()=>self::previewRegistrarRequirement($t));
         $canEditTerms=self::canSee(Staff::POLICY)&&self::canSee(Review::permission('acceptance'));
-        $costs=Staff::can(Staff::COSTS);$money=static fn(?string $v)=>$v===null?'None':'$'.preg_replace('/(\.\d{2}\d*?)0+$/D','$1',$v);
+        $costs=Staff::can(Staff::COSTS);$charge=static fn(?string $v)=>$v===null?'None':MoneyDisplay::charge($v);
         $cell=static fn(string $html)=>'<td>'.$html.'</td>';
         $html='<div class="domains-preview domains-price-preview"><table cellpadding="6"><thead><tr>';
         foreach(['Price',...($costs?['Cost']:[]),'Now','After saving'] as $label){$html.='<th scope="col">'.e($label).'</th>';}
@@ -454,8 +454,8 @@ final class SettingsActions
             $note=self::previewNote($row,$registrarRequirement,$canEditTerms);
             if($note!==null){$notices[$note][$row['action']][]=$row['term'];}
             $html.='<tr><th scope="row">'.e(ucfirst($row['action']).', '.self::years([$row['term']])).'</th>'
-                .($costs?$cell(e($money($row['cost']))):'').$cell(e($money($row['current'])))
-                .$cell(e($money($row['new']))).'</tr>';
+                .($costs?$cell(e(MoneyDisplay::exact($row['cost'])??'None')):'').$cell(e($charge($row['current'])))
+                .$cell(e($charge($row['new']))).'</tr>';
         }
         $html.='</tbody></table></div>';
         $summary='';

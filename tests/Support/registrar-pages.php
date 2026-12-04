@@ -54,7 +54,7 @@ DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>'active
 BalanceReads::record(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($enom),new Money('7.99','USD'),$clock->now(),'manual');
 $facts=RegistrarBalances::facts($enom,$clock->now());
 same('$7.99',$facts['balance'],'Staff money reads $7.99');same('Low balance',$facts['status'],'Balance below Due in 30 days is Low balance');
-same('$8.00',$facts['total'],'Due in 30 days');same('Oct 18, 2026 12:00 UTC',$facts['checked'],'Checked date in staff format');same(null,$facts['cause'],'A read balance has no cause');
+same('$8.00',$facts['total'],'Due in 30 days');same(strtotime('2026-10-18T12:00:00Z'),$facts['checked'],'Balance check retains its instant');same(null,$facts['cause'],'A read balance has no cause');
 $siloFacts=RegistrarBalances::facts($silo,$clock->now());same(null,$siloFacts['balance'],'Unread balance is Missing');same('Not checked yet. Use Check balance.',$siloFacts['cause'],'Missing balance names its cause');same(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet,$siloFacts['missing'],'A balance never checked reads Not read yet');
 same('https://ote.namesilo.com/cart/add-funds',RegistrarBalances::fundsUrl('namesilo','test'),'NameSilo Test funds the sandbox account');
 same('https://www.namesilo.com/cart/add-funds',RegistrarBalances::fundsUrl('namesilo','live'),'NameSilo Live funds the live account');

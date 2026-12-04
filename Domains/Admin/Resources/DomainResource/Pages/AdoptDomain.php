@@ -162,10 +162,8 @@ class AdoptDomain extends Page
     {
         if ($value === null || $value === '') { return 'Unconfirmed'; }
         try {
-            $utc = new \DateTimeZone('UTC');
             if (preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $value)) {
-                $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, $utc);
-                return $date && $date->format('Y-m-d') === $value ? $date->format('M j, Y') : 'Unconfirmed';
+                return StaffTime::day(StaffTime::calendarDay($value, new \DateTimeZone('UTC'))) ?? 'Unconfirmed';
             }
             $at = (new \DateTimeImmutable($value))->getTimestamp();
             return $text ? StaffTime::at($at) : Sheet::moment($at);
@@ -202,7 +200,7 @@ class AdoptDomain extends Page
         if ($this->adoptedId !== null) {
             $d = Domain::findOrFail($this->adoptedId); $a = Adoption::findOrFail($d->adoption_id);
             $sections[] = Section::make('Imported')->description($a->do_not_renew ? 'Renewal off. No renewal invoices or reminders are scheduled.' : 'Domain imported. Renewals follow the normal rules.')
-                ->schema([TextEntry::make('adopted')->label('Domain')->state($d->domain.', Service #'.$d->service_id.', Expires '.$d->provider_expires_at->format('M j, Y')),
+                ->schema([TextEntry::make('adopted')->label('Domain')->state($d->domain.', Service #'.$d->service_id.', Expires '.StaffTime::day($d->provider_expires_at)),
                     Actions::make([Action::make('holding')->label('View imported domain')->url(DomainResource::getUrl('view', ['record' => $d->id]))])]);
         }
         return $schema->components($sections);

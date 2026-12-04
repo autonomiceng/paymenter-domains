@@ -25,7 +25,7 @@ foreach([2=>'24.5000',5=>'51.3500'] as $years=>$expected){
     $preview=$registrationPreview($years);
     same([$expected,'below_cost'],[$preview['cost'],$preview['hold']],'Preview uses built cost and marks the loss for '.$years.' years');
     $page=collect($source->page(collect([$t->fresh()]))[$t->id]['prices'])->first(fn($p)=>$p['action']==='register'&&$p['term']===$years);
-    same(Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::money($expected,4),$page['cost'],'TLD page uses built cost for '.$years.' years');
+    same(\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact($expected),$page['cost'],'TLD page uses built cost for '.$years.' years');
     $matrix=$source->matrix(collect([$t->fresh()]),$years)['rows'][0]['prices']['register'];
     same($expected,$matrix['cost'],'Price matrix uses built cost for '.$years.' years');
 }

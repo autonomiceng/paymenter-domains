@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, ReceiptReturns};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\DisputeRecoveries, Money\Returns\ReceiptReturns};
 /** Dormant explicit worker. No provider calls, financial mutation, registration or default activation. */
 final readonly class Reminders
 {
@@ -86,7 +86,7 @@ final readonly class Reminders
                 if(HistoryRetention::replayed('reminder',$key)||DB::table('domains_reminder_deliveries')->where('delivery_key',$key)->exists()){continue;}
                 if($unreadable||$at===null||$at<$now->getTimestamp()-3600){$alerts[]=ObligationAlerts::record($l['domain'],'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);}
                 $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
-                $notice??=['identity'=>$identity,'template'=>'domains_credit_removed','data'=>['amount'=>RenewalReminders::money(PricingRule::decimal($minor)),
+                $notice??=['identity'=>$identity,'template'=>'domains_credit_removed','data'=>['amount'=>MoneyDisplay::notice(PricingRule::decimal($minor)),
                     'invoice_number'=>$invoice?->number??$op->invoice_id,'domain_url'=>url('/domains/'.$l['domain']->id),'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'']];
             }
         }
@@ -126,7 +126,7 @@ final readonly class Reminders
             if(!$at||$at>$now){$alerts[]=ObligationAlerts::record($d,'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);continue;}
             return ['identity'=>$identity,'template'=>'domains_domain_order_refunded','data'=>['domain'=>$d->domain,
                 'action'=>match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal','privacy_purchase'=>'privacy purchase','privacy_renew'=>'privacy renewal',default=>'domain request'},
-                'amount'=>RenewalReminders::money($r['amount']),'domain_url'=>url('/domains/'.$d->id)]];
+                'amount'=>MoneyDisplay::notice($r['amount']),'domain_url'=>url('/domains/'.$d->id)]];
             }
         }
         return null;

@@ -11,7 +11,7 @@ use Filament\Forms\Components\{Hidden,Textarea};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, ManagementEvidence, ObservationWork, OperationFailure, RefundProof, StaffOperationReview, StaffOperations, StaffOperationWrites, StaffReviewRefused, StaffSyncReview, TransferInputs, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -211,7 +211,7 @@ final class OperationActions
     /** Cancel and refund names the amount and where it goes before staff confirm. A new order and its service end first. */
     public static function refundWords(Operation $op): string
     {
-        $amount=is_numeric($op->amount)&&(float)$op->amount>0?(\Paymenter\Extensions\Servers\Domains\Presentation\Fact::money(number_format((float)$op->amount,2,'.',''),$op->currency?:'USD')?->text??'the payment'):'the payment';
+        $amount=is_numeric($op->amount)&&(float)$op->amount>0?MoneyDisplay::charge((string)$op->amount,$op->currency?:'USD'):'the payment';
         if(in_array($op->action,['register','transfer'],true)){
             $registrar=PaidUncertainty::registrar($op);
             return "Cancels this order and its service, then refunds {$amount} to the original payment. If that payment can't be refunded, {$amount} goes to the customer's account credit. Nothing was sent to {$registrar}, so there is no registrar cost.";

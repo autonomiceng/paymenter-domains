@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{User,Service};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus,DomainSummary,Missing};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\DomainStatus, Presentation\DomainSummary, Presentation\Missing};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Batched local projection. No transport, writes, locks, lazy model relations or actor cache. */
@@ -55,7 +55,7 @@ final class DomainSummaries
             $reminderOff=$t->provenance==='adopted' && $a && $a->do_not_renew;
             if ($t->provenance==='adopted') { $states[]='adopt.provenance'; }
             if ($state->stops['policy']===null) { $states[]='domain.review'; } elseif ($off && !$pending) { $states[]='adopt.renewal_off'; }
-            if (!$pending) { try { if ($s->currency_code==='USD') { $price=Storefront::money(HolderPricing::shown($t,$s,(new \DateTimeImmutable)->setTimestamp($now),$renewals)); } } catch (\Throwable) {} }
+            if (!$pending) { try { if ($s->currency_code==='USD') { $price=MoneyDisplay::charge(HolderPricing::shown($t,$s,(new \DateTimeImmutable)->setTimestamp($now),$renewals)); } } catch (\Throwable) {} }
             if($t->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
             // The renewal invoice the page shows, in the same words; with none, the saved calendar's next one.
             if ($invoice=$state->invoice()) {

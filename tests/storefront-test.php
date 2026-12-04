@@ -17,8 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Price};
 use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, Rdap, Storefront, TransferPrecheck};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
-same('-$10.99',Storefront::money('-10.99'),'Negative money formats the refund sign before the currency');
-same('-$1,234.56',Storefront::money('-1234.56'),'Negative money retains grouping and exact cents');
+same('-$1,234.56',\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge('-1234.56'),'Negative money retains grouping and exact cents');
 expect(!Route::has('domains.domains.search'), 'Storefront remains dormant before explicit test registration');
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true)); $clock ??= new FakeClock($now);
@@ -259,8 +258,8 @@ same(1, $dom->query('//*[@aria-live="polite"]')->length, 'One aggregate search a
 same(0, $dom->query('//li[@data-domains-result]//*[@role="status"]')->length, 'No noisy per-result live regions');
 $data['endings'] = []; $data['results'] = [];
 expect(str_contains(view('domains::search', $data)->render(), 'Domain registration isn’t available right now. Please check back later.'), 'Closed storefront view');
-same('$9,999,999,999.99', Storefront::money('9999999999.99'), 'Exact large-money display');
+same('$9,999,999,999.99', \Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge('9999999999.99'), 'Exact large-money display');
 // FU-D-money-negative: a refund or credit is negative. The sign goes in front of the dollar sign and never reaches the price rules.
-same(['-$10.99', '-$1,234.50', '-$0.07', '$0.00'], [Storefront::money('-10.99'), Storefront::money('-1234.5'), Storefront::money('-0.07'), Storefront::money('-0.00')], 'Refund amounts read -$10.99');
+same(['-$10.99', '-$1,234.50', '-$0.07', '$0.00'], [\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge('-10.99'), \Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge('-1234.5'), \Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge('-0.07'), \Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge('-0.00')], 'Refund amounts read -$10.99');
 require __DIR__.'/Support/customer-polish-views.php';
 $nativeSuccessful = true; echo "Dormant storefront native controller, DOM states, privacy and budget checks passed.\n";

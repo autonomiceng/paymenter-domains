@@ -6,7 +6,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,StaffTime,State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Services\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
 /** The staff page of a confirmed departure (mock 07), read from its saved record and the confirmation's history entry
@@ -53,7 +53,7 @@ final class DepartedPage
             $name = DepartureConfirm::invoice($o['invoice_id']);
             $line = match ($o['outcome'] ?? null) {
                 'cancelled_unpaid' => $name.', unpaid renewal'.(($t = (string) \App\Models\Invoice::find($o['invoice_id'])?->formattedTotal) !== '' ? ', '.$t : '').'.',
-                'credited' => $name.', paid renewal, never sent to the registrar. '.DepartureConfirm::money((int) ($o['credit_minor'] ?? 0)).' to account credit.',
+                'credited' => $name.', paid renewal, never sent to the registrar. '.MoneyDisplay::charge((int) ($o['credit_minor'] ?? 0)).' to account credit.',
                 default => null };
             if ($line !== null) { $rows[] = Row::make('Renewal', Value::state(State::Cancelled, Reader::Staff, $line))->actions(Sheet::link('departed_invoice_'.$o['invoice_id'], 'Open invoice', Facts::invoiceUrl($o['invoice_id']))); }
         }
@@ -72,8 +72,8 @@ final class DepartedPage
         }
         $registration = $alerts ? [$alerts] : []; $us = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company() ?: 'us';
         $from = $d->created_at; $zone = new \DateTimeZone(config('domains.time_zone') ?: config('app.timezone'));
-        if ($from !== null && $at !== null) { $registration[] = Row::make('With '.$us, Value::fact(Fact::entered(\Carbon\Carbon::parse($from)->setTimezone($zone)->format('M j, Y').' to '.(new \DateTimeImmutable('@'.$at))->setTimezone($zone)->format('M j, Y')))); }
-        if ($d->provider_expires_at !== null) { $registration[] = Row::make('Last known expiry', Value::fact(Fact::entered($d->provider_expires_at->format('M j, Y')), 'From the last registrar read.')); }
+        if ($from !== null && $at !== null) { $registration[] = Row::make('With '.$us, Value::fact(Fact::entered(StaffTime::day(\Carbon\Carbon::parse($from)->setTimezone($zone)).' to '.StaffTime::day((new \DateTimeImmutable('@'.$at))->setTimezone($zone))))); }
+        if ($d->provider_expires_at !== null) { $registration[] = Row::make('Last known expiry', Value::fact(Fact::entered(StaffTime::day($d->provider_expires_at)), 'From the last registrar read.')); }
         $account = (string) ($d->server?->name ?? '');
         $registration[] = Row::make('Registrar with '.$us, Value::fact(Fact::entered($registrar), $account !== '' && !Fact::isWord($account) ? $account : null));
         $service = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, $d->domain.' registration, Service #'.$d->service_id.'.'))

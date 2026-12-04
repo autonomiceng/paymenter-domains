@@ -106,7 +106,7 @@ $html=view('domains::partials.owner-renew',['domain'=>$domain,'summary'=>null,'s
 $dom = storefrontDom($html);
 $terms = $dom->query('//select[@name="years"]/option');
 same(['$14.00','$28.00'],array_map(fn ($term) => $term->getAttribute('data-total'),iterator_to_array($terms)),'The form keeps the quoted total for each term');
-$renewalExpiry = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::date($choices['lines'][2]['expiry']);
+$renewalExpiry = \Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day($choices['lines'][2]['expiry']);
 preg_match('/<noscript>(.*?)<\/noscript>/s',$html,$noScript);
 expect(str_contains($noScript[1]??'','$28.00')&&str_contains($noScript[1]??'',$renewalExpiry),'No-script renewal shows the longer term total and expiry');
 expect(!str_contains($html,'exact-term')&&!str_contains($html,'registry'),'No staff eligibility reason in customer form');

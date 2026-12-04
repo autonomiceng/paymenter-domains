@@ -73,7 +73,7 @@ final class Sheet
     public static function moment(int|string $at,string $before=''): HtmlString
     {
         $iso=is_int($at)?gmdate('c',$at):$at;$fallback=is_int($at)?StaffTime::at($at):$at;
-        try { $utc=CarbonImmutable::parse($iso)->utc()->format('M j, Y, g:i A').' UTC'; } catch (\Throwable) { $utc=null; }
+        try { $utc=StaffTime::utc(CarbonImmutable::parse($iso)); } catch (\Throwable) { $utc=null; }
         $time=view('domains::partials.moment',['at'=>$iso,'fallback'=>$fallback])->render();
         return new HtmlString(($before===''?'':e($before).' ').($utc===null?$time:'<span title="'.e($utc).'">'.$time.'</span>'));
     }

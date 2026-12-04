@@ -2,11 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use App\Enums\InvoiceTransactionStatus;
 use App\Helpers\ExtensionHelper;
 use App\Models\{Credit,Invoice};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 /** Local gateway observations plus Domains' outside-gateway credit evidence. No money or service writes. */
 final class ReceiptReversals
 {
@@ -55,7 +56,7 @@ final class ReceiptReversals
     public static function summary(Operation $op, ?array $rows=null): ?string
     {
         $invoice=$op->invoice_id?Invoice::find($op->invoice_id):null;if(!$invoice){return null;}
-        $lines=[];$money=fn(int $minor)=>Storefront::money(PricingRule::decimal($minor));
+        $lines=[];$money=fn(int $minor)=>MoneyDisplay::charge($minor);
         foreach($rows??self::forInvoice($invoice) as $r){
             $line=ucfirst($r['kind']).' '.$r['status'].': Domains credit '.$money($r['domains_credited_minor']);
             if($r['domains_unattributed_minor']>0){$line.='; invoice credit without a receipt split '.$money($r['domains_unattributed_minor']);}

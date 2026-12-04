@@ -2,19 +2,35 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-/** The one staff time format for plain text (notices and alerts, where no script can show the viewer's zone):
- * Nov 4, 2026, 1:53 PM PST. Pages with markup use the moment partial, which starts from the same text.
- * The zone is domains.time_zone: the site's default in its Domains config, which the host app may set to the staff
- * member's own. Without one it is the app zone. The text always names the zone. */
+
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
+
 final class StaffTime
 {
-    public static function at(int $at): string { return self::local($at)->format('M j, Y, g:i A T'); }
-    /** $at in the same zone, so a date-only reading and its machine date name the same calendar day. */
-    public static function local(int $at): \DateTimeImmutable
-    { return (new \DateTimeImmutable('@'.$at))->setTimezone(new \DateTimeZone(self::zone())); }
-    private static function zone(): string
+    private const TIME = 'M j, Y, g:i A';
+
+    public static function day(string|DateTimeInterface|null $date): ?string
+    { return ($date instanceof DateTimeInterface ? $date : self::calendarDay($date))?->format('M j, Y'); }
+
+    public static function calendarDay(string|DateTimeInterface|null $date, ?DateTimeZone $zone = null): ?DateTimeInterface
     {
-        $zone=config('domains.time_zone')?:config('app.timezone');
-        return is_string($zone)&&in_array($zone,\DateTimeZone::listIdentifiers(),true)?$zone:'UTC';
+        $value = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : substr((string) $date, 0, 10);
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $zone);
+        return $day !== false && $day->format('Y-m-d') === $value ? $day : null;
+    }
+
+    public static function utc(int|DateTimeInterface $at): string
+    { return gmdate(self::TIME, $at instanceof DateTimeInterface ? $at->getTimestamp() : $at).' UTC'; }
+
+    public static function at(int|DateTimeInterface $at): string
+    { return self::local($at instanceof DateTimeInterface ? $at->getTimestamp() : $at)->format(self::TIME.' T'); }
+
+    public static function local(int $at): DateTimeImmutable
+    {
+        $zone = config('domains.time_zone') ?: config('app.timezone');
+        $zone = is_string($zone) && in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : 'UTC';
+        return (new DateTimeImmutable('@'.$at))->setTimezone(new DateTimeZone($zone));
     }
 }

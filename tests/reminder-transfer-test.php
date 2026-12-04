@@ -53,7 +53,7 @@ foreach([0,1] as $i){
     $credited=$op->fresh();$credited->update(['funding'=>[...$credited->funding,'late_credits'=>[[...$credited->funding['refund'],'amount'=>'1.00']]]]);expect($reminders->remind($d->id),'A later credit on the same request gets its own notice');same(false,$reminders->remind($d->id),'Later credit notice deduplicates');
 }
 same($renders[0],$renders[1],'Identical customer message for both holders');
-// Native USD formatting belongs to the administrator, including separators and both affixes.
+// Domains amounts ignore the administrator's native USD format.
 $currency = App\Models\Currency::where('code', 'USD')->sole();
 $currencyFormat = $currency->only(['format', 'prefix', 'suffix']);
 $tld = $tlds[0]; $rule = $tld->only(['catalogue_intent']);
@@ -65,8 +65,8 @@ try {
     expect($reminders->remind($op->domain_id), 'M1 custom-format paid transfer queues its real notice');
     $mail = Mail::queued(DomainNotice::class)->last();
     same(['domains_transfer_code_paid', true], [$mail->emailTemplate->key,
-        str_contains(html_entity_decode(strip_tags($mail->render()), ENT_QUOTES | ENT_HTML5), 'US$1.234,56USD')],
-        'M1 real queued transfer template uses exact native USD format');
+        str_contains(html_entity_decode(strip_tags($mail->render()), ENT_QUOTES | ENT_HTML5), '$1,234.56')],
+        'M1 real queued transfer template uses the fixed USD format');
     $queued = Mail::queued(DomainNotice::class)->count();
     same([false, $queued], [$reminders->remind($op->domain_id), Mail::queued(DomainNotice::class)->count()], 'M1 formatted notice remains deduplicated');
 } finally {

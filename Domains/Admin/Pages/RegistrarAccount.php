@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,State};
+use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,StaffTime,State};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomLiveActivation,SiteDnsDefault};
 /** One registrar account (a Domains server): its own state in the head, then Account, Balance, Sales,
  * Renewals and Domain settings, with System checks on the rail. Reached from the Registrars list. Each switch sits with
@@ -193,7 +193,7 @@ class RegistrarAccount extends DetailPage
     private function balanceRows(Account $a): array
     {
         $b = $this->balance($a);
-        $checked = $b['value'] === null ? $b['cause'] : 'Checked '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int) strtotime((string) $b['checked'])).'.';
+        $checked = $b['value'] === null ? $b['cause'] : 'Checked '.StaffTime::at($b['checked']).'.';
         return [
             [...self::fact('Balance', $b['value'], $checked), 'state' => $b['low'] ? State::LowBalance : $b['missing'], 'buttons' => [$this->checkBalanceAction()]],
             self::fact('Due in 30 days', $b['due'], RegistrarFacts::dueLine(RegistrarFacts::dueGap($a, $b)), RegistrarFacts::DUE_HELP),

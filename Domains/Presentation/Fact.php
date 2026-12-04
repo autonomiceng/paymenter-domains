@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Illuminate\Database\Eloquent\Model;
 /** Data a page shows as a value: a model attribute, a date, money, a count, a list of names, a host name or a provider
  * code. No constructor takes free text, so a status word can't arrive as a fact. A constructor that reads data returns
@@ -29,18 +30,10 @@ final class Fact
     public static function count(int $count): self { return new self('count', number_format($count)); }
     /** The one line that names the currency for a page or section whose amounts are all USD. */
     public const IN_USD = 'All amounts in USD.';
-    /** Currencies with a symbol of their own. Any other currency always carries its code. */
-    private const SYMBOLS = ['USD' => '$', 'EUR' => "\u{20AC}", 'GBP' => "\u{00A3}"];
-    /** "$1,240.00" from a decimal string. The page names the currency once ("All amounts in USD."); $code adds it to
-     * the amount ("$1,240.00 USD") for a list with more than one currency. A currency without a symbol here always
-     * shows its code ("1,240.00 CHF"). Never rounds: a cost with more places keeps them ("$12.3456"). */
     public static function money(?string $decimal, string $currency = 'USD', bool $code = false): ?self
-    {
-        if ($decimal === null || preg_match('/^[A-Z]{3}$/D', $currency) !== 1 || preg_match('/^(-?)(\d{1,18})(?:\.(\d{1,8}))?$/D', $decimal, $m) !== 1) { return null; }
-        $places = str_pad(rtrim($m[3] ?? '', '0'), 2, '0');
-        $symbol = self::SYMBOLS[$currency] ?? '';
-        return new self('money', $m[1].$symbol.number_format((int) $m[2]).'.'.$places.($code || $symbol === '' ? ' '.$currency : ''));
-    }
+    { return self::moneyText(MoneyDisplay::exact($decimal, $currency, $code)); }
+    public static function moneyText(?string $text): ?self
+    { return $text === null ? null : new self('money', $text); }
     /** Host lists keep host metadata. At most three names, then a count: "Enom TEST, NameSilo and 4 more". Callers order them, most used first. @param list<string> $names */
     public static function names(array $names): ?self
     {
@@ -88,16 +81,15 @@ final class Fact
         $label = $label === null ? null : trim($label);
         if ($label === '' || $label !== null && self::isWord($label)) { throw new \InvalidArgumentException('A time label is a few words, never a state or plain word.'); }
         $at = $at instanceof \DateTimeInterface ? $at->getTimestamp() : $at;
-        if ($reader === Reader::Customer) { $day = StaffTime::local($at); return new self('date', $day->format('M j, Y'), $day->format('Y-m-d'), null, false, null, $label); }
+        if ($reader === Reader::Customer) { $day = StaffTime::local($at); return new self('date', StaffTime::day($day), $day->format('Y-m-d'), null, false, null, $label); }
         $utc = new \DateTimeImmutable('@'.$at);
-        return new self('date', StaffTime::at($at), $utc->format('Y-m-d\TH:i:s\Z'), $utc->format('M j, Y, g:i A').' UTC', true, null, $label);
+        return new self('date', StaffTime::at($at), $utc->format('Y-m-d\TH:i:s\Z'), StaffTime::utc($at), true, null, $label);
     }
     /** A calendar date such as an expiry, the same for every reader, with no zone change. Null when it isn't a date. */
     public static function day(string|\DateTimeInterface|null $date): ?self
     {
-        $date = $date instanceof \DateTimeInterface ? $date->format('Y-m-d') : substr((string) $date, 0, 10);
-        $day = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
-        return $day !== false && $day->format('Y-m-d') === $date ? new self('date', $day->format('M j, Y'), $date) : null;
+        $day = StaffTime::calendarDay($date);
+        return $day === null ? null : new self('date', StaffTime::day($day), $day->format('Y-m-d'));
     }
     /** Days around an expiry, as the reminder schedule reads: "60, 30, 7 and 1 days before, 3 days after". Null for no days.
      * @param list<int> $before newest first @param list<int> $after */

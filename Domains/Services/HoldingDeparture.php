@@ -6,7 +6,7 @@ use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Invoice,InvoiceTransaction,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -139,11 +139,11 @@ final class HoldingDeparture
                 if(!in_array($o['outcome'],['cancelled_unpaid','credited'],true)){continue;}
                 $invoice=$l['invoices']->firstWhere('id',$o['invoice_id']);$credited=$o['outcome']==='credited';
                 $renewals[]=['invoice'=>(string)($invoice?->number??$o['invoice_id']),'credited'=>$credited,
-                    'amount'=>self::money($credited?PricingRule::decimal((int)$o['credit_minor']):(string)$invoice?->total)];
+                    'amount'=>MoneyDisplay::notice($credited?PricingRule::decimal((int)$o['credit_minor']):(string)$invoice?->total,allowZero:true)];
             }
             $zone=new \DateTimeZone(config('domains.time_zone')?:config('app.timezone'));
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',
-                'date'=>$now->setTimezone($zone)->format('M j, Y'),'renewals'=>$renewals,'dns'=>$record['dns_case'],
+                'date'=>StaffTime::day($now->setTimezone($zone)),'renewals'=>$renewals,'dns'=>$record['dns_case'],
                 'domain_url'=>url('/domains/'.$d->id),
                 'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'','company'=>\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()];
             $claim=ReminderDelivery::reserve((int)$d->id,$identity,'domains_domain_departed',$data,$user,$now->getTimestamp());
@@ -152,12 +152,6 @@ final class HoldingDeparture
         }
         catch(\Illuminate\Database\QueryException|\PDOException $e){throw $e;}
         catch(\Throwable){$claim=null;ObligationAlerts::record($d,'template_failed',$now->getTimestamp(),null,$identity);return null;}
-    }
-    /** Email money. A paid renewal whose payment was already returned outside closes with a zero credit, which still formats. */
-    private static function money(string $value): string
-    {
-        if(PricingRule::minor($value)!==0){return RenewalReminders::money($value);}
-        return (new \App\Classes\Price(['price'=>'0.00','currency'=>\App\Models\Currency::where('code','USD')->sole()]))->formatted->price;
     }
     private static function alert(int $id,string $code,int $now): void
     {

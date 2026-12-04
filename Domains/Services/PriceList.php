@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
-use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
+use Paymenter\Extensions\Servers\Domains\{Models\Price, Models\Tld, Money\MoneyDisplay};
 /** Saved exact-term totals only. Never republishes, recomputes retail or contacts a registrar. */
 class PriceList
 {
@@ -45,7 +45,7 @@ class PriceList
         foreach(self::ACTIONS as $label){foreach(['cost','price','est. profit','status'] as $name){$out[]=$label.' '.$name;}}
         return [...$out,'Current pricing formula','Card fee'];
     }
-    /** Shared display strings keep downloads and the visible matrix equal, including missing values. */
+    /** Export the same amounts and availability as the matrix, in numeric CSV cells. */
     public function values(array $row): array
     {
         $out=[$row['tld'],$row['account'],(string)$row['years'],$row['pricing'],$row['currency']];
@@ -54,23 +54,10 @@ class PriceList
             foreach(self::ACTIONS as $label){$out=[...$out,'Left out','Left out','Left out',$status];}
             return [...$out,'Left out','Left out'];
         }
+        $decimal = static fn (?string $value): ?string => ($text = MoneyDisplay::exact($value)) === null ? null : str_replace(['$', ','], '', $text);
         foreach(self::ACTIONS as $action=>$label){$p=$row['prices'][$action];$none=$p['status']===self::TRANSFERS_OFF?'Off':'Missing';
-            $out=[...$out,$p['cost']===null?$none:self::money($p['cost']),$p['price']??$none,$p['profit']===null?$none:self::money($p['profit'],true),in_array($p['status'],['Missing',self::TRANSFERS_OFF],true)?'':$p['status']];}
+            $out=[...$out,$decimal($p['cost'])??$none,$p['price']??$none,$decimal($p['profit'])??$none,in_array($p['status'],['Missing',self::TRANSFERS_OFF],true)?'':$p['status']];}
         return [...$out,$row['formula'],CardFee::describe($row['fee'])];
-    }
-    /** Estimated profit as it shows on What you sell and in the CSV. */
-    public static function profit(string $value): string {return self::money($value,true);}
-    /** Saved cost as it shows on What you sell and in the CSV. */
-    public static function cost(string $value): string {return self::money($value);}
-    /** Display cents only; round estimated profit down, including a loss, without changing saved values. */
-    private static function money(?string $value,bool $down=false): string
-    {
-        if($value===null){return 'Missing';}
-        $negative=str_starts_with($value,'-');$absolute=ltrim($value,'-');
-        [$whole,$fraction]=explode('.',$absolute);$fraction=str_pad($fraction,4,'0');
-        $minor=(int)$whole*100+(int)substr($fraction,0,2);$remainder=(int)substr($fraction,2);
-        if($down?($negative&&$remainder>0):$remainder>=50){$minor++;}
-        return PricingRule::decimal($negative?-$minor:$minor);
     }
     /** @param ?list<string> $only server:tld keys to keep: the rows a table holds. */
     public function csv(int $years=1,string $filter='all',?int $serverId=null,?array $only=null): string

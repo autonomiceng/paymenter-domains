@@ -191,7 +191,7 @@ DB::table('domains_accounts')->where('id',$account->id)->update(['processing_ena
 Auth::login($costStaff);
 [$heading,$submit,$words]=RequestFacts::releaseConfirmation($op,$account,null,false);
 same(['Send to NameSilo now?','Release and send'],[$heading,$submit],'Release asks before it sends');
-expect(str_contains($words,'NameSilo charges about USD '.number_format((float)$op->cost['estimated'],2,'.','').' from the registrar balance.'),'Release says what NameSilo charges');
+expect(str_contains($words,'NameSilo charges about '.\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::exact($op->cost['estimated']).' from the registrar balance.'),'Release says what NameSilo charges');
 $release=static fn()=>collect(OperationActions::make($op->fresh(),'held-contact-confirm'))->first(fn($a)=>$a->getName()==='release');
 $action=$release();
 same([$heading,$submit,$words],[(string)$action->getModalHeading(),(string)$action->getModalSubmitActionLabel(),(string)$action->getModalDescription()],'The real release modal shows the estimate to staff with Costs');

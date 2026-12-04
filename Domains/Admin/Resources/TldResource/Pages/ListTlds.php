@@ -64,8 +64,8 @@ class ListTlds extends RecordListPage
         // The Note column already says No registrar chosen, and a price sync can't fix it; the price cells show only the price.
         $cause=str_starts_with((string)$state['cause'],TldFacts::NO_SELLER)&&str_starts_with((string)($fact['sales']['reason']??''),TldFacts::NO_SELLER)?null:$state['cause'];
         $value=$state['value'];
-        if(is_string($value)&&preg_match('/^\$[\d,]+(?:\.\d+)?$/D',$value)===1){
-            $money=Fact::money(str_replace(['$',','],'',$value));
+        if($state['money']){
+            $money=Fact::moneyText($value);
             // A price under its cost reads Below cost, amber, as on the TLD page.
             if($cause===TldFacts::BELOW_COST){return Value::state(State::BelowCost,$staff,$money->text.'.',$id);}
             return Value::fact($money,$state['tone']==='danger'?$cause:null);

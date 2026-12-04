@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, OfferState, Pricing, Query, Retail, Revision, CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AcquisitionPriceReader, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Query as OrderQuery, RequestBudget, RequestContext, RequestOrigin, SaleSelection};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy, Tld};
+use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\SalesPolicy, Models\Tld, Money\MoneyDisplay};
 
 /** Shared commerce authority. Public prices come only from the daily table; checkout can re-quote.
  * Native checkout owns ALL native locks before admit(); the reader takes the whole catalogue prefix. */
@@ -191,7 +191,7 @@ final class AcquisitionOffers
                 throw new \DomainException('Native offer changed.');
             }
             $result[] = ['selection' => $s, 'product' => $product, 'plan' => $plan,
-                'price' => Storefront::money($row['snapshot']->retail), 'renew' => Storefront::money($row['renewal']->retail)];
+                'price' => MoneyDisplay::charge($row['snapshot']->retail), 'renew' => MoneyDisplay::charge($row['renewal']->retail)];
         }
         return $result;
     }
@@ -234,7 +234,7 @@ final class AcquisitionOffers
                 ['generation' => $generation, 'credential' => $credential, 'revision' => get_object_vars($revision),
                     'retail' => $price->retail, 'renewal' => $annual->retail]);
             $result[$name][$key] = ['selection' => $s, 'product' => $product, 'plan' => $plan,
-                'price' => Storefront::money($price->retail), 'renew' => Storefront::money($annual->retail)];
+                'price' => MoneyDisplay::charge($price->retail), 'renew' => MoneyDisplay::charge($annual->retail)];
         }
         return $result;
     }
@@ -268,7 +268,7 @@ final class AcquisitionOffers
         if ($prices->count() !== 1) { return 'Expected one USD price; found '.$prices->count().'.'; }
         try {
             $usd = $prices->sole(); $amount = RetailLine::decimal($usd->price); $setup = RetailLine::decimal($usd->setup_fee);
-            return $amount === $retail && $setup === '0.00' ? null : '$'.$amount.'; setup $'.$setup.'.';
+            return $amount === $retail && $setup === '0.00' ? null : MoneyDisplay::charge($amount).'; setup '.MoneyDisplay::charge($setup).'.';
         } catch (\DomainException) { return 'Invalid native USD amount or setup fee.'; }
     }
 

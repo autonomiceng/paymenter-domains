@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{AcquisitionActions,Acqui
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
-use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,StaffTime,State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,HoldingDeparture,HoldingReadRetry,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -620,12 +620,12 @@ class ViewDomain extends RecordDetailPage
                 try{$service=$d->service;$annual=$service?->currency_code==='USD'?\Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::retail((string)$service->price):null;}catch(\Throwable){$annual=null;}
                 $term=fn(\Filament\Schemas\Components\Utilities\Get $get)=>$terms[(int)$get('years')]??null;
                 $facts=static fn(array $rows)=>\Filament\Schemas\Components\Html::make(fn()=>view('domains::admin.renewal-facts',['facts'=>$rows]));
-                return [$facts(['Domain'=>['value'=>$d->domain],'Expires'=>['value'=>$d->provider_expires_at?->format('M j, Y')??'Missing']]),
+                return [$facts(['Domain'=>['value'=>$d->domain],'Expires'=>['value'=>StaffTime::day($d->provider_expires_at)??'Missing']]),
                     \Filament\Forms\Components\Select::make('years')->label('Years')->inlineLabel()->options(array_combine(array_keys($terms),array_map(fn($t)=>$t['years'].' '.($t['years']===1?'year':'years'),$terms)))->default(array_key_first($terms))->required()->live(),
                     \Filament\Schemas\Components\Html::make(fn(\Filament\Schemas\Components\Utilities\Get $get)=>view('domains::admin.renewal-facts',['facts'=>[
-                        'New expiry'=>['value'=>isset($term($get)['expiry'])?\Carbon\CarbonImmutable::parse($term($get)['expiry'])->format('M j, Y'):'Missing','sub'=>'Up to '.($options['max_years']??0).(($options['max_years']??0)===1?' added year fits before ':' added years fit before ').(isset($options['horizon'])?\Carbon\CarbonImmutable::parse($options['horizon'])->format('M j, Y'):'the registration horizon').'.'],
-                        'Total'=>['value'=>'$0.00','sub'=>isset($term($get)['cost'])?($company!==''?$company.' covers':'We cover').' the $'.number_format((float)$term($get)['cost'],2,'.','').' registrar renewal cost.':'No current registrar renewal cost.'],
-                        'Next annual renewal'=>['value'=>$annual===null?'Missing':('$'.$annual.'/yr'),'sub'=>'Renewal invoices stay annual. Renewal prices may change.'],
+                        'New expiry'=>['value'=>isset($term($get)['expiry'])?StaffTime::day(\Carbon\CarbonImmutable::parse($term($get)['expiry'])):'Missing','sub'=>'Up to '.($options['max_years']??0).(($options['max_years']??0)===1?' added year fits before ':' added years fit before ').(isset($options['horizon'])?StaffTime::day(\Carbon\CarbonImmutable::parse($options['horizon'])):'the registration horizon').'.'],
+                        'Total'=>['value'=>MoneyDisplay::charge('0.00'),'sub'=>isset($term($get)['cost'])?($company!==''?$company.' covers':'We cover').' the '.MoneyDisplay::exact((string)$term($get)['cost']).' registrar renewal cost.':'No current registrar renewal cost.'],
+                        'Next annual renewal'=>['value'=>$annual===null?'Missing':(MoneyDisplay::charge($annual).'/yr'),'sub'=>'Renewal invoices stay annual. Renewal prices may change.'],
                     ]]))];
             })->action(function(array $data)use($d):void {
                 try {

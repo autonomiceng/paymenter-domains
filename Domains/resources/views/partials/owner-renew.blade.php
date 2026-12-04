@@ -1,3 +1,5 @@
+@use('Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay')
+@use('Paymenter\Extensions\Servers\Domains\Presentation\StaffTime')
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. The Renewal section: expiry, Auto-renew, Auto Pay, price, next invoice and Renew now. --}}
 @php
     $page = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::class;
@@ -19,7 +21,7 @@
         ? $payment::scheduledInvoice($domain, $summary ?? null, $renewalChoices['scheduled_annual'] ?? null)
         : null;
     if ($scheduledInvoice && isset($summary->renewalDueAt)) {
-        $invoice = ['value' => 'Due '.$page::date($summary->renewalDueAt).'.'];
+        $invoice = ['value' => 'Due '.StaffTime::day($summary->renewalDueAt).'.'];
     }
     // A row's "?" next to its label.
     $help = static fn (string $id, string $label, ?string $text = null) => new \Illuminate\Support\HtmlString(view('domains::partials.help', array_filter(['id' => $id, 'label' => $label, 'helpText' => $text]))->render());
@@ -59,11 +61,11 @@
     $breakdown = static function (?array $line): string {
         if (!isset($line['first_year'], $line['renewal']) || $line['years'] < 2) { return ''; }
         $remaining = $line['years'] - 1;
-        return '$'.$line['first_year'].' for the first added year + $'.$line['renewal'].
+        return MoneyDisplay::charge($line['first_year']).' for the first added year + '.MoneyDisplay::charge($line['renewal']).
             ($remaining === 1 ? ' for the next year.' : '/yr for the next '.$remaining.' years.');
     };
-    $expiryText = static fn (?array $line) => isset($line['expiry']) ? $page::date($line['expiry']) : 'Confirmed after renewal';
-    $totalText = static fn (?array $line) => $complimentary ? '$0.00' : (isset($line['total']) ? '$'.$line['total'] : 'Shown on the invoice');
+    $expiryText = static fn (?array $line) => isset($line['expiry']) ? StaffTime::day($line['expiry']) : 'Confirmed after renewal';
+    $totalText = static fn (?array $line) => $complimentary ? MoneyDisplay::charge('0.00') : (isset($line['total']) ? MoneyDisplay::charge($line['total']) : 'Shown on the invoice');
 @endphp
 <dialog id="edit-renew" class="domains-confirm domains-edit domains-dialog-sheet" aria-labelledby="edit-renew-title" @if ($renewOpen) open @endif>
 @include('domains::partials.edit-heading', ['id' => 'renew', 'title' => 'Renew '.$domain->name, 'open' => $renewOpen, 'cancel' => $show])
@@ -87,7 +89,7 @@
 <p>{{ $complimentary ? 'We’ll confirm the new expiry after renewal.' : 'The invoice shows the total. We’ll confirm the new expiry after renewal.' }}</p>
 @endforelse
 </dd></div></noscript>
-@if (isset($renewalChoices['next_annual']))<div><dt>Next annual renewal</dt><dd>${{ $renewalChoices['next_annual'] }}/yr<span class="domains-sub">Auto-renew stays yearly. Renewal prices may change.</span></dd></div>@endif
+@if (isset($renewalChoices['next_annual']))<div><dt>Next annual renewal</dt><dd>{{ MoneyDisplay::charge($renewalChoices['next_annual']) }}/yr<span class="domains-sub">Auto-renew stays yearly. Renewal prices may change.</span></dd></div>@endif
 </dl>
 @if ($domain->renewNow['repeat_at'] ?? null)<p class="domains-hint" role="note" data-renewal-repeat>{{ \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::NEXT }} @include('domains::partials.moment', ['at' => $domain->renewNow['repeat_at']]). The invoice is due now.</p>@endif
 @if ($domain->renewNow['late'] ?? false)<p class="domains-hint">Late renewal @include('domains::partials.help', ['id' => 'late-renewal', 'label' => 'Late renewal', 'helpText' => \Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::HELP])</p>@endif

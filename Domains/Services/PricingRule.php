@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use InvalidArgumentException;
 
 /** Decimal pricing without floating-point money arithmetic. */
@@ -123,11 +124,10 @@ final class PricingRule
     public static function describe(array $rule): string
     {
         $rule = self::validate($rule);
-        $money = static fn (string $amount): string => '$'.$amount;
         if ($rule['mode'] === 'fixed') {
-            return $money($rule['fixed']['register']).' for the first registration year, '.$money($rule['fixed']['renew']).' to renew and '.$money($rule['fixed']['transfer']).' to transfer';
+            return MoneyDisplay::charge($rule['fixed']['register']).' for the first registration year, '.MoneyDisplay::charge($rule['fixed']['renew']).' to renew and '.MoneyDisplay::charge($rule['fixed']['transfer']).' to transfer';
         }
-        $markup = $rule['mode'] === 'markup_amount' ? $money($rule['markup']) : rtrim(rtrim($rule['markup'], '0'), '.').'%';
+        $markup = $rule['mode'] === 'markup_amount' ? MoneyDisplay::charge($rule['markup']) : rtrim(rtrim($rule['markup'], '0'), '.').'%';
         $round = ['none' => '', 'whole' => ', rounded up to the next whole dollar', 'half' => ', rounded up to the next $0.50', 'ending_99' => ', rounded up to the next .99'][$rule['round_up']];
         return ($rule['mode'] === 'markup_fee_percent' ? '(cost + card fee) + ' : 'cost + ').$markup.$round;
     }

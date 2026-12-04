@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
-use Paymenter\Extensions\Servers\Domains\Presentation\{RequestStatus,State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestManagement, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
@@ -160,7 +160,7 @@ final class RequestFacts
                 &&($total=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->total))>0
                 &&array_sum(array_map(fn($r)=>[$r['kind']??null,$r['status']??null]===['dispute','lost']&&is_int($r['amount_minor']??null)?$r['amount_minor']:0,$reversals))>=$total
                 &&self::nothingLeft((int)$op->invoice_id)) {
-                $out['refund_sub']='The lost dispute already returned '.\Paymenter\Extensions\Servers\Domains\Services\Storefront::money(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(self::ownLineMinor($op,$invoice))).' to the customer’s bank.';
+                $out['refund_sub']='The lost dispute already returned '.MoneyDisplay::charge(self::ownLineMinor($op,$invoice)).' to the customer’s bank.';
             }
             if ($op->registrar_key==='namesilo' && $op->action==='transfer' && $closed
                 && ($op->safe_code==='transfer_provider_rejected' || ($p['reconciliation']['transfer_status']??null)==='rejected')) {
@@ -174,12 +174,12 @@ final class RequestFacts
             $out['outcome']=$unknown ? PaidUncertainty::title($op) : null;
             if ($grants->costs) {
                 $c=$op->cost??[];
-                $usd=fn(mixed $amount, mixed $currency)=>$currency==='USD'&&($m=Labels::money($amount))!=='Unknown' ? $m : null;
-                $actual=$usd($c['actual']['amount']??null,$c['actual']['currency']??null);
+                $exact=static fn(mixed $amount, mixed $currency)=>is_string($amount)&&is_string($currency)&&ctype_digit($amount[0]??'') ? MoneyDisplay::exact($amount,$currency) : null;
+                $actual=$exact($c['actual']['amount']??null,$c['actual']['currency']??null);
                 // Renewals authorize a fresh registrar cost at the seal; checkout estimates stay a separate quote.
                 $quote=$op->action==='renew'
-                    ? (($cost=$r->authorizedCost())&&($m=$usd($cost->amount,$cost->currency)) ? 'Authorized '.$m : null)
-                    : (($m=$usd($c['estimated']??null,$c['currency']??null)) ? 'Estimated '.$m : null);
+                    ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Authorized '.$m : null)
+                    : (($m=$exact($c['estimated']??null,$c['currency']??null)) ? 'Estimated '.$m : null);
                 // Credit needs proof the request was never sent, so neither has a cost to miss.
                 if ($actual===null&&$op->state==='rejected'&&(array_key_exists('refund',$f)||array_key_exists('late_credits',$f))) { [$actual,$quote]=['Not charged',null]; }
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
@@ -188,11 +188,11 @@ final class RequestFacts
                     ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&ContactProfileHold::unsent($op));
                 if ($unsent) {
                     $actual='Not charged yet';
-                    if ($op->action==='renew'&&($m=$usd($p['renewal']['cost_cap']['amount']??null,$p['renewal']['cost_cap']['currency']??null))) { $quote='Spending limit '.$m; }
+                    if ($op->action==='renew'&&($p['renewal']['cost_cap']['currency']??null)==='USD'&&($m=$exact($p['renewal']['cost_cap']['amount']??null,'USD'))) { $quote='Spending limit '.$m; }
                     elseif($quote!==null){
                         $cap=isset($p['account_complimentary'])&&isset($c['estimated'])?ComplimentaryCosts::cap($op,(string)$c['estimated']):null;
                         $quote.=$cap!==null&&\Paymenter\Extensions\Servers\Domains\Services\WriteMoney::compare($cap,(string)$c['estimated'])>0
-                            ?'; the registrar price is checked again before sending and cannot exceed the approved limit of '.$usd($cap,'USD').'.'
+                            ?'; the registrar price is checked again before sending and cannot exceed the approved limit of '.$exact($cap,'USD').'.'
                             :'; the registrar price is checked again before sending and cannot exceed this estimate.';
                     }
                 }
@@ -214,13 +214,13 @@ final class RequestFacts
                     if(\Paymenter\Extensions\Servers\Domains\Services\TransferRejections::proved($op,$op->domain)
                         && ($attempt = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::attempt($op))
                         && ($answer = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($attempt)?->answer)) {
-                        $out['cost_sub']='Registrar charge '.Labels::money($answer['charge']).'; registrar refund '.Labels::money($answer['registrar_refund']).'. We cover the failed fee.';
+                        $out['cost_sub']='Registrar charge '.($exact($answer['charge'],'USD')??'Unknown').'; registrar refund '.($exact($answer['registrar_refund'],'USD')??'Unknown').'. We cover the failed fee.';
                     }
                 }
             }
             if($grants->costs&&\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::hasProof($op)){
                 $observations=$p['captured_charge_observations']??[];$last=$observations?end($observations):null;
-                if($last){$latest=$usd($last['proof']['charge']['amount']??null,$last['proof']['charge']['currency']??null);$out['cost_sub']=trim(($out['cost_sub']??'').' Latest reviewed read: '.($latest??'unavailable').'. Original captured expense retained.');}
+                if($last){$latest=$exact($last['proof']['charge']['amount']??null,$last['proof']['charge']['currency']??null);$out['cost_sub']=trim(($out['cost_sub']??'').' Latest reviewed read: '.($latest??'unavailable').'. Original captured expense retained.');}
             }
             if ($grants->metadata && $op->action==='transfer') {
                 $payload=$op->payload??[];
@@ -672,7 +672,7 @@ final class RequestFacts
                 $invoice=\App\Models\Invoice::find($op->invoice_id);
                 $line=$invoice?min(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$op->amount),self::ownLineMinor($op,$invoice)):0;
                 return $minor!==null&&$minor>0&&$minor<$line
-                    ?'Only '.\Paymenter\Extensions\Servers\Domains\Services\Storefront::money(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor)).' was still held. The rest was lost to a dispute or already returned.':null;
+                    ?'Only '.MoneyDisplay::charge($minor).' was still held. The rest was lost to a dispute or already returned.':null;
             }
             $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
         }catch(\Throwable){return null;}
@@ -708,7 +708,7 @@ final class RequestFacts
         foreach ($rows as $r) {
             // Missing or invalid money is a payment read problem: never show it as zero.
             if (!is_int($r['amount_minor']??null) || $r['amount_minor']<0) { return ['words'=>null,'act'=>true]; }
-            $amount=\Paymenter\Extensions\Servers\Domains\Services\Storefront::money(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($r['amount_minor']));
+            $amount=MoneyDisplay::charge($r['amount_minor']);
             // A lost dispute holds the customer's account; staff releasing that hold is the one step, so it settles this row too.
             $lost=[$r['kind']??null,$r['status']??null]===['dispute','lost'];
             $held=$lost?self::disputeHold((string)($r['id']??'')):null;
@@ -745,7 +745,7 @@ final class RequestFacts
     {
         $minor=0;
         foreach ([...(isset($f['refund'])?[$f['refund']]:[]),...($f['late_credits']??[])] as $p) { if (($p['to']??null)==='account_credit'&&is_numeric($p['amount']??null)) { $minor+=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$p['amount']); } }
-        $value=$minor>0?'Credit added: '.\Paymenter\Extensions\Servers\Domains\Presentation\Fact::money(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor))?->text:'Credit added';
+        $value=$minor>0?'Credit added: '.MoneyDisplay::charge($minor):'Credit added';
         $why=($f['refund']['bridge_reason']??null)==='gateway_return_unavailable'?'The original payment could not be refunded. ':'';
         return [$value,$why.'Check the customer\'s account credit.'];
     }
@@ -761,7 +761,8 @@ final class RequestFacts
         if ($account&&ComplimentaryCosts::awaitingApproval($op)) { return ['Release hold?','Release hold','Retries the price check. The '.$kind.' holds again while the registrar cost is above the usual.']; }
         // A paid order held at its contact step goes as the customer's order; say what the registrar charges.
         $cost=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold::CODE&&StaffGrants::current()->costs&&is_numeric($op->cost['estimated']??null)
-            ?' '.$registrar.' charges about '.($op->cost['currency']??'USD').' '.number_format((float)$op->cost['estimated'],2,'.','').' from the registrar balance.':'';
+            ?MoneyDisplay::exact((string)$op->cost['estimated'], (string)($op->cost['currency']??'USD')):null;
+        $cost=$cost===null?'':' '.$registrar.' charges about '.$cost.' from the registrar balance.';
         if ($account?->processing_enabled) { return ['Send to '.$registrar.' now?','Release and send',"Queues the {$kind} to send to {$registrar}, usually within a few minutes.{$cost} Once sent, it can't be taken back."]; }
         return ['Release hold?','Release hold','The '.$kind.' waits in the queue and goes to '.$registrar.' once Orders is on for this registrar account.'];
     }

@@ -10,7 +10,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\Panel\Row, Admin\Support\Panel\Value, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
@@ -139,9 +139,9 @@ final class DepartureConfirm
         $p=self::preview($d);$items=[];$b=fn(string $s)=>'<strong>'.e($s).'</strong>';
         foreach($p['close'] as $id){
             $op=$d->operations()->whereKey($id)->first();if(!$op){continue;}
-            $items[]=$b(self::invoice((int)$op->invoice_id)).e(' is cancelled, an unpaid renewal of $'.number_format((float)$op->amount,2).'.');
+            $items[]=$b(self::invoice((int)$op->invoice_id)).e(' is cancelled, an unpaid renewal of '.MoneyDisplay::charge((string)$op->amount).'.');
         }
-        foreach($p['credit_minor'] as $invoice=>$minor){$items[]=$b(self::invoice((int)$invoice)).e(' is cancelled, with '.self::money($minor).' to account credit.');}
+        foreach($p['credit_minor'] as $invoice=>$minor){$items[]=$b(self::invoice((int)$invoice)).e(' is cancelled, with '.MoneyDisplay::charge($minor).' to account credit.');}
         $items[]=$b('Service #'.$d->service_id).e(' is cancelled.');
         $items[]=e('The name becomes available to order.');
         $items[]=e(implode(' ',array_filter(["Confirm doesn't change DNS.",DepartureChecks::staffDnsCase($d)[1]??null,self::dnsOutcome($d,$reason)])));
@@ -164,15 +164,13 @@ final class DepartureConfirm
     /** The customer's name as the Billing Customer row shows it. */
     private static function owner(Domain $d): string
     { $u=$d->user; return $u?(trim($u->first_name.' '.$u->last_name)?:(string)$u->email):'The customer'; }
-    public static function money(int $minor): string
-    { return '$'.number_format($minor/100,2); }
     /** The page rows confirmation changes, each saying "on confirm" in its own helper (mock 05, 05b). Read-only. */
     public static function pageFacts(Domain $d,array $facts): array
     {
         $p=self::preview($d);
         $closed=array_map(fn($id)=>(int)$d->operations()->whereKey($id)->value('invoice_id'),$p['close']);
         $outcome=static function(int $invoice)use($closed,$p):?string{
-            if(isset($p['credit_minor'][$invoice])){return 'Cancelled on confirm, with '.self::money($p['credit_minor'][$invoice]).' to account credit.';}
+            if(isset($p['credit_minor'][$invoice])){return 'Cancelled on confirm, with '.MoneyDisplay::charge($p['credit_minor'][$invoice]).' to account credit.';}
             return in_array($invoice,$closed,true)?'Cancelled on confirm.':null;
         };
         // The row names its invoice first (DomainDecisions); the outcome follows the due date, before the pause sentence.
