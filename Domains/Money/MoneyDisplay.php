@@ -4,21 +4,20 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money;
 
 use App\{Classes\Price, Models\Currency};
-use Paymenter\Extensions\Servers\Domains\Services\{PriceCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 final class MoneyDisplay
 {
     private const SYMBOLS = ['USD' => '$', 'EUR' => '€', 'GBP' => '£'];
 
-    /** An integer represents cents. Decimal input rounds half-up before retail normalization. */
+    /** An integer represents cents. Decimal input rounds half-up to match the native invoice. */
     public static function charge(string|int $amount, string $currency = 'USD'): string
     {
-        if (!is_numeric($amount)) { throw new \InvalidArgumentException('Enter a valid monetary amount.'); }
+        if (!is_numeric($amount) || !is_finite((float) $amount)) { throw new \InvalidArgumentException('Enter a valid monetary amount.'); }
         $decimal = is_int($amount) ? PricingRule::decimal($amount) : number_format((float) $amount, 2, '.', '');
         $style = class_exists(Currency::class) ? (app()->runningInConsole() ? Currency::find($currency) : once(static fn () => Currency::find($currency))) : null;
         if ($style === null) { return self::exact($decimal, $currency) ?? $decimal.' '.$currency; }
-        $unsigned = PriceCatalogue::retail(ltrim($decimal, '-'));
-        $price = new Price(['price' => $unsigned, 'currency' => $style], tax: 0);
+        $price = new Price(['price' => ltrim($decimal, '-'), 'currency' => $style], tax: 0);
         return (str_starts_with($decimal, '-') ? '-' : '').$price->formatted->price;
     }
 
