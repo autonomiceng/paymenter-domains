@@ -7,10 +7,10 @@ use App\Models\{Invoice, InvoiceItem, Order, Product, Service};
 use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\PriceSnapshot;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Tld};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
 
-/** Synchronous native hooks, dormant until 39. No jobs, provider calls or spending grants. */
+/** Synchronous native hooks. No jobs, provider calls or spending grants. */
 final class InvoiceBinding
 {
     private \WeakMap $creating;
@@ -18,7 +18,7 @@ final class InvoiceBinding
     private array $services = [];
     private array $nativeServices = [];
     public function __construct(private readonly CartAdmission $admission, private readonly NativeCatalogue $native,
-        private readonly PriceCatalogue $prices, private readonly Clock $clock) { $this->creating = new \WeakMap; }
+        private readonly Clock $clock) { $this->creating = new \WeakMap; }
 
     public function boot(): void
     {
@@ -89,10 +89,10 @@ final class InvoiceBinding
         // All price/annual projections precede every domain lock, for the ENTIRE batch.
         foreach ($lines as $line) {
             $s = $line['snapshot'];
-            $tld = $line['contact_tld'] ?? Tld::whereKey($line['mapping']['tld']->id)->lockForUpdate()->firstOrFail();
+            $tld = $line['contact_tld'];
             try { OrderContact::capture($order->user, $tld); }
             catch (ContactValidation $error) { throw new \App\Exceptions\DisplayException('Check your domain contact details before payment: '.implode(', ', $error->labels()).'.'); }
-            $renew = $line['renewal_snapshot'] ?? $this->prices->current($s->serverId, $s->fingerprint, $s->tld, 'renew', 1, 'USD', $this->clock->now(), true, $tld);
+            $renew = $line['renewal_snapshot'];
             $product = Product::findOrFail($line['product_id']); $annual = $this->native->annualPlan($product);
             $price = new \App\Classes\Price(['price' => $renew->retail, 'currency' => $order->currency],
                 apply_exclusive_tax: true, tax: \App\Classes\Settings::tax($order->user));
@@ -139,7 +139,7 @@ final class InvoiceBinding
             'service_id' => (int) $service->id, 'product_id' => (int) $line['product_id'], 'plan_id' => (int) $line['plan_id'],
             'annual_plan_id' => (int) $line['annual_plan_id'], 'annual_price' => $line['annual_price'],
             'invoice_id' => (int) $invoice->id, 'invoice_item_id' => (int) $item->id, 'term' => $s->term, 'action' => $s->action, 'currency' => 'USD',
-            ...($line['selection']->catalogue === null ? [] : ['catalogue' => get_object_vars($line['selection'])])];
+            'catalogue' => get_object_vars($line['selection'])];
         $domain = DomainReservations::reserve(['service_id' => $service->id, 'user_id' => $service->user_id,
             'domain' => $line['name'], 'server_id' => $s->serverId, 'registrar_key' => $s->registrar,
             'account_fingerprint' => $s->fingerprint, 'authority_generation' => 1, 'status' => $s->action === 'register' ? 'registration_pending' : 'transfer_pending',

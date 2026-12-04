@@ -9,11 +9,11 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 
-/** Only this synthetic fixture overrides the fixed legacy routing seam. No installed switch exists. */
+/** Use this synthetic fixture's offer reader in place of installed routing. */
 trait OfferCommerceRoute
 {
     public AcquisitionOffers $fixtureOffers;
-    protected function catalogue(): ?AcquisitionOffers { return $this->fixtureOffers; }
+    protected function catalogue(): AcquisitionOffers { return $this->fixtureOffers; }
 }
 /** The installed permission rule: a Staff read needs a signed-in user with the Domains view grant. */
 function offerCommerceAuthorize(): Closure
@@ -47,9 +47,9 @@ function offerCommerceFixture(): array
     $transfer = new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn () => throw new RuntimeException('Synthetic offline lookup')));
     $eligibility = new class($bindings, $clock, $transfer) extends CheckoutEligibility { use OfferCommerceRoute; };
     $eligibility->fixtureOffers = $offers;
-    $admission = new class($native, $sellers, $eligibility, $clock) extends CartAdmission { use OfferCommerceRoute; };
+    $admission = new class($native, $eligibility) extends CartAdmission { use OfferCommerceRoute; };
     $admission->fixtureOffers = $offers; $admission->boot();
-    $invoiceBinding = new InvoiceBinding($admission, $native, $prices, $clock); app()->instance(InvoiceBinding::class,$invoiceBinding); $invoiceBinding->boot();
+    $invoiceBinding = new InvoiceBinding($admission, $native, $clock); app()->instance(InvoiceBinding::class,$invoiceBinding); $invoiceBinding->boot();
     $storefront = new class($native, $bindings, $eligibility, $clock) extends Storefront { use OfferCommerceRoute; };
     $storefront->fixtureOffers = $offers;
     return compact('bindings', 'prices', 'sellers', 'native', 'now', 'tlds', 'reads', 'clock', 'ports', 'binding',

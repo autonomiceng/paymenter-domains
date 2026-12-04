@@ -27,7 +27,7 @@ app()->instance(Storefront::class, $store);
 $tlds[0]->server->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
 require dirname(__DIR__).'/Domains/routes/web.php'; require dirname(__DIR__).'/Domains/routes/owned.php';
 storefrontViews(); $session = app('request')->session(); Auth::login($owner);
-(activeFixtureAdmission($native, $sellers, $eligibility, $clock))->boot();
+(activeFixtureAdmission($native, $sellers, $eligibility))->boot();
 $controller = new StorefrontController($store); app()->instance(StorefrontController::class, $controller);
 $summaries=new DomainSummaries;
 $request = static function (array $data = []) use ($owner, $session): Request {

@@ -60,8 +60,8 @@ expect($ports instanceof CallerPorts, 'Real installed customer catalogue composi
 $offers = new AcquisitionOffers($ports, $bindings, $native);
 $transfer = new \Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new \Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn() => throw new RuntimeException('Synthetic offline lookup')));
 $eligibility = new class($bindings, $clock, $transfer) extends CheckoutEligibility { use OfferCommerceRoute; }; $eligibility->fixtureOffers = $offers;
-$admission = new class($native, $sellers, $eligibility, $clock) extends CartAdmission { use OfferCommerceRoute; }; $admission->fixtureOffers = $offers; $admission->boot();
-$invoiceBinding = new InvoiceBinding($admission, $native, $prices, $clock); app()->instance(InvoiceBinding::class, $invoiceBinding); $invoiceBinding->boot();
+$admission = new class($native, $eligibility) extends CartAdmission { use OfferCommerceRoute; }; $admission->fixtureOffers = $offers; $admission->boot();
+$invoiceBinding = new InvoiceBinding($admission, $native, $clock); app()->instance(InvoiceBinding::class, $invoiceBinding); $invoiceBinding->boot();
 $binding = AccountBindings::binding(Account::where('server_id', $tlds[0]->server_id)->sole());
 $user = commerceUser();
 $quoteAction ??= 'register';

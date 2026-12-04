@@ -28,8 +28,8 @@ $ports->apply(new FeedObserved($binding, 'example.net', $costs), $revision());
 $ports->apply(new FactsObserved($binding, 'example.net', new Facts(['register' => [1, 2, 5, 10], 'renew' => [1], 'transfer' => [1]],
     [], true, false, false, 'synthetic', $clock->now(), $now->modify('+1 day'))), $revision());
 $eligibility = activeFixtureEligibility($bindings, $clock);
-$admission = activeFixtureAdmission($native, $sellers, $eligibility, $clock); $admission->boot();
-$binder = new InvoiceBinding($admission, $native, $prices, $clock); $binder->boot(); app()->instance(InvoiceBinding::class, $binder);
+$admission = activeFixtureAdmission($native, $sellers, $eligibility); $admission->boot();
+$binder = new InvoiceBinding($admission, $native, $clock); $binder->boot(); app()->instance(InvoiceBinding::class, $binder);
 $store = activeFixtureStorefront($sellers, $prices, $native, $bindings, $eligibility, $clock);
 $expected = [1 => '17.99', 2 => '28.98', 5 => '61.95', 10 => '116.90'];
 $issued = [];

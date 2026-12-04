@@ -146,10 +146,6 @@
  "Services/BalanceReads.php": [
   "Services\\EnomTestCallLimit"
  ],
- "Services/CartAdmission.php": [
-  "Services\\EnomTestRegistration",
-  "Services\\EnomTestTransfer"
- ],
  "Services/CartHandoffFailure.php": [
   "Services\\EnomTestCallLimit"
  ],

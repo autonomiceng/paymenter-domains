@@ -6,8 +6,9 @@ require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query, CatalogueActivation};
-use Paymenter\Extensions\Servers\Domains\Services\{Storefront, StorefrontCatalogueCache};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Context, Edit, Facts, FactsObserved, Intent, Query};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, SalesPolicy};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Storefront, StorefrontCatalogueCache};
 expect(method_exists(Storefront::class, 'catalogue'), 'Public cache needs a dormant offer route and activation/credential namespace');
 require __DIR__.'/Support/offer-commerce.php';
 $fixture = offerCommerceFixture(); extract($fixture);
@@ -67,6 +68,31 @@ foreach (['disabled', 'credential'] as $failure) {
         $ports->apply(Edit::republish($secondBinding,'net'),offerCommerceAsStaff(static fn()=>$ports->readOffers($secondQuery,Context::Staff)[0]->revision)); }
     else { DB::table('settings')->where('id', $proof->id)->update(['value' => $raw]); }
     same(['com', 'net'], array_column($storefront->endings(), 'tld'), 'Restored account changes the namespace again');
+}
+$nameSilo = $tlds[1];
+$nsBinding = AccountBindings::binding(Account::where('server_id', $nameSilo->server_id)->sole());
+$nsQuery = new Query($nsBinding, ['com'], 'register');
+$facts = fixtureNameSiloFacts($nsBinding, 'com', new Facts(['register' => [1], 'renew' => [1], 'transfer' => [1]],
+    [], true, false, false, 'synthetic', $clock->now(), $now->modify('+1 day')));
+$ports->apply(new FactsObserved($nsBinding, 'com', $facts), offerCommerceAsStaff(fn () => $ports->readOffers($nsQuery, Context::Staff)[0]->revision));
+require_once __DIR__.'/Support/installed-module-routing.php';
+installedFixtureRenewalReviews();
+$policy = SalesPolicy::where('tld', 'com')->sole();
+offerCommerceAsStaff(fn () => activeFixtureSeller($bindings, 'com', $policy->revision, $nameSilo->server_id, true, false, $now));
+CallerRouting::reset();
+$public = app(Storefront::class);
+$listed = fn () => array_column($public->endings(), null, 'tld')['com'] ?? null;
+$deployment = config('domains.namesilo_test');
+unset($deployment['registration']);
+config(['domains.namesilo_test' => $deployment]);
+$warm = $listed();
+same([1], $warm['terms'] ?? null, 'Installed list warms a NameSilo TEST registration offer');
+foreach ([false, null] as $disabled) {
+    config(['domains.namesilo_test.registration' => $disabled]);
+    commerceReject(fn () => $public->offer('com', 'register', 1));
+    same(null, $listed(), 'Warm public list withdraws NameSilo TEST registration when the deployment switch is '.var_export($disabled, true));
+    config(['domains.namesilo_test' => $deployment]);
+    same($warm, $listed(), 'Restoring the default restores the same public offer');
 }
 $nativeSuccessful = true;
 echo "Offer cache: ok\n";

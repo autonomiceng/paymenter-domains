@@ -9,7 +9,7 @@ Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$cart->ulid
 $missing=App\Models\Gateway::create(['name'=>'Synthetic missing gateway','type'=>'gateway','extension'=>'MissingFixtureGateway','enabled'=>true]);
 // Exercise the extension listener with real native prices, gateway lookup and dispatch storage.
 // Admission's removal result is already covered by the reload/removal checkout matrices.
-$admission=new class($native,$sellers,$eligibility,$clock) extends CartAdmission {
+$admission=new class($native,$eligibility) extends CartAdmission {
     public function refresh():void {throw new CartLinesRemoved(['removed-price-placeholder.com']);}
 };
 CartCheckoutRefresh::boot($admission);

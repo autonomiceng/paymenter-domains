@@ -13,8 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligib
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 extract(commerceFixture(true)); $clock = new FakeClock($now);
-$admission = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock), $clock); $admission->boot();
-$binder = new InvoiceBinding($admission, $native, $prices, $clock); $binder->boot(); $binder->boot();app()->instance(InvoiceBinding::class,$binder);
+$admission = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock)); $admission->boot();
+$binder = new InvoiceBinding($admission, $native, $clock); $binder->boot(); $binder->boot();app()->instance(InvoiceBinding::class,$binder);
 $user = commerceUser(); $cart = commerceCart($user); $product = $native->product($tlds[0], 'register');
 $originalPlan = $product->plans()->where('billing_period', 3)->sole()->id;
 commerceAdd($cart, $product, placeholderComFixtureName('three-placeholder.com'), 3); commerceAdd($cart, $product, placeholderComFixtureName('one-placeholder.com'));

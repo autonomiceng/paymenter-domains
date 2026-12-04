@@ -7,7 +7,7 @@ require __DIR__.'/Support/commerce.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities, OfferScheduler, CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CheckoutEligibility, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, Storefront};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 // Real installed container seams are necessary: a caller-supplied adapter matrix cannot prove cutover.
@@ -26,13 +26,13 @@ expect(OfferScheduler::routed() instanceof OfferScheduler,'Fresh lifecycle selec
 same(OfferScheduler::routed(),Runtime::observations(),'Installed runtime shares the active scheduler');
 same($before, DB::table('domains_tlds')->orderBy('id')->get()->toJson(), 'Inspection writes no catalogue rows');
 same($calls, $reads->calls, 'Inspection does not resolve a provider');
-$admission = app(CartAdmission::class);
-app()->instance(CartAdmission::class, new class($native, $sellers, app(Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility::class), app(Clock::class)) extends CartAdmission {
-    protected function catalogue(): ?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers { return null; }
+$storefront = app(Storefront::class);
+app()->instance(Storefront::class, new class($native, $bindings, app(CheckoutEligibility::class), app(Clock::class)) extends Storefront {
+    protected function catalogue(): ?AcquisitionOffers { return null; }
 });
 commerceReject(fn () => CallerRouting::contract());
 expect(Capabilities::routed() instanceof Capabilities,'Failed inspection cannot erase actual lifecycle authority');
-app()->instance(CartAdmission::class, $admission);
+app()->instance(Storefront::class, $storefront);
 same($contract, CallerRouting::contract(), 'Restored installed adapters reproduce the compiled contract');
 commerceReject(fn () => app(RuntimePorts::class)->registerInitialManagedRecordObservations(static fn () => null));
 same($calls, $reads->calls, 'Paused inspection and duplicate callback refusal send nothing');

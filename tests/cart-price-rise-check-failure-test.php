@@ -9,7 +9,7 @@ extract(offerCommerceFixture());$user=commerceUser();$cart=commerceCart($user);
 $line=commerceAdd($cart,$storefront->offer('com','register',1)['product'],'risen-price-placeholder.com');
 Illuminate\Support\Once::flush();app('request')->cookies->set('cart',$cart->ulid);
 // The registrar check is not confirmed on this load; checkout runs it again before payment.
-$admission=new class($native,$sellers,$eligibility,$clock) extends CartAdmission {
+$admission=new class($native,$eligibility) extends CartAdmission {
     public bool $display=false; public bool $succeed=false; public ?Throwable $failure=null;
     public function refresh():void {if($this->succeed){return;}if($this->failure){throw $this->failure;}if($this->display){throw new App\Exceptions\DisplayException('Synthetic checkout refusal');}throw new EligibilityUnconfirmed(null);}
 };

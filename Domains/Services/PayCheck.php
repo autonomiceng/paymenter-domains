@@ -9,6 +9,7 @@ use App\Models\{Invoice,InvoiceTransaction};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{Auth,Cache,Log};
 use Livewire\Livewire;
+use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -17,9 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence
  * Local Live acceptance always precedes reads. A read that fails lets payment go: the after-payment preflight still guards the send. */
 class PayCheck
 {
-    /** Fixed legacy route. No production composition selects the dormant adapter. */
-    protected function catalogue(): ?AcquisitionOffers
-    { return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class); }
+    protected function catalogue(): AcquisitionOffers
+    { return CallerRouting::resolve(AcquisitionOffers::class) ?? throw new \DomainException(FreshInstallation::MESSAGE); }
 
     /** States of an order nobody has sent or set aside. */
     public const OPEN=['awaiting_payment','awaiting_code','queued'];
@@ -73,25 +73,10 @@ class PayCheck
             return self::UNAVAILABLE;
         }
         if ($ops->isEmpty()) { return null; }
-        if ($offers = $this->catalogue()) { return $this->catalogueStop($invoice, $offers, $ops, $checkouts); }
-        try{
-            $moneyMoving=self::moneyMoving((int)$invoice->id);
-            $deadline=$this->clock->now()->modify('+'.self::READ_SECONDS.' seconds');
-            foreach($ops as $op){
-                if(self::sellingStopped($op)){self::refused($invoice,'selling_stopped');return [...self::UNAVAILABLE,'name'=>$op->domain->domain];}
-                if($moneyMoving||!in_array($op->state,self::OPEN,true)){continue;}
-                $answer=$this->answer($op,$deadline);
-                if(!in_array($answer,[self::CLEAR,self::UNKNOWN],true)){return $this->close($invoice,$op,$answer);}
-            }
-        }catch(\Throwable $e){Log::warning('Domains pay check skipped.',['invoice_id'=>$invoice->id,'exception_class'=>$e::class]);}
-        return null;
-    }
-    /** Local evidence fails closed; provider unknown keeps the retained paid-preflight behavior. */
-    private function catalogueStop(Invoice $invoice, AcquisitionOffers $offers, Collection $ops, array $checkouts): ?array
-    {
-        $offers = $offers->forIssuedInvoice();
         $unavailable = self::UNAVAILABLE;
         try {
+            // Local evidence fails closed. Unknown provider answers still go through paid preflight.
+            $offers = $this->catalogue()->forIssuedInvoice();
             // A partial receipt freezes money; it does not authorize collecting more after a Live opt-out.
             foreach ($ops as $op) { if (self::sellingStopped($op)) { self::refused($invoice, 'selling_stopped'); return $unavailable; } }
             if (self::moneyMoving((int)$invoice->id)) { return null; }
@@ -156,9 +141,9 @@ class PayCheck
     public static function moneyMoving(int $invoice): bool
     {return InvoiceTransaction::where('invoice_id',$invoice)->whereIn('status',[PaymentStatus::Succeeded,PaymentStatus::Processing])->exists();}
     /** One read per order per minute. Unknown is cached too, so a registrar outage costs each click nothing. */
-    private function answer(Operation $op,\DateTimeImmutable $deadline, ?string $stamp = null): string
+    private function answer(Operation $op,\DateTimeImmutable $deadline, string $stamp): string
     {
-        $key='domains.pay-check.'.$op->id.($stamp === null ? '' : ':'.$stamp);
+        $key='domains.pay-check.'.$op->id.':'.$stamp;
         $cached=fn()=>Cache::get($key);
         $read=function()use($key,$op,$deadline,$cached):string {
             $known=$cached();if(is_string($known)){return $known;}
@@ -197,14 +182,6 @@ class PayCheck
         $driver=$this->bindings->reader($serverId);$binding=$driver->binding();
         return $binding->registrarKey==='enom'&&(EnomTestRegistration::enabled($binding)||EnomTestTransfer::enabled($binding))
             ?$this->bindings->registrationPreflightReader($binding):$driver;
-    }
-    /** The answer already stands, so payment stays stopped even when the close itself fails. */
-    private function close(Invoice $invoice,Operation $op,string $why): array
-    {
-        $name=$op->domain->domain;$notice=self::notice($why,$name);$closed=['invoice'=>null,'also'=>[]];self::refused($invoice,$why);
-        try{$closed=app(AcquisitionRetirement::class)->closeUnpaid((int)$invoice->id,$notice);}
-        catch(\Throwable $e){Log::warning('Domains pay check could not close the order.',['invoice_id'=>$invoice->id,'exception_class'=>$e::class]);}
-        return [...$notice,...$closed,'name'=>$name,'also'=>array_values(array_diff($closed['also'],[$name]))];
     }
     private static function returning(Invoice $invoice): ?array
     {

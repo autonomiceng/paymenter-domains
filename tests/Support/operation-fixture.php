@@ -24,10 +24,10 @@ if (!$restoredOperation) {
 if(isset($offers)){
     require_once __DIR__.'/offer-commerce.php';
     $eligibility=new class($bindings,$clock,$transferCheck) extends CheckoutEligibility {use OfferCommerceRoute;};$eligibility->fixtureOffers=$offers;
-    $admission=new class($native,$sellers,$eligibility,$clock) extends CartAdmission {use OfferCommerceRoute;};$admission->fixtureOffers=$offers;
-}else{$admission = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock, $transferCheck), $clock);}
+    $admission=new class($native,$eligibility) extends CartAdmission {use OfferCommerceRoute;};$admission->fixtureOffers=$offers;
+}else{$admission = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock, $transferCheck));}
 $admission->boot();
-$invoiceBinding = new InvoiceBinding($admission, $native, $prices, $clock); $invoiceBinding->boot();
+$invoiceBinding = new InvoiceBinding($admission, $native, $clock); $invoiceBinding->boot();
 app()->instance(InvoiceBinding::class,$invoiceBinding);
 if ($restoredOperation) {
     $user = App\Models\User::where('email', 'finance-owner@example.com')->sole();
