@@ -75,12 +75,12 @@ jobs:
           path: metrics-base
           persist-credentials: false
 
-      - name: Check out PR head for metrics
+      - name: Check out PR merge commit for metrics
         if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: metrics-head
+          ref: ${{ github.sha }}
+          path: metrics-merge
           persist-credentials: false
 
       - name: Summarize Domains metrics delta
@@ -88,10 +88,10 @@ jobs:
         shell: bash
         run: |
           base_json="$RUNNER_TEMP/domains-metrics-base.json"
-          python3 metrics-head/scripts/metrics.py --root metrics-base --json > "$base_json"
+          python3 metrics-merge/scripts/metrics.py --root metrics-base --json > "$base_json"
           {
             printf '%s\n' '### Domains metrics delta' '```text'
-            python3 metrics-head/scripts/metrics.py --root metrics-head --compare "$base_json"
+            python3 metrics-merge/scripts/metrics.py --root metrics-merge --compare "$base_json"
             printf '%s\n' '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
