@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Presentation;
 
 use App\Models\CartItem;
 use App\Models\Plan;
-use Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts;
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\ComplimentaryAccounts};
 
 /**
  * One domain term choice, worded the same wherever a term is picked: search results (register), the cart line
@@ -28,7 +28,7 @@ final class TermChoice
     public static function cartTotal(CartItem $item, Plan $plan): string
     {
         if (ComplimentaryAccounts::authorization((int) auth()->id())) {
-            return $item->price->format(0);
+            return MoneyDisplay::charge(0);
         }
         $probe = $item;
         if ($plan->id !== $item->plan_id) {
@@ -36,8 +36,6 @@ final class TermChoice
             $probe->plan_id = $plan->id;
             $probe->setRelation('plan', $plan);
         }
-        $price = $probe->price;
-
-        return $price->format($price->total * $item->quantity);
+        return MoneyDisplay::charge((string) ($probe->price->total * $item->quantity));
     }
 }

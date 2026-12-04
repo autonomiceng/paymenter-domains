@@ -91,7 +91,7 @@ $staff->role()->first()->update(['permissions'=>$all]);
 $fractional->update(['policy'=>[...$fractional->policy,'complimentary_cost_review'=>['amount'=>'8.0040','usual'=>'8.0000']]]);
 $check('Exact stored approval costs',static function()use($staff,$d,$fractional):void {
     $page=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$d->id]);
-    $message='Needs approval: registrar cost $8.0040 is above the usual $8.0000.';
+    $message='Needs approval: registrar cost $8.004 is above the usual $8.00.';
     expect(str_contains($page->html(),$message),'The cost notice preserves both stored decimal amounts');
     $page->mountAction('approveComplimentaryCost')->setActionData(['reason'=>'Approve the exact displayed amount']);
     expect(str_contains((string)$page->instance()->getAction('approveComplimentaryCost')->getModalDescription(),$message),'The approval modal preserves both stored decimal amounts');

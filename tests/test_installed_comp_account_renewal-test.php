@@ -49,7 +49,7 @@ $next=$billing->invoice($d->id,$user);same('pending',$next->status,'After switch
 $state->price='8.01';$writes=$state->writes;same('held',$runRenewal($over,$binding)->state,'Registrar cost increase stops the complimentary send');same($writes,$state->writes,'Cost-cap stop pays nothing');
 $review=$over->fresh()->policy['complimentary_cost_review'];
 same(0,\Paymenter\Extensions\Servers\Domains\Services\WriteMoney::compare('8.00',$review['usual']),'The usual cost remains the original frozen amount');
-same('Needs approval: registrar cost $8.0100 is above the usual $'.$review['usual'].'. Ask staff with domain cost, management and funding permissions to approve this cost. Nothing is charged until approval.',ComplimentaryCosts::message($over->fresh()),'Staff see the exact stored Enom quote and usual cost');
+same('Needs approval: registrar cost $8.01 is above the usual $8.00. Ask staff with domain cost, management and funding permissions to approve this cost. Nothing is charged until approval.',ComplimentaryCosts::message($over->fresh()),'Staff see the exact stored Enom quote and usual cost');
 commerceReject(fn()=>ComplimentaryCosts::approve($over->id,$user,'8.01','Approved',$clock));
 commerceReject(fn()=>ComplimentaryCosts::approve($over->id,$staff,'8.02','Stale quote',$clock));
 ComplimentaryCosts::approve($over->id,$staff,$over->fresh()->policy['complimentary_cost_review']['amount'],'Reviewed registrar increase',$clock);

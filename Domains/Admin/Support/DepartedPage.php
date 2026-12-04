@@ -52,7 +52,7 @@ final class DepartedPage
             if (!is_array($o) || !is_int($o['invoice_id'] ?? null)) { continue; }
             $name = DepartureConfirm::invoice($o['invoice_id']);
             $line = match ($o['outcome'] ?? null) {
-                'cancelled_unpaid' => $name.', unpaid renewal'.(($t = (string) \App\Models\Invoice::find($o['invoice_id'])?->formattedTotal) !== '' ? ', '.$t : '').'.',
+                'cancelled_unpaid' => $name.', unpaid renewal'.(($invoice = \App\Models\Invoice::find($o['invoice_id'])) ? ', '.MoneyDisplay::charge((string) $invoice->total, $invoice->currency_code) : '').'.',
                 'credited' => $name.', paid renewal, never sent to the registrar. '.MoneyDisplay::charge((int) ($o['credit_minor'] ?? 0)).' to account credit.',
                 default => null };
             if ($line !== null) { $rows[] = Row::make('Renewal', Value::state(State::Cancelled, Reader::Staff, $line))->actions(Sheet::link('departed_invoice_'.$o['invoice_id'], 'Open invoice', Facts::invoiceUrl($o['invoice_id']))); }
