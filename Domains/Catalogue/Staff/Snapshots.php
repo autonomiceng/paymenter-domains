@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Facts, Intent, OfferState, Pricing, Query, Retail, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 
@@ -10,8 +9,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{StaffGrants,TldFacts,TldTerms};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PriceCatalogue};
+use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Tld, Money\MoneyDisplay};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 /** One staff table page of TLD snapshots over bound identities: prices, sales state, seller and refresh. */
 final class Snapshots
@@ -85,7 +84,7 @@ final class Snapshots
     private function prices(Tld $t,array $all,bool $invalidRule,?string $holderRenewal,StaffGrants $grants): array
     {
         $prices=[];
-        if($holderRenewal!==null&&!isset($all['renew:1'])){$prices[]=['action'=>'renew','term'=>1,'retail'=>MoneyDisplay::usd(PriceCatalogue::retail($holderRenewal)),'flags'=>[],'synced'=>false,'observed'=>null,...($grants->costs?['cost'=>null]:[])];}
+        if($holderRenewal!==null&&!isset($all['renew:1'])){$prices[]=['action'=>'renew','term'=>1,'retail'=>MoneyDisplay::charge($holderRenewal),'flags'=>[],'synced'=>false,'observed'=>null,...($grants->costs?['cost'=>null]:[])];}
         $costs=StaffCatalogue::costs($all);
         foreach($all as $offer){$decision=$offer->decision;$cost=$offer->observation();$flags=[];
             if($decision->reason!==null){$flags[]=$decision->reason;}
@@ -95,9 +94,9 @@ final class Snapshots
             $retail=$invalidRule?null:$offer->staffRetail();
             if(!$invalidRule&&$decision->action==='renew'&&$decision->term===1){$retail=OfferState::money($t->catalogue_retained_annual_retail,2);}
             if($decision->action==='renew'&&$decision->term===1&&$holderRenewal!==null){$retail=$holderRenewal;}
-            $prices[]=['action'=>$decision->action,'term'=>$decision->term,'retail'=>$retail===null?null:MoneyDisplay::usd(PriceCatalogue::retail($retail)),
+            $prices[]=['action'=>$decision->action,'term'=>$decision->term,'retail'=>$retail===null?null:MoneyDisplay::charge($retail),
                 'flags'=>$flags,'synced'=>$cost!==null,'observed'=>$cost?->observedAt,
-                ...($grants->costs?['cost'=>$cost?->total===null?null:MoneyDisplay::trimmedUsd(PriceCatalogue::cost(Retail::cost($cost,$costs)))]:[])];
+                ...($grants->costs?['cost'=>$cost?->total===null?null:MoneyDisplay::exact(Retail::cost($cost,$costs))]:[])];
         }
         return $prices;
     }

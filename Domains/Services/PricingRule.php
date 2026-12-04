@@ -125,9 +125,9 @@ final class PricingRule
     {
         $rule = self::validate($rule);
         if ($rule['mode'] === 'fixed') {
-            return MoneyDisplay::usd($rule['fixed']['register']).' for the first registration year, '.MoneyDisplay::usd($rule['fixed']['renew']).' to renew and '.MoneyDisplay::usd($rule['fixed']['transfer']).' to transfer';
+            return MoneyDisplay::charge($rule['fixed']['register']).' for the first registration year, '.MoneyDisplay::charge($rule['fixed']['renew']).' to renew and '.MoneyDisplay::charge($rule['fixed']['transfer']).' to transfer';
         }
-        $markup = $rule['mode'] === 'markup_amount' ? MoneyDisplay::usd($rule['markup']) : rtrim(rtrim($rule['markup'], '0'), '.').'%';
+        $markup = $rule['mode'] === 'markup_amount' ? MoneyDisplay::charge($rule['markup']) : rtrim(rtrim($rule['markup'], '0'), '.').'%';
         $round = ['none' => '', 'whole' => ', rounded up to the next whole dollar', 'half' => ', rounded up to the next $0.50', 'ending_99' => ', rounded up to the next .99'][$rule['round_up']];
         return ($rule['mode'] === 'markup_fee_percent' ? '(cost + card fee) + ' : 'cost + ').$markup.$round;
     }

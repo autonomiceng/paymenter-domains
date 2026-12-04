@@ -5,10 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, AcquisitionRetryProof, OperationWriter, StepKey};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Operations\Authority\AcquisitionAdmission, Operations\Authority\AcquisitionAttempt, Operations\Authority\AcquisitionResult, Operations\Authority\AcquisitionRetryProof, Operations\Authority\OperationWriter, Operations\Authority\StepKey};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** A price increase never expands an issued account grant without an audited staff approval. */
 final class ComplimentaryCosts
@@ -55,7 +54,7 @@ final class ComplimentaryCosts
     {
         $review=$op->policy['complimentary_cost_review']??null;
         $next=$canApprove?'Use Approve registrar cost to continue.':'Ask staff with domain cost, management and funding permissions to approve this cost.';
-        return self::awaitingApproval($op)?'Needs approval: registrar cost '.MoneyDisplay::usd((string)$review['amount']).' is above the usual '.MoneyDisplay::usd((string)$review['usual']).'. '.$next:null;
+        return self::awaitingApproval($op)?'Needs approval: registrar cost '.MoneyDisplay::exact((string)$review['amount']).' is above the usual '.MoneyDisplay::exact((string)$review['usual']).'. '.$next:null;
     }
     /** A held cost review whose amount is still above the effective cap: an earlier approval of at least this amount already
      * lets release send. An unreadable comparison still needs approval. */

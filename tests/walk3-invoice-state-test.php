@@ -80,7 +80,7 @@ App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'
 $facts=$staffFacts($op);$limit=RequestFacts::refundLimit($op->fresh(),false);
 same('Refunded',$facts['refund']??null,'The refunded share settled to the original payment');
 $want('Paid'===$facts['invoice_state'],'A request with only part of its line returned stays Paid');
-$want($limit!==null&&str_contains($limit,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::retail(Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($gross-500)))
+$want($limit!==null&&str_contains($limit,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge(Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($gross-500)))
     &&str_contains((string)($facts['refund_sub']??''),$limit),'Staff see the smaller amount actually returned');
 // A late payment on this request already has a gateway return in progress, so nothing is held yet nothing is lost:
 // staff see no reason until the return finishes.

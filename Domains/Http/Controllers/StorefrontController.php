@@ -3,14 +3,13 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\RateLimiter;
 use App\Models\Product;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission,CartHandoffFailure,CartLines,PolicyEndings,Storefront};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\CartAdmission, Services\CartHandoffFailure, Services\CartLines, Services\PolicyEndings, Services\Storefront};
 
 /** Dormant until39 explicitly loads routes, views and the shared native cart admission hooks. */
 final class StorefrontController extends Controller
@@ -89,8 +88,8 @@ final class StorefrontController extends Controller
                 $facts = $this->storefront->termFacts($product)['facts'];
                 $term = $replace['term'];
                 if (isset($facts->totals[$term])) {
-                    $result += ['facts' => $facts, 'price' => MoneyDisplay::minor($facts->totals[$term]),
-                        'renew' => MoneyDisplay::minor($facts->renewal), 'term' => $term, 'action' => $replace['action']];
+                    $result += ['facts' => $facts, 'price' => MoneyDisplay::charge($facts->totals[$term]),
+                        'renew' => MoneyDisplay::charge($facts->renewal), 'term' => $term, 'action' => $replace['action']];
                 }
             }
             return response()->json(['status' => 'in_cart', 'html' => view('domains::partials.result', ['result' => $result, 'first' => false, 'replace' => $replace])->render()]);

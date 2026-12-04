@@ -122,12 +122,12 @@ final class TldFacts
         };
         $missing=$invalid||($value===null&&!$notOffered&&$selected);
         if($refresh&&$value===null&&!$notOffered){$cause=rtrim($cause,'.').'. '.self::refreshText($fact['refresh']??[]);}
-        if($kept){return ['value'=>$value,'cause'=>$cause,'tone'=>null,'missing'=>false];}
+        if($kept){return ['value'=>$value,'cause'=>$cause,'tone'=>null,'missing'=>false,'money'=>true];}
         return ['value'=>$invalid?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:($notOffered?$cause:($value??($missing?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:'Not for sale'))),
-            'cause'=>$notOffered&&!$invalid?null:$cause,'tone'=>$missing||($value!==null&&self::costNote($row))?'danger':null,'missing'=>$missing];
+            'cause'=>$notOffered&&!$invalid?null:$cause,'tone'=>$missing||($value!==null&&self::costNote($row))?'danger':null,'missing'=>$missing,'money'=>!$invalid&&!$notOffered&&$value!==null];
     }
     /** One entry per registrar account that offers this TLD: the facts the page's price sections show. Each price is
-     * {value, cost}: a money text, or a word that explains why there is none. Transfer is null while transfers are off.
+     * {value, money, cost, costMoney}: a money text, or a word that explains why there is none. Transfer is null while transfers are off.
      * @return list<array{name:string,url:?string,demo:bool,seller:bool,pricing:string,holders:int,note:string,fix:?array{label:string,url:string},register:array,renew:array,transfer:?array}> */
     public static function accounts(Tld $t, StaffGrants $grants): array
     {
@@ -138,14 +138,17 @@ final class TldFacts
         foreach($rows as $row){
             $fact=$facts[$row->id];$prices=$fact['prices'];$own=(int)$row->id===(int)$t->id;$causes=[];$gap=false;
             $first=static fn(string $action)=>collect($prices)->where('action',$action)->sortBy('term')->first();
-            $price=static function(string $action,string $field='retail')use($fact,&$causes,&$gap):string{
+            $price=static function(string $action,string $field='retail')use($fact,&$causes,&$gap):array{
                 $state=self::priceState($fact,$action,$field,false);
                 if($state['cause']!==null&&$state['cause']!==''){$causes[]=$state['cause'];}
                 $gap=$gap||($state['value']!==null&&in_array($state['value'],[\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL,'Not for sale'],true));
-                return (string)$state['value'];
+                return $state;
             };
             // Below cost marks the price itself (amber), so the account note does not repeat it.
-            $both=static fn(string $action)=>['value'=>$price($action),'cost'=>$grants->costs?$price($action,'cost'):null,'below'=>self::costNote($first($action))!==null];
+            $both=static function(string $action)use($price,$first,$grants):array{
+                $retail=$price($action);$cost=$grants->costs?$price($action,'cost'):null;
+                return ['value'=>(string)$retail['value'],'money'=>$retail['money'],'cost'=>$cost['value']??null,'costMoney'=>$cost['money']??false,'below'=>self::costNote($first($action))!==null];
+            };
             $transfers=!in_array('transfer',$fact['intent']['stops']??[],true)&&($fact['intent']['transfers']??$fact['intent']['defaultTransfers']??false);
             $transfer=$first('transfer');$off=!($fact['unreadable']??false)&&!($fact['invalid_rule']??false)&&!$transfers&&($transfer['retail']??null)===null;
             $register=$both('register');$renew=$both('renew');$transfer=$off?null:$both('transfer');

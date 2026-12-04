@@ -2,12 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Models\{OfferRow,Tld};
+use Paymenter\Extensions\Servers\Domains\{Models\OfferRow, Models\Tld, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices,PriceList};
 /** The rows What you sell shows and what each one says. One request only: a page reads an account once, not per cell. */
 final class SellTable
@@ -244,8 +243,7 @@ final class SellTable
     {
         $value=$saved[$field]??null;$loss=self::loss($saved['below_cost']??false,$saved['loses_money']??false);
         if ($value !== null) {
-            if ($field === 'cost' || $field === 'profit') { $value = MoneyDisplay::decimalCents($value, roundDown: $field === 'profit'); }
-            $text = MoneyDisplay::exact($value) ?? $value;
+            $text = $field === 'price' ? MoneyDisplay::charge($value) : (MoneyDisplay::exact($value) ?? $value);
             return $field === 'profit' ? self::cellOf($text, $loss === null ? null : 'danger', $loss) : self::cellOf($text);
         }
         if($sold==='off'||($saved['status']??null)===PriceList::TRANSFERS_OFF){return self::cellOf('Off','gray');}

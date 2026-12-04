@@ -2,9 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
-use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
+use Paymenter\Extensions\Servers\Domains\{Models\Price, Models\Tld, Money\MoneyDisplay};
 /** Saved exact-term totals only. Never republishes, recomputes retail or contacts a registrar. */
 class PriceList
 {
@@ -46,7 +45,7 @@ class PriceList
         foreach(self::ACTIONS as $label){foreach(['cost','price','est. profit','status'] as $name){$out[]=$label.' '.$name;}}
         return [...$out,'Current pricing formula','Card fee'];
     }
-    /** Shared display strings keep downloads and the visible matrix equal, including missing values. */
+    /** Export the same amounts and availability as the matrix, in numeric CSV cells. */
     public function values(array $row): array
     {
         $out=[$row['tld'],$row['account'],(string)$row['years'],$row['pricing'],$row['currency']];
@@ -55,8 +54,9 @@ class PriceList
             foreach(self::ACTIONS as $label){$out=[...$out,'Left out','Left out','Left out',$status];}
             return [...$out,'Left out','Left out'];
         }
+        $decimal = static fn (?string $value): ?string => ($text = MoneyDisplay::exact($value)) === null ? null : str_replace(['$', ','], '', $text);
         foreach(self::ACTIONS as $action=>$label){$p=$row['prices'][$action];$none=$p['status']===self::TRANSFERS_OFF?'Off':'Missing';
-            $out=[...$out,$p['cost']===null?$none:MoneyDisplay::decimalCents($p['cost']),$p['price']??$none,$p['profit']===null?$none:MoneyDisplay::decimalCents($p['profit'],roundDown:true),in_array($p['status'],['Missing',self::TRANSFERS_OFF],true)?'':$p['status']];}
+            $out=[...$out,$decimal($p['cost'])??$none,$p['price']??$none,$decimal($p['profit'])??$none,in_array($p['status'],['Missing',self::TRANSFERS_OFF],true)?'':$p['status']];}
         return [...$out,$row['formula'],CardFee::describe($row['fee'])];
     }
     /** @param ?list<string> $only server:tld keys to keep: the rows a table holds. */

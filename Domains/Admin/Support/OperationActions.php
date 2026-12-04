@@ -2,7 +2,6 @@
 // Enom444f31c operation action layout; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
@@ -12,7 +11,7 @@ use Filament\Forms\Components\{Hidden,Textarea};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, ManagementEvidence, ObservationWork, OperationFailure, RefundProof, StaffOperationReview, StaffOperations, StaffOperationWrites, StaffReviewRefused, StaffSyncReview, TransferInputs, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -212,7 +211,7 @@ final class OperationActions
     /** Cancel and refund names the amount and where it goes before staff confirm. A new order and its service end first. */
     public static function refundWords(Operation $op): string
     {
-        $amount=is_numeric($op->amount)&&(float)$op->amount>0?(MoneyDisplay::exact(MoneyDisplay::rounded((float)$op->amount, grouped: false),$op->currency?:'USD')??'the payment'):'the payment';
+        $amount=is_numeric($op->amount)&&(float)$op->amount>0?MoneyDisplay::charge((string)$op->amount,$op->currency?:'USD'):'the payment';
         if(in_array($op->action,['register','transfer'],true)){
             $registrar=PaidUncertainty::registrar($op);
             return "Cancels this order and its service, then refunds {$amount} to the original payment. If that payment can't be refunded, {$amount} goes to the customer's account credit. Nothing was sent to {$registrar}, so there is no registrar cost.";

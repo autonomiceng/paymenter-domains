@@ -28,16 +28,15 @@ final class TldRows
         }, $accounts);
     }
     /** A money text with its cost under it, or the state that says why there is no price. A price under its cost reads
-     * Below cost, amber, with the price and cost in its sentence. @param array{value:string,cost:?string,below?:bool} $p */
+     * Below cost, amber, with the price and cost in its sentence. @param array{value:string,money:bool,cost:?string,costMoney:bool,below?:bool} $p */
     private static function price(array $p, Reader $staff): Value
     {
         $value = $p['value'];
         if ($value === Missing::LABEL) { return Value::state(State::NotSet, $staff); }
         if ($value === 'Not for sale') { return Value::state(State::NotForSale, $staff); }
-        $money = Fact::money(str_replace(',', '', ltrim($value, '$')));
-        if ($money === null || !str_starts_with($value, '$')) { return Value::state(State::NotSupported, $staff, rtrim($value, '.').'.'); }
-        $costMoney = $p['cost'] !== null && str_starts_with($p['cost'], '$') ? Fact::money(str_replace(',', '', ltrim($p['cost'], '$'))) : null;
-        $cost = $p['cost'] === null ? null : ($costMoney !== null ? 'Cost '.$costMoney->text.'.' : 'Cost missing.');
+        if (!$p['money']) { return Value::state(State::NotSupported, $staff, rtrim($value, '.').'.'); }
+        $money = Fact::moneyText($value);
+        $cost = $p['cost'] === null ? null : ($p['costMoney'] ? 'Cost '.$p['cost'].'.' : 'Cost missing.');
         return ($p['below'] ?? false) ? Value::state(State::BelowCost, $staff, trim($money->text.'. '.($cost ?? ''))) : Value::fact($money, $cost);
     }
     /** The rail: the newest changes, with the History tab holding the rest. */

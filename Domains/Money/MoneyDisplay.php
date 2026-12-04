@@ -3,75 +3,38 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money;
 
-use App\Classes\Price;
-use App\Models\Currency;
+use App\{Classes\Price, Models\Currency};
 use Paymenter\Extensions\Servers\Domains\Services\{PriceCatalogue, PricingRule};
 
 final class MoneyDisplay
 {
-    private const SYMBOLS = ['USD' => '$', 'EUR' => "\u{20AC}", 'GBP' => "\u{00A3}"];
+    private const SYMBOLS = ['USD' => '$', 'EUR' => '€', 'GBP' => '£'];
 
-    /** Keep the supplied precision, with at least two decimal places. */
+    /** An integer represents cents. Decimal input rounds half-up before retail normalization. */
+    public static function charge(string|int $amount, string $currency = 'USD'): string
+    {
+        if (!is_numeric($amount)) { throw new \InvalidArgumentException('Enter a valid monetary amount.'); }
+        $decimal = is_int($amount) ? PricingRule::decimal($amount) : number_format((float) $amount, 2, '.', '');
+        $style = class_exists(Currency::class) ? (app()->runningInConsole() ? Currency::find($currency) : once(static fn () => Currency::find($currency))) : null;
+        if ($style === null) { return self::exact($decimal, $currency) ?? $decimal.' '.$currency; }
+        $unsigned = PriceCatalogue::retail(ltrim($decimal, '-'));
+        $price = new Price(['price' => $unsigned, 'currency' => $style], tax: 0);
+        return (str_starts_with($decimal, '-') ? '-' : '').$price->formatted->price;
+    }
+
     public static function exact(?string $amount, string $currency = 'USD', bool $code = false): ?string
     {
-        if ($amount === null || preg_match('/^[A-Z]{3}$/D', $currency) !== 1 || preg_match('/^(-?)(\d{1,18})(?:\.(\d{1,8}))?$/D', $amount, $parts) !== 1) { return null; }
+        if ($amount === null || !preg_match('/^[A-Z]{3}$/D', $currency) || !preg_match('/^([+-]?)(\d{1,18})(?:\.(\d{1,8}))?$/D', $amount, $parts)) { return null; }
+        $sign = $parts[1] === '-' ? '-' : '';
+        $whole = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', ltrim($parts[2], '0') ?: '0');
         $symbol = self::SYMBOLS[$currency] ?? '';
-        return $parts[1].$symbol.number_format((int) $parts[2]).'.'.self::fraction($parts[3] ?? '').($code || $symbol === '' ? ' '.$currency : '');
+        return $sign.$symbol.$whole.'.'.str_pad(rtrim($parts[3] ?? '', '0'), 2, '0').($code || $symbol === '' ? ' '.$currency : '');
     }
 
-    public static function ungroupedUsd(mixed $amount): ?string
-    {
-        return is_string($amount) && preg_match('/^(\d{1,18})(?:\.(\d{1,8}))?$/D', $amount, $parts) === 1
-            ? self::usd($parts[1].'.'.self::fraction($parts[2] ?? '')) : null;
-    }
-
-    private static function fraction(string $digits): string
-    { return str_pad(rtrim($digits, '0'), 2, '0'); }
-
-    public static function usd(string $decimal): string
-    { return '$'.$decimal; }
-
-    public static function trimmedUsd(string $decimal): string
-    { return self::usd(preg_replace('/(\.\d{2}\d*?)0+$/D', '$1', $decimal)); }
-
-    public static function withCode(string $amount, string $currency): string
-    { return $currency.' '.$amount; }
-
-    public static function retail(string $amount): string
-    {
-        $negative = str_starts_with($amount, '-');
-        $decimal = PriceCatalogue::retail($negative ? substr($amount, 1) : $amount);
-        return self::exact($negative && $decimal !== '0.00' ? '-'.$decimal : $decimal);
-    }
-
-    public static function minor(int $minor): string
-    { return self::retail(PricingRule::decimal($minor)); }
-
-    /** Preserve the existing two-place rounding for displays that take native decimal amounts. */
-    public static function rounded(float $amount, bool $grouped = true): string
-    { return number_format($amount, 2, '.', $grouped ? ',' : ''); }
-
-    public static function roundedMinor(int $minor): string
-    { return self::usd(self::rounded($minor / 100)); }
-
-    /** Show cents in the price matrix and CSV. Profit rounds down, including a loss. */
-    public static function decimalCents(string $value, bool $roundDown = false): string
-    {
-        $negative = str_starts_with($value, '-');
-        [$whole, $fraction] = explode('.', ltrim($value, '-'));
-        $fraction = str_pad($fraction, 4, '0');
-        $minor = (int) $whole * 100 + (int) substr($fraction, 0, 2);
-        $remainder = (int) substr($fraction, 2);
-        if ($roundDown ? ($negative && $remainder > 0) : $remainder >= 50) { $minor++; }
-        return PricingRule::decimal($negative ? -$minor : $minor);
-    }
-
-    /** Notices read the native USD currency format. A departure can report a zero credit. */
     public static function notice(string $value, bool $allowZero = false): string
     {
         $minor = PricingRule::minor($value);
-        if ($minor === 0 && $allowZero) { $value = '0.00'; }
-        elseif ($minor <= 0) { throw new \DomainException('Known positive amount required.'); }
-        return (new Price(['price' => $value, 'currency' => Currency::where('code', 'USD')->sole()]))->formatted->price;
+        if ($minor <= 0 && !($allowZero && $minor === 0)) { throw new \DomainException('Known positive amount required.'); }
+        return self::charge($minor);
     }
 }

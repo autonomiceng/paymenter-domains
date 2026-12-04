@@ -2,7 +2,6 @@
 // Enom 444f31c DomainController/DomainManager owner projection; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
@@ -11,7 +10,7 @@ use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, OwnedDomain,RequestStatus,StatusPill};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\OwnedDomain, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Dns;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -224,7 +223,7 @@ final readonly class OwnedDomains
             $transfer['received']=TransferInputs::validCode($op->payload['epp']??null);
             $transfer['paid']=Invoice::whereKey($op->invoice_id)->where('user_id',$d->user_id)->value('status')==='paid';
             $deadline=TransferInputs::deadline($op,$this->clock->now());
-            $transfer['deadline']=$deadline?StaffTime::utc($deadline, StaffTime::UTC_24_HOUR):null;
+            $transfer['deadline']=$deadline?StaffTime::at($deadline):null;
             $transfer['open']=in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
                 && AcquisitionRetryProof::virgin($op)
                 && (!$transfer['paid']||$deadline!==null&&$this->clock->now()<$deadline)
@@ -291,7 +290,7 @@ final readonly class OwnedDomains
             }
             if (isset($management['privacy'])) { $management['privacy']['free']=$caps->privacy===PrivacyMode::Free;
                 $retail=\App\Models\Server::find($d->server_id)?->settings()->where('key','domains_privacy_price')->value('value');
-                try { $management['privacy']['price']=PricingRule::minor($retail)>0?MoneyDisplay::retail(RetailLine::decimal($retail)):null; } catch(\Throwable) { $management['privacy']['price']=null; } }
+                try { $management['privacy']['price']=PricingRule::minor($retail)>0?MoneyDisplay::charge(RetailLine::decimal($retail)):null; } catch(\Throwable) { $management['privacy']['price']=null; } }
             if ($caps) {
                 if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$d->registrar_key==='namesilo'; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
                     $management['nameservers']['defaults']=$management['nameservers']['defaultServers']!==[];
@@ -329,7 +328,7 @@ final readonly class OwnedDomains
             }
         }
         $renewal=$state->renewal; $price=null;
-        try { if($service?->currency_code==='USD'){$price=MoneyDisplay::retail(HolderPricing::shown($d,$service,$this->clock->now()));} } catch(\Throwable){}
+        try { if($service?->currency_code==='USD'){$price=MoneyDisplay::charge(HolderPricing::shown($d,$service,$this->clock->now()));} } catch(\Throwable){}
         foreach ($management as $key=>&$section) {
             $section['url']=route('domains.domains.manage',[$d->id,$key]); $section['actions']=[];
             $intents=match($key) { 'contacts'=>['contacts'],

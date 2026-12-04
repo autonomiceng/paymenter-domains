@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Hidden,Placeholder,Radio,Textarea};
 use Filament\Notifications\Notification;
@@ -11,7 +10,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\Panel\Row, Admin\Support\Panel\Value, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
@@ -140,9 +139,9 @@ final class DepartureConfirm
         $p=self::preview($d);$items=[];$b=fn(string $s)=>'<strong>'.e($s).'</strong>';
         foreach($p['close'] as $id){
             $op=$d->operations()->whereKey($id)->first();if(!$op){continue;}
-            $items[]=$b(self::invoice((int)$op->invoice_id)).e(' is cancelled, an unpaid renewal of '.MoneyDisplay::usd(MoneyDisplay::rounded((float)$op->amount)).'.');
+            $items[]=$b(self::invoice((int)$op->invoice_id)).e(' is cancelled, an unpaid renewal of '.MoneyDisplay::charge((string)$op->amount).'.');
         }
-        foreach($p['credit_minor'] as $invoice=>$minor){$items[]=$b(self::invoice((int)$invoice)).e(' is cancelled, with '.MoneyDisplay::roundedMinor($minor).' to account credit.');}
+        foreach($p['credit_minor'] as $invoice=>$minor){$items[]=$b(self::invoice((int)$invoice)).e(' is cancelled, with '.MoneyDisplay::charge($minor).' to account credit.');}
         $items[]=$b('Service #'.$d->service_id).e(' is cancelled.');
         $items[]=e('The name becomes available to order.');
         $items[]=e(implode(' ',array_filter(["Confirm doesn't change DNS.",DepartureChecks::staffDnsCase($d)[1]??null,self::dnsOutcome($d,$reason)])));
@@ -171,7 +170,7 @@ final class DepartureConfirm
         $p=self::preview($d);
         $closed=array_map(fn($id)=>(int)$d->operations()->whereKey($id)->value('invoice_id'),$p['close']);
         $outcome=static function(int $invoice)use($closed,$p):?string{
-            if(isset($p['credit_minor'][$invoice])){return 'Cancelled on confirm, with '.MoneyDisplay::roundedMinor($p['credit_minor'][$invoice]).' to account credit.';}
+            if(isset($p['credit_minor'][$invoice])){return 'Cancelled on confirm, with '.MoneyDisplay::charge($p['credit_minor'][$invoice]).' to account credit.';}
             return in_array($invoice,$closed,true)?'Cancelled on confirm.':null;
         };
         // The row names its invoice first (DomainDecisions); the outcome follows the due date, before the pause sentence.

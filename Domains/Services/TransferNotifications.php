@@ -23,8 +23,8 @@ final class TransferNotifications
             // If first discovered in the final week, only the more urgent notice is sent.
             $kind=$now>=$deadline->modify('-7 days')?'reminder':'paid';$identity='transfer:'.$op->id.':'.$kind;
             return ['identity'=>$identity,'template'=>'domains_transfer_code_'.$kind,'data'=>['domain'=>$d->domain,
-                'deadline'=>StaffTime::utc($deadline),
-                'amount'=>$op->funding_basis==='complimentary'?MoneyDisplay::usd('0.00'):MoneyDisplay::notice($op->amount),'domain_url'=>url('/domains/'.$d->id.'/transfer-code')]];
+                'deadline'=>StaffTime::at($deadline),
+                'amount'=>$op->funding_basis==='complimentary'?MoneyDisplay::charge('0.00'):MoneyDisplay::notice($op->amount),'domain_url'=>url('/domains/'.$d->id.'/transfer-code')]];
         }
         return null;
     }

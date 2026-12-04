@@ -56,7 +56,7 @@ final class ReceiptReversals
     public static function summary(Operation $op, ?array $rows=null): ?string
     {
         $invoice=$op->invoice_id?Invoice::find($op->invoice_id):null;if(!$invoice){return null;}
-        $lines=[];$money=fn(int $minor)=>MoneyDisplay::minor($minor);
+        $lines=[];$money=fn(int $minor)=>MoneyDisplay::charge($minor);
         foreach($rows??self::forInvoice($invoice) as $r){
             $line=ucfirst($r['kind']).' '.$r['status'].': Domains credit '.$money($r['domains_credited_minor']);
             if($r['domains_unattributed_minor']>0){$line.='; invoice credit without a receipt split '.$money($r['domains_unattributed_minor']);}

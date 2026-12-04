@@ -72,12 +72,6 @@ class RegistrarSetup extends QueryListPage
     protected function defaultSort(): ?array { return ['id','asc']; }
     protected function searchLabel(): ?string { return 'Search account'; }
     protected function emptyLine(): array { return ['No registrar accounts','Add one to start selling domains.','No accounts match']; }
-    /** A registrar amount as money ("$12.00"), with tabular figures; the head names the currency once. */
-    private static function money(?string $amount): ?Value
-    {
-        $fact=$amount===null?null:(preg_match('/^-?\$[\d,]+\.\d+$/D',$amount)===1?Fact::money(str_replace(['$',','],'',$amount)):Fact::names([$amount]));
-        return $fact===null?null:Value::fact($fact);
-    }
     protected function columns(): array
     {
         $row=fn(Server $s)=>$this->row($s);
@@ -88,9 +82,9 @@ class RegistrarSetup extends QueryListPage
             Column::text('mode','Mode',fn(Server $s): ?string=>$row($s)['connected']?RegistrarFacts::mode($row($s)['account']):null),
             Column::value('status','Status',fn(Server $s): Value=>Value::state(RegistrarFacts::state($row($s)['status']),Reader::Staff,null,'registrar-'.$s->id)),
             Column::note('note','Note',fn(Server $s): ?string=>$row($s)['note']['text'])->actWhen(fn(Server $s): bool=>$row($s)['note']['act']),
-            Column::value('balance','Balance',fn(Server $s): ?Value=>($b=$row($s)['balance'])===null?null:(self::money($b['value'])??Value::state($b['missing']??State::CouldntRead,Reader::Staff,null,'balance-'.$s->id)))->end(),
-            Column::value('due','Due in 30 days',fn(Server $s): ?Value=>self::money($row($s)['balance']['due']??null))->end(),
-            Column::value('checked','Balance checked',fn(Server $s): ?Value=>($c=$row($s)['balance']['checked']??null)&&($t=strtotime((string)$c))?Value::fact(Fact::date($t,Reader::Staff)):null)->optional(),
+            Column::value('balance','Balance',fn(Server $s): ?Value=>($b=$row($s)['balance'])===null?null:($b['value']===null?Value::state($b['missing']??State::CouldntRead,Reader::Staff,null,'balance-'.$s->id):Value::fact(Fact::moneyText($b['value']))))->end(),
+            Column::value('due','Due in 30 days',fn(Server $s): ?Value=>($due=$row($s)['balance']['due']??null)===null?null:Value::fact(Fact::moneyText($due)))->end(),
+            Column::value('checked','Balance checked',fn(Server $s): ?Value=>($at=$row($s)['balance']['checked']??null)===null?null:Value::fact(Fact::date($at,Reader::Staff)))->optional(),
             Column::value('domains','Domains',fn(Server $s): Value=>Value::fact(Fact::count((int)$row($s)['domains'])))->end()->optional(),
         ];
     }

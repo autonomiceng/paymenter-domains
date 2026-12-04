@@ -28,7 +28,7 @@ final class CardFee
     public static function describe(array $fee): string
     {
         $fee=self::validate($fee);
-        return rtrim(rtrim($fee['percent'],'0'),'.').'% + '.MoneyDisplay::usd($fee['fixed']);
+        return rtrim(rtrim($fee['percent'],'0'),'.').'% + '.MoneyDisplay::charge($fee['fixed']);
     }
     public static function read(bool $lock=false): array
     {

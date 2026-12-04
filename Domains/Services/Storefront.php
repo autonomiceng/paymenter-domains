@@ -206,7 +206,7 @@ class Storefront
     /** Fixed public wording; an unknown refusal remains unknown and offers a safe next step. */
     private function transferRefusal(array $base, ?string $reason = null, array $days = [60, 60], ?\DateTimeImmutable $retryAt = null, bool $registrarLocked = false): array
     {
-        $until = $retryAt ? ' Try transferring it after '.StaffTime::utc($retryAt, StaffTime::UTC_RETRY).'.' : ' Wait for the transfer lock to end.';
+        $until = $retryAt ? ' Try transferring it after '.StaffTime::at($retryAt).'.' : ' Wait for the transfer lock to end.';
         $message = match ($reason) {
             'transfer_locked' => 'This domain is locked. Unlock this domain at your current registrar, then try again.',
             'transfer_creation_lock' => 'This domain was registered less than '.$days[0].' days ago.'.$until,

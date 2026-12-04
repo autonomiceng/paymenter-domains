@@ -31,10 +31,9 @@ final class Fact
     /** The one line that names the currency for a page or section whose amounts are all USD. */
     public const IN_USD = 'All amounts in USD.';
     public static function money(?string $decimal, string $currency = 'USD', bool $code = false): ?self
-    {
-        $text = MoneyDisplay::exact($decimal, $currency, $code);
-        return $text === null ? null : new self('money', $text);
-    }
+    { return self::moneyText(MoneyDisplay::exact($decimal, $currency, $code)); }
+    public static function moneyText(?string $text): ?self
+    { return $text === null ? null : new self('money', $text); }
     /** Host lists keep host metadata. At most three names, then a count: "Enom TEST, NameSilo and 4 more". Callers order them, most used first. @param list<string> $names */
     public static function names(array $names): ?self
     {

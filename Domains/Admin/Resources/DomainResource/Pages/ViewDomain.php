@@ -2,7 +2,6 @@
 // Adapted from Enom 444f31c ViewDomain, split read-only support; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Filament\Actions\Action;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
@@ -13,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{AcquisitionActions,Acqui
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Partial,Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage,Section};
-use Paymenter\Extensions\Servers\Domains\Presentation\{Reader,StaffTime,State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,HoldingDeparture,HoldingReadRetry,OwnedDomains};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -625,8 +624,8 @@ class ViewDomain extends RecordDetailPage
                     \Filament\Forms\Components\Select::make('years')->label('Years')->inlineLabel()->options(array_combine(array_keys($terms),array_map(fn($t)=>$t['years'].' '.($t['years']===1?'year':'years'),$terms)))->default(array_key_first($terms))->required()->live(),
                     \Filament\Schemas\Components\Html::make(fn(\Filament\Schemas\Components\Utilities\Get $get)=>view('domains::admin.renewal-facts',['facts'=>[
                         'New expiry'=>['value'=>isset($term($get)['expiry'])?StaffTime::day(\Carbon\CarbonImmutable::parse($term($get)['expiry'])):'Missing','sub'=>'Up to '.($options['max_years']??0).(($options['max_years']??0)===1?' added year fits before ':' added years fit before ').(isset($options['horizon'])?StaffTime::day(\Carbon\CarbonImmutable::parse($options['horizon'])):'the registration horizon').'.'],
-                        'Total'=>['value'=>MoneyDisplay::usd('0.00'),'sub'=>isset($term($get)['cost'])?($company!==''?$company.' covers':'We cover').' the '.MoneyDisplay::usd(MoneyDisplay::rounded((float)$term($get)['cost'], grouped: false)).' registrar renewal cost.':'No current registrar renewal cost.'],
-                        'Next annual renewal'=>['value'=>$annual===null?'Missing':(MoneyDisplay::usd($annual).'/yr'),'sub'=>'Renewal invoices stay annual. Renewal prices may change.'],
+                        'Total'=>['value'=>MoneyDisplay::charge('0.00'),'sub'=>isset($term($get)['cost'])?($company!==''?$company.' covers':'We cover').' the '.MoneyDisplay::exact((string)$term($get)['cost']).' registrar renewal cost.':'No current registrar renewal cost.'],
+                        'Next annual renewal'=>['value'=>$annual===null?'Missing':(MoneyDisplay::charge($annual).'/yr'),'sub'=>'Renewal invoices stay annual. Renewal prices may change.'],
                     ]]))];
             })->action(function(array $data)use($d):void {
                 try {

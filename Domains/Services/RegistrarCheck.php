@@ -3,12 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
-use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,PurchaseReadOutcome,ReadToken};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
@@ -285,7 +284,7 @@ final class RegistrarCheck
         $kind = match ($op->action) { 'transfer' => 'transfer', 'renew' => 'renewal', default => 'registration' };
         $confirming = 'We’re confirming this '.$kind.' with the registrar.';
         // Customers read dates only (DESIGN.md P-TYP-9): the day the wait ends, in Pacific time like the rest of the site.
-        $after = 'Contact support if it’s still pending after '.StaffTime::pacificMonthDay((int)($check['answer_after']??0)).'.';
+        $after = 'Contact support if it’s still pending after '.StaffTime::day(StaffTime::local((int)($check['answer_after']??0))).'.';
         // brief: the same facts beside a step the customer still has, without saying there is nothing to do.
         return ['title'=>ucfirst($kind).' pending','body'=>$confirming.' You don’t need to do anything. '.$after,'brief'=>$confirming.' '.$after,'tone'=>'info'];
     }

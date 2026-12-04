@@ -4,7 +4,7 @@
 @php
     $facts = $result['facts'] ?? null;
     $years = (int) $result['term'];
-    $money = static fn (int $cents) => MoneyDisplay::minor($cents);
+    $money = static fn (int $cents) => MoneyDisplay::charge($cents);
     $quote = static function (int $years) use ($facts, $money, $result): array {
         $term = $facts?->term($years);
         $renewal = $facts ? $money($facts->renewal) : ($result['renew'] ?? null);

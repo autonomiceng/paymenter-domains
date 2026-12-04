@@ -25,7 +25,7 @@ same(false,$reminders->remind($d->id),'Paid queued renewal needs no reminder');
 \Paymenter\Extensions\Servers\Domains\Models\Price::where('action','renew')->update(['observed_at'=>$clock->now()->format('Y-m-d H:i:s')]);
 $d->service->product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
 expect($reminders->remind($d->id),'Source month-out scheduled invoice reminder');
-same('September 27, 2027',Mail::queued(DomainNotice::class)->last()->data['invoice_on'],'Known saved issue date');
+same(\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::day('2027-09-27'),Mail::queued(DomainNotice::class)->last()->data['invoice_on'],'Known saved issue date');
 [$d]=$make(placeholderComFixtureName('renewal-off-placeholder.com'),false);ServiceCancellation::create(['service_id'=>$d->service_id,'type'=>'end_of_period','reason'=>'Synthetic request']);
 $cancelCounts=[App\Models\Invoice::count(),Paymenter\Extensions\Servers\Domains\Models\Operation::count()];
 same(null,$billing->invoice($d->id),'Scheduled billing quietly skips a native cancellation before the notice');

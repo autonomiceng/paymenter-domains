@@ -2,12 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Presentation\{Fact,Reader,StaffTime,State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\StaffTime, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Services\HoldingDeparture;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementNameservers;
 /** The staff page of a confirmed departure (mock 07), read from its saved record and the confirmation's history entry
@@ -54,7 +53,7 @@ final class DepartedPage
             $name = DepartureConfirm::invoice($o['invoice_id']);
             $line = match ($o['outcome'] ?? null) {
                 'cancelled_unpaid' => $name.', unpaid renewal'.(($t = (string) \App\Models\Invoice::find($o['invoice_id'])?->formattedTotal) !== '' ? ', '.$t : '').'.',
-                'credited' => $name.', paid renewal, never sent to the registrar. '.MoneyDisplay::roundedMinor((int) ($o['credit_minor'] ?? 0)).' to account credit.',
+                'credited' => $name.', paid renewal, never sent to the registrar. '.MoneyDisplay::charge((int) ($o['credit_minor'] ?? 0)).' to account credit.',
                 default => null };
             if ($line !== null) { $rows[] = Row::make('Renewal', Value::state(State::Cancelled, Reader::Staff, $line))->actions(Sheet::link('departed_invoice_'.$o['invoice_id'], 'Open invoice', Facts::invoiceUrl($o['invoice_id']))); }
         }
