@@ -7,7 +7,7 @@ use App\Classes\Price;
 use App\Models\Currency;
 use Paymenter\Extensions\Servers\Domains\Services\{PriceCatalogue, PricingRule};
 
-final class Display
+final class MoneyDisplay
 {
     private const SYMBOLS = ['USD' => '$', 'EUR' => "\u{20AC}", 'GBP' => "\u{00A3}"];
 
@@ -39,19 +39,13 @@ final class Display
 
     public static function retail(string $amount): string
     {
-        $decimal = PriceCatalogue::retail(str_starts_with($amount, '-') ? substr($amount, 1) : $amount);
-        return self::groupedUsd(str_starts_with($amount, '-') && $decimal !== '0.00' ? '-'.$decimal : $decimal);
+        $negative = str_starts_with($amount, '-');
+        $decimal = PriceCatalogue::retail($negative ? substr($amount, 1) : $amount);
+        return self::exact($negative && $decimal !== '0.00' ? '-'.$decimal : $decimal);
     }
 
     public static function minor(int $minor): string
-    { return self::groupedUsd(PricingRule::decimal($minor)); }
-
-    private static function groupedUsd(string $decimal): string
-    {
-        [$whole, $fraction] = explode('.', $decimal);
-        $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole);
-        return str_starts_with($grouped, '-') ? '-'.self::usd(substr($grouped, 1).'.'.$fraction) : self::usd($grouped.'.'.$fraction);
-    }
+    { return self::retail(PricingRule::decimal($minor)); }
 
     /** Preserve the existing two-place rounding for displays that take native decimal amounts. */
     public static function rounded(float $amount, bool $grouped = true): string

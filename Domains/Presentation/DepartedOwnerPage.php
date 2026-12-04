@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use App\Models\Invoice;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DepartedPage;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
@@ -23,9 +23,9 @@ final class DepartedOwnerPage
         $at = is_string($r['confirmed_at'] ?? null) && ($t = strtotime($r['confirmed_at'])) !== false ? (new \DateTimeImmutable('@'.$t))->setTimezone($zone) : null;
         $rows = [];
         if ($d->created_at !== null && $at !== null) {
-            $rows[] = ['label' => 'With '.$company, 'value' => \Carbon\Carbon::parse($d->created_at)->setTimezone($zone)->format('M j, Y').' to '.$at->format('M j, Y')];
+            $rows[] = ['label' => 'With '.$company, 'value' => StaffTime::day(\Carbon\Carbon::parse($d->created_at)->setTimezone($zone)).' to '.StaffTime::day($at)];
         }
-        if ($d->provider_expires_at !== null) { $rows[] = ['label' => 'Last known expiry', 'value' => $d->provider_expires_at->format('M j, Y'), 'note' => 'From our last registrar read.']; }
+        if ($d->provider_expires_at !== null) { $rows[] = ['label' => 'Last known expiry', 'value' => StaffTime::day($d->provider_expires_at), 'note' => 'From our last registrar read.']; }
         // Other nameservers: customer surfaces say nothing about DNS (README, DNS lines).
         match ($r['dns_case'] ?? null) {
             'registrar' => $rows[] = ['label' => 'DNS records', 'value' => $deleted ? 'Stopped at deletion' : 'Stopped at the transfer',

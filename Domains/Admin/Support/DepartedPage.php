@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
@@ -73,8 +73,8 @@ final class DepartedPage
         }
         $registration = $alerts ? [$alerts] : []; $us = \Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company() ?: 'us';
         $from = $d->created_at; $zone = new \DateTimeZone(config('domains.time_zone') ?: config('app.timezone'));
-        if ($from !== null && $at !== null) { $registration[] = Row::make('With '.$us, Value::fact(Fact::entered(\Carbon\Carbon::parse($from)->setTimezone($zone)->format('M j, Y').' to '.(new \DateTimeImmutable('@'.$at))->setTimezone($zone)->format('M j, Y')))); }
-        if ($d->provider_expires_at !== null) { $registration[] = Row::make('Last known expiry', Value::fact(Fact::entered($d->provider_expires_at->format('M j, Y')), 'From the last registrar read.')); }
+        if ($from !== null && $at !== null) { $registration[] = Row::make('With '.$us, Value::fact(Fact::entered(StaffTime::day(\Carbon\Carbon::parse($from)->setTimezone($zone)).' to '.StaffTime::day((new \DateTimeImmutable('@'.$at))->setTimezone($zone))))); }
+        if ($d->provider_expires_at !== null) { $registration[] = Row::make('Last known expiry', Value::fact(Fact::entered(StaffTime::day($d->provider_expires_at)), 'From the last registrar read.')); }
         $account = (string) ($d->server?->name ?? '');
         $registration[] = Row::make('Registrar with '.$us, Value::fact(Fact::entered($registrar), $account !== '' && !Fact::isWord($account) ? $account : null));
         $service = Row::make('Service', Value::state(State::Cancelled, Reader::Staff, $d->domain.' registration, Service #'.$d->service_id.'.'))

@@ -2,7 +2,8 @@
 // Adapted from Enom 444f31c Services/Reminders.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Carbon\CarbonImmutable;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -39,7 +40,7 @@ final class RenewalReminders
         $offsets=[...json_decode($schedule->before_days,true,8,JSON_THROW_ON_ERROR),...array_map(fn($v)=>-$v,json_decode($schedule->after_days,true,8,JSON_THROW_ON_ERROR))];
         $due=array_filter($offsets,fn($offset)=>$offset>=$days&&$offset-$days<=2&&(($days<0)==($offset<0)));
         if(!$due){return null;}$offset=min($due);
-        $data=['domain'=>$d->domain,'expires'=>$expiry->format('F j, Y'),'days'=>abs($days),'invoice'=>false,'due'=>null,
+        $data=['domain'=>$d->domain,'expires'=>StaffTime::day($expiry, longMonth: true),'days'=>abs($days),'invoice'=>false,'due'=>null,
             'invoice_on'=>null,'overdue'=>false,'complimentary'=>$complimentary&&$renewOn,'years'=>1,'amount'=>null,'invoice_url'=>null,'domain_url'=>url('/domains/'.$d->id),
             'can_turn_on'=>RenewalStop::offReason($l)==='owner'&&OwnerAutoRenew::available($l)];
         if(!$expired&&$op){
@@ -57,7 +58,7 @@ final class RenewalReminders
                 ||$l['items']->where('invoice_id',$invoice->id)->count()!==1||!$invoice->due_at
                 ||$invoice->due_at->format('Y-m-d')!==($op->policy['calendar']['due']??null)){$alert('invalid_invoice',(int)$op->id);return null;}
             $data=[...$data,'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
-                'due'=>$invoice->due_at->format('F j, Y'),'overdue'=>$day->format('Y-m-d')>$invoice->due_at->format('Y-m-d'),'invoice_url'=>route('invoices.show',$invoice)];
+                'due'=>StaffTime::day($invoice->due_at, longMonth: true),'overdue'=>$day->format('Y-m-d')>$invoice->due_at->format('Y-m-d'),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif(!$expired&&$renewOn&&!$complimentary){
             // Source's month-out invoice notice requires an enabled, saved billing calendar.
             if($days<0||$offset!==30){return null;}
@@ -65,7 +66,7 @@ final class RenewalReminders
                 ||!$l['account']->processing_enabled||$d->price_mode!=='standard'||($d->renewal_policy['automatic_spend_paused']??false)
                 ||($d->renewal_policy['billing_anchor']['expiry']??null)!==$expiry->format('Y-m-d')){$alert($unproven?'imported_renewal_unproven':'missing_obligation');return null;}
             try{DomainBilling::requireAuthority($l,$bindings);}catch(\Throwable){$alert($unproven?'imported_renewal_unproven':'missing_obligation');return null;}
-            $data['invoice_on']=CarbonImmutable::parse($calendar['issue'])->format('F j, Y');
+            $data['invoice_on']=StaffTime::day(CarbonImmutable::parse($calendar['issue']), longMonth: true);
         }
         if(!$expired&&$complimentary&&$renewOn&&$offset!==30){return null;}
         return ['identity'=>'renew:'.$d->authority_generation.':'.$expiry->format('Y-m-d').':'.$offset,

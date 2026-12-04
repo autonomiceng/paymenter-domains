@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Facts, Intent, OfferState, Pricing, Query, Retail, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 

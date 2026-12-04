@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use InvalidArgumentException;
 
 /** Decimal pricing without floating-point money arithmetic. */

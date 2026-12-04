@@ -1,4 +1,4 @@
-@use('Paymenter\Extensions\Servers\Domains\Money\Display', 'MoneyDisplay')
+@use('Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay')
 @if ($prices)
 @php
     // Compact only consecutive missing terms. Each evidenced total keeps its own row.

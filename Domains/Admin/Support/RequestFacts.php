@@ -2,7 +2,7 @@
 // Adapted from Enom 444f31c staff activity; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -762,7 +762,7 @@ final class RequestFacts
         if ($account&&ComplimentaryCosts::awaitingApproval($op)) { return ['Release hold?','Release hold','Retries the price check. The '.$kind.' holds again while the registrar cost is above the usual.']; }
         // A paid order held at its contact step goes as the customer's order; say what the registrar charges.
         $cost=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold::CODE&&StaffGrants::current()->costs&&is_numeric($op->cost['estimated']??null)
-            ?' '.$registrar.' charges about '.MoneyDisplay::withCode(MoneyDisplay::rounded((float)$op->cost['estimated'], grouped: false), $op->cost['currency']??'USD').' from the registrar balance.':'';
+            ?' '.$registrar.' charges about '.MoneyDisplay::withCode(MoneyDisplay::rounded((float)$op->cost['estimated'], grouped: false), (string)($op->cost['currency']??'USD')).' from the registrar balance.':'';
         if ($account?->processing_enabled) { return ['Send to '.$registrar.' now?','Release and send',"Queues the {$kind} to send to {$registrar}, usually within a few minutes.{$cost} Once sent, it can't be taken back."]; }
         return ['Release hold?','Release hold','The '.$kind.' waits in the queue and goes to '.$registrar.' once Orders is on for this registrar account.'];
     }

@@ -393,8 +393,8 @@ DB::table('domains_operations')->where('id',$guardedRow->id)->update(['state'=>'
 expect(!str_ends_with(DomainFacts::notice($held->fresh())['title'],'..'),'Domain notice has one period');
 DB::table('domains_operations')->where('id',$guardedRow->id)->update($guardedSaved);
 expect(!array_key_exists('refund',$plain)&&$plain['outcome']===null&&!isset($plain['correction'])&&!isset($plain['audit']),'Ordinary rows omit refund, outcome, corrections and audit');
-same('$0.00',\Paymenter\Extensions\Servers\Domains\Money\Display::ungroupedUsd('0'),'Known zero is distinct'); same(null,\Paymenter\Extensions\Servers\Domains\Money\Display::ungroupedUsd(null),'Unknown cost is not zero');
-same('$123456789012345678.1234',\Paymenter\Extensions\Servers\Domains\Money\Display::ungroupedUsd('123456789012345678.12340000'),'Exact money without floats');
+same('$0.00',\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::ungroupedUsd('0'),'Known zero is distinct'); same(null,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::ungroupedUsd(null),'Unknown cost is not zero');
+same('$123456789012345678.1234',\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::ungroupedUsd('123456789012345678.12340000'),'Exact money without floats');
 // Historic admitted renewals retain the sealed authorization, even without a checkout estimate.
 $costUser=staffUser([Staff::VIEW,Staff::COSTS]); Auth::setUser($costUser);
 // Saved request rows on the held domain, so the renewal fixture builder can seal them. Each sets only the columns its probe names.

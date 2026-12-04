@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Illuminate\Support\Facades\DB;
 /** One estimated card fee per payment; all arithmetic uses integers. */
 final class CardFee
@@ -27,7 +28,7 @@ final class CardFee
     public static function describe(array $fee): string
     {
         $fee=self::validate($fee);
-        return rtrim(rtrim($fee['percent'],'0'),'.').'% + $'.$fee['fixed'];
+        return rtrim(rtrim($fee['percent'],'0'),'.').'% + '.MoneyDisplay::usd($fee['fixed']);
     }
     public static function read(bool $lock=false): array
     {

@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Invoice,InvoiceTransaction,User};
 use Illuminate\Support\Facades\DB;
@@ -144,7 +145,7 @@ final class HoldingDeparture
             }
             $zone=new \DateTimeZone(config('domains.time_zone')?:config('app.timezone'));
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',
-                'date'=>$now->setTimezone($zone)->format('M j, Y'),'renewals'=>$renewals,'dns'=>$record['dns_case'],
+                'date'=>StaffTime::day($now->setTimezone($zone)),'renewals'=>$renewals,'dns'=>$record['dns_case'],
                 'domain_url'=>url('/domains/'.$d->id),
                 'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'','company'=>\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company()];
             $claim=ReminderDelivery::reserve((int)$d->id,$identity,'domains_domain_departed',$data,$user,$now->getTimestamp());

@@ -2,7 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,StaffAlert};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
@@ -91,7 +92,7 @@ final readonly class RegistrarBalances
         $cause=match(true){$code==='configuration_unavailable'=>"Couldn't load the account's settings. Use Edit API credentials.",$code==='rate_limited'=>'Check delayed. Try again in a minute.',
             $code!==null=>'Last check failed. Use Check balance.',!$row?->read_at||$row->amount===null=>'Not checked yet. Use Check balance.',$unknown=>'Balance is not in USD. Ask the registrar to switch this account to USD.',default=>null};
         return ['status'=>$unknown?\Paymenter\Extensions\Servers\Domains\Presentation\Missing::LABEL:($low?'Low balance':'OK'),'low'=>$low,'missing'=>$unknown?self::missing($row):null,
-            'balance'=>$unknown?null:(MoneyDisplay::exact(ltrim($row->amount,'+'),$row->currency)??MoneyDisplay::withCode($row->amount,$row->currency)),'checked'=>$unknown?null:gmdate('M j, Y H:i \\U\\T\\C',(int)$row->read_at),
+            'balance'=>$unknown?null:(MoneyDisplay::exact(ltrim($row->amount,'+'),$row->currency)??MoneyDisplay::withCode($row->amount,$row->currency)),'checked'=>$unknown?null:StaffTime::utc((int)$row->read_at, StaffTime::UTC_BALANCE),
             'cause'=>$cause,'total'=>(MoneyDisplay::exact(ltrim($forecast['total'],'+'),$forecast['currency'])??MoneyDisplay::withCode($forecast['total'],$forecast['currency'])),'unknown'=>$forecast['unknown'],'unreadable'=>$forecast['unreadable'],'unpriced'=>$forecast['unpriced'],'unobserved'=>$forecast['unobserved']];
     }
     /** The word for a balance we can't show follows the data, not the page: never checked reads Not read yet, and a

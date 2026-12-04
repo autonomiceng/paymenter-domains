@@ -2,7 +2,7 @@
 // Enom 444f31c DomainController/DomainManager owner projection; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
@@ -11,7 +11,7 @@ use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Presentation\{OwnedDomain,RequestStatus,StatusPill};
+use Paymenter\Extensions\Servers\Domains\Presentation\{StaffTime, OwnedDomain,RequestStatus,StatusPill};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Dns;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -174,7 +174,7 @@ final readonly class OwnedDomains
         $at=$op->completed_at; $from=(new \DateTimeImmutable($at instanceof \DateTimeInterface ? $at->format(DATE_ATOM) : (string) $at))->setTimezone(new \DateTimeZone('UTC'))->modify('+60 days');
         if ($from<=$now) { return null; }
 
-        $date = $from->format('M j, Y');
+        $date = StaffTime::day($from);
         return [
             'transferFrom' => 'Transfers to another registrar open on '.$date.($op->action==='register'?', 60 days after registration.':', 60 days after the transfer.'),
             'transferOutDate' => $date,
@@ -224,7 +224,7 @@ final readonly class OwnedDomains
             $transfer['received']=TransferInputs::validCode($op->payload['epp']??null);
             $transfer['paid']=Invoice::whereKey($op->invoice_id)->where('user_id',$d->user_id)->value('status')==='paid';
             $deadline=TransferInputs::deadline($op,$this->clock->now());
-            $transfer['deadline']=$deadline?$deadline->setTimezone(new \DateTimeZone('UTC'))->format('M j, Y, H:i').' UTC':null;
+            $transfer['deadline']=$deadline?StaffTime::utc($deadline, StaffTime::UTC_24_HOUR):null;
             $transfer['open']=in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
                 && AcquisitionRetryProof::virgin($op)
                 && (!$transfer['paid']||$deadline!==null&&$this->clock->now()<$deadline)

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Carbon\CarbonImmutable;
 
 /**
@@ -48,7 +49,7 @@ final class InvoiceDescription
     private static function period(\DateTimeInterface $start, int $years): string
     {
         $date = CarbonImmutable::instance($start);
-        return $date->format('M j, Y').' to '.$date->addYearsNoOverflow($years)->format('M j, Y');
+        return StaffTime::day($date).' to '.StaffTime::day($date->addYearsNoOverflow($years));
     }
 
     private static function line(string $prefix, string $name, string $period): string

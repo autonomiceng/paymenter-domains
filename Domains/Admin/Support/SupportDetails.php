@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
+use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Filament\Actions\Action;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,OperationAttempts,StepKey};
@@ -15,7 +16,7 @@ final class SupportDetails
     {
         $account=RequestReads::account($op);
         $at=self::requestTime($op);
-        $sent=$at===null?null:$at->format('Y-m-d H:i:s').' UTC';
+        $sent=$at===null?null:StaffTime::utc($at, StaffTime::UTC_SECONDS);
         $order=$op->provider_order_id??($op->action==='transfer'?(RegistrarAnswers::readable($op)?$op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference']??null:null):RegistrarAnswers::capturedReference($op));
         $ask=$op->action==='transfer'?'Please confirm the final status of this transfer and any charge or refund on our account.'
             :'Please confirm whether this request created an order or charged our account.';

@@ -1,4 +1,4 @@
-@use('Paymenter\Extensions\Servers\Domains\Money\Display', 'MoneyDisplay')
+@use('Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay')
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
 @php

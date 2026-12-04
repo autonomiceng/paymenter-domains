@@ -3,7 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
-use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
+use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,RegistrarFacts,Staff,StaffDomainInputs,StaffDomainStatus};
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -89,7 +89,7 @@ final class DomainDecisions
         if ($registered) {
             $expiry=$d->provider_expires_at?->format('Y-m-d');
             if ($pending) { $expiry??=is_string($policy['source_expiry']??null)?$policy['source_expiry']:null; }
-            $f['Expires']=Facts::row($expiry?gmdate('M j, Y',strtotime($expiry.' 00:00:00 UTC')):null,sub:$pending&&$expiry?'From the old record. Not synced yet.':($expiry?null:self::unread($d,$sync)));
+            $f['Expires']=Facts::row($expiry?StaffTime::utcDay($expiry):null,sub:$pending&&$expiry?'From the old record. Not synced yet.':($expiry?null:self::unread($d,$sync)));
         }
         $registrar=['enom'=>'Enom','namesilo'=>'NameSilo'][$d->registrar_key]??null;
         $f['Registrar']=$account&&$registrar ? Facts::row(\App\Models\Server::whereKey($d->server_id)->value('name')??$registrar,
@@ -205,14 +205,14 @@ final class DomainDecisions
             if ($fenced&&$renewalInvoice&&\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::suspected($d)) {
                 $open=\App\Models\Invoice::findOrFail($renewalInvoice->id);
                 $name=Facts::invoiceName((int)$open->id);$name=ctype_digit($name)?'Invoice #'.$name:$name;
-                $rest=', '.(string)$open->formattedTotal.($open->due_at?', due '.$open->due_at->format('M j, Y'):'').'. '.\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::RENEWAL_WAITS;
+                $rest=', '.(string)$open->formattedTotal.($open->due_at?', due '.StaffTime::day($open->due_at):'').'. '.\Paymenter\Extensions\Servers\Domains\Services\DepartureChecks::RENEWAL_WAITS;
                 // This line names the open renewal invoice and links it, so Billing does not list it again. The link
                 // becomes the row's Open invoice action; the name stays in the sentence.
                 $url=Facts::invoiceUrl((int)$open->id);
                 $f['Next invoice']=[...Facts::row('Paused'),'sub'=>$url?new \Illuminate\Support\HtmlString(e($name.$rest).' <a class="fi-link domains-link" href="'.e($url).'">Open invoice</a>'):$name.$rest];
                 $invoice=null;
             }
-            elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=Facts::row($renewalInvoice->due_at?'Due '.gmdate('M j, Y',strtotime(substr($renewalInvoice->due_at,0,10).' 00:00:00 UTC')):'Due'); }
+            elseif (!$fenced&&$renewalInvoice) { $f['Next invoice']=Facts::row($renewalInvoice->due_at?'Due '.StaffTime::utcDay(substr($renewalInvoice->due_at,0,10)):'Due'); }
             elseif (!$fenced&&!$pending&&$d->status==='active'&&!$expired&&$renewal&&!$off&&!$settledRenewal) { $f['Next invoice']=self::nextInvoice($d); }
         }
         if ($invoice) { $f['Open invoice']=Facts::row(Facts::invoiceName((int)$invoice->id),sub:'Awaiting payment',url:Facts::invoiceUrl((int)$invoice->id)); }
@@ -461,7 +461,7 @@ final class DomainDecisions
         $value=null;
         if ($d->price_mode==='complimentary') {
             $amount=MoneyDisplay::rounded((float)$service->price);
-            $value='Standard renewal price '.($service->currency_code==='USD'?MoneyDisplay::usd($amount):MoneyDisplay::withCode($amount,$service->currency_code)).' / year, complimentary';
+            $value='Standard renewal price '.($service->currency_code==='USD'?MoneyDisplay::usd($amount):MoneyDisplay::withCode($amount,(string)$service->currency_code)).' / year, complimentary';
         } elseif ($service->currency_code==='USD') {
             try {
                 $value=MoneyDisplay::retail(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::shown($d,$service,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())).' / year';
@@ -477,7 +477,7 @@ final class DomainDecisions
         $server=\App\Models\Server::with('settings')->find($d->server_id);
         $timing=BillingCalendar::timing($server?->settings??collect());
         $issue=BillingCalendar::dates($d->provider_expires_at,$timing['issue'],$timing['due'])['issue'];
-        return $issue>=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d') ? Facts::row(gmdate('M j, Y',strtotime($issue.' 00:00:00 UTC'))) : Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.');
+        return $issue>=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d') ? Facts::row(StaffTime::utcDay($issue)) : Facts::row(null,sub:'Not issued. Check Renewals on the registrar account.');
     }
     /** Progress takes its own line under a row's words, so Contacts keeps its email; a Missing cause gives way to it. A settled or replaced result says nothing.
      * A stopped change reads its request's line, never the sentence written for the customer. It names its request only when that is $named, the one the head names (headRequest),

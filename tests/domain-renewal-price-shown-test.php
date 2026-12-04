@@ -5,11 +5,11 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reminders.php';
 require __DIR__.'/Support/owner-pages.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
 
 [$d]=$make(placeholderComFixtureName('shown-renewal-placeholder.com'),false);
 $user=$d->service->user;
-$renewNow=\Paymenter\Extensions\Servers\Domains\Money\Display::retail($ownerBilling->renewalChoices($d->fresh())['next_annual']);
+$renewNow=\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::retail($ownerBilling->renewalChoices($d->fresh())['next_annual']);
 // The service keeps the price from when the domain was last billed; prices changed since.
 DB::table('services')->where('id',$d->service_id)->update(['price'=>'10.99']);
 $saved=DB::table('services')->where('id',$d->service_id)->value('price');
@@ -36,7 +36,7 @@ foreach(['custom','complimentary'] as $mode){
 }
 DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'standard']);
 $bill=$ownerBilling->invoice((int)$d->id,$user);
-same($renewNow,\Paymenter\Extensions\Servers\Domains\Money\Display::retail(number_format((float)$bill->total,2,'.','')),'The actual next annual invoice matches both panels');
+same($renewNow,\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::retail(number_format((float)$bill->total,2,'.','')),'The actual next annual invoice matches both panels');
 App\Models\Currency::create(['code'=>'EUR','name'=>'Euro','prefix'=>'€','suffix'=>'','format'=>'1,234.56']);
 DB::table('services')->where('id',$d->service_id)->update(['currency_code'=>'EUR']);
 same(null,$owners->present($d->fresh())->renewalPrice,'Non-USD page omits the renewal display');
