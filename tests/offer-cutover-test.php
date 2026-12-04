@@ -135,7 +135,7 @@ same($financial,[$op->fresh()->getRawOriginal(),$invoice->fresh()->getRawOrigina
 // A formerly valid payment/cart selection cannot survive withdrawn fresh facts or warm display caches.
 app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->instant=$now=$now->modify('+1 second');
 $ports->apply(new FactsObserved($binding,'com',new Facts(['register'=>[],'renew'=>[1],'transfer'=>[]],[],true,false,false,'synthetic',$now,$now->modify('+1 day'))),$revision());
-commerceReject(fn()=>DB::transaction(fn()=>$sellers->admit([$public['selection']],$now)));
+commerceReject(fn()=>DB::transaction(fn()=>$display->admit([$public['selection']])));
 same('unavailable',app(PayCheck::class)->stop($invoice)['why'],'Payment refuses a stale saved offer');
 same([],$storefront->endings(),'Withdrawn evidence invalidates the previously warm display');
 $claims=new Paymenter\Extensions\Servers\Domains\Services\OperationClaims($bindings,app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));

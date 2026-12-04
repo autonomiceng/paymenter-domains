@@ -19,8 +19,8 @@ Illuminate\Support\Facades\Event::listen(App\Events\Order\Creating::class, stati
     if ($diverge) { App\Classes\Cart::get()->items->first()->plan->prices->first()->price = '1.00'; }
 });
 $transfers = new TransferPrecheck(new Rdap(static fn () => throw new RuntimeException('Synthetic offline lookup')));
-$adapter = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock, $transfers), $clock); $adapter->boot(); $adapter->boot();
-$invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding($adapter,$native,$prices,$clock);$invoiceBinding->boot();app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
+$adapter = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock, $transfers)); $adapter->boot(); $adapter->boot();
+$invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding($adapter,$native,$clock);$invoiceBinding->boot();app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
 $user = commerceUser(); $cart = commerceCart($user); $product = $native->product($tlds[0], 'register');
 // Every case starts from the same booted admission adapter, invoice binding, customer and empty cart. The reset
 // restores rows, schema, listeners, container, auth, request and the fake reads before the next case.

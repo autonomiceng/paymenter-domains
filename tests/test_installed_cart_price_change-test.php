@@ -92,7 +92,7 @@ $raceNative->replace = static function () use ($raceLine, $replacement): void {
     Illuminate\Support\Facades\DB::table('cart_items')->where('id', $raceLine->id)->update([
         'product_id' => $replacement->id, 'plan_id' => $replacement->plans()->sole()->id, 'checkout_config' => '{}']);
 };
-$raceAdmission = new class($raceNative, $sellers, $eligibility, $clock) extends Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
+$raceAdmission = new class($raceNative, $eligibility) extends Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
     use OfferCommerceRoute;
 };
 $raceAdmission->fixtureOffers = $offers;
@@ -181,7 +181,7 @@ expect(!collect($page->effects['dispatches'] ?? [])->contains('name', 'notify'),
 $noticeCart = commerceCart($user); commerceAdd($noticeCart, $replacement, 'unused.example');
 Illuminate\Support\Once::flush(); app('request')->cookies->set('cart', $noticeCart->ulid);
 $missingGateway = App\Models\Gateway::create(['name' => 'Synthetic missing gateway', 'type' => 'gateway', 'extension' => 'MissingFixtureGateway', 'enabled' => true]);
-$noticeAdmission = new class($native, $sellers, $eligibility, $clock) extends Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
+$noticeAdmission = new class($native, $eligibility) extends Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
     public function refresh(): void { throw new Paymenter\Extensions\Servers\Domains\Services\CartLinesRemoved(['notice-placeholder.com']); }
 };
 Paymenter\Extensions\Servers\Domains\Services\CartCheckoutRefresh::boot($noticeAdmission);

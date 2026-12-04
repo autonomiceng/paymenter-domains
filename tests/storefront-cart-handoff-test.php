@@ -30,7 +30,7 @@ activeFixturePorts($bindings,$ports,$clock);activeFixtureOffers($bindings,$offer
 $eligibility = activeFixtureEligibility($bindings, $clock);
 $store = activeFixtureStorefront($sellers, $prices, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store); storefrontViews();
-(activeFixtureAdmission($native, $sellers, $eligibility, $clock))->boot();
+(activeFixtureAdmission($native, $sellers, $eligibility))->boot();
 EnomTestSendLimitSchema::install(); config(['domains.enom_test_sends_per_day' => 200, 'domains.enom_test_sends_per_minute' => 100000]);
 $logger = new class extends Psr\Log\AbstractLogger {
     public array $warnings = [];

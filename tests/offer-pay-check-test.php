@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit, Intent, Query, Context};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, NativeCancellation, NativeIdentity, NativeIntentSchema, PayCheck, ReminderSchema};
-expect(method_exists(PayCheck::class, 'catalogue'), 'PayCheck needs a dormant local offer fence before trusting its minute cache');
 require __DIR__.'/Support/offer-commerce.php';
 extract(offerCommerceFixture());
 $pay = new class($bindings, $clock) extends PayCheck { use OfferCommerceRoute; };

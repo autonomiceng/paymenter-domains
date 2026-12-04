@@ -38,15 +38,6 @@ final class EnomTestRegistration
     public static function applies(Operation $operation): bool
     { return self::deploymentEnabled()&&$operation->action==='register'&&$operation->registrar_key==='enom'
         &&in_array($operation->state,['queued','awaiting_payment'],true); }
-    /** Keep a previously accepted TEST account preview-only if its identity mode is later changed. */
-    public static function checkoutPreviewOnly(AccountBinding $binding): bool
-    {
-        if(EnomLive::deployment($binding)){return true;}
-        if($binding->registrarKey!=='enom'||$binding->environment!==\Paymenter\Extensions\Servers\Domains\Data\Environment::Test){return false;}
-        if(TestCatalogue::testDeployment($binding)){return true;}
-        $protocol=\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding);
-        return self::protocolEvidence($binding,$protocol,false);
-    }
     public static function reason(): string
     {
         return config('domains.enom_writes.registration')!==true?'TEST registration is off in deployment configuration.'

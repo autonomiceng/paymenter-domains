@@ -141,7 +141,7 @@ $renewal=$source(OwnerRenewalController::class);
 expect(str_contains($renewal,"'You can’t renew online right now. Contact support to renew this domain.'")&&str_contains($renewal,"'Auto-renew is off for this domain. Contact support if you want to renew it.'"),'Renewal refusals');
 $none($renewal,['is not available','Renewal is turned off'],'Owner renewal controller');
 $cart=$source(\Paymenter\Extensions\Servers\Domains\Services\CartAdmission::class);
-foreach(["'Enter the auth code after checkout.'","'Registrar changed. Search again.'","'Test domains can’t be ordered. Remove them to check out.'","'Test transfers can’t be ordered yet. Remove them to check out.'","'Domains can’t be ordered right now. Remove them to check out.'"] as $s){expect(str_contains($cart,$s),'Cart message '.$s);}
+foreach(["'Enter the auth code after checkout.'","'Registrar changed. Search again.'"] as $s){expect(str_contains($cart,$s),'Cart message '.$s);}
 $none($cart,['Seller changed','TEST domains','TEST transfer','unavailable','transfer code after'],'Cart admission');
 expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Services\NativeCancellation::class),"'Can’t cancel this domain right now. Contact support.'"),'Native cancellation refusal');
 expect(str_contains($source(\Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController::class),'Contact support for help transferring this domain.'),'Transfer refusal gives a next step');

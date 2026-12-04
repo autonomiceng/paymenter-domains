@@ -37,13 +37,13 @@ $checkout=static function(App\Models\Cart $cart)use($user){
 // Synthetic offer composition keeps registrar deployment and physical sends outside this page fixture.
 $eligibility=new class($bindings,$clock) extends \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility {
     public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-    protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+    protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
 };$eligibility->fixtureOffers=$offers;
-$admission=new class($native,$sellers,$eligibility,$clock) extends \Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
+$admission=new class($native,$eligibility) extends \Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
     public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-    protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+    protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
 };$admission->fixtureOffers=$offers;$admission->boot();
-$invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding($admission,$native,$prices,$clock);
+$invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding($admission,$native,$clock);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);$invoiceBinding->boot();
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('registrars-due-placeholder.com'));
 $checkout($cart)->assertHasNoErrors();gc_collect_cycles();gc_mem_caches();

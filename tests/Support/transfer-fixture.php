@@ -35,9 +35,9 @@ $checkoutTransfer=new TransferPrecheck(new Rdap(fn()=>throw new RuntimeException
 if(isset($offers)){
     require_once __DIR__.'/offer-commerce.php';
     $eligibility=new class($bindings,$clock,$checkoutTransfer) extends CheckoutEligibility {use OfferCommerceRoute;};$eligibility->fixtureOffers=$offers;
-    $admission=new class($native,$sellers,$eligibility,$clock) extends CartAdmission {use OfferCommerceRoute;};$admission->fixtureOffers=$offers;
-}else{$admission = activeFixtureAdmission($native,$sellers,activeFixtureEligibility($bindings,$clock,$checkoutTransfer),$clock);}
-$invoiceBinding = new InvoiceBinding($admission,$native,$prices,$clock);
+    $admission=new class($native,$eligibility) extends CartAdmission {use OfferCommerceRoute;};$admission->fixtureOffers=$offers;
+}else{$admission = activeFixtureAdmission($native,$sellers,activeFixtureEligibility($bindings,$clock,$checkoutTransfer));}
+$invoiceBinding = new InvoiceBinding($admission,$native,$clock);
 app()->instance(InvoiceBinding::class,$invoiceBinding);
 $admission->boot(); $invoiceBinding->boot();
 $user = commerceUser(); $user->update(['email'=>'transfer-owner@example.com']);

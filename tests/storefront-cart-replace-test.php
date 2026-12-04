@@ -18,7 +18,7 @@ extract(commerceFixture(true)); $clock ??= new FakeClock($now); app()->instance(
 $eligibility = activeFixtureEligibility($bindings, $clock);
 $store = activeFixtureStorefront($sellers, $prices, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store, new CartLines($native)); storefrontViews();
-(activeFixtureAdmission($native, $sellers, $eligibility, $clock))->boot();
+(activeFixtureAdmission($native, $sellers, $eligibility))->boot();
 $user = commerceUser(); $cart = commerceCart($user);
 app('request')->cookies->set('cart', $cart->ulid);
 $session = app('request')->session();

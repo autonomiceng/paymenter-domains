@@ -6,16 +6,15 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Classes\Cart as NativeCart;
 use App\Models\{CartItem, Order, Product, Service};
 use Illuminate\Support\Facades\{Auth, DB, Event};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 
-/** One batch in native Order Creating, after ALL native user/coupon/product locks. Dormant until slice 39. */
+/** One batch in native Order Creating, after all native user/coupon/product locks. */
 class CartAdmission
 {
-    /** Fixed legacy route. No production composition selects the dormant adapter. */
-    protected function catalogue(): ?AcquisitionOffers
-    { return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class); }
+    protected function catalogue(): AcquisitionOffers
+    { return CallerRouting::resolve(AcquisitionOffers::class) ?? throw new \DomainException(FreshInstallation::MESSAGE); }
 
     public const PRICE = 'domains_price';
     public const QUOTED_TOTAL = 'domains_quoted_total';
@@ -23,8 +22,7 @@ class CartAdmission
 
     private ?Order $order = null;
     private array $lines = [];
-    public function __construct(private readonly NativeCatalogue $native, private readonly SellerPolicies $sellers,
-        private readonly CheckoutEligibility $eligibility, private readonly Clock $clock) {}
+    public function __construct(private readonly NativeCatalogue $native, private readonly CheckoutEligibility $eligibility) {}
 
     public function boot(): void
     {
@@ -73,12 +71,11 @@ class CartAdmission
         foreach ($item->cart->items()->where('id', '!=', $item->id ?? 0)->get() as $other) {
             if (($other->checkout_config['domain'] ?? null) === $name && $this->native->mapping($other->product)) { throw new \DomainException('Domain already in cart.'); }
         }
-        $selected = $this->catalogue()?->selection($mapping['tld']->tld, $mapping['action'], $mapping['term'])
-            ?? $this->sellers->selection($mapping['tld']->tld, $mapping['action'], $mapping['term'], $this->clock->now());
+        $selected = $this->catalogue()->selection($mapping['tld']->tld, $mapping['action'], $mapping['term']);
         if ($selected->serverId !== (int) $product->server_id || $selected->fingerprint !== $mapping['tld']->account_fingerprint) {
             throw new \DomainException('Registrar changed. Search again.');
         }
-        $retail = $selected->catalogue['retail'] ?? RetailLine::decimal($item->plan()->firstOrFail()->prices->where('currency_code', 'USD')->sole()->price);
+        $retail = $selected->catalogue['retail'];
         $config = $item->checkout_config ?? [];
         // The storefront amount only detects a changed list price before eligibility reads.
         if (array_key_exists(self::QUOTED_TOTAL, $config) && $config[self::QUOTED_TOTAL] !== (string) PricingRule::units($retail, 2)) {
@@ -106,7 +103,7 @@ class CartAdmission
             $product = Product::findOrFail($item->product_id);
             $mapping = $this->native->mapping($product, $item->plan);
             if (!$mapping || !in_array($mapping['action'], ['register', 'transfer'], true)) { continue; }
-            if ($this->catalogue()?->offSale((int) $product->server_id, $mapping['tld']->tld, $mapping['action'], $mapping['term'])) {
+            if ($this->catalogue()->offSale((int) $product->server_id, $mapping['tld']->tld, $mapping['action'], $mapping['term'])) {
                 $name = $this->name($item, $mapping);
                 $removed[$item->id] = [$name, $item->product_id, $item->plan_id]; continue;
             }
@@ -136,11 +133,9 @@ class CartAdmission
             $config = $item->checkout_config;
             while (true) {
                 try {
-                    $offers = $this->catalogue();
-                    $selected = $offers?->checkoutSelection($name, $mapping['tld']->tld, $mapping['action'], $mapping['term'],
+                    $selected = $this->catalogue()->checkoutSelection($name, $mapping['tld']->tld, $mapping['action'], $mapping['term'],
                         $this->eligibility->previous((string) ($config['domains_check'] ?? ''), $name, $this->identity($item)), $batch,
-                        (int) $product->server_id, $mapping['tld']->account_fingerprint)
-                        ?? $this->sellers->selection($mapping['tld']->tld, $mapping['action'], $mapping['term'], $this->clock->now());
+                        (int) $product->server_id, $mapping['tld']->account_fingerprint);
                     if ($selected->serverId !== (int) $product->server_id || $selected->fingerprint !== $mapping['tld']->account_fingerprint) {
                         throw new \DomainException('Registrar changed.');
                     }
@@ -249,32 +244,24 @@ class CartAdmission
         $tlds = [];
         foreach (NativeCart::items() as $item) {
             $mapping = $this->native->mapping($item->product, $item->plan);
-            if ($mapping) { $tlds[$mapping['tld']->id] = $this->catalogue()?->contactTld($mapping['tld']) ?? $mapping['tld']; }
+            if ($mapping) { $tlds[$mapping['tld']->id] = $this->catalogue()->contactTld($mapping['tld']); }
         }
         return array_values($tlds);
     }
 
     private function admit(Order $order): void
     {
-        $cart = NativeCart::get(); $lines = $selections = $names = []; $legacy = $this->catalogue() === null;
+        $cart = NativeCart::get(); $lines = $selections = $names = [];
         // Use the SAME cached native items which checkout just locked; never reload a different batch here.
         foreach ($cart->items as $item) {
             $product = Product::findOrFail($item->product_id);
             if (!$this->native->mapping($product)) { continue; }
             if (InvoiceMoney::ownerHeld((int)$order->user_id)) { throw new \App\Exceptions\DisplayException('Your account needs a check before new domain orders. Contact support.'); }
-            $account = \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $product->server_id)->firstOrFail();
-            $binding = AccountBindings::binding($account);
-            if ($legacy && EnomTestRegistration::checkoutPreviewOnly($binding) && !EnomTestRegistration::sellable($binding) && !(($this->native->mapping($product)['action']??null)==='transfer'&&EnomTestTransfer::accepted($binding))) {
-                throw new \App\Exceptions\DisplayException($binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?'Domains can’t be ordered right now. Remove them to check out.':'Test domains can’t be ordered. Remove them to check out.');
-            }
             if (DB::transactionLevel() !== 1 || $this->order || (int) Auth::id() !== (int) $order->user_id
                 || ($cart->user_id !== null && (int) $cart->user_id !== (int) $order->user_id) || $order->currency_code !== 'USD') {
                 throw new \DomainException('Domain checkout requires its native transaction and owner.');
             }
             $mapping = $this->validate($item, $product);
-            if ($legacy && $mapping['action'] !== 'register' && EnomTestRegistration::sellable($binding) && !EnomTestTransfer::accepted($binding)) {
-                throw new \App\Exceptions\DisplayException($binding->environment===\Paymenter\Extensions\Servers\Domains\Data\Environment::Live?'Domains can’t be ordered right now. Remove them to check out.':'Test transfers can’t be ordered yet. Remove them to check out.');
-            }
             $name = $this->name($item, $mapping);
             if (isset($names[$name])) { throw new \DomainException('Duplicate domain cart line.'); } $names[$name] = true;
             $selection = $this->requireCheck((string) ($item->checkout_config['domains_check'] ?? ''), $name, $this->identity($item), $mapping['action']);
@@ -287,7 +274,7 @@ class CartAdmission
             if($complimentary && RetailLine::decimal($item->price->total)!=='0.00'){throw new \DomainException('Refresh complimentary checkout.');}
             $selections[] = $selection;
             $lines[] = ['item_id' => $item->id, 'product_id' => $product->id, 'plan_id' => $item->plan_id, 'name' => $name,
-                'mapping' => $mapping, 'retail' => $retail, 'selection' => $selection, 'complimentary'=>$complimentary,
+                'mapping' => $mapping, 'retail' => $retail, 'complimentary'=>$complimentary,
                 'admitted_user_id' => (int) $order->user_id, 'check' => $item->checkout_config['domains_check'], 'identity' => $this->identity($item)];
         }
         if (!$lines) { return; }
@@ -295,23 +282,22 @@ class CartAdmission
         NativeUserDeletion::requireOwner((int)$order->user_id);
         // Exactly one call for the whole checkout. Any exception aborts the native outer transaction.
         $offers = $this->catalogue();
-        $batch = $offers?->admit($selections);
-        $snapshots = $batch === null ? $this->sellers->admit($selections, $this->clock->now()) : array_column($batch, 'snapshot');
+        $batch = $offers->admit($selections);
         foreach ($lines as $index => &$line) {
-            $snapshot = $snapshots[$index]; $item = $cart->items->firstWhere('id', $line['item_id']);
+            ['selection' => $selection, 'snapshot' => $snapshot, 'renewal' => $renewal] = $batch[$index];
+            $item = $cart->items->firstWhere('id', $line['item_id']);
             $price = $item->plan()->firstOrFail()->prices()->where('currency_code', 'USD')->sole();
             $cached = $item->plan->prices->where('currency_code', 'USD')->sole();
-            $listed = $offers?->listedRetail($line['selection']) ?? $snapshot->retail;
+            $listed = $offers->listedRetail($selection);
             if (RetailLine::decimal($price->price) !== $listed || RetailLine::decimal($price->setup_fee) !== '0.00'
                 || RetailLine::decimal($cached->price) !== ($line['complimentary']?'0.00':$snapshot->retail) || RetailLine::decimal($cached->setup_fee) !== '0.00') {
                 throw new \DomainException('Native list price changed; refresh checkout.');
             }
             $this->requireCheck((string) $item->checkout_config['domains_check'], $line['name'], $this->identity($item), $line['mapping']['action'], true);
+            $line['selection'] = $selection;
             $line['snapshot'] = $snapshot;
-            if ($batch !== null) {
-                $line['renewal_snapshot'] = $batch[$index]['renewal'];
-                $line['contact_tld'] = $offers->contactTld($line['mapping']['tld']);
-            }
+            $line['renewal_snapshot'] = $renewal;
+            $line['contact_tld'] = $offers->contactTld($line['mapping']['tld']);
         } unset($line);
         $this->order = $order; $this->lines = $lines;
     }

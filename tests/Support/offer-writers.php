@@ -49,14 +49,14 @@ function activeFixtureEligibility($bindings,$clock,$transfers=null): \Paymenter\
 {
     $port=new class($bindings,$clock,$transfers) extends \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility {
         public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-        protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+        protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
     };$port->fixtureOffers=activeFixtureOffers($bindings);return $port;
 }
-function activeFixtureAdmission($native,$sellers,$eligibility,$clock): \Paymenter\Extensions\Servers\Domains\Services\CartAdmission
+function activeFixtureAdmission($native,$sellers,$eligibility): \Paymenter\Extensions\Servers\Domains\Services\CartAdmission
 {
-    $port=new class($native,$sellers,$eligibility,$clock) extends \Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
+    $port=new class($native,$eligibility) extends \Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
         public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
-        protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
+        protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
     };$port->fixtureOffers=activeFixtureOffers($sellers);return $port;
 }
 function activeFixtureStops(object $owner,Tld $t,array $stops): void

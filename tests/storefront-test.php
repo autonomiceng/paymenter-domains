@@ -178,7 +178,7 @@ same($guest, $check('private-placeholder.com')->getData(true), 'D7 private live 
 Illuminate\Support\Facades\DB::table('domains_accounts')->where('id', $holdingAccount->id)->update(['environment' => $holdingEnvironment]);
 Illuminate\Support\Facades\DB::table('domains_domains')->where('id', $domain->id)->update(['server_id' => $tlds[0]->server_id]);
 // Actual native cart hook is explicitly booted only by this fixture.
-$admission = activeFixtureAdmission($native, $sellers, $eligibility, $clock); $admission->boot();
+$admission = activeFixtureAdmission($native, $sellers, $eligibility); $admission->boot();
 $cart = commerceCart($user); $orderKey = FormKeys::issue($req(), 'order:purchase-placeholder.com');
 $response = $controller->order($req(['domain' => 'purchase-placeholder.com', 'action' => 'register', 'term' => '3', 'quoted_total' => '2860', '_request_key' => $orderKey], user: $user));
 same(route('cart'), $response->getTargetUrl(), 'Neutral handoff reaches native cart');
