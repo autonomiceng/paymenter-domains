@@ -2,6 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice,InvoiceTransaction,Server,Service,ServiceCancellation,User};
 use App\Enums\InvoiceTransactionStatus as PaymentStatus;
 use Illuminate\Support\Facades\{Crypt,DB,Log,Schema};

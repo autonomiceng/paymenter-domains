@@ -3,6 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 
 use App\Models\Server;
 use Illuminate\Database\Eloquent\Collection;

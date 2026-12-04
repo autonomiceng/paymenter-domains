@@ -170,7 +170,7 @@ expect(!NativeDomainGuard::identityProjection($held->domain->service), 'Refund g
 $unpaid = $new(placeholderComFixtureName('projection-unfunded-placeholder.com'), false);
 DB::table('invoices')->where('id', $unpaid->invoice_id)->update(['status' => 'paid']);
 commerceReject(static fn () => DB::transaction(function () use ($unpaid): void {
-    $funding = Paymenter\Extensions\Servers\Domains\Services\InvoiceFunding::lock($unpaid->invoice_id);
+    $funding = Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding::lock($unpaid->invoice_id);
     $domain = $unpaid->domain()->lockForUpdate()->firstOrFail();
     $op = $domain->operations()->lockForUpdate()->sole();
     $funding->completeInitial($op, $domain);

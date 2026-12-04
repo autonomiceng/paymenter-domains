@@ -48,7 +48,7 @@
       "funding-renewal": {
         "consumers": [
           "Domains/Services/NativeDomainGuard.php",
-          "Domains/Services/InvoiceFunding.php",
+          "Domains/Money/Native/InvoiceFunding.php",
           "Domains/Services/HoldingLocks.php",
           "Domains/Services/DomainBilling.php",
           "Domains/Services/Refunds.php",
@@ -305,7 +305,7 @@
           "Domains/Domains.php",
           "Domains/Services/Runtime.php",
           "Domains/Services/RuntimeWork.php",
-          "Domains/Services/NativePaidHooks.php",
+          "Domains/Money/Native/NativePaidHooks.php",
           "Domains/Services/AcquisitionRetirement.php",
           "Domains/Services/NativeActivationInformation.php"
         ],

@@ -23,7 +23,7 @@ $test->assertSee('System checks')->assertDontSee('Adoption readiness')->assertDo
 // Missing records show on the affected domains (Under review), not on the account page.
 $test->assertDontSee('Missing Paymenter records')->assertDontSee('missing-native-placeholder.com');
 // Each system check appears once; site notes moved to docs/runtime.md appear nowhere.
-$site=[...\Paymenter\Extensions\Servers\Domains\Services\NativePaidHooks::notices(),'Server delete notice'=>1,'Domain editor notice'=>1,'Service refusal notice'=>1];
+$site=[...\Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks::notices(),'Server delete notice'=>1,'Domain editor notice'=>1,'Service refusal notice'=>1];
 $html=$test->html();
 $count=fn(string $label)=>substr_count($html,'>'.$label.'<');
 foreach(['Background worker','Payment events','Domain editor','Site setup'] as $label){same(1,$count($label),'System check appears once: '.$label);}

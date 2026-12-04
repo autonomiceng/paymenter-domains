@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 
 use App\Models\Service;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities};

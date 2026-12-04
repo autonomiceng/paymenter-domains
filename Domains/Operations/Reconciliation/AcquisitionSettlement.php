@@ -5,8 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HoldingObservationWork, InvoiceFunding,
-    ObservationProjection, RegistrationDns, RenewalStop, TransferInputs, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HoldingObservationWork, ObservationProjection, RegistrationDns, RenewalStop, TransferInputs, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 
 /** Native paid completion and holding assignment commit with the original read settlement. */
 final class AcquisitionSettlement

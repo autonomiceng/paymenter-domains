@@ -3,7 +3,8 @@
 declare(strict_types=1);
 use App\Models\Service;
 use Illuminate\Support\Facades\{DB,Event,Log,View};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,CartAdmission,HoldingIdentityLock,InvoiceBinding,InvoiceFunding,NativeCancellation,NativeDomainGuard,NativeExpiry,NativeIdentity,NativeIdentityDiscrepancies,NativeIdentityParents,NativePaidHooks,NativeServerGuard,NativeStock,NativeUserDeletion};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, CartAdmission, HoldingIdentityLock, InvoiceBinding, NativeCancellation, NativeDomainGuard, NativeExpiry, NativeIdentity, NativeIdentityDiscrepancies, NativeIdentityParents, NativeServerGuard, NativeStock, NativeUserDeletion};
+use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceFunding, NativePaidHooks};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NativeEditorNotice;
 
 // Count raw owned callbacks, including closures, rather than Laravel's wrapper callbacks.

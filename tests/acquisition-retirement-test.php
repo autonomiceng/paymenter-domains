@@ -42,6 +42,6 @@ $immediate=Domain::where('domain','unpaid-immediate-shared-placeholder.com')->so
 // Payment can beat retirement after a rolled-back cancellation.
 App\Helpers\ExtensionHelper::addPayment($rollback->invoice_id,null,$rollback->amount);
 AcquisitionRetirement::retainClosure($rollback->fresh(),collect(),'paid',$clock->now());
-DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Services\InvoiceFunding::lock((int)$rollback->invoice_id)->requireInitial($rollback->fresh(),$rollback->domain->fresh()));
+DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding::lock((int)$rollback->invoice_id)->requireInitial($rollback->fresh(),$rollback->domain->fresh()));
 same(null,$invoicePresenter->invoiceOutcome($user,(int)$rollback->invoice_id),'A paid acquisition that can still run is not closed by a snapshot alone');
 echo "Unpaid acquisition retirement case passed.\n";$nativeSuccessful=true;

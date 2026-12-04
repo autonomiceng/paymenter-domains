@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{StaffContext, Target};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BillingCalendar, DepartureProof, FreshInstallation, HoldingIdentityLock, HoldingNativeLocks, NativeCatalogue, NativeDomainGuard, OperationTerminalProof, PriceCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BillingCalendar, DepartureProof, FreshInstallation, HoldingIdentityLock, NativeCatalogue, NativeDomainGuard, OperationTerminalProof, PriceCatalogue, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 
 /** Same capture for preview and confirmation; locked confirmation retains the A0 prefix. */
 final class AdoptionMapping

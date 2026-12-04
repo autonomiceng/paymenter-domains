@@ -28,7 +28,7 @@ expect(!app()->bound(App\Services\Invoice\ProcessPaidInvoiceService::class),'Nat
 same(App\Services\Invoice\ProcessPaidInvoiceService::class,get_class(app(App\Services\Invoice\ProcessPaidInvoiceService::class)),'Resolve the native paid processor');
 $runtimePorts=app(RuntimePorts::class);$work=app(RuntimeWork::class);
 expect((new ReflectionProperty($work,'ports'))->getValue($work)===$runtimePorts,'Native paid worker owns the registered runtime-port generation');
-same([],Paymenter\Extensions\Servers\Domains\Services\NativePaidHooks::serviceMissing(),'Native paid fixture has every actual Service guard');$preflight->cost='6.00';
+same([],Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks::serviceMissing(),'Native paid fixture has every actual Service guard');$preflight->cost='6.00';
 $a=Account::where('server_id',$tlds[0]->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
 $features=new WriteFeatures(true,true,true,true);$authority=new RenewalAuthority($bindings,$clock,offers: $GLOBALS['caps']??null);$accept=new RenewalAcceptance($b,true,true,25);
 $renewal=new RenewalExecution($bindings,$authority,new RenewalAdmission($authority,$bindings,$accept,$clock),$accept,$features,$clock);
