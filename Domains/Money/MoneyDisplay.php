@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money;
 
-use App\{Classes\Price, Models\Currency};
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 final class MoneyDisplay
@@ -12,20 +11,10 @@ final class MoneyDisplay
 
     /** An integer represents cents. Decimal input rounds half-up to match the native invoice. */
     public static function charge(string|int $amount, string $currency = 'USD'): string
-    { return self::charges($currency)($amount); }
-
-    /** Share one currency read across a batch of amounts. */
-    public static function charges(string $currency = 'USD'): \Closure
     {
-        $readStyle = static fn () => Currency::query()->whereKey($currency)->toBase()->first(['prefix', 'suffix', 'format']);
-        $style = class_exists(Currency::class) ? (app()->runningInConsole() ? $readStyle() : once($readStyle)) : null;
-        return static function (string|int $amount) use ($style, $currency): string {
-            if (!is_numeric($amount) || !is_finite((float) $amount)) { throw new \InvalidArgumentException('Enter a valid monetary amount.'); }
-            $decimal = is_int($amount) ? PricingRule::decimal($amount) : number_format((float) $amount, 2, '.', '');
-            if ($style === null) { return self::exact($decimal, $currency) ?? $decimal.' '.$currency; }
-            $price = new Price(['price' => ltrim($decimal, '-'), 'currency' => $style], tax: 0);
-            return (str_starts_with($decimal, '-') ? '-' : '').$price->formatted->price;
-        };
+        if (!is_numeric($amount) || !is_finite((float) $amount)) { throw new \InvalidArgumentException('Enter a valid monetary amount.'); }
+        $decimal = is_int($amount) ? PricingRule::decimal($amount) : number_format((float) $amount, 2, '.', '');
+        return self::exact($decimal, $currency) ?? throw new \InvalidArgumentException('Enter a valid monetary amount.');
     }
 
     public static function exact(?string $amount, string $currency = 'USD', bool $code = false, bool $keepScale = false): ?string
