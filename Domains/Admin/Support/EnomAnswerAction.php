@@ -25,7 +25,7 @@ final class EnomAnswerAction
     private static function accepted(Operation $op,?RenewalAttempt $renewal): bool
     {return !Answers::readable($op)||Answers::capturedReference($op)!==null||Answers::acquisitionProof($op)
         ||($op->action==='renew'?($renewal??RenewalAttempt::of($op))->acceptance()!==null:isset($op->acquisitionAttempt()?->decision()['evidence']['registration']))&&!Answers::stoppedOrder($op)
-        ||$op->action==='renew'&&Answers::stoppedOrder($op)&&Answers::renewalProof($op,$op->domain()->firstOrFail());}
+        ||$op->action==='renew'&&Answers::renewalProof($op,$op->domain()->firstOrFail());}
     /** One request's answer. The stamp is the settings review the page opened on. Step 1 is what support said, step 2 the ticket.
      * $renewal: the renewal's attempt facts the page already read. */
     public static function make(Operation $op,string $stamp,?RenewalAttempt $renewal=null,?string $identity=null): Action

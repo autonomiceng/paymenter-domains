@@ -13,6 +13,7 @@ SCRIPTS = Path(__file__).resolve().parent
 RECIPE = SCRIPTS / 'php-suite.Dockerfile'
 RUNTIME = Path('/opt/php-suite/runtime')
 CGROUP = Path('/sys/fs/cgroup')
+SCOPE_OUTPUT_PREFIX = 'domains-tests-scope-'
 # Every suite process sees the same locale, zone and Git configuration, whatever the caller's.
 FIXED_INPUTS = {'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'TZ': 'UTC', 'GIT_CONFIG_NOSYSTEM': '1',
                 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_OPTIONAL_LOCKS': '0', 'PYTHONDONTWRITEBYTECODE': '1'}
@@ -151,15 +152,17 @@ def configure(bundle, rootfs, argv, cwd, env, mounts, writable, temporary):
 def log_runc_attachment(pid):
     # The parent has crossed exec. The kernel journal records its child's namespace transition.
     proc = Path('/proc')/str(pid)
-    try:
-        attr = 'attr/apparmor/current'
-        service_label = (Path('/proc/self')/attr).read_text().strip()
-        label = (proc/attr).read_text().strip()
-        executable = (proc/'exe').readlink()
-        print(f'Hosted runc pid={pid} uid={os.geteuid()} exe={executable} profile={label} '
-              f'service_profile={service_label}', file=sys.stderr, flush=True)
-    except OSError as error:
-        print(f'Cannot inspect hosted runc pid={pid}: {error}', file=sys.stderr)
+    attr = 'attr/apparmor/current'
+    fields = [f'Hosted runc pid={pid} uid={os.geteuid()}']
+    for name, read in (('exe', (proc/'exe').readlink),
+                       ('profile', lambda: (proc/attr).read_text().strip()),
+                       ('service_profile', lambda: (Path('/proc/self')/attr).read_text().strip())):
+        try:
+            value = read()
+        except OSError as error:
+            value = f'<unavailable: {error}>'
+        fields.append(f'{name}={value}')
+    print(' '.join(fields), file=sys.stderr, flush=True)
 
 
 def run_bundle(bundle, rootfs, argv, cwd, env, mounts, *, writable=(), temporary=()):
@@ -180,7 +183,7 @@ def run_bundle(bundle, rootfs, argv, cwd, env, mounts, *, writable=(), temporary
             subprocess.run([*cli, 'delete', '--force', name], check=True)
 
 
-def grant_scope():
+def grant_scope(*, reexec=None):
     """Use the current dedicated scope, or request one in the caller's slice."""
     current = CGROUP/membership().relative_to('/')
     dedicated = (current.name.endswith(('.scope', '.service')) and
@@ -206,22 +209,49 @@ def grant_scope():
                '-p', 'MemoryMax=2G', '-p', 'MemorySwapMax=0']
     if parent_slice:
         command += ['--slice='+parent_slice]
-    os.execvp(command[0], [*command, '--', sys.executable, *sys.argv])
+    (reexec or os.execvp)(command[0], [*command, '--', sys.executable, *sys.argv])
+
+
+def write_incomplete_receipt(receipt, phase, coverage):
+    receipt.write_text(json.dumps(dict(complete=False, phase=phase, coverage=coverage, runtime_unchanged=False))+'\n')
 
 
 def domains(root, arguments, *, coverage, history=None):
     output = None
     phase = 'setup'
+
+    def start_scope(file, argv):
+        nonlocal output
+        if output is not None:
+            raise RuntimeError('The requested systemd scope did not admit the suite.')
+        # systemd-run can fail after replacing this process, before Python reenters.
+        output = Path(tempfile.mkdtemp(prefix=SCOPE_OUTPUT_PREFIX)).resolve()
+        receipt = output/'receipt.json'
+        write_incomplete_receipt(receipt, phase, coverage)
+        print('Suite startup receipt: '+str(receipt), file=sys.stderr, flush=True)
+        os.execvpe(file, argv, dict(os.environ, PHP_SUITE_SCOPE_OUTPUT=output.name))
+
     try:
         root = root.resolve()
+        if name := os.environ.pop('PHP_SUITE_SCOPE_OUTPUT', None):
+            if not name.startswith(SCOPE_OUTPUT_PREFIX) or Path(name).name != name:
+                raise ValueError('Invalid suite startup output directory.')
+            pending = Path(tempfile.gettempdir()).resolve()/name
+            if pending.resolve(strict=True) != pending or not (pending/'receipt.json').is_file():
+                raise ValueError('Invalid suite startup output directory.')
+            output = pending
         existing = os.environ.get('DOMAINS_TEST_CGROUP')
-        group = Path(existing) if existing else grant_scope()
+        group = Path(existing) if existing else grant_scope(reexec=start_scope)
         group = group.resolve(strict=True)
         if (group == CGROUP or not group.is_relative_to(CGROUP)
                 or not (CGROUP/membership().relative_to('/')).is_relative_to(group)
                 or 'memory' not in (group/'cgroup.subtree_control').read_text().split()):
             raise RuntimeError('The test cgroup must contain the suite controller.')
-        output = Path(tempfile.mkdtemp(prefix='domains-tests-')).resolve()
+        if output is None:
+            output = Path(tempfile.mkdtemp(prefix='domains-tests-')).resolve()
+        else:
+            # The admitted runner owns this directory and writes its own receipt.
+            (output/'receipt.json').unlink()
         budget = root/'scripts/case_budget.py'
         # The runner's own home; each command gets a private one inside its case root.
         home = output/'home'
@@ -266,12 +296,11 @@ def domains(root, arguments, *, coverage, history=None):
             raise RuntimeError('Container exited successfully without a complete suite receipt: '+str(receipt))
         return code
     finally:
-        # Scope creation can re-exec. Allocate here only for failures before setup had an output.
         if output is None:
             output = Path(tempfile.mkdtemp(prefix='domains-tests-')).resolve()
         receipt = output/'receipt.json'
         if not receipt.exists():
-            receipt.write_text(json.dumps(dict(complete=False, phase=phase, coverage=coverage, runtime_unchanged=False))+'\n')
+            write_incomplete_receipt(receipt, phase, coverage)
             print('Suite startup or execution failed; receipt: '+str(receipt), file=sys.stderr)
 
 
