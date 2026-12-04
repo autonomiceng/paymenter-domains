@@ -2,9 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, DispatchReadiness, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, DispatchReadiness, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\WriteHeld;
+use Paymenter\Extensions\Servers\Domains\Services\{Runtime, WriteHeld};
 /** Explicitly injected bounded protocol port; no default network sender or installed composition. */
 abstract class RegistrationProtocol extends RegistrationTransport
 {
@@ -28,9 +28,10 @@ abstract class RegistrationProtocol extends RegistrationTransport
     { throw new \DomainException('Purchase reservation mapping unavailable.'); }
     protected function __construct(protected readonly AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange)
     { $this->exchange = new \SensitiveParameterValue($exchange); }
-    final public function guardAccount(RequestContext $context): void
+    final public function guardAccount(AccountBinding $binding, Clock $clock, \DateTimeImmutable $deadline): void
     {
         if($this->binding->registrarKey==='namesilo'){
+            $context = new RequestContext($binding, RequestOrigin::Background, $deadline, new RequestBudget(1), $clock, Runtime::limiter());
             \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts::checkNameSiloAccount($this->binding,$context,$this->exchange->getValue());
         }
     }

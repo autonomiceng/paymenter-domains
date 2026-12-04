@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\SealPreflight;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, DispatchReadiness, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, RegistryInputs, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionSetup, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, SetupValidation, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
 /** Fresh bound reads outside locks; the local acceptance is checked again under seal locks. */
 final readonly class RegistrationPreflight implements SealPreflight
 {
@@ -31,17 +31,12 @@ final readonly class RegistrationPreflight implements SealPreflight
         $this->features->requireEnabled($query->action); ContactSetup::requireReady($op);
         $privacy = $op->payload['privacy'] ?? false; $servers = $op->payload['nameservers'] ?? [];
         if (!is_bool($privacy)) { throw new WriteHeld('order_not_supported'); }
-        if ($context->binding->registrarKey === 'enom') {
-            if ($privacy) { throw new WriteHeld('order_not_supported'); }
-            try { \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration::nameservers($servers); }
-            catch (\InvalidArgumentException) { throw new WriteHeld('nameservers_required'); }
-        } else {
-            try { $nexus = RegistryInputs::nameSiloNexus($domain->tld, $op->payload['registry'] ?? null); }
-            catch (\DomainException) { throw new WriteHeld('registry_details_unsupported'); }
-            if ($nexus && $privacy) { throw new WriteHeld('registry_details_unsupported'); }
-            try { \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping::register($query->name, $query->years, $privacy, '1', $servers, $nexus); }
-            catch (\InvalidArgumentException) { throw new WriteHeld('nameservers_required'); }
-        }
+        $registrar = $context->binding->registrarKey;
+        try { AcquisitionSetup::validate($domain, $op, $servers, $privacy, $registrar); }
+        catch (SetupValidation $error) {
+            if ($error->fields === ['nameservers']) { throw new WriteHeld('nameservers_required'); }
+            throw new WriteHeld($registrar === 'enom' ? 'order_not_supported' : 'registry_details_unsupported');
+        } catch (\DomainException) { throw new WriteHeld('registry_details_unsupported'); }
         $retryBalance = BalanceRetries::probe($op, $this->bindings, $context, Action::Register);
         if ($this->profiles && $context->binding->registrarKey === 'namesilo') {
             $this->accepted->requireCurrent($context->binding, $query, $op, profile: false);

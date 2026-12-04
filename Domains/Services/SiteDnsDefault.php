@@ -100,7 +100,7 @@ final class SiteDnsDefault
     private static function rule(array $nameservers): ?string
     {
         foreach(Account::orderBy('registrar_key')->distinct()->pluck('registrar_key') as $registrar){
-            try{NewDomainDns::validate($registrar,$nameservers);}
+            try{AcquisitionSetup::nameservers($registrar,$nameservers);}
             catch(\InvalidArgumentException){
                 $max=$registrar==='enom'?12:13;$label=$registrar==='enom'?'Enom':'NameSilo';
                 return count($nameservers)<2||count($nameservers)>$max?$label.' takes 2 to '.$max.' nameservers.':$label.' needs valid nameserver hostnames.';

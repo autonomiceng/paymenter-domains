@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup,NewDomainDns
 // Native checkout and owner forms must prove persisted payloads and provider requests together.
 $nativeSuccessful=false;
 $account=Account::where('server_id',$binding->serverId)->sole();
-same([],NewDomainDns::nameservers($binding->serverId,'register'),'An unconfigured account keeps its existing DNS behavior');
+same([],NewDomainDns::capture('register'),'An unconfigured account keeps its existing DNS behavior');
 $template=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Registration nameservers','enabled'=>true,
     'nameservers'=>['ns1.provider.example','ns2.provider.example'],
     'edited_by'=>$user->id,'reason'=>'Synthetic registration default']));
@@ -71,7 +71,7 @@ $result=$engine->execute($op->id);same('pending',$result->state,'Customer choice
 $wire=$purchaseWire[$binding->registrarKey==='enom'?'ModifyNS':'registerDomain'];
 same($chosen,$binding->registrarKey==='enom'?[$wire['NS1'],$wire['NS2']]:[$wire['ns1'],$wire['ns2']],'Customer choice reaches the provider instead of the template');
 $registration->expectedNameservers=['ns1.provider.example','ns2.provider.example'];
-same([] ,NewDomainDns::nameservers($binding->serverId,'transfer'),'Site defaults never supply transfer nameservers');
+same([],NewDomainDns::capture('transfer'),'Site defaults never supply transfer nameservers');
 if($binding->registrarKey==='enom'){
     $transfer=$new('template-transfer.example.com',action:'transfer');
     expect(!array_key_exists('nameservers',$transfer->payload),'Transfer checkout has no default nameserver payload');
