@@ -16,7 +16,7 @@ same([],app(Storefront::class)->endings(),'Fresh installed catalogue exposes no 
 same(0,Account::count(),'Fresh package has no activated or accepted registrar');
 Currency::firstOrCreate(['code'=>'USD'],['name'=>'US Dollar','format'=>'1,000.00','prefix'=>'$','suffix'=>'']);
 // Inject identity verification only. This is not provider/write acceptance or staff activation.
-$registry=app(Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry::class);
+$registry=app(Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry::class);
 $registry->register('namesilo',['token'],new class implements AccountVerifier {
     public function verify(Environment $environment,#[SensitiveParameter] array $credentials): string {return 'synthetic-held-account';}
 },static fn()=>throw new RuntimeException('A default-held account must not read the provider'));

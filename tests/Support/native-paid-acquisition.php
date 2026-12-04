@@ -3,7 +3,8 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{CostUnit,Environment,QuoteEvidence};
-use Paymenter\Extensions\Servers\Domains\Services\{Rdap,RegistrarRegistry,TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Services\{Rdap, TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $writer=(object)['calls'=>0];
 $paidRegistry=new RegistrarRegistry;
 $paidReader=static function($binding)use($clock,$preflight){

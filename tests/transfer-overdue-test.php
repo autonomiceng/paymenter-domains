@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestSendLimitSchema, HistoryAcceptances, RegistrarRegistry, RuntimeDispatch, RuntimeSchema, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestSendLimitSchema, HistoryAcceptances, RuntimeDispatch, RuntimeSchema, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 
 RuntimeSchema::install();
 EnomTestSendLimitSchema::install();

@@ -1,7 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Offline commerce composition shared by native MariaDB processes.
 declare(strict_types=1);
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CartAdmission,HolderPricing,InvoiceBinding,NativeCatalogue,NativeDomainGuard,NativeIdentity,PriceCatalogue,PricingRules,RegistrarRegistry,SellerPolicies};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, HolderPricing, InvoiceBinding, NativeCatalogue, NativeDomainGuard, NativeIdentity, PriceCatalogue, PricingRules, SellerPolicies};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeClock,FakeRegistrar};
 $clock=new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z'));
 $registry=new RegistrarRegistry;

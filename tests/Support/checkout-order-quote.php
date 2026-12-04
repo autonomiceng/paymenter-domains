@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Query}
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, Query as OrderQuery, QuoteEvidence, ReconciliationResult, RequestContext, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, InvoiceBinding, PricingRule, RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, InvoiceBinding, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 extract(commerceFixture(true));
 $wire = (object)['mode' => 'same', 'quotes' => [], 'availability' => 0];
 $registry = new RegistrarRegistry;

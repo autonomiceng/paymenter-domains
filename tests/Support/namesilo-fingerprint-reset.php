@@ -5,7 +5,8 @@ require __DIR__.'/../native-app.php';require __DIR__.'/staff-tlds.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 // Default-contact reset belongs to retained provider-identity accounts, never local enrollment.
 $f=commerceFixture(nameSiloLocal:false);extract($f);tldPanel();Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();

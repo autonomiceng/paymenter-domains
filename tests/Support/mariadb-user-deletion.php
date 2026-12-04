@@ -9,7 +9,8 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 use App\Models\{User,Service};
 use Illuminate\Support\Facades\{Artisan,DB,Event,Queue,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CartAdmission,CheckoutEligibility,HolderPricing,InvoiceBinding,NativeCatalogue,NativeDomainGuard,NativeIdentity,NativeUserDeletion,PriceCatalogue,PricingRules,RegistrarRegistry,SellerPolicies,UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CheckoutEligibility, HolderPricing, InvoiceBinding, NativeCatalogue, NativeDomainGuard, NativeIdentity, NativeUserDeletion, PriceCatalogue, PricingRules, SellerPolicies, UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeClock,FakeRegistrar};
 $root=getenv('USERDEL_BARRIERS');expect(is_dir($root),'Private barriers required');
 $phase=getenv('USERDEL_PHASE');$case=getenv('USERDEL_CASE');$prefix=(string)getenv('SCHEMA_PREFIX');

@@ -123,7 +123,7 @@ $outage=new class implements Paymenter\Extensions\Servers\Domains\Registrars\Nam
         throw new RuntimeException('Synthetic registrar outage');
     }
 };
-$failureRegistry=new Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$failureRegistry=new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $failureRegistry->register('namesilo',['token'],$verifier,fn($b,$c)=>new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Driver(new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client($b,$c['token'],$outage),['renew'],$clock),authenticator:$verifier);
 $failureReconcile=new OperationReconciliation($claims,new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($failureRegistry),$clock);
 $writes=$state->calls;$r=$failureReconcile->run($op->id);

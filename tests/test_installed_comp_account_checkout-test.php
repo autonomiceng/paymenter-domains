@@ -62,7 +62,7 @@ same('standard',$d->fresh()->price_mode,'Switch off restores future standard ter
 $claims=new \Paymenter\Extensions\Servers\Domains\Services\OperationClaims($bindings,$clock,$caps);
 $claim=$claims->claim($op->id);expect($claim!==null,'Complimentary acquisition receives the existing guarded claim');
 [$claimed,$held,$binding]=$claim;
-$registry=new \Paymenter\Extensions\Servers\Domains\Services\RegistrarRegistry;
+$registry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $registry->register('enom',['token'],new class implements \Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
     public function verify(\Paymenter\Extensions\Servers\Domains\Data\Environment $environment,array $credentials):string{return $credentials['token'];}
 },function($b)use($op,$clock){
