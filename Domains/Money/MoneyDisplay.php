@@ -15,19 +15,21 @@ final class MoneyDisplay
     {
         if (!is_numeric($amount) || !is_finite((float) $amount)) { throw new \InvalidArgumentException('Enter a valid monetary amount.'); }
         $decimal = is_int($amount) ? PricingRule::decimal($amount) : number_format((float) $amount, 2, '.', '');
-        $style = class_exists(Currency::class) ? (app()->runningInConsole() ? Currency::find($currency) : once(static fn () => Currency::find($currency))) : null;
+        $readStyle = static fn () => Currency::query()->whereKey($currency)->toBase()->first(['prefix', 'suffix', 'format']);
+        $style = class_exists(Currency::class) ? (app()->runningInConsole() ? $readStyle() : once($readStyle)) : null;
         if ($style === null) { return self::exact($decimal, $currency) ?? $decimal.' '.$currency; }
         $price = new Price(['price' => ltrim($decimal, '-'), 'currency' => $style], tax: 0);
         return (str_starts_with($decimal, '-') ? '-' : '').$price->formatted->price;
     }
 
-    public static function exact(?string $amount, string $currency = 'USD', bool $code = false): ?string
+    public static function exact(?string $amount, string $currency = 'USD', bool $code = false, bool $keepScale = false): ?string
     {
         if ($amount === null || !preg_match('/^[A-Z]{3}$/D', $currency) || !preg_match('/^([+-]?)(\d{1,18})(?:\.(\d{1,8}))?$/D', $amount, $parts)) { return null; }
         $sign = $parts[1] === '-' ? '-' : '';
         $whole = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', ltrim($parts[2], '0') ?: '0');
         $symbol = self::SYMBOLS[$currency] ?? '';
-        return $sign.$symbol.$whole.'.'.str_pad(rtrim($parts[3] ?? '', '0'), 2, '0').($code || $symbol === '' ? ' '.$currency : '');
+        $fraction = $parts[3] ?? '';
+        return $sign.$symbol.$whole.'.'.str_pad($keepScale ? $fraction : rtrim($fraction, '0'), 2, '0').($code || $symbol === '' ? ' '.$currency : '');
     }
 
     public static function notice(string $value, bool $allowZero = false): string
