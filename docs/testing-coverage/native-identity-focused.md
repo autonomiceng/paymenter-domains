@@ -14,7 +14,7 @@ or route reference qualifies for this conservative selection; it does not establ
 that the changed marker branch executes in that test. No suite category is selected
 as a substitute for this dependency inventory.
 
-The command below selects the 284 offline tests (271 regular and 13 installed) through
+The command below selects the 228 offline tests (217 regular and 11 installed) through
 the existing selector. Run installed tests with the full resource slot. The two
 MariaDB scenario registrations are recorded separately below; they require a supplied
 MariaDB environment and are not included in offline pass counts.
@@ -32,15 +32,15 @@ python3 scripts/test.py --jobs 2 --only \
   tests/adoption-preview-test.php tests/adoption-renewal-intent-test.php \
   tests/adoption-storage-test.php tests/api-test.php \
   tests/balance-recording-rule-test.php tests/binding-test.php \
-  tests/cart-admission-test.php tests/catalogue-sync-test.php \
-  tests/catalogue-test.php tests/contact-setup-test.php \
+  tests/cart-admission-test.php \
+  tests/contact-setup-test.php \
   tests/curl-transport-test.php \
   tests/customer-tags-test.php tests/demo-data-test.php \
   tests/doh-settings-test.php \
   tests/domain-page-test.php \
   tests/domain-summary-managed-test.php \
   tests/domains-list-rows-test.php tests/domains-list-test.php \
-  tests/enom-catalogue-test.php tests/enom-curl-test.php \
+  tests/enom-curl-test.php \
   tests/enom-exchange-test.php tests/enom-identity-test.php \
   tests/enom-money-test.php tests/enom-pricing-test.php \
   tests/enom-protocol-test.php tests/enom-read-test.php \
@@ -65,7 +65,7 @@ python3 scripts/test.py --jobs 2 --only \
   tests/native-projection-test.php tests/native-renewal-guard-test.php \
   tests/native-server-settings-test.php tests/native-service-refusal-holding-test.php \
   tests/native-service-refusal-test.php tests/native-stock-test.php \
-  tests/observation-budget-test.php tests/observation-catalogue-test.php \
+  tests/observation-budget-test.php \
   tests/observation-namesilo-test.php tests/observation-records-test.php \
   tests/observation-test.php tests/operation-claim-lifecycle-test.php \
   tests/operation-claims-test.php tests/operation-clock-test.php \
@@ -108,7 +108,7 @@ python3 scripts/test.py --jobs 2 --only \
   tests/runtime-records-test.php tests/runtime-wire-management-test.php \
   tests/runtime-wire-registration-test.php tests/runtime-wire-renewal-test.php \
   tests/runtime-worker-test.php tests/schema-identifiers-test.php \
-  tests/schema-test.php tests/seller-policy-test.php \
+  tests/schema-test.php \
   tests/seller-switch-lifecycle-enom-register-test.php tests/seller-switch-lifecycle-enom-transfer-test.php \
   tests/seller-switch-lifecycle-namesilo-register-test.php tests/seller-switch-lifecycle-namesilo-transfer-test.php \
   tests/seller-switch-lifecycle-test.php tests/seller-switch-namesilo-renewal-test.php \
@@ -126,9 +126,9 @@ python3 scripts/test.py --jobs 2 --only \
   tests/staff-renewal-release-parity-test.php tests/staff-renewal-release-test.php \
   tests/staff-request-page-test.php tests/staff-review-history-test.php \
   tests/staff-settings-history-test.php tests/staff-table-grants-test.php \
-  tests/staff-tld-actions-test.php tests/staff-tld-grants-test.php \
-  tests/staff-tld-page-test.php tests/staff-tld-reads-test.php \
-  tests/staff-tld-writes-test.php tests/staff-transfer-release-parity-test.php \
+  tests/staff-tld-grants-test.php \
+  tests/staff-tld-page-test.php \
+  tests/staff-transfer-release-parity-test.php \
   tests/staff-ui-polish-test.php \
   tests/status-pages-test.php tests/status-pill-test.php \
   tests/status-sets-test.php tests/storefront-cache-test.php \
