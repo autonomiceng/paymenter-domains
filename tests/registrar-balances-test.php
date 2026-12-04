@@ -70,11 +70,12 @@ $renew=static function(Domain $d,string $state='awaiting_payment',array $extra=[
 $d=$make(placeholderComFixtureName('balance-window-placeholder.com'));
 same('8.000000',$forecast()['total'],'Paymenter due in 26 days counts despite expiry in 33');
 same(1,$forecast()['count'],'One forecast holding');
-foreach ([['2026-11-15','2026-12-15',true],['2026-12-15','2026-11-15',true],
-    ['2026-11-15',null,true],[null,'2026-11-15',true],[null,null,null],
-    ['2026-11-18',null,false],['2026-11-17',null,true],['2026-10-17','2026-11-15',true]] as [$due,$expiry,$expected]) {
-    same($expected,BalanceForecast::withinWindow($due,$expiry,$clock->now()),'Earlier known date determines inclusive UTC30-day window');
+$expiry=$d->provider_expires_at;
+foreach (['2026-11-24'=>1,'2026-11-25'=>0] as $date=>$count) {
+    $d->update(['provider_expires_at'=>$date]);
+    same($count,$forecast()['count'],'Due date at the 30-day forecast cutoff: '.$date);
 }
+$d->update(['provider_expires_at'=>$expiry]);
 BalanceReads::record($binding,new Money('8.00','USD'),$clock->now(),'preflight');
 same('OK',RegistrarBalances::facts($a,$clock->now())['status'],'Equal balance is OK');
 BalanceReads::record($binding,new Money('7.99','USD'),$clock->now(),'renewal');

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, Transition};
-use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
@@ -144,7 +144,7 @@ final readonly class RenewalCycles
     /** Late invoices keep their own precise deadline, rather than immediately closing at the old expiry. */
     public static function expiredInvoice(Operation $op, \DateTimeImmutable $now): bool
     {
-        return ($until=LateRenewalQuote::deadline($op))!==null ? $now >= $until : $op->base_expires_at?->format('Y-m-d') <= $now->format('Y-m-d');
+        return ($until=LateRenewalQuote::deadline($op))!==null ? $now >= $until : BillingCalendar::reached($op->base_expires_at?->format('Y-m-d'), $now);
     }
     /** An early renewal nobody paid closes after a week, or at once when staff cancel its invoice: nothing is owed yet and the scheduled invoice still comes on its date. */
     public function closeEarlyUnpaid(int $domainId): void
@@ -167,7 +167,7 @@ final readonly class RenewalCycles
         if ($op->action !== 'renew' || $op->state !== 'awaiting_payment') { return null; }
         try { $calendar = $op->policy['calendar'] ?? null; } catch (\Throwable) { return null; }
         $issue = $calendar['issue'] ?? null; $due = $calendar['due'] ?? null;
-        return is_string($issue) && is_string($due) && ($now ?? app(Clock::class)->now())->format('Y-m-d') < $issue ? $due : null;
+        return is_string($issue) && is_string($due) && !BillingCalendar::reached($issue, $now ?? app(Clock::class)->now()) ? $due : null;
     }
     public static function closedEarly(Operation $op): bool
     {

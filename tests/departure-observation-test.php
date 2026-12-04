@@ -45,7 +45,7 @@ $cases['absence-status']=static function()use($fixed):void {extract($fixed);
             $check(true,HoldingReadRetry::absent($fresh),'Absence survives without positive ownership: '.$label);
             $check(true,RenewalOwnership::blocked($fresh),'Collection remains fenced: '.$label);
             $check(true,DepartureChecks::suspected($fresh),'Departure stays suspected: '.$label);
-            $check('departure_suspected',DomainStates::managed($fresh,null,$clock->now()->format('Y-m-d'),false)[0],'Derived state is retained: '.$label);
+            $check('departure_suspected',DomainStates::managed($fresh,null,null,false)[0],'Derived state is retained: '.$label);
             $check(1,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',RenewalOwnership::REVIEW)->whereNull('resolved_at')->count(),'The single review alert stays open: '.$label);
         }
         $clock->instant=$clock->now()->modify('+61 seconds');$observation->fault='';

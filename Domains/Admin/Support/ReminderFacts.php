@@ -45,7 +45,7 @@ final class ReminderFacts
             if($before){rsort($values,SORT_NUMERIC);}else{sort($values,SORT_NUMERIC);}
             return $values;
         };
-        $before=$days($r?->before_days,[60,30,7,1],true);$after=$days($r?->after_days,[3],false);
+        $before=$days($r?->before_days,array_reverse(ReminderSchedules::DEFAULT_BEFORE),true);$after=$days($r?->after_days,ReminderSchedules::DEFAULT_AFTER,false);
         return $before===null||$after===null?null:[$before,$after];
     }
     public static function schedule(int $server):array
@@ -60,7 +60,7 @@ final class ReminderFacts
         $binding=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->value('account_fingerprint');
         return ['Catalogue refresh'=>TldFacts::refreshState($server),
             'Customer reminders'=>$r?($r->account_fingerprint!==$binding?'On hold, account changed':($r->enabled?'On':'Off')):'Not configured',
-            'Days before expiry'=>$r?$days($r->before_days,true):'60, 30, 7, 1','Days after expiry'=>$r?$days($r->after_days):'3',
+            'Days before expiry'=>$r?$days($r->before_days,true):implode(', ',array_reverse(ReminderSchedules::DEFAULT_BEFORE)),'Days after expiry'=>$r?$days($r->after_days):implode(', ',ReminderSchedules::DEFAULT_AFTER),
             'Notification safety'=>'Unknown expiry or price alerts staff. Queued mail is not delivery confirmation.'];
     }
 }

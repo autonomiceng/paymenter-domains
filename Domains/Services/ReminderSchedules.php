@@ -9,6 +9,9 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 /** New connections enroll with reminder delivery enabled. */
 final class ReminderSchedules
 {
+    public const DEFAULT_BEFORE = [1, 7, 30, 60];
+    public const DEFAULT_AFTER = [3];
+
     /** Null means unreadable saved data, not an empty schedule. */
     public static function storedDays(mixed $value):?array
     {
@@ -35,7 +38,7 @@ final class ReminderSchedules
             $row=DB::table('domains_reminder_schedules')->where('server_id',$serverId)->lockForUpdate()->first();
             if($row){if($row->account_fingerprint!==$a->account_fingerprint){throw new \DomainException('Reminder account changed.');}return;}
             $schedule=['server_id'=>$serverId,'account_fingerprint'=>$a->account_fingerprint,
-                'enabled'=>true,'before_days'=>'[1,7,30,60]','after_days'=>'[3]'];
+                'enabled'=>true,'before_days'=>json_encode(self::DEFAULT_BEFORE),'after_days'=>json_encode(self::DEFAULT_AFTER)];
             DB::table('domains_reminder_schedules')->insert($schedule);
         });
     }

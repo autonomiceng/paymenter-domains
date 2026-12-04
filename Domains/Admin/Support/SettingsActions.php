@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\SettingsCatalogue;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\Fact, Presentation\Reader, Presentation\State, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Services\StaffReason;
 use Filament\Actions\{Action,ActionGroup};
 use Filament\Forms\Components\{Checkbox,Hidden,Radio,Select,Textarea,TextInput};
@@ -319,9 +319,9 @@ final class SettingsActions
             }
             if($name==='renewal_billing'){
                 $billing=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::read($server);
-                $fields[]=TextInput::make('issue_days')->label('Issue invoices this many days before expiry')->integer()->minValue(2)->maxValue(365)->required()->default(fn()=>$billing()['issue_days']??21)->helperText('Default 21. Must be more than the due days; at most 365.')
+                $fields[]=TextInput::make('issue_days')->label('Issue invoices this many days before expiry')->integer()->minValue(BillingCalendar::MIN_DUE + 1)->maxValue(BillingCalendar::MAX_ISSUE)->required()->default(fn()=>$billing()['issue_days']??BillingCalendar::DEFAULT_ISSUE)->helperText('Default '.BillingCalendar::DEFAULT_ISSUE.'. Must be more than the due days; at most '.BillingCalendar::MAX_ISSUE.'.')
                     ->rule(fn(\Filament\Schemas\Components\Utilities\Get $get)=>FieldRules::rule(static function(mixed $value,\Closure $fail)use($get):void {$due=filter_var($get('due_days'),FILTER_VALIDATE_INT);if($due!==false&&filter_var($value,FILTER_VALIDATE_INT)!==false&&(int)$value<=$due){$fail('Must be more than the due days ('.$due.').');}}));
-                $fields[]=TextInput::make('due_days')->label('Invoices fall due this many days before expiry')->integer()->minValue(1)->maxValue(364)->required()->default(fn()=>$billing()['due_days']??7)->helperText('Default 7. At least 1.');
+                $fields[]=TextInput::make('due_days')->label('Invoices fall due this many days before expiry')->integer()->minValue(BillingCalendar::MIN_DUE)->maxValue(BillingCalendar::MAX_ISSUE - 1)->required()->default(fn()=>$billing()['due_days']??BillingCalendar::DEFAULT_DUE)->helperText('Default '.BillingCalendar::DEFAULT_DUE.'. At least '.BillingCalendar::MIN_DUE.'.');
             }
             if($name==='unpaid_hold'){
                 $hold=\Paymenter\Extensions\Servers\Domains\Services\UnpaidHoldSetting::class;

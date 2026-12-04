@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\{Admin\Support\Staff, Catalogue\TermSupport};
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\Staff, Catalogue\TermSupport, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
@@ -92,8 +92,9 @@ final class AdoptionCommit
             $d->attachAdoption($lock, (int) $a->id);
             NativeDomainGuard::adopt($lock, $d, $a);
             AdoptionHistory::link($lock, $d, $a, $now);
-            if ($e['calendar']['issue'] <= $now->format('Y-m-d') || $e['retail']['staff_alert'] !== null) {
-                $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => $e['calendar']['issue'] <= $now->format('Y-m-d'), 'near_due' => $e['calendar']['due'] <= $now->format('Y-m-d'), 'price' => $e['retail']['staff_alert']]]]);
+            $insideIssueWindow = BillingCalendar::reached($e['calendar']['issue'], $now);
+            if ($insideIssueWindow || $e['retail']['staff_alert'] !== null) {
+                $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => $insideIssueWindow, 'near_due' => BillingCalendar::reached($e['calendar']['due'], $now), 'price' => $e['retail']['staff_alert']]]]);
             }
             return $d->fresh();
         }); // Every duplicate/deadlock/timeout aborts the complete transaction; never catch and continue.

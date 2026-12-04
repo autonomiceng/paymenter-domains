@@ -1,9 +1,10 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomTestRenewal, EnomTestSendLimit, EnomTestSendLimitSchema, NativeDomainGuard, Refunds, RuntimePorts, RuntimeWork, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRenewal, EnomTestSendLimit, EnomTestSendLimitSchema, NativeDomainGuard, Refunds, RuntimePorts, RuntimeWork, StaffOperationReview, StaffOperations};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $renewalGroup='policy';
 $renewalCases=['success', 'calendar'];
@@ -25,7 +26,7 @@ $server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],[
 try{$billing->invoice($holders['success']->id,$user);throw new LogicException('Manual gate stays off');}catch(Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible){}
 $server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
 $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
-$calendar=DomainBilling::calendar($holders['calendar']);same(['expiry'=>'2027-10-21','issue'=>'2027-09-30','due'=>'2027-10-14'],$calendar,'Installed billing calendar uses day boundaries');
+$calendar=BillingCalendar::dates($holders['calendar']->provider_expires_at);same(['expiry'=>'2027-10-21','issue'=>'2027-09-30','due'=>'2027-10-14'],$calendar,'Installed billing calendar uses day boundaries');
 foreach(['2027-09-29','2027-10-14'] as $day){$clock->at=new DateTimeImmutable($day.'T00:00:00Z');try{$billing->invoice($holders['calendar']->id);throw new LogicException('Calendar boundary must refuse');}catch(Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible){}}
 $clock->at=new DateTimeImmutable('2027-09-30T00:00:00Z');$calendarInvoice=$billing->invoice($holders['calendar']->id);same('2027-10-14',$calendarInvoice->due_at->format('Y-m-d'),'Issue day creates due-day debt');
 $nativeSuccessful=true;
