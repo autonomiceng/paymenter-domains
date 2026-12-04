@@ -18,7 +18,7 @@ final class LocalAccountEnrollment
         $environment = Environment::tryFrom((string) config('domains.namesilo_account.environment', ''));
         if (!$environment) { return false; }
         if (NameSiloSandbox::enabled()) { throw new \DomainException('Choose one NameSilo enrollment composition.'); }
-        $registry->register('namesilo', ['api_key'], new NameSilo\AccountVerifier,
+        $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], new NameSilo\AccountVerifier,
             static function(AccountBinding $binding) use ($environment): NameSilo\Driver {
                 if($binding->environment!==$environment){throw new \DomainException('Credential environment changed.');}
                 $clock=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);

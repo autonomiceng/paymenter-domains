@@ -30,11 +30,12 @@ final class NameSiloFeatureSettings
     /** A retained executor cannot outlive a staff switch change. */
     public static function stamp(AccountBinding $b): string
     {return hash('sha256',json_encode(Server::findOrFail($b->serverId)->settings()->whereIn('key',array_map(static fn($f)=>'domains_namesilo_'.$f,['renewal','management','transfer']))->orderBy('key')->pluck('value','key')->all(),JSON_THROW_ON_ERROR));}
-    public static function review(StaffSettingsReview $r,array $data,string $feature): void
+    public static function review(StaffSettingsReview $r,array $data,string $feature,?AccountBinding $binding=null): void
     {
         if(!in_array($feature,['renewal','management','transfer'],true)||!in_array($r->action,['test_'.$feature,'live_'.$feature,'activate'],true)){throw new \DomainException('NameSilo feature review required.');}
-        $r->local(static function()use($r,$data,$feature):void {
+        $r->local(static function()use($r,$data,$feature,$binding):void {
             $b=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());$on=($data['accept']??false)===true;
+            $binding?->requireMatch($b);
             $live=$b->environment===Environment::Live;
             if($b->registrarKey!=='namesilo'||(str_starts_with($r->action,'live_')||$r->action==='activate')!==$live
                 ||($on&&!self::enabled($b,$feature))){throw new \DomainException('NameSilo feature is off on this site.');}

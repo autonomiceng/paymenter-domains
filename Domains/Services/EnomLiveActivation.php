@@ -5,8 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\OfferReadiness;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,HistoryAcceptance,PriceSnapshot};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Price,SalesPolicy,Tld};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment,HistoryAcceptance};
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** Local activation only. Provider evidence comes from reviewed deployment input, never a staff checkbox or TEST defaults. */
 final class EnomLiveActivation
 {
@@ -20,7 +21,7 @@ final class EnomLiveActivation
         // Suggest transfers only for an unreviewed account. A saved Off (including an old
         // activation that left transfer unsaved) must never become On merely by reopening Activate.
         $key=$b->registrarKey==='namesilo'?'domains_namesilo_transfer':EnomLive::key($b,EnomTestTransfer::KEY);
-        if(self::receipt($a)!==[]||Server::findOrFail($b->serverId)->settings()->where('key',$key)->exists()){
+        if(self::engine($a)->receipt($a)!==[]||Server::findOrFail($b->serverId)->settings()->where('key',$key)->exists()){
             $out['transfer']=$out['transfer']&&EnomTestTransfer::stored($b);
         }
         return $out;
@@ -34,21 +35,16 @@ final class EnomLiveActivation
         $stamp=self::engine($a)->stamp($a,$balance);$offers=OfferReadiness::routed();
         return $offers?hash('sha256',json_encode([$stamp,$offers->stamp($a)],JSON_THROW_ON_ERROR)):$stamp;
     }
-    private static function balance(Account $a): ?object {return self::engine($a)->balance($a);}
-    private static function evidence(AccountBinding $b): array {return self::engine($b)->evidence($b);}
-    private static function history(AccountBinding $b,array $e,string $feature): HistoryAcceptance {return self::engine($b)->history($b,$e,$feature);}
     public static function requireHistory(HistoryAcceptance $h): void {self::engine($h->binding)->requireHistory($h);}
     public static function current(AccountBinding $b): bool {return self::engine($b)->current($b);}
     public static function registrationAccepted(AccountBinding $b): bool {return self::engine($b)->registrationAccepted($b);}
-    private static function receipt(Account $a): array {return self::engine($a)->receipt($a);}
     public static function enabling(Account $a,array $features): array
     {
         $b=AccountBindings::binding($a);
-        return self::engine($b)->enabling($a,$features,['registration'=>(self::receipt($a)['registration']??false)===true,
+        return self::engine($b)->enabling($a,$features,['registration'=>(self::engine($a)->receipt($a)['registration']??false)===true,
             'renewal'=>EnomTestRenewal::stored($b),'management'=>EnomTestManagement::stored($b),'transfer'=>EnomTestTransfer::stored($b)]);
     }
-    public static function problems(Account $a,array $features): array {return self::readiness($a,$features);}
-    private static function readiness(Account $a,array $features,?array $projection=null): array
+    public static function problems(Account $a,array $features,?array $projection=null): array
     {
         return self::engine($a)->problems($a,$features,static function()use($a,$features,$projection):void {
             $review=$projection??self::priceReview($a,$features);
@@ -69,7 +65,9 @@ final class EnomLiveActivation
         if($b->environment!==Environment::Live){return;}
         if($r->action!=='activate'&&!self::current($b)){throw new \DomainException('Activate live sales first. Open the registrar account to see what is missing.');}
         self::requireReady(Account::where('server_id',$b->serverId)->sole(),[$feature=>true]);
-        if(in_array($feature,['renewal','transfer'],true)){HistoryAcceptances::saveLocked(self::history($b,self::evidence($b),$feature));}
+        if(in_array($feature,['renewal','transfer'],true)){
+            $engine=self::engine($b);HistoryAcceptances::saveLocked($engine->history($b,$engine->evidence($b),$feature));
+        }
     }
     /** @return bool whether Orders went from off to on, so every offer must be republished */
     public static function review(StaffSettingsReview $r,array $data): bool
@@ -77,32 +75,31 @@ final class EnomLiveActivation
         if($r->action!=='activate'||$r->tldId!==null||($data['confirmed']??null)!==true){throw new \DomainException('Confirm Activate on the registrar account.');}
         $features=[];foreach(self::FEATURES as $feature){if(!is_bool($data[$feature]??null)){throw new \DomainException('Choose the Live features to activate.');}$features[$feature]=$data[$feature];}
         $r->input($features);
-        $resumed=false;
-        $r->local(static function()use($r,$features,&$resumed):void {
-            $resumed=false;$a=Account::where('server_id',$r->serverId)->sole();$b=AccountBindings::binding($a);
+        return $r->local(static function()use($r,$features):bool {
+            $a=Account::where('server_id',$r->serverId)->sole();$b=AccountBindings::binding($a);
             if(!in_array($b->registrarKey,['enom','namesilo'],true)||$b->environment!==Environment::Live){throw new \DomainException('Live registrar account required.');}
-            $enabling=self::enabling($a,$features);$receipt=self::receipt($a);
+            $engine=self::engine($b);$enabling=self::enabling($a,$features);$receipt=$engine->receipt($a);
             if($enabling){
-                self::requireReady($a,$enabling);$e=self::evidence($b);
-                $receipt=self::engine($b)->receiptFor($b);
-                if($enabling['registration']??false){HistoryAcceptances::saveLocked(self::history($b,$e,'registration'));}
+                self::requireReady($a,$enabling);$e=$engine->evidence($b);
+                $receipt=$engine->receiptFor($b);
+                if($enabling['registration']??false){HistoryAcceptances::saveLocked($engine->history($b,$e,'registration'));}
             }
-            foreach(['renewal'=>EnomTestRenewal::class,'management'=>EnomTestManagement::class,'transfer'=>EnomTestTransfer::class] as $feature=>$class){
-                $on=$feature==='renewal'?EnomTestRenewal::on($b):$class::stored($b);
-                if(!$features[$feature]&&!$on){continue;}
+            $settings=RegistrarRegistry::settings($b);
+            foreach(['renewal','management','transfer'] as $feature){
+                if(!$features[$feature]&&!$settings->switch($feature)['on']){continue;}
                 if(!User::findOrFail($r->actorId)->hasPermission(StaffSettingsReview::permission('live_'.$feature))){throw new \DomainException('Current staff permissions required.');}
-                if(!$features[$feature]||isset($enabling[$feature])){$class::review($r,['accept'=>$features[$feature],'verified'=>true]);}
+                if(!$features[$feature]||isset($enabling[$feature])){$settings->review($feature,$r,['accept'=>$features[$feature],'verified'=>true]);}
             }
             $s=Server::findOrFail($r->serverId)->settings()->firstOrNew(['key'=>self::KEY]);
             $s->encrypted=true;$s->type='string';$s->value=json_encode([...$receipt,'registration'=>$features['registration']],JSON_THROW_ON_ERROR);$s->save();
             StorefrontCatalogueCache::invalidateAfterCommit();
-            if($enabling){$resumed=!$a->processing_enabled;app(AccountBindings::class)->setProcessing($r->serverId,true,static function($server,$account):void {app(AccountBindings::class)->requireReadableLocked($server,$account);});}
+            if($enabling){app(AccountBindings::class)->setProcessing($r->serverId,true,static function($server,$account):void {app(AccountBindings::class)->requireReadableLocked($server,$account);});}
+            return $enabling!==[]&&!$a->processing_enabled;
         });
-        return $resumed;
     }
     public static function summary(Account $a,?array $features=null): array
     {
-        $features??=self::defaults($a);$b=AccountBindings::binding($a);$balance=self::balance($a);$details=[];
+        $features??=self::defaults($a);$b=AccountBindings::binding($a);$balance=self::engine($a)->balance($a);$details=[];
         $details[]=implode(', ',array_map(static fn($feature)=>ucfirst($feature).' '.($features[$feature]?'On':'Off'),self::FEATURES)).'.';
         $details[]='Account '.$b->fingerprint.', site '.($a->live_site??'Missing: verify the API connection').'.';
         $provider=$a->registrar_key==='namesilo'?'NameSilo':'Enom';
@@ -127,6 +124,6 @@ final class EnomLiveActivation
         return ['text'=>'Activate the selected Live features. '.$provider.' takes domain costs from this account’s balance.',
             'help'=>implode("\n",$details),'costs'=>$costs,'counts'=>$counts,'tlds'=>count(array_unique(array_column($costs,'tld'))),
             'range'=>$min===null?null:[PricingRule::decimal($min,4),PricingRule::decimal($max,4)],'exceptions'=>array_values($exceptions),'failures'=>$review['failures'],
-            'missing'=>self::readiness($a,$features,$review)];
+            'missing'=>self::problems($a,$features,$review)];
     }
 }

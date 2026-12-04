@@ -43,7 +43,7 @@ final class RegistrarFactories
         $sandbox=LocalAccountEnrollment::bootstrap($registry) || NameSiloSandbox::bootstrap($registry);
         $environment = \Paymenter\Extensions\Servers\Domains\Data\Environment::tryFrom((string)config('domains.enom_identity.environment', ''));
         if (!$environment) { return $sandbox; }
-        $registry->register('enom', ['uid', 'token'], new Enom\AccountVerifier($environment),
+        $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], new Enom\AccountVerifier($environment),
             static function(AccountBinding $binding, #[\SensitiveParameter] array $credentials) use ($environment): Enom\CataloguePreview|Enom\EnomTestReconciliationReader {
                 if ($binding->environment !== $environment) { throw new IdentityRefused('identity_environment_refused'); }
                 if (!TestCatalogue::enabled($binding)) { throw new \DomainException('TEST catalogue reads are unavailable.'); }
@@ -71,7 +71,7 @@ final class RegistrarFactories
     public static function install(RegistrarRegistry $registry, ?AccountVerifier $enom = null, ?AccountVerifier $namesilo = null): void
     {
         if ($enom) {
-            $registry->register('enom', ['uid', 'token'], $enom, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): Enom\Driver {
+            $registry->register('enom', RegistrarRegistry::CREDENTIAL_KEYS['enom'], $enom, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): Enom\Driver {
                 $endings = self::endings($binding);
                 return new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token']), $endings);
             }, static fn(AccountBinding $binding, #[\SensitiveParameter] array $credentials): Enom\Driver =>
@@ -80,7 +80,7 @@ final class RegistrarFactories
                     new Enom\EnomAdoptionReader($binding, $credentials['uid'], $credentials['token'], Enom\ReadAdapter::transport(), $clock, Runtime::limiter()));
         }
         if ($namesilo) {
-            $registry->register('namesilo', ['api_key'], $namesilo, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): NameSilo\Driver {
+            $registry->register('namesilo', RegistrarRegistry::CREDENTIAL_KEYS['namesilo'], $namesilo, static function (AccountBinding $binding, #[\SensitiveParameter] array $credentials): NameSilo\Driver {
                 if ($caps=\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed()) {
                     $actions=array_values(array_filter(['register','renew','transfer'],static fn($action)=>$caps->endings($binding,$action)!==[]));
                     return new NameSilo\Driver(new NameSilo\Client($binding,$credentials['api_key']),$actions);

@@ -14,7 +14,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, EnomLiveActivation, EnomTestManagement, EnomTestRenewal, EnomTestTransfer, NativeServerGuard, NativeServiceRefusal, UnpaidHoldSetting, RenewalBillingSettings, RuntimePorts, CardFee, PricingRules, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, EnomLiveActivation, EnomTestRenewal, EnomTestTransfer, NativeServerGuard, NativeServiceRefusal, UnpaidHoldSetting, RenewalBillingSettings, RuntimePorts, CardFee, PricingRules, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 /** Rows for a registrar account's sections and System checks.
@@ -55,15 +56,15 @@ final class AccountChecklist
         $rows[]=$gates['register']===true?self::row('Registrations',$a->processing_enabled?'On':'Off',null,self::REGISTRATIONS,null,
             'Lets customers register new domains with this registrar. The site manages this setting.'):self::unavailable('Registrations',$off($gates['register']));
         $rows[]=self::transfers($a,$binding,$gates['transfer'],$off);
-        foreach(['renewal'=>['Renewals',EnomTestRenewal::class,self::RENEWALS],'management'=>['DNS, nameservers and contacts',EnomTestManagement::class,self::MANAGEMENT]] as $key=>[$label,$feature,$help]){
+        $settings=$binding?RegistrarRegistry::settings($binding):null;
+        foreach(['renewal'=>['Renewals',self::RENEWALS],'management'=>['DNS, nameservers and contacts',self::MANAGEMENT]] as $key=>[$label,$help]){
             if($key==='management'&&$a->registrar_key==='namesilo'){$help='Sends nameserver and contact changes to NameSilo. DNS records and DNSSEC are not offered for NameSilo.';}
+            $switch=$settings?->switch($key);
             $rows[]=match(true){
-                $binding===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
-                !$feature::enabled($binding)&&!$feature::stored($binding)&&!($key==='renewal'&&RenewalBillingSettings::anyOn((int)$a->server_id))=>self::unavailable($label,self::siteOff($a)),
-                default=>self::writeSwitch($a,$label,$key,$key==='renewal'?EnomTestRenewal::on($binding):$feature::stored($binding),$help)};
+                $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
+                !$switch['available']=>self::unavailable($label,self::siteOff($a)),
+                default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
         }
-        foreach($rows as &$row){if($row['label']==='DNS, nameservers and contacts'&&$row['value']==='On'){$row['cause']=$a->registrar_key==='namesilo'?'Staff and customers can change nameservers and contacts. DNS records and DNSSEC are not offered for NameSilo.':'Staff and customers can change these.';}}
-        unset($row);
         if ($binding !== null && $a->registrar_key === 'enom') {
             $on=\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::stored($binding);
             $ready=\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::available($binding);
@@ -97,10 +98,12 @@ final class AccountChecklist
     {
         $live=$a->environment==='live';$action=($live?'live_':'test_').$key;
         if($key==='renewal'){$help=self::billingHelp((int)$a->server_id,$help);}
-        return self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
+        $row=self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
             $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Paused until setup is approved. Use Activate to see what is missing.',null,$help),
             $key==='renewal'&&RenewalBillingSettings::read((int)$a->server_id)['issue_days']===null=>self::row($label,'Off',null,'Renewal billing is paused. Fix the invoice days first.',null,$help),
             default=>self::row($label,'Off',null,match($key){'transfer'=>self::transferCause(false),'renewal'=>'Turn on to bill and send renewals.','management'=>'Changes are paused until you approve them. Check setup, then turn on DNS, nameservers and contacts.',default=>null},$action,$help)});
+        if($key==='management'&&$row['value']==='On'){$row['cause']=$a->registrar_key==='namesilo'?'Staff and customers can change nameservers and contacts. DNS records and DNSSEC are not offered for NameSilo.':'Staff and customers can change these.';}
+        return $row;
     }
     private static function billingHelp(int $server,string $help): string
     {
@@ -280,12 +283,6 @@ final class AccountChecklist
         $rows[]=ReminderFacts::emails($server);
         if(($schedule=ReminderFacts::scheduleRow($server))!==null){$rows[]=$schedule;}
         return $rows;
-    }
-    /** Only Enom charges for this, and only the registrar account can say so. */
-    public static function whois(Account $a): ?array
-    {
-        if($a->registrar_key!=='enom'){return null;}
-        return self::row('WHOIS privacy','Not offered. '.TldFacts::registrar($a->registrar_key).' charges for it and '.\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company().' does not sell it yet.');
     }
     /** Failing checks first. @return array{failing:list<array>,passing:list<array>} */
     public static function system(): array

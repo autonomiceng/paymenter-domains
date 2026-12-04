@@ -5,18 +5,31 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, AdoptionSource, AdmittedRegistrarDriver, Clock, CredentialAuthenticator, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit, EnomTestCalls, IdentityRefused, LocalAccountEnrollment, NameSiloSandbox};
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits, EnomTestCallLimit, EnomTestCalls, IdentityRefused, LocalAccountEnrollment, NameSiloSandbox};
 
 /** The shared account registry: verifiers, credential fields and the provider reader factories for each registrar. */
 final class RegistrarRegistry
 {
+    public const CALL_LIMIT_MAX = ApiCallLimits::MAX;
+    public const CREDENTIAL_MAX = 4096;
+    public const CREDENTIAL_KEYS = ['enom' => ['uid', 'token'], 'namesilo' => ['api_key']];
+
+    /** Local settings remain readable after a provider's deployment is withdrawn. */
+    public static function settings(AccountBinding $binding): Accounts
+    {
+        return new Accounts($binding);
+    }
+
+    public static function callLimits(Account $account): ?array { return ApiCallLimits::forAccount($account); }
+
     private array $entries = [];
     private array $boundReaders = [];
 
     public function register(string $key, array $credentialKeys, AccountVerifier $verifier, \Closure $readerFactory, ?\Closure $balanceFactory = null, bool $accountReadsOnly = false,
         ?\Closure $registrationPreflightFactory = null, ?\Closure $adoptionReaderFactory = null, ?CredentialAuthenticator $authenticator = null): void
     {
-        if (!in_array($key, ['enom', 'namesilo'], true) || isset($this->entries[$key]) || $credentialKeys === []) {
+        if (!isset(self::CREDENTIAL_KEYS[$key]) || isset($this->entries[$key]) || $credentialKeys === []) {
             throw new \InvalidArgumentException('Unsupported or duplicate registrar.');
         }
         $keys = [];
@@ -63,7 +76,7 @@ final class RegistrarRegistry
         if (count($values) !== count($keys)) { throw new \InvalidArgumentException('Registrar credentials incomplete.'); }
         foreach ($keys as $name) {
             $value = $values[$name] ?? null;
-            if (!is_string($value) || trim($value) === '' || strlen($value) > 4096 || preg_match('//u', $value) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $value)) {
+            if (!is_string($value) || trim($value) === '' || strlen($value) > self::CREDENTIAL_MAX || preg_match('//u', $value) !== 1 || preg_match('/[\x00-\x1f\x7f]/', $value)) {
                 throw new \InvalidArgumentException('Registrar credentials invalid.');
             }
             $clean[$name] = $value;

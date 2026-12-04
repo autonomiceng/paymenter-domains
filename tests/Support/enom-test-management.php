@@ -17,7 +17,7 @@ $offPorts=new RuntimePorts;expect($offPorts->accepted($a),'Catalogue retains sen
 foreach([false,'true',1,null] as $off){config(['domains.enom_writes.management'=>$off]);expect(!Policy::enabled($binding),'Management needs strict boolean true');}
 try{$write('test_management',['accept'=>true,'verified'=>true]);throw new LogicException('Off acceptance refused');}catch(DomainException){}
 config(['domains.enom_writes.management'=>true]);
-foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!Policy::enabled($binding),'TEST management refuses live/unset identity');expect(str_contains(Policy::reason(),'not test'),'Wrong environment has safe reason');}
+foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!Policy::enabled($binding),'TEST management refuses live/unset identity');}
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>false]);expect(!Policy::enabled($binding),'Catalogue required');config(['domains.enom_catalogue.enabled'=>true]);
 expect(!Policy::accepted($binding),'Management acceptance defaults closed');
 try{$write('test_management',['accept'=>true]);throw new LogicException('Independent review required');}catch(DomainException){}

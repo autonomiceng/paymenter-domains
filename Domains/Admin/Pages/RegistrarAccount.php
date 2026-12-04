@@ -6,17 +6,18 @@ use App\Models\Server;
 use Filament\Actions\Action;
 use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Panel;
+use Filament\Notifications\Notification;
 use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,ApiCallLimitAction,BalanceCheck,LiveActivationAction,PaidUncertainty,PriceFreshnessAction,RegistrarFacts,RegistrarPage,RegistrarRows,SettingsActions,Sheet,Staff,TldFacts};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{AccountChecklist,LiveActivationAction,PaidUncertainty,PriceFreshnessAction,RegistrarFacts,RegistrarPage,RegistrarRows,SettingsActions,Sheet,Staff,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{DetailPage,Section};
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Fact,Reader,StaffTime,State};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomLiveActivation,SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomLiveActivation,RegistrarBalances,SiteDnsDefault};
 /** One registrar account (a Domains server): its own state in the head, then Account, Balance, Sales,
  * Renewals and Domain settings, with System checks on the rail. Reached from the Registrars list. Each switch sits with
  * what it controls; a link that came for a switch lands on it. A cause the head used to say opens the section it concerns. */
@@ -45,7 +46,15 @@ class RegistrarAccount extends DetailPage
     private function checklist(Account $account): array
     { return $this->checklist ??= array_column([...AccountChecklist::setup($account, $this->status()), ...AccountChecklist::renewals((int) $account->server_id)], null, 'label'); }
     private function balance(Account $account): array { return $this->balance ??= RegistrarFacts::balance($account); }
-    public function checkBalance(): void { BalanceCheck::run($this->account); }
+    public function checkBalance(): void
+    {
+        $server=$this->account;$code=app(RegistrarBalances::class)->refresh($server);$record=Account::where('server_id',$server)->first();
+        $toast=Notification::make()->title(match($code){'refreshed'=>'Balance updated','rate_limited'=>'Wait a minute before checking again.',default=>"Couldn't check balance"})
+            ->body(match($code){'configuration_unavailable'=>'Check the account settings in the System checks.',
+                'test_call_refused'=>$record?->environment==='live'?'Our live Enom safety check stopped this request. Check our daily safety limits on this page.':RegistrarFacts::testCallFacts($record),default=>null});
+        match($code){'refreshed'=>$toast->success(),'rate_limited'=>$toast->warning(),default=>$toast->danger()};
+        $toast->send();
+    }
     public function checkBalanceAction(): Action
     { return Sheet::button(Action::make('checkBalance')->label('Check balance')->visible(fn () => RegistrarFacts::connected($this->record(), $this->status()))->action(fn () => $this->checkBalance())); }
 
@@ -175,8 +184,9 @@ class RegistrarAccount extends DetailPage
     /** Enom charges for WHOIS privacy and this site does not sell it: Not for sale, with why. */
     private static function whois(Account $a): array
     {
-        $row = AccountChecklist::whois($a) ?? self::fact('WHOIS privacy', 'Free when supported by the TLD.');
-        return str_starts_with((string) $row['value'], 'Not offered. ') ? [...$row, 'value' => State::NotForSale->label(), 'cause' => substr((string) $row['value'], strlen('Not offered. '))] : $row;
+        return $a->registrar_key === 'enom'
+            ? self::fact('WHOIS privacy', State::NotForSale->label(), TldFacts::registrar($a->registrar_key).' charges for it and '.\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company().' does not sell it yet.')
+            : self::fact('WHOIS privacy', 'Free when supported by the TLD.');
     }
     private function accountRows(Account $a): array
     {
@@ -202,7 +212,7 @@ class RegistrarAccount extends DetailPage
     private function activityRows(Server $s, Account $a): array
     {
         $rows = [];
-        if ($calls = RegistrarFacts::calls($a)) { $rows[] = [...self::fact($a->environment === 'live' ? 'API calls, today (UTC)' : 'API calls, last 24 hours', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'edit' => true, 'buttons' => [ApiCallLimitAction::make($a, $this->reviewStamp)]]; }
+        if ($calls = RegistrarFacts::calls($a)) { $rows[] = [...self::fact($a->environment === 'live' ? 'API calls, today (UTC)' : 'API calls, last 24 hours', $calls['value'], $calls['sub'], $calls['help']), 'tone' => $calls['tone'], 'edit' => true, 'buttons' => [$this->setup('call_limits')]]; }
         try { $domains = DomainResource::getUrl('index', ['filters' => ['server_id' => ['value' => (string) $s->id]]]); } catch (\Throwable) { $domains = null; }
         $rows[] = [...self::fact('Domains', (string) Domain::where('server_id', $s->id)->count()), 'buttons' => [Sheet::link('view_domains', 'View domains', $domains)]];
         // Keep one link so the value and its counts remain readable on phones.

@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SystemClock};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Installation\{Installer,Verification};
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
@@ -15,26 +16,20 @@ class StaffSettingsWrites
         private readonly AccountBindings $bindings,private readonly bool $allowInjectedProbes=false) {}
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands
     {return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::class);}
-    /** The actual local Orders prerequisites, shared by the switch, its row and refusal toast. No prices or sends. */
-    public static function processingBlocker(Account $account): ?string
+    public static function workerBlocker(): ?string
     {
-        if(!in_array(config('cache.stores.'.config('cache.default').'.driver'),['redis','database','memcached'],true)){
-            return 'Use a shared cache (database, Redis or Memcached), then try Orders again.';
-        }
-        if(!in_array(config('session.driver'),['redis','database','memcached'],true)){
-            return 'Use shared sessions (database, Redis or Memcached), then try Orders again.';
-        }
-        if(!in_array(config('queue.connections.'.config('queue.default').'.driver'),['redis','database'],true)){
-            return 'Use a background queue (database or Redis), then start the queue worker.';
-        }
-        if((int)config('queue.connections.'.config('queue.default').'.retry_after',0)<900){
-            return 'Set the queue retry time to at least 900 seconds, then restart the queue worker.';
-        }
-        if(!app(RuntimePorts::class)->accepted($account)){
-            return 'The order runtime is not ready for this account. See Site setup in System checks.';
-        }
-        return null;
+        $shared = ['redis', 'database', 'memcached'];
+        $queue = 'queue.connections.'.config('queue.default');
+        return match (true) {
+            !in_array(config('cache.stores.'.config('cache.default').'.driver'), $shared, true) => 'Use a shared cache (database, Redis or Memcached), then try Orders again.',
+            !in_array(config('session.driver'), $shared, true) => 'Use shared sessions (database, Redis or Memcached), then try Orders again.',
+            !in_array(config($queue.'.driver'), ['redis', 'database'], true) => 'Use a background queue (database or Redis), then start the queue worker.',
+            (int) config($queue.'.retry_after', 0) < 900 => 'Set the queue retry time to at least 900 seconds, then restart the queue worker.',
+            default => null,
+        };
     }
+    public static function processingBlocker(Account $account): ?string
+    {return self::workerBlocker() ?? (app(RuntimePorts::class)->accepted($account) ? null : 'The order runtime is not ready for this account. See Site setup in System checks.');}
     public function connectionAvailable(?string $registrar=null): bool
     {return $this->allowInjectedProbes&&($registrar===null||$this->bindings->hasRegistrar($registrar));}
     /** Returns the publish summary for a default pricing change, or the TLDs left unpublished after resuming Orders or
@@ -56,9 +51,10 @@ class StaffSettingsWrites
         if($r->action==='late_renewal'){EnomLateRenewal::review($r,$data);return null;}
         // Going live turns Orders on when they were off, which makes every offer stale, as resuming Orders does.
         if($r->action==='activate'){return EnomLiveActivation::review($r,$data)?$this->republishSold($r->serverId):null;}
-        if(in_array($r->action,['test_management','live_management'],true)){EnomTestManagement::review($r,$data);return null;}
-        if(in_array($r->action,['test_renewal','live_renewal'],true)){EnomTestRenewal::review($r,$data);return null;}
-        if(in_array($r->action,['test_transfer','live_transfer'],true)){EnomTestTransfer::review($r,$data);return null;}
+        if(preg_match('/^(?:test|live)_(management|renewal|transfer)$/D',$r->action,$switch)){
+            $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());
+            RegistrarRegistry::settings($binding)->review($switch[1],$r,$data);return null;
+        }
         if($r->action==='renewal_billing'){RenewalBillingSettings::save($r,$data);return null;}
         if($r->action==='price_freshness'){return \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::save($r,$data)?$this->republishSold($r->serverId):null;}
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
@@ -105,9 +101,9 @@ class StaffSettingsWrites
                 if($enabled&&$live->environment==='live'){
                     $b=AccountBindings::binding($live);
                     if(!EnomLiveActivation::current($b)){throw new \DomainException('Activate live sales first. Open the registrar account to see what is missing.');}
-                    EnomLiveActivation::requireReady($live,['registration'=>EnomLiveActivation::registrationAccepted($b),'renewal'=>EnomTestRenewal::accepted($b),'management'=>EnomTestManagement::accepted($b),'transfer'=>EnomTestTransfer::accepted($b)]);
+                    EnomLiveActivation::requireReady($live,['registration'=>EnomLiveActivation::registrationAccepted($b),'renewal'=>EnomTestRenewal::accepted($b),'management'=>RegistrarRegistry::settings($b)->managementAccepted(),'transfer'=>EnomTestTransfer::accepted($b)]);
                 }
-                if((bool)Account::where('server_id',$r->serverId)->lockForUpdate()->firstOrFail()->processing_enabled===$enabled){throw new \DomainException('Processing state unchanged.');}
+                if((bool)$live->processing_enabled===$enabled){throw new \DomainException('Processing state unchanged.');}
                 $this->bindings->setProcessing($r->serverId,$enabled,function($server,$account):void {
                     Installer::legacy();
                     if(self::processingBlocker($account)!==null){
@@ -133,14 +129,14 @@ class StaffSettingsWrites
             $registrar=$r->action==='configure'?(string)($data['registrar']??''):(string)Account::where('server_id',$r->serverId)->value('registrar_key');
             if(!$this->connectionAvailable($registrar)){throw new \DomainException('Connection checks are unavailable.');}
             if($r->action==='configure'){
-                $credentials=$data['credentials']??($registrar==='enom'?['uid'=>$data['uid']??'','token'=>$data['token']??'']:['api_key'=>$data['api_key']??'']);
+                $credentials=$data['credentials']??$this->bindings->credentialInput($registrar,$data);
                 $this->bindings->configure($r->serverId,$registrar,Environment::from((string)($data['environment']??'')),$credentials,$r);return null;
             }
             $r->local(fn()=>null,'connection_requested');$phase='connection_refused';
             try{
-                $driver=$this->bindings->reader($r->serverId, true);$binding=$driver->binding();
+                $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->firstOrFail());
+                $driver=RegistrarRegistry::settings($binding)->balanceReader($this->bindings);
                 $result=BalanceReads::read($driver,new RequestContext($binding,RequestOrigin::Interactive,$now->modify('+10 seconds'),new RequestBudget(1),$clock,Runtime::limiter()),'manual');
-                $binding->requireMatch($result->binding);
                 \Illuminate\Support\Facades\DB::transaction(function()use($r,$result){$r->lockActor();$r->lockAccounts();$r->check(true);
                     $r->record($result->disposition===\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted?'connection_verified':'connection_unverified');});
                 if($result->disposition!==\Paymenter\Extensions\Servers\Domains\Data\Disposition::Accepted){throw new \DomainException('Connection not verified.');}$phase='connection_finished';
