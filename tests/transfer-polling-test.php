@@ -3,7 +3,8 @@
 declare(strict_types=1);
 // Native funding/authority locks and the real read adapter are needed to prove automatic completion without another purchase.
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances,OperationReconciliation};
+use Paymenter\Extensions\Servers\Domains\Services\HistoryAcceptances;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 $op=$prepare('automatic-wait');
 HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,8*86400,'namesilo_transfer_v1'));

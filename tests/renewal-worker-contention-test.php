@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationReconciliation, PricingRule, RegistrarAnswers, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PricingRule, RegistrarAnswers, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 
 [$op, $domain, $binding, $invoice] = $makeRenewal(placeholderComFixtureName('worker-overlap-placeholder.com'));
 $file = tempnam((string) getenv('TMPDIR'), 'renewal-workers-');

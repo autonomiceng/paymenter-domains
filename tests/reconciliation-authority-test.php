@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck;
-same(5,Paymenter\Extensions\Servers\Domains\Services\OperationReconciliation::POLL_LIMIT,'Shared engine poll limit stays five');
+same(5,Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT,'Shared engine poll limit stays five');
 foreach (['generation', 'cancelled', 'reversal', 'changed', 'paused'] as $race) {
     // These cases share the catalogue at the same fixture instant until processing is re-enabled.
     [$op, $binding] = $prepare(placeholderComFixtureName('authority-'.$race.'-placeholder.com'), refreshCatalogue: $race === 'generation');

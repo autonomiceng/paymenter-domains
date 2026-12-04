@@ -34,7 +34,7 @@ $dnsRegistry = new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Reg
 $dnsRegistry->register('enom', ['token'], $verify, fn ($b, $c) => new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
     new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b, 'account-enom', $c['token'], $dnsWire), [$fixtureEnding]));
 $dnsBindings = new \Paymenter\Extensions\Servers\Domains\Services\AccountBindings($dnsRegistry);
-$dnsReconcile = new \Paymenter\Extensions\Servers\Domains\Services\OperationReconciliation($claims, $dnsBindings, $clock);
+$dnsReconcile = new \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation($claims, $dnsBindings, $clock);
 $proofCommands = [ReadCommand::Info, ReadCommand::Renewal, ReadCommand::Lock, ReadCommand::Privacy, ReadCommand::Info, ReadCommand::Expiry, ReadCommand::Order];
 // Limiter admission is outside Client's transport catch. Driver must preserve programmer failures.
 [$op, $binding] = $prepare(reservedFixtureName('dns-programmer.example.com'));
