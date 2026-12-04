@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
+use Paymenter\Extensions\Servers\Domains\{Operations\Reconciliation\OperationTerminalProof, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionMapping;
 
@@ -40,7 +40,7 @@ final readonly class HoldingAnchor
                 if ($op->action !== 'renew' || $op->state !== 'succeeded') { continue; }
                 $historical = clone $d; $historical->provider_expires_at = $op->confirmed_expires_at;
                 if ($op->base_expires_at?->format('Y-m-d') !== $expiry
-                    || $op->base_expires_at?->addYearsNoOverflow((int) $op->term)->format('Y-m-d') !== $op->confirmed_expires_at?->format('Y-m-d') || ($op->policy['renewal']['confirmed_revision'] ?? null) !== $revision
+                    || TermSupport::extend($op->base_expires_at, (int) $op->term)?->format('Y-m-d') !== $op->confirmed_expires_at?->format('Y-m-d') || ($op->policy['renewal']['confirmed_revision'] ?? null) !== $revision
                     || $op->expected_expires_at?->format('Y-m-d') !== $op->confirmed_expires_at?->format('Y-m-d')
                     || !RenewalAuthority::completed($op, $historical, $binding)) { throw new \DomainException('Adoption renewal revision chain requires review.'); }
                 RenewalAuthority::requireCostAnchor($op);

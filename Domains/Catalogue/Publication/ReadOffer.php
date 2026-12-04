@@ -76,7 +76,7 @@ final readonly class ReadOffer implements \JsonSerializable
         $facts = $this->snapshot?->facts;
         $registrar = $this->binding->registrarKey; $tld = $this->decision->tld;
         return $this->snapshot?->accountReady && !$this->closed() && $facts?->fresh($now)
-            && in_array(1, $facts->terms['transfer'] ?? [], true)
+            && $facts->supports('transfer', 1)
             && RegistryInputs::supported($registrar, $tld, $facts->registryFields)
             && TransferPrecheck::acceptsEnding($registrar, $tld, $savedEndings, enomDefault: true);
     }

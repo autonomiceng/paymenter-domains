@@ -43,7 +43,7 @@ final class OfferState
         catch (\JsonException|\TypeError) { $defaults = []; }
         $readable = array_filter([
             'defaultSell' => is_bool($defaults['defaultSell'] ?? null),
-            'defaultLongest' => is_int($defaults['defaultLongest'] ?? null) && $defaults['defaultLongest'] >= 1 && $defaults['defaultLongest'] <= 10,
+            'defaultLongest' => is_int($defaults['defaultLongest'] ?? null) && TermSupport::valid($defaults['defaultLongest']),
             'defaultTransfers' => is_bool($defaults['defaultTransfers'] ?? null),
             'maxAnnualCost' => array_key_exists('maxAnnualCost', $defaults)
                 && ($defaults['maxAnnualCost'] === null || PricingRule::wholesale($defaults['maxAnnualCost']) !== null),

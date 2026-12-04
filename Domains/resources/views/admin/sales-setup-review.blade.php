@@ -134,7 +134,7 @@
                             <summary>2 to 10 year registrations for .{{ $suffix }}</summary>
                             @if ($blocked)
                                 <p>These draft prices are for reference.</p>
-                            @elseif (isset($row['longest_after']) && $row['longest_after'] < 10)
+                            @elseif (isset($row['longest_after']) && $row['longest_after'] < \Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::MAX_YEARS)
                                 <p>Registration limit is {{ $row['longest_after'] }} {{ $row['longest_after'] === 1 ? 'year' : 'years' }}.
                                     Prices for longer terms are shown for reference.</p>
                             @endif

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, DispatchSeal, DateEvidence, Disposition, Evidence, ExecutionRecord, ExpiryPrecision, Money, PersistedExecution, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionWindow};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\{Renewal\Execution\RenewalAttempt, Catalogue\TermSupport};
 final class ReconciliationEvidence
 {
     /** $server and $renewal: the binding's server with settings loaded and the renewal's attempt facts, for read-only callers that batch them. */
@@ -100,7 +100,7 @@ final class ReconciliationEvidence
         $earliest = $base->modify('+'.$attempt->query->years.' years')->modify('-2 days')->format('Y-m-d');
         $latest = ($attempt->beforeExpiry ? $base : $attempt->windowEnd)->modify('+'.$attempt->query->years.' years')->modify('+2 days')->format('Y-m-d');
         if ($attempt->query->action === \Paymenter\Extensions\Servers\Domains\Data\Action::Transfer) {
-            $expected = \Carbon\CarbonImmutable::instance($base)->addYearsNoOverflow($attempt->query->years)->format('Y-m-d');
+            $expected = TermSupport::extend($base, $attempt->query->years)->format('Y-m-d');
             if ($expiry !== $expected) { return null; }
         }
         // Provider dates may differ by a timezone boundary, but never by a missing year/term.

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalReservation};
 use App\Enums\InvoiceTransactionStatus;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\{Models\Operation, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 /** Caller owns HoldingLocks. No snapshot or status label grants spending authority. */
@@ -28,9 +28,9 @@ final class RenewalFunding
         if ($op->action !== 'renew' || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
             || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
-            || $op->currency !== 'USD' || (int) $op->term < 1 || (int) $op->term > 10
+            || $op->currency !== 'USD' || !TermSupport::valid((int) $op->term)
             || $op->base_expires_at?->format('Y-m-d') !== $d->provider_expires_at?->format('Y-m-d')
-            || $op->expected_expires_at?->format('Y-m-d') !== $op->base_expires_at?->addYearsNoOverflow((int) $op->term)->format('Y-m-d')
+            || $op->expected_expires_at?->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)?->format('Y-m-d')
             || ($r['confirmed_revision'] ?? null) !== $d->confirmed_revision || ($r['provider_domain_id'] ?? null) !== $d->provider_domain_id
             || ($r['term'] ?? null) !== (int) $op->term || ($r['product_id'] ?? null) !== (int) $s->product_id
             || ($r['annual_plan_id'] ?? null) !== (int) $s->plan_id || ($r['user_id'] ?? null) !== (int) $s->user_id

@@ -71,6 +71,6 @@ final class HoldingLocks
             ], JSON_THROW_ON_ERROR));
         };
         $stamp = $stampForHeldRows();
-        return compact('offer', 'identity_source', 'adoption', 'advisory', 'credit', 'staff', 'stamp', 'stampForHeldRows', 'prices', 'transactions', 'domain', 'service', 'product', 'plan', 'user', 'tax', 'server', 'account', 'settings', 'tld', 'operations', 'invoices', 'items', 'cancel', 'services', 'orders', 'products') + ['relatedProperties' => $nativeLocks['relatedProperties']];
+        return compact('catalogue', 'offer', 'identity_source', 'adoption', 'advisory', 'credit', 'staff', 'stamp', 'stampForHeldRows', 'prices', 'transactions', 'domain', 'service', 'product', 'plan', 'user', 'tax', 'server', 'account', 'settings', 'tld', 'operations', 'invoices', 'items', 'cancel', 'services', 'orders', 'products') + ['relatedProperties' => $nativeLocks['relatedProperties']];
     }
 }

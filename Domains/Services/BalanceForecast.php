@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFundingLedger;
+use Paymenter\Extensions\Servers\Domains\{Money\Allocations\RenewalFundingLedger, Catalogue\TermSupport};
 use App\Models\{Invoice,Server,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Adoption,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -97,7 +97,7 @@ final class BalanceForecast
     }
     private static function cost($rates,string $tld,int $years,\DateTimeImmutable $now): ?string
     {
-        if($years<1||$years>10){return null;}
+        if(!TermSupport::valid($years)){return null;}
         if(is_array($rates)){ $annual=$rates[$tld]??null; return $annual?->total===null?null:PricingRule::decimal(PricingRule::units($annual->total)*$years,4); }
         $p=$rates->first(fn($p)=>$p->tld===$tld&&(int)$p->term===$years);
         if(!$p||$p->wholesale===null||$p->unit!=='term_total'||!$p->observed_at||$p->observed_at>$now||!$p->fresh_until){return null;}

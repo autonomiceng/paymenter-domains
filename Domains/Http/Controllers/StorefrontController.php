@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use App\Models\Product;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\CartAdmission, Services\CartHandoffFailure, Services\CartLines, Services\PolicyEndings, Services\Storefront};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Services\CartAdmission, Services\CartHandoffFailure, Services\CartLines, Services\PolicyEndings, Services\Storefront, Catalogue\TermSupport};
 
 /** Dormant until39 explicitly loads routes, views and the shared native cart admission hooks. */
 final class StorefrontController extends Controller
@@ -27,7 +27,7 @@ final class StorefrontController extends Controller
         $raw = $this->string($request->query('name'), 300); $chosen = $this->string($request->query('tld'), 190);
         $preferred = in_array($chosen, $names, true) ? $chosen : self::defaultEnding($names);
         $parsed = $raw === '' ? ['sld' => null, 'ending' => null, 'error' => null] : self::parseName($raw, $names);
-        $term = self::term($request->query('term'));
+        $term = TermSupport::parse($request->query('term'));
         $notice = null;
         if ($parsed['ending'] !== null) {
             if (in_array($parsed['ending'], $names, true)) { $preferred = $parsed['ending']; }
@@ -101,7 +101,7 @@ final class StorefrontController extends Controller
             $result['key'] = FormKeys::issue($request, 'order:'.$result['domain']);
         }
         // Keep the line's term when offered, or show the shortest available term.
-        $term = self::term($request->input('term')) ?? ($replace['term'] ?? null);
+        $term = TermSupport::parse($request->input('term')) ?? ($replace['term'] ?? null);
         if ($term !== null && $result['status'] === 'available') {
             $result['term'] = $result['facts']->pick($term);
             $result['price'] = $result['terms'][$result['term']];
@@ -126,7 +126,7 @@ final class StorefrontController extends Controller
             return redirect()->route('domains.domains.search', ['name' => $input])->with('domains_notice', 'That cart line changed. Check your cart and try again.');
         }
         try {
-            $name = CanonicalName::normalize($input); $action = $request->input('action'); $term = self::term($request->input('term'));
+            $name = CanonicalName::normalize($input); $action = $request->input('action'); $term = TermSupport::parse($request->input('term'));
             if (!in_array($action, ['register', 'transfer'], true) || $term === null) { throw new \DomainException; }
             $this->add($name, $action, $term, $replace['id'] ?? null, $request->input('quoted_total', ''));
         } catch (\App\Exceptions\DisplayException $e) {
@@ -234,7 +234,4 @@ final class StorefrontController extends Controller
     }
 
     private function string(mixed $value, int $max): string { return is_string($value) ? trim(substr($value, 0, $max)) : ''; }
-
-    private static function term(mixed $value): ?int
-    { return is_string($value) && preg_match('/^(?:[1-9]|10)$/D', $value) ? (int) $value : null; }
 }

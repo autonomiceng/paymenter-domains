@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Adoption;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\{Admin\Support\Staff, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
@@ -68,7 +68,7 @@ final class AdoptionCommit
             $now = $this->clock->now();
             $expiry = new \DateTimeImmutable($e['expiry']['value'] ?? '1970-01-01T00:00:00Z');
             if ($a->state !== 'preview' || $a->environment !== 'live' || $extension['account']->environment !== 'live'
-                || $expiry <= $now || $expiry > $now->modify('+10 years')
+                || $expiry <= $now || TermSupport::beyondHorizon($expiry, $now)
                 || $a->observed_at->getTimestamp() !== (new \DateTimeImmutable($e['read_started_at']))->getTimestamp()
                 || new \DateTimeImmutable($e['read_ended_at']) > $now
                 || $a->observed_at > $now || $now >= $a->valid_until || $now >= $a->observed_at->modify('+120 seconds')

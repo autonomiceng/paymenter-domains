@@ -12,7 +12,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\{Arr, Collection, Facades\Auth, Facades\Crypt, Facades\Log};
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource;
+use Paymenter\Extensions\Servers\Domains\{Admin\Resources\TldResource, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{SettingsActions, Staff};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head, Partial};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\{RecordDetailPage, Section};
@@ -200,7 +200,7 @@ class SetUpSales extends RecordDetailPage
             $pricing['custom'] = 'Custom pricing';
         }
         $terms = ['keep' => "Keep each TLD's term"];
-        foreach (range(1, 10) as $years) {
+        foreach (TermSupport::years() as $years) {
             $terms[$years] = 'Up to '.$years.($years === 1 ? ' year' : ' years');
         }
         $custom = static fn(Get $get) => $get('pricing') === 'custom';
@@ -342,7 +342,7 @@ class SetUpSales extends RecordDetailPage
     private static function setupOptions(array $state): array
     {
         $term = $state['longest'] ?? 'keep';
-        $longest = $term === 'keep' ? null : filter_var($term, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10]]);
+        $longest = $term === 'keep' ? null : filter_var($term, FILTER_VALIDATE_INT, ['options' => ['min_range' => TermSupport::MIN_YEARS, 'max_range' => TermSupport::MAX_YEARS]]);
         if ($longest === false) {
             throw new \InvalidArgumentException('Invalid sales setup options.');
         }

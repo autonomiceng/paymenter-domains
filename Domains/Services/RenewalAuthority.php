@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
+use Paymenter\Extensions\Servers\Domains\{Operations\Reconciliation\OperationTerminalProof, Catalogue\TermSupport};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, ExpiryPrecision, Money, RenewalCode, RenewalRequest};
@@ -128,8 +128,8 @@ final readonly class RenewalAuthority
         $purchase = $op->acquisitionAttempt();
         $p = $renewal ? ($renewal->settlement()['evidence'] ?? []) : ($purchase?->reconciliation() ?? []);
         try { if ($op->action === 'transfer' && (($p['transfer_status'] ?? null) !== 'completed'
-            || !($base = $purchase?->transferAdmission()['base_expiry'] ?? null) || ($p['base_expiry'] ?? null) !== $base
-            || \Carbon\CarbonImmutable::parse($base)->addYearsNoOverflow($op->term)->format('Y-m-d') !== ($p['expiry'] ?? null))) { return false; } } catch (\Throwable) { return false; }
+            || !is_numeric($op->term) || !($base = $purchase?->transferAdmission()['base_expiry'] ?? null) || ($p['base_expiry'] ?? null) !== $base
+            || TermSupport::extend(\Carbon\CarbonImmutable::parse($base), (int) $op->term)->format('Y-m-d') !== ($p['expiry'] ?? null))) { return false; } } catch (\Throwable) { return false; }
         if ($op->state !== 'succeeded' || !in_array($op->action, ['register', 'renew', 'transfer'], true) || $op->service_id !== $domain->service_id
             || $op->server_id !== $domain->server_id || $op->registrar_key !== $domain->registrar_key
             || $op->account_fingerprint !== $binding->fingerprint || $op->authority_generation !== $domain->authority_generation

@@ -3,14 +3,14 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\{Registrars\Contract\CanonicalName, Catalogue\TermSupport};
 
 final readonly class Query
 {
     public function __construct(public string $name, public Action $action, public int $years)
     {
         self::requireName($name);
-        if ($years < 1 || $years > 10) { throw new \InvalidArgumentException('Invalid requested term.'); }
+        if (!TermSupport::valid($years)) { throw new \InvalidArgumentException('Invalid requested term.'); }
     }
     /** Require already canonical ASCII identity; storefront normalization/eligibility is separate. */
     public function matches(self $other): bool

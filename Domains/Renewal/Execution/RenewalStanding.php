@@ -2,7 +2,7 @@
 // Enom d1392a8 managed renewal execution; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalReservation;
+use Paymenter\Extensions\Servers\Domains\{Money\Allocations\RenewalReservation, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, RenewalCode};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -20,7 +20,7 @@ final class RenewalStanding
             if (!EnomLateRenewal::accepted(AccountBindings::binding($l['account']))) { throw new RenewalHold(EnomLateRenewal::PAUSED, 'Late renewal Off for this account.'); }
         }
         if ($l['domain']->renewal_policy['automatic_spend_paused'] ?? false) { throw new RenewalHold('renewal_spend_paused', 'Renewal spending paused.'); }
-        if ($op->expected_expires_at > $this->clock->now()->modify('+10 years')) { throw new \DomainException('Renewal term too long.'); }
+        if (TermSupport::beyondHorizon($op->expected_expires_at, $this->clock->now())) { throw new \DomainException('Renewal term too long.'); }
         $funding = RenewalFunding::requireCurrent($op, $l);
         if ($funding instanceof RenewalReservation) {
             // A gateway refund can reduce available money without changing any reserved native posting.

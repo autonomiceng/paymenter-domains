@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 
+use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
+
 final readonly class Capability
 {
     public array $terms;
@@ -11,7 +13,7 @@ final readonly class Capability
         if (count($terms) !== count(array_unique($terms, SORT_REGULAR))) { throw new \InvalidArgumentException('Duplicate capability terms.'); }
         $copy = [];
         foreach ($terms as $term) {
-            if (!is_int($term) || $term < 1 || $term > 10) { throw new \InvalidArgumentException('Invalid capability term.'); }
+            if (!is_int($term) || !TermSupport::valid($term)) { throw new \InvalidArgumentException('Invalid capability term.'); }
             $copy[] = $term;
         }
         $this->terms = $copy;

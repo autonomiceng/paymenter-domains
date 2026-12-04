@@ -88,7 +88,7 @@ final class Projection
         foreach (['register', 'transfer'] as $action) {
             $available = [];
             $featureReady = !$this->feature || ($this->feature)($snapshot->feed->binding(),$action) && ($this->feature)($snapshot->feed->binding(),'renew');
-            foreach ($action === 'register' ? range(1, 10) : [1] as $term) {
+            foreach (TermSupport::publicYears($action) as $term) {
                 $q = new Query($snapshot->feed->binding(), [$tld->tld], $action, $term);
                 $decision = $evaluator->evaluate($snapshot, $q, Context::Public, $now);
                 if ($featureReady && $decision->available) { $available[$term] = $decision->retail; }

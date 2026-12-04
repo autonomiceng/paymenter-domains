@@ -3,7 +3,7 @@
 
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use Paymenter\Extensions\Servers\Domains\Data\SendFailure;
+use Paymenter\Extensions\Servers\Domains\{Data\SendFailure, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Registrars\CurlExchange;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -83,7 +83,7 @@ final class Rdap
                 if (in_array($status, $statuses, true)) { return array_replace($result, ['allowed' => false, 'code' => $code]); }
             }
             if (!$expiry) { return $unknown; }
-            if (self::addYears($expiry, 1)->setTime(0, 0) > self::addYears($today, 10)->setTime(0, 0)) {
+            if (TermSupport::beyondHorizon(TermSupport::extend($expiry, 1), $today)) {
                 return array_replace($result, ['allowed' => false, 'code' => 'transfer_maximum_term']);
             }
             return $result;
@@ -98,14 +98,6 @@ final class Rdap
             $errors = DateTimeImmutable::getLastErrors();
             return $errors && ($errors['warning_count'] || $errors['error_count']) ? null : $date->setTimezone(new DateTimeZone('UTC'));
         } catch (Throwable) { return null; }
-    }
-
-    private static function addYears(DateTimeImmutable $date, int $years): DateTimeImmutable
-    {
-        $year = (int) $date->format('Y') + $years;
-        $month = (int) $date->format('m');
-        $first = $date->setDate($year, $month, 1);
-        return $first->setDate($year, $month, min((int) $date->format('d'), (int) $first->format('t')));
     }
 
     public static function safeUrl(string $url): bool

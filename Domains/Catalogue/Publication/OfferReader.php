@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Revision};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Revision, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\ReadOffer;
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
@@ -131,7 +131,7 @@ final class OfferReader
                         $ready[$key] ??= $servers[$id]->enabled && $servers[$id]->extension === 'Domains'
                             && ($this->ready)($b, $servers[$id], $accounts[$id], $seed, $context);
                         $snapshot = OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $ready[$key], freshness: $freshness[$id]);
-                        foreach ($action === 'register' ? range(1, 10) : [1] as $term) {
+                        foreach (TermSupport::publicYears($action) as $term) {
                             // load() authorized this query's binding and context once; per-term reads add no new grant.
                             $q = new Query($b, [$name], $action, $term);
                             $d = $evaluator->evaluate($snapshot, $q, $context, $now);

@@ -43,8 +43,8 @@ final class NextSteps
             $cost=($offers[$key]??null)?->observation();
             return $cost!==null&&!$cost->enabled&&!$cost->fresh($now);
         };
-        if($facts?->fresh($now)&&!in_array($term,$facts->terms[$action]??[],true)&&!$expiredRefusal($action.':'.$term)){return self::step('off','Not offered by this registrar for this term.');}
-        if($facts?->fresh($now)&&!in_array(1,$facts->terms['renew']??[],true)&&!$expiredRefusal('renew:1')){return self::step('off','This registrar does not offer annual renewal for this TLD.');}
+        if($facts?->fresh($now)&&!$facts->supports($action, $term)&&!$expiredRefusal($action.':'.$term)){return self::step('off','Not offered by this registrar for this term.');}
+        if($facts?->fresh($now)&&!$facts->supports('renew', 1)&&!$expiredRefusal('renew:1')){return self::step('off','This registrar does not offer annual renewal for this TLD.');}
         if($reason==='unsupported_facts'){$human=self::missing(self::unsupportedNext($t,$facts),'tld');}
         $cost=$this->costs($t,$offers,$action,$term,$rule,$binding,$readable,$server,$once,$queueRecovery,$now);
         if($cost!==null){return $cost;}

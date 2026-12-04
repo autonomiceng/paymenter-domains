@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
+use Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport;
 use App\Models\{Category, Plan, Product, Server};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
@@ -72,7 +73,7 @@ class NativeCatalogue
     private function requirePlan(Product $product, Plan $plan, string $action): void
     {
         if ($plan->priceable_type !== $product->getMorphClass() || (int) $plan->priceable_id !== (int) $product->id
-            || $plan->type !== 'recurring' || $plan->billing_unit !== 'year' || $plan->billing_period < 1 || $plan->billing_period > 10
+            || $plan->type !== 'recurring' || $plan->billing_unit !== 'year' || !TermSupport::valid($plan->billing_period ?? 0)
             || ($action === 'transfer' && $plan->billing_period !== 1)) { throw new \DomainException('Invalid domain plan mapping.'); }
     }
 

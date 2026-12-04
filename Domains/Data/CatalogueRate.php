@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\{Services\PricingRule, Catalogue\TermSupport};
 
 /** Server-only, verified per-year rate for this exact registration term (annual for other actions).
  * Null explicitly means provider-confirmed no price. Failed/unknown reads MUST throw instead.
@@ -15,7 +15,7 @@ final readonly class CatalogueRate
         public string $source, public \DateTimeImmutable $observedAt, public ?\DateTimeImmutable $freshUntil,
         public string $currency = 'USD', public bool $persistable = true)
     {
-        if (!in_array($action, ['register', 'renew', 'transfer'], true) || $term < 1 || $term > 10
+        if (!in_array($action, ['register', 'renew', 'transfer'], true) || !TermSupport::valid($term)
             || ($action !== 'register' && $term !== 1) || $currency !== 'USD'
             || !preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $source)
             || ($freshUntil !== null && $freshUntil < $observedAt)) {

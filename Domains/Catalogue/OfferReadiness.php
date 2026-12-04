@@ -29,7 +29,7 @@ final class OfferReadiness
         Tld::where('server_id',$b->serverId)->where('account_fingerprint',$b->fingerprint)
             ->orderBy('id')->chunkById(25,function($tlds)use($b,$features,$lock,$defaults,&$costs,&$failures,&$counts):void {
                 $names=$tlds->pluck('tld')->all();$queries=[];
-                foreach(['register','renew','transfer'] as $action){foreach($action==='register'?range(1,10):[1] as $term){$queries[]=new Query($b,$names,$action,$term);}}
+                foreach(['register','renew','transfer'] as $action){foreach(TermSupport::publicYears($action) as $term){$queries[]=new Query($b,$names,$action,$term);}}
                 $loaded=null;
                 if($lock){
                     // Lock the complete ordered page prefix before decoding any individual snapshot.
@@ -63,7 +63,7 @@ final class OfferReadiness
                         if(!($features[$feature]??false)){continue;}
                         if($action!=='renew'&&(($intent['salesPaused']??false)||!$sell||in_array($action,$intent['stops']??[],true)
                             ||$action==='transfer'&&!($intent['transfers']??$defaults['defaultTransfers']??false))){continue;}
-                        $terms=$action==='register'?range(1,$intent['longest']??$defaults['defaultLongest']??1):[1];
+                        $terms=$action==='register'?range(TermSupport::MIN_YEARS,$intent['longest']??$defaults['defaultLongest']??1):TermSupport::publicYears($action);
                         foreach($terms as $term){$row=$rows[$action.':'.$term];
                             if($action!=='renew'&&in_array($row?->decision->reason,['seller_changed','unsupported_term'],true)){continue;}
                             try{

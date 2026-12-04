@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\{Models\Operation, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, InvoiceBinding, InvoiceMoney, OperationFailure, OperationRefused, PricingRule, PrivacyRetirement, RefundProof, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -18,7 +18,7 @@ final class RefundPayment
         $invoice = $l['invoices']->firstWhere('id', $op->invoice_id); $item = $l['items']->firstWhere('id', $op->invoice_item_id);
         if (!in_array($op->action, ['register', 'renew', 'transfer', 'privacy_purchase', 'privacy_renew'], true) || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
             || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
-            || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation || $op->term < 1 || $op->term > 10
+            || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation || $op->term < TermSupport::MIN_YEARS || $op->term > TermSupport::MAX_YEARS
             || $op->funding_basis !== 'paid_invoice' || $op->currency !== 'USD' || !$invoice || !$item
             || (int) $invoice->user_id !== (int) $d->user_id || $invoice->currency_code !== 'USD'
             || (int) $item->invoice_id !== (int) $invoice->id || (string) $item->quantity !== '1'
@@ -33,7 +33,7 @@ final class RefundPayment
             }
             if (($r['annual_plan_id'] ?? null) !== (int) $s->plan_id || ($r['term'] ?? null) !== (int) $op->term
                 || !$op->base_expires_at || !$op->expected_expires_at
-                || $op->expected_expires_at->format('Y-m-d') !== $op->base_expires_at->addYearsNoOverflow((int) $op->term)->format('Y-m-d')
+                || $op->expected_expires_at->format('Y-m-d') !== TermSupport::extend($op->base_expires_at, (int) $op->term)->format('Y-m-d')
                 || $invoice->due_at?->format('Y-m-d') !== ($op->policy['calendar']['due'] ?? null)
                 || $item->reference_type !== null || $item->reference_id !== null || $l['items']->where('invoice_id', $invoice->id)->count() !== 1) {
                 throw new \DomainException('Renewal line changed.');

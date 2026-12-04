@@ -27,5 +27,6 @@ final readonly class Facts
             }
         }
     }
+    public function supports(string $action, int $year): bool { return in_array($year, $this->terms[$action] ?? [], true); }
     public function fresh(\DateTimeImmutable $now): bool { return $this->observedAt <= $now && $now < $this->freshUntil; }
 }

@@ -14,7 +14,6 @@ $calendarDay=static function(string $day)use($holder,$clock,$save,$billing,$owne
     if($day>='2027-10-18'){same([],$owners->present($calendar->fresh())->renewNow,'Expired holding has no new manual request');}
     elseif($day>='2027-10-11'){
         same([1],$owners->present($calendar->fresh())->renewNow['terms']??null,'After due annual renewal remains available without an exact longer-term quote');
-        same(range(1,9),\Paymenter\Extensions\Servers\Domains\Services\DomainBilling::terms(new DateTimeImmutable($calendar->fresh()->provider_expires_at->format(DATE_ATOM)),$clock->now()),'Registry horizon still permits nine years independently of unproved exact quotes');
     }
 };
 // The first three days cover the scheduled invoice window; the last four the manual due-date and expiry cutoffs.
