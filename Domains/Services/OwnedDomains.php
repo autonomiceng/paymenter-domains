@@ -223,7 +223,7 @@ final readonly class OwnedDomains
             $transfer['received']=TransferInputs::validCode($op->payload['epp']??null);
             $transfer['paid']=Invoice::whereKey($op->invoice_id)->where('user_id',$d->user_id)->value('status')==='paid';
             $deadline=TransferInputs::deadline($op,$this->clock->now());
-            $transfer['deadline']=$deadline?StaffTime::at($deadline):null;
+            $transfer['deadline']=$deadline?StaffTime::day(StaffTime::local($deadline->getTimestamp())):null;
             $transfer['open']=in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
                 && AcquisitionRetryProof::virgin($op)
                 && (!$transfer['paid']||$deadline!==null&&$this->clock->now()<$deadline)

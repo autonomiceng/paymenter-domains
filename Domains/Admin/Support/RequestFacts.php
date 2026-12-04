@@ -174,7 +174,7 @@ final class RequestFacts
             $out['outcome']=$unknown ? PaidUncertainty::title($op) : null;
             if ($grants->costs) {
                 $c=$op->cost??[];
-                $exact=static fn(mixed $amount, mixed $currency)=>is_string($amount)&&is_string($currency) ? MoneyDisplay::exact($amount,$currency) : null;
+                $exact=static fn(mixed $amount, mixed $currency)=>is_string($amount)&&is_string($currency)&&ctype_digit($amount[0]??'') ? MoneyDisplay::exact($amount,$currency) : null;
                 $actual=$exact($c['actual']['amount']??null,$c['actual']['currency']??null);
                 // Renewals authorize a fresh registrar cost at the seal; checkout estimates stay a separate quote.
                 $quote=$op->action==='renew'
