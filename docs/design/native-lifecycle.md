@@ -6,7 +6,8 @@ No fifth native status, detached acquisition invoice references or owned credent
 
 This is the target contract, not completed cutover evidence. Source citations were checked at
 Domains `810f777` (D, paths relative to this repository) and Paymenter 1.5.9
-`ee729f7d99ac18942625b79f3f93d8d8b21255e8` (P, paths relative to upstream).
+`ee729f7d99ac18942625b79f3f93d8d8b21255e8` (P, paths relative to upstream). The acquisition settlement
+and refund owner citations were checked at Domains `2d493e51`.
 These are evidence revisions, never runtime version gates. This decision supersedes older
 completion-tied native activation, finite-stock withdrawal and native-server-admin secrecy
 requirements in [storage](storage.md) and the current [runtime description](../runtime.md).
@@ -19,7 +20,7 @@ to spend. A paid registration can be held and a paid transfer can remain pending
 Paymenter exposes four native statuses (`P/app/Admin/Resources/ServiceResource.php:82–91,202–210`).
 The owned domain ledger, operation evidence and confirmed provider expiry remain authoritative;
 acquisition reconciliation establishes owned active/expiry/revision/billing-anchor together
-(`D/Domains/Operations/Reconciliation/OperationReconciliation.php:76–90`). Funding still requires the complete
+(`D/Domains/Operations/Reconciliation/AcquisitionSettlement.php:30–41`). Funding still requires the complete
 invoice's current net succeeded payments and frozen identity, independently of native Active
 (`D/Domains/Money/Native/InvoiceFunding.php:62–73,121–150`). Claims, setup, generation and prior-outcome
 checks remain required; a native status or callback grants no registrar execution authority.
@@ -155,12 +156,12 @@ immutable payment snapshot; after-commit checks and the fair runtime sweep recor
 late-money or native Active
 discrepancies for staff review. They never reopen registrar work.
 
-Refund rules are unchanged: current full signed funding, exact eligible line, definitely-unsent
-negative proof, and one atomic account credit/refund marker. Acquisition credit rejects the
-owned acquisition and cancels its native service (`D/Domains/Services/Refunds.php:41–73`).
-Sent/possibly-sent/unknown acquisitions, fallback purchases and sent transfer rejection grant no
-credit (`D/Domains/Services/RefundProof.php:9–20,40–49`;
-`D/Domains/Operations/Reconciliation/OperationReconciliation.php:66–69`). No automatic gateway refund exists.
+Two owners decide refunds. `RefundProof` owns return proof: definitely-unsent negative proof or, after a
+send, the registrar's matched final negative answer (`D/Domains/Services/RefundProof.php:17–85`).
+`CreditsRejectedRequests` owns account credits and payment returns, including which need staff review
+(`D/Domains/Money/Returns/CreditsRejectedRequests.php:91–153`). Acquisition credit rejects the owned
+acquisition and cancels its native service (`D/Domains/Money/Returns/CreditsRejectedRequests.php:130–134`;
+`D/Domains/Services/NativeDomainGuard.php:218–225`).
 
 ## Credentials and unsupported native features
 
