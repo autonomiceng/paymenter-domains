@@ -37,7 +37,7 @@ final class DomainSummaries
         $owned=fn($q)=>$q->where('user_id',$owner->id)->whereHas('order',fn($q)=>$q->where('user_id',$owner->id));
         $domains=Domain::where('user_id',$owner->id)->whereIn('id',$domainIds)->whereHas('service',$owned)->get()->keyBy('id')->all();
         $services=Service::whereIn('id',array_map(fn($d)=>$d->service_id,$domains))->where('user_id',$owner->id)->get()->keyBy('id')->all();
-        $renewals=[];
+        $renewals=[];$charge=null;
         // Status, order and renewal: the same projection the domain page reads, loaded once for the batch.
         // Billing issues renewals on the clock's own date, so the projection and the billing dates below use the clock's time zone, as the domain page does.
         $inputs=DomainStateInputs::load($domains,$services);$at=(new \DateTimeImmutable('@'.$now))->setTimezone(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimezone());$billingDay=$at->format('Y-m-d');
@@ -55,7 +55,7 @@ final class DomainSummaries
             $reminderOff=$t->provenance==='adopted' && $a && $a->do_not_renew;
             if ($t->provenance==='adopted') { $states[]='adopt.provenance'; }
             if ($state->stops['policy']===null) { $states[]='domain.review'; } elseif ($off && !$pending) { $states[]='adopt.renewal_off'; }
-            if (!$pending) { try { if ($s->currency_code==='USD') { $price=MoneyDisplay::charge(HolderPricing::shown($t,$s,(new \DateTimeImmutable)->setTimestamp($now),$renewals)); } } catch (\Throwable) {} }
+            if (!$pending) { try { if ($s->currency_code==='USD') { $price=($charge??=MoneyDisplay::charges())(HolderPricing::shown($t,$s,(new \DateTimeImmutable)->setTimestamp($now),$renewals)); } } catch (\Throwable) {} }
             if($t->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
             // The renewal invoice the page shows, in the same words; with none, the saved calendar's next one.
             if ($invoice=$state->invoice()) {
