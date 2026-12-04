@@ -11,7 +11,7 @@ final class RenewalReminders
 {
     public static function plan(array $l,object $schedule,\DateTimeImmutable $now,array &$alerts,AccountBindings $bindings):?array
     {
-        $d=$l['domain'];$s=$l['service'];$at=$now->getTimestamp();
+        $d=$l['domain'];$s=$l['service'];$at=$now->getTimestamp();$utc=$now->setTimezone(new \DateTimeZone('UTC'));
         $alert=static function(string $code,?int $op=null)use(&$alerts,$d,$at):void {$alerts[]=ObligationAlerts::record($d,$code,$at,$op);};
         if($d->adoptionPending()||RenewalStop::adopted($l)||RenewalOwnership::blocked($d)){return null;}
         if($s->status!=='active'||!in_array($d->status,['active','grace','expired'],true)){return null;}
@@ -34,7 +34,7 @@ final class RenewalReminders
         // Billing refuses an unproven import, so the missing invoice is expected: staff see why instead.
         $unproven=AdoptionRenewalEligibility::unproven($d);
         if(!$expired&&!$op&&$renewOn){try{$calendar=BillingCalendar::dates($d->provider_expires_at, ...BillingCalendar::timing($l['settings']));}catch(\Throwable){$alert('reminder_failed');return null;}
-            if(BillingCalendar::reached($complimentary?$calendar['due']:$calendar['issue'], $now)){if(!$retired){$alert($unproven?'imported_renewal_unproven':($complimentary?'missing_execution':'missing_obligation'));}return null;}}
+            if(BillingCalendar::reached($complimentary?$calendar['due']:$calendar['issue'], $utc)){if(!$retired){$alert($unproven?'imported_renewal_unproven':($complimentary?'missing_execution':'missing_obligation'));}return null;}}
         if(!$expired&&$unknown&&!$op&&$renewOn&&!$complimentary){return null;}
         $offsets=[...json_decode($schedule->before_days,true,8,JSON_THROW_ON_ERROR),...array_map(fn($v)=>-$v,json_decode($schedule->after_days,true,8,JSON_THROW_ON_ERROR))];
         $due=array_filter($offsets,fn($offset)=>$offset>=$days&&$offset-$days<=2&&(($days<0)==($offset<0)));
@@ -57,7 +57,7 @@ final class RenewalReminders
                 ||$l['items']->where('invoice_id',$invoice->id)->count()!==1||!$invoice->due_at
                 ||$invoice->due_at->format('Y-m-d')!==($op->policy['calendar']['due']??null)){$alert('invalid_invoice',(int)$op->id);return null;}
             $data=[...$data,'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
-                'due'=>StaffTime::day($invoice->due_at),'overdue'=>BillingCalendar::passed($invoice->due_at->format('Y-m-d'),$now->setTimezone(new \DateTimeZone('UTC'))),'invoice_url'=>route('invoices.show',$invoice)];
+                'due'=>StaffTime::day($invoice->due_at),'overdue'=>BillingCalendar::passed($invoice->due_at->format('Y-m-d'),$utc),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif(!$expired&&$renewOn&&!$complimentary){
             // Source's month-out invoice notice requires an enabled, saved billing calendar.
             if($offset!==30){return null;}

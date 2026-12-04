@@ -383,7 +383,7 @@ final readonly class OwnedDomains
         }
         // Future invoices share billing's saved registrar calendar; retained invoices own their dates.
         $schedule=$renewal==='On' && $d->status==='active' && $state->calendar && !isset($renewNow['invoice']) && !isset($renewNow['status'])
-            && !BillingCalendar::passed($state->calendar['issue'], $this->clock->now()) ? $state->calendar : [];
+            && !BillingCalendar::passed($state->calendar['issue'], $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))) ? $state->calendar : [];
         $test=Account::where('server_id',$d->server_id)->value('environment')==='test';
         // Auto Pay is one account setting on the native Payment methods page.
         if ($service) { $actions['autoPay']=route('account.payment-methods'); }
