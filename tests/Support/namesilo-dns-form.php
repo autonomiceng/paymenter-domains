@@ -15,7 +15,8 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsManagement;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement,ObservationProjection,OwnedDomains,OwnerPorts,OwnerSetup,Refunds,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 staffPanel();storefrontViews();
 $wire=(object)['records'=>[],'writes'=>[],'fault'=>'','next'=>0];
 $dnsExchange=static function($origin,$cmd,$p,$timeout)use($wire,$managementExchange):string {

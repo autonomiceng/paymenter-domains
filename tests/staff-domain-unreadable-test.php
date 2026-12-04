@@ -13,7 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainEditActions,Domain
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers;
 use Paymenter\Extensions\Servers\Domains\Jobs\SyncDomainRecords;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainManagement,DomainObservation,ObservationSchema,OwnedDomains,OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainObservation, ObservationSchema, OwnedDomains, OwnerPorts};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview,StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
 // Corrupt encrypted storage must not take down staff pages or either customer projection.

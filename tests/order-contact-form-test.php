@@ -9,7 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnerActionController;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails,ContactRecovery,DomainManagement,OwnerSetup};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactRecovery, OwnerSetup};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 \Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();

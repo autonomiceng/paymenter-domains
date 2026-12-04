@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Dns;
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementNameservers, ManagementProgress};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementNameservers, ManagementProgress};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, ReceiptReturns};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 final readonly class OwnedDomains

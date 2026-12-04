@@ -12,8 +12,9 @@ if(defined('NATIVE_PAID_LIFECYCLE')){
 }
 require __DIR__.'/operation-fixture.php';require __DIR__.'/installed.php';require_once __DIR__.'/staff-panel.php';
 require_once __DIR__.'/offline-acquisition.php';
-use Paymenter\Extensions\Servers\Domains\Services\{Runtime, RuntimePorts, RuntimeWork, AccountBindings, NativeCatalogue, PriceCatalogue, SellerPolicies, CartAdmission, InvoiceBinding, RenewalAuthority, RenewalAcceptance, DomainManagement, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{Runtime, RuntimePorts, RuntimeWork, AccountBindings, NativeCatalogue, PriceCatalogue, SellerPolicies, CartAdmission, InvoiceBinding, RenewalAuthority, RenewalAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};

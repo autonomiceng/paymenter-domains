@@ -4,7 +4,8 @@
 declare(strict_types=1);
 require __DIR__.'/management.php';
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement, ManagementEvidence, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 $uncertain = static function (string $name) use ($holding, $submit, $management, $state): array {
     [$d, $driver] = $holding(placeholderComFixtureName($name.'-placeholder.com'));

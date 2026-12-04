@@ -6,7 +6,8 @@ require_once __DIR__.'/raw-input.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController, OwnedDomainController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains,OwnerPorts,OwnerSetup,TransferInputs,Refunds,DomainManagement};
+use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains, OwnerPorts, OwnerSetup, TransferInputs, Refunds};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 $free=isset($ms);[$d,$driver]=$holding($free?'owner-management':'owner-management-placeholder.com');
 // These input checks use an existing domain whose first registrar read has finished.

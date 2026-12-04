@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require __DIR__.'/Support/management-send-bound.php';
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement, ManagementEvidence, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 // A throwing second read consumes both wires, but never appends completed history.
 [$d, $driver, $op] = $uncertain('bound-throw');
 $driver = new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management(

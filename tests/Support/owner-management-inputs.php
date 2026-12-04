@@ -5,7 +5,8 @@ require __DIR__.'/owner-management-ready.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController, OwnedDomainController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains,OwnerPorts,OwnerSetup,TransferInputs,Refunds,DomainManagement};
+use Paymenter\Extensions\Servers\Domains\Services\{OwnedDomains, OwnerPorts, OwnerSetup, TransferInputs, Refunds};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 require __DIR__.'/owner-input.php';
 // Risky actions are refused until the confirm step sends its field; without script that step renders inline.

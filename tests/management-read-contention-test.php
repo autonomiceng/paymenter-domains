@@ -6,7 +6,8 @@ require __DIR__.'/Support/management-send-bound.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 
 $other = new DomainManagement($bindings, $clock, new WriteFeatures(management: true), true);
 // A worker owns the read before I/O even with spare budget. A restart can take over only after expiry.

@@ -21,7 +21,7 @@ The owned domain ledger, operation evidence and confirmed provider expiry remain
 acquisition reconciliation establishes owned active/expiry/revision/billing-anchor together
 (`D/Domains/Operations/Reconciliation/OperationReconciliation.php:76–90`). Funding still requires the complete
 invoice's current net succeeded payments and frozen identity, independently of native Active
-(`D/Domains/Money/Native/InvoiceFunding.php:55–65,75–100`). Claims, setup, generation and prior-outcome
+(`D/Domains/Money/Native/InvoiceFunding.php:62–73,121–150`). Claims, setup, generation and prior-outcome
 checks remain required; a native status or callback grants no registrar execution authority.
 
 Customers see the owned Domains list/detail, contact setup and transfer-code progress; native
@@ -138,7 +138,7 @@ Refuse unsafe paid in-flight ServiceCancellation creation **before** its queued 
 and unsafe native status changes, by locked state/proof regardless of caller. The native
 immediate listener queues termination, cancels the service and pending invoices
 (`P/app/Listeners/CancellationCreatedListener.php:15–30`), while acquisition funding rejects
-cancellation records/cancelled services (`D/Domains/Money/Native/InvoiceFunding.php:59–63,82–84`).
+cancellation records/cancelled services (`D/Domains/Money/Native/InvoiceFunding.php:66–71,131–133`).
 Allowing that mutation can strand reconciliation; a terminate no-op alone is insufficient.
 Unpaid Pending acquisition cancellations normalize to immediate before native persistence.
 For completed holdings, end-of-period cancellation means **stop future renewal**, never registrar
@@ -206,7 +206,7 @@ no core edits, global interception or runtime version gate.
   (`D/Domains/Services/NativeDomainGuard.php:21`) and `D/Domains/Services/ManagedPaidInvoice.php`.
   Gate: slices 1–4 qualified together on baseline/candidate, including safe paid cancellation
   and nonthrowing ordinary paid/cron writes. Preserve completion's funding validation if its
-  redundant native activation (`D/Domains/Money/Native/InvoiceFunding.php:68–71`) is later removed;
+  redundant native activation (`D/Domains/Money/Native/InvoiceFunding.php:75–78`) is later removed;
   do not bundle that behavior change into this removal.
 - **8:** qualify native Registrars page/server-create installation, permissions, native encrypted
   settings/payload exposure and health under pure E, after 3a. No owned-storage dependency.

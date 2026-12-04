@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain;
 /** Bounded public record fields for a direct 422 response. Never persisted or flashed. */
 final class OwnerRecordDraft

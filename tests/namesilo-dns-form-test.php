@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsManagement;
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement,ObservationProjection,OwnedDomains,OwnerPorts,OwnerSetup,Refunds,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 // The installed adapter keeps DNS closed, and the page says so instead of hiding the row.
 $setup('dns-form-off',[$a],false);
 same([],$section()['actions']??null,'Dormant NameSilo DNS offers no change');

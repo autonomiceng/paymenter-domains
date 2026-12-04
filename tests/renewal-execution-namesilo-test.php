@@ -20,7 +20,7 @@ $managementDriver=new Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\M
     };
     return json_encode(['request'=>['operation'=>$command],'reply'=>['code'=>300,'detail'=>'synthetic']+$reply]);
 });
-$managementEngine=new Paymenter\Extensions\Servers\Domains\Services\DomainManagement($renewBindings,$clock,new WriteFeatures(management:true),true);
+$managementEngine=new Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($renewBindings,$clock,new WriteFeatures(management:true),true);
 $produceCorrection=static fn()=>Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($holding->fresh(),$managementEngine,$managementDriver);
 // The registration's own auto-renew correction, from its purchase evidence, ran before the first renewal.
 $registrationCorrection=$produceCorrection();

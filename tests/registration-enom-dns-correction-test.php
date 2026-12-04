@@ -34,7 +34,7 @@ $correctionDriver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Mana
     if($command==='GetDomainInfo'){return '<interface-response><Command>GetDomainInfo</Command><ErrCount>0</ErrCount><Done>true</Done><GetDomainInfo><DomainName DomainNameID="456">'.$d->domain.'</DomainName><Status><Belongs-To>account-enom</Belongs-To></Status></GetDomainInfo></interface-response>';}
     return $refusalExchange($origin,$command,$parameters,$timeout);
 });
-$correctionEngine=new \Paymenter\Extensions\Servers\Domains\Services\DomainManagement($freshBindings,$clock,new WriteFeatures(management:true),true);
+$correctionEngine=new \Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($freshBindings,$clock,new WriteFeatures(management:true),true);
 \Illuminate\Support\Facades\Cache::flush();
 $correction=\Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d,$correctionEngine,$correctionDriver);
 expect($correction!==null,'Existing machinery creates the nameserver correction');

@@ -45,7 +45,7 @@ storefrontViews();$request=Request::create('/domains/'.$d->id);$request->setUser
 $response=$controller->status($request,$d->id);$rows=$response->getData(true);
 same($op->id,$rows['lock']['id'],'Status returns the durable operation');expect($rows['lock']['pending'],'Status remains pending');
 expect(!str_contains($response->getContent(),'operation_key')&&!str_contains($response->getContent(),'payload'),'Status has no private operation data');
-app()->instance(OwnerPorts::class,$ports);app()->instance(OwnedDomains::class,$owners);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\DomainManagement::class,$management);
+app()->instance(OwnerPorts::class,$ports);app()->instance(OwnedDomains::class,$owners);app()->instance(\Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement::class,$management);
 $before=$state->calls;$controller->status($request,$d->id);same($before,$state->calls,'Polling never calls the registrar');
 $html=$controller->show($request,$d->id)->render();
 expect(str_contains($html,'data-management-pending="lock"'),'Reload keeps the pending control');

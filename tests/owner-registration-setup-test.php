@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{OwnerSetup, DomainManagement};
+use Paymenter\Extensions\Servers\Domains\Services\OwnerSetup;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 foreach([0,1]as$i){
     $newTransfer('owner-register-route-'.$i.'-placeholder.com',$i,false,false); // choose the account through native seller policy
     $registerName=placeholderComFixtureName('owner-register-'.$i.'-placeholder.com');

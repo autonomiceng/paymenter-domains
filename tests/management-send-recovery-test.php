@@ -5,7 +5,8 @@ require __DIR__.'/Support/management-send-bound.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationAttempts, OperationSchema, OperationWriter};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement, ManagementEvidence, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 // Old sealed attempts cannot claim a zero balance from an incomplete history.
 [$d, $driver, $op] = $uncertain('bound-legacy');
 $attempt = array_diff_key($op->fresh()->attempt, ['management_observation_attempts' => true]);

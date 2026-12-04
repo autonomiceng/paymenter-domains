@@ -5,8 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, DomainManagement, OwnedDomains, OwnerPorts, OwnerSetup, OwnerFormValidation, TransferInputs};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\OwnerNameservers;
+use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, OwnedDomains, OwnerPorts, OwnerSetup, OwnerFormValidation, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 /** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
 {

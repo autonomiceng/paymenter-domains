@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__.'/transfer-completion-namesilo-fixture.php';
 use Illuminate\Support\Facades\{Cache, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Management;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainManagement, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 Queue::fake(); $management = new DomainManagement($readBindings, $clock, new WriteFeatures(management:true), true);
 $ms = (object) ['calls'=>[], 'ns'=>['ns1.provider.example.net','ns2.provider.example.net'], 'locked'=>true, 'privacy'=>false, 'renew'=>false,
     'glue'=>[], 'ids'=>[], 'profiles'=>[], 'next'=>900000, 'apply'=>true, 'fault'=>'', 'during'=>null, 'route'=>'api'];

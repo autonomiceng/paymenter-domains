@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\{Auth,Log};
 use Illuminate\Support\HtmlString;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\DnsForm;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails,ContactValidation,DomainManagement,OwnedDomains,OwnerFormValidation};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\{ManagementForms, ManagementProgress};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactValidation, OwnedDomains, OwnerFormValidation};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, ManagementForms, ManagementProgress};
 /** Staff edits on the domain page: the owner's form path and every check it runs, credited to the staff member. */
 final class DomainEditActions
 {
