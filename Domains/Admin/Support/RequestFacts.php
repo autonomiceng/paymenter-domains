@@ -178,7 +178,7 @@ final class RequestFacts
                 $actual=$exact($c['actual']['amount']??null,$c['actual']['currency']??null);
                 // Renewals authorize a fresh registrar cost at the seal; checkout estimates stay a separate quote.
                 $quote=$op->action==='renew'
-                    ? (($cost=$r->authorizedCost())&&($m=$exact($cost->amount,$cost->currency)) ? 'Authorized '.$m : null)
+                    ? (($cost=$r->authorizedCost())&&$cost->currency==='USD'&&($m=MoneyDisplay::exact($cost->amount)) ? 'Authorized '.$m : null)
                     : (($m=$exact($c['estimated']??null,$c['currency']??null)) ? 'Estimated '.$m : null);
                 // Credit needs proof the request was never sent, so neither has a cost to miss.
                 if ($actual===null&&$op->state==='rejected'&&(array_key_exists('refund',$f)||array_key_exists('late_credits',$f))) { [$actual,$quote]=['Not charged',null]; }
@@ -188,7 +188,7 @@ final class RequestFacts
                     ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&ContactProfileHold::unsent($op));
                 if ($unsent) {
                     $actual='Not charged yet';
-                    if ($op->action==='renew'&&($m=$exact($p['renewal']['cost_cap']['amount']??null,$p['renewal']['cost_cap']['currency']??null))) { $quote='Spending limit '.$m; }
+                    if ($op->action==='renew'&&($p['renewal']['cost_cap']['currency']??null)==='USD'&&($m=$exact($p['renewal']['cost_cap']['amount']??null,'USD'))) { $quote='Spending limit '.$m; }
                     elseif($quote!==null){
                         $cap=isset($p['account_complimentary'])&&isset($c['estimated'])?ComplimentaryCosts::cap($op,(string)$c['estimated']):null;
                         $quote.=$cap!==null&&\Paymenter\Extensions\Servers\Domains\Services\WriteMoney::compare($cap,(string)$c['estimated'])>0

@@ -444,7 +444,7 @@ foreach([['authorized_currency'=>null],['authorized_amount'=>null],['authorized_
 $renewal=sealRenewal($renewal,amount:'0.00');
 same([null,'Authorized $0.00'],$cost($renewal),'Known zero authorization remains distinct from unknown');
 $renewal=sealRenewal($renewal,amount:'123456789012345678.123400');
-same([null,'Authorized $123456789012345678.1234'],$cost($renewal),'Authorized cost preserves exact money');
+same([null,'Authorized $123,456,789,012,345,678.1234'],$cost($renewal),'Authorized cost preserves exact money');
 foreach(['register','transfer'] as $action){
     $renewal->action=$action;
     same([null,'Estimated $7.00'],$cost($renewal),'Acquisitions still render frozen checkout estimates');
