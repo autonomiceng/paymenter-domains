@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, ReadToken};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountSpendingHolds, DepartureChecks, EntryDeadline, FreshTransaction, HoldingLocks,
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountSpendingHolds, DepartureChecks, EntryDeadline, FreshTransaction, HoldingLocks, InvoiceMoney,
     ManagementEvidence, OperationClaims, ReadDeferred, RenewalAuthority, RenewalStop, Runtime, WriteFeatures, WriteHeld};
 /** Dormant engine boundary. All reads/writes outside locks; every request owns one durable attempt. */
 final class DomainManagement
@@ -52,7 +52,7 @@ final class DomainManagement
             return $this->recoverAttempt($seed, $id, expire: true);
         }
         if (!in_array($op->state, ['queued', 'awaiting_payment'], true) || (($op->attempt ?? []) !== []&&!ManagementEvidence::retryable($op))) { return $op; }
-        if ($op->funding_basis === 'paid_invoice' && \App\Models\Invoice::find($op->invoice_id)?->status !== 'paid') { return $op; }
+        if ($op->funding_basis === 'paid_invoice' && InvoiceMoney::status($op->invoice_id) !== 'paid') { return $op; }
         $token = $read = null;
         try {
             [$r, $stamp, $token] = $this->locked($seed, $id, $driver, function ($l, $op): array {

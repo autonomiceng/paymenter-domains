@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use App\Enums\InvoiceTransactionStatus;
-use App\Models\Invoice;
+use App\Models\{Invoice, InvoiceTransaction};
 use App\Helpers\ExtensionHelper;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -15,6 +15,26 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, Recei
  * Operation returns keep their own completion checks; returnBlocked only vetoes completion on unsafe invoice evidence. */
 final class InvoiceMoney
 {
+    public const MOVING = [InvoiceTransactionStatus::Succeeded, InvoiceTransactionStatus::Processing];
+
+    public static function status(?int $id, ?int $owner = null): ?string
+    { return Invoice::whereKey($id)->when($owner !== null, fn ($q) => $q->where('user_id',$owner))->value('status'); }
+
+    public static function postings(?int $id): \Illuminate\Database\Eloquent\Builder
+    { return InvoiceTransaction::where('invoice_id',$id); }
+
+    public static function succeeded(?int $id): bool
+    { return self::postings($id)->where('status',InvoiceTransactionStatus::Succeeded)->exists(); }
+
+    public static function moving(?int $id): bool
+    { return self::postings($id)->whereIn('status',self::MOVING)->exists(); }
+
+    public static function movingInvoices(\Illuminate\Support\Collection $rows): array
+    { return $rows->whereInStrict('status',self::MOVING)->pluck('invoice_id')->map(fn ($id) => (int)$id)->unique()->values()->all(); }
+
+    public static function latestAttempts(\Illuminate\Support\Collection $rows): array
+    { return $rows->sortBy('id')->keyBy('invoice_id')->pluck('status','invoice_id')->all(); }
+
     /** HoldingLocks must already own the user, credit, invoice and native transaction rows. */
     public static function load(array $l, int $invoiceId, ?string $exclude = null): array
     {

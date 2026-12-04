@@ -74,7 +74,7 @@ final class RuntimePorts
     }
     public function operation(Operation $op, bool $skipUnavailable = false): void
     {
-        if($op->state==='awaiting_payment'&&\App\Models\Invoice::whereKey($op->invoice_id)->value('status')!=='paid'){return;}
+        if($op->state==='awaiting_payment'&&InvoiceMoney::status($op->invoice_id)!=='paid'){return;}
         if($op->action==='transfer'&&in_array($op->state,['awaiting_payment','awaiting_code','queued'],true)&&!TransferInputs::validCode($op->payload['epp']??null)){return;}
         $a=Account::where('server_id',$op->server_id)->firstOrFail();$d=Domain::findOrFail($op->domain_id);
         if($a->account_fingerprint!==$op->account_fingerprint||$d->authority_generation!==$op->authority_generation){throw new \DomainException('Runtime authority changed.');}

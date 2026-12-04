@@ -149,12 +149,12 @@ final class NativeCancellation
                 $terminal=$d&&$account&&RenewalAuthority::resolved($op,$d,AccountBindings::binding($account));
                 $allTerminal=$allTerminal&&$terminal;
                 $paid=$invoices->firstWhere('id',$op->invoice_id)?->status==='paid'
-                    ||$money->where('invoice_id',$op->invoice_id)->contains(fn($t)=>in_array($t->status->value,['succeeded','processing'],true));
+                    ||$money->where('invoice_id',$op->invoice_id)->whereInStrict('status',InvoiceMoney::MOVING)->isNotEmpty();
                 $attempted=!AcquisitionRetryProof::virgin($op)||($op->state==='rejected'&&$op->acquisitionTerminalProof(true)!==[]);
                 if(!$terminal&&($paid||$attempted)){self::refuse(self::MESSAGE,(int)$seed->id,$kind);}
             }
             if($acquisitions->isEmpty()&&!$allTerminal
-                &&($service->status==='active'||$invoices->contains('status','paid')||$money->contains(fn($t)=>in_array($t->status->value,['succeeded','processing'],true)))){
+                &&($service->status==='active'||$invoices->contains('status','paid')||$money->whereInStrict('status',InvoiceMoney::MOVING)->isNotEmpty())){
                 self::refuse(self::MESSAGE,(int)$seed->id,$kind); // A missing ledger is not terminal proof.
             }
             // The committed intent closes the creating-check/INSERT gap. Never clear it on a

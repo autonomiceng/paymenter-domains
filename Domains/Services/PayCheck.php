@@ -3,9 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
-use App\Enums\InvoiceTransactionStatus as PaymentStatus;
 use App\Livewire\Invoices\Show;
-use App\Models\{Invoice,InvoiceTransaction};
+use App\Models\Invoice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{Auth,Cache,Log};
 use Livewire\Livewire;
@@ -62,7 +61,7 @@ class PayCheck
     public function stop(Invoice $invoice): ?array
     {
         try {
-            if ($invoice->status !== 'pending' || $invoice->fresh()?->status !== 'pending') { return null; }
+            if ($invoice->status !== 'pending' || InvoiceMoney::status((int)$invoice->id) !== 'pending') { return null; }
             $ops = $this->orders($invoice);
             $checkouts = [];
             // Check every open purchase before attempt filtering or the shortcut for partial payment.
@@ -79,7 +78,7 @@ class PayCheck
             $offers = $this->catalogue()->forIssuedInvoice();
             // A partial receipt freezes money; it does not authorize collecting more after a Live opt-out.
             foreach ($ops as $op) { if (self::sellingStopped($op)) { self::refused($invoice, 'selling_stopped'); return $unavailable; } }
-            if (self::moneyMoving((int)$invoice->id)) { return null; }
+            if (InvoiceMoney::moving((int)$invoice->id)) { return null; }
             $selections = $ops->map(static function ($op) use ($offers, $checkouts) {
                 $receipt = $checkouts[$op->id]['catalogue'] ?? throw new \DomainException('No catalogue receipt.');
                 $s = new \Paymenter\Extensions\Servers\Domains\Data\SaleSelection(...$receipt);
@@ -137,9 +136,6 @@ class PayCheck
         try{$b=AccountBindings::binding($account);return $b->fingerprint!==$op->account_fingerprint||!($op->action==='transfer'?EnomTestTransfer::accepted($b):EnomTestRegistration::sellable($b));}
         catch(\Throwable){return true;}
     }
-    /** A processing row is a bank debit in flight. It is not money yet, but it can become money. */
-    public static function moneyMoving(int $invoice): bool
-    {return InvoiceTransaction::where('invoice_id',$invoice)->whereIn('status',[PaymentStatus::Succeeded,PaymentStatus::Processing])->exists();}
     /** One read per order per minute. Unknown is cached too, so a registrar outage costs each click nothing. */
     private function answer(Operation $op,\DateTimeImmutable $deadline, string $stamp): string
     {
@@ -184,7 +180,7 @@ class PayCheck
             ->first(fn($op)=>isset($op->policy['unpaid_retirement']['notice']));
         if(!$op){return null;}
         $audit=$op->policy['unpaid_retirement'];
-        $paid=InvoiceTransaction::where('invoice_id',$invoice->id)->where('status',PaymentStatus::Succeeded)->exists();
+        $paid=InvoiceMoney::succeeded((int)$invoice->id);
         return [...($paid?self::notice('paid_late'):$audit['notice']),'name'=>$op->domain->domain,'invoice'=>$audit['reissued_invoice']??null,'also'=>[]];
     }
     private static function send($component,array $closed): void
