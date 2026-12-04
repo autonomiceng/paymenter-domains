@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
-use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -26,7 +26,7 @@ final class DomainObservation
                 $op=$l['operations']->first(fn($o)=>$o->action==='transfer'&&$o->authority_generation===$l['domain']->authority_generation&&in_array($o->state,['pending','uncertain','held'],true)&&$o->acquisitionAttempt()?->sealed());
                 if ($op) { $attempt=ReconciliationEvidence::attempt($op,$l['domain'],$binding); }
             }
-            $recordProtected=($this->records!==null || $this->observationReader!==null) && (!$this->recordGate || ($this->recordGate)($l));
+            $recordProtected=$this->readsRecords() && (!$this->recordGate || ($this->recordGate)($l));
             $recordEnabled=$readRecords && $recordProtected;
             $knownGlue=$recordEnabled ? (ObservationProjection::sections($l['domain'])['known_glue']??[]) : [];
             $recordOverflow=count($knownGlue)>GlueDiscoveryLimit::HOSTS;
@@ -66,12 +66,11 @@ final class DomainObservation
                 try {
                     if($current){$current();}
                     // A resolver may return null: that runtime has no dedicated reader, so the legacy read and row format stay.
-                    $port=$this->observationReader?($this->observationReader)($binding):null;
-                    if ($port!==null && (!$port instanceof \Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader || !$port->bindsTo($binding))) { throw new \DomainException('Observation reader binding changed.'); }
-                    $capabilities=$port?->observationCapabilities();
-                    $port??=$this->records?->forDomain($seed);
+                    $dedicated=($this->observationReader)?->__invoke($binding);
+                    $port=$dedicated??$this->records?->forDomain($seed);
                     if (!$port instanceof \Paymenter\Extensions\Servers\Domains\Contracts\ObservationReader || !$port->bindsTo($binding)) { throw new \DomainException('Observation reader binding changed.'); }
-                    if ($binding->registrarKey==='enom') { $knownGlue=GlueRecords::known($seed,$knownGlue,$snapshot?->nameservers?->nameservers??[]); }
+                    if ($dedicated!==null) { $capabilities=$port->observationCapabilities(); }
+                    if (RegistrarRegistry::namedGlue($binding->registrarKey)) { $knownGlue=GlueRecords::known($seed,$knownGlue,$snapshot?->nameservers?->nameservers??[]); }
                     $r=new \Paymenter\Extensions\Servers\Domains\Data\ManagementRequest($binding,'observation:'.$seed->id,$seed->domain,'discovery',[],$seed->provider_domain_id,domainId:(int)$seed->id);
                     $records=$port->discover($r,$ctx,$knownGlue);
                     $failedFamily=$records['failed_family']??null;
@@ -90,21 +89,18 @@ final class DomainObservation
             if ($recordEnabled && $this->recordGate && !($this->recordGate)($l)) { throw new ReadDeferred('Record processing authority changed.'); }
             RenewalOwnership::retainAbsence($l['domain'],$this->clock->now(),$failed&&$failureCode==='domain_not_in_account');
             if ($records!==null && count($records['glue']['records']??[])>GlueDiscoveryLimit::HOSTS) { $records=null; $recordOverflow=true; }
-            if ($records!==null) { ObservationRecords::save($l['domain'],$records,$this->clock->now(),$capabilities); }
+            if ($records!==null) {
+                try { ObservationRecords::save($l['domain'],$records,$this->clock->now(),$capabilities); }
+                catch (\DomainException $error) { $records=null;$recordFailed=true;$failureCode=ReadFailure::code($error); }
+            }
             if ($snapshot || $transfer!==TransferStatus::Unknown) {
                 RenewalOwnership::observe($l['domain'],$snapshot,$this->clock->now());
                 ObservationProjection::save($l['domain'],$snapshot,$transfer,$this->clock->now());
             }
-            $incomplete=$records!==null && ObservationRecords::incomplete($l['domain'],$this->clock->now());
-            if ($incomplete && $failedFamily===null) {
-                $inventory=ObservationRecords::current($l['domain'],$this->clock->now());
-                foreach (['dns','srv','ds','glue'] as $kind) {
-                    if (($inventory['expected_families'][$kind]??'supported')==='supported' && ($inventory['families'][$kind]['state']??null)!=='complete'
-                        && !($binding->registrarKey==='enom' && $kind==='glue' && ($inventory['families'][$kind]['state']??null)==='partial' && !($inventory['families'][$kind]['read_failed']??false))) { $failedFamily=$kind;break; }
-                }
-                foreach ($inventory['settings']??[] as $kind=>$family) { if ($failedFamily===null && $family['state']!=='complete') { $failedFamily=$kind; } }
-            }
-            if ($recordEnabled && !$recordHeld && ($recordOverflow || $recordFailed || ($records['glue']['read_failed']??false) || $incomplete)) {
+            $inventory=$records===null?null:ObservationRecords::current($l['domain'],$this->clock->now());
+            $incomplete=$inventory===null?null:RecordInventory::firstIncomplete($inventory);
+            $failedFamily??=$incomplete;
+            if ($recordEnabled && !$recordHeld && ($recordOverflow || $recordFailed || ($records['glue']['read_failed']??false) || $incomplete!==null || ($records!==null && $inventory===null))) {
                 ObservationRecords::hold($l['domain'],$recordOverflow?'child_host_limit':($snapshot?->owned===false?'ownership_drift':(($records['glue']['read_failed']??false)&&$failedFamily==='glue'?'glue_unavailable':(($records['dns']['caa']??false)&&$failedFamily==='dns'?'caa_unsupported':'records_unavailable'))),$this->clock->now(),$failureCode,$failedFamily);
             }
             if ($failed) { ObservationRecords::failPrimary($l['domain'],$this->clock->now(),$failureCode); return $failureCode; }
@@ -112,7 +108,7 @@ final class DomainObservation
             if ($deferred) { return 'read_deferred'; }
             $baseCode=$l['domain']->status==='transfer_pending'&&$transfer===TransferStatus::Pending?'healthy_pending':(in_array($l['domain']->status,['active','grace','expired'],true)&&!($l['domain']->observation['drift']??true)?'refreshed':'unresolved');
             // A record gate must never hide drift, pending status or another unresolved core result.
-            if ($baseCode==='refreshed' && $readRecords && ($this->records!==null || $this->observationReader!==null) && !$recordEnabled) { return 'records_disabled'; }
+            if ($baseCode==='refreshed' && $readRecords && $this->readsRecords() && !$recordEnabled) { return 'records_disabled'; }
             return $baseCode;
         });
         FreshTransaction::run(function()use($seed,$code):void { $d=HoldingLocks::take($seed)['domain'];

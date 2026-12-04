@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Observation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{GlueDiscoveryLimit, HoldingObservationWork, HoldingReadRetry, ManagementPayload, ObservationWork, RecordFormat, RecordInventory};
+use Paymenter\Extensions\Servers\Domains\Services\{GlueDiscoveryLimit, HoldingObservationWork, HoldingReadRetry, ManagementPayload, ObservationWork, RecordInventory};
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 /** Encrypted inventory with explicit completeness, current identity and readback-sequence binding. */
 final class ObservationRecords
@@ -21,9 +21,12 @@ final class ObservationRecords
         }
         if (count($families['glue']['records']??[])>GlueDiscoveryLimit::HOSTS) { throw new GlueDiscoveryLimit(); }
         $glue=[];
-        foreach (array_slice($families['glue']['records']??[],0,GlueDiscoveryLimit::HOSTS,true) as $host=>$ip) {
+        foreach ($families['glue']['records']??[] as $host=>$ip) {
             try { $v=ManagementPayload::normalize('glue_add',['host'=>$host,'ip'=>$ip],$d->domain,$d->registrar_key); $glue[$v['host']]=$v['ip']; }
-            catch (\Throwable) { throw new \DomainException('Invalid child-host read.'); }
+            catch (\Throwable) {
+                if ($capabilities===null) { throw new \DomainException('Invalid child-host read.'); }
+                $families['glue']=['state'=>'unknown','read_failed'=>true]+$families['glue']; $glue=[]; break;
+            }
         }
         $glueState=$families['glue']['state']??null;
         $clean['glue']=['state'=>in_array($glueState,['complete','partial'],true)?$glueState:'unknown','records'=>$glue];
@@ -31,12 +34,10 @@ final class ObservationRecords
         $record=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>$p['management_sequence']??0,'families'=>$clean];
         if ($families['glue']['read_failed']??false) { $record['families']['glue']['read_failed']=true; }
         if ($capabilities!==null) {
-            $record+=['format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']??null];
-            $record=RecordFormat::read($record,$d->registrar_key)??throw new \DomainException('Observation capabilities unavailable.');
-            $record['settings']=RecordInventory::settings($families['settings']??[]);
+            $record+=['format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']??null,'settings'=>$families['settings']??[]];
+            $record=RecordInventory::read($record,$d->registrar_key)??throw new \DomainException('Observation capabilities unavailable.');
             $prior=self::current($d,$now);
             foreach (['families','settings'] as $group) {
-                if (!isset($record[$group])) { continue; }
                 foreach ($record[$group] as $kind=>&$family) {
                     // Historical last-good evidence is diagnostic only and never restores edit authority.
                     $old=$prior[$group][$kind]??[];
@@ -46,10 +47,9 @@ final class ObservationRecords
                         : ($old['last_good']??(($old['state']??null)==='complete'?['at'=>$prior['at'],...array_intersect_key($old,array_flip(['records','facts']))]:null));
                 } unset($family);
             }
-            $record['last_complete_at']=RecordInventory::incomplete($record)?($prior['last_complete_at']??null):$record['at'];
         }
-        $complete=$capabilities!==null?!RecordInventory::incomplete($record):($d->registrar_key==='namesilo'?$clean['glue']['state']==='complete':
-            !array_filter(['dns','srv','ds'],fn($kind)=>$clean[$kind]['state']!=='complete')&&in_array($families['glue']['state']??null,['partial','complete'],true));
+        $complete=RecordInventory::firstIncomplete($record,legacySave:$capabilities===null)===null;
+        if ($capabilities!==null) { $record['last_complete_at']=$complete?$record['at']:($prior['last_complete_at']??null); }
         if ($complete&&!($families['glue']['read_failed']??false)&&!isset($families['failure_code'])) { unset($p['record_failure'],$p['record_hold'],$p['record_reads']); }
         $p['records']=$record;
         $d->update(['observation'=>$p]);
@@ -64,13 +64,11 @@ final class ObservationRecords
         $p=$d->observation??[];
         $meta=['format'=>1,'capability_revision'=>$capabilities['revision']??null,'expected_families'=>$capabilities['families']];
         $record=self::current($d,$now);
-        if ($record===null) {
-            $record=RecordFormat::read(['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>0,...$meta,
-                'families'=>array_fill_keys(RecordFormat::FAMILIES,['state'=>'unknown','records'=>[]])],$d->registrar_key);
-        } elseif ($d->registrar_key==='namesilo' && !isset($record['format'])) {
-            // Reading a legacy NameSilo row discards DNS, so DNS saved into it would be lost. Upgrade it from the
-            // validated capabilities; families the legacy row never proved stay unknown.
-            $record=RecordFormat::read([...$record,...$meta],$d->registrar_key);
+        if ($record===null || ($d->registrar_key==='namesilo'&&!isset($record['format']))) {
+            // Upgrade legacy NameSilo evidence before saving a family the legacy format cannot prove.
+            $record??=['identity'=>self::identity($d),'at'=>$now->format(DATE_ATOM),'sequence'=>0,
+                'families'=>array_fill_keys(RecordInventory::FAMILIES,['state'=>'unknown','records'=>[]])];
+            $record=RecordInventory::read([...$record,...$meta],$d->registrar_key);
         }
         if ($record===null) { return; }
         // A versioned row read before DNS was supported would drop this DNS on the next read; other expectations stay.
@@ -150,8 +148,6 @@ final class ObservationRecords
         if (in_array($family,['dns','srv','ds','glue','contacts','nameservers','flags'],true)) { $p['record_hold']['family']=$family; }
         $d->update(['observation'=>$p]);
     }
-    public static function incomplete(Domain $d, ?\DateTimeImmutable $now=null): bool
-    { $r=self::current($d,$now);return $r===null||RecordInventory::incomplete($r); }
     public static function current(Domain $d, ?\DateTimeImmutable $now=null): ?array
     {
         $now??=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now();
@@ -160,14 +156,6 @@ final class ObservationRecords
             || !is_int($r['sequence']??null)||$r['sequence']<0||$r['sequence']>($d->observation['management_sequence']??0)) { return null; }
         try { $at=new \DateTimeImmutable($r['at']);if ($at->format(DATE_ATOM)!==$r['at']||($now&&$at>$now)) { return null; } }
         catch (\Throwable) { return null; }
-        $r=RecordFormat::read($r,$d->registrar_key);
-        if ($r && isset($r['format'])) {
-            foreach (['dns','srv','ds'] as $kind) {
-                $f=$r['families'][$kind]??[];
-                $r['families'][$kind]=array_replace($f,RecordInventory::family($kind,$f,$d->registrar_key,$d->domain));
-            }
-            if (isset($r['settings'])) { $r['settings']=RecordInventory::settings($r['settings']); }
-        }
-        return $r;
+        return RecordInventory::read($r,$d->registrar_key,$d->domain);
     }
 }

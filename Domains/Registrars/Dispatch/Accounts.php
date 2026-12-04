@@ -20,6 +20,12 @@ final readonly class Accounts
 
     public function __construct(private AccountBinding $binding) {}
 
+    public static function displayName(string $registrar): ?string
+    { return match ($registrar) { 'enom' => 'Enom', 'namesilo' => 'NameSilo', default => null }; }
+    public static function nameserverLimit(string $registrar): int { return $registrar === 'enom' ? 12 : 13; }
+    public static function nameserverSuffix(string $registrar, string $host, bool $purchase = false): bool
+    { return $registrar !== 'namesilo' || ($purchase ? !preg_match('/\.[0-9]+$/D',$host) : (bool) preg_match('/[a-z]/',substr($host,strrpos($host,'.')+1))); }
+
     /** A retained choice remains available after deployment is turned off. */
     public function switch(string $feature): array
     {

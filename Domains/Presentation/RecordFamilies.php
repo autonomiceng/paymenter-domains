@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureChecks,ObservationProjection};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 /** No inferred completeness or edit grants. Last-good evidence remains historical after a failed read. */
@@ -18,8 +19,9 @@ final class RecordFamilies
             // A legacy snapshot never read the settings families, so it cannot revoke their controls either.
             if(!$facts['current_read']||($facts['settings'][$key]['expectation']??null)==='unknown'){$management[$key]=$section;continue;}
             if($family['state']!=='complete'){
-                // Keep already authorized Enom per-host additions and edits; a partial list grants no replacement.
-                $section['actions']=$key==='glue'&&($facts['registrar_key']??null)==='enom'&&$family['state']==='partial'?array_intersect_key($section['actions'],array_flip(['glue_add','glue_update','glue_delete'])):($key==='glue'?array_intersect_key($section['actions'],['glue_add'=>true]):[]);
+                $allowed=$key!=='glue'?[]:($family['state']==='partial'&&RegistrarRegistry::namedGlue($facts['registrar_key']??'')
+                    ? ['glue_add'=>true,'glue_update'=>true,'glue_delete'=>true]:['glue_add'=>true]);
+                $section['actions']=array_intersect_key($section['actions'],$allowed);
                 $section['family_only']=$section['actions']===[];
             }
             if($key==='dns'){$section['inventory']=$facts['families']['dns']['records']??[];$section['caa']=$facts['caa'];$section['caa_at']=$facts['caa_at'];
@@ -90,7 +92,7 @@ final class RecordFamilies
                     'staff'=>match($state){'complete'=>$checked,'partial'=>$returned.$next.' Valid siblings are retained; whole-list editing stays blocked.','unsupported'=>'No supported read contract. This is not an empty record list.',default=>'No current complete read. Sync this domain.'}];
                 $index=array_key_last($rows);
                 if($cancelled){$rows[$index]['value']='Not applicable';$rows[$index]['staff']=$rows[$index]['customer']='Registration cancelled; no registrar records to check';}
-                elseif($kind==='glue'&&$d->registrar_key==='enom'&&$state==='partial'){
+                elseif($kind==='glue'&&RegistrarRegistry::namedGlue($d->registrar_key)&&$state==='partial'){
                     $known=count($f['candidates']??[]);$failedGlue=(bool)($f['read_failed']??false);
                     $found=$count.' glue '.($count===1?'record':'records');
                     $explanation=$failedGlue?"Our last check of the known hosts didn't finish, so the saved records are kept. This registrar can't list every glue record."

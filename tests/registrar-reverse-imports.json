@@ -12,9 +12,6 @@
   "Services\\EnomTestTransfer",
   "Services\\NameSiloSandbox"
  ],
- "Admin/Support/DomainEditActions.php": [
-  "Registrars\\NameSilo\\DnsForm"
- ],
  "Admin/Support/LiveActivationAction.php": [
   "Services\\EnomLiveActivation"
  ],
@@ -67,11 +64,7 @@
   "Services\\EnomTestManagement",
   "Services\\EnomTestWriteReservation"
  ],
- "Management/Changes/ManagementForms.php": [
-  "Registrars\\NameSilo\\DnsForm"
- ],
  "Management/Records/OwnerRecords.php": [
-  "Registrars\\NameSilo\\DnsForm",
   "Registrars\\NameSilo\\DnsSequence"
  ],
  "Models/Account.php": [
@@ -244,9 +237,6 @@
   "Registrars\\NameSilo\\TestRuntime",
   "Services\\NameSiloSandbox"
  ],
- "Services/ManagementPayload.php": [
-  "Registrars\\NameSilo\\Glue"
- ],
  "Services/NameSiloAccountReset.php": [
   "Registrars\\NameSilo\\Driver"
  ],
@@ -263,12 +253,6 @@
  "Services/OperationClaims.php": [
   "Services\\EnomTestCalls"
  ],
- "Services/OwnedDomains.php": [
-  "Registrars\\NameSilo\\Dns"
- ],
- "Services/OwnerRecordInput.php": [
-  "Registrars\\NameSilo\\Dns"
- ],
  "Services/PayCheck.php": [
   "Services\\EnomTestRegistration",
   "Services\\EnomTestTransfer"
@@ -283,9 +267,6 @@
   "Services\\EnomAnswers",
   "Services\\EnomBillZones"
  ],
- "Services/RecordInventory.php": [
-  "Registrars\\NameSilo\\Dns"
- ],
  "Services/RefundProof.php": [
   "Services\\EnomAnswers"
  ],
@@ -293,10 +274,6 @@
   "Registrars\\NameSilo\\Api\\Environment",
   "Services\\EnomLive",
   "Services\\EnomTestCallLimit"
- ],
- "Services/RegistrationDns.php": [
-  "Registrars\\Enom\\ManagementRead",
-  "Registrars\\NameSilo\\Dns"
  ],
  "Services/RegistrationProfiles.php": [
   "Registrars\\NameSilo\\Api\\ContactReadback"
@@ -363,9 +340,6 @@
  "Transfer/Input/TransferPreflight.php": [
   "Registrars\\NameSilo\\Api\\PurchaseMapping",
   "Registrars\\NameSilo\\Transfer"
- ],
- "resources/views/partials/owner-dns.blade.php": [
-  "Registrars\\NameSilo\\DnsForm"
  ],
  "resources/views/partials/owner-renew.blade.php": [
   "Services\\EnomLateRenewal"

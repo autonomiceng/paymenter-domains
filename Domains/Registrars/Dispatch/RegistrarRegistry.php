@@ -6,7 +6,9 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, AdoptionSource, AdmittedRegistrarDriver, Clock, CredentialAuthenticator, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits, EnomTestCallLimit, EnomTestCalls, IdentityRefused, LocalAccountEnrollment, NameSiloSandbox};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ManagementRead;
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns, DnsSequence, Glue};
+use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits, EnomTestCallLimit, EnomTestCalls, IdentityRefused, LocalAccountEnrollment, ManagementPayload, NameSiloSandbox};
 
 /** The shared account registry: verifiers, credential fields and the provider reader factories for each registrar. */
 final class RegistrarRegistry
@@ -22,6 +24,31 @@ final class RegistrarRegistry
     }
 
     public static function callLimits(Account $account): ?array { return ApiCallLimits::forAccount($account); }
+
+    /** Local record policy for the holding's registrar. Deployed protocols still grant reads and writes independently. */
+    public static function dnsDelta(string $registrar): bool { return $registrar === 'namesilo'; }
+    public static function dnsEditTypes(string $registrar): ?array { return self::dnsDelta($registrar) ? Dns::STANDARD : null; }
+    public static function ipv4Glue(string $registrar): bool { return $registrar === 'namesilo'; }
+    public static function namedGlue(string $registrar): bool { return $registrar === 'enom'; }
+    public static function glueAddress(string $registrar,#[\SensitiveParameter] mixed $input): string
+    {
+        if (self::ipv4Glue($registrar)) { return implode(', ',Glue::addresses($input)); }
+        $ip=ManagementPayload::text($input,64);
+        ManagementPayload::publicIp($ip);
+        return strtolower($ip);
+    }
+    public static function observationCapabilities(string $registrar, bool $extended=false): array
+    {
+        $dns=self::dnsDelta($registrar);
+        $records=(!$dns||$extended)?'supported':'unsupported';
+        return ['revision'=>$registrar.'-records-1','families'=>['dns'=>$records,'srv'=>$dns?'unsupported':'supported','ds'=>$records,'glue'=>'supported']];
+    }
+
+    public static function dnsReplacement(array $inventory,#[\SensitiveParameter] array $payload): array
+    { return DnsSequence::replacement($inventory,$payload); }
+    public static function validateDnsRecord(array $row,string $domain): void { Dns::validateStored($row,$domain); }
+    public static function registrarDns(string $registrar, array $hosts): bool
+    { return match ($registrar) { 'enom' => ManagementRead::defaultDns($hosts), 'namesilo' => Dns::defaultDns($hosts), default => false }; }
 
     private array $entries = [];
     private array $boundReaders = [];

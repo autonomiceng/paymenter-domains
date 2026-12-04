@@ -74,15 +74,23 @@ final class Dns
 
     private static function readRecord(#[\SensitiveParameter] array $row, string $domain): array
     {
-        $id = self::id($row['record_id'] ?? null);
-        $ttl = self::integer($row['ttl'] ?? null, 2147483647);
-        $distance = self::integer($row['distance'] ?? null, 65535);
-        $host = $row['host'] ?? null;
-        if (!is_string($host)) { throw new \DomainException; }
-        $name = self::providerHost($domain, $host);
-        $type = $row['type'] ?? null;
-        if (!is_string($type) || !in_array($type, [...self::STANDARD, 'CAA', 'SRV'], true)) { throw new \DomainException; }
-        $address = self::address($type, $row['value'] ?? null);
+        return self::record(self::providerHost($domain,$row['host']??null),$row['type']??null,$row['value']??null,
+            $row['record_id']??null,$row['ttl']??null,$row['distance']??null);
+    }
+
+    public static function validateStored(array $row,string $domain): void
+    {
+        $name=self::host($domain,$row['name']??'');
+        $distance=($row['type']??null)==='SRV' ? ($row['distance']??null) : ($row['mx_pref']??10);
+        if (!preg_match('//u',$row['address']??'') || $row!==self::record($name,$row['type']??null,$row['address']??null,
+            $row['record_id']??null,$row['ttl']??null,$distance)) { throw new \DomainException('Invalid stored DNS record.'); }
+    }
+
+    private static function record(string $name,mixed $type,#[\SensitiveParameter] mixed $value,mixed $id,mixed $ttl,mixed $distance): array
+    {
+        if (!in_array($type,[...self::STANDARD,'CAA','SRV'],true)) { throw new \DomainException; }
+        $id=self::id($id);$ttl=self::integer($ttl,2147483647);$distance=self::integer($distance,65535);
+        $address=self::address($type,$value);
         $record = ['name' => $name === '' ? '@' : $name, 'type' => $type, 'address' => $address,
             'mx_pref' => $type === 'MX' ? $distance : 10, 'record_id' => $id, 'ttl' => $ttl];
         if ($type === 'SRV') {

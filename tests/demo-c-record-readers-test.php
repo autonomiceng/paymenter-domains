@@ -5,36 +5,35 @@ declare(strict_types=1);
 namespace Illuminate\Support\Facades { final class DB { public static function transactionLevel(): int { return 0; } } }
 namespace {
 require __DIR__.'/bootstrap.php';
-use Paymenter\Extensions\Servers\Domains\Services\RecordFormat;
+use Paymenter\Extensions\Servers\Domains\Services\RecordInventory;
 foreach (['enom','namesilo'] as $registrar) {
     $legacy=['identity'=>['registrar'=>$registrar,'generation'=>1],'at'=>'2026-11-04T12:00:00+00:00','sequence'=>4,
         'families'=>['dns'=>['state'=>'complete','records'=>[]],'srv'=>['state'=>'unknown'],
             'ds'=>['state'=>'unknown'],'glue'=>['state'=>'partial','records'=>['ns.example.com'=>'8.8.8.8']]]];
-    $old=RecordFormat::read($legacy,$registrar);
+    $old=RecordInventory::read($legacy,$registrar);
     same($registrar==='enom'?'complete':'unknown',$old['families']['dns']['state'],'Legacy has no new provider completeness');
     $new=$legacy+['format'=>1,'capability_revision'=>$registrar.'-records-1',
         'expected_families'=>['dns'=>'supported','srv'=>'unsupported','ds'=>'unsupported','glue'=>'supported']];
     $new['families']['dns']=['state'=>'partial','records'=>[['opaque'=>'retained CAA and TTL']]];
     $new['families']['srv']=['state'=>'complete','records'=>[]];
-    $read=RecordFormat::read($new,$registrar);
+    $read=RecordInventory::read($new,$registrar);
     same($new['families']['dns'],$read['families']['dns'],'Partial siblings and opaque fields retained without whole-list authority');
     same('unknown',$read['families']['srv']['state'],'Unsupported is never complete empty');
     $new['families']['dns']=['state'=>'complete','records'=>[]];
-    same('complete',RecordFormat::read($new,$registrar)['families']['dns']['state'],'Explicit new supported empty is readable');
+    same('complete',RecordInventory::read($new,$registrar)['families']['dns']['state'],'Explicit new supported empty is readable');
     foreach ([['format',2],['capability_revision','future'],['expected_families',['dns'=>'supported']],
         ['format','1'],['expected_families',null]] as [$key,$bad]) {
         $copy=$new;$copy[$key]=$bad;
-        same(null,RecordFormat::read($copy,$registrar),'Malformed or unknown observation metadata refused');
+        same(null,RecordInventory::read($copy,$registrar),'Malformed or unknown observation metadata refused');
     }
     $copy=$new;unset($copy['format']);
-    same(null,RecordFormat::read($copy,$registrar),'Half-upgraded metadata is not legacy');
+    same(null,RecordInventory::read($copy,$registrar),'Half-upgraded metadata is not legacy');
 
 }
 echo "Demo C record readers passed.\n";
 
 // NS15 pure codec regression complements the native encrypted model/owner cases.
-use Paymenter\Extensions\Servers\Domains\Services\RecordInventory;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns,DnsForm,DnsSequence};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Dns,DnsSequence};
 foreach (['enom','namesilo'] as $registrar) {
     $dns=$registrar==='enom'?['state'=>'complete','records'=>[['name'=>'@','type'=>'TXT','address'=>' exact ','mx_pref'=>10]]]:
         Dns::inventory(json_encode(['request'=>['operation'=>'dnsListRecords'],'reply'=>['code'=>300,'detail'=>'ok','resource_record'=>[
@@ -48,13 +47,13 @@ foreach (['enom','namesilo'] as $registrar) {
     same(['state'=>'complete','records'=>[]],RecordInventory::family('dns',['state'=>'complete','records'=>[]],$registrar,'example.com'),'Explicit empty list remains complete');
     $record=['identity'=>['registrar'=>$registrar],'expected_families'=>['dns'=>'supported','srv'=>'unsupported','ds'=>'unsupported','glue'=>'supported'],
         'families'=>['dns'=>$dns,'glue'=>['state'=>$registrar==='enom'?'partial':'complete','records'=>[]]]];
-    same(false,RecordInventory::incomplete($record),'Unsupported DS/SRV never create perpetual failures');
-    $record['families']['dns']=$clean;same(true,RecordInventory::incomplete($record),'Partial supported DNS cannot certify refresh');
+    same(null,RecordInventory::firstIncomplete($record),'Unsupported DS/SRV never create perpetual failures');
+    $record['families']['dns']=$clean;same('dns',RecordInventory::firstIncomplete($record),'Partial supported DNS cannot certify refresh');
     $record['families']['dns']=$dns;$record['settings']=['contacts'=>['state'=>'partial','facts'=>['registrant'=>[]]]];
-    same(true,RecordInventory::incomplete($record),'Partial contacts cannot certify refresh');
+    same('contacts',RecordInventory::firstIncomplete($record),'Partial contacts cannot certify refresh');
     if ($registrar==='namesilo') {
-        $view=DnsForm::view($dns);same(['CAA','SRV'],array_column($view['fixed'],'type'),'Opaque siblings stay read-only');
-        $wanted=$view['records'];$wanted[0]['address']='1.1.1.1';$payload=DnsForm::payload($dns,$wanted,['0'],$view['digest']);
+        $view=DnsSequence::editor($dns);same(['CAA','SRV'],array_column($view['fixed'],'type'),'Opaque siblings stay read-only');
+        $wanted=$view['records'];$wanted[0]['address']='1.1.1.1';$payload=DnsSequence::replacement($dns,['records'=>$wanted,'record_sources'=>['0'],'preimage_digest'=>$view['digest']]);
         $plan=DnsSequence::plan('example.com',$dns,$payload['records']);same(1,count($plan),'A edit never deletes opaque siblings');same(300,$plan[0]['after']['ttl'],'Observed TTL retained');
     }
 }

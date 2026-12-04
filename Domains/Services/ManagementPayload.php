@@ -2,12 +2,12 @@
 // Enom 444f31c DomainManager validation; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Services\ContactDetails;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 class ManagementPayload
 {
     public static function normalize(string $action, #[\SensitiveParameter] array $p, string $name, string $registrar): array
     {
-        if ($action === 'nameservers') { return ['nameservers' => array_values(self::nameservers($p['nameservers'] ?? [])) ?: throw new \DomainException('Nameservers required.')]; }
+        if ($action === 'nameservers') { return ['nameservers'=>self::nameservers($p['nameservers']??[],$registrar)]; }
         if ($action === 'lock') { if (!is_bool($p['locked'] ?? null)) { throw new \DomainException('Lock state required.'); } return ['locked' => $p['locked']]; }
         if ($action === 'contacts') {
             $role = $p['role'] ?? 'all'; if (!in_array($role, [...ContactDetails::ROLES, 'all'], true)) { throw new \DomainException('Invalid contact role.'); }
@@ -21,7 +21,7 @@ class ManagementPayload
             $host = strtolower(rtrim(self::text($p['host'] ?? '', 253), '.'));
             if (!str_ends_with($host, '.'.$name) || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) { throw new \DomainException('Glue must be a child of this domain.'); }
             if ($action === 'glue_delete') { return ['host' => $host]; }
-            $ip = $registrar==='namesilo' ? implode(', ',\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Glue::addresses($p['ip']??'')) : self::text($p['ip'] ?? '', 64); if ($registrar!=='namesilo') { self::publicIp($ip); } return ['host' => $host, 'ip' => strtolower($ip)];
+            return ['host'=>$host,'ip'=>RegistrarRegistry::glueAddress($registrar,$p['ip']??'')];
         }
         if (in_array($action, ['ds_add', 'ds_delete'], true)) { return ['ds' => self::ds($p['ds'] ?? [])]; }
         if (in_array($action, ['dns', 'srv'], true)) {
@@ -31,10 +31,13 @@ class ManagementPayload
         }
         throw new \DomainException('Unsupported management action.');
     }
-    public static function nameservers(#[\SensitiveParameter] array $hosts): array
+    public static function nameservers(#[\SensitiveParameter] array $hosts,?string $registrar=null): array
     {
-        if(!array_is_list($hosts)||count($hosts)<2||count($hosts)>13){throw new \DomainException('Invalid nameservers.');}
-        $out=[];foreach($hosts as $host){$host=strtolower(rtrim(self::text($host,254),'.'));if(!filter_var($host,FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)||!str_contains($host,'.')||in_array($host,$out,true)){throw new \DomainException('Invalid nameserver.');}$out[]=$host;}return $out;
+        if(!array_is_list($hosts)||count($hosts)<2||count($hosts)>Accounts::nameserverLimit('namesilo')){throw new \DomainException('Invalid nameservers.');}
+        $out=[];foreach($hosts as $host){$host=strtolower(rtrim(self::text($host,254),'.'));if(!filter_var($host,FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)||!str_contains($host,'.')||in_array($host,$out,true)){throw new \DomainException('Invalid nameserver.');}$out[]=$host;}
+        if (count($out)>Accounts::nameserverLimit($registrar??'')) { throw new \DomainException('Enom nameserver limit.'); }
+        foreach ($out as $host) { if (!Accounts::nameserverSuffix($registrar??'',$host)) { throw new \DomainException('Invalid nameserver host.'); } }
+        return $out;
     }
     public static function text(#[\SensitiveParameter] mixed $v, int $limit): string
     { if (!is_string($v) || $v === '' || strlen($v) > $limit || preg_match('/[\x00-\x1f\x7f]/', $v)) { throw new \DomainException('Invalid management text.'); } return $v; }
@@ -43,6 +46,22 @@ class ManagementPayload
         if ((!is_string($v) && !is_int($v)) || !preg_match('/^[0-9]+$/D', (string) $v)) { throw new \DomainException('Invalid record number.'); }
         $n = ltrim((string) $v, '0') ?: '0'; $m = (string) $max;
         if (strlen($n) > strlen($m) || strlen($n) === strlen($m) && strcmp($n, $m) > 0) { throw new \DomainException('Record number out of range.'); } return (int) $n;
+    }
+    /** Resolve unique indexes against the form's already verified preimage. */
+    public static function recordSources(#[\SensitiveParameter] array $payload,array $known,string $kind): array
+    {
+        $originals=[];$seen=[];
+        foreach (array_keys($payload['records']) as $i) {
+            $source=$payload['record_sources'][$i]??'';
+            if ($source==='') { continue; }
+            try {
+                if ($kind==='dns' && (!is_string($source)||!preg_match('/^(?:0|[1-9][0-9]?)$/D',$source))) { throw new \DomainException; }
+                $index=self::integer($source,49);
+                if (!isset($known[$index])||isset($seen[$index])) { throw new \DomainException; }
+            } catch (\DomainException) { throw new OwnerFormValidation([$kind.'.records']); }
+            $seen[$index]=true;$originals[$i]=$known[$index];
+        }
+        return $originals;
     }
     public static function ds(#[\SensitiveParameter] array $r): array
     {

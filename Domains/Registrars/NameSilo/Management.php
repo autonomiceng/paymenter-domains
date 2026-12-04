@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\OfferState;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, ManagementRequest, ManagementResult, PrivacyMode, RequestContext, RequestOrigin, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ManagementPayload, RegistrationProfiles, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, Outcome, RegistrarRequest, RegistrarResult, ResponseParser};
@@ -13,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment, O
 class Management extends ManagementProtocol
 {
     public function observationCapabilities(): array
-    { return ['revision'=>'namesilo-records-1','families'=>['dns'=>'unsupported','srv'=>'unsupported','ds'=>'unsupported','glue'=>'supported']]; }
+    { return RegistrarRegistry::observationCapabilities($this->binding->registrarKey); }
     public function __construct(AccountBinding $binding, #[\SensitiveParameter] \Closure $exchange, private readonly array $dsFacts = [])
     {
         if ($binding->registrarKey !== 'namesilo') { throw new \InvalidArgumentException('Wrong management registrar.'); }
@@ -34,11 +35,7 @@ class Management extends ManagementProtocol
                 throw new \DomainException('Unsupported contact fields.');
             }
         }
-        $clean = ManagementPayload::normalize($action === 'contact_profile' ? 'contacts' : $action, $payload, $name, 'namesilo');
-        if ($action === 'nameservers') { foreach ($clean['nameservers'] as $host) {
-            if (filter_var($host, FILTER_VALIDATE_IP) || !preg_match('/[a-z]/', substr($host, strrpos($host, '.') + 1))) { throw new \DomainException('Invalid nameserver host.'); }
-        } }
-        return $clean;
+        return ManagementPayload::normalize($action === 'contact_profile' ? 'contacts' : $action, $payload, $name, 'namesilo');
     }
     public function freeze(string $key, string $name, string $action, #[\SensitiveParameter] array $payload, int $domainId): array
     {

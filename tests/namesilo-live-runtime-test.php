@@ -111,7 +111,7 @@ same(4,$usage()['used'],'Daily worker uses admitted accounting');
 $composition=static fn()=>(new \ReflectionMethod(RuntimePorts::class,'composition'))->invoke($ports,$account);
 $initial=$composition();
 foreach(RuntimePorts::TYPES as $key=>$type){expect($initial[$key] instanceof $type,'Real shared runtime port: '.$key);}
-expect($initial['observation_dedicated']&&$initial['observation_reader'] instanceof ObservationReader,'Dedicated read-only observation is installed');
+expect($ports->dedicatedObservationReader($binding) instanceof ObservationReader,'Dedicated read-only observation is installed');
 expect($ports->observationReader($binding)->bindsTo($binding),'Observation reader has the same immutable account');
 $engine=new LiveActivation(new ActivationEvidence);
 $receipt=static function(bool $registration=true)use($save,$engine,$binding):void {$save(LiveActivation::KEY,[...$engine->receiptFor($binding),'registration'=>$registration]);};

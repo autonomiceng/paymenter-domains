@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController,OwnerActionController};
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{DnsForm,DnsManagement};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{DnsManagement,DnsSequence};
 use Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{ObservationProjection, OwnedDomains, OwnerPorts, OwnerSetup, Refunds, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -94,7 +94,7 @@ for($n=0;$n<5&&$op->fresh()->state!=='succeeded';$n++){Cache::flush();$managemen
 same('succeeded',$op->fresh()->state,'The type change completes');
 $writes=array_slice($wire->writes,$sent);sort($writes);same(['dnsAddRecord','dnsDeleteRecord'],$writes,'The old record is removed and the new type is added, not updated in place');
 $made=array_values(array_filter($wire->records,fn($r)=>$r['address']==='192.0.2.9'));
-same(1,count($made),'One record has the new value');same(['A',DnsForm::TTL],[$made[0]['type'],$made[0]['ttl']],'The changed row gets the registrar default TTL, not the saved one');
+same(1,count($made),'One record has the new value');same(['A',DnsSequence::DEFAULT_TTL],[$made[0]['type'],$made[0]['ttl']],'The changed row gets the registrar default TTL, not the saved one');
 same(null,$by('TXT'),'The old TXT record is gone');
 $sortById=function(array $rs){usort($rs,fn($x,$y)=>strcmp($x['record_id'],$y['record_id']));return $rs;};
 same($sortById($others),$sortById(array_values(array_filter($wire->records,fn($r)=>$r['address']!=='192.0.2.9'))),'Every other row keeps its ID and TTL');
