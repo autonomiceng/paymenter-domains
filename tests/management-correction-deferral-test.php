@@ -34,7 +34,7 @@ same('uncertain',$peer->fresh()->state,'Direct requests also preserve the unreso
 DB::table('domains_operations')->where('id',$peer->id)->delete();
 $count=DB::table('domains_operations')->where('domain_id',$d->id)->count();
 $checks=0;
-$refusing=new Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management:true),true,25,false,static function()use(&$checks):bool{$checks++;return false;});
+$refusing=new Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management:true),true,localCheck:static function()use(&$checks):bool{$checks++;return false;});
 for($round=1;$round<=2;$round++){
     Cache::flush();same(null,CorrectionWork::produce($d,$refusing,$driver),'A correction waits while local management acceptance is refused');
     same($round,$checks,'Each attempt reaches the local acceptance check');

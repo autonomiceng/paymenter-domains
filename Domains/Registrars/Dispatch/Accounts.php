@@ -64,11 +64,6 @@ final readonly class Accounts
         return ActivationEvidence::contactCreationDisabled($feature);
     }
 
-    public static function enomManagementAccepted(AccountBinding $binding): bool
-    {
-        return EnomTestManagement::accepted($binding);
-    }
-
     public static function checkNameSiloAccount(AccountBinding $binding, RequestContext $context, #[\SensitiveParameter] \Closure $exchange): void
     {
         AccountGuard::check($binding, $context, $exchange);

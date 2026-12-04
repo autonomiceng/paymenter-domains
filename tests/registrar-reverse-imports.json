@@ -58,12 +58,6 @@
   "Services\\EnomLiveCallSchema",
   "Services\\EnomTestSendLimitSchema"
  ],
- "Management/Changes/DomainManagement.php": [
-  "Services\\EnomTestCallLimit",
-  "Services\\EnomTestCalls",
-  "Services\\EnomTestManagement",
-  "Services\\EnomTestWriteReservation"
- ],
  "Management/Records/OwnerRecords.php": [
   "Registrars\\NameSilo\\DnsSequence"
  ],

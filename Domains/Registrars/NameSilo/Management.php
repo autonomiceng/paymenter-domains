@@ -42,6 +42,7 @@ class Management extends ManagementProtocol
         if (in_array($action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($name, $domainId); }
         if ($action === 'contacts') { $payload['profile_operation'] = ManagementProfiles::select($this->binding, $name, $payload, $key, $domainId); } return $payload;
     }
+    public function contactCorrectionActions(): array { return ['contact_profile', 'contacts']; }
     public function prerequisite(string $action, #[\SensitiveParameter] array $payload): ?array
     {
         return $action === 'contacts' ? ['key'=>$payload['profile_operation'], 'action'=>'contact_profile',
@@ -61,7 +62,7 @@ class Management extends ManagementProtocol
             throw new \DomainException('Registry contact schema unsupported.');
         }
     }
-    public function requireAtSeal(ManagementRequest $request): void
+    protected function checkSeal(ManagementRequest $request): void
     {
         if (in_array($request->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($request->name, $request->domainId); }
     }

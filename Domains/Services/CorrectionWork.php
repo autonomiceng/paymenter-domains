@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -33,7 +32,7 @@ final class CorrectionWork
                     $inputs=match($section){
                         'auto_renew'=>[['auto_renew_off',[]]],
                         'nameservers'=>[['nameservers',['nameservers'=>$original->payload['nameservers']??[]]]],
-                        'contacts'=>array_merge(...array_map(fn($role)=>array_map(fn($action)=>[$action,['role'=>$role,'contact'=>$original->payload['contacts'][$role]??[]]],$d->registrar_key==='namesilo'?['contact_profile','contacts']:['contacts']),ContactDetails::ROLES)),
+                        'contacts'=>array_merge(...array_map(fn($role)=>array_map(fn($action)=>[$action,['role'=>$role,'contact'=>$original->payload['contacts'][$role]??[]]],$driver->contactCorrectionActions()),ContactDetails::ROLES)),
                         // A paid privacy purchase needs its own invoice; never buy it as an ancillary correction.
                         'privacy'=>self::privacy($original,$driver),
                         default=>[],

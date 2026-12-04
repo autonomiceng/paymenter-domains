@@ -9,11 +9,12 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 EnomTestSendLimitSchema::install();
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true]);
-$management=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true,testManagement:true);
+$management=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 // Frozen corrections have a deterministic producer and exact readback, including provider auto renew off.
 [$d,$driver,$original]=$holding(placeholderComFixtureName('manage-auto-correct-placeholder.com'));
 $state->renew=true;$original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($original->policy['reconciliation']??[]),'observed_corrections'=>['auto_renew']]]]);
 $b=$driver->capabilities()->binding;
+$driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$exchange,testManagement:true);
 $setting=$product->server->settings()->firstOrNew(['key'=>EnomTestManagement::KEY]);
 // The pre-upgrade receipt is frozen independently of the release's command list.
 $legacy=['fingerprint'=>$b->fingerprint,'route'=>'https://resellertest.enom.com/interface.asp',

@@ -55,7 +55,7 @@ trait ManagementReadback
             if (!$token) { return null; }
             $op->reloadManagementAttempt();
             return [$this->descriptor($op, $l), HoldingLocks::take($l['domain'], (int) $op->authorized_by)['stamp'], $token];
-        }, false, false);
+        }, authorize: false);
         if ($read === null) {
             if ($reviewed) { throw new StaffReviewRefused('A status read cannot run for this request now. Reload the page and try again.'); }
             return Operation::findOrFail($id);
@@ -87,25 +87,20 @@ trait ManagementReadback
             $ok = ($confirmed || $email) && ($op->action!=='contact_profile'||isset($ack['profile_id'])) && (!in_array($op->action,['privacy_purchase','privacy_renew'],true) || isset($ack['order_id']));
             $projection=$l['domain']->observation??[]; $sequence=($projection['management_sequence']??0)+1;
             $entry = ['sequence'=>$sequence,'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'action' => $op->action,
-                'at' => $this->clock->now()->format(DATE_ATOM), 'correction_link' => $op->policy['management']['correction_link'] ?? null, 'confirmed' => $confirmed, 'email_accepted' => $email, 'facts' => $result->facts()];
+                'at' => $this->clock->now()->format(DATE_ATOM), 'correction_link' => $op->policy['management']['correction_link'] ?? null, 'confirmed' => $confirmed, 'email_accepted' => $email, 'facts' => $facts];
             // A newer saved inventory stays the record source: this older confirmed read keeps its history but ranks no higher than it.
             if ($newer && in_array($op->action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true) && ($inventory=ObservationRecords::current($l['domain']))!==null) { $entry['sequence']=min($sequence,$inventory['sequence']); }
             $refused=$result->refused&&!$confirmed&&!$email;$terminal=$refused&&$op->funding_basis==='non_billable_management';
-            $history = $op->attempt['management_reads'] ?? [];
             $recovery=$op->attempt['management_recovery']??null;
-            if(!$recovery&&count($history)>=20){throw new \DomainException('Management read budget exhausted.');}
+            if(!$recovery&&count($op->attempt['management_reads'] ?? [])>=20){throw new \DomainException('Management read budget exhausted.');}
             $proof = $recovery ? [...$entry, 'recovery_number'=>$recovery['number']] : $entry;
             $this->attempts->finish($op, $read, $proof, $refused, $ok ? 'succeeded' : ($terminal ? 'rejected' : null));
             $op->update(['state' => $ok ? 'succeeded' : ($terminal?'rejected':'uncertain'),
                 'safe_code' => $email ? 'auth_email_accepted' : ($ok ? 'readback_confirmed' : ($refused?'management_provider_refused':'management_unconfirmed')),
                 'completed_at' => ($ok||$terminal) ? $this->clock->now() : null]);
             if ($ok && $confirmed && ManagementEvidence::resolved($op,$l['domain'])) {
-                $section=match($op->action) {
-                    'nameservers','lock'=>$op->action,
-                    'privacy_purchase','privacy_renew','privacy_enable','privacy_disable'=>'privacy',
-                    default=>null,
-                };
-                if ($section!==null) { $projection['sections'][$section]=ObservationProjection::section($l['domain'],$entry); }
+                $section = ManagementProgress::setting($op->action);
+                if (in_array($section, ['nameservers','lock','privacy'], true)) { $projection['sections'][$section]=ObservationProjection::section($l['domain'],$entry); }
                 // Keep the latest per-host result (including deletion) after its operation leaves the history window.
                 if (in_array($op->action,['glue_add','glue_update','glue_delete'],true) && is_string($facts['host']??null) && $facts['host']!=='') {
                     $projection['record_reads'][$facts['host']]=['identity'=>ObservationRecords::identity($l['domain']),...$entry];
@@ -118,6 +113,6 @@ trait ManagementReadback
             }
             RequestAlerts::readback($op);
             return $op;
-        }, false, false);
+        }, authorize: false);
     }
 }
