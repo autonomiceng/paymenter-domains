@@ -4,9 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, CatalogueRate, CostUnit, Discrepancy, Disposition, DomainSnapshot,
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, CostUnit, Discrepancy, Disposition, DomainSnapshot,
     DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
 
@@ -246,7 +246,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         $price = $this->productPrice($parts['TLD'], $query->action->value, $query->years, $context);
         if ($price->status !== 'success') { return $this->neutral(new ProtocolResult('unknown', 'price_unconfirmed')); }
         $quote = new QuoteEvidence($query, Pricing::total(Pricing::annual($price->facts()['price']), $query->years), CostUnit::TermTotal,
-            'enom_product_price', $now = $context->now(), $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'));
+            PriceSource::EnomProductPrice->value, $now = $context->now(), $now->modify('+'.$this->priceMaxAgeSeconds.' seconds'));
         // Account/TLD price is advisory: it proves neither ordinary-name nor availability eligibility.
         return new DriverResult($this->binding(), Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged, new Evidence(quote: $quote));
     }

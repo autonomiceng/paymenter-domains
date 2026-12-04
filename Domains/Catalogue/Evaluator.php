@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, RegistryInputs};
+use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Pure evaluator. Dormant until the checked catalogue cutover. */
 final class Evaluator
@@ -80,8 +80,7 @@ final class Evaluator
         $facts = $offer->facts;
         if ($facts === null) { return 'unknown_facts'; }
         if (!$facts->fresh($now)) { return 'stale_facts'; }
-        if ($facts->renewalSafe !== true || $facts->requiresNameservers !== false || $facts->autoRenewOnly !== false
-            || !RegistryInputs::supported($offer->feed->binding()->registrarKey, $offer->feed->tld(), $facts->registryFields)) { return 'unsupported_facts'; }
+        if (!$facts->safeRenewal() || !$facts->saleInputs($query->binding->registrarKey, $offer->feed->tld())) { return 'unsupported_facts'; }
         if (!$facts->supports($action, $term) || !$facts->supports('renew', 1)) { return 'unsupported_term'; }
         // A new acquisition always has a current annual renewal path, on this same account.
         foreach (Retail::terms($action, $term) as [$needed, $years]) {

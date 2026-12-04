@@ -312,8 +312,8 @@ compound keys and verified annual units only. NameSilo full-domain read requests
 syntax; quotes resolve the longest literal suffix in sanitized account prices. These reads grant no sale
 authority; publication still requires durable acceptance. Enom reads live term/registry facts and exact selected
 term prices. Enom source positive no-price alone produces null rates; NameSilo omission has no such
-signal. Shared `CatalogueMapper` consolidates advisory quote conversion; its nonpersistable rates
-are refused by sync/import. Quotes cannot substitute their short lifetime for catalogue freshness.
+signal. The order-price boundary validates the bound quote and uses its exact total in the checkout cache.
+Quotes cannot substitute their short lifetime for catalogue freshness.
 
 `CatalogueSync` prechecks enabled server, verified credentials/binding/site and durable acceptance,
 then finishes all provider reads before transactions. It rechecks locked current configuration and

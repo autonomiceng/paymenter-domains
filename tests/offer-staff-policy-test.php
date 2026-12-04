@@ -68,7 +68,7 @@ same(null,Tld::find($id)->catalogue_facts,'Pending intent cannot invent independ
 expect($before!==StaffCommands::stamp($binding->serverId),'Pending intent is recorded for the next independent observation');
 commerceReject(fn()=>$storefront->offer('com','register',1));
 DB::table('domains_tlds')->where('id',$id)->update(['catalogue_facts'=>$facts]);
-expect($source->restorable(Tld::find($id))['register'],'TLD restore presenter reads independent facts');
+expect($source->restorable(Tld::find($id))['register']!==[],'TLD restore presenter reads independent facts');
 $run('tld_settings',['enabled'=>true,'max_years'=>3,'register'=>true,'renew'=>true,'transfer'=>false,'verified'=>true],$id);
 $holding=Domain::create(['server_id'=>$binding->serverId,'registrar_key'=>$binding->registrarKey,'account_fingerprint'=>$binding->fingerprint,'user_id'=>900,'service_id'=>900,'domain'=>'holder-placeholder.com','sld'=>'holder-placeholder','tld'=>'com','status'=>'active']);
 $retained=Tld::find($id)->catalogue_retained_annual_retail;

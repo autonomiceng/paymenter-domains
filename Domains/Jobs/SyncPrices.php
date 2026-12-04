@@ -32,15 +32,6 @@ final class SyncPrices implements ShouldQueue,ShouldBeUnique
     public function uniqueId(): string {return 'domains-price-sync:'.$this->server.':'.$this->actor.':'.($this->reviewKey===null?'list':'prices');}
     public static function isQueueRefusal(\Throwable $error): bool
     {return $error instanceof \DomainException&&in_array($error->getMessage(),[sprintf(self::WORKER,self::TIMEOUT),sprintf(self::WORKER,self::ACCEPTED_TIMEOUT)],true);}
-    public static function enqueue(int $actor,int $server,?string $reviewKey=null): void
-    {
-        $connection=config('queue.connections.'.config('queue.default'),[]);
-        $timeout=$reviewKey===null?self::TIMEOUT:self::ACCEPTED_TIMEOUT;
-        // A reservation must outlive the job; otherwise two workers can send the same read.
-        if(!in_array($connection['driver']??null,['database','redis'],true)||(int)($connection['retry_after']??0)<=$timeout){throw new \DomainException(sprintf(self::WORKER,$timeout));}
-        $account=Account::where('server_id',$server)->sole();
-        self::dispatch($actor,$server,AccountBindings::binding($account)->fingerprint,$reviewKey);
-    }
     public function handle(): void
     {
         $user=User::find($this->actor);

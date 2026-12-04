@@ -5,8 +5,9 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 
 use App\Models\Server;
 use Filament\Schemas\Components\Callout;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,CatalogueActivation};
+use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Missing, Reader, State};
@@ -21,7 +22,7 @@ final class CatalogueSalesNotice
         if (CatalogueActivation::routeState()['state'] !== 'active') { return false; }
         $registrars=Account::whereIn('server_id',Server::where('extension','Domains')->where('type','server')->where('enabled',true)->select('id'))
             ->distinct()->pluck('registrar_key');
-        return !$registrars->contains(CallerRouting::supportsSales(...));
+        return !$registrars->contains(Offers::supportsSales(...));
     }
     /** The same notice for a list page: one section that opens with it. @return list<Section> */
     public static function sections(): array

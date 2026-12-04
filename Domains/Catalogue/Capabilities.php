@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness, RenewalPrice};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, RegistryInputs};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Authorized provider facts and holder evidence. Public intent never grants execution support.
  * Locked consumers pass their retained rows; this view acquires no locks after operation locks. */
@@ -24,7 +25,7 @@ final class Capabilities
         $t = $locked ?? Tld::where('server_id', $b->serverId)->where('tld', $name)->sole();
         $this->identity($b, $name, $t);
         $f = OfferState::facts($t->catalogue_facts);
-        if (!$f || !$f->fresh($this->clock->now()) || !OfferState::testFactsAccepted($b, $name, $f, $this->clock)) {
+        if (!$f || !$f->fresh($this->clock->now()) || !Offers::acquisitionFactsAccepted($b, $name, $f, $this->clock)) {
             throw new \DomainException('Current provider facts unavailable.');
         }
         return $f;
@@ -32,15 +33,13 @@ final class Capabilities
     public function requireRenewal(AccountBinding $b, string $name, ?Tld $locked = null): Facts
     {
         $f = $this->facts($b, $name, $locked);
-        if ($f->renewalSafe !== true || !$f->supports('renew', 1)
-            || $f->autoRenewOnly !== false) { throw new \DomainException('Renewal capability unavailable.'); }
+        if (!$f->safeRenewal() || !$f->supports('renew', 1)) { throw new \DomainException('Renewal capability unavailable.'); }
         return $f;
     }
     public function requireOrder(AccountBinding $b, string $name, string $action, int $years, ?Tld $locked = null): array
     {
         $f = $this->requireRenewal($b, $name, $locked);
-        if (!$f->supports($action, $years) || $f->requiresNameservers !== false
-            || !RegistryInputs::supported($b->registrarKey, $name, $f->registryFields)) { throw new \DomainException('Order capability unavailable.'); }
+        if (!$f->supports($action, $years) || !$f->saleInputs($b->registrarKey, $name)) { throw new \DomainException('Order capability unavailable.'); }
         return $f->terms[$action];
     }
     /** Bounded local scan, including unsold holdings. No acceptance-ending fallback or provider factory. */

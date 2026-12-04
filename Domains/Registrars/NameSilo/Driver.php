@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, CostUnit, DateEvidence, Disposition,
     DomainSnapshot, DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult,
     RejectionBasis, RenewalStatus, RequestContext, ResultReason, SendState, SystemClock, TransferStatus};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DomainName, Outcome, RegistrarRequest as Request, RegistrarResult};
 
 /** Named reads only. Construction/quotes do not prove provider identity, sale eligibility or renewal safety. */
@@ -107,7 +108,7 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         try {
             $now = $this->clock->now();
             return $this->neutral($reply, new Evidence(quote: new QuoteEvidence($query, new Money($amount, 'USD'), CostUnit::Annual,
-                'namesilo_account_annual', $now, $now->modify('+'.$this->freshSeconds.' seconds'))));
+                PriceSource::NameSiloAnnual->value, $now, $now->modify('+'.$this->freshSeconds.' seconds'))));
         } catch (\InvalidArgumentException) { return $this->unknown(SendState::Sent); }
     }
     public function readDomain(string $name, #[\SensitiveParameter] RequestContext $context): DriverResult

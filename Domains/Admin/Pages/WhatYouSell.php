@@ -27,7 +27,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,OfferRow};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EndingChoices,LocalAccountEnrollment,NameSiloSandbox,PriceList,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EndingChoices,PriceList,StaffSettingsReview as Review,StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 /** Both catalogue views use the same account price table and saved settings. */
 class WhatYouSell extends Page implements HasTable
@@ -133,7 +134,8 @@ class WhatYouSell extends Page implements HasTable
     public function canSeeCosts(): bool {return $this->may(Staff::COSTS);}
     private function mayEdit(): bool {return $this->may(Staff::POLICY)&&$this->may(Review::permission('acceptance'));}
     public function canEdit(): bool {return $this->account!==self::ALL&&$this->mayEdit();}
-    private function canSync(): bool {return $this->may(Staff::POLICY)&&$this->may(Review::permission('import'));}
+    private function canSync(): bool
+    {return $this->may(Staff::POLICY)&&$this->may(Review::permission('import'))&&($binding=$this->binding())!==null&&$this->catalogue()->readable($binding);}
     private function binding(): ?AccountBinding {return $this->account?$this->bindingOf($this->account):null;}
     private function bindingOf(int $server): ?AccountBinding
     {
@@ -148,20 +150,12 @@ class WhatYouSell extends Page implements HasTable
     /** Years are a cost view: staff without costs stay on the page they had. */
     public function years(): int {return $this->canSeeCosts()?$this->years:1;}
     /** Accounts with a price reader get their list from it; the rest type each TLD. */
-    public function readable(): bool {return ($binding=$this->binding())!==null&&$this->hasReader($binding);}
-    /** Only checks the account's saved setup. It never contacts the registrar. */
-    private function hasReader(AccountBinding $binding): bool { return $this->catalogue()->readable($binding); }
+    public function readable(): bool {return ($binding=$this->binding())!==null&&$this->catalogue()->readable($binding,requireFeed:false);}
     /** Enom reads with its catalogue switched off are off on purpose, so only a reader that should exist asks for attention. */
     private function readerNeedsAttention(?AccountBinding $binding=null): bool
     {
         $binding??=$this->binding();
-        return $binding!==null&&($binding->registrarKey!=='enom'||config($binding->environment->value==='live'?'domains.enom_live.catalogue':'domains.enom_catalogue.enabled')===true)&&!$this->hasReader($binding);
-    }
-    /** The old NameSilo TEST connection reads the balance and nothing else, and its account page cannot change that. */
-    private function balanceOnly(int $server): bool
-    {
-        return NameSiloSandbox::enrolled(Account::where('server_id',$server)->sole())
-            &&Server::find($server)?->settings()->where('key',LocalAccountEnrollment::KEY)->exists()===false;
+        return $binding!==null&&Offers::catalogueExpected($binding)&&!$this->catalogue()->readable($binding);
     }
     private function readerReason(int $server): string
     {
@@ -269,12 +263,11 @@ class WhatYouSell extends Page implements HasTable
     /** The same fill the schedule runs. Sends reads only, keeps the last good rows if one fails. */
     public function syncNow(): void
     {
-        if(!$this->canSync()||!$this->readable()){return;}
-        try{if($this->catalogue()!==null){$actor=(int)Auth::id();$server=(int)$this->account;
+        if(!$this->canSync()){return;}
+        try{$actor=(int)Auth::id();$server=(int)$this->account;
             app(StaffSettingsWrites::class)->run(new Review($actor,$server,null,'import',Review::ticket($actor,$server,null,'import',$this->reviewStamp),''),[]);
-        }else{\Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices::enqueue((int)Auth::id(),(int)$this->account);}}
-        catch(\Throwable $error){
-            Notification::make()->danger()->title("Couldn't start sync")->body(\Paymenter\Extensions\Servers\Domains\Jobs\SyncPrices::isQueueRefusal($error)?$error->getMessage():'Check the registrar account under Registrars, then try again.')->send();return;
+        }catch(\Throwable){
+            Notification::make()->danger()->title("Couldn't start sync")->body('Check the registrar account under Registrars, then try again.')->send();return;
         }
         Notification::make()->success()->title('Price sync queued')->body('You can keep working. Sync progress shows on this page.')->send();
     }
@@ -298,7 +291,7 @@ class WhatYouSell extends Page implements HasTable
         $all=fn()=>$this->account===self::ALL;$blocked=fn()=>$all()?['aria-disabled'=>'true']:[];
         $sync=$all()
             ?array_map(fn(int $server)=>SettingsActions::syncAll($server,true),array_keys($bindings))
-            :[Action::make('sync_now')->label('Sync prices')->color('gray')->visible(fn()=>$this->canSync()&&$this->readable())->action(fn()=>$this->syncNow())];
+            :[Action::make('sync_now')->label('Sync prices')->color('gray')->visible(fn()=>$this->canSync())->action(fn()=>$this->syncNow())];
         return [
             ...$sync,
             SettingsActions::defaultPricing(),
@@ -353,7 +346,7 @@ class WhatYouSell extends Page implements HasTable
             $progress=$this->catalogue()->progress($binding->serverId);
             $readerFailed=$this->readerNeedsAttention($binding);
             if($readerFailed){
-                $components[]=$this->balanceOnly($server)
+                $components[]=Offers::balanceOnly($server)
                     ?Callout::make($name.' does not supply prices')->warning()->columnSpanFull()
                         ->description('It uses the old balance-only TEST connection.')
                     :Callout::make("Can't read prices from ".$name)->warning()->columnSpanFull()

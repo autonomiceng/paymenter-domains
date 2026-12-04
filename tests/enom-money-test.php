@@ -4,6 +4,7 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
+use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, CostUnit, DispatchSeal, Discrepancy, Disposition,
     DriverResult, Environment, Evidence, ExecutionRecord, ExpiryPrecision, Money, PersistedExecution, Query, QuoteEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason, RenewalStatus, SendState};
@@ -33,9 +34,9 @@ same(CostUnit::TermTotal, $quote->evidence()->quote?->unit, 'Neutral quote total
 same(null, $quote->evidence()->premium, 'Catalogue cost never proves ordinary-name eligibility');
 same(['TLD' => 'com', 'ProductType' => 10, 'Years' => 2], end($wire->calls)[1], 'Three-year quote reads the documented two-to-four-year price bracket');
 foreach([4=>2,5=>5]as$term=>$bucket){$driver->quote(new Query('example.com',Action::Register,$term),$context());same($bucket,end($wire->calls)[1]['Years'],'Direct quote selects the documented bracket at '.$term.' years');}
-$rate = Pricing::catalogue($quote, $binding, $query, $clock->now());
-same('8.9550', $rate->perYear, 'Quote maps back to exact per-year selected-term rate');
-same('2026-10-18T12:05:00+00:00', $rate->freshUntil?->format(DATE_ATOM), 'Explicit local five-minute freshness');
+$cost = Cost::advisory($quote, $binding, $query, 'com', $clock->now());
+same('26.8650', $cost->total, 'The order uses the exact quoted total');
+same('2026-10-18T12:05:00+00:00', $cost->freshUntil->format(DATE_ATOM), 'Explicit local five-minute freshness');
 $price = $driver->productPrice('com', 'register', 3, $context());
 same('success', $price->status, 'Selected-term source read succeeds');
 same('8.9550', Pricing::annual($price->facts()['price'] ?? null), 'Direct source rate mapping');
@@ -65,9 +66,9 @@ foreach ([['query' => new Query(reservedFixtureName('example.net'), Action::Regi
     $cost = array_key_exists('cost', $fault) ? null : new Money($fault['total'] ?? '26.8650', $fault['currency'] ?? 'USD');
     $bad = new DriverResult($binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
         new Evidence(quote: new QuoteEvidence($q, $cost, CostUnit::TermTotal, 'enom_product_price', $at, $fault['until'] ?? null)));
-    try { Pricing::catalogue($bad, $binding, $query, $clock->now()); throw new LogicException('Expected refusal'); } catch (DomainException) {}
+    try { Cost::advisory($bad, $binding, $query, 'com', $clock->now()); throw new LogicException('Expected refusal'); } catch (DomainException) {}
 }
-try { Pricing::catalogue($quote, new AccountBinding('enom', 2, Environment::Test, 'offline'), $query, $clock->now()); throw new LogicException('Expected binding refusal'); } catch (InvalidArgumentException) {}
+try { Cost::advisory($quote, new AccountBinding('enom', 2, Environment::Test, 'offline'), $query, 'com', $clock->now()); throw new LogicException('Expected binding refusal'); } catch (InvalidArgumentException) {}
 // Replay the observed flat reply and empty Check currency through the real driver.
 $captured = require __DIR__.'/Support/enom-captured-renewal.php';
 $wire->data['Info'] = '<GetDomainInfo><DomainName DomainNameID="456">example.com</DomainName><Status><Belongs-To>offline</Belongs-To><Expiration>10/22/2027 5:00:00 AM</Expiration></Status></GetDomainInfo>';

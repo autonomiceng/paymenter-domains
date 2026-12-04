@@ -4,11 +4,12 @@ declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 ini_set('zend.exception_ignore_args', '0');
 
+use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, AdmittedRegistrarDriver};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, CostUnit, Disposition, DriverResult, Environment,
     Evidence, ExecutionRecord, ExpiryPrecision, Money, Query, QuoteEvidence, RequestBudget, RequestContext, RequestOrigin, ResultReason,
     SendState, Support, RenewalStatus};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, Prices};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, PurchaseMapping,
     RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -76,7 +77,7 @@ same(null, $driver->availability(new Query('example.com', Action::Transfer, 1), 
 $quote = $driver->quote($query, $context()); $facts = $quote->evidence()->quote;
 same('12.34', $facts?->cost?->amount, 'Account catalogue price exact'); same(CostUnit::Annual, $facts?->unit, 'Annual source unit');
 same([], end($wire->calls)[3], 'No retail flag and no hypothetical quantity discount');
-same('12.3400', Prices::rate($quote, $binding, $query, 'com', $clock)->perYear, 'Annual exact selected term maps into pricing lane');
+same('12.3400', Cost::advisory($quote, $binding, $query, 'com', $clock->now())->total, 'The order uses the annual quote total');
 $before = count($wire->calls);
 $unsupported = $driver->quote(new Query('example.com', Action::Register, 3), $context());
 same(Disposition::Rejected, $unsupported->disposition, 'Unsupported quote is a local read refusal');
@@ -93,12 +94,12 @@ same(ResultReason::Unverified, $unverified->reason, 'Account annual acceptance r
 same($before, count($wire->calls), 'Unverified terms make no read');
 foreach ([Action::Renew, Action::Transfer] as $action) {
     $q = new Query('example.com', $action, 1); $r = $driver->quote($q, $context());
-    same($action->value, Prices::rate($r, $binding, $q, 'com', $clock)->action, 'Exact annual action mapping');
+    same($action->value, Cost::advisory($r, $binding, $q, 'com', $clock->now())->action, 'Exact annual action mapping');
 }
 $wire->fixtures['getPrices']['reply']['com']['registration'] = '0';
 $zero = $driver->quote($query, $context());
 same(Disposition::Unknown, $zero->disposition, 'Zero catalogue row is unavailable, never complimentary authority');
-$reject(fn () => Prices::rate($zero, $binding, $query, 'com', $clock));
+$reject(fn () => Cost::advisory($zero, $binding, $query, 'com', $clock->now()));
 same(null, $zero->evidence()->quote, 'Unavailable catalogue cost is never zero');
 // One malformed ending cannot poison valid rows, nor become a sale quote itself.
 $wire->fixtures['getPrices']['reply']['com']['registration'] = '12.34';
@@ -108,7 +109,7 @@ same(Disposition::Unknown, $driver->quote(new Query('example.feedback', Action::
 unset($wire->fixtures['getPrices']['reply']['com']['registration']);
 same(Disposition::Unknown, $driver->quote($query, $context())->disposition, 'Malformed sold ending still refuses');
 $wire->fixtures['getPrices']['reply']['com']['registration'] = '1e3';
-$unknown = $driver->quote($query, $context()); $reject(fn () => Prices::rate($unknown, $binding, $query, 'com', $clock));
+$unknown = $driver->quote($query, $context()); $reject(fn () => Cost::advisory($unknown, $binding, $query, 'com', $clock->now()));
 same(null, $unknown->evidence()->quote, 'Bad cost never null withdrawal');
 $domain = $driver->readDomain('example.com', $context())->evidence()->domain;
 same(true, $domain?->owned, 'Account-scoped domain observation'); same(null, $domain?->providerReference, 'No invented domain/order identifier');
@@ -200,23 +201,19 @@ foreach (['synthetic-private-key', 'example.com', '12.34', 'synthetic-stable-id'
 $reject(fn () => serialize($result)); $reject(fn () => serialize($driver));
 $reject(fn () => (new Client($binding, 'synthetic-private-key', $wire))->read(PurchaseMapping::renew('example.com', 1, false), $context()));
 
-// Deliberately constructed DTOs test bridge guards, not provider acceptance.
+// Validate the order boundary's binding, units and observation dates.
 $quoteResult = static fn (Query $q, ?Money $cost, CostUnit $unit, DateTimeImmutable $observed, ?DateTimeImmutable $until = null): DriverResult =>
     new DriverResult($binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
-        new Evidence(quote: new QuoteEvidence($q, $cost, $unit, 'namesilo_exact_term', $observed, $until)));
+        new Evidence(quote: new QuoteEvidence($q, $cost, $unit, 'namesilo_account_annual', $observed, $until)));
 $three = new Query('example.com', Action::Register, 3);
-same('4.1234', Prices::rate($quoteResult($three, new Money('12.370200', 'USD'), CostUnit::TermTotal, $clock->now()), $binding, $three, 'com', $clock)->perYear, 'Exact division trims only zero excess digits');
-foreach ([new Money('12.340000', 'USD'), new Money('12.370201', 'USD'), new Money('12.370200', 'EUR'), null] as $cost) {
-    $reject(fn () => Prices::rate($quoteResult($three, $cost, CostUnit::TermTotal, $clock->now()), $binding, $three, 'com', $clock));
-}
-$reject(fn () => Prices::rate($quote, $binding, $three, 'com', $clock));
-$reject(fn () => Prices::rate($quote, $wrong->binding, $query, 'com', $clock));
-$reject(fn () => Prices::rate($quoteResult($query, new Money('1.00', 'USD'), CostUnit::Annual, $clock->now()->modify('+1 second')), $binding, $query, 'com', $clock));
-$clock->time = $clock->now()->modify('+1 hour'); $reject(fn () => Prices::rate($quote, $binding, $query, 'com', $clock));
+$reject(fn () => Cost::advisory($quote, $binding, $three, 'com', $clock->now()));
+$reject(fn () => Cost::advisory($quote, $wrong->binding, $query, 'com', $clock->now()));
+$reject(fn () => Cost::advisory($quoteResult($query, new Money('1.00', 'USD'), CostUnit::Annual, $clock->now()->modify('+1 second')), $binding, $query, 'com', $clock->now()));
+$clock->time = $clock->now()->modify('+1 hour'); $reject(fn () => Cost::advisory($quote, $binding, $query, 'com', $clock->now()));
 
 $annualImpersonation = new DriverResult($binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
-    new Evidence(quote: new QuoteEvidence($three, new Money('12.00', 'USD'), CostUnit::TermTotal, 'namesilo_account_annual', $clock->now())));
-$reject(fn () => Prices::rate($annualImpersonation, $binding, $three, 'com', $clock));
+    new Evidence(quote: new QuoteEvidence($query, new Money('12.00', 'USD'), CostUnit::TermTotal, 'namesilo_account_annual', $clock->now())));
+$reject(fn () => Cost::advisory($annualImpersonation, $binding, $query, 'com', $clock->now()));
 
-$reject(fn () => Prices::rate($quoteResult($query, new Money('1.00', 'USD'), CostUnit::Annual, $clock->now()), $binding, $query, 'net', $clock));
+$reject(fn () => Cost::advisory($quoteResult($query, new Money('1.00', 'USD'), CostUnit::Annual, $clock->now()), $binding, $query, 'net', $clock->now()));
 echo "NameSilo: bound deadline reads, annual account quotes, null premium, date precision and unresolved bounded candidates passed.\n";

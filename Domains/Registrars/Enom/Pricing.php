@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueRate, CostUnit, Disposition, DriverResult, Money, Query, QuoteEvidence};
+use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Exact source units; no markup, currency conversion, rounding or spending authority. */
@@ -45,11 +45,5 @@ final class Pricing
     {
         return is_array($prices) && (!array_key_exists('currency', $prices) || $prices['currency'] === ''
             || (is_string($prices['currency']) && strtoupper($prices['currency']) === 'USD'));
-    }
-    /** A null neutral quote is unknown, never positive no-price evidence. */
-    public static function catalogue(DriverResult $result, AccountBinding $binding, Query $query, \DateTimeImmutable $now): CatalogueRate
-    {
-        $tld = substr($query->name, strpos($query->name, '.') + 1);
-        return \Paymenter\Extensions\Servers\Domains\Services\CatalogueMapper::quote($result, $binding, $query, $tld, $now);
     }
 }

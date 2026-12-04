@@ -6,6 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Data;
 use App\Models\Server;
 use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Cost;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
 use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview,StorefrontCatalogueCache};
 
 /** One per-account age policy for bulk observations; metadata and order quotes keep independent ages. */
@@ -52,7 +53,7 @@ final readonly class CatalogueFreshness
     /** Re-evaluate the saved observation with today's staff policy without redating its source. */
     public function cost(Cost $cost): Cost
     {
-        if (!in_array($cost->source, ['enom_bulk_bucket_1','enom_bulk_bucket_2','enom_bulk_bucket_5','enom_bulk_bucket_10','namesilo_account_annual','enom_renew_annual_total'], true)) { return $cost; }
+        if (!PriceSource::tryFrom($cost->source)?->usesFeedAge()) { return $cost; }
         return new Cost($cost->action, $cost->term, $cost->enabled, $cost->total, $cost->sourceUnit, $cost->source,
             $cost->observedAt, $cost->observedAt->modify('+'.$this->maxAge().' seconds'), $cost->currency, normalized: true);
     }

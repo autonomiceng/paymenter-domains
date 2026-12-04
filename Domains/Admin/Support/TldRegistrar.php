@@ -9,7 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\SellerAvailabilit
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferTerms;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 /** Registrar-choice wording lives here so the TLD page and dialog use the same causes. */
 final class TldRegistrar
@@ -99,8 +98,7 @@ final class TldRegistrar
                 ||($status['state']??null)==='queued'&&(isset($status['due_at'])||!empty($status['remaining']))){return false;}
             $binding=AccountBindings::binding(Account::where('server_id',$id)->sole());
             $first=Tld::where('server_id',$id)->orderBy('id')->first();
-            if($first===null||$first->account_fingerprint!==$binding->fingerprint||$first->registrar_key!==$binding->registrarKey){return false;}
-            return Offers::catalogueReadable($binding);
+            return $first!==null&&$first->account_fingerprint===$binding->fingerprint&&$first->registrar_key===$binding->registrarKey;
         }catch(\Throwable){return false;}
     }
 

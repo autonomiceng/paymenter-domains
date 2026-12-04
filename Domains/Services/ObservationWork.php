@@ -2,11 +2,8 @@
 // Enom444f31c bounded refresh/follow-up; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
-use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
-use Paymenter\Extensions\Servers\Domains\Data\{CatalogueFreshness, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 /** No installed schedule or writer. One turn/account, bounded discovery and one read job/turn. */
 final class ObservationWork
 {
@@ -16,7 +13,7 @@ final class ObservationWork
     public static function discardUnsent(Domain $d, \DateTimeImmutable $now, ?\Illuminate\Support\Collection $operations=null): bool
     { return HoldingObservationWork::discardUnsent($d,$now,$operations); }
     public function __construct(private readonly DomainObservation $observer, private readonly Clock $clock,
-        private readonly ReadLimiter $budget, private readonly ?CatalogueSync $catalogue=null) {}
+        private readonly ReadLimiter $budget) {}
     private function scheduler(): \Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler
     { return \Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed() ?? throw new \DomainException(FreshInstallation::MESSAGE); }
     public function enroll(int $server): void { $this->scheduler()->enroll($server); }
