@@ -25,7 +25,7 @@ final class RenewalRetries
             $l=HoldingLocks::take($seed);$op=$l['operations']->firstWhere('id',$id);
             $next = self::successor($op, $l['operations']);
             if ($next !== null) {
-                return $op->state === 'rejected' && $next->renewal_previous_proof === EnomAnswers::identity($op) ? $next : $op;
+                return $op->state === 'rejected' && $next->renewal_previous_proof === RegistrarAnswers::identity($op) ? $next : $op;
             }
             $count=$op->retry_number??0;
             if(!self::candidate($op)||!is_int($count)||$count>=3||!$op->started_at||$op->started_at>$clock->now()->modify('-15 minutes')
@@ -36,7 +36,7 @@ final class RenewalRetries
             }catch(\PDOException $e){throw $e;}catch(\Throwable){return $op;}
             $key=RenewalCycles::key($l['domain']).':replacement:'.RenewalCycles::current($l['domain'],$l['operations'])->count();
             $policy=$op->policy;unset($policy['renewal_execution'],$policy['enom_answer']);
-            $proof = EnomAnswers::identity($op);
+            $proof = RegistrarAnswers::identity($op);
             $funding=$op->funding??[];unset($funding['financial_adjustments']);
             self::$creating=[$key,$op->invoice_item_id,$count+1,$proof];
             try{$child=Operation::create([...$op->only(['domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation',
@@ -64,7 +64,7 @@ final class RenewalRetries
     {
         if ($op->state !== 'rejected' || $op->safe_code !== 'renewal_definitely_unsent' || $op->domain_id !== $domain->id) { return false; }
         $child = self::successor($op, $operations);
-        if (!$child || $child->renewal_previous_proof !== EnomAnswers::identity($op) || $child->invoice_id !== $op->invoice_id
+        if (!$child || $child->renewal_previous_proof !== RegistrarAnswers::identity($op) || $child->invoice_id !== $op->invoice_id
             || $child->account_fingerprint !== $op->account_fingerprint || $child->authority_generation !== $op->authority_generation
             || $child->base_expires_at != $op->base_expires_at || $child->term !== $op->term || $child->amount !== $op->amount) { return false; }
         try { RefundProof::requireUnsent($op, $domain); }

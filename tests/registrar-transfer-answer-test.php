@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{OrderEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomAnswers,MoneyWorkSchema,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarAnswers,MoneyWorkSchema,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=App\Models\Role::create(['name'=>'Registrar answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
@@ -18,10 +18,7 @@ $staffCredit = static function ($op) use ($staff, $clock): void {
     (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed transfer');
 };
 $review=static fn($op)=>new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($staff->id,$op->server_id,null,'enom_answer',Review::stamp($op->server_id,null)),'Record exact synthetic registrar answer');
-// Keep the same fixture usable on the pre-binding revision for the regression.
-$boundAnswers = method_exists(EnomAnswers::class, 'reviewIdentity');
-$reviewIdentity = $boundAnswers ? EnomAnswers::reviewIdentity(...) : EnomAnswers::identity(...);
-$answer=static fn($op)=>['operation_id'=>$op->id,'attempt_hash'=>$reviewIdentity($op),'outcome'=>'transfer_rejected',
+$answer=static fn($op)=>['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::reviewIdentity($op),'outcome'=>'transfer_rejected',
     'order_reference'=>'9001','transfer_status'=>'Transfer Rejected','charge'=>'99.00','registrar_refund'=>'93.05','final_confirmed'=>true,
     'case_reference'=>'synthetic-transfer-case','evidence'=>'Registrar checked this account, domain, original attempt time and exact order. The transfer cannot complete; the charge and refund are settled.','confirmed'=>true];
 $rejected=static function($label,$charged=false)use($prepare,$observe,$reconcile){
@@ -66,7 +63,7 @@ for ($read = 0; $read < 3; $read++) {
 same(3, $creditedWire->details, 'Read the partial detail and both complete replies');
 same([$revisions[0] + 1, $revisions[0] + 1], array_slice($revisions, 1), 'Only filling the missing amount advances the evidence revision');
 $op=$rejected('support');$attempt=$op->acquisitionAttempt()?->attempt();$writes=$state->calls;
-expect(EnomAnswers::eligible($op,$clock->now()),'A rejected NameSilo transfer without an invented transfer ID can receive an audited answer');
+expect(RegistrarAnswers::eligible($op,$clock->now()),'A rejected NameSilo transfer without an invented transfer ID can receive an audited answer');
 Illuminate\Support\Facades\Auth::setUser($staff);
 $action=\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op,Review::stamp($op->server_id,null));
 expect($action->isVisible(),'Request answer action is available for NameSilo');
@@ -94,7 +91,7 @@ foreach(['evidence','confirmation','finality','status','pending','unknown','refe
     $role->update(['permissions'=>$permissions]);
     same(null,$op->fresh()->funding['refund']??null,'Invalid support evidence never returns money: '.$fault);
 }
-$foreign=$rejected('foreign');$bad=$answer($foreign);$bad['attempt_hash']=$reviewIdentity($op);
+$foreign=$rejected('foreign');$bad=$answer($foreign);$bad['attempt_hash']=RegistrarAnswers::reviewIdentity($op);
 commerceReject(fn()=>$settings->run($review($foreign),$bad,$clock->now()));
 $before=App\Models\Credit::where('user_id',$user->id)->sum('amount');
 // Through the staff dialog: its one confirmation also states the result and amounts are final, as the writer requires.
@@ -111,8 +108,7 @@ $staffCredit($op); $op->refresh();
 same('cancelled',$op->domain->service->status,'Staff Credit closes the native service');
 same($attempt,$op->acquisitionAttempt()?->attempt(),'Sent attempt remains byte-for-byte intact');
 $sealed = OperationAttempts::sealed((int) $op->id, new StepKey('transfer', 1));
-$settlement = $boundAnswers ? PurchaseFinalAnswer::latest($sealed)?->answer
-    : OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'settlement')['evidence']['answer'];
+$settlement = PurchaseFinalAnswer::latest($sealed)?->answer;
 same('transfer_rejected', $settlement['outcome'] ?? null, 'Audited finality settles the exact original attempt');
 same(['amount'=>'5.95','currency'=>'USD'],$op->cost['actual'],'Only the net failed fee is absorbed');
 same(['99.00','93.05','Transfer Rejected','9001'],array_map(fn($k)=>$settlement[$k],['charge','registrar_refund','transfer_status','order_reference']),'Exact final amounts, status and order retained');
@@ -240,7 +236,7 @@ same(Transition::Applied, $writer->mergePurchaseEvidence($read, $reviewedAttempt
 DB::transaction(fn () => $writer->closeRead($read));
 $changedAttempt = OperationAttempts::attempt($changedAttempt->token);
 expect($changedAttempt->purchaseEvidence->conflict, 'The second plausible order creates a conflict');
-$corrected['attempt_hash'] = $reviewIdentity($changed->fresh());
+$corrected['attempt_hash'] = RegistrarAnswers::reviewIdentity($changed->fresh());
 commerceReject(fn () => $settings->run($review($changed), $corrected, $clock->now()));
 $corrected['all_orders_reviewed'] = true;
 commerceReject(fn () => $settings->run($review($changed), [...$corrected, 'registrar_refund' => '5.00',
@@ -261,7 +257,7 @@ $newAnswer = PurchaseFinalAnswer::latest(OperationAttempts::sealed($changed->id,
 same([$oldAnswer->id, $changedAttempt->purchaseEvidence->revision], [$newAnswer->replaces, $newAnswer->revision],
     'The replacement links the old audit and binds current evidence');
 same(true, $newAnswer->answer['all_orders_reviewed'], 'The audit retains the complete purchase scope');
-$equalRevision = [...$corrected, 'attempt_hash' => $reviewIdentity($changed->fresh())];
+$equalRevision = [...$corrected, 'attempt_hash' => RegistrarAnswers::reviewIdentity($changed->fresh())];
 commerceReject(fn () => $settings->run($review($changed->fresh()), $equalRevision, $clock->now()));
 same($newAnswer->id, PurchaseFinalAnswer::latest(OperationAttempts::sealed($changed->id, $step))->id,
     'At most one final answer is retained per evidence revision');

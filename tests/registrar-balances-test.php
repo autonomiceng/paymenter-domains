@@ -8,6 +8,7 @@ require_once __DIR__.'/Support/renewal-attempts.php';
 require __DIR__.'/Support/native-commerce.php';
 require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/staff-alerts.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as EnomEnvironment;
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalFundingLedger, RenewalReservation};
 use App\Models\{Invoice,ServiceCancellation};
@@ -110,7 +111,8 @@ foreach ([new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synth
         public function readDomain(string $n,RequestContext $c):DriverResult{throw new LogicException('Unused');}
         public function readRenewalDomain(string $n,RequestContext $c):DriverResult{throw new LogicException('Unused');}
         public function renewalAssessment(\Paymenter\Extensions\Servers\Domains\Data\Query $q,RequestContext $c):DriverResult{throw new LogicException('Unused');}
-        public function reconcile(\Paymenter\Extensions\Servers\Domains\Data\AttemptEvidence $a,RequestContext $c):\Paymenter\Extensions\Servers\Domains\Data\ReconciliationResult{throw new LogicException('Unused');}
+        public function confirmRenewalExpiry(string $name, RequestContext $context): bool { return false; }
+    public function reconcile(\Paymenter\Extensions\Servers\Domains\Data\AttemptEvidence $a,RequestContext $c, StatusRead $mode = StatusRead::Full):\Paymenter\Extensions\Servers\Domains\Data\ReconciliationResult{throw new LogicException('Unused');}
     };
     $context=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock);
     try{BalanceReads::read($throwing,$context,'preflight');throw new LogicException('Expected exact balance exception');}

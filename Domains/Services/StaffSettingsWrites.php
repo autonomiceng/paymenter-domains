@@ -47,7 +47,7 @@ class StaffSettingsWrites
             };
         }
         $now??=$clock->now();$r->input($data);
-        if($r->action==='enom_answer'){EnomAnswers::record($r,$data,$now);return null;}
+        if($r->action==='enom_answer'){RegistrarAnswers::record($r,$data,$now);return null;}
         if($r->action==='late_renewal'){EnomLateRenewal::review($r,$data);return null;}
         // Going live turns Orders on when they were off, which makes every offer stale, as resuming Orders does.
         if($r->action==='activate'){return EnomLiveActivation::review($r,$data)?$this->republishSold($r->serverId):null;}

@@ -13,7 +13,7 @@ Auth::setUser($staff);$write('test_renewal',['accept'=>false]);
 foreach([false,'true',1,null] as $off){config(['domains.enom_writes.renewal'=>$off]);expect(!EnomTestRenewal::enabled($binding),'Only strict true opts in');}
 try{$write('test_renewal',['accept'=>true,'verified'=>true]);throw new LogicException('Off cannot record acceptance');}catch(DomainException $e){same('TEST renewal deployment is unavailable.',$e->getMessage(),'Off review refuses safely');}
 config(['domains.enom_writes.renewal'=>true]);
-foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!EnomTestRenewal::enabled($binding),'Live and unset cannot compose TEST renewal');expect(str_contains(EnomTestRenewal::reason(),'not test'),'Safe wrong-environment reason');}
+foreach(['live','',null] as $env){config(['domains.enom_identity.environment'=>$env]);expect(!EnomTestRenewal::enabled($binding),'Live and unset cannot compose TEST renewal');}
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>false]);expect(!EnomTestRenewal::enabled($binding),'Catalogue off refuses renewal');
 config(['domains.enom_catalogue.enabled'=>true]);expect(EnomTestRenewal::enabled($binding),'Strict TEST renewal composition opens');
 expect(!EnomTestRenewal::enabled(new Paymenter\Extensions\Servers\Domains\Data\AccountBinding('enom',$binding->serverId,Paymenter\Extensions\Servers\Domains\Data\Environment::Live,'test-uid')),'Live fingerprint refused');

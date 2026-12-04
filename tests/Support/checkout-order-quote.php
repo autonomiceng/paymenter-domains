@@ -6,6 +6,7 @@ require dirname(__DIR__).'/native-app.php';
 require dirname(__DIR__).'/Support/commerce.php';
 require dirname(__DIR__).'/Support/native-commerce.php';
 require dirname(__DIR__).'/Support/offer-commerce.php';
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Query};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, RegistrarDriver};
@@ -41,7 +42,8 @@ $registry->register('enom', ['token'], new class implements AccountVerifier {
     public function readDomain(string $n, RequestContext $c): DriverResult { throw new LogicException('Unexpected domain read'); }
     public function readRenewalDomain(string $n, RequestContext $c): DriverResult { throw new LogicException('Unexpected renewal read'); }
     public function renewalAssessment(OrderQuery $q, RequestContext $c): DriverResult { throw new LogicException('Unexpected renewal assessment'); }
-    public function reconcile(AttemptEvidence $a, RequestContext $c): ReconciliationResult { throw new LogicException('Unexpected reconciliation'); }
+    public function confirmRenewalExpiry(string $name, RequestContext $context): bool { return false; }
+    public function reconcile(AttemptEvidence $a, RequestContext $c, StatusRead $mode = StatusRead::Full): ReconciliationResult { throw new LogicException('Unexpected reconciliation'); }
 });
 $bindings = new AccountBindings($registry);
 // Exercise the actual installed permission and feature callbacks, with synthetic provider I/O only.

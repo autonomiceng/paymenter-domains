@@ -195,18 +195,18 @@ $staffCredit = static function ($op) use ($staff, $clock): void {
 };
 $review=static fn($row)=>new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($staff->id,$row->server_id,null,'enom_answer',
     \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($staff->id,$row->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp($row->server_id,null)),'Record final synthetic transfer answer');
-$answer=static fn($row)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::reviewIdentity($row),
+$answer=static fn($row)=>['operation_id'=>$row->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::reviewIdentity($row),
     'outcome'=>'transfer_rejected','order_reference'=>'7001','case_reference'=>'synthetic-transfer-case','evidence'=>'Enom checked this account and transfer attempt: finally rejected; no later completion; USD charge and settled refund as recorded.',
     'confirmed'=>true,'final_confirmed'=>true,'charge'=>'8.95','registrar_refund'=>'3.00'];
 $answerChecks=[];$observe->fault='down';
 foreach(['+1 day','+8 days'] as $delay){
     $clock->instant=$now->modify($delay);$r=$reconcile->run($r->id);$poll=$r->policy['reconciliation'];
-    $answerChecks[]=[$poll['transfer_status'],$poll['reason'],$poll['final_check']??null,\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::eligible($r,$clock->now())];
+    $answerChecks[]=[$poll['transfer_status'],$poll['reason'],$poll['final_check']??null,\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::eligible($r,$clock->now())];
 }
 $changed=clone $r;$changed->policy=[...$changed->policy,'reconciliation'=>[...$changed->policy['reconciliation'],'reason'=>'transfer_authority_changed']];
 same([['rejected','transfer_status_unavailable',null,true],['rejected','transfer_deadline_passed','done',true],false],
-    [...$answerChecks,\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::eligible($changed,$clock->now())],'A failed read, including the final check, keeps the rejected-transfer answer available; changed authority does not');
-\Illuminate\Support\Facades\Auth::setUser($staff->fresh());same(\Paymenter\Extensions\Servers\Domains\Services\EnomAnswers::eligible($changed,$clock->now()),\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($changed,'stamp')->isVisible(),'Enter Enom\'s answer shows only on a request that can\'t settle itself');
+    [...$answerChecks,\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::eligible($changed,$clock->now())],'A failed read, including the final check, keeps the rejected-transfer answer available; changed authority does not');
+\Illuminate\Support\Facades\Auth::setUser($staff->fresh());same(\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::eligible($changed,$clock->now()),\Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($changed,'stamp')->isVisible(),'Enter Enom\'s answer shows only on a request that can\'t settle itself');
 $observe->fault='reject';
 $writes=$state->calls;$attempt=$r->acquisitionAttempt()?->attempt();$beforeCredit=\App\Models\Credit::where('user_id',$user->id)->sum('amount');
 $clock->instant=$now->modify('+8 days');same(null,$refunds->creditRejected($r->id),'Elapsed time never settles a sent rejection');

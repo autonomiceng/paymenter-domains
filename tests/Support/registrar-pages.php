@@ -526,7 +526,7 @@ foreach($siloLiveRows as$row){expect($row['label']==='Reminder schedule'||trim((
 foreach(['invoices','customer credit','Auto Pay','paid renewals'] as $effect){expect(str_contains($offRows['Renewals']['help'],$effect),'Renewals explains '.$effect);}
 $testBinding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::findOrFail($enom->id));
 $review=new StaffSettingsReview($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::ticket($admin->id,(int)$enom->server_id,null,'test_renewal',StaffSettingsReview::stamp((int)$enom->server_id,null)),'Approve test renewal setup');
-Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::review($review,['accept'=>true,'verified'=>true]);
+(new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts($testBinding))->review('renewal',$review,['accept'=>true,'verified'=>true]);
 $late=$checklist()['Late renewal'];
 same(['Off','late_renewal'],[$late['value'],$late['action']],'Ready Test late renewal keeps its separate approval');
 same(null,$late['tone'],'A future-expiry managed domain is not a Late renewal warning');

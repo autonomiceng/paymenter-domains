@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttemp
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
-class RegistrarAnswers
+final class RegistrarAnswers
 {
     private static ?array $writing=null;
     private const LATER_EXPIRY = 'The registrar now shows a later expiry for this domain, so this renewal can’t be recorded as not processed.';
@@ -192,8 +192,7 @@ class RegistrarAnswers
             $reader = app(AccountBindings::class)->reader($binding->serverId);
             $reader->readRenewalDomain($name, $ctx);
             $info = $ctx->highestExpiry();
-            $expiry = method_exists($reader, 'expiry') ? $reader->expiry($name, $ctx) : null;
-            $expiryAnswered = $binding->registrarKey !== 'enom' || ($expiry?->status === 'success' && isset($expiry->facts()['expiry']));
+            $expiryAnswered = $reader->confirmRenewalExpiry($name, $ctx);
             $finishedInTime = $clock->now() < $deadline;
         } catch (\PDOException $error) { throw $error; }
         catch (\Throwable) { /* An earlier positive reply still rules out a return. */ }
@@ -288,9 +287,9 @@ class RegistrarAnswers
             'generation'=>$op->authority_generation,'actor_id'=>$review->actorId,'at'=>$now->format(DATE_ATOM),
             'outcome'=>$outcome,'order_reference'=>$reference?:null,'case_reference'=>$case,'evidence'=>$evidence,...($credit?['unproven_order'=>$op->provider_order_id]:[])];
         if($op->registrar_key==='namesilo'){
-            $answer['account']=['registrar'=>$op->registrar_key,'server_id'=>$op->server_id,'domain_id'=>$op->domain_id,'service_id'=>$op->service_id];
+            $answer['account']=self::account($op);
             if($outcome==='accepted'){
-                try{$date=new DateEvidence((string)($input['processed_at']??''),ExpiryPrecision::Instant,'namesilo_support_order',(new \DateTimeImmutable((string)($input['processed_at']??'')))->getTimezone()->getName());}
+                try{$date=self::processedAt((string) ($input['processed_at'] ?? ''));}
                 catch(\Exception){throw new \DomainException('Record the exact order processing time with its UTC offset, confirmed by the registrar.');}
                 if(new \DateTimeImmutable($date->value)<$attempt->windowStart||new \DateTimeImmutable($date->value)>$attempt->windowEnd){throw new \DomainException('The order processing time differs from this attempt.');}
                 $answer['processed_at']=$date->value;
@@ -382,6 +381,15 @@ class RegistrarAnswers
         }
     }
 
+    private static function account(Operation $op): array
+    { return ['registrar' => $op->registrar_key, 'server_id' => $op->server_id, 'domain_id' => $op->domain_id, 'service_id' => $op->service_id]; }
+
+    public static function processedAt(string $value): DateEvidence
+    {
+        return new DateEvidence($value, ExpiryPrecision::Instant, 'namesilo_support_order',
+            (new \DateTimeImmutable($value))->getTimezone()->getName());
+    }
+
     public static function answer(Operation $op,Domain $d): ?array
     {
         $a = $op->action === 'renew' ? ($op->policy['enom_answer'] ?? null) : $op->acquisitionAttempt()?->answer();
@@ -389,7 +397,7 @@ class RegistrarAnswers
         return is_array($a)&&self::readable($op)&&in_array($op->registrar_key,['enom','namesilo'],true)&&in_array($op->action,['register','renew','transfer'],true)
             &&$op->domain_id===$d->id&&$op->service_id===$d->service_id&&$op->server_id===$d->server_id&&$op->registrar_key===$d->registrar_key&&($a['identity']??null)===self::identity($op)
             &&($a['operation_key']??null)===$op->operation_key&&($a['fingerprint']??null)===$d->account_fingerprint
-            &&($op->registrar_key!=='namesilo'||($a['account']??null)===['registrar'=>$op->registrar_key,'server_id'=>$op->server_id,'domain_id'=>$op->domain_id,'service_id'=>$op->service_id])
+            &&($op->registrar_key!=='namesilo'||($a['account']??null)===self::account($op))
             &&($a['generation']??null)===$d->authority_generation&&is_int($a['actor_id']??null)&&$a['actor_id']>0?$a:null;
     }
     /** Not processed for a renewal with Enom's order number: its payment returns as account credit, never to the card. */

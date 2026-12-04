@@ -10,12 +10,15 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers as Answers,StaffSettingsReview as Review,StaffSettingsWrites};
 final class EnomAnswerAction
 {
-    public const LABEL='Resolve with Enom support';
-    public static function label(Operation $op): string {return $op->registrar_key==='namesilo'?'Resolve with NameSilo support':self::LABEL;}
+    public static function label(Operation $op): string
+    { return 'Resolve with '.self::registrar($op).' support'; }
+    private static function registrar(Operation $op): string
+    { return Accounts::displayName($op->registrar_key) ?? 'Enom'; }
     /** The button names what it does; its dialog keeps the support heading. A transfer's rejection keeps its own label. */
     public static function button(Operation $op): string {return $op->action==='transfer'?self::label($op):'Record answer';}
     /** Unreadable saved attempt data never offers Not processed, nor does a renewal a check already saw charged or extended. */
@@ -27,7 +30,7 @@ final class EnomAnswerAction
      * $renewal: the renewal's attempt facts the page already read. */
     public static function make(Operation $op,string $stamp,?RenewalAttempt $renewal=null,?string $identity=null): Action
     {
-        $server=(int)$op->server_id;$id=$op->id;$registrar=$op->registrar_key==='namesilo'?'NameSilo':'Enom';$transfer=$op->action==='transfer';
+        $server=(int)$op->server_id;$id=$op->id;$registrar=self::registrar($op);$transfer=$op->action==='transfer';
         $unproven=Answers::stoppedOrder($op);
         $correction = Answers::correction($op);
         $facts = PurchaseFinalAnswer::attempt($op);

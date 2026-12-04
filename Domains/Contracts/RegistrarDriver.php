@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Contracts;
 
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, Capabilities, DriverResult, Query, ReconciliationResult, RequestContext};
 
 interface RegistrarDriver
@@ -16,6 +17,8 @@ interface RegistrarDriver
     public function readDomain(string $name, RequestContext $context): DriverResult;
     /** Fresh renewal ownership, expiry and auto-renew; other flags may remain unknown. */
     public function readRenewalDomain(string $name, RequestContext $context): DriverResult;
+    /** Complete any dedicated expiry read required before a negative renewal answer. */
+    public function confirmRenewalExpiry(string $name, RequestContext $context): bool;
     public function renewalAssessment(Query $query, RequestContext $context): DriverResult;
-    public function reconcile(AttemptEvidence $attempt, RequestContext $context): ReconciliationResult;
+    public function reconcile(AttemptEvidence $attempt, RequestContext $context, StatusRead $mode = StatusRead::Full): ReconciliationResult;
 }

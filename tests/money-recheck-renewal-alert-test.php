@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomAnswers, HistoryAcceptances, HoldingLocks, InvoiceMoney, ObligationAlerts, PricingRule, Refunds, ReminderSchema, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, HistoryAcceptances, HoldingLocks, InvoiceMoney, ObligationAlerts, PricingRule, Refunds, ReminderSchema, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
@@ -56,11 +56,11 @@ $review=new Review($staff->id,$op->server_id,null,'enom_answer',Review::ticket($
 $settings=new StaffSettingsWrites($native,$sellers,$bindings);
 // The answer's fresh registrar read uses the renewal registry, as in production.
 app()->instance(AccountBindings::class,$historyBindings);
-$settings->run($review,['operation_id'=>$op->id,'attempt_hash'=>EnomAnswers::identity($op),'outcome'=>'not_processed','order_reference'=>'','case_reference'=>'',
+$settings->run($review,['operation_id'=>$op->id,'attempt_hash'=>RegistrarAnswers::identity($op),'outcome'=>'not_processed','order_reference'=>'','case_reference'=>'',
     'evidence'=>'Complete history has no order and the registrar expiry is unchanged.','confirmed'=>true],$clock->now());
 app()->instance(AccountBindings::class,$bindings);
 $op=$op->fresh();
-same(['rejected','refund_approved',true],[$op->state,$op->safe_code,EnomAnswers::unprocessed($op,$domain->fresh())],'Audited final no-order answer closes renewal');
+same(['rejected','refund_approved',true],[$op->state,$op->safe_code,RegistrarAnswers::unprocessed($op,$domain->fresh())],'Audited final no-order answer closes renewal');
 same(true,OperationTerminalProof::safe($op,$domain->fresh()),'Terminal proof independently accepts the final answer');
 same(['refunded'],array_column($op->funding['receipt_return_results'],'state'),'Original renewal payment was refunded');
 $rows=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->get();

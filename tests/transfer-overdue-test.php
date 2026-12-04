@@ -20,7 +20,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $cl
 $registry = new RegistrarRegistry;
 $registry->register('enom', ['token'], $verifier, static function ($binding, $credentials) use ($wire) {
     $driver = new Enom\Driver(new Enom\ReadAdapter($binding, 'account-enom', $credentials['token'], $wire), ['com']);
-    return new Enom\EnomTestReconciliationReader(new Enom\CataloguePreview($driver), $driver);
+    return new Enom\CataloguePreview($driver, allowsReconciliation: true);
 });
 $readBindings = new AccountBindings($registry);
 $reconcile = new OperationReconciliation($claims, $readBindings, $clock);
@@ -176,7 +176,7 @@ $clock->instant = new DateTimeImmutable('@'.($wireDeadline - 1));
 $attempt = \Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence::attempt($op, $op->domain, $binding);
 $context = new \Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding, RequestOrigin::Background,
     new DateTimeImmutable('@'.$wireDeadline), new \Paymenter\Extensions\Servers\Domains\Data\RequestBudget(25), $clock);
-$readBindings->reader($op->server_id)->reconcile($attempt, $context, overdue: true);
+$readBindings->reader($op->server_id)->reconcile($attempt, $context, mode: \Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead::Overdue);
 $clock->instant = new DateTimeImmutable('@'.($reservedAt + 86400));
 $restart = new OperationReconciliation($claims, $readBindings, $clock);
 $restart->run($op->id);

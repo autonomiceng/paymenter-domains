@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 
 /** The second week observes only a known pending transfer of the original funded claim. */
 final class TransferFollowup
@@ -55,10 +56,7 @@ final class TransferFollowup
         if (!$attempt?->sealed() || $op->hasInlineAttempt()) { return false; }
         $reply = $attempt->reply()['evidence'] ?? [];
         $reference = $reply['evidence']['transferReference'] ?? null;
-        // NameSilo keys the status query by the sealed name. Enom needs the original transfer order number.
-        $addressable = $op->registrar_key === 'namesilo' || ($op->registrar_key === 'enom' && is_string($reference)
-            && preg_match('/^[1-9][0-9]{0,19}$/D', $reference));
-        return $addressable && $op->state === 'uncertain'
+        return Accounts::transferStatusAddressable($op->registrar_key, $reference) && $op->state === 'uncertain'
             && preg_match('/^[0-9a-f]{32}$/D', $attempt->claimKey() ?? '') && in_array($attempt->facts->sendState, [SendState::PossiblySent, SendState::Sent], true)
             && ($reply['execution']['send_state'] ?? null) === 'sent' && ($reply['execution']['disposition'] ?? null) === 'pending'
             && ($reply['evidence']['transfer'] ?? null) === 'pending'

@@ -6,12 +6,12 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, CostUnit, Discrepancy, Disposition, DomainSnapshot,
     DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
 
 /** Named read adapter only; no admission, charging, persistence or account adoption. */
-final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Domains\Contracts\AcquisitionPriceReader, \Paymenter\Extensions\Servers\Domains\Contracts\TransferPoller
+final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Domains\Contracts\AcquisitionPriceReader
 {
     private array $suffixes;
     public function __construct(private readonly ReadAdapter $client, array $suffixes, private readonly int $priceMaxAgeSeconds = 300)
@@ -188,6 +188,9 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
             providerReference: $domain->providerReference);
         return $this->neutral($reply, new Evidence(domain: $snapshot));
     }
+    public function confirmRenewalExpiry(string $name, RequestContext $context): bool
+    { return $this->expiry($name, $context)->status === 'success'; }
+
     public function expiry(string $name, #[\SensitiveParameter] RequestContext $context): ReadResult
     {
         [, $parts, $domain] = $this->identity($name, $context);
@@ -286,24 +289,20 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
             SendState::Sent, $difference ? ResultReason::Fallback : ResultReason::Acknowledged,
             new Evidence(charge: $candidate->charge, candidates: [$candidate], billZoneSample: OrderCharge::billZoneSample($attempt, $order)), $difference ? [Discrepancy::Charge] : []);
     }
-    public function reconcile(AttemptEvidence $attempt, #[\SensitiveParameter] RequestContext $context): ReconciliationResult
-    { return $this->reconcileAttempt($attempt,$context,false); }
-    public function pollTransfer(AttemptEvidence $attempt, #[\SensitiveParameter] RequestContext $context, bool $overdue = false): ReconciliationResult
-    { return $this->reconcileAttempt($attempt,$context,true,$overdue); }
     private function transferStatus(AttemptEvidence $attempt,RequestContext $context): TransferStatus
     {
-        if($attempt->query->action===Action::Transfer && is_string($attempt->transferReference) && preg_match('/^[1-9][0-9]{0,19}$/D',$attempt->transferReference)){
+        if($attempt->query->action===Action::Transfer && TransferState::validReference($attempt->transferReference)){
             $status = TransferState::read($attempt,$this->read(ReadCommand::Transfer,['TransferOrderID'=>$attempt->transferReference],$context));
             $context->sawTransfer($status, $attempt->transferReference);
             return $status;
         }
         return TransferStatus::Unknown;
     }
-    private function reconcileAttempt(AttemptEvidence $attempt,RequestContext $context,bool $pendingOnly, bool $overdue = false): ReconciliationResult
+    public function reconcile(AttemptEvidence $attempt, #[\SensitiveParameter] RequestContext $context, StatusRead $mode = StatusRead::Full): ReconciliationResult
     {
         $this->binding()->requireMatch($context->binding); $this->binding()->requireMatch($attempt->binding);
-        $transfer=$pendingOnly?$this->transferStatus($attempt,$context):null;
-        if ($pendingOnly && ($transfer === TransferStatus::Pending || ($overdue && $transfer === TransferStatus::Unknown))) {
+        $transfer = $mode === StatusRead::Full ? null : $this->transferStatus($attempt, $context);
+        if ($transfer !== null && $mode->statusOnly($transfer)) {
             return new ReconciliationResult($attempt,new DriverResult($this->binding(),Disposition::Unknown,SendState::PossiblySent,
                 ResultReason::Unresolved,new Evidence(transfer:$transfer,transferReference:$attempt->transferReference)));
         }

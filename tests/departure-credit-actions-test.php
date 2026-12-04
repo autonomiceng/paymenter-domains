@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{Crypt,DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,EnomAnswers,FundsWaits,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,MoneyRequest,PricingRule,Refunds,RenewalCycles,RenewalRetries,StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,RegistrarAnswers,FundsWaits,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,MoneyRequest,PricingRule,Refunds,RenewalCycles,RenewalRetries,StaffHoldingReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
 // payment history, then runs the real staff departure decision or refund sweep against it.
@@ -181,7 +181,7 @@ $cases['retry-history']=static function()use($fixed):void {extract($fixed);
     $childKey=$first->operation_key.':replacement:1';
     $row=$first->fresh()->getRawOriginal();unset($row['id']);
     $row=[...$row,'operation_key'=>$childKey,'retry_number'=>1,'state'=>'succeeded',
-        'renewal_previous_proof'=>EnomAnswers::identity($first)];
+        'renewal_previous_proof'=>RegistrarAnswers::identity($first)];
     DB::table('domains_operations')->insert($row);
     $child=Operation::where('operation_key',$childKey)->sole();
     $first->fresh()->update(['state'=>'rejected','safe_code'=>'renewal_definitely_unsent']);

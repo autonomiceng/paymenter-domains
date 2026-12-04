@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, SendFailure};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomAnswers, PricingRule, RegistrarCheck, Refunds, RuntimeWork};
+use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers, PricingRule, RegistrarCheck, Refunds, RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 require __DIR__.'/Support/renewal-runtime.php';
 
@@ -112,6 +112,6 @@ $late=RegistrarCheck::forCustomer($result->fresh());
 same(true,$late['asks']??false,'A late renewal check requires a customer support step');
 $lateDomain=$owners->present($d->fresh());
 same(true,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::notice($lateDomain,'/tickets/create')['asks']??false,'The renewal notice retains the customer step');
-expect(EnomAnswers::eligible($op->fresh(), $clock->now()), 'Unchanged lost renewal reaches the existing audited answer path');
+expect(RegistrarAnswers::eligible($op->fresh(), $clock->now()), 'Unchanged lost renewal reaches the existing audited answer path');
 echo "Uncertain paid renewal retains money and exposes the existing registrar-answer action\n";
 $nativeSuccessful = true;

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{EnomAnswerAction,OperationActions,RequestFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{CataloguePreview,EnomTestReconciliationReader};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, EnomTestRegistration, DomainObservation, ObservationSchema, ObservationWork, ReconciliationEvidence, RegistrarAnswers, RegistrarCheck, Refunds, RenewalReplacements, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSyncReview};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
@@ -335,7 +335,7 @@ $refusesAnswer($lost, 'A matching registrar read');
 $step = new StepKey('register', 1);
 // The installed reader allows the same sealed-attempt read while its history gate stays closed.
 $driver=$readBindings->reader($lost->server_id);
-$reader=new EnomTestReconciliationReader(new CataloguePreview($driver),$driver);
+$reader=new CataloguePreview($driver, allowsReconciliation: true);
 $context=new RequestContext($binding,RequestOrigin::Background,$clock->now()->modify('+250 seconds'),new RequestBudget(25),$clock);
 same(true,$reader->reconcile(ReconciliationEvidence::attempt($lost,$lost->domain->fresh(),$binding),$context)->result()->evidence()->domain?->owned,'Installed reader reads a sealed lost attempt through a paid-changes hold');
 // Once the read limit stops new reads, the earlier read of this attempt still lets staff record the answer.

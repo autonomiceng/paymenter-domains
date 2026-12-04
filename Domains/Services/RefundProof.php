@@ -20,7 +20,7 @@ final class RefundProof
             $sentReason = $purchase['reason'];
             return null;
         }
-        if ($op->action === 'renew' && EnomAnswers::unprocessed($op, $d)) {
+        if ($op->action === 'renew' && RegistrarAnswers::unprocessed($op, $d)) {
             self::requireOwned($op, $d);
             self::requireAnsweredAttempt($op);
             $sentReason = RegistrarAnswers::notProcessedReason($op);
