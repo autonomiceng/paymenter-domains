@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{Sheet,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
 
 /** The staff next step for one TLD action and term. Recovery only hints the existing read queue. */
@@ -34,8 +35,8 @@ final class NextSteps
         if($reason==='publication_pending'&&$this->work){return $this->publication($binding,$server,$once,$queueRecovery,$now);}
         try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){return self::missing('Check saved settings on .'.$t->tld.'.');}
         $human=null;
-        if(!$facts||!$facts->fresh($now)||$t->registrar_key==='namesilo'
-            &&!OfferState::testFactsAccepted($binding(),$t->tld,$facts,$this->clock)){
+        if(!$facts||!$facts->fresh($now)||Offers::hasLocalFactEvidence($t->registrar_key)
+            &&!Offers::acquisitionFactsAccepted($binding(),$t->tld,$facts,$this->clock)){
             [$step,$human]=$this->terms($t,$binding,$readable,$server,$once,$queueRecovery,$now);
             if($step!==null){return $step;}
         }

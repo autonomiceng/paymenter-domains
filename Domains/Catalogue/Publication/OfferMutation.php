@@ -6,8 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Command, Edit, FactsObserved, FeedObserved, OfferState};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceWriter;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 
 /** Applies one checked command to the locked offer row; publication follows only when something changed. */
 final class OfferMutation
@@ -49,9 +49,7 @@ final class OfferMutation
             // current bound protocol can restore it; ordinary facts and their observation age stay fixed.
             unset($before['term_evidence'], $before['renewal_families'], $after['term_evidence'], $after['renewal_families']);
             if ($old->expansion !== [] || $new->expansion === [] || !OfferState::equivalent($before, $after)
-                || $command->binding()->registrarKey !== 'namesilo'
-                || $command->binding()->environment !== Environment::Test
-                || !OfferState::testFactsAccepted($command->binding(), $command->tld(), $new, $this->clock)) {
+                || !Offers::canRestoreFacts($command->binding(), $command->tld(), $new, $this->clock)) {
                 throw new \DomainException('Conflicting facts observation.');
             }
         }

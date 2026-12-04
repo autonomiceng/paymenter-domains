@@ -6,7 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, Decision, Eva
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\CurrentCost;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, PriceSnapshot, RenewalPrice};
-use Paymenter\Extensions\Servers\Domains\Services\{RegistryInputs, TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Services\RegistryInputs;
 
 /** Server-only mapping evidence. Never accepts posted prices or synthesizes cost/row identity. */
 final readonly class ReadOffer implements \JsonSerializable
@@ -78,7 +79,7 @@ final readonly class ReadOffer implements \JsonSerializable
         return $this->snapshot?->accountReady && !$this->closed() && $facts?->fresh($now)
             && $facts->supports('transfer', 1)
             && RegistryInputs::supported($registrar, $tld, $facts->registryFields)
-            && TransferPrecheck::acceptsEnding($registrar, $tld, $savedEndings, enomDefault: true);
+            && Offers::transferEnding($registrar, $tld, $savedEndings);
     }
 
     /** Server-only native list fence; saved retail alone never grants a purchase. */

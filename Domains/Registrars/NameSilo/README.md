@@ -7,8 +7,8 @@ neither a key nor a label substitutes. Synthetic registry verifiers establish in
 
 `acceptedAnnualActions` defaults empty. Each enabled action requires independent account USD/
 annual-term acceptance. `getPrices` omits `retail_prices` and hypothetical quantity discounts;
-no multi-year quote is inferred. Prices::rate checks binding/query/action/term/currency, current
-observation/freshness, the destination TLD and exact four-decimal annual division. Unknown cost throws; it never
+no multi-year quote is inferred. The order-price boundary checks binding, action, term, currency, units,
+observation dates and the destination TLD before using the exact amount. Unknown cost throws; it never
 constructs a null withdrawal. PriceCatalogue alone creates revisioned PriceSnapshots. Neutral
 contracts/storage semantics are unchanged; no currency conversion or dispatch floor is added.
 The quote lifetime is a local freshness horizon, not provider validity; slice 14 must own a

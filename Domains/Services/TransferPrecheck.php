@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\Server;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Query, RequestContext, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 /** External one-year code transfers only. No dispatch or new registry-schema acceptance. */
@@ -13,14 +14,6 @@ final readonly class TransferPrecheck
     public function __construct(private Rdap $rdap) {}
     public const ENDINGS_KEY = 'domains_transfer_endings';
 
-    /** A saved list narrows transfers. Otherwise use the validated seller offer and Enom transfer facts. */
-    public static function acceptsEnding(string $registrar, string $tld, mixed $saved, bool $enomDefault): bool
-    {
-        return in_array($registrar, ['enom', 'namesilo'], true)
-            && !in_array(substr($tld, (int) strrpos('.'.$tld, '.')), ['uk', 'ca', 'eu', 'ai', 'de'], true)
-            && (is_string($saved) ? in_array($tld, array_map('trim', explode(',', $saved)), true)
-                : ($registrar === 'namesilo' || $enomDefault));
-    }
     public static function rules(SaleSelection $s, bool $locked = false): array
     {
         $tld = Tld::where(['server_id' => $s->serverId, 'tld' => $s->tld])->when($locked, static fn ($q) => $q->lockForUpdate())->firstOrFail();
@@ -37,7 +30,7 @@ final readonly class TransferPrecheck
         }
         $schema = $facts->registryFields;
         if ($s->action !== 'transfer' || $s->term !== 1
-            || !self::acceptsEnding($s->registrar, $s->tld, $saved, $enomDefault)
+            || !Offers::transferEnding($s->registrar, $s->tld, $saved, $enomDefault)
             || !RegistryInputs::supported($s->registrar, $s->tld, $schema)) { throw new \DomainException('Transfer ending is not accepted.'); }
         $days = [];
         foreach (['domains_transfer_creation_lock_days', 'domains_transfer_previous_lock_days'] as $key) {

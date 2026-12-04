@@ -22,7 +22,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PricingRule,
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
-expect(CallerRouting::supportsSales('namesilo'),'Installed catalogue routes NameSilo sales through neutral gates');
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+expect(Offers::supportsSales('namesilo'),'Installed catalogue routes NameSilo sales through neutral gates');
 \Illuminate\Support\Facades\Schema::create('cache',static function($t):void {
     $t->string('key')->primary();$t->mediumText('value');$t->integer('expiration');
 });

@@ -16,12 +16,16 @@ class Storefront
     protected function catalogue(): ?AcquisitionOffers
     { return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(AcquisitionOffers::class); }
 
-    public function __construct(private readonly SellerPolicies $sellers, private readonly PriceCatalogue $prices,
-        private readonly NativeCatalogue $native, private readonly AccountBindings $bindings,
+    public function __construct(private readonly NativeCatalogue $native, private readonly AccountBindings $bindings,
         private readonly CheckoutEligibility $eligibility, private readonly Clock $clock) {}
 
-    private function reader(?array $endings = null): StorefrontCatalogueRead
-    { return new StorefrontCatalogueRead($this->sellers, $this->native, $this->clock, $endings, $this->catalogue()); }
+    private function display(array $endings, array &$transferOpen): array
+    {
+        $catalogue = $this->catalogue();
+        if ($catalogue === null || $endings === []) { return []; }
+        try { return $catalogue->display($endings, $transferOpen); }
+        catch (\Throwable) { $transferOpen = []; return []; }
+    }
 
     private function cache(): StorefrontCatalogueCache
     { $offers = $this->catalogue(); return new StorefrontCatalogueCache($this->clock, $offers ? $offers->cacheFence(...) : null); }
@@ -47,9 +51,9 @@ class Storefront
             return false;
         }
         $endings = SalesPolicy::where('transfer_enabled', true)->orderBy('tld')->pluck('tld')->all();
-        $read = $this->reader($endings);
-        foreach ($endings as $ending) {
-            if ($read->transfer($ending)[0] === TransferWay::Online) { return true; }
+        $transferOpen = [];
+        foreach ($this->display($endings, $transferOpen) as $ending => $offers) {
+            if (isset($transferOpen[$ending], $offers['transfer:1'])) { return true; }
         }
         return false;
     }
@@ -97,14 +101,16 @@ class Storefront
     private function catalogueRows(): array
     {
         $endings = SalesPolicy::orderBy('tld')->pluck('tld')->all();
-        $rows = []; $read = $this->reader($endings);
+        $rows = []; $transferOpen = [];
+        $display = $this->display($endings, $transferOpen);
         foreach ($endings as $ending) {
-            $offers = $this->registerOffers($read, $ending); $terms = TermFacts::of($offers)?->years() ?? [];
-            [$way, $offer] = $read->transfer($ending);
-            if (!$terms && $way === TransferWay::Off) { continue; }
+            $offers = $this->registerOffers($display[$ending] ?? []); $terms = TermFacts::of($offers)?->years() ?? [];
+            $open = isset($transferOpen[$ending]);
+            $offer = $open ? ($display[$ending]['transfer:1'] ?? null) : null;
+            if (!$terms && !$open) { continue; }
             $register = $offers[1]['price'] ?? null; $chosen = reset($offers) ?: $offer;
             $rows[] = ['tld' => $ending, 'price' => $register, 'register' => $register, 'transfer' => $offer['price'] ?? null,
-                'transfersOn' => $way !== TransferWay::Off, 'renew' => $chosen['renew'] ?? null, 'terms' => $terms];
+                'transfersOn' => $open, 'renew' => $chosen['renew'] ?? null, 'terms' => $terms];
         }
         return $rows;
     }
@@ -131,17 +137,18 @@ class Storefront
         $base = ['domain' => $name, 'sld' => substr($name, 0, -strlen($ending)-1), 'tld' => $ending, 'status' => 'taken',
             'testEnvironment' => $this->testEndings([['tld' => $ending]]) !== []];
         if ($transferOnly) { $base['transferPage'] = true; }
-        $read = $this->reader();
-        [$way, $transfer] = $read->transfer($ending);
+        $transferOpen = [];
+        $display = $this->display([$ending], $transferOpen)[$ending] ?? [];
+        $transfer = isset($transferOpen[$ending]) ? ($display['transfer:1'] ?? null) : null;
         // A taken name on Register links to the transfer search when we transfer the ending. It depends on the ending
         // only, so a local reservation still gets the same response.
-        if (!$transferOnly && $way === TransferWay::Online) { $base['transferEnding'] = true; }
+        if (!$transferOnly && $transfer !== null) { $base['transferEnding'] = true; }
         if (Domain::where('reservation_name', $name)->exists()) { return $transferOnly ? $this->transferRefusal($base, 'local_unavailable') : $base; }
-        if ($transferOnly && $way !== TransferWay::Online) {
-            return $way === TransferWay::ByRequest
+        if ($transferOnly && $transfer === null) {
+            return isset($transferOpen[$ending])
                 ? [...$base, 'status' => 'transfer_quote', 'message' => TransferWay::QUOTE_NOTE] : $this->transferRefusal($base, 'ending');
         }
-        $offers = $this->registerOffers($read, $ending);
+        $offers = $this->registerOffers($display);
         if (!$offers && !$transfer) { return [...$base, 'status' => 'held']; }
         if (!$offers) { return $this->transferResult($name, $transfer, $base, $transferOnly); }
         $selection = reset($offers)['selection'];
@@ -251,10 +258,12 @@ class Storefront
 
     /** The current seller's registration offers for an ending, by years (search and the price list read TermFacts of
      * them). A held term does not imply an unavailable longer term. */
-    private function registerOffers(StorefrontCatalogueRead $read, string $ending): array
+    private function registerOffers(array $display): array
     {
         $offers = [];
-        foreach (TermSupport::years() as $term) { try { $offers[$term] = $read->offer($ending, 'register', $term); } catch (\Throwable) {} }
+        foreach (TermSupport::years() as $term) {
+            if (isset($display['register:'.$term])) { $offers[$term] = $display['register:'.$term]; }
+        }
         return $offers;
     }
 

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, CatalogueFreshness, Environment, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Price, Tld};
-use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver, Prices};
+use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, Environment as WireEnvironment, RegistrarRequest, RequestContext as WireContext, TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FoundationSchema, PriceCatalogue, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -62,7 +62,5 @@ $wire->price='bad';try{$feed->prices($context());throw new LogicException('Malfo
 same('12.3400',$first->costs['register:1']->total,'Malformed account reply retains prior observation without disabled evidence');
 $wire->price='1.00';$fresh=$feed->prices($context());same('1.0000',$fresh[0]->costs['register:1']->total,'Later independent observation has its own cost');
 same('12.3400',$first->costs['register:1']->total,'Earlier observation remains immutable');
-$advisory=Prices::rate($driver->quote($query,$context()),$binding,$query,'com',$clock);
-same(false,$advisory->persistable,'Short-lived advisory mapping remains fenced from persisted feeds');
 // Active Writer/failed-run retention is covered by offer-feed/work/writer, not the retired importer/fill.
 $nativeSuccessful=true;echo "NameSilo verified identity, stable rotation and standalone annual feed passed.\n";

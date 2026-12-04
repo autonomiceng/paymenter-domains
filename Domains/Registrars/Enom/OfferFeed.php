@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, ExpansionFacts, Facts, FactsObserved, FeedObserved, PricedFeed, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{CatalogueFreshness, CostUnit, Environment, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PriceSource;
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Five account reads. Bucket membership is evidence, never interpolation from an annual price. */
@@ -66,7 +67,7 @@ final class OfferFeed implements PricedFeed
             }
         }
         // The reviewed TEST rule uses bucket 1's per-year renewal cost, never a registration bucket rate.
-        if ($context->binding->environment === Environment::Test && in_array('enom', TermSupport::EXACT_QUOTES, true)) {
+        if ($context->binding->environment === Environment::Test && $this->expansion !== []) {
             foreach ($rows as $tld => &$costs) {
                 $evidence = $this->expansion[$tld] ?? [];
                 $family = ExpansionFacts::family($evidence, 'ordinary', $at);
@@ -81,7 +82,7 @@ final class OfferFeed implements PricedFeed
                     try {
                         $total = $annual->enabled ? PricingRule::decimal(PricingRule::units($annual->total) * $years, 4) : null;
                         $costs[] = new Cost('renew', $years, $annual->enabled, $total, CostUnit::TermTotal,
-                            'enom_renew_annual_total', $at, $until);
+                            PriceSource::EnomReviewedRenewal->value, $at, $until);
                     } catch (\InvalidArgumentException) { /* Unknown total retains old evidence. */ }
                 }
             }

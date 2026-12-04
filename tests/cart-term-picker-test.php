@@ -36,7 +36,7 @@ $case('explicit replacement',static function()use($render,$controller,$request,$
     same(array_slice($before,2),[App\Models\Order::count(),App\Models\Invoice::count(),$GLOBALS['state']->calls],'Cart edit never orders, invoices or sends');
 });
 $eligibility=activeFixtureEligibility($bindings,$clock);
-$broken=new class($sellers,$prices,$native,$bindings,$eligibility,$clock) extends Storefront{
+$broken=new class($native,$bindings,$eligibility,$clock) extends Storefront{
     public bool $broken=true;public bool $saved=false;public Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $offers;
     protected function catalogue():?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers{if($this->saved){return parent::catalogue();}if($this->broken){throw new RuntimeException('Synthetic private read failure');}return $this->offers;}
 };$broken->offers=$offers;app()->instance(Storefront::class,$broken);

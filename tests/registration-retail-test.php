@@ -109,7 +109,7 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         Illuminate\Support\Once::flush();
         same($expected, $nativeTotals(), 'Upgrade retry projects every native amount');
         config(['domains.enom_writes.registration' => true, 'domains.enom_writes.renewal' => true]);
-        $installedStore = new \Paymenter\Extensions\Servers\Domains\Services\Storefront($sellers, $prices, $native, $bindings, $eligibility, $clock);
+        $installedStore = new \Paymenter\Extensions\Servers\Domains\Services\Storefront($native, $bindings, $eligibility, $clock);
         Cache::flush();
         // This native component fixture installs Domains without booting the extension's runtime.
         Illuminate\Support\Facades\Artisan::registerCommand(new Paymenter\Extensions\Servers\Domains\Console\PriceMatch);

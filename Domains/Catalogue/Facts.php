@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Paymenter\Extensions\Servers\Domains\Data\{Capability, Support};
+use Paymenter\Extensions\Servers\Domains\Services\RegistryInputs;
 
 /** One independently dated observation on the offer, never copied onto each cost. Null is unknown.
  * `expansion` holds the optional reviewed `term_evidence`/`renewal_families` siblings verbatim; `terms` stays the evaluator's set. */
@@ -29,4 +30,7 @@ final readonly class Facts
     }
     public function supports(string $action, int $year): bool { return in_array($year, $this->terms[$action] ?? [], true); }
     public function fresh(\DateTimeImmutable $now): bool { return $this->observedAt <= $now && $now < $this->freshUntil; }
+    public function safeRenewal(): bool { return $this->renewalSafe === true && $this->autoRenewOnly === false; }
+    public function saleInputs(string $registrar, string $tld): bool
+    { return $this->requiresNameservers === false && RegistryInputs::supported($registrar, $tld, $this->registryFields); }
 }

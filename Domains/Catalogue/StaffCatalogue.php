@@ -22,8 +22,8 @@ final class StaffCatalogue
     /** Staff stops that Start selling can lift. */
     public const STARTS=['staff_stopped','staff_term_stopped','renewal_stopped'];
     public function __construct(private readonly CallerPorts $ports,private readonly Clock $clock,private readonly ?OfferWork $work=null,private readonly ?\Closure $readable=null) {}
-    public function readable(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $b): bool
-    {Staff::requireView();return $this->readable!==null&&($this->readable)($b);}
+    public function readable(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $b,bool $requireFeed=true): bool
+    {Staff::requireView();return $this->readable!==null&&($this->readable)($b,$requireFeed);}
     public function progress(int $server): array
     {
         Staff::requireView();
@@ -102,8 +102,8 @@ final class StaffCatalogue
     public function restorable(Tld $t): array
     {
         $facts=$this->page(collect([$t]))[$t->id]['facts'];
-        $safe=$facts&&$facts->fresh($this->clock->now())&&\Paymenter\Extensions\Servers\Domains\Services\RegistryInputs::supported($t->registrar_key,$t->tld,$facts->registryFields)&&$facts->renewalSafe===true&&$facts->requiresNameservers===false&&$facts->autoRenewOnly===false&&$facts->supports('renew', 1);
-        return ['register'=>$safe&&!empty($facts->terms['register']),'transfer'=>$safe&&$facts->supports('transfer', 1)];
+        $safe=$facts&&$facts->fresh($this->clock->now())&&$facts->saleInputs($t->registrar_key,$t->tld)&&$facts->safeRenewal()&&$facts->supports('renew',1);
+        return ['register'=>$safe?($facts->terms['register']??[]):[],'transfer'=>$safe&&$facts->supports('transfer',1)];
     }
     /** Desired term limit stays saved, including inheritance. Current support only gates availability. */
     public function start(Tld $t): array
@@ -173,7 +173,7 @@ final class StaffCatalogue
         if($tlds->isEmpty()){return [];}
         $accounts=Account::whereIn('server_id',$tlds->pluck('server_id'))->get()->keyBy('server_id');$queries=[];
         foreach($tlds->groupBy('server_id')as$server=>$rows){$queries[]=new Query(AccountBindings::binding($accounts[$server]),$rows->pluck('tld')->all(),'register');}
-        $loaded=$this->ports->staffBatch($queries);$offers=[];
+        $loaded=$this->ports->displayBatch($queries, Context::Staff);$offers=[];
         foreach($queries as$i=>$q){foreach($loaded[$i]as$name=>$rows){$offers[$q->binding->serverId.':'.$name]=$rows;}}
         $ids=[];$once=[];
         foreach($tlds as$t){

@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
  * authorize owns staff permission/holding ownership/command scope. featureReady must use existing
  * LOCAL runtime/feature acceptance only, never price summaries, provider factories or I/O.
  * No default grant: both trusted deployment callbacks are required, rechecked on each invocation. */
-final class CallerPorts implements Catalogue
+final class CallerPorts
 {
     public static function routed(): ?self { return CallerRouting::resolve(self::class); }
     private readonly Writer $writer;
@@ -46,19 +46,17 @@ final class CallerPorts implements Catalogue
     public function apply(Command $command, Revision $expectedRevision): Revision
     { return $this->writer->apply($command, $expectedRevision); }
 
+    /** Decision projection for catalogue fixtures. Runtime readers use the bound rows below. */
     public function readOffers(Query $query, Context $context): array
-    { return $this->reader->readOffers($query, $context); }
-
-    public function readBatch(array $queries, Context $context, bool $lock = false): array
-    { return $this->reader->readBatch($queries, $context, $lock); }
+    {
+        return array_map(static fn ($row) => $row->decision, $this->loadBatch([$query], $context)[0]);
+    }
 
     /** Server-only adapter evidence, not an input DTO or receipt constructor. */
     public function loadBatch(array $queries, Context $context, bool $lock = false): array
     { return $this->reader->loadBatch($queries, $context, $lock); }
 
-    public function displayBatch(array $queries): array { return $this->display($queries, Context::Public); }
-    public function staffBatch(array $queries): array { return $this->display($queries, Context::Staff); }
-    private function display(array $queries, Context $context): array
+    public function displayBatch(array $queries, Context $context = Context::Public): array
     {
         // Base credential/processing proof is shared only inside this one unlocked display load.
         // Feature acceptance remains action-specific; strict receipt/locked readers never use this cache.

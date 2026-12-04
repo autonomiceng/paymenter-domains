@@ -2,13 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting};
-
-use App\Models\Server;
-use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment, SaleSelection};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Price, SalesPolicy, Tld};
+use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
+use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
 
 final class SellerPolicies
 {
@@ -21,20 +16,6 @@ final class SellerPolicies
     public function selection(string $tld, string $action, int $term, \DateTimeImmutable $now): SaleSelection
     {
         if ($offers=$this->catalogue()) { return $offers->selection($tld,$action,$term); }
-        throw new \DomainException(FreshInstallation::MESSAGE);
-    }
-
-    /** One display invocation only. Account validation is shared across its selected endings, never admission. */
-    public function displayCatalogues(array $endings): array
-    {
-        if ($offers=$this->catalogue()) {
-            $out=[];
-            foreach ($offers->display($endings) as $name=>$actions) {
-                $policy=SalesPolicy::where('tld',$name)->firstOrFail();$account=Account::where('server_id',$policy->server_id)->sole();
-                $out[$name]=[$policy,$account,Tld::where(['server_id'=>$account->server_id,'tld'=>$name])->firstOrFail()];
-            }
-            return $out;
-        }
         throw new \DomainException(FreshInstallation::MESSAGE);
     }
 

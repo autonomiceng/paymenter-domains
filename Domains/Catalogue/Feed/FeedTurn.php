@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, CardFee, EnomTestCallLimit, PricingRules, ReadDeferred, ReadFailure, RuntimeDiagnostics};
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\ReadRefusal;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, CardFee, PricingRules, ReadDeferred, ReadFailure, RuntimeDiagnostics};
 
 /** One claimed account turn: local republication, then lazy facts or the price feed, then a bounded drain. */
 final class FeedTurn
@@ -134,7 +135,7 @@ final class FeedTurn
             unset($work['feed_claim']);
             $this->queue->save($b, $job, ['offer_work' => OfferState::json($work), 'offer_feed_succeeded_at' => $this->at(), 'offer_feed_failure' => null]);
             return true;
-        } catch (ReadDeferred|EnomTestCallLimit) { $work['feed_due'] = $this->at() + 120; }
+        } catch (ReadRefusal) { $work['feed_due'] = $this->at() + 120; }
         catch (\Throwable $error) {
             $guard(); $work['tries'] = ($work['tries'] ?? 0) + 1;
             $work['feed_due'] = $this->at() + $this->backoff($work['tries']);
@@ -161,7 +162,7 @@ final class FeedTurn
             $writer->apply($command, $this->revision($b, $tld)); $touched[$tld] = true;
             $state['succeeded_at'] = $this->at(); $state['failure'] = null; $state['tries'] = 0;
             $due = max($this->at() + 120, $command->facts->freshUntil->getTimestamp());
-        } catch (ReadDeferred|EnomTestCallLimit) { $due = $this->at() + 120; }
+        } catch (ReadRefusal) { $due = $this->at() + 120; }
         catch (\Throwable $error) {
             $guard(); $state['tries'] = ($state['tries'] ?? 0) + 1; $state['failed_at'] = $this->at(); $state['failure'] = ReadFailure::code($error);
             $due = $this->at() + $this->backoff($state['tries']);

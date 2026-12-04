@@ -269,12 +269,12 @@ final class SettingsActions
                 $fields[]=\Filament\Schemas\Components\Text::make(fn()=>($a=$allowed())===null?'':($a['register']===[]?'This account is not set up to sell new .'.$a['ending'].' registrations. Change sales under What you sell.':'This account is set up to sell .'.$a['ending'].' for '.self::years($a['register']).'. Change years under What you sell.'))->key('allowed')->visible(fn()=>$allowed()!==null);
                 foreach(['min_years'=>'Minimum registration years','max_years'=>'Maximum registration years'] as $key=>$label){
                     $max=fn()=>$key==='min_years'?TermSupport::MIN_YEARS:($allowed()['max']??TermSupport::MAX_YEARS);
-                    $fields[]=TextInput::make($key)->label($label)->integer()->minValue(TermSupport::MIN_YEARS)->maxValue($max)->required()->default(fn()=>SettingsCatalogue::setting($tld,$key,$key))
+                    $fields[]=TextInput::make($key)->label($label)->integer()->minValue(TermSupport::MIN_YEARS)->maxValue($max)->required()->default(fn()=>SettingsCatalogue::setting($tld,$key))
                         ->validationMessages(['min'=>fn()=>'Pick from '.TermSupport::MIN_YEARS.' to '.$max().'.','max'=>fn()=>'Pick from '.TermSupport::MIN_YEARS.' to '.$max().'.']);
                 }
                 foreach(['enabled'=>'For sale','register'=>'Allow registrations','transfer'=>'Allow transfers','renew'=>'Allow renewals'] as $key=>$label){
                     $column=match($key){'enabled'=>'enabled',default=>$key.'_enabled'};
-                    $field=Checkbox::make($key)->label($label)->default(fn()=>SettingsCatalogue::setting($tld,$key,$column));
+                    $field=Checkbox::make($key)->label($label)->default(fn()=>SettingsCatalogue::setting($tld,$key));
                     if(in_array($key,['register','transfer'],true)){
                         $refused=static fn()=>($a=$allowed())!==null&&!$a[$key.'_allowed']&&!Tld::findOrFail($tld)->$column;
                         $field->disabled($refused)->helperText(fn()=>$refused()?($key==='register'?'Registrations':'Transfers').' are not set up for .'.$allowed()['ending'].' on this account. Change sales under What you sell.':null);
@@ -388,21 +388,6 @@ final class SettingsActions
      * no reason. The audit records who synced, when and which TLDs. */
     /** The Sync prices question: what it reads, and its share of our own daily call cap. */
     private static function syncDescription(int $server): string|\Illuminate\Support\HtmlString { return self::description('import'); }
-    /** One short line for a notification: only what staff must act on is named. The prices are on the page. */
-    public static function syncSummary(array $result): string
-    {
-        if(($result['queued']??false)===true){return 'Price sync queued. Check sync progress on What you sell.';}
-        $list=static function(array $endings):string{
-            $names=implode(', ',array_map(fn($e)=>'.'.$e,array_slice($endings,0,3)));
-            return $names.(count($endings)>3?' and '.(count($endings)-3).' more':'');
-        };
-        $count=count($result['synced']);$failed=array_keys($result['failed']??[]);$later=$result['deferred']??[];
-        return implode(' ',array_filter([
-            $count.' '.($count===1?'TLD':'TLDs').' synced.',
-            $failed===[]?null:'Not synced: '.$list($failed).'. They keep their last cost.',
-            $later===[]?null:'Left for the next sync: '.$list($later).'.',
-        ]));
-    }
     /** Sync needs an account whose price list we can read. */
     public static function syncOffered(?Account $account): bool
     { return SettingsCatalogue::syncReadable($account); }

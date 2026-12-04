@@ -36,7 +36,7 @@ $moved=$request('counts-moved','renew','queued');Domain::whereKey($moved->domain
 // Staff access and the catalogue gate are read once per staff price read, not once per TLD and term (12 terms here).
 $guard=new Paymenter\Extensions\Servers\Domains\Catalogue\Query(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account),[(string)$tlds[0]->tld],'register');
 DB::flushQueryLog();DB::enableQueryLog();
-Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts::routed()->staffBatch([$guard]);
+Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts::routed()->displayBatch([$guard], Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff);
 $grants=count(array_filter(DB::getQueryLog(),fn(array $q)=>preg_match('/from [`"](users|roles)[`"]|from [`"]settings[`"] where [`"]settingable_type[`"] is null/',$q['query'])===1));
 DB::disableQueryLog();
 echo "Staff and gate reads on one staff price read: $grants\n";expect($grants<=GRANT_READS,'Staff and gate reads stay bounded on one staff price read: '.$grants);

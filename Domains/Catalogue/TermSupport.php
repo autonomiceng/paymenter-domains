@@ -3,26 +3,16 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
-use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, Environment};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Reviewed longer renewal terms. Annual renewal retains its existing authority. */
 final class TermSupport
 {
     public const FIRST_PASS = ['com', 'net', 'org'];
-    /** Reviewed pre-send total: Enom's agreed per-year renewal cost multiplied by years.
-     * TEST only; Live needs NS18 proof. NameSilo has no reviewed longer-term quote. */
-    public const EXACT_QUOTES = ['enom'];
-    private const ENOM_TEST_PROOF = ['source' => 'enom_test_annual_renewal_approval', 'version' => '2026-11-05',
-        'reviewed_at' => '2026-11-05T00:00:00+00:00', 'valid_until' => '2027-11-05T00:00:00+00:00',
-        'terms' => [2], 'price_unit' => 'term_total', 'rule' => 'annual_cost_times_years'];
-    /** Approved TEST scope. Producers still require fresh annual cost and ordinary renewal facts. */
-    public const REVIEWED_EVIDENCE = ['enom' => ['com' => [
-        'term_evidence' => ['format' => 1, 'entries' => ['renew' => [2 => self::ENOM_TEST_PROOF]]],
-        'renewal_families' => ['format' => 1, 'entries' => ['ordinary' => self::ENOM_TEST_PROOF + [
-            'states' => ['Active'], 'expiry_precision' => 'instant', 'horizon_years' => 10,
-            'safe_boundary' => 'before_confirmed_expiry']]],
-    ]]];
+    public const EXACT_QUOTES = Offers::EXACT_RENEWAL_QUOTES;
+    public const REVIEWED_EVIDENCE = Offers::REVIEWED_RENEWAL_EVIDENCE;
     public const MIN_YEARS = 1;
     public const MAX_YEARS = 10;
     public const HORIZON_YEARS = 10;
@@ -41,20 +31,14 @@ final class TermSupport
         return self::valid($years) ? $years : null;
     }
 
-    /** The carried expansion is the reviewed authority version. A changed/removed approval
-     * needs fresh provider facts, even when the old independent observation has not expired. */
-    public static function currentFacts(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding, string $tld, Facts $facts): bool
+    /** A changed approval needs fresh facts even when the independent observation has not expired. */
+    public static function currentFacts(AccountBinding $binding, string $tld, Facts $facts): bool
     {
-        if ($binding->registrarKey !== 'enom') { return true; }
-        return OfferState::equivalent($facts->expansion, self::evidence($binding, $tld));
+        return Offers::reviewedTerms($binding) === null || OfferState::equivalent($facts->expansion, self::evidence($binding, $tld));
     }
 
-    public static function evidence(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding, string $tld): array
-    {
-        return $binding->environment === Environment::Test && in_array($tld, self::FIRST_PASS, true)
-            && in_array($binding->registrarKey, self::EXACT_QUOTES, true)
-            ? (self::REVIEWED_EVIDENCE[$binding->registrarKey][$tld] ?? []) : [];
-    }
+    public static function evidence(AccountBinding $binding, string $tld): array
+    { return Offers::reviewedTerms($binding)[$tld] ?? []; }
 
     /** Producers attach reviewed evidence. Other suffixes carry none, so a refresh drops it. */
     public static function attach(string $tld, Facts $facts, mixed $evidence): Facts
@@ -145,7 +129,7 @@ final class TermSupport
         if ($environment !== Environment::Test) { return ['live_proof_required', null]; }
         if ($facts === null) { return ['unknown_facts', null]; }
         if (!$facts->fresh($now)) { return ['stale_facts', null]; }
-        if ($facts->renewalSafe !== true || $facts->autoRenewOnly !== false || !$facts->supports('renew', 1)) { return ['unsupported_facts', null]; }
+        if (!$facts->safeRenewal() || !$facts->supports('renew', 1)) { return ['unsupported_facts', null]; }
         $family = ExpansionFacts::family($facts->expansion, 'ordinary', $now);
         if ($family === null) { return ['family_unreviewed', null]; }
         if (self::beyondHorizon($until, $now, $family['horizon_years'])) { return ['horizon', null]; }

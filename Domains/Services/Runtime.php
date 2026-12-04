@@ -20,7 +20,7 @@ final class Runtime
         foreach([RegistrarRegistry::class,AccountBindings::class,PricingRules::class,PriceCatalogue::class,SellerPolicies::class,NativeCatalogue::class,
             CheckoutEligibility::class,CartAdmission::class,InvoiceBinding::class,HolderPricing::class,NativeDomainGuard::class,NativeServerGuard::class,
             Storefront::class,OwnedDomains::class,Installation::class,AccountReadBudget::class,ObservationWork::class,
-            RegistrarBalances::class,CatalogueSync::class,Reminders::class,Refunds::class,PayCheck::class,RuntimeWork::class,RuntimePorts::class,NativePresenter::class] as $class){
+            RegistrarBalances::class,Reminders::class,Refunds::class,PayCheck::class,RuntimeWork::class,RuntimePorts::class,NativePresenter::class] as $class){
             if(!$app->bound($class)){$app->singleton($class);}
         }
         $app->alias(RegistrarRegistry::class, __NAMESPACE__.'\\RegistrarRegistry');

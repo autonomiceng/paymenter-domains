@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Cost, FactsObserved, FeedObserved, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Data\{CatalogueFreshness, CostUnit, RequestContext};
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource};
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** One account getPrices, annual-only. No catalogue row establishes registry/renewal safety. */
@@ -23,7 +23,7 @@ final class OfferFeed implements PricedFeed
             $costs = []; $amounts = $this->amounts($row);
             // Quarantine retracts every annual cost; unknown amounts never become zero.
             foreach ($amounts ?? ['register' => null, 'renew' => null, 'transfer' => null] as $action => $amount) {
-                $costs[] = new Cost($action, 1, $amount !== null, $amount, CostUnit::Annual, 'namesilo_account_annual', $at, $until);
+                $costs[] = new Cost($action, 1, $amount !== null, $amount, CostUnit::Annual, PriceSource::NameSiloAnnual->value, $at, $until);
             }
             $commands[] = new FeedObserved($context->binding, $tld, $costs);
         }

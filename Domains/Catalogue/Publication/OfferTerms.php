@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Edit, Facts, Intent, OfferState};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{EndingChoices, RegistryInputs};
 
 /** Offer edits that widen a sale, and the registrar terms and account binding a publication requires. */
@@ -69,10 +70,9 @@ final class OfferTerms
      * continues to block setup until a later observation supersedes it. */
     public static function termsBlock(?Facts $facts, string $registrarKey, string $tld, bool $register, int $longest, bool $transfer, \DateTimeImmutable $now): ?string
     {
-        if ($registrarKey === 'enom' && $facts?->requiresNameservers === true) { return 'unsupported_facts'; }
+        if (Offers::knownNameserverVeto($registrarKey, $facts)) { return 'unsupported_facts'; }
         if (!$facts || !$facts->fresh($now)) { return null; }
-        if (!RegistryInputs::supported($registrarKey, $tld, $facts->registryFields) || $facts->renewalSafe !== true
-            || $facts->requiresNameservers !== false || $facts->autoRenewOnly !== false) { return 'unsupported_facts'; }
+        if (!$facts->safeRenewal() || !$facts->saleInputs($registrarKey, $tld)) { return 'unsupported_facts'; }
         if (!$facts->supports('renew', 1)
             || $register && !array_filter($facts->terms['register'] ?? [], static fn ($term) => $term <= $longest)
             || $transfer && !$facts->supports('transfer', 1)) { return 'unsupported_term'; }

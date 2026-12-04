@@ -86,12 +86,8 @@ final class AcquisitionOffers
                         new RequestBudget(3), $clock, Runtime::limiter());
                     $result = $driver instanceof AcquisitionPriceReader ? $driver->acquisitionQuote($q, $context) : $driver->quote($q, $context);
                     $batch->remainingMilliseconds();
-                    $rate = CatalogueMapper::quote($result, $b, $q, $ending, $clock->now());
+                    $fresh = Cost::advisory($result, $b, $q, $ending, $clock->now());
                     if ($clock->now() >= $deadline) { throw new CheckoutRefreshTimeout; }
-                    $until = min($rate->freshUntil ?? $clock->now()->modify('+5 minutes'), $clock->now()->modify('+5 minutes'));
-                    $evidence = $result->evidence()->quote;
-                    $fresh = new Cost($cost->action, $cost->term, true, $evidence->cost->amount,
-                        $evidence->unit, $rate->source, $rate->observedAt, $until);
                     Cache::put($key, OfferState::encodeCost($fresh), 300);
                 }
                 $costs[$cost->key()] = OfferState::encodeCost($fresh);

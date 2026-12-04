@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\UsNexus;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 
 final class RegistryInputs
 {
@@ -10,7 +11,7 @@ final class RegistryInputs
     public static function supported(string $registrar, string $tld, mixed $schema): bool
     {
         $parts = explode('.', $tld);
-        return in_array($registrar, ['enom', 'namesilo'], true) && $schema === []
+        return Offers::supportsSales($registrar) && $schema === []
             && !in_array($parts[array_key_last($parts)], ['us', 'ca', 'eu'], true);
     }
 

@@ -3,11 +3,34 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, PrivacyMode, Support};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Capability, Environment, PrivacyMode, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ProtocolResult;
+use Paymenter\Extensions\Servers\Domains\Services\EnomLive;
 
 final class Catalogue
 {
+    private const TEST_RENEWAL_PROOF = ['source' => 'enom_test_annual_renewal_approval', 'version' => '2026-11-05',
+        'reviewed_at' => '2026-11-05T00:00:00+00:00', 'valid_until' => '2027-11-05T00:00:00+00:00',
+        'terms' => [2], 'price_unit' => 'term_total', 'rule' => 'annual_cost_times_years'];
+    public const TEST_RENEWAL_APPROVALS = ['com' => [
+        'term_evidence' => ['format' => 1, 'entries' => ['renew' => [2 => self::TEST_RENEWAL_PROOF]]],
+        'renewal_families' => ['format' => 1, 'entries' => ['ordinary' => self::TEST_RENEWAL_PROOF + [
+            'states' => ['Active'], 'expiry_precision' => 'instant', 'horizon_years' => 10,
+            'safe_boundary' => 'before_confirmed_expiry']]],
+    ]];
+
+    public static function readable(AccountBinding $binding): bool
+    { return EnomLive::enabled($binding, 'catalogue') || (self::expected($binding) && self::testDeployment($binding)); }
+
+    public static function expected(AccountBinding $binding): bool
+    { return config($binding->environment === Environment::Live ? 'domains.enom_live.catalogue' : 'domains.enom_catalogue.enabled') === true; }
+
+    public static function testDeployment(AccountBinding $binding): bool
+    {
+        return config('domains.enom_identity.environment') === 'test'
+            && $binding->registrarKey === 'enom' && $binding->environment === Environment::Test;
+    }
+
     public static function tld(string $tld): void
     {
         if (!preg_match('/^[a-z]{2,63}(?:\.[a-z]{2,63})*$/D', $tld) || strlen($tld) > 189) { throw new \InvalidArgumentException('Invalid canonical ending.'); }

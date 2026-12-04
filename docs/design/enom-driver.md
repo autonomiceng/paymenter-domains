@@ -92,8 +92,8 @@ catalogue rates, whatever the precision or currency fields say; for other succes
 unsupported decimal precision/currency fails instead. Live prices retain the source four-decimal limit; extra precision fails the read
 instead of withdrawing a prior price. Only database padding is trimmed when excess digits
 are zero (the neutral pricing lane owns that mapping). No floats or rounding are used.
-`Pricing::catalogue` checks binding/query/currency/future observation/expiry and divides totals
-exactly. Persisted PriceSnapshot contracts remain unchanged. Quotes use a local age
+`Cost::advisory` validates account, query, units, precision and observation dates before using the exact total.
+Persisted PriceSnapshot contracts remain unchanged. Quotes use a local age
 (default 300 seconds, maximum one day), not a provider charge guarantee. Catalogue reads
 require a separate caller-selected age (1 second to 31 days); slice 14 must choose it from
 the accepted sync interval and failure margin. The source daily sync did not expire prices;

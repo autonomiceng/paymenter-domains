@@ -59,7 +59,7 @@ final class CallerRouting
             // Locked readers validate after their WHOLE native/server/account prefix, never before it.
             if (DB::transactionLevel() === 0) { $current(); }
         };
-        $feature = static fn (AccountBinding $b, ?string $action): bool => self::feature($b, $action, false);
+        $feature = static fn (AccountBinding $b, ?string $action): bool => Offers::salesFeature($b, $action, false);
         $ports = new CallerPorts(new Projection(app(NativeCatalogue::class), $feature), $clock, $bindings, $authorize, $feature, current: $current);
         $writer = $ports->writer();
         $work = (new OfferPorts($bindings, $clock, $generation, $current))->worker($writer);
@@ -70,24 +70,16 @@ final class CallerRouting
             AcquisitionOffers::class => new AcquisitionOffers($ports, $bindings, app(NativeCatalogue::class)),
             SalesSetup::class => new SalesSetup($writer, $clock, $bindings, $feature, $work->requestSoldFacts(...)),
             StaffCommands::class => new StaffCommands($writer, $bindings, $work->wake(...), $work->sync(...)),
-            StaffCatalogue::class => new StaffCatalogue($ports, $clock, $work, static function (AccountBinding $b) use ($bindings, $current): bool {
-                $current(); try { $bindings->offerCredentialRevision($b); return true; } catch (\DomainException) { return false; }
+            StaffCatalogue::class => new StaffCatalogue($ports, $clock, $work, static function (AccountBinding $b, bool $requireFeed) use ($bindings, $current): bool {
+                $current();
+                try { $bindings->offerCredentialRevision($b); return !$requireFeed || Offers::catalogueReadable($b); }
+                catch (\DomainException) { return false; }
             }),
             OfferReadiness::class => new OfferReadiness(new OfferReader($clock, $authorize,
                 static function ($b, $s, $a, $q) use ($bindings): bool {
-                    try { $bindings->requireOfferReadiness($b, $s, $a); return self::feature($b, $q->action, true); }
+                    try { $bindings->requireOfferReadiness($b, $s, $a); return Offers::salesFeature($b, $q->action, true); }
                     catch (\DomainException) { return false; }
                 }, $current), $caps, $clock)];
-    }
-
-    /** Whether this registrar has a sales protocol in the installed catalogue, before price/order setup. */
-    public static function supportsSales(string $registrarKey): bool { return in_array($registrarKey, ['enom','namesilo'], true); }
-
-    /** Local deployment/protocol gates, independent of price readiness. Missing NS runtime stays closed. */
-    private static function feature(AccountBinding $b, ?string $action, bool $setup): bool
-    {
-        if (!self::supportsSales($b->registrarKey)) { return false; }
-        return Offers::salesFeature($b, $action, $setup);
     }
 
     /** Compiled installed contract, not caller flags, adapter lists or a compatibility receipt. */

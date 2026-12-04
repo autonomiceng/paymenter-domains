@@ -15,6 +15,7 @@ $policy=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$t
 \Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::withPolicyWrite(static fn()=>$policy->save());
 $actor=staffUser([...array_keys(Staff::permissions()),...array_map(Review::permission(...),array_keys(Review::ACTIONS))]);Auth::setUser($actor);
 $writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
+$reader = new Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferReader($clock, static fn () => null, static fn () => true);
 $rule=PricingRule::validate(['mode'=>'markup_percent','markup'=>'40','round_up'=>'none']);
 $save=static fn()=>$writer->defaultPricing(pricingReview($actor->id),$rule,CardFee::NONE);
 $priceRows=static fn(Tld $t)=>DB::table('domains_prices')->where('server_id',$t->server_id)->where('tld',$t->tld)->orderBy('id')->get()->toJson();
@@ -72,15 +73,15 @@ $retainedDeadline = $retainedTerm->value('fresh_until');
 $retainedTerm->update(['fresh_until' => $clock->now()]);
 $facts = new Facts(['register' => [1], 'renew' => [1], 'transfer' => [1]], [], true, false, false,
     'synthetic', $clock->now(), $now->modify('+2 hours'), TermSupport::evidence($binding, 'com'));
-$writer->apply(new FactsObserved($binding, 'com', $facts), $writer->readOffers($annual, Context::Staff)[0]->revision);
-same(true, $writer->readOffers($annual, Context::Public)[0]->available, 'The current annual term is still offered before the save');
-same('unsupported_term', $writer->readOffers($long, Context::Staff)[0]->reason, 'Current registrar facts withdraw the retained term');
+$writer->apply(new FactsObserved($binding, 'com', $facts), $reader->loadBatch([$annual], Context::Staff)[0][0]->decision->revision);
+same(true, $reader->loadBatch([$annual], Context::Public)[0][0]->decision->available, 'The current annual term is still offered before the save');
+same('unsupported_term', $reader->loadBatch([$long], Context::Staff)[0][0]->decision->reason, 'Current registrar facts withdraw the retained term');
 $newRule = PricingRule::validate(['mode' => 'markup_percent', 'markup' => '50', 'round_up' => 'none']);
 $summary = $writer->defaultPricing(pricingReview($actor->id), $newRule, CardFee::NONE);
 same(['published' => 2, 'failed' => [], 'skipped' => []], $summary, 'An expired retired term does not block the annual publication: '.json_encode($summary));
-$decision = $writer->readOffers($annual, Context::Public)[0];
+$decision = $reader->loadBatch([$annual], Context::Public)[0][0]->decision;
 same([true, '9.00'], [$decision->available, $decision->retail], 'The supported annual term stays on sale at the new price');
-same('unsupported_term', $writer->readOffers($long, Context::Staff)[0]->reason, 'Republishing annual prices cannot restore the retired term');
+same('unsupported_term', $reader->loadBatch([$long], Context::Staff)[0][0]->decision->reason, 'Republishing annual prices cannot restore the retired term');
 DB::table('domains_prices')->where('server_id', $binding->serverId)->where('tld', 'com')->where('action', 'register')->where('term', 1)->delete();
 $withoutAnnual = $writer->defaultPricing(pricingReview($actor->id), $rule, CardFee::NONE);
 same(['published' => 1, 'failed' => ['Synthetic #'.$target->server_id => ['.com']], 'skipped' => []], $withoutAnnual,
@@ -97,7 +98,7 @@ same($siblingBefore, $state($sibling), 'The caught-up sibling stays current');
 
 $transferFacts = new Facts(['register' => [], 'renew' => [1], 'transfer' => [1]], [], true, false, false,
     'synthetic', $clock->now(), $now->modify('+1 day'), TermSupport::evidence($binding, 'com'));
-$writer->apply(new FactsObserved($binding, 'com', $transferFacts), $writer->readOffers($annual, Context::Staff)[0]->revision);
+$writer->apply(new FactsObserved($binding, 'com', $transferFacts), $reader->loadBatch([$annual], Context::Staff)[0][0]->decision->revision);
 same(['published' => 2, 'failed' => [], 'skipped' => []], $writer->defaultPricing(pricingReview($actor->id), $newRule, CardFee::NONE),
     'An ending whose facts advertise transfers and renewals can publish without a registration quote');
 same(0,$reads->calls,'Publication retries use only local evidence');

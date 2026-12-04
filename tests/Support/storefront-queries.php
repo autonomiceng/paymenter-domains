@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Price, SalesPolicy, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{Storefront, StorefrontCatalogueRead};
+use Paymenter\Extensions\Servers\Domains\Services\Storefront;
 
 function storefrontMeasure(Closure $read): array
 {
@@ -161,7 +161,7 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
     same([], array_column($store->endings(), null, 'tld')['qnet']['terms'], 'Current seller revision and action flags are read');
     activeFixtureSeller($sellers,'qnet', $policy->revision + 1, $server->id, true, true, $now);
     expect($store->offer('qnet', 'register', 1)['selection']->policyRevision > $old->policyRevision, 'Switch-back never reuses old seller revision');
-    $freshSelection = (new StorefrontCatalogueRead($sellers, $native, new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now),catalogue:activeFixtureOffers($sellers)))->offer('qnet', 'register', 1)['selection'];
+    $freshSelection = activeFixtureOffers($sellers)->display(['qnet'])['qnet']['register:1']['selection'];
     same($old->policyRevision + 2, $freshSelection->policyRevision, 'Display selection carries current seller revision');
     same($binding->fingerprint, $freshSelection->fingerprint, 'Display selection carries the selected account');
     foreach (['account_fingerprint' => str_repeat('b', 64), 'registrar_key' => 'namesilo'] as $field => $value) {

@@ -2,9 +2,6 @@
  "Admin/Pages/RegistrarAccount.php": [
   "Services\\EnomLiveActivation"
  ],
- "Admin/Pages/WhatYouSell.php": [
-  "Services\\NameSiloSandbox"
- ],
  "Admin/Resources/OperationResource/Pages/ViewOperation.php": [
   "Services\\EnomAnswers"
  ],
@@ -52,9 +49,6 @@
  ],
  "Admin/Support/TldFacts.php": [
   "Services\\EnomTestRegistration"
- ],
- "Catalogue/Feed/FeedTurn.php": [
-  "Services\\EnomTestCallLimit"
  ],
  "Catalogue/StaffCommands.php": [
   "Services\\ApiCallLimits"
@@ -368,9 +362,6 @@
   "Services\\EnomTestManagement",
   "Services\\EnomTestRenewal",
   "Services\\EnomTestTransfer"
- ],
- "Services/TestCatalogue.php": [
-  "Services\\EnomLive"
  ],
  "Services/TransferPrecheck.php": [
   "Services\\EnomTestTransfer"

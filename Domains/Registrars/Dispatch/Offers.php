@@ -2,30 +2,40 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, PricedFeed, TermSupport};
+use App\Models\Server;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Facts, PricedFeed};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\{Enom, NameSilo};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CatalogueShare, EnomLive, EnomTestRegistration, EnomTestRenewal,
-    EnomTestSendLimit, EnomTestTransfer, LiveReservations, NameSiloFeatureSettings, TestCatalogue};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CatalogueShare, EnomTestRegistration, EnomTestRenewal,
+    EnomTestSendLimit, EnomTestTransfer, LiveReservations, LocalAccountEnrollment, NameSiloFeatureSettings, NameSiloSandbox};
 
 /** Catalogue reads by registrar: the offer feed, our send share and allowance, sales feature gates and TEST facts.
  * Callers keep the credential revision fence and their own refusal handling. */
 final class Offers
 {
+    public const REVIEWED_RENEWAL_EVIDENCE = ['enom' => Enom\Catalogue::TEST_RENEWAL_APPROVALS];
+    public const EXACT_RENEWAL_QUOTES = ['enom'];
+
+    public static function reviewedTerms(AccountBinding $binding): ?array
+    {
+        $approvals = self::REVIEWED_RENEWAL_EVIDENCE[$binding->registrarKey] ?? null;
+        return $approvals !== null && $binding->environment === Environment::Live ? [] : $approvals;
+    }
+
+    public static function enomCatalogueReadable(AccountBinding $binding): bool { return Enom\Catalogue::readable($binding); }
+    public static function enomTestDeployment(AccountBinding $binding): bool { return Enom\Catalogue::testDeployment($binding); }
+
     /** The provider feed bound to one credential revision. `$current` rejects a rotation before each read. */
     public static function feed(AccountBindings $bindings, AccountBinding $binding, string $revision,
         #[\SensitiveParameter] array $credentials, \Closure $current, Clock $clock): PricedFeed
     {
         if ($binding->registrarKey === 'enom') {
-            if (!TestCatalogue::enabled($binding)) { throw new \DomainException('Offer reads are unavailable for this deployment.'); }
-            if ($binding->environment === Environment::Live && !EnomLive::enabled($binding, 'catalogue')) {
-                throw new \DomainException('Live offer reads unavailable.');
-            }
+            if (!Enom\Catalogue::readable($binding)) { throw new \DomainException('Offer reads are unavailable for this deployment.'); }
             $transport = new Enom\OfferTransport($bindings, $binding, $revision, current: $current);
             return new Enom\OfferFeed(new Enom\Driver(new Enom\ReadAdapter($binding, $credentials['uid'], $credentials['token'], $transport), []),
-                expansion: $binding->environment === Environment::Test ? TermSupport::REVIEWED_EVIDENCE['enom'] : []);
+                expansion: self::reviewedTerms($binding));
         }
         // #386 is an explicit dependency; never silently fall back to the unadmitted cURL transport.
         if ($binding->registrarKey !== 'namesilo' || !is_file(dirname(__DIR__, 2).'/Registrars/NameSilo/AdmittedTransport.php')
@@ -55,7 +65,7 @@ final class Offers
      * and may throw; the caller turns any failure into zero. */
     public static function allowance(AccountBinding $binding, \Closure $revision): int
     {
-        if ($binding->registrarKey === 'enom' && !TestCatalogue::enabled($binding)) { return 0; }
+        if ($binding->registrarKey === 'enom' && !Enom\Catalogue::readable($binding)) { return 0; }
         $revision($binding);
         if ($binding->environment === Environment::Test && $binding->registrarKey === 'enom') {
             $account = Account::where('server_id', $binding->serverId)->sole();
@@ -64,7 +74,7 @@ final class Offers
             return max(0, min(25, $usage['catalogue_limit'] - $usage['catalogue'], $usage['day_limit'] - $usage['day'], $usage['minute_limit'] - $usage['minute']));
         }
         $policy = self::reservations($binding);
-        if ($binding->registrarKey === 'enom' && !EnomLive::enabled($binding, 'catalogue')) { return 0; }
+        if ($binding->registrarKey === 'enom' && !Enom\Catalogue::readable($binding)) { return 0; }
         if ($binding->registrarKey === 'namesilo') { $policy->requireFeature($binding, 'catalogue'); }
         $reservations = new LiveReservations($policy, $binding->environment);
         if ($binding->environment === Environment::Test) {
@@ -79,10 +89,21 @@ final class Offers
      * NameSilo feature throws. */
     public static function catalogueReadable(AccountBinding $binding): bool
     {
-        if ($binding->registrarKey === 'enom') { return TestCatalogue::enabled($binding); }
+        if ($binding->registrarKey === 'enom') { return Enom\Catalogue::readable($binding); }
         if ($binding->registrarKey !== 'namesilo' || !class_exists(NameSilo\AdmittedTransport::class)) { return false; }
         self::reservations($binding)->requireFeature($binding, 'catalogue');
         return true;
+    }
+
+    /** Whether a failed account read should be visible as a setup issue. */
+    public static function catalogueExpected(AccountBinding $binding): bool
+    { return $binding->registrarKey !== 'enom' || Enom\Catalogue::expected($binding); }
+
+    /** Legacy OTE balance enrollment is distinct from both an off deployment and unreadable credentials. */
+    public static function balanceOnly(int $server): bool
+    {
+        return NameSiloSandbox::enrolled(Account::where('server_id', $server)->sole())
+            && Server::find($server)?->settings()->where('key', LocalAccountEnrollment::KEY)->exists() === false;
     }
 
     private static function reservations(AccountBinding $binding): Enom\EnomLiveReservationPolicy|NameSilo\TestReservationPolicy|NameSilo\NameSiloLiveReservationPolicy
@@ -90,6 +111,9 @@ final class Offers
         return $binding->registrarKey === 'enom' ? new Enom\EnomLiveReservationPolicy
             : ($binding->environment === Environment::Test ? new NameSilo\TestReservationPolicy : new NameSilo\NameSiloLiveReservationPolicy);
     }
+
+    /** Adapter presence, independent of enrollment, credentials or deployment settings. */
+    public static function supportsSales(string $registrar): bool { return in_array($registrar, ['enom', 'namesilo'], true); }
 
     /** Local deployment and protocol gates for selling one action, or any action when null. Setup asks whether the
      * action is switched on; a sale also needs its accepted evidence. Missing NameSilo runtime stays closed. */
@@ -102,7 +126,7 @@ final class Offers
             }
             return NameSilo\TestRuntime::enabled($binding, $feature);
         }
-        return match ($action) {
+        return $binding->registrarKey === 'enom' && match ($action) {
             'register' => $setup ? EnomTestRegistration::enabled($binding) : EnomTestRegistration::sellable($binding),
             'renew' => $setup ? EnomTestRenewal::enabled($binding) : EnomTestRenewal::accepted($binding),
             'transfer' => $setup ? EnomTestTransfer::enabled($binding) : EnomTestTransfer::accepted($binding),
@@ -110,16 +134,33 @@ final class Offers
         };
     }
 
+    public static function hasLocalFactEvidence(string $registrar): bool { return $registrar === 'namesilo'; }
+
     private static function testFacts(AccountBinding $binding): bool
-    { return $binding->registrarKey === 'namesilo' && $binding->environment === Environment::Test; }
+    { return self::hasLocalFactEvidence($binding->registrarKey) && $binding->environment === Environment::Test; }
 
     /** The evidence check an offer worker runs after reading NameSilo TEST facts; null elsewhere. */
     public static function testFactChecks(AccountBinding $binding, string $revision, Clock $clock): ?\Closure
     { return self::testFacts($binding) ? NameSilo\TestCatalogueFacts::checks($binding, $revision, $clock) : null; }
 
     /** TEST NameSilo evidence is an extra gate; callers still check ordinary freshness. */
-    public static function testFactsAccepted(AccountBinding $binding, string $tld, ?Facts $facts, Clock $clock): bool
+    public static function acquisitionFactsAccepted(AccountBinding $binding, string $tld, ?Facts $facts, Clock $clock): bool
     { return !self::testFacts($binding) || NameSilo\TestCatalogueFacts::current($binding, $tld, $facts, $clock); }
+
+    public static function canRestoreFacts(AccountBinding $binding, string $tld, Facts $facts, Clock $clock): bool
+    { return self::testFacts($binding) && NameSilo\TestCatalogueFacts::current($binding, $tld, $facts, $clock); }
+
+    public static function knownNameserverVeto(string $registrar, ?Facts $facts): bool
+    { return $registrar === 'enom' && $facts?->requiresNameservers === true; }
+
+    /** A saved list narrows external one-year transfer support. */
+    public static function transferEnding(string $registrar, string $tld, mixed $saved, bool $enomDefault = true): bool
+    {
+        return self::supportsSales($registrar)
+            && !in_array(substr($tld, (int) strrpos('.'.$tld, '.')), ['uk', 'ca', 'eu', 'ai', 'de'], true)
+            && (is_string($saved) ? in_array($tld, array_map('trim', explode(',', $saved)), true)
+                : ($registrar === 'namesilo' || $enomDefault));
+    }
 
     /** True only when NameSilo TEST facts for this ending still wait for accepted local evidence. */
     public static function testFactsWaiting(AccountBinding $binding, string $revision, string $tld, Clock $clock): bool

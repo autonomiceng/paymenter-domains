@@ -102,9 +102,10 @@ $ports->apply(Edit::seller($binding,'com',['register']),$revision());
 expect($storefront->endings()!==[],'Committed evidence invalidates the cached empty display');
 $public=$storefront->offer('com','register',3);
 same(['$28.60','$10.40'],[$public['price'],$public['renew']],'Installed public route uses the shared evidenced term and annual retail');
-// The pricing notice resolves this reader directly and must share active publication policy.
-$direct=app(Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueRead::class)->offer('com','register',3);
-same($public['price'],$direct['price'],'Direct pricing-notice reader uses the same active offer');
+// The public list uses the same offer authority as strict admission.
+$display = Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers::class);
+$direct = $display->display(['com'])['com']['register:3'];
+same($public['price'],$direct['price'],'Batched list and exact offer use the same retail');
 same($public['selection']->catalogue,$direct['selection']->catalogue,'Direct display has the same generation and revisions');
 same($public['selection']->catalogue,$sellers->selection('com','register',3,$now)->catalogue,'Direct seller selection uses the same fenced catalogue');
 $page=StaffCatalogue::routed()->page(collect([$tlds[0]->fresh()]));expect($page!==[],'Installed staff table reads the shared offer');

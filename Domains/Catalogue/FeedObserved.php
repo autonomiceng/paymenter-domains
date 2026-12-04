@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue;
 
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
+use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource};
+use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 
 /** Partial observations: empty is a no-op; the writer retains omissions and rejects older observations.
  * Costs never change fact timestamps. Disabled is positive provider evidence, not a failed read. */
@@ -30,9 +31,8 @@ final readonly class FeedObserved implements Command
         $terms = $metadata->terms;
         foreach (['renew', 'transfer'] as $action) {
             $cost = $this->costs[$action.':1'] ?? null;
-            if ($cost === null || !in_array($cost->source, ['enom_bulk_bucket_1', 'namesilo_account_annual'], true)) { continue; }
-            $terms[$action] = $cost->enabled && $cost->total !== null
-                && \Paymenter\Extensions\Servers\Domains\Services\PricingRule::units($cost->total) > 0 ? [1] : [];
+            if ($cost === null || !PriceSource::tryFrom($cost->source)?->provesAnnualTerms()) { continue; }
+            $terms[$action] = $cost->enabled && PricingRule::units($cost->total) > 0 ? [1] : [];
         }
         return new Facts($terms, $metadata->registryFields, $metadata->renewalSafe, $metadata->requiresNameservers,
             $metadata->autoRenewOnly, $metadata->source, $metadata->observedAt, $metadata->freshUntil, $metadata->expansion);
