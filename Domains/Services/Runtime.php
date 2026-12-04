@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Illuminate\Support\Facades\{Event,Gate,Schedule,View};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\SystemClock;

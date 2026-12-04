@@ -6,7 +6,8 @@ require __DIR__.'/Support/money-receipt.php';
 use App\Models\{Gateway,Invoice,InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,ListNote,StaffDomainInputs};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,HoldingLocks,InvoiceMoney,OperationTerminalProof,PricingRule,Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, HoldingLocks, InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 
 AcquisitionRetirement::boot();
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.invoices.update']);

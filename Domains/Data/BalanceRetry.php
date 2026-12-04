@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Data;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
-use Paymenter\Extensions\Servers\Domains\Services\{OperationTerminalProof,RefundProof};
+use Paymenter\Extensions\Servers\Domains\Services\RefundProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 /** Bounded system authority, separate from staff history. It never replaces original claim/funding evidence. */
 final readonly class BalanceRetry
 {

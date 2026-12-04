@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 // A unit fixture cannot establish their atomic behavior together.
 config(['domains.namesilo_account.environment' => 'live', 'app.url' => 'https://live.example.com']);
 $localBoot = new RegistrarRegistry;
-\Paymenter\Extensions\Servers\Domains\Services\RegistrarFactories::bootstrap($localBoot);
+\Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories::bootstrap($localBoot);
 expect(in_array('namesilo', $localBoot->keys(), true), 'NameSilo local enrollment is composed without an identity verifier');
 require __DIR__.'/staff-panel.php';
 use Paymenter\Extensions\Servers\Domains\Services\{LocalAccountEnrollment, StaffAuditSchema, StaffSettingsReview};

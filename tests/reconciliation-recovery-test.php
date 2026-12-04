@@ -85,7 +85,7 @@ foreach(['accepted','not_processed'] as $outcome){
         $op->refresh();
         same($op->amount, $op->funding['refund']['amount'] ?? null, 'Staff Credit settles the original payment');
         same(null,app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id),'Payment returns once');
-        expect(\Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::safe($op,$op->domain),'Exact supported negative answer is terminal');
+        expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($op,$op->domain),'Exact supported negative answer is terminal');
     }
     same($before,$writer->calls,'Neither answer resends a purchase');
 }

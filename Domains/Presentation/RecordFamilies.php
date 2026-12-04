@@ -55,7 +55,7 @@ final class RecordFamilies
             $ops=$d->operations;
             // An unpaid order that never went out, or a paid one whose every request provably closed unsent (OperationTerminalProof).
             $never=$ops->count()===1&&\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::terminal($ops->first(),$d)
-                ||$ops->isNotEmpty()&&$ops->every(fn($op)=>\Paymenter\Extensions\Servers\Domains\Services\OperationTerminalProof::safe($op,$d));
+                ||$ops->isNotEmpty()&&$ops->every(fn($op)=>\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($op,$d));
             $cancelled=$never?($ops->contains('action','transfer')?'transfer':'registration'):false;
         }
         // A registration or transfer that has not finished has nothing at the registrar to read yet. Staff read that once, not a Missing per family.
