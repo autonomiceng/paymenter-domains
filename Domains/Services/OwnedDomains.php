@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\OwnedDomain, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill, Renewal\BillingCalendar};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Offers,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
@@ -207,7 +207,7 @@ final readonly class OwnedDomains
             && in_array($d->status,['registration_pending','transfer_pending'],true)) {
             try { $defaults=NewDomainDns::forOperation($op); } catch (\Throwable) { $defaults=[]; }
             $setup['defaults']=$setup['defaults']||$defaults!==[];$setup['defaultNameservers']=$defaults;
-            $setup['nameservers']=$op->action==='register'||$d->registrar_key==='namesilo';
+            $setup['nameservers']=$op->action==='register'||Offers::transferCustomNameservers($d->registrar_key);
             $setup['privacy']=$caps?->privacy===PrivacyMode::Free;
             $setup['required']=!isset($op->policy['owner_setup']) && ($setup['nameservers'] || $setup['privacy']);
         }

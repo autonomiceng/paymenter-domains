@@ -2,11 +2,12 @@
 // Enom 444f31c TransferOrders::assertReady; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Transfer\Input;
-use Paymenter\Extensions\Servers\Domains\Contracts\SealPreflight;
+use Paymenter\Extensions\Servers\Domains\Contracts\{SealPreflight, TransferProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, Capabilities, DispatchReadiness, RequestContext, SaleSelection};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAuthority;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionSetup, BalanceReads, BalanceRetries, ContactSetup, OperationClaims, RegistrationProfiles, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures, WriteHeld, WriteMoney};
 /** Both observations are unlocked. The second immediately precedes the seal and local consumption. */
 final readonly class TransferPreflight implements SealPreflight
 {
@@ -15,8 +16,7 @@ final readonly class TransferPreflight implements SealPreflight
     public function usesPolicy(WriteFeatures $features, WriteAcceptance $accepted, $transport): bool
     {
         return $features === $this->features && $accepted === $this->accepted
-            && (!$transport instanceof \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Transfer
-                || ($this->profiles && $transport->usesProfiles($this->profiles) && $accepted->usesProfiles($this->profiles)));
+            && $transport instanceof TransferProtocol && $transport->usesProfilePolicy($this->profiles, $accepted);
     }
     private static function selection(Operation $op, Domain $d): SaleSelection
     { return new SaleSelection($d->tld, (int) $op->server_id, $op->registrar_key, $op->account_fingerprint, 0, $op->action, $op->term, 'USD', 0, 0); }
@@ -35,11 +35,11 @@ final readonly class TransferPreflight implements SealPreflight
         $retryBalance = BalanceRetries::probe($op, $this->bindings, $context, Action::Transfer);
         ContactSetup::requireReady($op); $privacy = $op->payload['privacy'] ?? false; $servers = $op->payload['nameservers'] ?? [];
         if (!is_bool($privacy)) { throw new WriteHeld('order_not_supported'); }
-        if ($context->binding->registrarKey === 'enom') {
+        if (Offers::transferKeepsNameservers($context->binding->registrarKey)) {
             // Source PreConfig=0 keeps existing DNS; custom DNS/privacy need separate correction authority.
             if ($privacy || $servers) { throw new WriteHeld('order_not_supported'); }
         } else {
-            \Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\PurchaseMapping::transfer($query->name, $op->payload['epp'], $privacy, '1', $servers);
+            AcquisitionSetup::validateTransfer($query->name, $op->payload['epp'], $privacy, $servers);
             if (!$this->profiles) { throw new WriteHeld('contact_profile_proof_required'); }
             $this->accepted->requireCurrent($context->binding, $query, $op, profile: false);
             if (!$this->profiles->hasProof($op)) { $this->profiles->prepare($op, $context); }

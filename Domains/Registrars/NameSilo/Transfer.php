@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Contracts\TransferProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, DispatchReadiness, Query, Disposition, DriverResult, Evidence, RequestContext, ResultReason, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Outcome, PurchaseMapping, ResponseParser};
-use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RegistrationProfiles};
+use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RegistrationProfiles, WriteAcceptance};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 final class Transfer extends TransferProtocol
 {
@@ -14,7 +14,8 @@ final class Transfer extends TransferProtocol
         if ($binding->registrarKey !== 'namesilo') { throw new \InvalidArgumentException('Wrong transfer registrar.'); }
         parent::__construct($binding, $exchange);
     }
-    public function usesProfiles(RegistrationProfiles $profiles): bool { return $this->profiles === $profiles; }
+    public function usesProfilePolicy(?RegistrationProfiles $profiles, WriteAcceptance $accepted): bool
+    { return $this->profiles === $profiles && $accepted->usesProfiles($this->profiles); }
     protected function purchaseReservation(Operation $op,DispatchReadiness $ready): array
     { $m=$this->mapping($ready->query,$op->payload,$op->operation_key,OperationClaims::payloadDigest($op));return [$m->command,$m->parameters()]; }
     private function mapping(Query $query,#[\SensitiveParameter] array $payload,string $key,string $digest): PurchaseMapping

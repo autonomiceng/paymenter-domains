@@ -6,7 +6,7 @@ require __DIR__.'/Support/write-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, Query, QuoteEvidence, RejectionBasis, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainOperations, OperationClaims, WriteAcceptance, WriteFeatures, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationClaims, WriteAcceptance, WriteFeatures, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
@@ -70,7 +70,7 @@ same($before, $state->calls, 'Default gates and missing USD/batch acceptance ref
 activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $clock->now());
 same('6.00', $fresh->inspect($op, $op->domain, $ctx())->cost->amount, 'Frozen holder ignores current seller');
 // Revoke durable acceptance during reads; seal must refuse with zero wire calls.
-$build($enomBinding); $engine = new DomainOperations($claims, $fresh, $proxy, $clock); $state->revoke = true;
+$build($enomBinding, $op, $features, $acceptance, $freshBindings); $state->revoke = true;
 $result = $engine->execute($op->id); same('held', $result->state, 'Acceptance checked again at seal');
 same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Revoked acceptance never seals'); same([], $transport->calls, 'No send after seal-time revocation');
 $production = new RegistrarRegistry; RegistrarFactories::install($production, $verifier, $verifier);

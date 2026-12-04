@@ -137,6 +137,6 @@ $makeTransfer = static function (int $i=0, ?WriteFeatures $features=null) use ($
     $fresh = new TransferPreflight($freshBindings,$features,$accepted,new TransferPrecheck($rdap),$profiles);
     $class='Paymenter\\Extensions\\Servers\\Domains\\Registrars\\'.($i===0?'Enom':'NameSilo').'\\';
     $protocol=$i===0?new ($class.'Transfer')($binding,$exchange):new ($class.'Transfer')($binding,$profiles,$exchange);
-    $bridge=new ($class.'Writer')($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
+    $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
     $engine=new DomainOperations($claims,$fresh,$bridge,$clock); Cache::forget('domains-write-slot:'.$binding->fingerprint);
 };

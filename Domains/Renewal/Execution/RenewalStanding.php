@@ -14,10 +14,13 @@ final class RenewalStanding
         private readonly WriteFeatures $features, private readonly Clock $clock) {}
     public function current(Operation $op, array $l): RenewalReservation|array
     {
-        $this->configured($l);
+        try {
+            $this->features->requireEnabled(Action::Renew); $this->bindings->requireProcessingLocked($l['server'], $l['account']);
+            $binding = AccountBindings::binding($l['account']); $this->accepted->requireCurrent($binding);
+        } catch (\PDOException $e) { throw $e; } catch (\Throwable) { throw new RenewalRefused(RenewalCode::Acceptance); }
         if (($deadline=LateRenewalQuote::deadline($op)) !== null) {
             if ($deadline <= $this->clock->now()->modify('+25 seconds')) { throw new RenewalRefused(RenewalCode::Grace); }
-            if (!EnomLateRenewal::accepted(AccountBindings::binding($l['account']))) { throw new RenewalHold(EnomLateRenewal::PAUSED, 'Late renewal Off for this account.'); }
+            if (!EnomLateRenewal::accepted($binding)) { throw new RenewalHold(EnomLateRenewal::PAUSED, 'Late renewal Off for this account.'); }
         }
         if ($l['domain']->renewal_policy['automatic_spend_paused'] ?? false) { throw new RenewalHold('renewal_spend_paused', 'Renewal spending paused.'); }
         if (TermSupport::beyondHorizon($op->expected_expires_at, $this->clock->now())) { throw new \DomainException('Renewal term too long.'); }
@@ -29,12 +32,5 @@ final class RenewalStanding
             RenewalDecision::requireFunding($funding->invoiceTotalMinor(), InvoiceMoney::held($money));
         }
         return $funding;
-    }
-    private function configured(array $l): void
-    {
-        try {
-            $this->features->requireEnabled(Action::Renew); $this->bindings->requireProcessingLocked($l['server'], $l['account']);
-            $this->accepted->requireCurrent(AccountBindings::binding($l['account']));
-        } catch (\PDOException $e) { throw $e; } catch (\Throwable $error) { throw new RenewalRefused(RenewalCode::Acceptance); }
     }
 }

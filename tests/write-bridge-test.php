@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{Refunds, WriteAcceptance, Wri
 $off = new WriteFeatures;
 foreach ([Action::Register, Action::Transfer, Action::Renew] as $action) { commerceReject(fn () => $off->requireEnabled($action)); }
 commerceReject(fn () => $off->requireManagement());
-$bridge = $build($enomBinding, $off); $op = $new(placeholderComFixtureName('write-disabled-placeholder.com'));
+$op = $new(placeholderComFixtureName('write-disabled-placeholder.com')); $bridge = $build($enomBinding, $op, $off);
 $result = $engine->execute($op->id); same('held', $result->state, 'Disabled writes hold'); same('write_disabled', $result->safe_code, 'Neutral reason');
 same(null, $result->acquisitionAttempt()?->attempt(), 'Disabled write creates no attempt'); same(0, $preflight->calls, 'Disabled gate blocks read transport too'); same([], $transport->calls, 'No write transport');
 $stale = $new(placeholderComFixtureName('disabled-stale-placeholder.com')); $claims->claim($stale->id);
@@ -38,12 +38,12 @@ same(null, $refunds->creditRejected($stale->id), 'A retry starts no second retur
 same($returned, nativeFinancialSnapshot($stale), 'The settled return is unchanged after retry');
 same([], $transport->calls, 'Cancellation and refund leave the purchase unsent');
 $clock->instant = $clock->now()->modify('-361 seconds');
-$bridge = $build($enomBinding); $op = $new(placeholderComFixtureName('bridge-enom-placeholder.com'));
+$op = $new(placeholderComFixtureName('bridge-enom-placeholder.com')); $bridge = $build($enomBinding, $op);
 $result = $engine->execute($op->id); same(1, count($transport->calls), 'Enom bridge called once');
 same('uncertain', $result->state, 'Bridge does not interpret outcome'); $call = $transport->calls[0];
 same('https://resellertest.enom.com/interface.asp', $call['origin'], 'Fixed test origin'); same(25000, $call['timeoutMs'], 'Full bounded deadline');
 same($op->payload, $call['payload'], 'Only locked frozen payload reaches wire port');
-same('99.00', $call['op']->authorizedCost->amount, 'No dispatch cost floor');
+same('6.00', $call['op']->authorizedCost->amount, 'The sealed cost matches the fresh registrar quote');
 commerceReject(fn () => $bridge->register($call['op'], $call['context']));
 commerceReject(fn () => $bridge->register(clone $call['op'], $call['context']));
 commerceReject(fn () => $bridge->register($call['op'], new RequestContext($enomBinding, RequestOrigin::Background, $call['context']->deadline, new RequestBudget(1), $clock)));
@@ -51,13 +51,13 @@ $forged = new AdmittedOperation($enomBinding, new Query('forged-placeholder.com'
 commerceReject(fn () => $bridge->register($forged, $call['context']));
 // Holding the transport itself is insufficient: its final entry consumes a live engine grant.
 $accepted = new WriteAcceptance($enomBinding, true, true, 25,catalogue: $GLOBALS['caps']??null);
-commerceReject(fn () => $transport->register($forged, $call['context'], $engine, new WriteFeatures(registration: true), $accepted));
-commerceReject(fn () => $transport->register($call['op'], $call['context'], $engine, new WriteFeatures(registration: true), $accepted));
-try { $transport->sendRegistration($forged, $call['context'], [], 'https://invalid.example', 1); expect(false, 'Wire method must be inaccessible'); } catch (Error) {}
+commerceReject(fn () => $protocol->register($forged, $call['context'], $engine, new WriteFeatures(registration: true), $accepted));
+commerceReject(fn () => $protocol->register($call['op'], $call['context'], $engine, new WriteFeatures(registration: true), $accepted));
+try { $protocol->sendRegistration($forged, $call['context'], [], 'https://invalid.example', 1); expect(false, 'Wire method must be inaccessible'); } catch (Error) {}
 commerceReject(fn () => $bridge->transferIn($call['op'], $call['context']));
 expect(!is_callable([$bridge, 'renew']), 'The acquisition bridge has no renewal entry point');
 same(1, count($transport->calls), 'Descriptors, clones, contexts and other methods confer no authority');
-$transport->fail = true; $build($enomBinding); $op = $new(placeholderComFixtureName('bridge-lost-placeholder.com')); $result = $engine->execute($op->id); $transport->fail = false;
+$transport->fail = true; $op = $new(placeholderComFixtureName('bridge-lost-placeholder.com')); $build($enomBinding, $op); $result = $engine->execute($op->id); $transport->fail = false;
 $reply = $result->acquisitionAttempt()?->reply()['evidence'] ?? [];
 expect(array_key_exists('execution', $reply) && $reply['execution'] === null, 'Thrown transport retains recorded-null uncertainty');
 same('uncertain', $result->state, 'No retry on transport exception');

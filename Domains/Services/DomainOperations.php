@@ -81,7 +81,7 @@ final class DomainOperations
             $admission = clone $route;
             $admission->state = 'queued';
         }
-        if (EnomTestRegistration::applies($admission)||EnomTestTransfer::applies($admission)) {
+        if (EnomTestRegistration::applies($admission)) {
             try {
                 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$route->server_id)->first();
                 if(!$account) { return $this->claims->holdUnclaimed($id,'write_acceptance_required'); }

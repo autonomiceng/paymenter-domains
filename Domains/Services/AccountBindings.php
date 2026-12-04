@@ -282,27 +282,21 @@ final class AccountBindings
         return $this->registry->reader($this->binding($account), $this->configuration($account, true), $balanceOnly);
     }
 
-    public function acquisitionPreflightReader(AccountBinding $expected, Action $action): RegistrarDriver
+    /** Bound reads for a paid preflight. PayCheck can pass the reader it used to discover the binding. */
+    public function acquisitionPreflightReader(AccountBinding $expected, ?Action $action = null, ?RegistrarDriver $reader = null): RegistrarDriver
     {
-        $targeted = $expected->registrarKey === 'enom' && match ($action) {
-            Action::Register => EnomTestRegistration::enabled($expected),
-            Action::Transfer => EnomTestTransfer::enabled($expected),
-            default => false,
-        };
-        $reader = $targeted ? $this->registrationPreflightReader($expected) : $this->reader($expected->serverId);
-        $expected->requireMatch($reader->binding());
-        return $reader;
+        if (!RegistrarRegistry::settings($expected)->targetedAcquisitionReads($action)) { return $this->boundReader($expected, $reader); }
+        if (DB::transactionLevel() !== 0) { throw new \DomainException('TEST registration preflight is unavailable.'); }
+        $this->server($expected->serverId); $account = Account::where('server_id', $expected->serverId)->sole();
+        $expected->requireMatch($this->binding($account));
+        return $this->registry->registrationPreflightReader($expected, $this->configuration($account, true));
     }
 
-    /** Bound real reads for one targeted, paid TEST acquisition preflight. */
-    public function registrationPreflightReader(AccountBinding $expected): RegistrarDriver
+    public function boundReader(AccountBinding $expected, ?RegistrarDriver $reader = null): RegistrarDriver
     {
-        if(DB::transactionLevel()!==0||!(EnomTestRegistration::enabled($expected)||EnomTestTransfer::enabled($expected))){
-            throw new \DomainException('TEST registration preflight is unavailable.');
-        }
-        $this->server($expected->serverId);$account=Account::where('server_id',$expected->serverId)->sole();
-        $expected->requireMatch($this->binding($account));
-        return $this->registry->registrationPreflightReader($expected,$this->configuration($account,true));
+        $reader ??= $this->reader($expected->serverId);
+        $expected->requireMatch($reader->binding());
+        return $reader;
     }
 
     /** Explicit read-only composition. Acceptance belongs to deployment evidence, never to a config flag. */

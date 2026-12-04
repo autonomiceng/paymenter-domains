@@ -4,12 +4,12 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DefaultContact;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomTestManagement, EnomTestRenewal, EnomTestTransfer, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomTestManagement, EnomTestRegistration, EnomTestRenewal, EnomTestTransfer, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview};
 
 final readonly class Accounts
 {
@@ -57,6 +57,18 @@ final readonly class Accounts
             throw new \DomainException('Use the reviewed staff balance probe.');
         }
         return $reader;
+    }
+
+    public function targetedAcquisitionReads(?Action $action = null): bool
+    {
+        return $this->binding->registrarKey === 'enom'
+            && (($action === null || $action === Action::Register) && EnomTestRegistration::enabled($this->binding)
+                || ($action === null || $action === Action::Transfer) && EnomTestTransfer::enabled($this->binding));
+    }
+
+    public function guardPurchase(\Closure $context, #[\SensitiveParameter] \Closure $exchange): void
+    {
+        if ($this->binding->registrarKey === 'namesilo') { self::checkNameSiloAccount($this->binding, $context(), $exchange); }
     }
 
     public static function nameSiloLiveContactCreationDisabled(string $feature): bool

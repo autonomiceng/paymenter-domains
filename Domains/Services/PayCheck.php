@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{Auth,Cache,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
-use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,RegistrarDriver};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
@@ -155,8 +155,10 @@ class PayCheck
     private function read(Operation $op,\DateTimeImmutable $deadline): string
     {
         try{
-            $driver=$this->reader((int)$op->server_id);$binding=$driver->binding();
-            if($binding->fingerprint!==$op->account_fingerprint){return self::UNKNOWN;}
+            $reader = $this->bindings->reader((int) $op->server_id);
+            $binding = $reader->binding();
+            if ($binding->fingerprint !== $op->account_fingerprint) { return self::UNKNOWN; }
+            $driver = $this->bindings->acquisitionPreflightReader($binding, reader: $reader);
             $query=OperationClaims::query($op,$op->domain);$started=$this->clock->now();
             $context=new RequestContext($binding,RequestOrigin::Interactive,$deadline,new RequestBudget(2),$this->clock,Runtime::limiter());
             $availability=$driver->availability($query,$context);
@@ -176,13 +178,6 @@ class PayCheck
     }
     private static function answered(AccountBinding $binding,DriverResult $result): bool
     {$binding->requireMatch($result->binding);return $result->disposition===Disposition::Accepted;}
-    /** TEST accounts only answer quotes on the paid-preflight reader. */
-    private function reader(int $serverId): RegistrarDriver
-    {
-        $driver=$this->bindings->reader($serverId);$binding=$driver->binding();
-        return $binding->registrarKey==='enom'&&(EnomTestRegistration::enabled($binding)||EnomTestTransfer::enabled($binding))
-            ?$this->bindings->registrationPreflightReader($binding):$driver;
-    }
     private static function returning(Invoice $invoice): ?array
     {
         $op=Operation::with('domain')->where('invoice_id',$invoice->id)->where('safe_code',UnpaidAcquisitionProof::CODE)->orderBy('id')->get()

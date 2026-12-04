@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
 /** Enom inbound transfers reuse the audited catalogue route, annual terms and USD predicates.
  * enabled() and accepted() gate new work; Live captured attempts reconcile under catalogue authority. */
 final class EnomTestTransfer
@@ -55,8 +54,6 @@ final class EnomTestTransfer
     public static function deploymentEnabled(): bool
     { return config('domains.enom_writes.transfer')===true&&config('domains.enom_identity.environment')==='test'&&config('domains.enom_catalogue.enabled')===true
         ||config('domains.enom_identity.environment')==='live'&&config('domains.enom_live.transfer')===true; }
-    public static function applies(Operation $op): bool
-    { return self::deploymentEnabled()&&$op->action==='transfer'&&$op->registrar_key==='enom'&&in_array($op->state,['queued','awaiting_payment','awaiting_code'],true); }
     public static function reason(): string
     {
         if(config('domains.enom_writes.transfer')!==true){return 'TEST inbound transfer is off in deployment configuration.';}
