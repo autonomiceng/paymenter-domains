@@ -386,6 +386,12 @@ final class AccountBindings
     public function configurationAvailable(int $serverId): bool
     { return $this->configurationStatus($serverId) === 'matched'; }
 
+    public function credentialInput(string $registrar, #[\SensitiveParameter] array $data): array
+    {
+        $keys = $this->registry->credentialKeys($registrar);
+        return array_combine($keys, array_map(static fn ($key) => $data[$key] ?? '', $keys));
+    }
+
     public function hasRegistrar(string $registrar): bool
     {return in_array($registrar,$this->registry->keys(),true);}
 

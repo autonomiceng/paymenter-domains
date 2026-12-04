@@ -123,9 +123,7 @@ final class LiveActivation
             if(!app(RuntimePorts::class)->accepted($a)){throw new \DomainException('Site setup Missing. Ask your site admin to install the registrar runtime.');}
             Installer::legacy();
         });
-        $cache=config('cache.stores.'.config('cache.default').'.driver');
-        if(!in_array($cache,['redis','database','memcached'],true)||!in_array(config('session.driver'),['redis','database','memcached'],true)
-            ||!in_array(config('queue.connections.'.config('queue.default').'.driver'),['redis','database'],true)||(int)config('queue.connections.'.config('queue.default').'.retry_after',0)<900||!$this->workerReady()){
+        if(StaffSettingsWrites::workerBlocker()!==null||!$this->workerReady()){
             $missing[]='Background worker Missing. Ask your site admin to start the scheduler and shared queue, cache and sessions; this page cannot start server processes.';
         }
         if(NativePaidHooks::serviceMissing()!==[]){$missing[]='Payment events Missing. Restart the queue worker or update Paymenter to restore its service listeners.';}

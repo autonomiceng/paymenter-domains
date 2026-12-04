@@ -3,15 +3,55 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Dispatch;
 
+use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestContext};
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{AccountGuard, ActivationEvidence, CredentialAuthenticator};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\DefaultContact;
-use Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomTestManagement, EnomTestRenewal, EnomTestTransfer, NameSiloSandbox, RenewalBillingSettings, StaffSettingsReview};
 
-final class Accounts
+final readonly class Accounts
 {
     public const NAMESILO_EXPECTED_CONTACT = AccountGuard::EXPECTED;
     public const NAMESILO_CONTACT_PIN = AccountGuard::PIN;
+
+    private const SWITCHES = ['renewal' => EnomTestRenewal::class, 'management' => EnomTestManagement::class, 'transfer' => EnomTestTransfer::class];
+
+    public function __construct(private AccountBinding $binding) {}
+
+    /** A retained choice remains available after deployment is turned off. */
+    public function switch(string $feature): array
+    {
+        $class = self::SWITCHES[$feature];
+        $b = $this->binding;
+        $stored = $class::stored($b);
+        $available = $stored || $class::enabled($b) || ($feature === 'renewal' && RenewalBillingSettings::anyOn($b->serverId));
+        return ['available' => $available, 'on' => $feature === 'renewal' ? $class::on($b) : $stored];
+    }
+
+    public function managementAccepted(): bool
+    { return EnomTestManagement::accepted($this->binding); }
+
+    public function review(string $feature, StaffSettingsReview $review, array $data): void
+    {
+        if ($feature === 'management') {
+            EnomTestManagement::review($review, $data, $this->binding);
+        } else {
+            self::SWITCHES[$feature]::review($review, $data);
+        }
+    }
+
+    public function balanceReader(AccountBindings $bindings, ?Account $refresh = null): RegistrarDriver
+    {
+        $balanceOnly = $refresh === null || ($this->binding->registrarKey === 'namesilo' && NameSiloSandbox::enrolled($refresh)) || EnomLive::enabled($this->binding, 'catalogue');
+        $reader = $bindings->reader($this->binding->serverId, $balanceOnly);
+        $this->binding->requireMatch($reader->binding());
+        if ($refresh !== null && $reader instanceof CataloguePreview) {
+            throw new \DomainException('Use the reviewed staff balance probe.');
+        }
+        return $reader;
+    }
 
     public static function nameSiloLiveContactCreationDisabled(string $feature): bool
     {

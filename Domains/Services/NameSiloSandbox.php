@@ -19,7 +19,7 @@ final class NameSiloSandbox
     {
         if(!self::enabled()){return false;}
         // Explicit provider compositions use RegistrarFactories::install instead of this OTE opt-in.
-        $registry->register('namesilo',['api_key'],new NameSilo\AccountVerifier,static fn()=>throw new \DomainException('Domain reads require separate deployment composition.'),
+        $registry->register('namesilo',RegistrarRegistry::CREDENTIAL_KEYS['namesilo'],new NameSilo\AccountVerifier,static fn()=>throw new \DomainException('Domain reads require separate deployment composition.'),
             static function(AccountBinding $binding,#[\SensitiveParameter] array $credentials): NameSilo\Driver {
                 self::requireEnrollment($binding,$credentials);
                 return new NameSilo\Driver(new NameSilo\Client($binding,$credentials['api_key']),[]);

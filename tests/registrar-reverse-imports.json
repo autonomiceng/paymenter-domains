@@ -8,16 +8,9 @@
  "Admin/Support/AccountChecklist.php": [
   "Services\\EnomLateRenewal",
   "Services\\EnomLiveActivation",
-  "Services\\EnomTestManagement",
   "Services\\EnomTestRenewal",
   "Services\\EnomTestTransfer",
   "Services\\NameSiloSandbox"
- ],
- "Admin/Support/ApiCallLimitAction.php": [
-  "Services\\ApiCallLimits"
- ],
- "Admin/Support/BalanceCheck.php": [
-  "Services\\EnomTestSendLimit"
  ],
  "Admin/Support/DomainEditActions.php": [
   "Registrars\\NameSilo\\DnsForm"
@@ -41,10 +34,7 @@
  "Admin/Support/SettingsActions.php": [
   "Services\\EnomLateRenewal",
   "Services\\EnomTestCallLimit",
-  "Services\\EnomTestManagement",
-  "Services\\EnomTestRenewal",
   "Services\\EnomTestSendLimit",
-  "Services\\EnomTestTransfer",
   "Services\\NameSiloSandbox"
  ],
  "Admin/Support/TldFacts.php": [
@@ -300,11 +290,9 @@
   "Services\\EnomAnswers"
  ],
  "Services/RegistrarBalances.php": [
-  "Registrars\\Enom\\CataloguePreview",
   "Registrars\\NameSilo\\Api\\Environment",
   "Services\\EnomLive",
-  "Services\\EnomTestCallLimit",
-  "Services\\NameSiloSandbox"
+  "Services\\EnomTestCallLimit"
  ],
  "Services/RegistrationDns.php": [
   "Registrars\\Enom\\ManagementRead",
@@ -340,7 +328,6 @@
   "Services\\ApiCallLimits",
   "Services\\EnomLateRenewal",
   "Services\\EnomLiveActivation",
-  "Services\\EnomTestManagement",
   "Services\\EnomTestRenewal",
   "Services\\EnomTestTransfer"
  ],
@@ -349,7 +336,6 @@
   "Services\\EnomAnswers",
   "Services\\EnomLateRenewal",
   "Services\\EnomLiveActivation",
-  "Services\\EnomTestManagement",
   "Services\\EnomTestRenewal",
   "Services\\EnomTestTransfer"
  ],

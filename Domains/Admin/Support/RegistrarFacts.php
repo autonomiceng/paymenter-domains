@@ -173,6 +173,9 @@ final class RegistrarFacts
         if ($gap['act']) { return self::warn($gap['text']); }
         return new HtmlString(e($gap['text']).($gap['at']===null?'':', '.Sheet::moment($gap['at'])->toHtml()).'.');
     }
+    public static function testCallFacts(?Account $account): string
+    {return EnomTestSendLimit::facts($account ? EnomTestSendLimit::login($account) : null);}
+
     /** Each Enom login shares our saved cap; TEST rolls for 24 hours and Live resets at UTC midnight. @return ?array{value:?string,tone:?string,sub:?string,help:?string} */
     public static function calls(Account $account): ?array
     {

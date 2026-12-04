@@ -18,7 +18,8 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,EnomTestTransfer,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 final class SettingsActions
 {
     private const OUTCOME_NEXT='Open the account page before you try again. Orders paused: it saved, so check the label is yours. Not connected and not set up yet: nothing saved. Off in Paymenter: turn it on in Servers first. Anything else: don’t try again here. Check the site logs. Trying again may send another key check.';
@@ -26,6 +27,7 @@ final class SettingsActions
     public const GENERIC_OUTCOME_UNKNOWN='We can’t tell if a key check was sent or if the account saved. '.self::OUTCOME_NEXT;
     private const ADMIN_ORDERS='This account can’t take orders on this site yet. See System checks. Nothing was saved.';
     private const NO_KEY_CHECK='No key check was sent and nothing was saved.';
+    private const REGISTRARS=['enom'=>'Enom','namesilo'=>'NameSilo'];
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
     private const SWITCHES=['late_renewal','processing','renewals','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','renew_early'];
@@ -86,6 +88,7 @@ final class SettingsActions
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
             'enroll_sandbox'=>'Checks the key with one balance read, then saves it. A key can only be used once, and you can’t change it later.',
             'configure'=>'Checks these credentials with one read, then saves them. Saving pauses orders until you resume them.',
+            'call_limits'=>'These limits are shared by every connection using this login. Lowering a limit below current usage stops further calls until usage falls below it. Calls already sent keep their results.',
             'probe'=>'Reads the balance once and shows it on this page.',
         };
     }
@@ -206,7 +209,7 @@ final class SettingsActions
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
     {
-        $out=[];$names=$setup?['enroll_sandbox','configure','probe','renewals','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','unpaid_hold','default_pricing']:['override','tld_settings','seller'];
+        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','renewals','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','unpaid_hold','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
@@ -334,24 +337,38 @@ final class SettingsActions
                 $fields[]=Checkbox::make('confirmed')->label('I understand this is a test account and NameSilo has not confirmed who owns it')->accepted()->required();
             }
             if($name==='configure'){
-                $fields[]=Select::make('registrar')->label('Registrar')->options(['enom'=>'Enom','namesilo'=>'NameSilo'])->default(fn()=>Account::where('server_id',$server)->value('registrar_key'))->live()->required();
+                $fields[]=Select::make('registrar')->label('Registrar')->options(self::REGISTRARS)->default(fn()=>Account::where('server_id',$server)->value('registrar_key'))->live()->required();
                 $fields[]=Select::make('environment')->label('Account type')->options(['test'=>'Test','live'=>'Live'])->default(fn()=>Account::where('server_id',$server)->value('environment')??'test')->required();
-                foreach(['uid'=>'Enom user ID','token'=>'Enom API token','api_key'=>'NameSilo API key'] as $key=>$label){$fields[]=TextInput::make($key)->label($label)->password()->autocomplete('new-password')->maxLength(4096)->visible(fn($get)=>$get('registrar')===($key==='api_key'?'namesilo':'enom'))->required();}
+                $labels=['uid'=>'Enom user ID','token'=>'Enom API token','api_key'=>'NameSilo API key'];
+                foreach(RegistrarRegistry::CREDENTIAL_KEYS as $registrar=>$keys){
+                    foreach($keys as $key){$fields[]=TextInput::make($key)->label($labels[$key])->password()->autocomplete('new-password')->maxLength(RegistrarRegistry::CREDENTIAL_MAX)->visible(fn($get)=>$get('registrar')===$registrar)->required();}
+                }
+            }
+            if($name==='call_limits'){
+                $account=Account::where('server_id',$server)->firstOrFail();
+                $limits=RegistrarRegistry::callLimits($account);
+                $test=$account->environment==='test';
+                // Filament casts numeric fields to floats after validating integer input.
+                $fields[]=TextInput::make('day')->label('Daily call limit')->default($limits['day']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
+                    ->dehydrateStateUsing(static fn($state):int=>(int)$state)
+                    ->helperText('Our daily limit on registrar calls. It stops a runaway job. '.($test?'Counts the last 24 hours.':'Resets at midnight UTC.'));
+                $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->visible($test)->required($test)->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
+                    ->dehydrateStateUsing(static fn($state):int=>(int)$state);
             }
             if(!in_array($name,Review::NO_REASON,true)){$fields[]=Textarea::make('reason')->label('Reason')->required()->minLength(5)->maxLength(500)->rows(2)->rules(['regex:'.StaffReason::SINGLE_LINE])->helperText('Use one line. Do not include credentials.')->visible($sellerSubmit);}
             if(($help=self::details($name))!==null){(collect($fields)->last(fn($f)=>$f instanceof Checkbox&&in_array($f->getName(),['verified','confirmed'],true))
                 ??collect($fields)->first(fn($f)=>$f instanceof Select||$f instanceof Textarea))?->hintAction(HelpHint::make($help));}
             $processing=fn()=>(bool)Account::where('server_id',$server)->value('processing_enabled');
-            $cannotEnable=fn()=>$name==='processing'&&!$processing()&&(!Account::where('server_id',$server)->exists()||app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class)->configurationStatus($server)!=='matched');
+            $cannotEnable=fn()=>$name==='processing'&&!$processing()&&!app(AccountBindings::class)->configurationAvailable($server);
             $registrar=fn()=>Account::where('server_id',$server)->value('registrar_key');
             // Setup buttons that can't run are hidden, not disabled (layout.md section 6).
             $blocked=fn()=>$cannotEnable()||($name==='enroll_sandbox'&&(!\Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox::enabled()||Account::where('server_id',$server)->exists()))
-                ||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()));
+                ||($name==='configure'&&!app(StaffSettingsWrites::class)->connectionAvailable($registrar()))||($name==='probe'&&!app(StaffSettingsWrites::class)->connectionAvailable((string)$registrar()))||($name==='call_limits'&&$registrar()!=='enom');
             $turn=fn()=>self::switchOn($id,$server)?'Turn off':'Turn on';
             $label=$setup?fn()=>self::setupLabel($name,$registrar()!==null):Review::ACTIONS[$name];
-            $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth('lg')
-                ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureVisible($server,$name))
-                ->requiresConfirmation(!$switch||$popup)->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
+            $out[]=Action::make($id.($setup&&$server!==Review::ALL_ACCOUNTS?'_'.$server:''))->label($label)->color(fn()=>$name==='processing'&&$processing()?'danger':'gray')->modalWidth($name==='call_limits'?null:'lg')
+                ->visible(fn()=>!($setup&&$blocked())&&(!in_array($name,Review::PUBLISHES,true)||self::canSee(Review::permission('publish')))&&self::canSee(Staff::POLICY)&&(collect(Review::rights($name))->every(fn($right)=>self::canSee($right))||($name==='override'&&self::canSee(Review::permission('remove_override'))))&&self::featureSwitch($server,$name,visibility:true))
+                ->requiresConfirmation($name!=='call_limits'&&(!$switch||$popup))->modalIcon($name==='probe'?self::READ_ICON:null)->modalIconColor($name==='probe'?'gray':null)->modalHidden($switch&&!$popup)->modalHeading($setup?fn()=>$popup?$turn().' '.self::POPUPS[$id].'?':self::setupHeading($name,$registrar()!==null):$label)
                 ->modalDescription($popup?fn()=>self::switchWarning($id,$server):($switch?null:($name==='probe'?fn()=>self::description($name).($registrar()==='namesilo'?' '.self::details($name):''):($name==='configure'?fn(Action $action)=>($action->getRawData()['registrar']??null)==='namesilo'?'Checks the key with one balance read, then saves it. Orders stay paused. This does not confirm who owns the account.':self::description($name):($name==='seller'&&$tld!==null?fn()=>self::sellerDescription((int)$tld,$policy()?->server_id,$selectable()):self::description($name))))))
                 ->modalSubmitActionLabel($setup?fn()=>$popup?$turn():self::submitLabel($name,$registrar()!==null):($name==='override'?'Save and publish':$submitLabel))->modalCancelActionLabel($cancelLabel)
                 ->modalSubmitAction($submitAction)->schema($switch?[]:$fields)
@@ -363,10 +380,15 @@ final class SettingsActions
                         $r=new Review((int)Auth::id(),$server,$tld,$default?'remove_override':$name,(string)($data[$default?'default_key':'review_key']??''),trim((string)($data['reason']??'')));
                         $summary=app(StaffSettingsWrites::class)->run($r,$data);$account=Account::where('server_id',$server)->first();
                         Notification::make()->status(($summary['audit_failed']??false)||($summary['failed']??[])!==[]||($summary['pending']??false)?'warning':'success')->title(self::savedTitle($name,$summary,$account,$setup))
-                            ->body($name==='processing'?self::republished($summary):($name==='probe'?null:($name==='default_pricing'?self::published($summary):($name==='enroll_sandbox'?'NameSilo accepted the key. Orders are paused and no TLDs are chosen yet.':null))))->send();
+                            ->body(match($name){'processing'=>self::republished($summary),'default_pricing'=>self::published($summary),
+                                'enroll_sandbox'=>'NameSilo accepted the key. Orders are paused and no TLDs are chosen yet.',
+                                'call_limits'=>'Further calls wait while usage is at or above a limit.',default=>null})->send();
                         if($name==='processing'){$livewire->redirect(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$server]));}
                     }catch(\Throwable $error){
-                        if($error instanceof \DomainException&&$error->getMessage()==='Terms unchanged.'){Notification::make()->info()->title('Nothing to save')->body('These terms are the same as before.')->send();return;}
+                        if($name!=='call_limits'&&$error instanceof \DomainException&&$error->getMessage()==='Terms unchanged.'){Notification::make()->info()->title('Nothing to save')->body('These terms are the same as before.')->send();return;}
+                        if($name==='call_limits'){
+                            Notification::make()->danger()->title("Couldn't save call limits")->body($error instanceof \DomainException?$error->getMessage():'Reload the account page, then try again.')->send();return;
+                        }
                         $message=self::refusal($error,$name,$data,$server,$tld);
                         if(!$error instanceof \DomainException){\Illuminate\Support\Facades\Log::warning('Domains staff setting failed.',['action'=>$name,'exception_class'=>$error::class]);}
                         Notification::make()->danger()->title(match(true){$name==='enroll_sandbox'&&in_array($message,[self::SAVED_OUTCOME_UNKNOWN,self::GENERIC_OUTCOME_UNKNOWN],true)=>"Couldn't confirm the connection",
@@ -380,7 +402,7 @@ final class SettingsActions
     public static function savedTitle(string $name,?array $summary,?Account $account,bool $setup): string
     {
         return match(true){($summary['audit_failed']??false)=>"Saved, but the result wasn't recorded",$name==='processing'=>$account?->processing_enabled?'Orders resumed':'Orders paused',$name==='probe'=>'Balance updated',
-            $name==='enroll_sandbox'=>'Account connected',$name==='override'=>'Prices published',$name==='default_pricing'&&($summary['failed']??[])!==[]=>'Saved. Some prices not published',$setup=>'Saved',default=>'Change recorded'};
+            $name==='enroll_sandbox'=>'Account connected',$name==='call_limits'=>'Call limits saved',$name==='override'=>'Prices published',$name==='default_pricing'&&($summary['failed']??[])!==[]=>'Saved. Some prices not published',$setup=>'Saved',default=>'Change recorded'};
     }
     /** A read that changes nothing gets a plain icon, not the warning triangle kept for changes that spend money or stop sales. */
     private const READ_ICON='heroicon-o-signal';
@@ -537,32 +559,22 @@ final class SettingsActions
             ($summary['audit_failed']??false)?"Nothing was undone: your change and any prices published stay in place. Only the record of this result couldn't be saved.":null,
         ]));
     }
-    /** Keep Off reachable after deployment evidence is withdrawn. Writers recheck current permissions. */
-    private static function featureVisible(int $server,string $name): bool
+    /** A retained switch can always be turned off. Writers recheck permissions. */
+    private static function featureSwitch(int $server,string $name,bool $visibility=false): bool
     {
-        if(!preg_match('/^(test|live)_(renewal|management|transfer)$/',$name,$m)){return true;}
+        if(!preg_match('/^(test|live)_(renewal|management|transfer)$/',$name,$m)){return $visibility;}
         try{
             $a=Account::where('server_id',$server)->sole();
-            if($a->environment!==$m[1]){return false;}
-            $b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);
-            $class=match($m[2]){'renewal'=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::class,'management'=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement::class,default=>EnomTestTransfer::class};
-            return $class::enabled($b)||$class::stored($b)||($m[2]==='renewal'&&\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::anyOn($server));
+            if($visibility&&$a->environment!==$m[1]){return false;}
+            return RegistrarRegistry::settings(AccountBindings::binding($a))->switch($m[2])[$visibility?'available':'on'];
         }catch(\Throwable){return false;}
-    }
-    /** Renewals, DNS management and transfers are on when their saved acceptance is current. */
-    private static function accepted(int $server,string $name): bool
-    {
-        if(!preg_match('/^(test|live)_(renewal|management|transfer)$/',$name,$m)){return false;}
-        try{$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$server)->firstOrFail());
-            return match($m[2]){'renewal'=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestRenewal::on($b),'transfer'=>EnomTestTransfer::stored($b),default=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement::stored($b)};}
-        catch(\Throwable){return false;}
     }
     private static function switchOn(string $id,int $server): bool
     {
         return match($id){'processing'=>(bool)Account::where('server_id',$server)->value('processing_enabled'),
             'late_renewal'=>\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::stored(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$server)->sole())),
             'renew_early'=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::read($server)['manual'],
-            'renewals'=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::anyOn($server),default=>self::accepted($server,$id)};
+            'renewals'=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::anyOn($server),default=>self::featureSwitch($server,$id)};
     }
     /** What the writer needs beyond the form. A switch sends the opposite of what is saved; its ticket refuses a page that showed something else.
      * Only a TEST switch vouches for its own check: no real money moves there. A Live switch rechecks activation and setup before turning on. */
@@ -589,13 +601,12 @@ final class SettingsActions
     private static function setupLabel(string $name,bool $connected): string
     {
         return match(true){$name==='late_renewal'=>'Late renewal',$name==='processing'=>'Orders',$name==='configure'=>$connected?'Edit API credentials':'Connect account',
-            $name==='enroll_sandbox'=>'Connect NameSilo test account',$name==='probe'=>'Test connection',
-            $name==='renewal_billing'=>'Edit schedule',$name==='unpaid_hold'=>'Edit unpaid hold',$name==='default_pricing'=>'Default pricing',default=>Review::ACTIONS[$name]??$name};
+            $name==='call_limits'=>'Edit',$name==='renewal_billing'=>'Edit schedule',$name==='unpaid_hold'=>'Edit unpaid hold',$name==='default_pricing'=>'Default pricing',default=>Review::ACTIONS[$name]??$name};
     }
     /** Dialog title: what the button does, as a question. */
     private static function setupHeading(string $name,bool $connected): string
     {
-        return match(true){$name==='renewal_billing'=>'Edit renewal schedule?',$name==='default_pricing'=>'Edit default pricing?',
+        return match(true){$name==='renewal_billing'=>'Edit renewal schedule?',$name==='default_pricing'=>'Edit default pricing?',$name==='call_limits'=>'Edit our call limits',
             default=>self::setupLabel($name,$connected).'?'};
     }
     private static function submitLabel(string $name,bool $connected): string
@@ -643,7 +654,7 @@ final class SettingsActions
             'unreadable'=>'We could not read our test send count, so this Enom request was not sent. '.$earlier.'Try again in a minute.',
             default=>'Our test send check stopped this Enom request before sending. '.$earlier.EnomTestSendLimit::facts(($account=Account::where('server_id',$server)->first())?EnomTestSendLimit::login($account):($data['uid']??null))};
     }
-    private static function registrarName(array $data): string { return ['enom'=>'Enom','namesilo'=>'NameSilo'][$data['registrar']??'']??'The registrar'; }
+    private static function registrarName(array $data): string { return self::REGISTRARS[$data['registrar']??'']??'The registrar'; }
     /** Staff text for a refused settings change; never echoes unrecognized exception text. */
     public static function refusal(\Throwable $error,string $name,array $data=[],int $server=0,?int $tld=null): string
     {
@@ -677,8 +688,7 @@ final class SettingsActions
                 'identity_account_changed'=>'These credentials belong to a different account. The saved account was kept.',
                 'Sandbox contract confirmation required.'=>'Tick the box to continue. '.self::NO_KEY_CHECK,
                 'Sandbox review mismatch.'=>'This doesn’t match the selected account. '.self::NO_KEY_CHECK.' Try again.',
-                'Registrar unavailable.'=>$name==='enroll_sandbox'?'This registrar account is off or missing. '.self::NO_KEY_CHECK.' Turn it on in Servers, then try again.':'This registrar account is off or missing. Turn it on in Servers, then try again.',
-                'Domains server is unavailable.'=>$name==='enroll_sandbox'?'This registrar account is off or missing. '.self::NO_KEY_CHECK.' Turn it on in Servers, then try again.':'This registrar account is off or missing. Turn it on in Servers, then try again.',
+                'Registrar unavailable.','Domains server is unavailable.'=>$name==='enroll_sandbox'?'This registrar account is off or missing. '.self::NO_KEY_CHECK.' Turn it on in Servers, then try again.':'This registrar account is off or missing. Turn it on in Servers, then try again.',
                 'Invalid review key.'=>$name==='enroll_sandbox'?'This expired. '.self::NO_KEY_CHECK.' Try again.':'This expired. Nothing was changed. Try again.',
                 'Enter a one-line reason between 5 and 500 characters.'=>$name==='enroll_sandbox'?'Enter a one-line reason between 5 and 500 characters. '.self::NO_KEY_CHECK:'Enter a one-line reason between 5 and 500 characters. Nothing was changed.',
                 'Sandbox key already enrolled.'=>'This test key is already on another registrar account. Each key can be used once. Keep using that account, or use a different key on a new registrar account. '.self::NOT_SENT,
