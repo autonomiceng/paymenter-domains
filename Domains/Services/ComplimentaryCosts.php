@@ -54,7 +54,7 @@ final class ComplimentaryCosts
     {
         $review=$op->policy['complimentary_cost_review']??null;
         $next=$canApprove?'Use Approve registrar cost to continue.':'Ask staff with domain cost, management and funding permissions to approve this cost.';
-        return self::awaitingApproval($op)?'Needs approval: registrar cost '.MoneyDisplay::exact((string)$review['amount'], keepScale: true).' is above the usual '.MoneyDisplay::exact((string)$review['usual'], keepScale: true).'. '.$next:null;
+        return self::awaitingApproval($op)?'Needs approval: registrar cost '.MoneyDisplay::exact((string)$review['amount']).' is above the usual '.MoneyDisplay::exact((string)$review['usual']).'. '.$next:null;
     }
     /** A held cost review whose amount is still above the effective cap: an earlier approval of at least this amount already
      * lets release send. An unreadable comparison still needs approval. */

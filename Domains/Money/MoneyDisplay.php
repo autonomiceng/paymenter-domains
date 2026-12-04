@@ -17,14 +17,14 @@ final class MoneyDisplay
         return self::exact($decimal, $currency) ?? throw new \InvalidArgumentException('Enter a valid monetary amount.');
     }
 
-    public static function exact(?string $amount, string $currency = 'USD', bool $code = false, bool $keepScale = false): ?string
+    public static function exact(?string $amount, string $currency = 'USD', bool $code = false): ?string
     {
         if ($amount === null || !preg_match('/^[A-Z]{3}$/D', $currency) || !preg_match('/^([+-]?)(\d{1,18})(?:\.(\d{1,8}))?$/D', $amount, $parts)) { return null; }
         $sign = $parts[1] === '-' ? '-' : '';
         $whole = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', ltrim($parts[2], '0') ?: '0');
         $symbol = self::SYMBOLS[$currency] ?? '';
         $fraction = $parts[3] ?? '';
-        return $sign.$symbol.$whole.'.'.str_pad($keepScale ? $fraction : rtrim($fraction, '0'), 2, '0').($code || $symbol === '' ? ' '.$currency : '');
+        return $sign.$symbol.$whole.'.'.str_pad(rtrim($fraction, '0'), 2, '0').($code || $symbol === '' ? ' '.$currency : '');
     }
 
     public static function notice(string $value, bool $allowZero = false): string
