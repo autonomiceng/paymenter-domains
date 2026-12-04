@@ -2,6 +2,7 @@
 // Enom 444f31c DomainController/DomainManager owner projection; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
@@ -290,7 +291,7 @@ final readonly class OwnedDomains
             }
             if (isset($management['privacy'])) { $management['privacy']['free']=$caps->privacy===PrivacyMode::Free;
                 $retail=\App\Models\Server::find($d->server_id)?->settings()->where('key','domains_privacy_price')->value('value');
-                try { $management['privacy']['price']=PricingRule::minor($retail)>0?Storefront::money(RetailLine::decimal($retail)):null; } catch(\Throwable) { $management['privacy']['price']=null; } }
+                try { $management['privacy']['price']=PricingRule::minor($retail)>0?MoneyDisplay::retail(RetailLine::decimal($retail)):null; } catch(\Throwable) { $management['privacy']['price']=null; } }
             if ($caps) {
                 if (isset($management['nameservers'])) { $management['nameservers']['max']=$setup['maxNameservers']; $management['nameservers']['letterEnding']=$d->registrar_key==='namesilo'; $choice=ManagementNameservers::choice($d,$this->ports);$management['nameservers']['defaultServers']=$choice['servers'];$management['nameservers']['defaultError']=$choice['error'];
                     $management['nameservers']['defaults']=$management['nameservers']['defaultServers']!==[];
@@ -328,7 +329,7 @@ final readonly class OwnedDomains
             }
         }
         $renewal=$state->renewal; $price=null;
-        try { if($service?->currency_code==='USD'){$price=Storefront::money(HolderPricing::shown($d,$service,$this->clock->now()));} } catch(\Throwable){}
+        try { if($service?->currency_code==='USD'){$price=MoneyDisplay::retail(HolderPricing::shown($d,$service,$this->clock->now()));} } catch(\Throwable){}
         foreach ($management as $key=>&$section) {
             $section['url']=route('domains.domains.manage',[$d->id,$key]); $section['actions']=[];
             $intents=match($key) { 'contacts'=>['contacts'],

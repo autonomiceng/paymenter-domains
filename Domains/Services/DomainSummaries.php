@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use App\Models\{User,Service};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
@@ -55,7 +56,7 @@ final class DomainSummaries
             $reminderOff=$t->provenance==='adopted' && $a && $a->do_not_renew;
             if ($t->provenance==='adopted') { $states[]='adopt.provenance'; }
             if ($state->stops['policy']===null) { $states[]='domain.review'; } elseif ($off && !$pending) { $states[]='adopt.renewal_off'; }
-            if (!$pending) { try { if ($s->currency_code==='USD') { $price=Storefront::money(HolderPricing::shown($t,$s,(new \DateTimeImmutable)->setTimestamp($now),$renewals)); } } catch (\Throwable) {} }
+            if (!$pending) { try { if ($s->currency_code==='USD') { $price=MoneyDisplay::retail(HolderPricing::shown($t,$s,(new \DateTimeImmutable)->setTimestamp($now),$renewals)); } } catch (\Throwable) {} }
             if($t->price_mode==='complimentary'){$price=ComplimentaryAccounts::LABEL;}
             // The renewal invoice the page shows, in the same words; with none, the saved calendar's next one.
             if ($invoice=$state->invoice()) {

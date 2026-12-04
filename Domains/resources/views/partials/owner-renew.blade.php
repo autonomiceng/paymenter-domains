@@ -1,3 +1,4 @@
+@use('Paymenter\Extensions\Servers\Domains\Money\Display', 'MoneyDisplay')
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. The Renewal section: expiry, Auto-renew, Auto Pay, price, next invoice and Renew now. --}}
 @php
     $page = \Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::class;
@@ -59,11 +60,11 @@
     $breakdown = static function (?array $line): string {
         if (!isset($line['first_year'], $line['renewal']) || $line['years'] < 2) { return ''; }
         $remaining = $line['years'] - 1;
-        return '$'.$line['first_year'].' for the first added year + $'.$line['renewal'].
+        return MoneyDisplay::usd($line['first_year']).' for the first added year + '.MoneyDisplay::usd($line['renewal']).
             ($remaining === 1 ? ' for the next year.' : '/yr for the next '.$remaining.' years.');
     };
     $expiryText = static fn (?array $line) => isset($line['expiry']) ? $page::date($line['expiry']) : 'Confirmed after renewal';
-    $totalText = static fn (?array $line) => $complimentary ? '$0.00' : (isset($line['total']) ? '$'.$line['total'] : 'Shown on the invoice');
+    $totalText = static fn (?array $line) => $complimentary ? MoneyDisplay::usd('0.00') : (isset($line['total']) ? MoneyDisplay::usd($line['total']) : 'Shown on the invoice');
 @endphp
 <dialog id="edit-renew" class="domains-confirm domains-edit domains-dialog-sheet" aria-labelledby="edit-renew-title" @if ($renewOpen) open @endif>
 @include('domains::partials.edit-heading', ['id' => 'renew', 'title' => 'Renew '.$domain->name, 'open' => $renewOpen, 'cancel' => $show])

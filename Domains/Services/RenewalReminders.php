@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c Services/Reminders.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use Carbon\CarbonImmutable;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -55,7 +56,7 @@ final class RenewalReminders
                 ||PricingRule::minor($op->amount)<=0||PricingRule::minor($op->amount)!==PricingRule::minor($item->price)
                 ||$l['items']->where('invoice_id',$invoice->id)->count()!==1||!$invoice->due_at
                 ||$invoice->due_at->format('Y-m-d')!==($op->policy['calendar']['due']??null)){$alert('invalid_invoice',(int)$op->id);return null;}
-            $data=[...$data,'invoice'=>true,'years'=>(int)$op->term,'amount'=>self::money($op->amount),
+            $data=[...$data,'invoice'=>true,'years'=>(int)$op->term,'amount'=>MoneyDisplay::notice($op->amount),
                 'due'=>$invoice->due_at->format('F j, Y'),'overdue'=>$day->format('Y-m-d')>$invoice->due_at->format('Y-m-d'),'invoice_url'=>route('invoices.show',$invoice)];
         }elseif(!$expired&&$renewOn&&!$complimentary){
             // Source's month-out invoice notice requires an enabled, saved billing calendar.
@@ -69,10 +70,5 @@ final class RenewalReminders
         if(!$expired&&$complimentary&&$renewOn&&$offset!==30){return null;}
         return ['identity'=>'renew:'.$d->authority_generation.':'.$expiry->format('Y-m-d').':'.$offset,
             'template'=>$days<0?'domains_domain_expired':'domains_domain_expiring','data'=>$data];
-    }
-    public static function money(string $value):string
-    {
-        if(PricingRule::minor($value)<=0){throw new \DomainException('Known positive amount required.');}
-        return (new \App\Classes\Price(['price'=>$value,'currency'=>\App\Models\Currency::where('code','USD')->sole()]))->formatted->price;
     }
 }

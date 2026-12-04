@@ -121,7 +121,7 @@ $before=$credit(); $oldAttempt=renewalRecord($retired); $paidStatus=$bill->fresh
 same(['amount'=>$retired->amount,'currency'=>'USD'],$refunds->creditRejected($retired->id),'Late retired payment credited');
 same($before+PricingRule::minor($retired->amount),$credit(),'Late payment refund exact');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);
-same(['credit',\Paymenter\Extensions\Servers\Domains\Services\Storefront::money($retired->amount)],[$outcome->money,$outcome->amount],'Completed legacy credit is shown only after it is recorded'); same(null,$refunds->creditRejected($retired->id),'Late refund once');
+same(['credit',\Paymenter\Extensions\Servers\Domains\Money\Display::retail($retired->amount)],[$outcome->money,$outcome->amount],'Completed legacy credit is shown only after it is recorded'); same(null,$refunds->creditRejected($retired->id),'Late refund once');
 $legacy=$retired->fresh();$legacyRaw=$legacy->getRawOriginal();$legacyFunding=$legacy->funding;
 unset($legacyFunding['late_credits'][0]['payments'],$legacyFunding['late_credits'][0]['to'],$legacyFunding['late_credits'][0]['allocations']);
 $legacy->forceFill(['funding'=>$legacyFunding])->saveQuietly();

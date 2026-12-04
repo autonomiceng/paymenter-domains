@@ -1,11 +1,10 @@
+@use('Paymenter\Extensions\Servers\Domains\Money\Display', 'MoneyDisplay')
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. --}}
 @use('Paymenter\Extensions\Servers\Domains\Presentation\TermChoice')
-@use('Paymenter\Extensions\Servers\Domains\Services\PricingRule')
-@use('Paymenter\Extensions\Servers\Domains\Services\Storefront')
 @php
     $facts = $result['facts'] ?? null;
     $years = (int) $result['term'];
-    $money = static fn (int $cents) => Storefront::money(PricingRule::decimal($cents));
+    $money = static fn (int $cents) => MoneyDisplay::minor($cents);
     $quote = static function (int $years) use ($facts, $money, $result): array {
         $term = $facts?->term($years);
         $renewal = $facts ? $money($facts->renewal) : ($result['renew'] ?? null);

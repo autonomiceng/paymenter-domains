@@ -2,6 +2,7 @@
 // Adapted from Enom 444f31c Services/TransferNotifications.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 /** Missing-code notices use retained paid time and current native funding, never callback time. */
 final class TransferNotifications
@@ -22,7 +23,7 @@ final class TransferNotifications
             $kind=$now>=$deadline->modify('-7 days')?'reminder':'paid';$identity='transfer:'.$op->id.':'.$kind;
             return ['identity'=>$identity,'template'=>'domains_transfer_code_'.$kind,'data'=>['domain'=>$d->domain,
                 'deadline'=>$deadline->setTimezone(new \DateTimeZone('UTC'))->format('M j, Y, g:i A').' UTC',
-                'amount'=>$op->funding_basis==='complimentary'?'$0.00':RenewalReminders::money($op->amount),'domain_url'=>url('/domains/'.$d->id.'/transfer-code')]];
+                'amount'=>$op->funding_basis==='complimentary'?MoneyDisplay::usd('0.00'):MoneyDisplay::notice($op->amount),'domain_url'=>url('/domains/'.$d->id.'/transfer-code')]];
         }
         return null;
     }

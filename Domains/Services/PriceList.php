@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Models\{Price,Tld};
 /** Saved exact-term totals only. Never republishes, recomputes retail or contacts a registrar. */
@@ -55,22 +56,8 @@ class PriceList
             return [...$out,'Left out','Left out'];
         }
         foreach(self::ACTIONS as $action=>$label){$p=$row['prices'][$action];$none=$p['status']===self::TRANSFERS_OFF?'Off':'Missing';
-            $out=[...$out,$p['cost']===null?$none:self::money($p['cost']),$p['price']??$none,$p['profit']===null?$none:self::money($p['profit'],true),in_array($p['status'],['Missing',self::TRANSFERS_OFF],true)?'':$p['status']];}
+            $out=[...$out,$p['cost']===null?$none:MoneyDisplay::decimalCents($p['cost']),$p['price']??$none,$p['profit']===null?$none:MoneyDisplay::decimalCents($p['profit'],roundDown:true),in_array($p['status'],['Missing',self::TRANSFERS_OFF],true)?'':$p['status']];}
         return [...$out,$row['formula'],CardFee::describe($row['fee'])];
-    }
-    /** Estimated profit as it shows on What you sell and in the CSV. */
-    public static function profit(string $value): string {return self::money($value,true);}
-    /** Saved cost as it shows on What you sell and in the CSV. */
-    public static function cost(string $value): string {return self::money($value);}
-    /** Display cents only; round estimated profit down, including a loss, without changing saved values. */
-    private static function money(?string $value,bool $down=false): string
-    {
-        if($value===null){return 'Missing';}
-        $negative=str_starts_with($value,'-');$absolute=ltrim($value,'-');
-        [$whole,$fraction]=explode('.',$absolute);$fraction=str_pad($fraction,4,'0');
-        $minor=(int)$whole*100+(int)substr($fraction,0,2);$remainder=(int)substr($fraction,2);
-        if($down?($negative&&$remainder>0):$remainder>=50){$minor++;}
-        return PricingRule::decimal($negative?-$minor:$minor);
     }
     /** @param ?list<string> $only server:tld keys to keep: the rows a table holds. */
     public function csv(int $years=1,string $filter='all',?int $serverId=null,?array $only=null): string

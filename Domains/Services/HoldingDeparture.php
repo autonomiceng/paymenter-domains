@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Invoice,InvoiceTransaction,User};
 use Illuminate\Support\Facades\DB;
@@ -139,7 +140,7 @@ final class HoldingDeparture
                 if(!in_array($o['outcome'],['cancelled_unpaid','credited'],true)){continue;}
                 $invoice=$l['invoices']->firstWhere('id',$o['invoice_id']);$credited=$o['outcome']==='credited';
                 $renewals[]=['invoice'=>(string)($invoice?->number??$o['invoice_id']),'credited'=>$credited,
-                    'amount'=>self::money($credited?PricingRule::decimal((int)$o['credit_minor']):(string)$invoice?->total)];
+                    'amount'=>MoneyDisplay::notice($credited?PricingRule::decimal((int)$o['credit_minor']):(string)$invoice?->total,allowZero:true)];
             }
             $zone=new \DateTimeZone(config('domains.time_zone')?:config('app.timezone'));
             $data=['domain'=>$d->domain,'deleted'=>$record['reason']==='deleted','same_registrar'=>$record['reason']==='other_account',
@@ -152,12 +153,6 @@ final class HoldingDeparture
         }
         catch(\Illuminate\Database\QueryException|\PDOException $e){throw $e;}
         catch(\Throwable){$claim=null;ObligationAlerts::record($d,'template_failed',$now->getTimestamp(),null,$identity);return null;}
-    }
-    /** Email money. A paid renewal whose payment was already returned outside closes with a zero credit, which still formats. */
-    private static function money(string $value): string
-    {
-        if(PricingRule::minor($value)!==0){return RenewalReminders::money($value);}
-        return (new \App\Classes\Price(['price'=>'0.00','currency'=>\App\Models\Currency::where('code','USD')->sole()]))->formatted->price;
     }
     private static function alert(int $id,string $code,int $now): void
     {

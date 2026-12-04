@@ -3,6 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainNotices,Facts,RegistrarFacts,Staff,StaffDomainInputs,StaffDomainStatus};
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -459,10 +460,11 @@ final class DomainDecisions
         $company=\Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels::company();
         $value=null;
         if ($d->price_mode==='complimentary') {
-            $value='Standard renewal price '.($service->currency_code==='USD'?'$':$service->currency_code.' ').number_format((float)$service->price,2).' / year, complimentary';
+            $amount=MoneyDisplay::rounded((float)$service->price);
+            $value='Standard renewal price '.($service->currency_code==='USD'?MoneyDisplay::usd($amount):MoneyDisplay::withCode($amount,$service->currency_code)).' / year, complimentary';
         } elseif ($service->currency_code==='USD') {
             try {
-                $value=\Paymenter\Extensions\Servers\Domains\Services\Storefront::money(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::shown($d,$service,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())).' / year';
+                $value=MoneyDisplay::retail(\Paymenter\Extensions\Servers\Domains\Services\HolderPricing::shown($d,$service,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now())).' / year';
             } catch (\Throwable) {}
         }
         return Facts::row($value,

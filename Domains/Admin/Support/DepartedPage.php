@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row,Value};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\Section;
@@ -53,7 +54,7 @@ final class DepartedPage
             $name = DepartureConfirm::invoice($o['invoice_id']);
             $line = match ($o['outcome'] ?? null) {
                 'cancelled_unpaid' => $name.', unpaid renewal'.(($t = (string) \App\Models\Invoice::find($o['invoice_id'])?->formattedTotal) !== '' ? ', '.$t : '').'.',
-                'credited' => $name.', paid renewal, never sent to the registrar. '.DepartureConfirm::money((int) ($o['credit_minor'] ?? 0)).' to account credit.',
+                'credited' => $name.', paid renewal, never sent to the registrar. '.MoneyDisplay::roundedMinor((int) ($o['credit_minor'] ?? 0)).' to account credit.',
                 default => null };
             if ($line !== null) { $rows[] = Row::make('Renewal', Value::state(State::Cancelled, Reader::Staff, $line))->actions(Sheet::link('departed_invoice_'.$o['invoice_id'], 'Open invoice', Facts::invoiceUrl($o['invoice_id']))); }
         }

@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\HoldingDeparture;
@@ -56,7 +57,7 @@ final class DepartedHistory
             $name = DepartureConfirm::invoice($outcome['invoice_id']);
             if ($outcome['outcome'] === 'credited') {
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Paid renewal, never sent to the registrar.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];
-                $credits[] = ['event' => 'Credit added', 'sub' => DepartureConfirm::money((int) ($outcome['credit_minor'] ?? 0)).' to account credit, from '.$name.'.', 'status' => $done, 'by' => 'System'];
+                $credits[] = ['event' => 'Credit added', 'sub' => MoneyDisplay::roundedMinor((int) ($outcome['credit_minor'] ?? 0)).' to account credit, from '.$name.'.', 'status' => $done, 'by' => 'System'];
             } else {
                 $total = (string) \App\Models\Invoice::find($outcome['invoice_id'])?->formattedTotal;
                 $rows[] = ['event' => $name.' cancelled', 'sub' => self::CANCELLED.' Unpaid renewal'.($total !== '' ? ', '.$total : '').'.', 'status' => ['label' => 'Cancelled', 'tone' => 'gray'], 'by' => 'System'];

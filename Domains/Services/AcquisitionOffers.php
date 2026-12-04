@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use App\Models\{Server, Setting};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, OfferState, Pricing, Query, Retail, Revision, CatalogueActivation};
@@ -191,7 +192,7 @@ final class AcquisitionOffers
                 throw new \DomainException('Native offer changed.');
             }
             $result[] = ['selection' => $s, 'product' => $product, 'plan' => $plan,
-                'price' => Storefront::money($row['snapshot']->retail), 'renew' => Storefront::money($row['renewal']->retail)];
+                'price' => MoneyDisplay::retail($row['snapshot']->retail), 'renew' => MoneyDisplay::retail($row['renewal']->retail)];
         }
         return $result;
     }
@@ -234,7 +235,7 @@ final class AcquisitionOffers
                 ['generation' => $generation, 'credential' => $credential, 'revision' => get_object_vars($revision),
                     'retail' => $price->retail, 'renewal' => $annual->retail]);
             $result[$name][$key] = ['selection' => $s, 'product' => $product, 'plan' => $plan,
-                'price' => Storefront::money($price->retail), 'renew' => Storefront::money($annual->retail)];
+                'price' => MoneyDisplay::retail($price->retail), 'renew' => MoneyDisplay::retail($annual->retail)];
         }
         return $result;
     }
@@ -268,7 +269,7 @@ final class AcquisitionOffers
         if ($prices->count() !== 1) { return 'Expected one USD price; found '.$prices->count().'.'; }
         try {
             $usd = $prices->sole(); $amount = RetailLine::decimal($usd->price); $setup = RetailLine::decimal($usd->setup_fee);
-            return $amount === $retail && $setup === '0.00' ? null : '$'.$amount.'; setup $'.$setup.'.';
+            return $amount === $retail && $setup === '0.00' ? null : MoneyDisplay::usd($amount).'; setup '.MoneyDisplay::usd($setup).'.';
         } catch (\DomainException) { return 'Invalid native USD amount or setup fee.'; }
     }
 

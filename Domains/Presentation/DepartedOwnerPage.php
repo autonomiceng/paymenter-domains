@@ -2,8 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
+use Paymenter\Extensions\Servers\Domains\Money\Display as MoneyDisplay;
 use App\Models\Invoice;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedPage,DepartureConfirm};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\DepartedPage;
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\HoldingDeparture;
@@ -37,7 +38,7 @@ final class DepartedOwnerPage
             if (!is_array($o) || !is_int($o['invoice_id'] ?? null) || !in_array($o['outcome'] ?? null, ['cancelled_unpaid', 'credited'], true) || $at === null) { continue; }
             $invoice = Invoice::whereKey($o['invoice_id'])->where('user_id', $d->user_id)->first();
             if ($invoice === null) { continue; }
-            $note = 'Domain '.($deleted ? 'deleted at the registry' : 'transferred away').'.'.($o['outcome'] === 'credited' ? ' '.DepartureConfirm::money((int) ($o['credit_minor'] ?? 0)).' to account credit.' : '');
+            $note = 'Domain '.($deleted ? 'deleted at the registry' : 'transferred away').'.'.($o['outcome'] === 'credited' ? ' '.MoneyDisplay::roundedMinor((int) ($o['credit_minor'] ?? 0)).' to account credit.' : '');
             $history[] = ['label' => 'Invoice', 'number' => (string) ($invoice->number ?? $invoice->id), 'url' => route('invoices.show', $invoice), 'state' => 'Cancelled', 'note' => $note, 'date' => $at->format(DATE_ATOM)];
         }
         $name = ['name' => $d->domain];
