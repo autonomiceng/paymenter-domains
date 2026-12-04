@@ -19,7 +19,7 @@ to spend. A paid registration can be held and a paid transfer can remain pending
 Paymenter exposes four native statuses (`P/app/Admin/Resources/ServiceResource.php:82–91,202–210`).
 The owned domain ledger, operation evidence and confirmed provider expiry remain authoritative;
 acquisition reconciliation establishes owned active/expiry/revision/billing-anchor together
-(`D/Domains/Operations/Reconciliation/OperationReconciliation.php:76–90`). Funding still requires the complete
+(`D/Domains/Operations/Reconciliation/AcquisitionSettlement.php:30–41`). Funding still requires the complete
 invoice's current net succeeded payments and frozen identity, independently of native Active
 (`D/Domains/Money/Native/InvoiceFunding.php:62–73,121–150`). Claims, setup, generation and prior-outcome
 checks remain required; a native status or callback grants no registrar execution authority.
@@ -160,7 +160,7 @@ negative proof, and one atomic account credit/refund marker. Acquisition credit 
 owned acquisition and cancels its native service (`D/Domains/Services/Refunds.php:41–73`).
 Sent/possibly-sent/unknown acquisitions, fallback purchases and sent transfer rejection grant no
 credit (`D/Domains/Services/RefundProof.php:9–20,40–49`;
-`D/Domains/Operations/Reconciliation/OperationReconciliation.php:66–69`). No automatic gateway refund exists.
+`D/Domains/Services/RefundProof.php:70–85`). No automatic gateway refund exists.
 
 ## Credentials and unsupported native features
 
