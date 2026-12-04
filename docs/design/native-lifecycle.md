@@ -155,14 +155,12 @@ immutable payment snapshot; after-commit checks and the fair runtime sweep recor
 late-money or native Active
 discrepancies for staff review. They never reopen registrar work.
 
-Refunds keep their gates: current full signed funding, the exact eligible line, return proof and one
-atomic account credit/refund marker. `RefundProof::requireReturnable` owns return proof: definitely-unsent
-negative proof or, after a send, the registrar's matched final negative answer
-(`D/Domains/Services/RefundProof.php:17–85`). A paid sent-purchase return starts only from staff review;
-an unsent one may start automatically, such as a transfer code timeout, and may go back to the original
-payment (`D/Domains/Money/Returns/CreditsRejectedRequests.php:99–103`; `D/Domains/Services/TransferInputs.php:181–201`).
-Acquisition credit rejects the owned acquisition and cancels its native service
-(`D/Domains/Money/Returns/CreditsRejectedRequests.php:130–134`; `D/Domains/Services/NativeDomainGuard.php:218–225`).
+Two owners decide refunds. `RefundProof` owns return proof: definitely-unsent negative proof or, after a
+send, the registrar's matched final negative answer (`D/Domains/Services/RefundProof.php:17–85`).
+`CreditsRejectedRequests` owns account credits and payment returns, including which need staff review
+(`D/Domains/Money/Returns/CreditsRejectedRequests.php:91–153`). Acquisition credit rejects the owned
+acquisition and cancels its native service (`D/Domains/Money/Returns/CreditsRejectedRequests.php:130–134`;
+`D/Domains/Services/NativeDomainGuard.php:218–225`).
 
 ## Credentials and unsupported native features
 
