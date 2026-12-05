@@ -346,15 +346,16 @@ foreach(['pi_domains_reversed'=>100,'pi_domains_other'=>25] as $ref=>$minor){
     ReplacementReceiptGateway::$observations[$ref]=[['kind'=>'refund','id'=>'synthetic_failed_'.$ref,'status'=>'failed','needs_review'=>false,
         'invoice_id'=>(int)$reversedInvoice->id,'user_id'=>(int)$user->id,'payment_intent_id'=>$ref,'currency'=>'usd','amount_minor'=>$minor,'credited_minor'=>0,'credit_balance_minor'=>0]];
 }
-$refunds->creditRejected($reversed->id);ReplacementReceiptGateway::$observations=[];
+$refunds->creditRejected($reversed->id);
 // Reproduce a previously spent account balance; attribution must come from retained credits, not this zero.
 Credit::where('user_id',$user->id)->where('currency_code','USD')->sole()->update(['amount'=>'0.00']);
-ReplacementReceiptGateway::$observations['pi_domains_reversed']=[['kind'=>'dispute','id'=>'dp_domains','status'=>'lost','needs_review'=>true,
+$dispute=['kind'=>'dispute','id'=>'dp_domains','status'=>'lost','needs_review'=>true,
     'invoice_id'=>(int)$reversedInvoice->id,'user_id'=>(int)$user->id,'payment_intent_id'=>'pi_domains_reversed','currency'=>'usd',
-    'amount_minor'=>100,'credited_minor'=>0,'credit_balance_minor'=>0,'next_step'=>'Review the invoice and credit history.']];
-ReplacementReceiptGateway::$observations['pi_domains_reversed'][]=ReplacementReceiptGateway::$observations['pi_domains_reversed'][0];
+    'amount_minor'=>100,'credited_minor'=>0,'credit_balance_minor'=>0,'next_step'=>'Review the invoice and credit history.'];
+// AE keeps the earlier failed refunds; the same dispute observed twice appears once.
+ReplacementReceiptGateway::$observations['pi_domains_reversed'][]=$dispute;ReplacementReceiptGateway::$observations['pi_domains_reversed'][]=$dispute;
 $before=$nativeMoney();$services=\App\Models\Service::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all();$operations=Operation::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all();
-$reversals=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($reversedInvoice);
+$reversals=array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($reversedInvoice),fn($r)=>$r['kind']==='dispute'));
 same(1,count($reversals),'Repeated receipt observations appear once in staff context');
 same([100,0,0],[$reversals[0]['domains_credited_minor'],$reversals[0]['domains_unattributed_minor'],$reversals[0]['credit_balance_minor']],'Only the reversed receipt gets its exact Domains credit, including a spent zero balance');
 $role->update(['permissions'=>['admin.domains.view','admin.domains.costs']]);\Illuminate\Support\Facades\Auth::setUser($staff);

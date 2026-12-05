@@ -137,14 +137,16 @@ $run = static function (int $seed, string $mode, array $actions) use (
                 [, $label, $minor] = $action; $r = &$receipts[$label];
                 $minor = $minor === 'full' ? $r['amount'] : $minor;
                 $r['dispute'] = $kind === 'external_refund' ? null : $kind; $r['lost'] = in_array($kind, ['lost','external_refund'], true) ? $minor : 0;
-                InvariantReceiptGateway::$observations[$r['receipt']] = [[
+                $o = [
                     'kind'=>$kind === 'external_refund' ? 'refund' : 'dispute', 'id'=>'synthetic_dispute_'.$cases.'_'.$label, 'status'=>$kind === 'external_refund' ? 'refunded' : $kind, 'needs_review'=>$kind !== 'won',
                     'invoice_id'=>(int) $invoice->id, 'user_id'=>(int) $invoice->user_id,
                     'payment_intent_id'=>$r['receipt'], 'currency'=>'usd', 'amount_minor'=>$minor, 'credited_minor'=>0,
-                ]];
+                ];
+                // AE keeps every observation; a dispute updates its own row in place.
+                InvariantReceiptGateway::$observations[$r['receipt']] = [...array_filter(InvariantReceiptGateway::$observations[$r['receipt']] ?? [], fn($x)=>[$x['kind'],$x['id']] !== [$o['kind'],$o['id']]), $o];
                 unset($r);
                 if($kind==='lost'){
-                    $e=InvariantReceiptGateway::$observations[$receipts[$label]['receipt']][0];
+                    $e=end(InvariantReceiptGateway::$observations[$receipts[$label]['receipt']]);
                     (new \Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries($clock))->recover([...$e,'allocation_key'=>'stripe:dispute:'.$e['id'],'state'=>'lost']);
                     $promised=0;
                 }
