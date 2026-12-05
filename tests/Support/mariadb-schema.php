@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\{Registry,SchemaVerifier,Verification};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
-use Paymenter\Extensions\Servers\Domains\Services\{AdoptionSchema,Installation,DomainAuditSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{Installation,DomainAuditSchema};
 
 same(getenv('DB_SOCKET'), DB::connection()->getConfig('unix_socket'), 'Resolved socket belongs to this disposable fixture');
 same(getenv('DB_DATABASE'), DB::connection()->getDatabaseName(), 'Resolved database belongs to this disposable fixture');
@@ -105,11 +105,11 @@ try {
 }
 same($beforeCreation, $snapshot(), 'Operation and result creation roll back together');
 // Exercise finally cleanup on a real metadata mismatch as well as successful verification.
-Schema::table('domains_adoptions', static fn ($t) => $t->string('unexpected')->nullable());
-try { AdoptionSchema::verify(); throw new LogicException('Schema drift accepted'); }
-catch (RuntimeException $error) { same('Retained Domains schema mismatch: domains_adoptions', $error->getMessage(), 'Specific drift refusal'); }
+Schema::table('domains_domains', static fn ($t) => $t->string('unexpected')->nullable());
+try { \Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::verify(); throw new LogicException('Schema drift accepted'); }
+catch (RuntimeException $error) { same('Retained Domains schema mismatch: domains_domains', $error->getMessage(), 'Specific drift refusal'); }
 $after = Schema::getTableListing($database, false); sort($after); same($tables, $after, 'Failed verification also removes reference tables');
-Schema::table('domains_adoptions', static fn ($t) => $t->dropColumn('unexpected'));
+Schema::table('domains_domains', static fn ($t) => $t->dropColumn('unexpected'));
 // A drifted ON UPDATE is refused by the full check, which then leaves no fresh verification receipt.
 Verification::run(); expect(Verification::current(), 'A clean full check records a fresh receipt');
 $claimedAt = static fn (string $extra): bool => DB::statement('ALTER TABLE `'.$prefix.OperationSchema::ATTEMPTS.'` MODIFY `claimed_at` DATETIME NULL DEFAULT NULL'.$extra);

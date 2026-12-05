@@ -47,8 +47,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResultS
     // Adoption expiry is a warning at the boundary, without asserting the registrar's outcome.
     \Illuminate\Support\Facades\DB::table(AcquisitionResultSchema::TABLE)->where('operation_id', $op->id)->delete();
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->delete();
-    \Paymenter\Extensions\Servers\Domains\Services\AdoptionSchema::install();
-    \Paymenter\Extensions\Servers\Domains\Services\HistoryLinkSchema::install();
     $instant = $clock->now(); $expiry = $instant->setTime(0, 0)->modify('+1 day');
     // An adoption without a record keeps renewal off, so the day before expiry asks the customer to act.
     // The expiry date itself reads Expires today; the next UTC date reads Expired.

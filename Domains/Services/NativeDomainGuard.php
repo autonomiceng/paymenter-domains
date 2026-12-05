@@ -173,10 +173,10 @@ final class NativeDomainGuard
     }
 
     /** Confirmed adoption projects a retained native service without purchase or payment authority. */
-    public static function adopt(HoldingIdentityLock $lock, Domain $domain, \Paymenter\Extensions\Servers\Domains\Models\Adoption $a): void
+    public static function adopt(HoldingIdentityLock $lock, Domain $domain, array $e): void
     {
-        $rows = $lock->nativeRows((int) $domain->user_id); $s = $rows['service']; $e = $a->evidence;
-        if ($a->state !== 'committed' || $domain->adoption_id !== (int) $a->id || (int) $a->domain_id !== (int) $domain->id
+        $rows = $lock->nativeRows((int) $domain->user_id); $s = $rows['service'];
+        if ($domain->provenance !== 'adopted' || ($domain->snapshot['holding']['reviewed_digest'] ?? null) !== \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::digest($e)
             || ($e['native_identity'] ?? null) !== $lock->nativeIdentity($domain) || $s->isDirty()) {
             throw new \DomainException('Unadmitted adoption projection.');
         }

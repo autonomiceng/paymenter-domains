@@ -6,10 +6,10 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Services\{AdoptionSchema, HistoryLinkSchema, NativePresenter, OwnerSetup};
+use Paymenter\Extensions\Servers\Domains\Services\{NativePresenter, OwnerSetup};
 
 $op=$newTransfer(placeholderComFixtureName('status-pages-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
-AdoptionSchema::install(); HistoryLinkSchema::install();
+
 $controller=new OwnedDomainController($owners); $session=app('request')->session();
 $request=static function(array $query=[])use($session,$user){$r=Request::create('/domains','GET',$query);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);return $r;};
 $text=static fn(DOMXPath $dom,string $class,$context=null)=>array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('.//*[contains(concat(" ",normalize-space(@class)," ")," '.$class.' ")]',$context??$dom->document->documentElement)));

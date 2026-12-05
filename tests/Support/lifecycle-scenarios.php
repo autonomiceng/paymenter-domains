@@ -23,7 +23,7 @@ function scenarioAuthority(Domain $domain): array
     $domain = $domain->fresh();
     $fields = [
         'id', 'service_id', 'user_id', 'server_id', 'registrar_key', 'account_fingerprint',
-        'domain', 'reservation_name', 'authority_generation', 'provenance', 'adoption_id',
+        'domain', 'reservation_name', 'authority_generation', 'provenance',
         'provider_domain_id', 'provider_expires_at', 'confirmed_revision', 'snapshot', 'renewal_policy',
     ];
     foreach ($fields as $field) { expect(array_key_exists($field, $domain->getRawOriginal()), 'Authority field exists: '.$field); }

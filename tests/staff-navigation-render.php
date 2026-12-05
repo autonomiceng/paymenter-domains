@@ -6,13 +6,13 @@ use Illuminate\Support\Facades\{Blade,DB,Route};
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount,RegistrarBalances,RegistrarSetup};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,PendingAdoptionResource,TldResource};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,TldResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\DnsResolver;
 use Paymenter\Extensions\Servers\Domains\Dns\DohEndpoint;
 use Paymenter\Extensions\Servers\Domains\Services\{DnsResolverSettings};
 $out=$argv[1]??'';expect(is_dir($out),'Output directory required');
 // The full menu: every Domains page that registers navigation, with its routes.
-$more=[DomainResource::class,OperationResource::class,TldResource::class,PendingAdoptionResource::class];$panel->resources([...$resources,...$more])->pages([...$pages,RegistrarSetup::class,RegistrarAccount::class,RegistrarBalances::class,ActivationStatus::class]);
+$more=[DomainResource::class,OperationResource::class,TldResource::class];$panel->resources([...$resources,...$more])->pages([...$pages,RegistrarSetup::class,RegistrarAccount::class,RegistrarBalances::class,ActivationStatus::class]);
 Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($more,$panel){foreach([...$more,RegistrarSetup::class,RegistrarAccount::class,RegistrarBalances::class,ActivationStatus::class] as$r){$r::registerRoutes($panel);}});app('router')->getRoutes()->refreshNameLookups();
 $css=file_get_contents($fixture.'/vendor/filament/filament/dist/theme.css');$panel->viteTheme([])->theme(new HtmlString(''))->brandName('Paymenter');
 $save=function(string $name,$test)use($out,$css):void{

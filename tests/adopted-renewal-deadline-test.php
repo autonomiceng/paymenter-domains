@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingAnchor, HoldingLocks};
 extract(adoptedRenewalFixture());
-$snapshot = $domain->getRawOriginal('snapshot'); $evidence = $adoption->getRawOriginal('evidence');
+$snapshot = $domain->getRawOriginal('snapshot');
 $nativeMoney = static function (): array {
     $rows = [];
     foreach (['invoices','invoice_items','invoice_transactions','credits','jobs','failed_jobs'] as $table) {
@@ -29,8 +29,6 @@ foreach ([2027,2028] as $year) {
     same('succeeded',$completion->run($op->id)->state,'Admitted adopted renewal still completes from original charge');
     $domain->refresh();
     same($snapshot,$domain->getRawOriginal('snapshot'),'Deadline paths retain original adoption snapshot bytes');
-    same($evidence,$adoption->fresh()->getRawOriginal('evidence'),'Deadline paths retain original adoption evidence bytes');
-    same($adoption->id,$domain->adoption_id,'Original adoption pointer retained');
 }
 same(0,$domain->operations()->whereIn('action',['register','transfer'])->count(),'No acquisition evidence fabricated');
 $nativeSuccessful = true;

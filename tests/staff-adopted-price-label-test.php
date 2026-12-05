@@ -4,12 +4,11 @@ declare(strict_types=1);
 // A real imported holding and encrypted observation must reach the native staff fact and page.
 require __DIR__.'/Support/adoption-confirm.php';
 use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Models\Adoption;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
 extract(adoptionCommitFixture());
-$r=$reader->preview($target,$context);$a=Adoption::findOrFail($r->previewId);
-$d=$commit->confirm($a->request_key,$a->request_digest,$staff);
+$r=$reader->preview($target,$context);$a=$r;
+$d=$commit->confirm($a->ticket(), $staff);
 staffPanel();Auth::login($staff);
 // AdoptionCommit persists this same retail marker in adoption_review.price.
 $observation=$d->observation??[];

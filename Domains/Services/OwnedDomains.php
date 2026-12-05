@@ -361,9 +361,12 @@ final readonly class OwnedDomains
             elseif ($renewal === 'On' && $state->calendar) { $plannedDue = $state->calendar['due']; }
         }
         if ($adopted) {
-            $invoiceIds = \Paymenter\Extensions\Servers\Domains\Models\HistoryLink::where('domain_id', $d->id)->where('user_id', $d->user_id)->pluck('invoice_id');
             // Dated by the last successful payment for a paid invoice, else by its issue date.
-            $history = Invoice::whereKey($invoiceIds)->where('user_id', $d->user_id)->withMax(['transactions as succeeded_at' => fn ($q) => $q->where('status', 'succeeded')], 'created_at')->orderBy('id')->get()
+            $history = Invoice::where('user_id', $d->user_id)->whereHas('items', fn ($items) => $items->where(fn ($match) => $match
+                ->where(fn ($q) => $q->where('reference_type', (new \App\Models\Service)->getMorphClass())->where('reference_id', $d->service_id))
+                ->orWhereExists(fn ($q) => $q->selectRaw('1')->from('domains_operations')->where('domain_id', $d->id)
+                    ->where('service_id', $d->service_id)->where('action', 'renew')->whereColumn('invoice_id', 'invoice_items.invoice_id')
+                    ->whereColumn('invoice_item_id', 'invoice_items.id'))))->withMax(['transactions as succeeded_at' => fn ($q) => $q->where('status', 'succeeded')], 'created_at')->orderBy('id')->get()
                 ->map(fn ($i) => ['number' => $i->number ?? (string) $i->id, 'status' => $i->status === 'pending' ? 'Unpaid' : ucfirst($i->status), 'url' => route('invoices.show', $i),
                     'date' => substr((string) ($i->status === 'paid' && $i->succeeded_at ? $i->succeeded_at : $i->created_at), 0, 10)])->all();
         }

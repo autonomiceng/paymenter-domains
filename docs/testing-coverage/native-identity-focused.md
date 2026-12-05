@@ -30,7 +30,7 @@ python3 scripts/test.py --jobs 2 --only \
   tests/adoption-confirm-test.php tests/adoption-customer-test.php \
   tests/adoption-enom-test.php \
   tests/adoption-preview-test.php tests/adoption-renewal-intent-test.php \
-  tests/adoption-storage-test.php tests/api-test.php \
+  tests/api-test.php \
   tests/balance-recording-rule-test.php tests/binding-test.php \
   tests/cart-admission-test.php \
   tests/contact-setup-test.php \
@@ -113,7 +113,7 @@ python3 scripts/test.py --jobs 2 --only \
   tests/seller-switch-lifecycle-namesilo-register-test.php tests/seller-switch-lifecycle-namesilo-transfer-test.php \
   tests/seller-switch-lifecycle-test.php tests/seller-switch-namesilo-renewal-test.php \
   tests/seller-switch-renewal-test.php tests/settings-refusal-test.php \
-  tests/staff-adopt-commit-test.php tests/staff-adoption-test.php \
+  tests/staff-adopt-commit-test.php \
   tests/staff-contact-release-test.php \
   tests/staff-domain-page-test.php tests/staff-domains-list-test.php \
   tests/staff-domains-test.php tests/staff-hold-release-audit-test.php \

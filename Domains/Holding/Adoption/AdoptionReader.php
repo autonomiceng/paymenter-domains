@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\{Admin\Support\Staff, Catalogue\TermSupport, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{Review, StaffContext, Target};
-use Paymenter\Extensions\Servers\Domains\Models\Adoption;
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 /** Preview-only consumer of retained evidence. No holding, invoice or operation mutation. */
@@ -64,20 +63,18 @@ final class AdoptionReader
             'permission_snapshot' => [Staff::VIEW => true, Staff::ADOPT_PREVIEW => true],
             'command_set_version' => $facts['command_set_version'] ?? null, 'credential_revision' => $before['stamps']['settings'], 'revisions' => $before['stamps'],
             'retail' => $before['retail'], 'calendar' => $calendar, 'renewal_eligibility' => $renewalEligibility, 'existing_do_not_renew' => $before['existing_do_not_renew'], 'prior_generation' => $before['prior_generation'], 'prior_revision' => $before['prior_revision'],
-            'resulting_generation' => $before['prior_generation'] + 1, 'resulting_revision' => $before['prior_revision'] + 1,
-            'history_link_ids' => $before['history_link_ids'],
+            'domain_id' => $before['domain_id'], 'resulting_generation' => $before['prior_generation'] + 1, 'resulting_revision' => $before['prior_revision'] + 1,
             'actor_id' => $staff->actorId, 'reason' => $staff->reason, 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew, 'refusal' => $code === 'ready' ? null : $code];
-        // No portable authority is produced, including by live previews. A later commit must independently lock and revalidate.
-        $row = DB::transaction(fn () => Adoption::create(['request_key' => bin2hex(random_bytes(24)), 'request_digest' => AdoptionMapping::stamp($evidence),
-            'domain_id' => $before['domain_id'], 'service_id' => $target->serviceId, 'user_id' => $target->customerId, 'server_id' => $target->serverId,
-            'registrar_key' => $before['binding']->registrarKey, 'environment' => $environment, 'account_fingerprint' => $before['binding']->fingerprint,
-            'state' => $code === 'ready' ? 'preview' : 'refused', 'origin' => 'staff', 'evidence' => $evidence, 'actor_id' => $staff->actorId,
-            'reason' => $staff->reason, 'do_not_renew' => $doNotRenew, 'observed_at' => $observed, 'valid_until' => $observed->modify('+120 seconds')]));
         return new Review($code, ['name' => $target->name, 'customer_id' => $target->customerId, 'service_id' => $target->serviceId,
             'environment' => $environment, 'test_only' => $environment === 'test', 'expiry' => $expiry?->value,
             'renewal_due' => $renewalEligibility['eligible'] ? ($calendar['due'] ?? null) : null, 'source_expiry' => $before['expected_expiry'],
             'price_notice' => $before['retail']['staff_alert'], 'existing_do_not_renew' => $before['existing_do_not_renew'],
-            'annual_charge' => $renewalEligibility['eligible'] ? $before['retail']['annual_gross'] : null, 'renewal_eligibility' => $renewalEligibility, 'currency' => 'USD', 'history' => $before['history_review'], 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew], $row->id);
+            'annual_charge' => $renewalEligibility['eligible'] ? $before['retail']['annual_gross'] : null, 'renewal_eligibility' => $renewalEligibility, 'currency' => 'USD', 'history' => $before['history_review'], 'requested_do_not_renew' => $staff->doNotRenew, 'do_not_renew' => $doNotRenew], $evidence);
+    }
+    public static function digest(array $evidence): string
+    {
+        unset($evidence['read_started_at'], $evidence['read_ended_at']);
+        return AdoptionMapping::stamp($evidence);
     }
     private function comparable(array $capture): array { unset($capture['binding']); return $capture; }
     private static function refusal(\Throwable $error, string $fallback): Review

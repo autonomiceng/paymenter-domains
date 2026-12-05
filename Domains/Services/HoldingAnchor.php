@@ -49,7 +49,7 @@ final readonly class HoldingAnchor
             if ($d->confirmed_revision !== $revision || $d->provider_expires_at?->format('Y-m-d') !== $expiry
                 || ($a['confirmed_revision'] ?? null) !== $revision) { throw new \DomainException('Adoption current revision requires review.'); }
             if (!$last) {
-                if ($a !== ['kind' => 'adoption', 'adoption_id' => $d->adoption_id, 'expiry' => $expiry, 'confirmed_revision' => $revision]) {
+                if ($a !== ['kind' => 'adoption', 'expiry' => $expiry, 'confirmed_revision' => $revision]) {
                     throw new \DomainException('Original adoption anchor requires review.');
                 }
                 return new self('adoption', null);

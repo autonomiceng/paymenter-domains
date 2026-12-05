@@ -9,9 +9,9 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateClaimsSchema, DnsTemplatesSchema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
-use Paymenter\Extensions\Servers\Domains\Services\{AdoptionSchema,BalanceAlertSchema,BalanceSchema,
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceAlertSchema,BalanceSchema,
     ComplimentaryAccountSchema,ContactProfileSchema,DomainAuditSchema,
-    EnomLiveCallSchema,FoundationSchema,HistoryLinkSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
+    EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
     ProfileContactSchema,ReminderSchema,RetentionSchema,RuntimeSchema,StaffAlertSchema,StaffAuditSchema,
     UserDeletionSchema};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\{DnsQuotaSchema,RdapQuotaSchema};
@@ -33,8 +33,6 @@ final class Registry
         ReminderSchema::class,
         RuntimeSchema::class,
         DomainAuditSchema::class,
-        AdoptionSchema::class,
-        HistoryLinkSchema::class,
         DnsTemplatesSchema::class,
         NativeIntentSchema::class,
         BalanceSchema::class,

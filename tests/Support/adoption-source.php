@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,AdoptionSource};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,DateEvidence,Environment,ExpiryPrecision};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{AdoptionReadback,Target};
-use Paymenter\Extensions\Servers\Domains\Models\{Adoption,Operation,Tld};
+use Paymenter\Extensions\Servers\Domains\Models\{Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionMapping, AdoptionReader};
@@ -58,8 +58,8 @@ function exerciseSharedImport($native,$prices,$clock,$staff,$owner,$context,$con
     $review=$reader->preview($target,$context);
     same('ready',$review->code,'Shared preview accepts normalized evidence without an opaque ID');
     same(1,$state->calls,'Ready preview performed one generic import read');
-    $preview=Adoption::findOrFail($review->previewId);
-    same('namesilo',$preview->registrar_key,'Preview retains selected registrar');
+    $preview=$review;
+    same('namesilo',$preview->evidence['registrar_key'],'Preview retains selected registrar');
     same(null,$preview->evidence['provider_domain_id'],'Missing opaque reference stays null');
     same('date',$preview->evidence['expiry']['precision'],'Date-only precision retained');
     same(7,$preview->evidence['command_set_version'],'Retain the selected adapter evidence version');
@@ -93,20 +93,19 @@ function exerciseSharedImport($native,$prices,$clock,$staff,$owner,$context,$con
     try { $unwiredMapping->capture($target,$context);$admitted[]='mapping'; }
     catch (DomainException $error) { same('Import reader is unavailable.',$error->getMessage(),'Mapping requires an import source'); }
     // Keep mapping wired to prove confirmation checks its own current composition.
-    try { (new AdoptionCommit($mapping,$unwiredBindings,$clock))->confirm($preview->request_key,$preview->request_digest,$staff);$admitted[]='confirmation'; }
+    try { (new AdoptionCommit($mapping,$unwiredBindings,$clock))->confirm($preview->ticket(), $staff);$admitted[]='confirmation'; }
     catch (DomainException $error) { same('Import reader is unavailable.',$error->getMessage(),'First confirmation requires an import source'); }
     same([],$admitted,'Missing import source must refuse mapping and first confirmation: '.json_encode($admitted));
-    same('preview',$preview->fresh()->state,'Withdrawn adapter leaves preview uncommitted');
     same(0,\Paymenter\Extensions\Servers\Domains\Models\Domain::where('service_id',$service->id)->count(),'Withdrawn adapter creates no holding');
     same($beforeAdmission,[$state->factories,$state->calls],'Local admission never constructs or reads a source');
     $commit=new AdoptionCommit($mapping,$bindings,$clock);
-    $domain=$commit->confirm($preview->request_key,$preview->request_digest,$staff);
+    $domain=$commit->confirm($preview->ticket(), $staff);
     same('namesilo',$domain->registrar_key,'Committed holding retains selected registrar');
     same(null,$domain->provider_domain_id,'Commit retains nullable provider reference');
     same($binding->fingerprint,$domain->account_fingerprint,'Commit retains exact local account');
     same([$order->id,$service->id,$owner->id],[$service->fresh()->order_id,$domain->service_id,$domain->user_id],'Native identity retained');
-    same($domain->id,$commit->confirm($preview->request_key,$preview->request_digest,$staff)->id,'Neutral confirmation replay is idempotent');
+    same($domain->id,$commit->confirm($preview->ticket(), $staff)->id,'Neutral confirmation replay is idempotent');
     same($money,scenarioMoney(),'Import creates no invoices, payments or credits');
     same($operations,Operation::count(),'Import creates no purchase operation');
-    same($beforeAdmission,[$state->factories,$state->calls],'Confirmation and replay remain local without constructing a reader');
+    same($beforeAdmission[1]+1,$state->calls,'Confirmation reads again; replay remains local');
 }

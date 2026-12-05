@@ -164,7 +164,7 @@ final class InvoiceBinding
     /** Current native rows must match the frozen operation; no DTO alone grants authority. */
     public static function requireIdentity(Operation $op, Domain $domain, Service $service, Invoice $invoice, InvoiceItem $item, ?Product $product = null): void
     {
-        if ($domain->adoption_id !== null || isset($domain->snapshot['holding']) || $domain->provenance === 'adopted') {
+        if (isset($domain->snapshot['holding']) || $domain->provenance === 'adopted') {
             throw new \DomainException('Adoption does not authorize acquisition.');
         }
         $c = CheckoutEvidence::require($op, $domain);

@@ -6,7 +6,7 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\{Auth, Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
-use Paymenter\Extensions\Servers\Domains\Models\{Adoption, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingAnchor, HoldingLocks, InvoiceBinding, RenewalCycles};
 // Every case starts from the same committed live adoption with no acquisition history. The retained-history mode
 // stays in adopted-renewal-history-test.php: its proved-unsent row must exist before the adoption preview reads it.
@@ -19,7 +19,7 @@ $fixed=[...$fixture,'pin'=>$pin];
 // Two paid renewal cycles complete on the adoption anchor and keep the original provenance bytes.
 $cases['renewal']=static function()use($fixed):void {extract($fixed);
     $pin();
-    $original = $domain->getRawOriginal('snapshot'); $adoptionBytes = $adoption->getRawOriginal('evidence');
+    $original = $domain->getRawOriginal('snapshot');
     same(0, $domain->operations()->count(), 'Adoption has no fabricated acquisition');
     same(null, $domain->snapshot['checkout'] ?? null, 'Adoption has no checkout');
     $domain->update(['observation' => ['ordinary' => true], 'last_synced_at' => $clock->now()]);
@@ -45,8 +45,6 @@ $cases['renewal']=static function()use($fixed):void {extract($fixed);
         same(2 + $year - 2027, $domain->confirmed_revision, 'Verified renewal advances one revision');
         same('completed_operation', DB::transaction(fn () => HoldingAnchor::resolve(HoldingLocks::take($domain)))->kind, 'Completed union branch');
         same($original, $domain->getRawOriginal('snapshot'), 'Original adoption snapshot bytes retained');
-        same($adoptionBytes, $adoption->fresh()->getRawOriginal('evidence'), 'Original adoption evidence bytes retained');
-        same($adoption->id, $domain->adoption_id, 'Original adoption pointer retained');
         same(null, $domain->service->fresh()->expires_at, 'Native expiry stays null');
         $sealed = $op->fresh()->getRawOriginal('policy'); $changed = $op->fresh()->policy; $changed['renewal']['confirmed_revision'] = 99;
         DB::table('domains_operations')->where('id', $op->id)->update(['policy' => encrypt(json_encode($changed), false)]);
@@ -102,10 +100,12 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
         same(0, $state->writes, $label.' has no provider writes');
         same(0, $domain->operations()->count(), $label.' has no renewal obligation');
     };
-    $assert('domains_adoptions', $adoption->id, ['domain_id' => $domain->id + 1], 'One-way adoption reverse link');
-    $assert('domains_domains', $domain->id, ['adoption_id' => null], 'One-way domain pointer');
-    $assert('domains_adoptions', $adoption->id, ['environment' => 'test'], 'TEST evidence cannot anchor live');
-    $assert('domains_adoptions', $adoption->id, ['do_not_renew' => true, 'cancellation_id' => 999], 'Unbound cancellation intent cannot grant renewal');
+    $root = $domain->snapshot;
+    foreach (['environment'=>'test','generation'=>99,'do_not_renew'=>null] as $key=>$bad) {
+        $row=clone $domain; $row->snapshot=['holding'=>[...$root['holding'],$key=>$bad]];
+        $assert('domains_domains',$domain->id,['snapshot'=>$row->getAttributes()['snapshot']],'Invalid holding '.$key);
+        expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::adopted(['domain'=>$row]) === ($key==='do_not_renew'), 'Missing stop fails closed');
+    }
     $assert('domains_domains', $domain->id, ['account_fingerprint' => str_repeat('e', 64)], 'Stable fingerprint mismatch');
     $assert('domains_domains', $domain->id, ['authority_generation' => 0], 'Zero authority generation');
     $assert('domains_domains', $domain->id, ['confirmed_revision' => 0], 'Stale revision');
@@ -116,21 +116,16 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
     $anotherOrder = App\Models\Order::create(['user_id' => $owner->id, 'currency_code' => 'USD']);
     $assert('services', $service->id, ['order_id' => $anotherOrder->id], 'Changed service order relation');
     $assert('domains_domains', $domain->id, ['user_id' => $other->id], 'Ledger owner mismatch');
-    $assert('domains_adoptions', $adoption->id, ['evidence' => 'not-ciphertext'], 'Undecryptable adoption evidence');
+    $assert('domains_domains', $domain->id, ['snapshot' => 'not-ciphertext'], 'Undecryptable adoption evidence');
     $assert('domains_domains', $domain->id, ['snapshot' => encrypt(json_encode([]), false)], 'Adoption without holding snapshot');
     $assert('domains_domains', $domain->id, ['provider_domain_id' => '999'], 'Provider identity mismatch');
     // Even a self-consistent committed cancellation intent needs the A3 cancellation qualification.
-    $beforeAdoption = (array) DB::table('domains_adoptions')->where('id', $adoption->id)->first();
     $beforeDomain = (array) DB::table('domains_domains')->where('id', $domain->id)->first();
-    $intent = $adoption->evidence; $intent['do_not_renew'] = true; $intent['requested_do_not_renew'] = true;
-    $digest = \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionMapping::stamp($intent);
-    $holding = $domain->snapshot; $holding['holding']['request_digest'] = $digest;
-    DB::table('domains_adoptions')->where('id', $adoption->id)->update(['do_not_renew' => true, 'cancellation_id' => 999,
-        'evidence' => encrypt(json_encode($intent), false), 'request_digest' => $digest]);
-    DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => encrypt(json_encode($holding), false)]);
+    $holding = $domain->snapshot; $holding['holding']['do_not_renew'] = true; $holding['holding']['cancellation_id'] = 999;
+    $row = clone $domain; $row->snapshot = $holding;
+    DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => $row->getAttributes()['snapshot']]);
     try { holdingRefused(fn () => $billing->invoice($domain->id, $owner), 'Consistent do-not-renew adoption cannot grant renewal before cancellation qualification'); }
     finally {
-        DB::table('domains_adoptions')->where('id', $adoption->id)->update($beforeAdoption);
         DB::table('domains_domains')->where('id', $domain->id)->update($beforeDomain);
     }
     // The union cannot trust matching current labels after an unverified revision edit.
@@ -138,9 +133,10 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
     $assert('domains_domains', $domain->id, ['confirmed_revision' => 2, 'renewal_policy' => encrypt(json_encode($policy), false)], 'Revision and anchor labels without completion proof');
     \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
     Auth::login($staff);
-    $raw = $adoption->getRawOriginal('evidence'); DB::table('domains_adoptions')->where('id', $adoption->id)->update(['evidence' => 'not-ciphertext']);
-    try { $facts = DomainFacts::for($domain->fresh()); expect(isset($facts['Registrar']) && !str_contains(json_encode($facts), 'not-ciphertext'), 'Unreadable proof never breaks or leaks into staff facts'); }
-    finally { DB::table('domains_adoptions')->where('id', $adoption->id)->update(['evidence' => $raw]); }
+    $raw = $domain->getRawOriginal('snapshot'); DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => 'not-ciphertext']);
+    expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::adopted(['domain'=>$domain->fresh()]), 'Unreadable stop fails closed');
+    try { $facts = DomainFacts::for($domain->fresh()); expect(isset($facts['Registrar']) && $facts['Renewal']['value'] === 'Off' && !str_contains(json_encode($facts), 'not-ciphertext'), 'Unreadable proof never breaks or leaks into staff facts'); }
+    finally { DB::table('domains_domains')->where('id', $domain->id)->update(['snapshot' => $raw]); }
     // Adversarial native objects satisfy every old financial/checkout identity predicate.
     // Only the explicit adoption exclusion must reject this fabricated acquisition evidence.
     $invoice = new App\Models\Invoice(['user_id' => $owner->id, 'currency_code' => 'USD']); $invoice->id = 7001;
@@ -153,7 +149,7 @@ $cases['refusals']=static function()use($fixed):void {extract($fixed);
         'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint, 'authority_generation' => 2,
         'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'action' => 'register', 'term' => 1, 'amount' => '10.00', 'currency' => 'USD', 'policy' => ['checkout' => $c]]);
     $forged = clone $domain; $forged->snapshot = [...$domain->snapshot, 'checkout' => $c];
-    $purchaseShape = clone $forged; $purchaseShape->adoption_id = null; $purchaseShape->provenance = 'purchased'; $purchaseShape->snapshot = ['checkout' => $c];
+    $purchaseShape = clone $forged; $purchaseShape->provenance = 'purchased'; $purchaseShape->snapshot = ['checkout' => $c];
     InvoiceBinding::requireIdentity($op, $purchaseShape, $service->fresh(), $invoice, $item, $product);
     holdingRefused(fn () => InvoiceBinding::requireIdentity($op, $forged, $service->fresh(), $invoice, $item, $product), 'Adoption cannot satisfy purchase guard even with forged checkout objects');
     same(0, $domain->operations()->count(), 'No acquisition or renewal fabricated by refusals');

@@ -116,7 +116,6 @@ final class AdoptionMapping
             if ($calendarRows->groupBy('key')->contains(fn ($r) => $r->count() !== 1)) { throw new \DomainException; }
             $timing = BillingCalendar::timing($settings);
         } catch (\Throwable) { throw new \DomainException('price_unconfirmed'); }
-        $history = $items->sort(fn ($a, $b) => [(int) $a->invoice_id, (int) $a->id] <=> [(int) $b->invoice_id, (int) $b->id])->unique(fn ($i) => $i->invoice_id.':'.$i->id)->values()->map(fn ($item) => ['invoice_id' => (int) $item->invoice_id, 'invoice_item_id' => (int) $item->id])->all();
         $native = ['user_id' => $target->customerId, 'service_id' => $service->id, 'order_id' => $order->id,
             'product_id' => $l['product']->id, 'annual_plan_id' => $annual->id, 'server_id' => $binding->serverId, 'route_action' => $mapping['action'], 'catalogue_slug' => $l['product']->slug,
             'domain_property_id' => $properties->first()->id, 'domain_property' => $target->name];
@@ -150,7 +149,7 @@ final class AdoptionMapping
             'expected_expiry' => $sourceExpiry, 'stamps' => $stamps,
             'prior_generation' => $domain?->authority_generation ?? 0, 'prior_revision' => $domain?->confirmed_revision ?? 0,
             'retail' => ['price_id' => $retail->id, 'revision' => $retail->revision, 'annual_net' => $retail->retail, 'annual_gross' => $gross, 'currency' => 'USD', 'tax_basis' => 'native_exclusive_once', 'tax_digest' => $stamps['tax'], 'retained' => $retail->retained, 'staff_alert' => $retail->staffAlert],
-            'calendar_timing' => $timing, 'history_link_ids' => $history,
+            'calendar_timing' => $timing,
             'history_review' => $invoices->map(fn ($i) => ['invoice_id' => (int) $i->id, 'status' => $i->status])->all()];
     }
     /** Isolation relies on the saved departure, never the former owner's invoices, credit or returns.

@@ -8,7 +8,7 @@ require_once __DIR__.'/Support/FakeRegistrar.php';
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource, PendingAdoptionResource};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\{ListDomains, ViewDomain};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
@@ -499,8 +499,6 @@ DB::table('domains_obligation_alerts')->update(['resolved_at'=>$timestamp]);
 same(['Service #'.$active->service_id.' not found. Check the Services page.','On'],[$sub($active,'Service'),$value($active,'Renewal')],'Resolved alerts leave the rows');
 expect(!str_contains((string)$sub($active,'Renewal'),DomainFacts::alertCause('renewal_unpaid')),'A resolved alert leaves the Renewal line');
 
-same(false,PendingAdoptionResource::shouldRegisterNavigation(),'Adoption pending is not in navigation');
-same(DomainResource::getUrl('index',['filters'=>['status'=>['values'=>['under_review']]]]),PendingAdoptionResource::redirectUrl(),'Adoption pending opens the Under review filter');
 // Before any read, staff see a neutral Not read. A late read shows Missing that fills in by itself (gray) under "Registrar
 // records are out of date"; a failed read shows a calm Missing under "Registrar read failed". The notice gives the cause once.
 $unreadDomain=Domain::create(['server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'account_fingerprint'=>$active->account_fingerprint,

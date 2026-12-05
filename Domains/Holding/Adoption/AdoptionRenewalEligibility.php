@@ -18,7 +18,7 @@ final class AdoptionRenewalEligibility
     /** An import whose renewal we refuse to bill, so no invoice or free renewal request will appear for it. */
     public static function unproven(Domain $domain): bool
     {
-        return ($domain->adoption_id !== null || $domain->provenance === 'adopted')
+        return $domain->provenance === 'adopted'
             && !self::forRegistrar($domain->registrar_key)['eligible'];
     }
     public static function requireBilling(Domain $domain): void

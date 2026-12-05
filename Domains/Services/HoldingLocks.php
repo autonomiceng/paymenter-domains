@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, MoneyLockContext};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Adoption, Domain, Operation, Price, Tld};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 
@@ -42,7 +42,6 @@ final class HoldingLocks
         $currentView = $advisory || FreshTransaction::active();
         $operations = Operation::where('domain_id', $seed->id)->when($currentView, fn ($q) => $q->withAcquisitionStep())
             ->when($advisory,fn($q)=>$q->whereIn('id',$opIds)->limit(100))->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get();
-        $adoption = $domain->adoption_id === null ? null : Adoption::whereKey($domain->adoption_id)->when(!$advisory,fn($q)=>$q->lockForUpdate())->first();
         // Payment rows of the locked invoices, last (HoldingNativeLocks::transactions).
         $transactions = HoldingNativeLocks::transactions($invoices->pluck('id'), $advisory);
         // Core may already have a snapshot. Follow the writer's operation, attempt, evidence lock order.
@@ -54,9 +53,9 @@ final class HoldingLocks
             throw new \DomainException('Holding native authority changed.');
         }
         $nativeIdentity = HoldingNativeIdentity::capture($domain, $nativeLocks, $tld);
-        $identity_source = HoldingIdentitySource::resolve($domain, $nativeIdentity, $adoption, $account, $cancel);
+        $identity_source = HoldingIdentitySource::resolve($domain, $nativeIdentity, $account, $cancel);
         $service->setRelation('user', $user);
-        $rows = [$user, ...$user->properties, ...$invoices, ...$items, ...$transactions, ...$orders, ...$services, ...$products, ...$plans, ...$cancel, ...$configs, ...$properties, ...$markers, $server, $account, ...$settings, $tld, ...$prices, $domain, ...($adoption ? [$adoption] : []), ...$operations, ...$upgrades, ...$links, ...($tax === 0 ? [] : [$tax])];
+        $rows = [$user, ...$user->properties, ...$invoices, ...$items, ...$transactions, ...$orders, ...$services, ...$products, ...$plans, ...$cancel, ...$configs, ...$properties, ...$markers, $server, $account, ...$settings, $tld, ...$prices, $domain, ...$operations, ...$upgrades, ...$links, ...($tax === 0 ? [] : [$tax])];
         Operation::loadManagementAttempts($operations, lock: !$advisory);
         // Reuse the held models after saving an operation. Read its current steps and attempts without repeating the lock prefix.
         $attemptIds = $operations->filter(static fn (Operation $op) => $op->action === 'renew' || ManagementAttempt::applies($op->action))
@@ -71,6 +70,6 @@ final class HoldingLocks
             ], JSON_THROW_ON_ERROR));
         };
         $stamp = $stampForHeldRows();
-        return compact('catalogue', 'offer', 'identity_source', 'adoption', 'advisory', 'credit', 'staff', 'stamp', 'stampForHeldRows', 'prices', 'transactions', 'domain', 'service', 'product', 'plan', 'user', 'tax', 'server', 'account', 'settings', 'tld', 'operations', 'invoices', 'items', 'cancel', 'services', 'orders', 'products') + ['relatedProperties' => $nativeLocks['relatedProperties']];
+        return compact('catalogue', 'offer', 'identity_source', 'advisory', 'credit', 'staff', 'stamp', 'stampForHeldRows', 'prices', 'transactions', 'domain', 'service', 'product', 'plan', 'user', 'tax', 'server', 'account', 'settings', 'tld', 'operations', 'invoices', 'items', 'cancel', 'services', 'orders', 'products') + ['relatedProperties' => $nativeLocks['relatedProperties']];
     }
 }

@@ -43,7 +43,7 @@ python3 scripts/test.py --jobs 1 --only \
   tests/registrar-balances-test.php \
   tests/registrars-page-test.php tests/reminder-form-test.php \
   tests/renewal-autopay-adopted-test.php tests/renewal-billing-settings-test.php \
-  tests/staff-adopt-commit-test.php tests/staff-adoption-test.php \
+  tests/staff-adopt-commit-test.php \
   tests/staff-domains-test.php tests/staff-navigation-test.php \
   tests/staff-settings-history-test.php tests/staff-tld-actions-test.php \
   tests/staff-tld-grants-test.php tests/staff-tld-page-test.php \

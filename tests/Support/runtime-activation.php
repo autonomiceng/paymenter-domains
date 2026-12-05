@@ -44,9 +44,9 @@ expect(RuntimeCandidates::billing(Domain::whereKey($holding->id))->exists(),'Cur
 DB::table('domains_domains')->where('id',$holding->id)->update(['authority_generation'=>$holding->authority_generation+1]);
 expect(!RuntimeCandidates::billing(Domain::whereKey($holding->id))->exists(),'Previous-generation native invoice authority cannot admit billing');
 // Advisory selection retains adopted holdings; the unchanged locked guards validate adoption evidence.
-DB::table('domains_domains')->where('id',$holding->id)->update(['adoption_id'=>1]);
+DB::table('domains_domains')->where('id',$holding->id)->update(['provenance'=>'adopted']);
 expect(RuntimeCandidates::billing(Domain::whereKey($holding->id))->exists(),'Retained adoption marker does not require acquisition invoice funding');
-DB::table('domains_domains')->where('id',$holding->id)->update(['adoption_id'=>null,'authority_generation'=>$holding->authority_generation]);
+DB::table('domains_domains')->where('id',$holding->id)->update(['provenance'=>$holding->provenance,'authority_generation'=>$holding->authority_generation]);
 $logs=[];$worker->service(9001);
 $warnings=array_values(array_filter($logs,fn($e)=>$e['level']==='warning'));
 same(1,count($warnings),'Broken native authority retains one actionable warning');

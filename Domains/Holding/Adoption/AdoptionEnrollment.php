@@ -15,19 +15,18 @@ final readonly class AdoptionEnrollment
         OperationClaims::outside(); $seed = Domain::findOrFail($id);
         if ($seed->provenance !== 'adopted') { return; }
         $prior = $seed->observation['adoption_enrollment'] ?? [];
-        if (($prior['adoption_id'] ?? null) === $seed->adoption_id && ($prior['generation'] ?? null) === $seed->authority_generation) { return; }
+        if (($prior['generation'] ?? null) === $seed->authority_generation) { return; }
         FreshTransaction::run(function () use ($seed): void {
             $l = HoldingLocks::take($seed); $d = $l['domain'];
             HoldingAnchor::resolve($l);
             $prior = $d->observation['adoption_enrollment'] ?? [];
-            if (($prior['adoption_id'] ?? null) === $d->adoption_id && ($prior['generation'] ?? null) === $d->authority_generation) { return; }
+            if (($prior['generation'] ?? null) === $d->authority_generation) { return; }
             $this->ensure('domains_observation_queues', ['server_id' => $d->server_id],
                 ['server_id' => $d->server_id, 'account_fingerprint' => $d->account_fingerprint]);
             $this->ensure('domains_observation_work', ['domain_id' => $d->id, 'generation' => $d->authority_generation, 'phase' => 'holding'],
                 ['server_id' => $d->server_id, 'account_fingerprint' => $d->account_fingerprint,
                     'domain_id' => $d->id, 'generation' => $d->authority_generation, 'phase' => 'holding'], ['due_at' => $this->clock->now()->getTimestamp()]);
-            if (!$d->update(['observation' => [...($d->observation ?? []), 'adoption_enrollment' => ['adoption_id' => $d->adoption_id,
-                'generation' => $d->authority_generation, 'at' => $this->clock->now()->format(DATE_ATOM),
+            if (!$d->update(['observation' => [...($d->observation ?? []), 'adoption_enrollment' => ['generation' => $d->authority_generation, 'at' => $this->clock->now()->format(DATE_ATOM),
                 'registrar_observation' => 'enrolled']]])) { throw new \DomainException('Adoption enrollment marker was not retained.'); }
         });
     }

@@ -70,7 +70,7 @@ The later-stop fixture separately preserves issued-debt reminder wording.
 
 A3 `staff-adopt-commit-test.php` exercises native wizard selection/readback/review,
 default-off confirmation, current permissions, stale refusal, actual adoption and
-safe browser state. Adoption enrollment covers registrar read repair and replay without a second adoption.
+safe browser state. Confirm reads again outside locks; enrollment repair and replay perform no provider read.
 `adoption-customer-test.php` renders actual customer Blade with escaped company text,
 original invoice route-key collisions, expiry/renewal-off and activity. Issued pending
 due dates survive settings changes; paid current cycles never promise another invoice.

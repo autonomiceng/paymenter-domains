@@ -7,8 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use App\Models\{Invoice,InvoiceItem,Service,ServiceCancellation};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Adoption,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionMapping;
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 /** Scoped native write guards. No provider calls and no transaction spans two model events. */
 final class NativeCancellation
 {
@@ -54,28 +53,28 @@ final class NativeCancellation
         });
     }
     /** Exact one-row public model write under the retained native prefix; no general callback grant. */
-    public static function forAdoption(HoldingIdentityLock $lock, \Paymenter\Extensions\Servers\Domains\Models\Adoption $a): ?int
+    public static function forAdoption(HoldingIdentityLock $lock, array $e): ?int
     {
-        $n = $lock->nativeRows((int) $a->user_id); $service = $n['service'];
+        $n = $lock->nativeRows($e['native_identity']['user_id']); $service = $n['service'];
         $rows = $n['cancel']->where('service_id', $service->id);
         if ($rows->count() > 1 || $rows->contains(fn ($c) => !($c instanceof ServiceCancellation) || $c->type !== 'end_of_period')) {
             throw new \DomainException('Conflicting domain cancellation requires review.');
         }
-        if (!$a->do_not_renew) {
+        if (!$e['do_not_renew']) {
             if ($rows->isNotEmpty()) { throw new \DomainException('Cancellation intent changed. Verify again.'); }
             return null;
         }
-        if ($a->state !== 'preview' || (int) $a->service_id !== (int) $service->id
-            || ($a->evidence['do_not_renew'] ?? null) !== true || $service->expires_at !== null) {
+        if ($e['native_identity']['service_id'] !== (int) $service->id
+            || ($e['do_not_renew'] ?? null) !== true || $service->expires_at !== null) {
             throw new \DomainException('Verified adoption cancellation required.');
         }
         if ($rows->isNotEmpty()) { return (int) $rows->sole()->id; }
-        $attrs = ['service_id' => (int) $service->id, 'type' => 'end_of_period', 'reason' => $a->reason];
+        $attrs = ['service_id' => (int) $service->id, 'type' => 'end_of_period', 'reason' => $e['reason']];
         $c = new ServiceCancellation($attrs); self::$adoptions ??= new \WeakMap; self::$adoptions[$c] = $attrs;
         try {
             $c->save(); $saved = ServiceCancellation::findOrFail($c->id);
             foreach ($attrs as $key => $value) { if ($saved->$key !== $value) { throw new \DomainException('Adoption cancellation changed during save.'); } }
-            $lock->owners((int) $a->user_id);
+            $lock->owners($e['native_identity']['user_id']);
             return (int) $saved->id;
         } finally { unset(self::$adoptions[$c]); }
     }
@@ -132,16 +131,14 @@ final class NativeCancellation
             // adoption root for end-of-period cancellation, never immediate termination.
             if ($kind === 'cancellation' && $cancellation?->type === 'end_of_period') {
                 foreach ($domains as $d) {
-                    $a = $d->adoption_id ? Adoption::whereKey($d->adoption_id)->lockForUpdate()->first() : null;
-                    $n = $a?->evidence['native_identity'] ?? [];
+                    if ($d->provenance !== 'adopted') { continue; }
+                    $h = $d->snapshot['holding'] ?? []; $n = $h['native_identity'] ?? [];
                     $order = $orders->firstWhere('id', $service->order_id);
-                    if ($a && $a->state === 'committed' && (int) $a->domain_id === (int) $d->id
-                        && $d->provenance === 'adopted' && $d->billing_managed && $service->expires_at === null
+                    if (preg_match('/^[a-f0-9]{64}$/D', $h['reviewed_digest'] ?? '')
+                        && $d->billing_managed && $service->expires_at === null
                         && (int) $d->user_id === (int) $service->user_id && (int) $order?->user_id === (int) $d->user_id
                         && ($n['service_id'] ?? null) === (int) $service->id && ($n['order_id'] ?? null) === (int) $service->order_id
-                        && ($n['product_id'] ?? null) === (int) $service->product_id && ($n['annual_plan_id'] ?? null) === (int) $service->plan_id
-                        && hash_equals($a->request_digest, AdoptionMapping::stamp($a->evidence))
-                        && ($d->snapshot['holding']['request_digest'] ?? null) === $a->request_digest) { $allTerminal = true; }
+                        && ($n['product_id'] ?? null) === (int) $service->product_id && ($n['annual_plan_id'] ?? null) === (int) $service->plan_id) { $allTerminal = true; }
                 }
             }
             foreach($acquisitions as$op){
@@ -175,11 +172,15 @@ final class NativeCancellation
     }
     private static function retained(ServiceCancellation $c): void
     {
-        if (!Schema::hasTable('domains_adoptions')) { return; }
-        $a = Adoption::where('state', 'committed')->whereIn('cancellation_id', array_filter([$c->getRawOriginal('id'), $c->id]))->first();
-        if (!$a) { return; }
-        logger()->warning('Original adoption cancellation change refused.', ['adoption_id' => $a->id, 'service_id' => $a->service_id]);
-        throw \Illuminate\Validation\ValidationException::withMessages(['reason' => 'This cancellation stopped renewal when the domain was imported, so it has to stay.']);
+        // A projected or stale model may omit its service; the persisted row names it.
+        $stored = $c->exists ? ServiceCancellation::whereKey($c->getRawOriginal('id') ?? $c->id)->value('service_id') : null;
+        foreach (Domain::whereIn('service_id', array_filter([$c->getRawOriginal('service_id'), $c->service_id, $stored]))->where('provenance', 'adopted')->get() as $d) {
+            $h = $d->snapshot['holding'] ?? [];
+            if (isset($h['cancellation_id']) ? !in_array($h['cancellation_id'], [(int) $c->getRawOriginal('id'), (int) $c->id], true)
+                : (($h['do_not_renew'] ?? null) === false && array_key_exists('cancellation_id', $h))) { continue; }
+            logger()->warning('Original adoption cancellation change refused.', ['domain_id' => $d->id, 'service_id' => $d->service_id]);
+            throw \Illuminate\Validation\ValidationException::withMessages(['reason' => 'This cancellation stopped renewal when the domain was imported, so it has to stay.']);
+        }
     }
     private static function values(array $attrs,string $column): array
     {

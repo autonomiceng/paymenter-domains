@@ -8,7 +8,7 @@ use App\Models\Credit;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\Target;
-use Paymenter\Extensions\Servers\Domains\Models\{Adoption,Domain};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain};
 use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,HoldingDeparture,HoldingLocks,MoneyOutcome,PricingRule,Refunds,StaffHoldingReview};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 
@@ -41,11 +41,11 @@ foreach($wire->payloads as $key=>$payload){$wire->payloads[$key]=str_replace(['e
 $importBindings=$bindings;
 $ready=$reader->preview($target,$context);
 same('ready',$ready->code,'A verified departed name permits a new owner to preview adoption: '.$ready->code);
-$preview=Adoption::findOrFail($ready->previewId);
-same([], $preview->evidence['history_link_ids'],'The new import links no old invoices');
-same(null,$preview->domain_id,'The new import does not select the old holding');
+$preview=$ready;
+same([], $preview->details['history'],'The new import reviews no old invoices');
+same(null,$preview->evidence['domain_id'],'The new import does not select the old holding');
 config(['domains.adoption.enabled'=>true]);$commit=new AdoptionCommit($mapping,$importBindings,$clock);
-$confirm=static fn()=>$commit->confirm($preview->request_key,$preview->request_digest,$staff);
+$confirm=static fn()=>$commit->confirm($preview->ticket(), $staff);
 $refuse=static function(string $why)use($confirm,$d,$cash,$newOwner,$oldCredit):string {
     $count=Domain::count();$blocked=false;$code='';
     try{$confirm();}catch(DomainException $e){$blocked=true;$code=$e->getMessage();}
@@ -153,6 +153,8 @@ same(200,$cash((int)$newOwner->id),'The new owner receives none of the old recei
 same($newRow,$new->fresh()->getAttributes(),'The late receipt leaves the new holding unchanged');
 same($newService,$service->fresh()->getAttributes(),'The late receipt leaves the new service unchanged');
 same(0,$new->operations()->count(),'No old receipt work attaches to the new holding');
-same([],DB::table('domains_history_links')->where('domain_id',$new->id)->get()->all(),'The new holding exposes none of the old invoices');
+App\Models\InvoiceItem::withoutEvents(fn () => $invoice->items()->create(['reference_type'=>$service->getMorphClass(),'reference_id'=>$service->id,'quantity'=>1,'price'=>'1.00','description'=>'Foreign owner historical item']));
+$presenter = new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts());
+same([], $presenter->present($new->fresh(),false)->history, 'Even a native item on the new service cannot expose the old owner invoice');
 echo "Adoption of a departed name isolates owners, history and late receipts, and refuses invalid departures.\n";
 $nativeSuccessful=true;
