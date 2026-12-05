@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns,RefundPayment};
 /** Explicit replacement authority for an exactly refunded unsent renewal. No new invoice or send here. */
 final class RenewalReplacements
 {
@@ -45,7 +45,7 @@ final class RenewalReplacements
         return is_array($p)
             &&array_keys($p)===['actor_id','operation_key','generation','expiry','refund_hash','at']&&($p['actor_id']===null||is_int($p['actor_id'])&&$p['actor_id']>0)
             &&$p['operation_key']===$op->operation_key&&$p['generation']===$d->authority_generation
-            &&$p['expiry']===$op->base_expires_at?->format('Y-m-d')&&($op->funding['refund']['to']??null)==='account_credit'
+            &&$p['expiry']===$op->base_expires_at?->format('Y-m-d')&&in_array($op->funding['refund']['to']??null,['account_credit','original_payment'],true)
             &&$p['refund_hash']===hash('sha256',json_encode($op->funding['refund'],JSON_THROW_ON_ERROR));
     }
     public static function requireSettled(Operation $op,array $l): void
@@ -71,11 +71,36 @@ final class RenewalReplacements
     }
     private static function settled(Operation $op,array $l): bool
     {
-        try { RefundProof::requireReturnable($op,$l['domain']); $current=RefundPayment::requireCurrent($op,$l);$refund=$op->funding['refund']??[];
+        try { RefundProof::requireReturnable($op,$l['domain']);$refund=$op->funding['refund']??[];
+            if(($refund['to']??null)==='original_payment'){return self::cardSettled($op,$l,$refund);}
+            $current=RefundPayment::requireCurrent($op,$l);
             if(($refund['to']??null)!=='account_credit'||!$l['credit']||($refund['credit_id']??null)!==(int)$l['credit']->id
                 ||$current['invoice_total_minor']!==PricingRule::minor($op->amount)||$current['succeeded_net_minor']!==$current['invoice_total_minor']
                 ||count($current['payments'])!==$l['transactions']->where('invoice_id',$op->invoice_id)->count()){return false;}
             foreach($current as $key=>$value){if(!array_key_exists($key,$refund)||$refund[$key]!==$value){return false;}}return true;
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
+    }
+    /** A returned receipt is no longer spendable funding. Prove only the exact replacement settlement. */
+    private static function cardSettled(Operation $op,array $l,array $refund): bool
+    {
+        [$invoice,$item]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);
+        if($invoice->status!=='paid'||ReceiptReturns::bridge($refund)!==0||!empty($op->funding['late_credits'])){return false;}
+        $rows=$l['transactions']->where('invoice_id',$invoice->id);
+        $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
+        $count=count($refund['allocations']);
+        if(!InvoiceMoney::settled($money)||$money['deficit']!==0||!empty($op->funding['dispute_holds'])
+            ||count($money['receipts'])!==$count||$rows->count()!==2*$count){return false;}
+        $proof=['invoice_id'=>(int)$invoice->id,'invoice_item_id'=>(int)$item->id,'amount'=>$op->amount,'currency'=>'USD',
+            'invoice_total_minor'=>$total,'succeeded_net_minor'=>$total,'payments'=>[]];
+        foreach($money['receipts'] as $id=>$receipt){$proof['payments'][]=['id'=>(int)$id,'amount_minor'=>$receipt['gross']];}
+        foreach($proof as $key=>$value){if(($refund[$key]??null)!==$value){return false;}}
+        // The money record verifies the exact receipt, allocation amount and matched reversal.
+        foreach($refund['allocations'] as $a){
+            $entry=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key']);
+            $receipt=$money['receipts'][$a['transaction_id']];
+            if(($entry['state']??null)!=='refunded'||$receipt['gross']!==$a['amount_minor']||$receipt['completed']!==$a['amount_minor']
+                ||$rows->whereStrict('transaction_id',$entry['return_key']??$entry['key'])->contains(fn($row)=>$row->is_credit_transaction)){return false;}
+        }
+        return true;
     }
 }
