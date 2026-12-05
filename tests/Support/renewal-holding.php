@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts;
 use Paymenter\Extensions\Servers\Domains\Data\PriceSnapshot;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema, OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, HoldingObservationWork, InvoiceDescription, OperationClaims, PriceCatalogue, RegistrarAnswers};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
@@ -167,7 +167,7 @@ function copyRenewalHoldingLedger(Operation $original, Operation $retained, arra
             'attempt_id' => $attemptId, 'authority_key' => hash('sha256', $retained->id.':'.$row->authority_key),
             'evidence' => Crypt::encryptString(json_encode($facts, JSON_THROW_ON_ERROR))]);
     }
-    $result = (array) DB::table(AcquisitionResultSchema::TABLE)->where('operation_id', $original->id)->sole();
-    DB::table(AcquisitionResultSchema::TABLE)->insert([...$result, 'operation_id' => $retained->id,
-        'window_authority_id' => $authorities[$result['window_authority_id']]]);
+    $authority = $authorities[$original->window_authority_id];
+    DB::table('domains_operations')->where('id', $retained->id)->update(['window_authority_id' => $authority]);
+    $retained->refresh();
 }

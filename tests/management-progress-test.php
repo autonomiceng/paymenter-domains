@@ -130,7 +130,7 @@ foreach (['attempt','policy'] as $field) {
 }
 // Unreadable financial history is not a management change; unreadable changes remain visible.
 $registration=$d->operations()->where('action','register')->firstOrFail();
-$renewal=$registration->replicate();$renewal->fill(['action'=>'renew','operation_key'=>'renew:history:'.$key(),'invoice_id'=>null,'invoice_item_id'=>null]);$renewal->save();
+$renewal=$registration->replicate(['acquisition_revision', 'retry_lane', 'retry_due_at', 'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at']);$renewal->fill(['action'=>'renew','operation_key'=>'renew:history:'.$key(),'invoice_id'=>null,'invoice_item_id'=>null]);$renewal->save();
 foreach ([$registration,$renewal,$nameservers] as $entry) {
     $raw=$entry->getRawOriginal('policy');
     DB::table('domains_operations')->where('id',$entry->id)->update(['policy'=>'unreadable synthetic history']);

@@ -20,10 +20,10 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
         same(0,DB::transactionLevel(),'Discovery runs outside money transactions');
         return array_slice(array_values(array_filter(self::$lostRows,fn($e)=>$e['updated_at']>$afterAt||$e['updated_at']===$afterAt&&strcmp($e['payment_intent_id'].':'.$e['allocation_key'],$afterKey)>0)),0,$limit);
     }
-    public function allocateReceiptReturn(Invoice $invoice, string $receipt, string $key, int $minor): array
+    public function allocateReceiptReturn(Invoice $invoice, string $receipt, string $key, int $minor, ?array $prepared = null): array
     {
         self::$requests[$key] = ['receipt'=>$receipt, 'amount'=>$minor];
-        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
+        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor, $prepared);
     }
     public function receiptLedger(Invoice $invoice, string $extension = 'InvariantReceipt'): array
     { self::$ledgerLocks++;expect(DB::transactionLevel() > 0, 'Ledger reads require the caller transaction');return $this->receiptLedgerProjection($invoice,$extension); }
@@ -32,6 +32,7 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
         if(self::$conflicts>0){self::$conflicts--; $e=new PDOException('Synthetic contention');$e->errorInfo=['40001',1213,'Synthetic'];throw $e;}
         if (self::$unreadable) { throw new RuntimeException('Synthetic unreadable ledger'); }
         $ledger = self::$ledger;
+        if ($extension==='InvariantReceipt') { $ledger=[...$ledger,...array_filter(parent::receiptLedger($invoice),fn($r)=>$r['state']==='void')]; }
         foreach (self::$observations as $receipt=>$observations) {
             foreach ($observations as $o) {
                 if ($o['invoice_id'] === (int)$invoice->id && InvoiceTransaction::where('invoice_id',$invoice->id)
@@ -234,7 +235,7 @@ $run = static function (int $seed, string $mode, array $actions) use (
         // Plan coverage comes from the independent pre-payout balance and open-dispute facts,
         // including unsent work after a lost gateway reply, capped at the issued line.
         if ($kind === 'refund' && $error !== DomainException::class && !$heldOwner) { $promised = $open ? 0 : min($gross, max(0, $paid-$lost-$previousOut)); }
-        // After an unsent plan's retry, only funds still held can remain promised; no gateway accepted this crash.
+        // After a crash before the status read, the retry records the accepted return; only funds still held stay promised.
         if ($planCrashed && $kind === 'retry' && !$open) { $promised = min($gross, max($out, $paid-$lost)); }
         $reserved = max($reserved, max(0, $promised-$out));
         $peers = \Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id', $invoice->id)->orderBy('id')->get()
@@ -272,7 +273,7 @@ $run(5, 'late', [['late_payment','a',100,'credit'], ['credit'], ['lost','a','ful
 $run(6, 'late', [['late_payment','a',200,'credit'], ['lost','a','full'],
     ['late_payment','b',200,'credit'], ['credit'], ['retry']]);
 
-$run(7, 'ordinary', [['payment','a','full','refund'], ['plan_crash'], ['refund'], ['lost','a','full'], ['retry']]);
+$run(7, 'ordinary', [['payment','a','full','refund'], ['plan_crash'], ['refund'], ['retry']]);
 
 // A capped renewal refund must not turn the lost share into a later credit.
 foreach (['lost', 'external_refund'] as $loss) {
@@ -341,13 +342,13 @@ same(['card'=>0,'credit'=>100], InvoiceMoney::heldFor($r, 20), 'Later receipt fi
 $r = $assertMoney($base, [], [], false, 500, 500, false);
 same(['card'=>300, 'credit'=>0], InvoiceMoney::heldFor($r, 10), 'Card share follows receipt identity');
 same(['card'=>0, 'credit'=>200], InvoiceMoney::heldFor($r, 20), 'Unsupported share goes to credit');
-foreach (['reserved', 'sending', 'pending', 'review', 'released', 'refunded', 'credited'] as $state) {
-    $result = ['state'=>$state, 'amount_minor'=>100, 'key'=>'native_return', 'refund_id'=>'synthetic_refund', 'credit_minor'=>60];
+foreach (['reserved', 'pending', 'review', 'refunded', 'credited'] as $state) {
+    $result = ['state'=>$state, 'amount_minor'=>100, 'key'=>'native_return', 'refund_id'=>'synthetic_refund'];
     $peers = [['funding'=>['refund'=>$plan([$allocation], 50), 'receipt_return_results'=>['return_a'=>$result]]]];
     $rows = $base;
     if (in_array($state, ['refunded','credited'], true)) { $rows[] = $nativeRow(30, -100, 'native_return'); }
-    $r = $assertMoney($rows, $peers, [], false, $state === 'released' ? 390 : 350, $state === 'review' ? 0 : ($state === 'released' ? 390 : 350), false);
-    same($state === 'released' ? 110 : 50, $r['receipts'][10]['credit'], 'Bridge and released credit counted once');
+    $r = $assertMoney($rows, $peers, [], false, 350, $state === 'review' ? 0 : 350, false);
+    same(50, $r['receipts'][10]['credit'], 'Bridge credit counted once');
     if (in_array($state, ['refunded','credited'], true)) {
         same($r['pool'], InvoiceMoney::record($rows, $peers, [$observation('stripe:refund:synthetic_refund', 'refunded', 100)])['pool'], 'Own refund observation is not external');
         foreach ([150, 50] as $observedMinor) {
@@ -363,9 +364,6 @@ $peers = [['funding'=>['refund'=>$plan([$allocation])]]];
 $done = [...$observation('return_a', 'refunded', 100), 'return_key'=>'native_return', 'refund_id'=>'synthetic_refund'];
 $r = $assertMoney([...$base, $nativeRow(30, -100, 'native_return')], $peers, [$done, $done], false, 400, 400, false);
 same(100, $r['receipts'][10]['completed'], 'Crash before local result still counts completion once');
-$released = [['funding'=>['refund'=>$plan([$allocation]), 'receipt_return_results'=>['return_a'=>['state'=>'released','credit_minor'=>60]]]]];
-$r = $assertMoney($base, $released, [$observation('return_a', 'pending', 100)], false, 400, 400, false);
-same(0, $r['receipts'][10]['credit'], 'Existing gateway allocation prevents a released credit projection');
 $r = $assertMoney([...$base, $nativeRow(30, -100, 'native_return')], [], [[...$done, 'allocation_key'=>'excess']], false, 400, 400, false);
 foreach (['open', 'inquiry', 'won', 'cleared', 'lost'] as $state) {
     $lost = $state === 'lost' ? 100 : 0; $hold = in_array($state, ['open','inquiry'], true);
@@ -578,19 +576,18 @@ expect(DB::table('domains_obligation_alerts')->where('id',$retry->id)->value('re
 same([], $op->fresh()->funding['dispute_holds']??[], 'Owed-zero recovery adds no amount entry');
 
 AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_deferred'))->value('id'));
-// Reserved money is not returned money. Only an unsent reservation can be released.
+// Reserved money is not returned money, and recovery never releases a reservation.
 foreach([false,true] as $gatewayOwned){
     $op=$new('recovery-reservation-'.(int)$gatewayOwned.'-placeholder.com');$entry=$loss($op,300,'synthetic_reserved_'.(int)$gatewayOwned);
     // The loss takes the whole receipt, so nothing undisputed is left for the reservation.
     $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'3.00']);
     $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$creditGateway->id,'receipt'=>$payment->transaction_id,'key'=>'synthetic_reserved_'.(int)$gatewayOwned,'amount_minor'=>300];
     $op->update(['funding'=>['refund'=>['to'=>'original_payment','amount'=>'3.00','bridge_minor'=>0,'allocations'=>[$a],'payments'=>[['id'=>(int)$payment->id,'amount_minor'=>300]]]]]);
-    if($gatewayOwned){InvariantReceiptGateway::$ledger[]=[...$entry,'allocation_key'=>$a['key'],'state'=>'sending'];}
+    if($gatewayOwned){InvariantReceiptGateway::$ledger[]=[...$entry,'allocation_key'=>$a['key'],'state'=>'reserved'];}
     $before=$balance();$recovery->recover($entry);
     same($before,$balance(),'A reservation never removes credit');
     same([],$op->fresh()->funding['dispute_holds']??[],'A reservation creates no returned-money recovery entry');
-    same($gatewayOwned?null:'released',$op->fresh()->funding['receipt_return_results'][$a['key']]['state']??null,'Legacy gateway evidence prevents release even without a local result');
-    if(!$gatewayOwned){same(0,$op->fresh()->funding['receipt_return_results'][$a['key']]['credit_minor'],'Recovery releases without adding credit');}
+    same(null,$op->fresh()->funding['receipt_return_results'][$a['key']]['state']??null,'Recovery writes no return result for a reservation');
     AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',DisputeRecoveries::dispute($entry)))->value('id'));
 }
 // A newly observed owed loss inside an existing money transaction uses only the locked helper.
@@ -685,23 +682,41 @@ DiscoveryRecoveryGateway::$ledger=[$entry];
 AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_historical'))->value('id'));
 $refunds->creditRejected((int)$otherOut->id);
 same($before+PricingRule::minor($otherOut->amount),$balance(),'Releasing the hold permits money out on other invoices');
-// G10: a smaller loss keeps the undisputed part of an unsent reservation for the customer after the hold is released.
-$regression('G10 undisputed reservation residual',static function()use($new,$loss,$recovery,$balance,$credit,$receiptGateway,$staff,$clock):void{
-    $op=$new('recovery-residual-placeholder.com');$entry=$loss($op,100,'synthetic_residual');
+// G10: a recorded loss blocks a void before discovery, then only the undisputed share returns.
+foreach([100,300] as $lost){$regression('G10 void residual '.$lost,static function()use($new,$loss,$recovery,$balance,$credit,$receiptGateway,$staff,$clock,$lost):void{
+    $op=$new('recovery-residual-'.$lost.'-placeholder.com');$id='synthetic_residual_'.$lost;$entry=$loss($op,$lost,$id);
     $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();
     DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'3.00','gateway_id'=>$receiptGateway->id]);
-    $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$payment->transaction_id,'key'=>'synthetic_residual_return','amount_minor'=>300];
-    $op->update(['funding'=>['refund'=>['to'=>'original_payment','amount'=>'3.00','bridge_minor'=>0,'allocations'=>[$a],'payments'=>[['id'=>(int)$payment->id,'amount_minor'=>300]]]]]);
+    $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$payment->transaction_id,'key'=>$id.'_return','amount_minor'=>300];
+    $op->update(['funding'=>['refund'=>['to'=>'original_payment','amount'=>'3.00','currency'=>'USD','bridge_minor'=>0,'allocations'=>[$a],'payments'=>[['id'=>(int)$payment->id,'amount_minor'=>300]]],
+        'receipt_return_results'=>[$a['key']=>['state'=>'reserved','amount_minor'=>300]]]]);
+    MoneyReceiptGateway::$returns=[$a['key']=>['state'=>'void','amount_minor'=>300,'receipt'=>$a['receipt'],'refund_id'=>null,'sent_at'=>null,'key'=>'fixture-return:'.$a['key']]];
     $credit->refresh()->update(['amount'=>'0.00']);$sends=MoneyReceiptGateway::$sends;
-    $recovery->recover($entry);
-    same(0,$balance(),'No credit while the account is held');
-    AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_residual'))->value('id'));
-    \Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::resume((int)$op->id,$clock->now(),'refund_rejected');
-    \Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::resume((int)$op->id,$clock->now(),'refund_rejected');
-    same([200,$sends,[$a]],[$balance(),MoneyReceiptGateway::$sends,$op->fresh()->funding['refund']['allocations']],'Exactly the undisputed $2 is returned once, with no new allocation');
-});
-// A send decision that recovers a dispute increase keeps that recovery when it saves its own result.
-$regression('Send keeps a recovered increase',static function()use($new,$loss,$recovery,$balance,$credit,$receiptGateway,$staff,$clock):void{
+    $poll=fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::resume((int)$op->id,$clock->now(),'refund_rejected');
+    $poll();
+    same([0,true,'void'],[$balance(),InvoiceMoney::ownerHeld((int)$op->domain->user_id),$op->fresh()->funding['receipt_return_results'][$a['key']]['state']],'Poll before discovery holds the account and keeps the void outstanding');
+    AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',$id))->value('id'));
+    if($lost===100){
+        $void=MoneyReceiptGateway::$returns[$a['key']];
+        MoneyReceiptGateway::$returns[$a['key']]['sent_at']=1;try{$poll();throw new LogicException('Expected sent return refusal');}catch(DomainException){}MoneyReceiptGateway::$returns[$a['key']]=$void;
+        MoneyReceiptGateway::$onStatus=static function()use($a){unset(MoneyReceiptGateway::$returns[$a['key']]);};
+        try{$poll();throw new LogicException('Expected missing void ledger refusal');}catch(DomainException){}
+        MoneyReceiptGateway::$returns[$a['key']]=$void;
+        same(0,$balance(),'A void status without its ledger row cannot release credit');
+    }
+    $returned=$poll();$poll();$result=$op->fresh()->funding['receipt_return_results'][$a['key']];
+    same([300-$lost,$sends,[$a],'released',300-$lost],[$balance(),MoneyReceiptGateway::$sends,$op->fresh()->funding['refund']['allocations'],$result['state'],$result['credit_minor']],'Void returns exactly the undisputed share once without a new key');
+    same($lost===300?null:'2.00',$returned['amount']??null,'Resume reports only actual credit');
+    same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($op->fresh()),'The released allocation is terminal');
+    if($lost===300){same(null,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::customerSummary($op->fresh()),'Full loss is not a refund');return;}
+    $credit->refresh()->update(['amount'=>'0.70']);
+    $later=[...$entry,'allocation_key'=>'stripe:dispute:synthetic_residual_later','amount_minor'=>150];InvariantReceiptGateway::$ledger[]=$later;
+    $recovery->recover($later);$recovery->recover($later);
+    $holds=$op->fresh()->funding['dispute_holds'];
+    same([0,[150],[70],[80]],[$balance(),array_column($holds,'owed_minor'),array_column($holds,'removed_minor'),array_column($holds,'remainder_minor')],'Later loss recovers only the newly owed unused credit once');
+});}
+// Completed reserved returns on a disputed receipt remove the returned credit once.
+$regression('Completion keeps a recovered increase',static function()use($new,$loss,$recovery,$balance,$credit,$receiptGateway,$staff,$clock):void{
     $op=$new('recovery-send-increase-placeholder.com');$entry=$loss($op,100,'synthetic_send_increase');
     $first=InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();
     DB::table('invoice_transactions')->where('id',$first->id)->update(['amount'=>'1.00','gateway_id'=>$receiptGateway->id]);
@@ -711,17 +726,15 @@ $regression('Send keeps a recovered increase',static function()use($new,$loss,$r
     $a2=['transaction_id'=>$secondId,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>'synthetic_send_increase_second','key'=>'synthetic_send_increase_second','amount_minor'=>100];
     $op->update(['funding'=>['refund'=>['to'=>'original_payment','amount'=>'2.00','bridge_minor'=>0,'allocations'=>[$a1,$a2],
         'payments'=>[['id'=>(int)$first->id,'amount_minor'=>100],['id'=>$secondId,'amount_minor'=>100]]],
-        'receipt_return_results'=>[$a1['key']=>['state'=>'sending','amount_minor'=>100,'at'=>$clock->now()->format(DATE_ATOM)]]]]);
-    MoneyReceiptGateway::$returns=[];MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='refunded';MoneyReceiptGateway::$onStatus=null;MoneyReceiptGateway::$onAllocated=null;
+        'receipt_return_results'=>[$a1['key']=>['state'=>'reserved','amount_minor'=>100],$a2['key']=>['state'=>'reserved','amount_minor'=>100]]]]);
+    MoneyReceiptGateway::$returns=[];foreach([$a1,$a2] as $a){MoneyReceiptGateway::$returns[$a['key']]=['state'=>'reserved','amount_minor'=>100,'refund_id'=>null,'key'=>'fixture-return:'.$a['key'],'receipt'=>$a['receipt']];}MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='refunded';MoneyReceiptGateway::$onStatus=null;MoneyReceiptGateway::$onAllocated=null;
     $credit->refresh()->update(['amount'=>'2.00']);
-    // The first return is still sending, so nothing is owed yet; staff release the hold.
+    // Both returns are still reserved, so nothing is owed yet; staff release the hold.
     $recovery->recover($entry);
-    same([200,[]],[$balance(),$op->fresh()->funding['dispute_holds']??[]],'Nothing is owed while the first return is sending');
+    same([200,[]],[$balance(),$op->fresh()->funding['dispute_holds']??[]],'Nothing is owed while the returns are reserved');
     AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_send_increase'))->value('id'));
-    // The gateway finishes the first return; the next run records it and sends the second.
-    $invoice=Invoice::findOrFail($op->invoice_id);
-    MoneyReceiptGateway::$returns[$a1['key']]=['state'=>'refunded','amount_minor'=>100,'refund_id'=>'synthetic-return','key'=>'fixture-return:'.$a1['key']];
-    MoneyReceiptGateway::complete($invoice,$a1['key']);
+    // The gateway finishes both returns; the next run records them.
+    $invoice=Invoice::findOrFail($op->invoice_id);foreach([$a1,$a2] as $a){MoneyReceiptGateway::complete($invoice,$a['key']);}
     \Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::resume((int)$op->id,$clock->now(),'refund_rejected');
     $holds=$op->fresh()->funding['dispute_holds']??[];
     same([[100],[100],100],[array_column($holds,'owed_minor'),array_column($holds,'removed_minor'),$balance()],'The dispute removes the returned $1 of credit once');

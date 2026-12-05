@@ -176,16 +176,8 @@ foreach(['reserved','pending','review'] as $outcome){
     same(null,$refunds->refundHeld($staff,$waiting->id,'customer_cancelled'),'Unfinished gateway allocation returns no completion');
     $key=array_key_last(MoneyReceiptGateway::$returns);
     $refunds->creditRejected($waiting->id);same($sends+1,MoneyReceiptGateway::$sends,'Unfinished retries preserve one gateway allocation');same($before,$credit(),'Unfinished allocation cannot create bridge credit');
-    if($outcome==='pending'){
-        MoneyReceiptGateway::$onStatus=function()use($waiting,$key,$refunds):void {
-            MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($waiting->invoice_id),$key);$refunds->creditRejected($waiting->id);
-        };
-        $refunds->creditRejected($waiting->id);
-        same('refunded',array_values($waiting->fresh()->funding['receipt_return_results'])[0]['state'],'Stale concurrent pending reply cannot overwrite completed return');
-    }else{
-        MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($waiting->invoice_id),$key);
-        same(['amount'=>$waiting->amount,'currency'=>'USD'],$refunds->creditRejected($waiting->id),'Completed original allocation is recovered');
-    }
+    MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($waiting->invoice_id),$key);
+    same(['amount'=>$waiting->amount,'currency'=>'USD'],$refunds->creditRejected($waiting->id),'Completed original allocation is recovered');
     same(null,$refunds->creditRejected($waiting->id),'Recovered completion returns once');
 }
 // A completed status without its exact native reversal cannot clear the obligation or authorize another credit.

@@ -374,7 +374,8 @@ same(['held','write_rate_limited'],[$held->state,$held->safe_code],'The elapsed 
 same($before,[$sent->contactAdd,$sent->registerDomain],'The elapsed retry sends nothing');
 expect($window==AcquisitionResult::window($held->fresh()),'The worker preserves the elapsed window');
 $run($held,'release');
-expect(AcquisitionResult::window($held->fresh())?->revision>$window->revision,'Staff Release saves a fresh window');
+$readmitted=AcquisitionResult::window($held->fresh());
+expect($readmitted->authorityId!==$window->authorityId && $readmitted->start>$window->start && $readmitted->end>$window->end,'Staff Release saves a fresh window');
 $clock->instant=$clock->now()->modify('+30 seconds');
 $sentAfter=$execute($held->fresh());
 same([$before[0]+1,$before[1]+1],[$sent->contactAdd,$sent->registerDomain],'The explicit release sends once');

@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,RequestFacts,Staff,StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResultSchema;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 staffPanel();[, $d]=staffData(true);$actor=staffUser([Staff::VIEW]);Auth::setUser($actor);
 $op=Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,
@@ -32,7 +31,7 @@ foreach(['register'=>'acquisition_definitely_unsent','nameservers'=>'management_
         'safe_code'=>$code,'attempt'=>$action==='nameservers'?['seal'=>'sealed','execution'=>null,'send_state'=>'possibly_sent']:null]);
     $id=\Illuminate\Support\Facades\DB::table('domains_operations')->insertGetId($retained->getAttributes());
     $current=Operation::findOrFail($id);
-    if($action==='register'){AcquisitionResultSchema::insert((int) $current->id);fixturePurchaseAttempt($current, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null]));}
+    if($action==='register'){fixturePurchaseAttempt($current, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null]));}
     // A renewal is sealed on its attempt rows, not in the retained JSON.
     if($action==='renew'){$current=sealRenewal($current);}
     $words=Labels::reason($code);$unknown=\Paymenter\Extensions\Servers\Domains\Admin\Support\PaidUncertainty::title($current);

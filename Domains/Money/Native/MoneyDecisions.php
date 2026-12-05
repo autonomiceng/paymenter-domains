@@ -12,14 +12,15 @@ use Illuminate\Support\Facades\{DB,Schema};
 final class MoneyDecisions
 {
     public const BUSY='The system was busy and nothing changed. Try again.';
-    /** @param \Closure(MoneyLockContext): mixed $decide */
-    public static function run(MoneyRequest $request, \Closure $decide): MoneyResult
+    /** @param \Closure(MoneyLockContext): mixed $decide
+     * @param ?\Closure(\Closure): mixed $transaction opens each attempt's outer transaction in place of FreshTransaction */
+    public static function run(MoneyRequest $request, \Closure $decide, ?\Closure $transaction = null): MoneyResult
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Money decisions do not nest.'); }
         $invoiceId = $request->scope === MoneyScope::Invoice ? $request->invoiceId : null;
         for ($attempt = 0; $attempt < 2; $attempt++) {
             try {
-                $value = FreshTransaction::run(static fn () => MoneyLockContext::decide($request, $invoiceId, $decide));
+                $value = ($transaction ?? FreshTransaction::run(...))(static fn () => MoneyLockContext::decide($request, $invoiceId, $decide));
                 return new MoneyResult($value === null ? MoneyOutcome::NoChange : MoneyOutcome::Applied, $value);
             } catch (\Throwable $e) {
                 // A lock wait timeout may have undone only its statement. Retry after the outer rollback.

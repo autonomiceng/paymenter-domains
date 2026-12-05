@@ -68,11 +68,11 @@ final class InstalledReplayGateway extends MoneyReceiptGateway
     public static bool $readOnly = false;
     public static int $handoffs = 0;
 
-    public function allocateReceiptReturn(App\Models\Invoice $invoice, string $receipt, string $key, int $minor): array
+    public function allocateReceiptReturn(App\Models\Invoice $invoice, string $receipt, string $key, int $minor, ?array $prepared = null): array
     {
         self::$handoffs++;
         expect(!self::$readOnly, 'Retained gateway allocations must never be handed off again');
-        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
+        return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor, $prepared);
     }
 }
 class_alias(InstalledReplayGateway::class, 'Paymenter\\Extensions\\Gateways\\InstalledReplay\\InstalledReplay');
@@ -183,8 +183,8 @@ function verifyInstalledFreshRetention(string $receipt): void
     InstalledReplayGateway::$returns = json_decode(file_get_contents($receipt.'.gateway'), true, 512, JSON_THROW_ON_ERROR);
     InstalledReplayGateway::$readOnly = true;
     $refunds = new Refunds($clock);
-    // The second reconciliation sees the same committed allocation while the first awaits a status result.
-    InstalledReplayGateway::$onStatus = static fn () => $refunds->creditRejected($op->id);
+    // Polls hold the money locks. Run the competing reconciliation after the first commit, before its next poll.
+    InstalledReplayGateway::$onStatus = static fn () => \Illuminate\Support\Facades\DB::afterCommit(static fn () => $refunds->creditRejected($op->id));
     $refunds->creditRejected($op->id);
     same(4, InstalledReplayGateway::$statusCalls, 'Both reconciliations read both allocations');
     same(0, InstalledReplayGateway::$handoffs, 'A competing reconciliation sends no gateway return');

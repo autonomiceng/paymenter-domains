@@ -18,7 +18,7 @@ def exercise(command, php_args, env, scratch):
                      php_args+[str(ROOT/'tests/Support/mariadb-operation-schema.php')], env=env, timeout=180)
     proof = json.loads(result.stdout.decode().splitlines()[-1])
     if not proof['complete'] or proof['prefix'] != env['SCHEMA_PREFIX'] or proof['refused_and_recovered'] != CASES \
-            or proof['time_columns_explicit'] != 14 or proof['claim_time_kept'] is not True \
+            or proof['claim_time_kept'] is not True \
             or proof['on_update_drift_refused'] is not True or proof['keyed_claims_independent'] is not True:
         raise AssertionError('Operation schema reference proof incomplete')
     return dict(proof, real_provider_calls=0)

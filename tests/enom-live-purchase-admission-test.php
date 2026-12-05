@@ -78,7 +78,7 @@ DB::listen(static function ($query) use (&$pauseOrders, &$afterFunds, $processin
         $pauseOrders = false;
         $processing(false);
     }
-    if ($afterFunds && str_starts_with($query->sql, 'update "domains_acquisition_results"')
+    if ($afterFunds && str_starts_with($query->sql, 'update "domains_operations"')
         && str_contains($query->sql, '"confirmed_shortfall_at"')) {
         DB::afterCommit($afterFunds);
         $afterFunds = null;

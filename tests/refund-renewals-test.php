@@ -182,14 +182,9 @@ $gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Money
 [$card,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('retired-card-partial-placeholder.com'),false);$cycles->retireUnpaid($card->id);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_partial']);
 same('pending',$presenter->invoiceOutcome($user,(int)$bill->id)->money,'A capable receipt is not promised account credit before the sweep');
-$before=$credit();same(null,$refunds->creditRejected($card->id),'Missing automatic return needs review, never a second allocation');
-same(0,MoneyReceiptGateway::$sends,'Domains cannot send a closed-invoice return');same($before,$credit(),'Missing automatic return cannot mint credit');
-expect(DB::table('domains_obligation_alerts')->where('operation_id',$card->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'Missing automatic return is durable');
-MoneyReceiptGateway::automatic($bill,'receipt_partial',100,'pending');
-same(null,$refunds->creditRejected($card->id),'Pending automatic return is unfinished');
-MoneyReceiptGateway::complete($bill,'receipt_partial:excess');
-same(['amount'=>'1.00','currency'=>'USD'],$refunds->creditRejected($card->id),'Domains observes original-method completion');
-same(null,$refunds->creditRejected($card->id),'Observed automatic refund is once-only');
+$before=$credit();same(['amount'=>'1.00','currency'=>'USD'],$refunds->creditRejected($card->id),'A closed receipt without an automatic return gets its own reserved return');
+same([1,$before],[MoneyReceiptGateway::$sends,$credit()],'Its own return goes to the original payment and mints no credit');
+same(null,$refunds->creditRejected($card->id),'Observed own return is once-only');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['returned','$1.00'],[$outcome->money,$outcome->amount],'Observed original-method completion is not reported as credit');
 // An unbalanced retained plan stays pending and with staff: no finished outcome, no credit, no gateway call.
 $valid=$card->fresh()->getRawOriginal('funding');$unbalanced=$card->fresh()->funding;$unbalanced['late_credits'][0]['bridge_minor']=1;

@@ -60,7 +60,7 @@ same('Paid',RequestFacts::for($op->fresh())['invoice_state'],'A return credited 
 // Request money follow-ups report every failing case before stopping.
 $followups=[];$want=static function(bool $ok,string $message)use(&$followups):void{if(!$ok){$followups[]=$message;echo 'FOLLOWUP_FAIL '.$message."\n";}};
 $staffFacts=static function($op)use($staff):array{Illuminate\Support\Facades\Auth::setUser($staff);return RequestFacts::for($op->fresh());};
-// Two card receipts on one request: one share was released with no credit after a lost dispute, the other was refunded.
+// Two card receipts on one request: one was lost to a dispute and never planned, the other was refunded.
 // Only part went back, so the invoice stays Paid and staff see the smaller return.
 $returnSetup=static function(string $name,\Closure $funding)use($held,$gateway):array {
     $op=$held($name);$gross=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$op->amount);
@@ -71,10 +71,9 @@ $returnSetup=static function(string $name,\Closure $funding)use($held,$gateway):
 };
 $allocation=static fn($row,string $key,int $minor)=>['transaction_id'=>(int)$row->id,'gateway_id'=>(int)$row->gateway_id,'receipt'=>$row->transaction_id,'key'=>$key,'amount_minor'=>$minor];
 [$op,$a,$b,$gross]=$returnSetup('request-invoice-half-placeholder.com',static fn($op,$a,$b,$gross)=>[
-    'refund'=>['amount'=>$op->amount,'currency'=>'USD','payments'=>[['id'=>(int)$a->id,'amount_minor'=>500],['id'=>(int)$b->id,'amount_minor'=>$gross-500]],
-        'to'=>'original_payment','allocations'=>[$allocation($a,'half-a',500),$allocation($b,'half-b',$gross-500)],'bridge_minor'=>0,'credit_id'=>null,'at'=>'2026-11-01T00:00:00+00:00'],
-    'receipt_return_results'=>['half-a'=>['state'=>'released','amount_minor'=>500,'credit_minor'=>0,'credit_id'=>null,'reason'=>'recovery','at'=>'2026-11-01T00:00:00+00:00'],
-        'half-b'=>['state'=>'refunded','amount_minor'=>$gross-500,'refund_id'=>'synthetic-half-return','key'=>'fixture-return:half-b']]]);
+    'refund'=>['amount'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($gross-500),'currency'=>'USD','payments'=>[['id'=>(int)$b->id,'amount_minor'=>$gross-500]],
+        'to'=>'original_payment','allocations'=>[$allocation($b,'half-b',$gross-500)],'bridge_minor'=>0,'credit_id'=>null,'at'=>'2026-11-01T00:00:00+00:00'],
+    'receipt_return_results'=>['half-b'=>['state'=>'refunded','amount_minor'=>$gross-500,'refund_id'=>'synthetic-half-return','key'=>'fixture-return:half-b']]]);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(500-$gross),'fee'=>'0.00','status'=>'succeeded','transaction_id'=>'fixture-return:half-b']);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-5.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-half-chargeback']);
 $facts=$staffFacts($op);$limit=RequestFacts::refundLimit($op->fresh(),false);

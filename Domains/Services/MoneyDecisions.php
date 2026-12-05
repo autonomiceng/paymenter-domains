@@ -10,9 +10,9 @@ final class MoneyDecisions
 {
     public const BUSY = NativeDecisions::BUSY;
 
-    public static function run(MoneyRequest $request, \Closure $decide): MoneyResult
+    public static function run(MoneyRequest $request, \Closure $decide, ?\Closure $transaction = null): MoneyResult
     {
-        return NativeDecisions::run($request, static fn (MoneyLockContext $locks) => $decide($locks->facts()));
+        return NativeDecisions::run($request, static fn (MoneyLockContext $locks) => $decide($locks->facts()), $transaction);
     }
 
     public static function contention(\Throwable $error): bool { return NativeDecisions::contention($error); }

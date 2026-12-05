@@ -7,8 +7,8 @@ require __DIR__.'/Support/money-receipt.php';
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,NativeIntentSchema,PricingRule,Refunds};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,AcquisitionRetirement,NativeIntentSchema,PricingRule,Refunds,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, RefundCandidates, RefundPayment};
 
 class HeldPlanGateway extends MoneyReceiptGateway
 {
@@ -36,7 +36,7 @@ class_alias(HeldPlanCreditGateway::class, 'Paymenter\\Extensions\\Gateways\\Held
 $card = Gateway::create(['extension'=>'HeldPlan','name'=>'Offline card','type'=>'gateway','enabled'=>true]);
 $creditOnly = Gateway::create(['extension'=>'HeldPlanCredit','name'=>'Offline credit','type'=>'gateway','enabled'=>true]);
 $staff = commerceUser();
-$role = Role::create(['name'=>'Refund plans','permissions'=>['admin.domains.manage','admin.domains.view','admin.invoices.update']]);
+$role = Role::create(['name'=>'Refund plans','permissions'=>['admin.domains.manage','admin.domains.view','admin.invoices.update',StaffOperationReview::permission('release')]]);
 $staff->update(['role_id'=>$role->id]);
 $refunds = new Refunds($clock);
 MoneyReceiptGateway::$lost = false;
@@ -67,6 +67,8 @@ $observe = static function($invoice, string $receipt, string $state, int $minor)
         'state'=>$state,'amount_minor'=>$minor]];
 };
 
+$releaseHold=static fn($invoice)=>AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_'.$invoice->id))->value('id'));
+
 // Both destinations must leave zero availability retryable without a plan, a credit or a gateway request.
 foreach ([[$card,'open'],[$creditOnly,'lost']] as [$gateway,$state]) {
     [$op,$invoice] = $held('held-plan-'.$state.'-placeholder.com'); $minor = PricingRule::minor($op->amount);
@@ -90,7 +92,7 @@ foreach ([[$card,'open'],[$creditOnly,'lost']] as [$gateway,$state]) {
         $equal($before+$minor,$balance(),'A won dispute retries to credit exactly once');
         $equal('account_credit',$op->fresh()->funding['refund']['to'],'Dispute observation sends its share to credit');
         $equal($sends,MoneyReceiptGateway::$sends,'Won dispute does not return to the card');
-    }
+    }else{$releaseHold($invoice);}
 }
 
 $check(($reasons['open']??null)!==($reasons['lost']??null),'An open dispute and a lost one give staff different reasons');
@@ -121,7 +123,8 @@ $equal(null,Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::ref
 $first=$pay($invoice,$creditOnly,200,'synthetic_credit_first');
 $second=$pay($invoice,$creditOnly,$gross-200,'synthetic_credit_second');
 $observe($invoice,'synthetic_credit_first','lost',100);$before=$balance();$writes=$creditWrites;$sends=MoneyReceiptGateway::$sends;
-$equal(['amount'=>PricingRule::decimal($gross-100),'currency'=>'USD'],$refunds->refundHeld($staff,$op->id,'customer_cancelled'),'Credit-only fallback returns exactly held funds');
+$equal(null,$refunds->refundHeld($staff,$op->id,'customer_cancelled'),'First loss holds the residual');$equal($before,$balance(),'No credit while the loss hold is open');$releaseHold($invoice);
+$equal(['amount'=>PricingRule::decimal($gross-100),'currency'=>'USD'],$refunds->creditRejected($op->id),'Credit-only fallback returns exactly held funds after staff release');
 $plan=$op->fresh()->funding['refund'];
 $equal('account_credit',$plan['to'],'Credit-only fallback destination is account credit');
 $equal(PricingRule::decimal($gross-100),$plan['amount'],'Credit-only plan amount equals held funds');
@@ -163,6 +166,7 @@ DB::table('services')->where('id',$op->service_id)->update(['status'=>'cancelled
 $retirement->retire($op->domain_id);$op->refresh();$invoice=Invoice::findOrFail($op->invoice_id);
 $receipt=$pay($invoice,$creditOnly,300,'synthetic_closed_credit');$account=Account::where('server_id',$op->server_id)->sole();
 $observe($invoice,'synthetic_closed_credit','lost',100);$before=$balance();
+$refunds->creditRetired($account);$equal($before,$balance(),'Closed cursor waits while the account is held');$releaseHold($invoice);
 $refunds->creditRetired($account);
 $equal($before+200,$balance(),'Closed cursor credits only the currently held share');
 $equal([$receipt->id=>200],RefundPayment::lateCredited($op->fresh()),'Coverage retains a partially credited payment ID and amount');

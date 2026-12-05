@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Support\Facades\{Cache,DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, AcquisitionResultSchema, OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 /** Acquisition funds deadline and the existing provider-safe renewal boundary. No provider I/O. */
@@ -81,9 +81,7 @@ final class FundsWaits
         $ops=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
             ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','awaiting_payment']))
                 ->orWhere(fn($purchase)=>$purchase->whereIn('action',['register','transfer'])->whereIn('state',['held','queued'])
-                    ->whereExists(fn($result)=>$result->from(AcquisitionResultSchema::TABLE)
-                        ->whereColumn(AcquisitionResultSchema::TABLE.'.operation_id','domains_operations.id')
-                        ->whereNotNull('confirmed_shortfall_at'))))
+                    ->whereNotNull('confirmed_shortfall_at')))
             ->where('id','>',$reached)->orderBy('id')->limit(100)->get();
         Cache::forever($key,$ops->count()===100?$ops->last()->id:0);
         foreach($ops as $op){

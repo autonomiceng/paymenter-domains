@@ -25,36 +25,23 @@ final readonly class Refunds
     /** Departure confirmation only: the caller's money decision holds the full locks and has just closed this paid renewal
      * unsent. Its remaining receipt shares become account credit through the late-credit record, in the same decision.
      * @return int the new account credit in minor units */
-    public function departLocked(array $l, Operation $op, int &$released = 0): int
+    public function departLocked(array $l, Operation $op): int
     {
         if (!MoneyLockContext::ownsFullHolding($l) || ($l['advisory'] ?? true) || !$l['operations']->contains(static fn ($row) => $row === $op)
             || $op->state !== 'rejected' || self::closedReceipts($op) === null || !FundsWaits::closedRenewal($op, $l['domain'])) {
             throw new \DomainException('Closed renewal proof unavailable.');
         }
-        $released = 0;
+        // An earlier renewal in this departure may have created the credit row; reuse it.
         $l['credit'] ??= Credit::where('user_id', $l['user']->id)->where('currency_code', 'USD')->first();
-        foreach (ReceiptReturns::localAllocations($op, InvoiceMoney::load($l, (int) $op->invoice_id)) as $a) {
-            // Exclude just this reservation to measure its currently available share, as release() does.
-            $money = InvoiceMoney::load($l, (int) $op->invoice_id, $a['key']);
-            $available = min($a['amount_minor'], array_sum(InvoiceMoney::heldFor($money, $a['transaction_id'])));
-            ReceiptReturns::release($op, $a['key'], 'domain_departed', $l);
-            $result = $op->funding['receipt_return_results'][$a['key']] ?? [];
-            if (($result['state'] ?? null) !== 'released' || ($result['credit_minor'] ?? null) !== $available) {
-                throw new \DomainException('Departure return coverage changed.');
-            }
-            $released += $available;
-            // An absent credit row may have been created by the first release; reuse it for later shares.
-            $l['credit'] ??= Credit::where('user_id', $l['user']->id)->where('currency_code', 'USD')->first();
-        }
         $credited = $this->creditLate($op, $l, null, true);
-        return $released + ($credited === null ? 0 : PricingRule::minor($credited['amount']));
+        return $credited === null ? 0 : PricingRule::minor($credited['amount']);
     }
     /** Return incremental net funds received after retirement, however little or much arrives. Departure credits locally available shares directly;
-     * other callers first adopt the original-payment return. Gateway-owned shares remain reserved in the shared ledger. */
-    private function creditLate(Operation $op, array $l, ?StaffOperationReview $review, bool $departure = false): ?array
+     * other callers run inside ReceiptReturns::close and first adopt or reserve the original-payment return. */
+    private function creditLate(Operation $op, array $l, ?StaffOperationReview $review, bool $departure = false, array $prepared = []): ?array
     {
         RefundProof::requireUnsent($op, $l['domain']); RefundPayment::requireLine($op, $l);
-        if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), existingOnly: $departure)) { $review?->record($l); return null; }
+        if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $departure, $prepared)) { $review?->record($l); return null; }
         $payments = RefundPayment::lateUncredited($op, $l); $minor = array_sum(array_column($payments, 'amount_minor'));
         if ($minor <= 0) { if($review){throw new \DomainException('No pending account credit. Reload this page.');} return null; }
         $credit = $l['credit'] ?? new Credit(['user_id' => $l['user']->id, 'currency_code' => 'USD', 'amount' => '0.00']);
@@ -246,14 +233,14 @@ final readonly class Refunds
         // An unreadable return stays with staff before any allocation arithmetic; resume() records a plan's repair itself.
         if (ReceiptReturns::malformed($fresh)) { RefundRepairs::failed((int)$seen->id, $this->clock->now()->getTimestamp()); return null; }
         if (ReceiptReturns::outstanding($fresh)>0) { return null; }
-        $decision = MoneyDecisions::run(self::request($seen, self::CLOSED, released: true), function (array $l) use ($seen): ?array {
+        $decision = ReceiptReturns::close($seen, self::request($seen, self::CLOSED, released: true), function (array $l, array $prepared) use ($seen): ?array {
             $op = $l['operations']->firstWhere('id', $seen->id);
             if (!$op || !UnpaidAcquisitionProof::terminal($op, $l['domain'])) { throw new \DomainException('Closed order proof is unavailable.'); }
             // Paid already started this invoice's services. Credit on top would give the money back and keep them, so a person decides.
             // A scope without this invoice reruns on the full scope; it never reads as an invoice that is not cancelled.
             InvoiceScope::cover($l, (int) $op->invoice_id);
             if ($l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled') { return null; }
-            return $this->creditLate($op, $l, null);
+            return $this->creditLate($op, $l, null, prepared: $prepared);
         });
         if ($decision->outcome === MoneyOutcome::Deferred) { return $returned; }
         if ($decision->error) { throw $decision->error; }

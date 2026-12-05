@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AcquisitionResultSchema, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
 
 class Operation extends Model
@@ -24,8 +24,6 @@ class Operation extends Model
     private ?array $acquisitionRow = null;
     private AcquisitionAttempt|\Throwable|null $acquisitionAttempt = null;
     private bool $acquisitionLoaded = false;
-    /** Null when unbatched, false when the batch found no result. */
-    private object|false|null $acquisitionResultSnapshot = null;
     private ?array $terminalProof = null;
     /** Null when not selected, false when the operation query found no audit. */
     private string|false|null $terminalSnapshot = null;
@@ -34,10 +32,12 @@ class Operation extends Model
 
     protected $table = 'domains_operations';
     protected $guarded = [];
-    // Keep the first attempt's schema default on the model returned by create().
-    protected $attributes = ['retry_number' => 0];
-    protected $hidden = ['contact_step', 'profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'attempt', 'renewal_previous_proof', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', 'request_fingerprint', 'management_pending'];
-    protected $casts = ['contact_step' => 'encrypted:array', 'transition_revision' => 'integer', 'retry_number'=>'integer', 'attempt' => 'encrypted:array', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'lease_expires_at' => 'immutable_datetime', 'started_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
+    // Keep schema defaults on the model returned by create().
+    protected $attributes = ['retry_number' => 0, 'acquisition_revision' => 0];
+    private const CONTINUATION_FIELDS = ['acquisition_revision', 'retry_lane', 'retry_due_at', 'confirmed_shortfall_at',
+        'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'];
+    protected $hidden = ['contact_step', 'profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'attempt', 'renewal_previous_proof', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', 'request_fingerprint', 'management_pending', ...self::CONTINUATION_FIELDS];
+    protected $casts = ['contact_step' => 'encrypted:array', 'transition_revision' => 'integer', 'acquisition_revision' => 'integer', 'retry_number'=>'integer', 'attempt' => 'encrypted:array', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'lease_expires_at' => 'immutable_datetime', 'started_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
 
     /**
      * The retained attempt record. A renewal's attempt lives in its attempt and evidence rows, so its retired column reads
@@ -170,24 +170,14 @@ class Operation extends Model
         return $this->acquisitionAttempt;
     }
 
-    public function acquisitionResultSnapshot(): object|false|null
-    { return $this->acquisitionResultSnapshot; }
-
-    public function clearAcquisitionResultSnapshot(): void
-    { $this->acquisitionResultSnapshot = null; }
-
     /** Batch acquisition facts for list readers. Date-only readers need no encrypted evidence. */
-    public static function loadAcquisitionAttempts(iterable $operations, bool $withEvidence = true, bool $lock = false, bool $withResult = true): void
+    public static function loadAcquisitionAttempts(iterable $operations, bool $withEvidence = true, bool $lock = false): void
     {
-        $pending = $terminal = $results = [];
+        $pending = $terminal = [];
         foreach ($operations as $op) {
             if ($withEvidence && $op->terminalProof === null && $op->terminalSnapshot === null && $op->state === 'rejected' && $op->getRawOriginal('id') !== null
                 && AcquisitionAttempt::key((string) $op->getRawOriginal('action')) !== null) {
                 $terminal[(int) $op->id][] = $op;
-            }
-            if (!$lock && $withEvidence && $withResult && $op->acquisitionResultSnapshot === null && $op->getRawOriginal('id') !== null
-                && AcquisitionAttempt::key((string) $op->getRawOriginal('action')) !== null) {
-                $results[(int) $op->id][] = $op;
             }
             if ($op->noAcquisitionStep) { continue; }
             if (!$op->acquisitionLoaded && $op->getRawOriginal('id') !== null
@@ -204,12 +194,6 @@ class Operation extends Model
                 $op->acquisitionLoaded = $withEvidence;
             }
         }
-        if ($results !== []) {
-            $rows = DB::table(AcquisitionResultSchema::TABLE)->whereIn('operation_id', array_keys($results))->get()->keyBy('operation_id');
-            foreach ($results as $id => $models) {
-                foreach ($models as $op) { $op->acquisitionResultSnapshot = $rows->get($id, false); }
-            }
-        }
         $proofs = OperationAttempts::evidenceMany(array_keys($terminal), ['terminal'], $lock);
         foreach ($terminal as $id => $models) {
             foreach ($models as $op) { $op->terminalProof = $proofs[$id][0]['terminal'] ?? []; }
@@ -222,7 +206,6 @@ class Operation extends Model
         $this->acquisitionRow = null;
         $this->acquisitionAttempt = null;
         $this->acquisitionLoaded = false;
-        $this->clearAcquisitionResultSnapshot();
         $this->terminalProof = null;
         $this->terminalSnapshot = null;
         $this->noAcquisitionStep = false;
@@ -262,17 +245,6 @@ class Operation extends Model
             return ($row['state'] ?? null) === 'running' && $facts->current && $facts->claimUntil !== null
                 ? $this->asDateTime($facts->claimUntil)->toImmutable() : null;
         })->withoutObjectCaching();
-    }
-
-    protected function performInsert(Builder $query)
-    {
-        if (AcquisitionAttempt::key((string) $this->action) === null) { return parent::performInsert($query); }
-
-        return $this->getConnection()->transaction(function () use ($query): bool {
-            if (!parent::performInsert($query)) { return false; }
-            AcquisitionResultSchema::insert((int) $this->id);
-            return true;
-        });
     }
 
     protected function performUpdate(Builder $query)

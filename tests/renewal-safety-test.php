@@ -65,17 +65,10 @@ foreach(['topup','return','unknown'] as $case){
     require __DIR__.'/Support/money-receipt.php';MoneyReceiptGateway::$lost=false;
     $gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
     InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.75','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_funds_closed']);
-    same(null,$refunds->creditRejected($op->id),'Missing automatic gateway return needs review');
-    expect(DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'Missing closed-invoice handoff has a durable repair alert');
-    same(0,MoneyReceiptGateway::$sends,'Domains never allocates a second closed-invoice return');
-    MoneyReceiptGateway::automatic($invoice,'receipt_funds_closed',75,'pending');
-    same(null,$refunds->creditRejected($op->id),'Pending automatic return is unfinished');
-    same($before+50,$credit(),'A pending gateway return cannot become bridge credit');
-    MoneyReceiptGateway::complete($invoice,'receipt_funds_closed:excess');
-    same(['amount'=>'0.75','currency'=>'USD'],$refunds->creditRejected($op->id),'Same gateway-owned return is recovered');
-    same(null,$refunds->creditRejected($op->id),'Recovered gateway completion is observed once');
-    same(1,MoneyReceiptGateway::$sends,'Only the gateway returned this late receipt');same($before+50,$credit(),'Gateway return cannot add a second account credit');
-    expect(!DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'Automatic recovery resolves the repair alert');
+    same(['amount'=>'0.75','currency'=>'USD'],$refunds->creditRejected($op->id),'A closed receipt without an automatic return gets its own reserved return');
+    same(null,$refunds->creditRejected($op->id),'Its own return is observed once');
+    same([1,$before+50],[MoneyReceiptGateway::$sends,$credit()],'Only the original payment returned this late receipt, with no second account credit');
+    expect(!DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'The own return leaves no repair alert');
 
 }
 $state->balance='100.00';

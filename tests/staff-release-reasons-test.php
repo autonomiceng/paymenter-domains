@@ -44,7 +44,7 @@ foreach($paths as $kind=>$samples){
         $restore();$held=$op->fresh();$l=HeldRelease::readFacts($held);
         foreach($codes as $code){
             $saveBalanceLane($held, $code);
-            $copy=clone $held;$copy->safe_code=$code;
+            $copy=$held->fresh();$copy->safe_code=$code;
             $native=get_object_vars(HeldRelease::facts($copy,$l));$expected=get_object_vars(releaseFixtureFacts($kind,$enabled,$code));
             same($expected,$native,'Native release facts match the decision row: '.$kind.':'.($enabled?'on':'off').':'.($code??'null').' '.json_encode(array_diff_assoc(array_map('json_encode',$native),array_map('json_encode',$expected))));
             $facts++;

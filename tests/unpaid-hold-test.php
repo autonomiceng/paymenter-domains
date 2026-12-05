@@ -17,7 +17,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry,CatalogueRate};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationWriter,Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, NativeServiceRefusal, OwnedDomains, PayCheck, PricingRule, Refunds, Reminders, RuntimePorts, RuntimeSchema, RuntimeWork, UnpaidHoldSetting, WriteHeld};
 
@@ -65,7 +65,7 @@ same(['held','name_unavailable'],[$held->state,$held->safe_code],'The refusal ho
 $tick();$tick();
 same(number_format((float)$before+(float)$refused->amount,2,'.',''),number_format((float)$cash(),2,'.',''),'One credit, once');
 same('cancelled',Service::whereKey($refused->service_id)->value('status'),'The refused service closes');
-$fresh=$refused->fresh();$o=OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id));same(['state'=>'cancelled','kind'=>'registration','credit'=>true],[...$o,'credit'=>isset($o['credit'])],'The customer sees one plain state');
+$fresh=$refused->fresh();$o=OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id));same(['state'=>'cancelled','kind'=>'registration','credit'=>\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$refused->amount).' added to account credit.'],$o,'The customer sees one plain state and the recorded credit');
 // A transfer refusal can be fixed by the customer, so it stays with staff.
 $transfer=$new(placeholderComFixtureName('refused-transfer-placeholder.com'),action:'transfer');DB::table('domains_operations')->where('id',$transfer->id)->update(['state'=>'held','safe_code'=>'name_unavailable']);
 $tick();same('held',$transfer->fresh()->state,'A refused transfer keeps its hold');
@@ -189,7 +189,6 @@ foreach($batch as $table=>$rows){foreach(array_chunk($rows,50) as $chunk){DB::ta
 DB::transaction(static function () use ($settled,$clock): void {
     $writer=new OperationWriter($clock);
     foreach(Operation::whereIn('domain_id',$settled)->get() as $op){
-        AcquisitionResultSchema::insert((int)$op->id);
         same(Transition::Applied,$writer->recordTerminal((int)$op->id,'unpaid_closed',UnpaidAcquisitionProof::terminalEvidence($op)),'Record settled closure');
     }
 });

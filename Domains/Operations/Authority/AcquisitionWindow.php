@@ -8,16 +8,22 @@ use Paymenter\Extensions\Servers\Domains\Services\TransferFollowup;
 
 final readonly class AcquisitionWindow
 {
+    public string $expiryReason;
+
     public function __construct(
-        public int $revision,
         public string $origin,
         public ?string $reason,
         public int $authorityId,
         public \DateTimeImmutable $start,
         public \DateTimeImmutable $end,
         public ?\DateTimeImmutable $inputCutoff,
-        public string $expiryReason,
-    ) {}
+    ) {
+        $this->expiryReason = match (true) {
+            in_array($reason, ['namesilo_account_guard', 'registrar_price_increased'], true) => $reason,
+            $origin === AcquisitionAdmission::StaffRelease->value && $reason !== null && $reason !== 'processing' => $reason,
+            default => 'write_rate_limited',
+        };
+    }
 
     public function effectiveEnd(): \DateTimeImmutable
     {
