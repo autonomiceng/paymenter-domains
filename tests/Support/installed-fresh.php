@@ -4,7 +4,7 @@ declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Cost,Edit,Facts,FactsObserved,FeedObserved,Intent,Query,Revision,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SendState};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,ProfileContactOperation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,NativeCatalogue,OperationClaims,PricingRule,Refunds};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -142,7 +142,7 @@ function installedFreshRetention(AccountBindings $bindings, NativeCatalogue $nat
     $profiles = offlineRegistrationProfiles($binding, $claims, $clock, $exchange);
     $profiles->prepare($claim[0], new RequestContext($binding, RequestOrigin::Background, $clock->now()->modify('+25 seconds'), new RequestBudget(3), $clock));
     same(['contactAdd','contactList'], $calls, 'Verified contact requires creation and exact readback');
-    same('verified', ProfileContactOperation::where('operation_id', $op->id)->sole()->state, 'Verified contact has a durable operation');
+    same('verified', Operation::findOrFail($op->id)->contact_step['state'], 'Verified contact has a durable operation');
     $bindings->setProcessing($binding->serverId, false);
 }
 
@@ -160,7 +160,7 @@ function assertInstalledPartialReturn(Operation $op): void
 
 function verifyInstalledFreshRetention(string $receipt): void
 {
-    $contact = Operation::findOrFail(ProfileContactOperation::sole()->operation_id);
+    $contact = Operation::whereNotNull('contact_step')->sole();
     $binding = AccountBindings::binding(Account::where('server_id', $contact->server_id)->sole());
     $clock = new FakeClock(installedFreshTime());
     $claims = new OperationClaims(app(AccountBindings::class), $clock);

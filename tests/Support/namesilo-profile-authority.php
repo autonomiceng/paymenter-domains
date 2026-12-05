@@ -2,7 +2,6 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Exact authority refusals, with offline failures.
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBindingMismatch, RequestBudget, RequestContext, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Models\ProfileContactOperation;
 use Paymenter\Extensions\Servers\Domains\Services\ProfileAuthorityMismatch;
 $probeOp = $nsNew(placeholderComFixtureName('profile-diagnostic-errors-placeholder.com')); [$claimed] = $claims->claim($probeOp->id);
 $tables = ['domains_operations', 'domains_domains', 'domains_accounts', 'invoices']; $rows = [];
@@ -33,7 +32,7 @@ foreach (['claim', 'evidence', 'binding', 'contacts', 'acquisition', 'funding', 
     expect($caught !== null, 'Authority probe refuses: '.$case);
     same(in_array($case, ['claim', 'evidence', 'binding'], true), $caught instanceof ProfileAuthorityMismatch || $caught instanceof AccountBindingMismatch,
         'Explicit authority mismatches remain distinguishable: '.$case);
-    same(0, ProfileContactOperation::where('operation_id', $claimed->id)->count(), 'Refusal cannot allocate contact authority: '.$case);
+    same(null, $claimed->fresh()->contact_step, 'Refusal cannot allocate contact authority: '.$case);
     same(0, $calls, 'Authority refusal sends no provider command: '.$case);
     if ($case === 'infrastructure') { same(LogicException::class, $caught::class, 'Infrastructure error is rethrown unchanged'); }
     foreach ($rows as $table => $records) { foreach ($records as $record) { $id = $record['id']; unset($record['id']); $db($table, $id, $record); } }

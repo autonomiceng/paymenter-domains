@@ -444,15 +444,13 @@ never credit or release the name. Any send, claim/lease, recorded execution (inc
 reference, charge, candidate, unknown attempt field or financial refund blocks recovery. 19 must align
 this refusal contract with its sealed-attempt representation; neither API creates claims/jobs or spends.
 
-`domains_contact_profiles` is retained on down, encrypted, immutable and unique by server/provider-ID
-fingerprint, with owner and immutable account identity. ContactProfiles is an internal evidence sink:
-20/30 must prove fresh contactAdd and non-default readback before recording, never adopt account
-inventory/customer IDs. Four roles resolve LOCAL IDs through owner/account predicates to provider IDs.
-No profile update is allowed; changed contacts require a new provider profile and confirmed association
-in 30, so another customer's domains cannot be changed through a shared/default profile. 301/302 remain
-purchased discrepancies needing reconciliation/correction (21/30), never refund/replay/unsent proof.
-39/42 must invoke ContactProfileSchema::verify after Migrator even when migration bookkeeping skips;
-this slice adds no entry point, provider writes, routes or production identity/profile acceptance.
+`domains_operations.contact_step` retains encrypted contact creation evidence for registration and
+transfer. There is no local profile catalogue or reusable provider-ID input. Exact non-default
+readback is required before claiming the unique server/provider fingerprint on the original operation;
+its encrypted account index key survives APP_KEY rotation. Management stages retain their verified
+ID on the existing management operation. Changed contacts require a new provider profile and confirmed
+association, never a shared/default profile update. 301/302 remain purchased discrepancies needing
+reconciliation/correction, never refund/replay/unsent proof.
 
 This section supersedes 17's setup_required placeholder statement above. Before ANY acquisition
 claim/seal, 19/20 must call ContactSetup::requireReady under their current locks: explicit false

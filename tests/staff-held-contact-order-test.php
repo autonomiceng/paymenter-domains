@@ -16,11 +16,11 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,ProfileContactOperation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold,ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,ProfileContactSchema,Refunds,RegistrationProfiles,StaffOperationReview,StaffOperations,StaffOperationWrites,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold,ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,Refunds,RegistrationProfiles,StaffOperationReview,StaffOperations,StaffOperationWrites,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
-ProfileContactSchema::install();staffPanel();
+staffPanel();
 app()->instance(Clock::class,$clock);app()->instance(Refunds::class,new Refunds($clock));
 $all=[Staff::VIEW,'admin.domains.manage','admin.domains.fund','admin.invoices.update'];
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){$all[]=StaffOperationReview::permission($action);}
@@ -63,7 +63,7 @@ $heldOrder=static function(string $name)use($nsNew,$grants,$execute,$sent,$clock
     $held=$execute($op);$grants->cap=false;
     same(['held','contact_profile_proof_required'],[$held->state,$held->safe_code],'The order holds at its contact step');
     same(['absent','definitely_unsent'],[($held->acquisitionAttempt()?->attempt() ?? [])['seal'],($held->acquisitionAttempt()?->attempt() ?? [])['send_state']],'The purchase was never sealed');
-    same('ready',ProfileContactOperation::where('operation_id',$op->id)->sole()->state,'The contact step never sent');
+    same('ready',$op->fresh()->contact_step['state'],'The contact step never sent');
     same($before,[$sent->contactAdd,$sent->registerDomain],'Nothing went to NameSilo');
     $clock->instant=$clock->now()->modify('+60 seconds');
     Auth::login($staff); // Checkout signs the customer in.
@@ -294,7 +294,7 @@ $op=$nsNew(placeholderComFixtureName('held-contact-sent-placeholder.com'));
 $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
 $sent->readFails=true;$before=$sent->contactAdd;$held=$execute($op);$sent->readFails=false;$clock->instant=$clock->now()->modify('+60 seconds');Auth::login($staff);
 same(['held','contact_profile_proof_required'],[$held->state,$held->safe_code],'A contact step that sent holds the order');
-same([$before+1,'created'],[$sent->contactAdd,ProfileContactOperation::where('operation_id',$op->id)->sole()->state],'The contact reached NameSilo');
+same([$before+1,'created'],[$sent->contactAdd,$op->fresh()->contact_step['state']],'The contact reached NameSilo');
 $held=$held->fresh();$money=[$nativeMoney(),$serviceStatus($held),MoneyReceiptGateway::$sends];
 expect(!HeldRelease::offered($held,$clock->now())&&!OperationActions::relevant('refund',$held),'Neither action is offered after a contact send');
 try{$run($held,'refund');throw new LogicException('Cancel and refund must be refused after a contact send');}
@@ -320,17 +320,16 @@ echo "Changed details cannot release a saved contact step.\n";
 
 // A completed unsent contact step cannot run again, even though its saved order details still match.
 $op=$resetHeld();
-$row=ProfileContactOperation::where('operation_id',$op->id)->sole();
-ProfileContactOperation::writing(fn()=>$row->update(['state'=>'sealed','attempt'=>[...$row->attempt,
-    'seal'=>'sealed','send_state'=>'possibly_sent','worker_key'=>str_repeat('a',32),'lease_until'=>$clock->now()->format(DATE_ATOM)]]));
-ProfileContactOperation::writing(fn()=>$row->update(['state'=>'unsent','attempt'=>[...$row->attempt,'execution'=>'definitely_unsent']]));
-same(OperationClaims::payloadDigest($op),$row->fresh()->payload_digest,'The ended contact step still matches the order details');
-$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt(),$row->fresh()->attempt];
+$row=$op->fresh(); $row->contact_step=[...$row->contact_step,'state'=>'unsent','seal'=>'sealed','send_state'=>'possibly_sent',
+    'worker_key'=>str_repeat('a',32),'lease_until'=>$clock->now()->format(DATE_ATOM),'execution'=>'definitely_unsent'];
+DB::table('domains_operations')->where('id',$row->id)->update(['contact_step'=>$row->getAttributes()['contact_step']]); $op->refresh();
+same(OperationClaims::payloadDigest($op),$row->fresh()->contact_step['payload_digest'],'The ended contact step still matches the order details');
+$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt(),$row->fresh()->contact_step];
 same([false,true,ContactProfileHold::RETRY_ENDED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),RequestFacts::notice($op->fresh())['body']??null],'The page names the ended step without blaming unchanged details');
 try{$run($op,'release');throw new LogicException('An ended contact step cannot be released');}
 catch(DomainException $error){same('This contact step has ended and cannot be retried. Cancel and refund this order.',$error->getMessage(),'The writer names the ended step without blaming unchanged details');}
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'The ended contact step stays held');
-same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->acquisitionAttempt()?->attempt(),$row->fresh()->attempt],'An ended contact step changes no money or send evidence');
+same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->acquisitionAttempt()?->attempt(),$row->fresh()->contact_step],'An ended contact step changes no money or send evidence');
 echo "An ended contact step does not blame unchanged order details.\n";
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {

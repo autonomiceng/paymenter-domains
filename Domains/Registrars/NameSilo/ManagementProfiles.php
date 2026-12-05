@@ -3,10 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, ManagementRequest};
-use Paymenter\Extensions\Servers\Domains\Models\{ContactProfile, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, ManagementReadRecovery};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, ManagementReadRecovery, ProfileContactOperations};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementSequence;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactProfiles;
 /** Durable creation and association are separate management operations, each with one grant. */
 final class ManagementProfiles
 {
@@ -33,7 +32,7 @@ final class ManagementProfiles
         return !$ops->contains(fn ($peer) => $peer->operation_key !== $key && ($peer->policy['management']['input']['profile_operation'] ?? null) === $op->operation_key)
             && ManagementEvidence::resolved($op, $d) && $op->state === 'succeeded';
     }
-    public static function resolve(ManagementRequest $r, \DateTimeImmutable $now): ContactProfile
+    public static function resolve(ManagementRequest $r, \DateTimeImmutable $now): string
     {
         $p = $r->payload(); $key = $p['profile_operation'] ?? null;
         if (!is_string($key)) { throw new \DomainException('Profile staging proof required.'); }
@@ -51,24 +50,10 @@ final class ManagementProfiles
         $users = Operation::where('domain_id', $d->id)->where('action', 'contacts')->orderBy('id')->get()
             ->filter(fn ($peer) => ($peer->policy['management']['input']['profile_operation'] ?? null) === $key);
         if ($users->count() !== 1 || $users->first()->operation_key !== $r->key) { throw new \DomainException('Profile staging already consumed.'); }
-        $profile = ContactProfile::whereKey($read['facts']['local_profile_id'] ?? 0)->where('user_id', $d->user_id)
-            ->where('server_id', $r->binding->serverId)->where('account_fingerprint', $r->binding->fingerprint)->firstOrFail();
-        if (($profile->details['provider_id'] ?? null) !== ($op->attempt['management_ack']['profile_id'] ?? null)
-            || ($profile->details['contact'] ?? null) !== $p['contact']
-            || ($profile->details['registration_proof']['operation'] ?? null) !== $key) { throw new \DomainException('Profile evidence changed.'); }
-        return $profile;
-    }
-    public static function retain(ManagementRequest $r, #[\SensitiveParameter] array $contact): int
-    {
-        $op = Operation::where('operation_key', $r->key)->sole(); $d = $op->domain;
-        if ($op->action !== 'contact_profile' || $r->action !== $op->action || $d->id !== $r->domainId || $d->domain !== $r->name
-            || ($op->policy['management']['input'] ?? null) !== $r->payload() || ($r->payload()['contact'] ?? null) !== $contact
-            || $op->account_fingerprint !== $r->binding->fingerprint
-            || ($op->attempt['seal'] ?? null) !== 'sealed' || ($op->attempt['management_ack']['profile_id'] ?? null) !== $r->profileId
-            || $d->authority_generation !== $op->authority_generation || $d->account_fingerprint !== $op->account_fingerprint) {
-            throw new \DomainException('Profile creation proof unavailable.');
+        $id = $op->attempt['management_ack']['profile_id'] ?? null;
+        if (!is_string($id) || $op->profile_fingerprint !== ProfileContactOperations::fingerprint($r->binding, $id)) {
+            throw new \DomainException('Profile evidence changed.');
         }
-        return (int) ContactProfiles::recordCreated($r->binding, (int) $d->user_id, $r->profileId, $contact, false,
-            ['operation' => $r->key, 'observed_at' => $op->attempt['dispatch_attempted_at']])->id;
+        return $id;
     }
 }

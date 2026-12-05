@@ -3,7 +3,6 @@
 declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Models\ContactProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 foreach (['default','mismatch','contactAdd'] as $fault) {
     [$d,$driver,$original]=$holding('profile-'.$fault); $input=['role'=>'registrant','contact'=>$original->payload['contacts']['registrant']];

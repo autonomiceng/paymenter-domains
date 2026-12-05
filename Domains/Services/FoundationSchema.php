@@ -52,6 +52,7 @@ final class FoundationSchema extends TableSchema
                 $t->string('identity_fingerprint', 64)->unique();
                 $t->string('environment', 16);
                 $t->longText('stable_identity');
+                $t->longText('profile_index_key');
                 $t->string('live_site')->nullable();
                 $t->boolean('processing_enabled')->default(false);
                 $t->timestamp('created_at')->nullable();

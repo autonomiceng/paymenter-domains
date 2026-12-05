@@ -5,7 +5,6 @@ $fixtureTransferRegistrars=['namesilo'];
 require __DIR__.'/Support/management-namesilo.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Models\ContactProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 // Each case starts from the one prepared NameSilo fixture with its own completed holding: profile staging and
 // association, delayed association, lost write and lost email acknowledgements, and a write-slot race retry.
@@ -16,10 +15,8 @@ $cases['contacts']=static function()use($holding,$submit,$management,$ms,$writes
     $stage=$submit($d,$driver,'contact_profile',$input); same('succeeded',$management->run($stage->id,$driver)->state,'Separate durable profile creation');
     same($input,ManagementProfiles::approved($d),'Step 2 offers exactly what association requires');
     same(['contactAdd'],array_column($writes(),0),'Stage gets only contactAdd');
-    $profile=ContactProfile::findOrFail($stage->fresh()->attempt['management_reads'][0]['facts']['local_profile_id']);
-    same((int)$d->user_id,(int)$profile->user_id,'Profile belongs to holding owner');
-    same($binding->fingerprint,$profile->account_fingerprint,'Profile belongs to registrar account');
-    $id=$profile->details['provider_id']; $stageNonce=hash('sha256','stage-association'); Cache::flush(); $ms->calls=[]; $ms->apply=false;
+    $stage->refresh(); $id=$stage->attempt['management_ack']['profile_id'];
+    expect($stage->profile_fingerprint !== null,'Verified creation claims the provider identity'); $stageNonce=hash('sha256','stage-association'); Cache::flush(); $ms->calls=[]; $ms->apply=false;
     $op=$management->request($user,$d->id,'contacts',$input,$stageNonce,$driver);
     same('uncertain',$management->run($op->id,$driver)->state,'Association ack without readback remains uncertain');
     same(['contactDomainAssociate'],array_column($writes(),0),'Association gets its own one-write grant');

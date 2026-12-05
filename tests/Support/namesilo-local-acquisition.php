@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Auth, Cache};
-use Paymenter\Extensions\Servers\Domains\Models\ProfileContactOperation;
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries, LocalAccountEnrollment, OperationClaims, StaffOperations, StaffOperationReview};
 
 /** Installed invoices, native authority and staff release must exercise the actual acquisition engine. */
@@ -51,7 +51,7 @@ function assertLocalNameSiloAcquisition(Closure $make, $binding, $clock, object 
     withNameSiloGuardLimiter(0,static function($limiter)use($op,$engine,$clock,$guard,$paidCalls,$finance,$paid,$reads):void {
         $held=$engine->execute($op->id);same(1,$limiter->calls,'Contact creation checks capacity first');
         same(['held','write_rate_limited'],[$held->state,$held->safe_code],'Contact capacity refusal waits for a bounded retry');
-        same('ready',ProfileContactOperation::where('operation_id',$op->id)->sole()->state,'Contact capacity refusal leaves the contact grant unsealed');
+        same('ready',Operation::findOrFail($op->id)->contact_step['state'],'Contact capacity refusal leaves the contact grant unsealed');
         expect(!isset(($held->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Capacity refusal creates no possible-send seal');
         same($finance,nativeFinancialSnapshot($held),'Capacity refusal preserves native finance and holding state');
         same([$reads,$paid],[$guard->reads,$paidCalls()],'Capacity refusal sends no default-contact or paid request');

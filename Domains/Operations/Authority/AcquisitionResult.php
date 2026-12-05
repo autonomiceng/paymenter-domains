@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
-use Paymenter\Extensions\Servers\Domains\Models\{Operation, ProfileContactOperation};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactRecovery, ContactStepRetries, TransferInputs};
 
 /** Admission, pre-seal holds and retry schedules for an acquisition. Writes hold the operation lock. */
@@ -101,9 +101,7 @@ final class AcquisitionResult
 
     private static function neverAttempted(Operation $operation): bool
     {
-        $id = (int) $operation->id;
-        return AcquisitionRetryProof::virgin($operation)
-            && ($operation->registrar_key !== 'namesilo' || !ProfileContactOperation::where('operation_id', $id)->lockForUpdate()->first(['id']));
+        return AcquisitionRetryProof::virgin($operation) && $operation->getRawOriginal('contact_step') === null;
     }
 
     /** A queued worker can use the window's exact held attempt or a deferred worker on that same admission. */
@@ -140,7 +138,7 @@ final class AcquisitionResult
      */
     public static function admit(Operation $operation, AcquisitionAdmission $admission, int $expectedRevision,
         ?AttemptToken $expectedAttempt, Clock $clock, \Closure $transition, ?\Closure $approve = null,
-        ?int $expectedContact = null): AcquisitionAdmissionOutcome
+        ?string $expectedContact = null): AcquisitionAdmissionOutcome
     {
         $key = AcquisitionAttempt::key($operation->action) ?? throw new \LogicException('Acquisition required.');
         $id = (int) $operation->id;
@@ -179,7 +177,7 @@ final class AcquisitionResult
             $contact = $recoveringContact && $expectedContact !== null
                 ? ContactProfileHold::forReadmission($operation, $now, true) : null;
             $eligible = $recoveringContact
-                ? $contact !== null && (int) $contact->id === $expectedContact
+                ? $contact !== null && $contact['claim_key'] === $expectedContact
                 : $expectedContact === null && AcquisitionRetryProof::localRecovery($operation, $now);
             if ($row->first_claim_at === null || !$latest || !$window || $window->fits($now) || $operation->state === 'queued'
                 || !$send->replaceablePreSeal($now) || !self::ownsAttempt($operation, $window, $latest, true) || !$eligible) {
@@ -189,7 +187,7 @@ final class AcquisitionResult
             $ordinaryOrigin = in_array($origin, [AcquisitionAdmission::FirstClaim, AcquisitionAdmission::WorkerRecovery], true);
             $contactOrigin = $recoveringContact && in_array($origin, [AcquisitionAdmission::ContactRetry, AcquisitionAdmission::SavedContactRecovery], true);
             if (!$ordinaryOrigin && !$contactOrigin && !AcquisitionRetryProof::catalogueRetry($operation)) { return AcquisitionAdmissionOutcome::Unavailable; }
-            $proof['contact_operation_id'] = $contact?->id;
+            $proof['contact_operation_id'] = $contact['claim_key'] ?? null;
         } elseif ($admission === AcquisitionAdmission::ContactCorrection) {
             if ($operation->state !== 'held' || $hold !== 'contact_details_required' || $row->first_claim_at !== null
                 || !self::neverAttempted($operation) || !ContactRecovery::provenUnsent($operation)) {
@@ -219,7 +217,7 @@ final class AcquisitionResult
             $proof['refusal_evidence_id'] = $refusal;
             $proof['approval_id'] = null;
             if ($admission === AcquisitionAdmission::ContactRetry) {
-                $proof['contact_operation_id'] = ProfileContactOperation::where('operation_id', $id)->lockForUpdate()->value('id');
+                $proof['contact_operation_id'] = $operation->contact_step['claim_key'] ?? null;
             }
         }
 

@@ -10,15 +10,12 @@ use App\Models\{CustomProperty, Invoice, InvoiceTransaction, Role, User};
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
-use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Models\{ContactProfile, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, ContactDetails, ContactProfileSchema,
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, ContactDetails,
     ContactRecovery, ContactSetup, ContactValidation, InvoiceBinding, RegistryInputs};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactProfiles;
 $fixtureEnding = 'test';
-extract(commerceFixture(true, ending: $fixtureEnding)); ContactProfileSchema::install(); ContactProfileSchema::verify();
+extract(commerceFixture(true, ending: $fixtureEnding));
 $clock ??= new FakeClock($now); $admission = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock));
 $admission->boot(); $invoiceBinding=new InvoiceBinding($admission,$native,$clock);$invoiceBinding->boot();app()->instance(InvoiceBinding::class,$invoiceBinding);
 $user = commerceUser(); $user->update(['email' => 'contact@example.com']); $other = commerceUser();
@@ -281,42 +278,6 @@ same($heldPayload['registry_schema'], $recovered->payload['registry_schema'], 'R
 same((int) $staff->id, $recovered->policy['contact_readmissions'][0]['actor_id'], 'Recovery actor audited');
 same($beforeMoney, serialize([DB::table('invoices')->get(), DB::table('invoice_items')->get(), DB::table('invoice_transactions')->get()]), 'Recovery changes no financial rows');
 contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Repeated recovery refused'));
-// Provider profiles: shared across one owner's roles, never across owners/accounts; no in-place mutation.
-$account = Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[1]->server_id)->sole();
-$binding = \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($account);
-$p = ContactProfiles::recordCreated($binding, $user->id, '123', $ns['registrant'], false);
-same($p->id, ContactProfiles::recordCreated($binding, $user->id, '123', $ns['registrant'], false)->id, 'Idempotent profile evidence');
-contactReject(static fn () => ContactProfiles::recordCreated($binding, $other->id, '123', $ns['registrant'], false));
-contactReject(static fn () => ContactProfiles::recordCreated($binding, $user->id, '124', $ns['registrant'], true));
-contactReject(static fn () => ContactProfiles::recordCreated($binding, $user->id, '123', ['first_name' => 'Changed'] + $ns['registrant'], false));
-contactReject(static fn () => $p->update(['user_id' => $other->id])); contactReject(static fn () => $p->delete());
-$roles = array_fill_keys(ContactDetails::ROLES, (int) $p->id);
-same(['registrant' => '123', 'administrative' => '123', 'technical' => '123', 'billing' => '123'], ContactProfiles::roles($binding, $user->id, $roles), 'NameSilo four-role wire names');
-contactReject(static fn () => ContactProfiles::roles($binding, $other->id, $roles));
-$wrong = new AccountBinding('namesilo', $binding->serverId + 100, Environment::Test, 'other-account');
-contactReject(static fn () => ContactProfiles::roles($wrong, $user->id, $roles));
-$profileRaw = DB::table('domains_contact_profiles')->where('id', $p->id)->first();
-expect(!str_contains($profileRaw->details, 'Main Street') && !isset($p->toArray()['details']), 'Profile IDs/details encrypted and hidden');
-// APP_KEY rotates encryption only; the retained index key keeps provider uniqueness stable.
-$originalEncrypter = app('encrypter'); $originalKey = config('app.key');
-$rotatedKey = random_bytes(32);
-$rotated = new Illuminate\Encryption\Encrypter($rotatedKey, config('app.cipher'));
-$rotated->previousKeys([$originalEncrypter->getKey()]);
-app()->instance('encrypter', $rotated); Illuminate\Database\Eloquent\Model::encryptUsing($rotated);
-config(['app.key' => 'base64:'.base64_encode($rotatedKey)]);
-try {
-    same($p->id, ContactProfiles::recordCreated($binding, $user->id, '123', $ns['registrant'], false)->id, 'Rotated key preserves idempotency');
-    contactReject(static fn () => ContactProfiles::recordCreated($binding, $other->id, '123', $ns['registrant'], false));
-    $next = ContactProfiles::recordCreated($binding, $user->id, '125', $ns['registrant'], false);
-    expect($next->id !== $p->id, 'Rotated key accepts genuinely new evidence');
-    same($p->fresh()->details['index_key'], $next->details['index_key'], 'Same retained encrypted index key');
-    same('123', ContactProfiles::roles($binding, $user->id, $roles)['registrant'], 'Old profile resolves through previous encryption key');
-} finally {
-    app()->instance('encrypter', $originalEncrypter); Illuminate\Database\Eloquent\Model::encryptUsing($originalEncrypter);
-    config(['app.key' => $originalKey]);
-}
-(new Domains([]))->uninstalled();
-ContactProfileSchema::install(); same(2, ContactProfile::count(), 'Reinstall retains owner mappings');
 // Non-billable contacts can close only as audited never-sent terminal disposition, never refund/replay.
 $management = static function () use ($op): Operation {
     return Operation::create(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,

@@ -41,10 +41,10 @@ namespace Paymenter\Extensions\Servers\Domains\Http {
 namespace Paymenter\Extensions\Servers\Domains\Installation {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
-namespace Paymenter\Extensions\Servers\Domains\Management\Contacts {
+namespace Paymenter\Extensions\Servers\Domains\Management\Records {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
-namespace Paymenter\Extensions\Servers\Domains\Management\Records {
+namespace Paymenter\Extensions\Servers\Domains\Models {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority {

@@ -168,7 +168,7 @@ workers and back up the database. Remove the two retired tables,
 ### Operation authority release: one demo fresh install
 
 The release that moves renewal attempts to the operation step, attempt and evidence
-tables registers a baseline without the four retired renewal columns. The current baseline has 43 tables. A retained
+tables registers a baseline without the four retired renewal columns. A retained
 database from the earlier JSON-backed release has 42 tables, so the installer refuses it
 with its history intact. The installer does not convert it. The demo crosses this
 boundary once, by a fresh install:
