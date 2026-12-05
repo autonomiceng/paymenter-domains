@@ -31,10 +31,14 @@ recoverable debt. It is normally null at the initial Paid event, until the retur
 sweep records an entitlement. A pending result may have a recorded amount whose
 completion is still being checked. This read does not advance that check.
 
+Invoice money projections use `receiptLedgerProjection` and `receiptReversalProjection` for advisory reads;
+locked writers use `receiptLedger` and `receiptReversals`. A gateway exposing only the locked read is unreadable
+from display paths, even inside an enclosing transaction.
+
 ## Reversed receipts and outside-gateway credit (P05)
 
 `Money\Returns\ReceiptReversals::forInvoice(Invoice $invoice): array` combines the configured
-gateways' optional local `receiptReversals` observations with Domains' retained
+gateways' optional local `receiptReversalProjection` observations with Domains' retained
 `refund` and `late_credits` records. It does not fetch Stripe, allocate a return,
 credit/debit an account, or change a service. No observation is not proof of no
 reversal. Native invoice ownership must still match the Domains ledger and service.

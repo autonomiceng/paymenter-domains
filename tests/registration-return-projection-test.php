@@ -69,10 +69,10 @@ foreach(['register','transfer'] as $action){
     }
 }
 $restoreOrders=nativeFixtureCheckpoint();
-$initialReturns=MoneyReceiptGateway::$returns;
+$initialGateway=[MoneyReceiptGateway::$returns,MoneyReceiptGateway::$claimed];
 foreach(['register','transfer']as$action){
 foreach(['split','returned','credited',null] as $index=>$expected){
-    $restoreOrders();MoneyReceiptGateway::$returns=$initialReturns;
+    $restoreOrders();[MoneyReceiptGateway::$returns,MoneyReceiptGateway::$claimed]=$initialGateway;
     $op=Operation::findOrFail($orders[$action][$expected===null?'unpaid':'paid']);
     $op->update(['state'=>'held','safe_code'=>'staff_review']);
     $bridge=$expected==='split'?100:0;$total=PricingRule::minor($op->amount);

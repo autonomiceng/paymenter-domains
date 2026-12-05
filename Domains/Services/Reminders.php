@@ -105,12 +105,11 @@ final readonly class Reminders
             if($plans){$removed=DisputeRecoveries::removedReceipts($op);}
             foreach($plans as $identity=>$plan){
                 // A lost dispute removed credit from this receipt, here or on a peer, so a notice saying the credit can be used would be wrong.
-                if(DisputeRecoveries::planRemoved($plan,$removed)){continue;}
-                $credits[$identity]=$plan;
+                if(!DisputeRecoveries::planRemoved($plan,$removed)){$credits[$identity]=$plan;}
                 // A released allocation commits after its plan's bridge and needs a separate delivery identity.
                 foreach($plan['allocations']??[] as $a){
                     $r=$op->funding['receipt_return_results'][$a['key']]??[];
-                    if(($r['state']??null)!=='released'||$r['credit_minor']<=0){continue;}
+                    if(($r['state']??null)!=='released'||$r['credit_minor']<=0||DisputeRecoveries::planRemoved(['allocations'=>[$a]],$removed)){continue;}
                     $credits[$identity.':released:'.hash('sha256',$a['key'])]=['to'=>'account_credit','amount'=>PricingRule::decimal($r['credit_minor']),
                         'currency'=>$plan['currency'],'credit_id'=>$r['credit_id']??null,'at'=>$r['at']??null];
                 }

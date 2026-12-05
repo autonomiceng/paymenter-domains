@@ -161,9 +161,6 @@ final readonly class DisputeRecoveries
         foreach($money['receipts'] as $pid=>$r){if($r['receipt']===$entry['payment_intent_id']&&$r['gateway_id']===$lost['gateway_id']){$receiptId=$pid;break;}}
         if($receiptId===null){throw new \DomainException('Dispute receipt missing.');}
         $r=$money['receipts'][$receiptId];[$owed,$recorded]=self::obligation($peers,$id,$receiptId,$r,(int)$entry['amount_minor']);
-        // Money still on the receipt after the loss, before any reservation. An unsent reservation is dropped without credit
-        // only when nothing is left; otherwise it stays, and the refund retry returns the undisputed part once the hold is released.
-        $free=$r['gross']-$r['completed']-$r['credit']-$r['external']+$r['recovered'];
         $left=max(0,$owed-$recorded);$credit=$l['credit'];$unused=$credit?PricingRule::minor($credit->amount):0;
         foreach($peers as $peer){
             $f=$peer->funding??[];$share=0;
@@ -176,10 +173,6 @@ final readonly class DisputeRecoveries
                     $e = InvoiceMoney::ledgerAllocation($money, $a, $a['gateway_key'] ?? $a['key']);
                     $state=$e['state']??$f['receipt_return_results'][$a['key']]['state']??'reserved';
                     if(in_array($state,['refunded','credited'],true)){$share+=$a['amount_minor'];}
-                    elseif($state==='reserved'&&!$e&&!isset($f['receipt_return_results'][$a['key']])&&$free<=0){
-                        ReceiptReturns::release($peer,$a['key'],'recovery',[...$l,'operations'=>$peers]);
-                        $peer->refresh();$f=$peer->funding;
-                    }
                 }
                 $minor=($plan['to']??null)==='original_payment'?ReceiptReturns::bridge($plan):PricingRule::minor($plan['amount']);
                 $split=array_filter($split,fn($v)=>$v>0);

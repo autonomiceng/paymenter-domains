@@ -48,7 +48,7 @@ $render(Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$complet
 })();
 $rows=[];
 foreach(StaffOperationReview::ACTIONS as $action=>$label){
-    $rows[$action]=['label'=>$label,'description'=>OperationActions::description($action)];
+    $rows[$action]=['label'=>$label,'description'=>$action==='refund'?OperationActions::refundWords($release):OperationActions::description($action)];
     if ($action === 'release') {
         Livewire::actingAs($user)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('release');
     }

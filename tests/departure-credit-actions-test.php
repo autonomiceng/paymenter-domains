@@ -8,7 +8,7 @@ require __DIR__.'/Support/money-receipt.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit,Gateway,InvoiceTransaction,Service,User};
-use Illuminate\Support\Facades\{Crypt,DB,Mail};
+use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -63,40 +63,23 @@ $cases['card-credit']=static function()use($fixed):void {extract($fixed);
     same([0,0],[MoneyReceiptGateway::$sends,MoneyReceiptGateway::$statusCalls],'Departure credits local card money without gateway I/O');
 };
 
-// Departure releases only local unsent card allocations and conserves their exact credit.
-$cases['card-release']=static function()use($fixed):void {extract($fixed);
+// Departure never converts a card return: any reservation at the gateway blocks it.
+$cases['card-reservation']=static function()use($fixed):void {extract($fixed);
     $pin();
     Gateway::create(['extension'=>'DepartureRelease','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
     App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'DepartureRelease',$renewal->amount,'0.00','departure-local-return');
-    $closed=MoneyDecisions::run(new MoneyRequest($d->fresh()),function(array $l)use($renewal,$clock):bool{
+    MoneyReceiptGateway::$outcome='pending';MoneyReceiptGateway::$lost=false;$gateway=new DepartureReleaseGateway;$prepared=['departure-local-return'=>$gateway->prepareReceiptReturn($invoice->fresh(),'departure-local-return')];
+    $closed=MoneyDecisions::run(new MoneyRequest($d->fresh()),function(array $l)use($renewal,$clock,$prepared):bool{
         $op=$l['operations']->firstWhere('id',$renewal->id);
         FundsWaits::closeRenewal($op,$l,$clock->now(),$l['transactions']->where('invoice_id',$op->invoice_id)->pluck('id')->all());
         $money=InvoiceMoney::load($l,(int)$op->invoice_id);
-        return ReceiptReturns::reserve($op,$l,RefundPayment::requireCurrent($op,$l),$money,$clock->now());
-    });
-    same(MoneyOutcome::Applied,$closed->outcome,'The closed renewal has a retained unsent card return: '.($closed->error?->getMessage()??''));
-    $op=$renewal->fresh();$allocation=ReceiptReturns::plans($op)[0]['allocations'][0];$key=$allocation['key'];
-    $before=$cash($owner);$minor=PricingRule::minor($op->amount);
-    same([0,$minor],[InvoiceMoney::held(InvoiceMoney::project((int)$invoice->id)),ReceiptReturns::outstanding($op)],'The local reservation has no unreserved pool');
-    // A sending result, including one not yet returned by the gateway, remains in flight.
-    $funding=$op->funding;
-    $op->update(['funding'=>[...$funding,'receipt_return_results'=>[$key=>['state'=>'sending','amount_minor'=>$minor]]]]);
-    same(HoldingDeparture::RETURN_SENDING,HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block']['line'],'A sending card return still blocks preview');
-    $blocked=$confirm();same([MoneyOutcome::Failed,$before],[$blocked->outcome,$cash($owner)],'A sending card return cannot be converted');
-    // Restore the synthetic unsent variant without weakening retained-result protection.
-    DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>Crypt::encryptString(json_encode($funding,JSON_THROW_ON_ERROR))]);
-    // Gateway evidence overrides the missing local result.
-    DepartureReleaseGateway::$ledger=[['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$d->user_id,'currency'=>'USD',
-        'payment_intent_id'=>'departure-local-return','allocation_key'=>$key,'state'=>'pending','amount_minor'=>$minor]];
-    same(HoldingDeparture::RETURN_SENDING,HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block']['line'],'A gateway-owned pending return still blocks preview');
-    DepartureReleaseGateway::$ledger=[];
-    same(null,HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block'],'A locally releasable card reservation does not block departure');
-    $result=$confirm();same([MoneyOutcome::Applied,null],[$result->outcome,$result->error?->getMessage()],'Confirmation converts the unsent reservation atomically');
-    $op=$renewal->fresh();$result=$op->funding['receipt_return_results'][$key]??[];
-    same(['released',$minor,'domain_departed'],[$result['state']??null,$result['credit_minor']??null,$result['reason']??null],'The existing allocation retains its exact release result');
-    same([$before+$minor,$minor],[$cash($owner),$d->fresh()->renewal_policy['departure']['credit_minor']],'Confirmation credits the old owner exactly once');
-    same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'The converted reservation leaves the whole invoice settled');
-    same([0,0],[MoneyReceiptGateway::$sends,MoneyReceiptGateway::$statusCalls],'Local release performs no gateway I/O');
+        return ReceiptReturns::reserve($op,$l,RefundPayment::requireCurrent($op,$l),$money,$clock->now(),$prepared);
+    },static fn(\Closure $work)=>$gateway->withReceiptScope($owner,$work));
+    same(MoneyOutcome::Applied,$closed->outcome,'The closed renewal has a reserved card return: '.($closed->error?->getMessage()??''));
+    $op=$renewal->fresh();$before=$cash($owner);$minor=PricingRule::minor($op->amount);
+    same([0,$minor],[InvoiceMoney::held(InvoiceMoney::project((int)$invoice->id)),ReceiptReturns::outstanding($op)],'The reservation has no unreserved pool');
+    same(HoldingDeparture::RETURN_SENDING,HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block']['line'],'A reserved card return blocks preview');
+    $blocked=$confirm();same([MoneyOutcome::Failed,$before,1],[$blocked->outcome,$cash($owner),MoneyReceiptGateway::$sends],'A reserved card return cannot be converted and only the gateway returns it');
 };
 
 // A closed renewal with free money returns it as credit inside the departure decision.

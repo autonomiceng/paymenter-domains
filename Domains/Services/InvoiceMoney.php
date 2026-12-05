@@ -36,22 +36,22 @@ final class InvoiceMoney
     { return $rows->sortBy('id')->keyBy('invoice_id')->pluck('status','invoice_id')->all(); }
 
     /** HoldingLocks must already own the user, credit, invoice and native transaction rows. */
-    public static function load(array $l, int $invoiceId, ?string $exclude = null): array
+    public static function load(array $l, int $invoiceId): array
     {
         if (DB::transactionLevel() < 1 || ($l['advisory'] ?? true)) { throw new \LogicException('Money reads require holding locks.'); }
         InvoiceScope::cover($l, $invoiceId);
         $invoice = $l['invoices']->firstWhere('id', $invoiceId);
         if (!$invoice || (int)$invoice->user_id !== (int)$l['user']->id) { throw new \DomainException('Invoice owner changed.'); }
         $peers = Operation::where('invoice_id', $invoiceId)->orderBy('id')->lockForUpdate()->get();
-        $record = self::lockedRecord($l, $invoiceId, $peers, $exclude);
+        $record = self::lockedRecord($l, $invoiceId, $peers);
         foreach ($record['ledger'] as $entry) {
             $id = DisputeRecoveries::dispute($entry);
             if ($id === null) { continue; }
             foreach ($record['receipts'] as $pid => $r) {
                 if ($r['receipt'] !== $entry['payment_intent_id'] || $r['gateway_id'] !== $entry['gateway_id']) { continue; }
-                // A later completed return can raise what a dispute owes after its first recovery was recorded.
+                // A recorded loss holds the account even before discovery; later returns can raise what it owes.
                 [$owed, $recorded] = DisputeRecoveries::obligation($peers, $id, (int)$pid, $r, (int)$entry['amount_minor']);
-                if ($owed > $recorded) {
+                if ($owed > $recorded || !DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',$id))->lockForUpdate()->first(['id'])) {
                     DisputeRecoveries::locked($l,$invoiceId,$entry,app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now(),$record);
                     $peers=Operation::where('invoice_id',$invoiceId)->orderBy('id')->lockForUpdate()->get();
                     // Callers save funding from their locked rows, so those rows must keep the recovery just written.
@@ -59,7 +59,7 @@ final class InvoiceMoney
                         $fresh=$peers->firstWhere('id',$held->id);
                         if($fresh){$held->funding=$fresh->funding;$held->syncOriginalAttribute('funding');}
                     }
-                    $record=self::lockedRecord($l,$invoiceId,$peers,$exclude);
+                    $record=self::lockedRecord($l,$invoiceId,$peers);
                 }
             }
         }
@@ -71,11 +71,11 @@ final class InvoiceMoney
             ->where('domains_domains.user_id',$userId)->where('code','account_money_hold')->whereNull('resolved_at')
             ->orderBy('domains_obligation_alerts.id')->when($lock,fn($q)=>$q->lockForUpdate())->get(['domains_obligation_alerts.id'])->isNotEmpty();
     }
-    public static function lockedRecord(array $l,int $invoiceId,iterable $peers,?string $exclude=null): array
+    public static function lockedRecord(array $l,int $invoiceId,iterable $peers): array
     {
         if(DB::transactionLevel()<1||($l['advisory']??true)){throw new \LogicException('Money reads require holding locks.');}
         InvoiceScope::cover($l,$invoiceId);
-        return self::readRecord($l['invoices']->firstWhere('id',$invoiceId),$l['transactions']->where('invoice_id',$invoiceId),$peers,self::ownerHeld((int)$l['user']->id,true),$exclude,locked:true,context:$l['money']??null);
+        return self::readRecord($l['invoices']->firstWhere('id',$invoiceId),$l['transactions']->where('invoice_id',$invoiceId),$peers,self::ownerHeld((int)$l['user']->id,true),locked:true,context:$l['money']??null);
     }
     /** Display and attention only by default. No recovery or payout authority. Locked ledger reads require the writer transaction. */
     public static function project(int|Invoice $invoiceId,?iterable $rows=null,?iterable $peers=null,?bool $ownerHold=null,bool $locked=false): array
@@ -112,7 +112,7 @@ final class InvoiceMoney
     {
         return Gateway::withTrashed()->where('extension','AeStripe')->orderBy('id')->with('settings')->limit(1)->get()->all();
     }
-    private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,?string $exclude=null,bool $locked=false,?array $invoiceGateways=null,?MoneyLockContext $context=null): array
+    private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,bool $locked=false,?array $invoiceGateways=null,?MoneyLockContext $context=null): array
     {
         if(!$invoice){throw new \DomainException('Invoice missing.');}
         $invoiceId=(int)$invoice->id;
@@ -144,11 +144,7 @@ final class InvoiceMoney
                 $ledger[] = [...$entry, 'gateway_id'=>(int)$gateway->id];
             }
         }
-        $funding = collect($peers)->map(function($op) use ($exclude): array {
-            $f = $op->receiptFunding();
-            if ($exclude !== null) { $f['receipt_return_results'][$exclude] = ['state'=>'released', 'credit_minor'=>0]; }
-            return ['funding'=>$f];
-        })->all();
+        $funding = collect($peers)->map(fn ($op): array => ['funding'=>$op->receiptFunding()])->all();
         return [...self::record($rows, $funding, $ledger, $ownerHold), 'ledger'=>$ledger,
             'attentionFingerprint'=>hash('sha256',json_encode([$rows,$funding,$ledger],JSON_THROW_ON_ERROR))];
     }
@@ -181,8 +177,9 @@ final class InvoiceMoney
             if (!isset($entry['gateway_id'], $entry['payment_intent_id'], $entry['allocation_key'], $entry['state'], $entry['amount_minor'])
                 || !ctype_digit((string)$entry['amount_minor'])) { throw new \DomainException('Unreadable receipt ledger row.'); }
             $observation = str_starts_with($entry['allocation_key'], 'stripe:');
-            $states = $observation ? ['open','inquiry','warning','won','lost','cleared','refunded','failed'] : ['reserved','sending','pending','review','refunded','credited'];
+            $states = $observation ? ['open','inquiry','warning','won','lost','cleared','refunded','failed'] : ['reserved','pending','review','refunded','credited','void'];
             if (!in_array($entry['state'], $states, true) || $observation && !preg_match('/^stripe:(refund|dispute):.+$/D', $entry['allocation_key'])) { throw new \DomainException('Unreadable receipt state.'); }
+            if ($entry['state'] === 'void' && ($entry['allocation_key'] === 'excess' || isset($entry['sent_at']) || isset($entry['refund_id']) || !empty($entry['recheck']))) { throw new \DomainException('Invalid void receipt return.'); }
             $key = $identity($entry['gateway_id'], $entry['payment_intent_id'], $entry['allocation_key']);
             if (isset($entries[$key]) && $entries[$key] !== $entry) { throw new \DomainException('Conflicting receipt ledger rows.'); }
             $entries[$key] = $entry;
@@ -202,7 +199,11 @@ final class InvoiceMoney
                     if (isset($result['amount_minor']) && $result['amount_minor'] !== $a['amount_minor']) { throw new \DomainException('Return result amount changed.'); }
                     $entry = $entries[$key] ?? null;
                     if ($entry && (int)$entry['amount_minor'] !== $a['amount_minor']) { throw new \DomainException('Receipt allocation amount changed.'); }
-                    $allocations[$key] = [$id, $a['amount_minor'], $entry ?? $result];
+                    $localState = $result['state'] ?? null;
+                    if (in_array($localState, ['void','released'], true) && ($entry['state'] ?? null) !== 'void'
+                        || ($entry['state'] ?? null) === 'void' && (in_array($localState, ['pending','refunded','credited'], true) || isset($result['refund_id'])
+                            || isset($result['key']) && $result['key'] !== ($entry['return_key'] ?? null))) { throw new \DomainException('Void receipt return changed.'); }
+                    $allocations[$key] = [$id, $a['amount_minor'], $localState === 'released' ? $result : ($entry ?? $result)];
                     $split[$id] = ($split[$id] ?? 0) - $a['amount_minor'];
                 }
                 $minor = ($plan['to'] ?? null) === 'original_payment' ? ReceiptReturns::bridge($plan) : PricingRule::minor($plan['amount']);
@@ -229,13 +230,15 @@ final class InvoiceMoney
         }
         foreach ($allocations as [$id, $minor, $result]) {
             $state = $result['state'] ?? 'reserved';
+            $key = $result['return_key'] ?? $result['key'] ?? null;
+            $matches = $key === null ? [] : array_filter($negative, fn($r)=>$r['transaction_id'] === $key);
+            if (count($matches) > 1) { throw new \DomainException('Duplicate native return identity.'); }
+            if ($matches && in_array($state, ['void','released'], true)) { throw new \DomainException('Void receipt has a native return.'); }
+            if ($state === 'void') { continue; }
             if ($state === 'released') {
                 if (!is_int($result['credit_minor'] ?? null) || $result['credit_minor'] < 0 || $result['credit_minor'] > $minor) { throw new \DomainException('Released credit needs review.'); }
                 $receipts[$id]['credit'] += $result['credit_minor']; continue;
             }
-            $key = $result['return_key'] ?? $result['key'] ?? null;
-            $matches = $key === null ? [] : array_filter($negative, fn($r)=>$r['transaction_id'] === $key);
-            if (count($matches) > 1) { throw new \DomainException('Duplicate native return identity.'); }
             if (in_array($state, ['refunded', 'credited'], true)) {
                 if (count($matches) !== 1) { throw new \DomainException('Completed return reversal needs review.'); }
                 $nativeId = array_key_first($matches);

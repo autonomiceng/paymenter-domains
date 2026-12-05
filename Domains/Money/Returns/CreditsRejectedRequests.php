@@ -74,8 +74,8 @@ trait CreditsRejectedRequests
         }
         // A staff review is answered now on the full scope and never queued; every other caller is automatic, locks only
         // the order's invoice and queues a deferral.
-        $decision = MoneyDecisions::run(self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
-            fn (array $l): ?array => $this->creditRejectedLocked($l, $id, $review));
+        $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
+            fn (array $l, array $prepared): ?array => $this->creditRejectedLocked($l, $id, $review, $prepared));
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
         try {
             if ($decision->error) { throw $decision->error; }
@@ -88,12 +88,12 @@ trait CreditsRejectedRequests
         return $resumed ?? $result ?? ($returned ?? null);
     }
 
-    private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review): ?array
+    private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review, array $prepared): ?array
     {
         $review?->check($l); $op = $l['operations']->firstWhere('id', $id);
         // A cancelled in-flight receipt and later money use incremental returns; neither assumes full settlement.
         if ($op?->state === 'rejected' && (RefundProof::retired($op, $l['domain'])
-            || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) { return $this->creditLate($op, $l, $review); }
+            || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) { return $this->creditLate($op, $l, $review, prepared: $prepared); }
         if (!$op || $op->state !== 'rejected' || array_key_exists('refund', $op->funding ?? [])) { if($review){throw new \DomainException('No pending account credit. Reload this page.');} return null; }
         if(RenewalRetries::resolved($op,$l['domain'])){$review?->record($l);return null;} // Its paid debt belongs to the proved retry, not a refund.
         RefundProof::requireReturnable($op, $l['domain'], $sentReason);
@@ -143,7 +143,7 @@ trait CreditsRejectedRequests
         }
         // Staff chose account credit for this answer, so the card return is skipped and the credit below applies.
         $chosen = RegistrarAnswers::creditOnly($op, $l['domain']);
-        if (!$chosen && ReceiptReturns::reserve($op, $l, $payment, $money, $this->clock->now())) { $review?->record($l); return null; }
+        if (!$chosen && ReceiptReturns::reserve($op, $l, $payment, $money, $this->clock->now(), $prepared)) { $review?->record($l); return null; }
         $credit = $l['credit'] ?? new Credit(['user_id' => $l['user']->id, 'currency_code' => 'USD', 'amount' => '0.00']);
         $credit->amount = PricingRule::decimal(PricingRule::minor((string) $credit->amount) + PricingRule::minor($payment['amount']));
         $credit->save();

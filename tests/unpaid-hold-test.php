@@ -65,7 +65,7 @@ same(['held','name_unavailable'],[$held->state,$held->safe_code],'The refusal ho
 $tick();$tick();
 same(number_format((float)$before+(float)$refused->amount,2,'.',''),number_format((float)$cash(),2,'.',''),'One credit, once');
 same('cancelled',Service::whereKey($refused->service_id)->value('status'),'The refused service closes');
-$fresh=$refused->fresh();$o=OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id));same(['state'=>'cancelled','kind'=>'registration','credit'=>true],[...$o,'credit'=>isset($o['credit'])],'The customer sees one plain state');
+$fresh=$refused->fresh();$o=OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id));same(['state'=>'cancelled','kind'=>'registration','credit'=>\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge((string)$refused->amount).' added to account credit.'],$o,'The customer sees one plain state and the recorded credit');
 // A transfer refusal can be fixed by the customer, so it stays with staff.
 $transfer=$new(placeholderComFixtureName('refused-transfer-placeholder.com'),action:'transfer');DB::table('domains_operations')->where('id',$transfer->id)->update(['state'=>'held','safe_code'=>'name_unavailable']);
 $tick();same('held',$transfer->fresh()->state,'A refused transfer keeps its hold');

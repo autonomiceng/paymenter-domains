@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Presentation\StaffTime};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 /** Staff confirm a suspected departure once. One full money decision closes unpaid renewals, returns paid unsent renewals
  * as account credit, cancels the service and freezes the departure record; any blocking line rolls all of it back. No
@@ -35,13 +35,9 @@ final class HoldingDeparture
             $money=InvoiceMoney::projectBatch(Invoice::whereIn('id',$ids)->orderBy('id')->get(),
                 InvoiceTransaction::with('gateway')->whereIn('invoice_id',$ids)->orderBy('id')->get(),InvoiceMoney::peers($ids));
             $a=self::assess($l,fn(int $id)=>$money[$id]??null,$now,InvoiceMoney::ownerHeld((int)$d->user_id));
-            // The account credit each credited invoice would return: its free pool plus local returns released back to it,
-            // as confirmation counts them.
+            // The account credit each credited invoice would return: its free pool, as confirmation counts it.
             $amounts=[];
-            foreach($a['credit'] as $op){
-                $id=(int)$op->invoice_id;$amounts[$id]??=InvoiceMoney::held($money[$id]);
-                if($op->state==='rejected'){foreach(ReceiptReturns::localAllocations($op,$money[$id]) as $x){$amounts[$id]+=$x['amount_minor'];}}
-            }
+            foreach($a['credit'] as $op){$amounts[(int)$op->invoice_id]??=InvoiceMoney::held($money[(int)$op->invoice_id]);}
         }catch(\Throwable){return ['block'=>['line'=>self::UNREADABLE,'invoice'=>null,'operation'=>null,'hold_domain'=>null],'close'=>[],'credit'=>[],'kept'=>[],'credit_minor'=>[]];}
         $ids=fn(array $ops)=>array_map(fn($op)=>(int)$op->id,$ops);
         return ['block'=>$a['block'],'close'=>$ids($a['close']),'credit'=>$ids($a['credit']),'kept'=>$ids($a['kept']),'credit_minor'=>$amounts];
@@ -82,7 +78,7 @@ final class HoldingDeparture
             foreach($a['credit'] as $op){
                 $receipts=$l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->pluck('id')->map(fn($id)=>(int)$id)->values()->all();
                 if($op->state!=='rejected'){FundsWaits::closeRenewal($op,$l,$now,$receipts);}
-                $released=0;$minor=app(Refunds::class)->departLocked($l,$op,$released);$free+=$released;$credited+=$minor;
+                $minor=app(Refunds::class)->departLocked($l,$op);$credited+=$minor;
                 $outcomes[]=['operation_id'=>(int)$op->id,'invoice_id'=>(int)$op->invoice_id,'outcome'=>'credited','credit_minor'=>$minor];
             }
             if($free!==$credited||self::creditMinor($l)-$creditBefore!==$credited){
@@ -176,7 +172,7 @@ final class HoldingDeparture
                 if($r['ownerHold']){$block(self::OWNER_HOLD,$invoice);}
                 if(array_filter($r['receipts'],fn($x)=>$x['hold'])){$block(self::DISPUTE,$invoice);}
                 if($r['overdrawn']){$block(self::OVERDRAWN,$invoice);}
-                if(self::returnSending($l,$r,(int)$invoice)){$block(self::RETURN_SENDING,$invoice);}
+                if(array_sum(array_column($r['receipts'],'reserved'))>0){$block(self::RETURN_SENDING,$invoice);}
                 if($r['pending']){$block(self::PAYMENT_PROCESSING,$invoice);}
             }
             $generation=$op->authority_generation===$d->authority_generation&&(int)$op->service_id===(int)$d->service_id;
@@ -201,19 +197,6 @@ final class HoldingDeparture
         if($at===null||$now-$at>self::FRESH){$block(self::STALE);}
         usort($blocks,fn($a,$b)=>$a['line']<=>$b['line']);
         return ['block'=>$blocks[0]??null,'close'=>$close,'credit'=>$credit,'kept'=>$kept];
-    }
-    /** Reserved money waits unless every reserved share belongs to a proved closed renewal and is still local. */
-    private static function returnSending(array $l,array $money,int $invoice): bool
-    {
-        $reserved=array_sum(array_column($money['receipts'],'reserved'));
-        if($reserved===0){return false;}
-        $local=0;$d=$l['domain'];
-        foreach(self::renewals($l)->where('invoice_id',$invoice) as $op){
-            if($op->state!=='rejected'||$op->authority_generation!==$d->authority_generation
-                ||(int)$op->service_id!==(int)$d->service_id||!self::closedUnsent($op,$l)){continue;}
-            foreach(ReceiptReturns::localAllocations($op,$money) as $a){$local+=$a['amount_minor'];}
-        }
-        return $reserved!==$local;
     }
     /** Paid or part paid, never attempted at the registrar and still on the current expiry: the same proof the renewal
      * funds closure checks before it closes the request unsent. Reads only. */
