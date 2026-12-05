@@ -13,8 +13,8 @@ class Account extends Model
 
     protected $table = 'domains_accounts';
     protected $guarded = [];
-    protected $hidden = ['account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults'];
-    protected $casts = ['stable_identity' => 'encrypted', 'processing_enabled' => 'boolean'];
+    protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults'];
+    protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean'];
     /** @internal AccountBindings only, after provider verification, explicit OTE enrollment or site/processing guards.
      * This narrow synchronous scope is not exposed through native forms or mass assignment.
      */
@@ -35,6 +35,7 @@ class Account extends Model
             }
             if(\Paymenter\Extensions\Servers\Domains\Services\NameSiloSandbox::enrolled($account)
                 &&($account->registrar_key!=='namesilo'||$account->environment!=='test')){throw new \DomainException('Sandbox enrollment cannot leave OTE.');}
+            $account->profile_index_key = bin2hex(random_bytes(32));
             $account->stable_identity = \Paymenter\Extensions\Servers\Domains\Data\AccountBinding::canonicalIdentity($account->registrar_key, $account->stable_identity);
             $binding = new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding($account->registrar_key,
                 (int) $account->server_id, \Paymenter\Extensions\Servers\Domains\Data\Environment::from($account->environment), $account->stable_identity);
@@ -46,7 +47,7 @@ class Account extends Model
             if (self::$bindingWriteDepth === 0 && $account->isDirty(['live_site', 'processing_enabled'])) {
                 throw new \DomainException('Account site and processing require the binding service.');
             }
-            if ($account->isDirty(['id', 'server_id', 'registrar_key', 'environment', 'stable_identity', 'account_fingerprint', 'identity_fingerprint'])
+            if ($account->isDirty(['id', 'server_id', 'registrar_key', 'environment', 'stable_identity', 'account_fingerprint', 'identity_fingerprint', 'profile_index_key'])
                 || ($account->getOriginal('live_site') !== null && $account->isDirty('live_site'))) {
                 throw new \DomainException('Registrar account and live site binding are immutable.');
             }

@@ -3,7 +3,6 @@
 declare(strict_types=1);
 require __DIR__.'/Support/management-namesilo.php';
 use Illuminate\Support\Facades\Cache;
-use Paymenter\Extensions\Servers\Domains\Models\ContactProfile;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 // Frozen transfer details drive both durable profile staging and association without staff input.
 [$d,$driver,$original]=$holding('frozen-correction');

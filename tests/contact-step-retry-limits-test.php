@@ -12,9 +12,9 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,ProfileContactSchema,RegistrationProfiles,StaffOperationReview,StaffOperationWrites,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,RegistrationProfiles,StaffOperationReview,StaffOperationWrites,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
-ProfileContactSchema::install();staffPanel();
+staffPanel();
 app()->instance(Clock::class,$clock);
 $all=[Staff::VIEW,'admin.domains.manage','admin.domains.fund','admin.invoices.update'];
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){$all[]=StaffOperationReview::permission($action);}

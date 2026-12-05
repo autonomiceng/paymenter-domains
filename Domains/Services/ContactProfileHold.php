@@ -4,10 +4,10 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
-use Paymenter\Extensions\Servers\Domains\Models\{Operation,ProfileContactOperation};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionRetryProof, OperationAttempts};
 /** A paid NameSilo order held at its contact step with nothing sent: the purchase was never sealed and the order's own
- * contact creation is still waiting or proved unsent. Callers hold the operation locks; the contact row is read under them. */
+ * contact creation is still waiting or proved unsent. Callers hold the operation locks; the contact step is read under them. */
 final class ContactProfileHold
 {
     public const CODE='contact_profile_proof_required';
@@ -31,10 +31,10 @@ final class ContactProfileHold
             }
         }
         if ($retry || !self::unsent($op)) { return null; }
-        $matches=ProfileContactOperation::where('operation_id',$op->id)->value('payload_digest')===OperationClaims::payloadDigest($op);
+        $matches=($op->contact_step['payload_digest']??null)===OperationClaims::payloadDigest($op);
         return $matches?self::RETRY_ENDED:self::RETRY_BLOCKED;
     }
-    public static function forReadmission(Operation $op, \DateTimeImmutable $now, bool $lock = false): ?ProfileContactOperation
+    public static function forReadmission(Operation $op, \DateTimeImmutable $now, bool $lock = false): ?array
     {
         if (!OperationAttempts::purchaseSend($op)->replaceablePreSeal($now)) { return null; }
         if ($op->state === 'held' && !in_array($op->safe_code, self::RECOVERY_HOLDS, true)) { return null; }
@@ -44,7 +44,7 @@ final class ContactProfileHold
     }
 
     /** A replacement may read the saved ID through the existing contact sender. */
-    public static function savedForRecovery(Operation $op, bool $lock = false): ?ProfileContactOperation
+    public static function savedForRecovery(Operation $op, bool $lock = false): ?array
     {
         if ($op->registrar_key !== 'namesilo' || AcquisitionAttempt::key($op->action) === null || $op->completed_at !== null) { return null; }
         try {
@@ -63,40 +63,42 @@ final class ContactProfileHold
         if ($op->registrar_key !== 'namesilo') { return true; }
         try {
             $row = self::row($op, $lock);
-            if (!$row) { return $op->safe_code !== self::CODE; }
+            if ($row === null) { return $op->safe_code !== self::CODE; }
             $saved = self::saved($row);
             // A closed transfer's original claim still binds the retained contact digest after the code is cleared.
             $cleared = $forReturn && $op->action === 'transfer' && $op->state === 'rejected'
                 && ($op->policy['code_cleared'] ?? null) === true;
             if (!self::bound($row, $op, checkPayload: !$forReturn || $saved, cleared: $cleared)) { return false; }
             return ($saved && $op->safe_code !== self::CODE)
-                || (self::unsentContact($row) && ($forReturn || !isset($row->attempt['dispatch_at'])));
+                || (self::unsentContact($row) && ($forReturn || !isset($row['dispatch_at'])));
         } catch (\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\JsonException|\DomainException) { return false; }
     }
 
-    private static function row(Operation $op, bool $lock): ?ProfileContactOperation
+    private static function row(Operation $op, bool $lock): ?array
     {
-        return ProfileContactOperation::where('operation_id', $op->id)->when($lock, fn ($q) => $q->lockForUpdate())->first();
+        $r = $lock ? Operation::whereKey($op->id)->lockForUpdate()->firstOrFail() : $op;
+        $step = $r->contact_step;
+        if ($r->getRawOriginal('contact_step') !== null && !$step) { throw new \DomainException('Profile step unavailable.'); }
+        return $step;
     }
 
-    private static function bound(ProfileContactOperation $row, Operation $op, bool $checkPayload = true, bool $cleared = false): bool
+    private static function bound(array $row, Operation $op, bool $checkPayload = true, bool $cleared = false): bool
     {
         $domain = $op->domain;
-        $parent = $row->attempt['parent_claim'] ?? null;
-        return is_string($parent) && preg_match('/^[a-f0-9]{32}$/D', $parent) && $domain && $row->user_id === (int) $domain->user_id && $row->server_id === $op->server_id
-            && $row->account_fingerprint === $op->account_fingerprint && $row->authority_generation === $op->authority_generation
+        $parent = $row['parent_claim'] ?? null;
+        return is_string($parent) && preg_match('/^[a-f0-9]{32}$/D', $parent) && $domain && $domain->server_id === $op->server_id
+            && $domain->account_fingerprint === $op->account_fingerprint
             && $domain->authority_generation === $op->authority_generation && $parent === $op->acquisitionAttempt()?->claimKey()
             && (!$checkPayload || ($cleared
-                ? AcquisitionAuthority::bindPayloadDigest($op, $domain, $row->payload_digest) === $op->request_fingerprint
-                : $row->payload_digest === OperationClaims::payloadDigest($op)));
+                ? AcquisitionAuthority::bindPayloadDigest($op, $domain, $row['payload_digest']) === $op->request_fingerprint
+                : $row['payload_digest'] === OperationClaims::payloadDigest($op)));
     }
 
-    private static function saved(ProfileContactOperation $row): bool
+    private static function saved(array $row): bool
     {
-        $a = $row->attempt;
-        return in_array($row->state, ['created', 'verified'], true) && ($a['seal'] ?? null) === 'sealed'
-            && ($a['send_state'] ?? null) === 'possibly_sent' && isset($a['worker_key'], $a['dispatch_at'], $a['received_at'])
-            && is_string($a['provider_id'] ?? null) && preg_match('/^[1-9][0-9]{0,19}$/D', $a['provider_id']);
+        return in_array($row['state'] ?? null, ['created', 'verified'], true) && ($row['seal'] ?? null) === 'sealed'
+            && ($row['send_state'] ?? null) === 'possibly_sent' && isset($row['worker_key'], $row['dispatch_at'], $row['received_at'])
+            && is_string($row['provider_id'] ?? null) && preg_match('/^[1-9][0-9]{0,19}$/D', $row['provider_id']);
     }
 
     /** Nothing reached NameSilo for this order. $retry also requires the contact step to be able to run again, which
@@ -111,27 +113,23 @@ final class ContactProfileHold
             ||array_diff(array_keys($attempt->history()),['capacity_deferrals'])||!AcquisitionRetryProof::localDeferrals($attempt->history())
             ||array_intersect_key($op->receiptFunding(),['claim'=>true,'seal'=>true])
             ||array_key_exists('dispatch_attempted_at',$op->operationPolicy())){return false;}
-        // An order that never made a contact row may have used the older direct sender, which kept no record of a send.
+        // A missing step is not proof that the older direct sender sent nothing.
         try{$row=self::row($op,DB::transactionLevel()>0);}
-        catch(\Illuminate\Database\QueryException){return false;} // No contact ledger installed: no proof.
-        $r=$row?->attempt??[];
-        if(!$row||$row->authority_generation!==$op->authority_generation||$row->account_fingerprint!==$op->account_fingerprint
-            ||($retry&&$row->payload_digest!==OperationClaims::payloadDigest($op))
-            ||($r['parent_claim']??null)!==$attempt->claimKey()){return false;}
+        catch(\Illuminate\Database\QueryException|\Illuminate\Contracts\Encryption\DecryptException|\DomainException){return false;}
+        if(!$row||!self::bound($row,$op,checkPayload:$retry)){return false;}
         return self::unsentContact($row, $retry);
     }
 
-    private static function unsentContact(ProfileContactOperation $row, bool $retry = false): bool
+    private static function unsentContact(array $row, bool $retry = false): bool
     {
-        $a = $row->attempt;
-        if (array_intersect_key($a, array_fill_keys(['provider_id', 'received_at', 'profile_id', 'observed_at'], true))) {
+        if (array_intersect_key($row, array_fill_keys(['provider_id', 'received_at', 'observed_at'], true))) {
             return false;
         }
-        return match ($row->state) {
-            'ready' => ($a['seal'] ?? null) === 'absent' && ($a['send_state'] ?? null) === 'definitely_unsent'
-                && !isset($a['worker_key']) && !isset($a['dispatch_at']),
+        return match ($row['state'] ?? null) {
+            'ready' => ($row['seal'] ?? null) === 'absent' && ($row['send_state'] ?? null) === 'definitely_unsent'
+                && !isset($row['worker_key']) && !isset($row['dispatch_at']),
             // The dispatch timestamp precedes consumption. Only the worker's terminal proof can settle it as unsent.
-            'unsent' => !$retry && ($a['execution'] ?? null) === 'definitely_unsent',
+            'unsent' => !$retry && ($row['execution'] ?? null) === 'definitely_unsent',
             default => false,
         };
     }

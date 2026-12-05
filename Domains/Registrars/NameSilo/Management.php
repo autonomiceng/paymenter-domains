@@ -132,7 +132,7 @@ class Management extends ManagementProtocol
         if (in_array($r->action, ['contacts','contact_profile'], true)) { $this->contactsAllowed($r->name, $r->domainId); }
         $this->owned($r, $c);
         if ($r->action === 'contacts') {
-            $profile = ManagementProfiles::resolve($r, $c->now()); $this->profile($r, $c, $profile->details['provider_id']);
+            $this->profile($r, $c, ManagementProfiles::resolve($r, $c->now()));
         }
         $p=$r->payload();
         if (str_starts_with($r->action,'glue_')) {
@@ -148,9 +148,9 @@ class Management extends ManagementProtocol
         if ($r->action === 'nameservers') { foreach ($p['nameservers'] as $i => $ns) { $args['ns'.($i + 1)] = $ns; } }
         elseif ($r->action === 'contact_profile') { $args = RegistrationProfiles::parameters($p['contact']); }
         elseif ($r->action === 'contacts') {
-            $profile = ManagementProfiles::resolve($r, $c->now());
+            $id = ManagementProfiles::resolve($r, $c->now());
             $roles = ['registrant'=>'registrant','admin'=>'administrative','tech'=>'technical','auxbilling'=>'billing'];
-            foreach ($p['role'] === 'all' ? ContactDetails::ROLES : [$p['role']] as $role) { $args[$roles[$role]] = $profile->details['provider_id']; }
+            foreach ($p['role'] === 'all' ? ContactDetails::ROLES : [$p['role']] as $role) { $args[$roles[$role]] = $id; }
         }
         if (str_starts_with($r->action,'glue_')) {
             $host=substr($p['host'],0,-strlen('.'.$r->name));
@@ -190,9 +190,9 @@ class Management extends ManagementProtocol
             case 'contact_profile':
                 if (!self::id($r->profileId)) { break; }
                 $this->profile($r, $c, $r->profileId);
-                $facts = ['local_profile_id' => ManagementProfiles::retain($r, $p['contact'])]; $ok = true; break;
+                $facts = ['profile_id' => $r->profileId]; $ok = true; break;
             case 'contacts':
-                $profile = ManagementProfiles::resolve($r, $c->now()); $id = $profile->details['provider_id']; $this->profile($r, $c, $id);
+                $id = ManagementProfiles::resolve($r, $c->now()); $this->profile($r, $c, $id);
                 $roles = ['registrant'=>'registrant','admin'=>'administrative','tech'=>'technical','auxbilling'=>'billing']; $ok = true;
                 foreach ($p['role'] === 'all' ? ContactDetails::ROLES : [$p['role']] as $role) { if (($facts['contact_ids'][$roles[$role]] ?? null) !== $id) { $ok = false; } }
                 $facts = ['contact_ids' => $facts['contact_ids'], 'association_confirmed' => $ok]

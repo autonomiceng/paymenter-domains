@@ -4,7 +4,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Management\Contacts\ContactProfiles;
 /** Fresh creation/readback only. No account-inventory adoption, shared update or provider-ID input. */
 final class RegistrationProfiles
 {
@@ -41,8 +40,7 @@ final class RegistrationProfiles
     {
         $op = Operation::where('operation_key', $operationKey)->sole();
         if (OperationClaims::payloadDigest($op) !== $digest) { throw new \DomainException('Profile payload changed.'); }
-        $profile = $this->operations->profile($op);
-        return ContactProfiles::roles($this->binding, (int) $op->domain->user_id, array_fill_keys(ContactDetails::ROLES, (int) $profile->id));
+        return array_fill_keys(['registrant', 'administrative', 'technical', 'billing'], $this->operations->profile($op));
     }
     public static function parameters(#[\SensitiveParameter] array $c): array
     {

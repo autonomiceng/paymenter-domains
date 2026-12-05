@@ -46,7 +46,7 @@ final class NativeUserDeletion
             $domains=Domain::where(fn($q)=>$q->whereIn('user_id',$ids)->orWhereIn('service_id',$services->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
             $operations=Operation::where(fn($q)=>$q->whereIn('domain_id',$domains->pluck('id'))->orWhereIn('service_id',$services->pluck('id'))->orWhereIn('invoice_id',$invoices->pluck('id')))->orderBy('id')->lockForUpdate()->get(['id']);
             // Native user deletion cascades invoices. No core schema change is permitted here, so retain the owner.
-            if($invoices->isNotEmpty()||DB::table(ProfileContactSchema::TABLE)->whereIn('user_id',$ids)->exists()){self::refuse($user,self::RETAINED);}
+            if($invoices->isNotEmpty()){self::refuse($user,self::RETAINED);}
             if($domains->isNotEmpty()||$operations->isNotEmpty()||$services->contains(fn($s)=>NativeIdentity::routed($s))){self::refuse($user,self::RETAINED);}
             $owner=(int)($user->getRawOriginal('id')??$user->id);
             if(!DB::table(UserDeletionSchema::TABLE)->where('user_id',$owner)->lockForUpdate()->exists()){
@@ -55,7 +55,6 @@ final class NativeUserDeletion
             $audit = DB::table('domains_audit')->where('user_id', $owner);
             DB::table(RetentionSchema::MARKS)->where('family', 'domain_audit')->whereIn('source_id', (clone $audit)->select('id'))->delete();
             $audit->delete();
-            DB::table('domains_contact_profiles')->where('user_id', $owner)->delete();
             DB::table(RetentionSchema::COLD)->where('user_id', $owner)->delete();
             User::find($owner)?->properties()->whereIn('key', [...ContactDetails::REQUIRED_PROPERTIES, 'company_name', 'address2'])->delete();
         };

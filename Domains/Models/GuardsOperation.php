@@ -12,6 +12,10 @@ trait GuardsOperation
 {
     protected static function booted(): void
     {
+        static::saving(static function (self $operation): void {
+            // A new row may carry empty copies (replicate); only the profile writer sets a value.
+            foreach (['contact_step', 'profile_fingerprint'] as $c) { if ($operation->isDirty($c) && ($operation->exists || $operation->getAttributes()[$c] !== null)) { throw new \DomainException('Profile operation authority required.'); } }
+        });
         static::saving(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\ManagementProgressIndex::capture($operation));
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::guard($operation));
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::guard($operation));

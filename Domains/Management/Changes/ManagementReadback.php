@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ReadToken;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EntryDeadline, FreshTransaction, HoldingLocks,
-    ManagementEvidence, ObservationProjection, OperationClaims, ReadDeferred, RequestAlerts, Runtime, StaffOperationReview, StaffReviewRefused};
+    ManagementEvidence, ObservationProjection, OperationClaims, ProfileContactOperations, ReadDeferred, RequestAlerts, Runtime, StaffOperationReview, StaffReviewRefused};
 
 trait ManagementReadback
 {
@@ -85,6 +85,11 @@ trait ManagementReadback
             $facts = $result->facts(); $ack = $op->attempt['management_ack'] ?? [];
             $email=$op->action==='auth_code_email'&&($ack['email_accepted']??null)===true&&($result->confirmed||$result->emailAccepted); $confirmed=$result->confirmed&&$op->action!=='auth_code_email';
             $ok = ($confirmed || $email) && ($op->action!=='contact_profile'||isset($ack['profile_id'])) && (!in_array($op->action,['privacy_purchase','privacy_renew'],true) || isset($ack['order_id']));
+            if ($ok && $op->action === 'contact_profile') {
+                if (($facts['profile_id'] ?? null) !== $ack['profile_id']) { throw new \DomainException('Profile readback identity changed.'); }
+                ProfileContactOperations::retainId($op, AccountBindings::binding($l['account']), $ack['profile_id']);
+                unset($facts['profile_id']); // The original acknowledgement already retains the ID.
+            }
             $projection=$l['domain']->observation??[]; $sequence=($projection['management_sequence']??0)+1;
             $entry = ['sequence'=>$sequence,'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'action' => $op->action,
                 'at' => $this->clock->now()->format(DATE_ATOM), 'correction_link' => $op->policy['management']['correction_link'] ?? null, 'confirmed' => $confirmed, 'email_accepted' => $email, 'facts' => $facts];

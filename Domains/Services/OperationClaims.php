@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, SealPreflight, WriteG
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, BalanceRetry, DispatchReadiness, Disposition, DriverResult,
     Money, Query, RequestContext, ResultReason, SendFailure, SendState};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, ProfileContactOperation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult,
     AcquisitionRetryProof, AcquisitionWindow, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, Transition, WireOutcome};
 
@@ -204,7 +204,7 @@ final class OperationClaims
     }
 
     private function recoverUnsent(Operation $op, Domain $domain, Collection $all, InvoiceFunding $funding,
-        Server $server, Account $account, ?ProfileContactOperation $contact): ?array
+        Server $server, Account $account, ?array $contact): ?array
     {
         $prior = AcquisitionAttempt::of((int) $op->id, $op->action, true);
         $continuation = AcquisitionResult::continuation($op, true);
@@ -230,7 +230,7 @@ final class OperationClaims
             $admission = $contact === null ? AcquisitionAdmission::WorkerRecovery : AcquisitionAdmission::SavedContactRecovery;
             $outcome = AcquisitionResult::admit($op, $admission, $continuation->revision, $prior->facts->token, $this->clock,
                 fn (\DateTimeImmutable $at) => $this->startWorker($op, $prior, $digest, $paid, $at, $contact !== null),
-                expectedContact: $contact === null ? null : (int) $contact->id);
+                expectedContact: $contact['claim_key'] ?? null);
             if ($outcome === AcquisitionAdmissionOutcome::Unavailable) {
                 $this->holdRecovered($op, $prior, $window->blockedReason($now), $now);
             }

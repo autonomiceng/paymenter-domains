@@ -14,10 +14,10 @@ or route reference qualifies for this conservative selection; it does not establ
 that the changed marker branch executes in that test. No suite category is selected
 as a substitute for this dependency inventory.
 
-The command below selects the 228 offline tests (217 regular and 11 installed) through
-the existing selector. Run installed tests with the full resource slot. The two
-MariaDB scenario registrations are recorded separately below; they require a supplied
-MariaDB environment and are not included in offline pass counts.
+The command below selects the offline tests through the existing selector. Run installed
+tests with the full resource slot. The two MariaDB scenario registrations are recorded
+separately below; they require a supplied MariaDB environment and are not included in
+offline pass counts.
 
 ```sh
 python3 scripts/test.py --jobs 2 --only \

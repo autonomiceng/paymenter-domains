@@ -126,7 +126,7 @@ foreach(['owner','profile'] as $drift){
     $op=$submit($d,$driver,'contacts',$input);$management->run($op->id,$driver);Cache::flush();
     $stage=$d->operations()->where('action','contact_profile')->sole();
     if($drift==='owner'){\Illuminate\Support\Facades\DB::table('services')->where('id',$d->service_id)->update(['user_id'=>commerceUser()->id]);}
-    else{$id=$stage->attempt['management_reads'][0]['facts']['local_profile_id'];\Illuminate\Support\Facades\DB::table('domains_contact_profiles')->where('id',$id)->update(['user_id'=>commerceUser()->id]);}
+    else{\Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$stage->id)->update(['profile_fingerprint'=>null]);}
     try{$management->run($op->id,$driver);}catch(DomainException){}
     same(['contactAdd'],array_column($writes(),0),'Drift cannot associate a profile');
 }

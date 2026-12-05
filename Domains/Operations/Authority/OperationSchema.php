@@ -52,6 +52,9 @@ final class OperationSchema extends TableSchema
                 $t->string('safe_code', 64)->nullable();
                 $t->unsignedBigInteger('transition_revision')->default(0);
                 $t->longText('attempt')->nullable();
+                $t->longText('contact_step')->nullable();
+                $t->char('profile_fingerprint', 64)->nullable();
+                $t->unique(['server_id', 'profile_fingerprint'], $t->getTable().'_profile_u');
                 $t->longText('funding')->nullable();
                 $t->string('provider_order_id', 128)->nullable();
                 $t->unsignedBigInteger('authorized_by')->nullable();

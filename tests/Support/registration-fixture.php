@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainOperat
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
-\Paymenter\Extensions\Servers\Domains\Services\ContactProfileSchema::install();
 $registration = (object) ['query' => null, 'calls' => [], 'reads' => [], 'purchases' => [], 'mode' => '', 'profile' => [], 'id' => 100];
 $registry = new RegistrarRegistry;
 $verifier = new class implements AccountVerifier {
