@@ -7,7 +7,7 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, InvoiceMoney, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingDeparture, HoldingLocks, InvoiceMoney, PricingRule, Refunds};
 
 // Both gateway ports use only process-local observations. The native runner disables network I/O.
 class InvariantReceiptGateway extends MoneyReceiptGateway
@@ -422,6 +422,39 @@ DB::transaction(static function() use ($probe): void {
     expect($refused, 'Gateway currency mismatch throws before projecting money');
 });
 DB::table('domains_obligation_alerts')->where('alert_key',hash('sha256','synthetic_hold'))->update(['resolved_at'=>$clock->now()->getTimestamp()]);
+// AE's invoice ledger can contain a captured receipt with no native posting, even after disabling the gateway.
+class DiscoveryRecoveryGateway extends InvariantReceiptGateway {
+    public static array $ledger = [];
+    public function receiptLedgerProjection(Invoice $invoice,string $extension='InvariantReceipt'):array {
+        if(self::$unreadable){throw new RuntimeException('Synthetic unreadable ledger');}
+        return array_values(array_filter(self::$ledger,fn($entry)=>$entry['invoice_id']===(int)$invoice->id));
+    }
+}
+class_alias(DiscoveryRecoveryGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+[$unpostedOp, , , $unpostedInvoice] = $makeRenewal('money-unposted-placeholder.com', false);
+$cycles->retireUnpaid($unpostedOp->id);
+$discoveryGateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic discovery','type'=>'gateway','enabled'=>false]);
+same(true,InvoiceMoney::project($unpostedInvoice)['settled'],'A readable empty ledger leaves unpaid closure settled');
+DiscoveryRecoveryGateway::$ledger = [['invoice_id'=>(int)$unpostedInvoice->id,'user_id'=>(int)$unpostedInvoice->user_id,
+    'currency'=>'USD','payment_intent_id'=>'synthetic_unposted','allocation_key'=>'excess','state'=>'pending','amount_minor'=>1000]];
+$before=$balance();$sends=MoneyReceiptGateway::$sends;
+$projected=InvoiceMoney::projectBatch([$unpostedInvoice],[],[$unpostedOp->fresh()]);
+same(null,$projected[$unpostedInvoice->id],'An all-unposted receipt is unknown, not settled');
+$discoveryGateway->delete();
+same(null,InvoiceMoney::projectBatch([$unpostedInvoice],[],[$unpostedOp->fresh()])[$unpostedInvoice->id],'A deleted gateway still exposes its unposted receipt');
+$discoveryGateway->restore();
+$departure=HoldingDeparture::preview($unpostedOp->domain,$clock->now()->getTimestamp());
+same([HoldingDeparture::UNREADABLE,(int)$unpostedInvoice->id],[$departure['block']['line'],$departure['block']['invoice']], 'Departure cannot skip the unposted receipt as settled history');
+$refused=false;
+try{$refunds->creditRejected($unpostedOp->id);}catch(DomainException){$refused=true;}
+expect($refused,'The writer refuses the unmatched all-unposted receipt');
+same([$before,$sends,[]],[$balance(),MoneyReceiptGateway::$sends,$unpostedOp->fresh()->funding['late_credits']??[]],'Unknown money permits no returns or credit');
+expect(DB::table('domains_obligation_alerts')->where('operation_id',$unpostedOp->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),
+    'The unposted receipt retains repair evidence');
+DiscoveryRecoveryGateway::$ledger=[];
+DiscoveryRecoveryGateway::$unreadable=true;
+same(null,InvoiceMoney::projectBatch([$unpostedInvoice],[],[$unpostedOp->fresh()])[$unpostedInvoice->id],'An unreadable gateway is not settled');
+DiscoveryRecoveryGateway::$unreadable=false;
 // A closed-invoice gateway row can commit before the native receipt. Refuse the whole
 // payout until both identities are present; skipping it could conceal a return or loss.
 [$orphanOp, , , $orphanInvoice] = $makeRenewal('money-orphan-ledger-placeholder.com', false);
@@ -625,18 +658,11 @@ $regression('C2 locked load recovers increase',static function()use($sharedLoss,
     same($snapshot,[$b->fresh()->funding,$balance()],'Load replay changes nothing');
 });
 // Discovery finds history on its first sweep, retries failures before new pages and keeps its cursor atomic.
-class DiscoveryRecoveryGateway extends InvariantReceiptGateway {
-    public function receiptLedger(Invoice $invoice,string $extension='InvariantReceipt'):array {return $this->receiptLedgerProjection($invoice,$extension);}
-    public function receiptLedgerProjection(Invoice $invoice,string $extension='InvariantReceipt'):array {
-        if(self::$unreadable){throw new RuntimeException('Synthetic unreadable ledger');}return self::$ledger;
-    }
-}
-class_alias(DiscoveryRecoveryGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
-$discoveryGateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic discovery','type'=>'gateway','enabled'=>true]);
+$discoveryGateway->update(['enabled'=>true]);
 $otherOut=$new('recovery-other-invoice-placeholder.com');$otherOut->update(['state'=>'held','safe_code'=>'staff_review']);
 $op=$new('recovery-history-placeholder.com');$entry=$loss($op,300,'synthetic_historical');$entry['updated_at']=2;
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$discoveryGateway->id]);
-InvariantReceiptGateway::$ledger=[$entry];InvariantReceiptGateway::$lostRows=[$entry];
+DiscoveryRecoveryGateway::$ledger=[$entry];InvariantReceiptGateway::$lostRows=[$entry];
 DB::table('settings')->where('key','domains_dispute_scan')->update(['value'=>'{"at":0,"key":""}']);
 InvariantReceiptGateway::$unreadable=true;$recovery->sweep();InvariantReceiptGateway::$unreadable=false;
 $retry=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','dispute_recovery')->sole();
@@ -647,7 +673,7 @@ $state=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->ge
 same($state,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->get()->toJson(),'Replaying discovery makes no evidence changes');
 $cursor=\App\Models\Setting::where('key','domains_dispute_scan')->value('value');
 $failCursor=true;\App\Models\Setting::saving(static function($setting)use(&$failCursor):void{if($failCursor&&$setting->key==='domains_dispute_scan'){throw new RuntimeException('Synthetic cursor failure');}});
-$bad=[...$entry,'allocation_key'=>'stripe:dispute:synthetic_atomic_failure'];InvariantReceiptGateway::$ledger=[$bad];
+$bad=[...$entry,'allocation_key'=>'stripe:dispute:synthetic_atomic_failure'];DiscoveryRecoveryGateway::$ledger=[$bad];
 try{$recovery->recover($bad,['at'=>3,'key'=>'synthetic_failed_cursor']);throw new LogicException('Expected failed evidence transaction');}catch(RuntimeException $e){same('Synthetic cursor failure',$e->getMessage(),'Evidence transaction failure is surfaced');}
 $failCursor=false;
 same($cursor,\App\Models\Setting::where('key','domains_dispute_scan')->value('value'),'A failed evidence transaction never advances discovery');
@@ -655,7 +681,7 @@ same(0,DB::table('domains_obligation_alerts')->whereIn('alert_key',[DisputeRecov
 
 $before=$balance();$refunds->refundHeld($staff,(int)$otherOut->id,'customer_cancelled');
 same($before,$balance(),'The customer hold blocks money out on another Domains invoice');
-InvariantReceiptGateway::$ledger=[$entry];
+DiscoveryRecoveryGateway::$ledger=[$entry];
 AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_historical'))->value('id'));
 $refunds->creditRejected((int)$otherOut->id);
 same($before+PricingRule::minor($otherOut->amount),$balance(),'Releasing the hold permits money out on other invoices');

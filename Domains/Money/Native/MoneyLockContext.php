@@ -13,6 +13,7 @@ final class MoneyLockContext
 {
     private bool $open = true;
     private array $facts = [];
+    private ?array $receiptGateways = null;
 
     private function __construct(private readonly Connection $connection, private readonly ?int $invoiceId) {}
 
@@ -43,6 +44,13 @@ final class MoneyLockContext
     public function operation(int $id): ?Operation
     {
         return $this->facts()['operations']->firstWhere('id', $id);
+    }
+
+    /** Reuse gateway discovery within this decision, never the receipt ledger itself. */
+    public function receiptGateways(\Closure $discover): array
+    {
+        $this->invoiceId();
+        return $this->receiptGateways ??= $discover();
     }
 
     /** Adapter for the shared holding policies that also accept advisory reads. */
