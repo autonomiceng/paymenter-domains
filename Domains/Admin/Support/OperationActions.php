@@ -154,7 +154,8 @@ final class OperationActions
             'replacement'=>$op->action==='renew'&&$op->state==='rejected',
             'disposition'=>self::closable($op),
             'mark_failed'=>StaffOperationWrites::failable($op),
-            'resume_reads'=>in_array($op->action,['register','transfer','renew'],true)&&in_array($op->state,['running','pending','uncertain','held'],true)&&self::readLimit($op),
+            'resume_reads'=>in_array($op->action,['register','transfer','renew'],true)&&in_array($op->state,['running','pending','uncertain','held'],true)&&self::readLimit($op)
+                &&($op->action!=='renew'||\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::resumeRefusal($op,app(Clock::class))===null),
             'recheck'=>in_array($op->action,['register','transfer','renew'],true)
                 ?in_array($op->state,['running','pending','uncertain','held'],true)&&!self::readLimit($op)
                 :DomainManagement::canReconcile($op,app(Clock::class)->now()),

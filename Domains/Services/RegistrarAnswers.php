@@ -36,6 +36,9 @@ final class RegistrarAnswers
             return true;
         } catch (DecryptException|\DomainException|\JsonException) { return false; }
     }
+    /** Both refund permissions are required for a negative answer, even before returning payment. */
+    public static function canRecordNotProcessed(?\App\Models\User $staff): bool
+    { return $staff !== null && $staff->hasPermission('admin.domains.manage') && $staff->hasPermission('admin.invoices.update'); }
     public static function notProcessedReason(Operation $op): string
     { return $op->registrar_key === 'enom' ? 'enom_not_processed' : 'registrar_not_processed'; }
     /** Saved answers, status checks and transfer follow-ups depend on these exact serialized inputs.
@@ -297,7 +300,7 @@ final class RegistrarAnswers
         }
         if($transfer){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input)];}
         if($outcome==='not_processed'){
-            if(!$l['staff']->hasPermission('admin.domains.manage')||!$l['staff']->hasPermission('admin.invoices.update')){throw new \DomainException('Refund permission required.');}
+            if(!self::canRecordNotProcessed($l['staff'])){throw new \DomainException('Refund permission required.');}
             if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l);}
         }
         return [$op, $d, $attempt, $answer, $facts, $prior, $now];

@@ -242,8 +242,11 @@ $renewPage->callAction('recheck')->assertNotified('Registrar checked')->assertSe
 same('succeeded',$readRenew->fresh()->state,'Renewal readback completes original attempt');
 commerceReject(fn()=>$run($readRenew->fresh(),'disposition'));
 [$limitRenew,,$binding]=$makeRenewal(placeholderComFixtureName('staff-renewal-resume-limit-placeholder.com'));$runRenewal($limitRenew,$binding);$limitRenew->refresh();
-$policy=$limitRenew->policy;$policy['renewal_resumptions']=array_fill(0,20,['prior_polls'=>5,'at'=>$clock->now()->format(DATE_ATOM)]);$limitRenew->update(['policy'=>$policy]);
+$policy=$limitRenew->policy;$policy['renewal_polls']=5;$policy['renewal_resumptions']=array_fill(0,20,['prior_polls'=>5,'at'=>$clock->now()->format(DATE_ATOM)]);$limitRenew->update(['policy'=>$policy]);
 commerceReject(fn()=>$run($limitRenew,'resume_reads'));
+expect(OperationActions::readLimit($limitRenew->fresh()),'Exhausted renewal remains stopped');
+same([false,false],[$shown($limitRenew,'resume_reads'),$shown($limitRenew,'recheck')],'An exhausted resume budget offers neither status action');
+expect(!in_array(RequestFacts::notice($limitRenew->fresh())['action']??null,['resume_reads','recheck'],true),'Stopped notice offers no unavailable status action');
 commerceReject(fn()=>$limitRenew->fresh()->update(['policy'=>array_diff_key($limitRenew->fresh()->policy,['renewal_resumptions'=>true])]));
 // An Enom lost reply reads the domain first. The read keeps facts only: no charge, completion or money change.
 [$lost,$binding]=$prepare(placeholderComFixtureName('staff-lost-read-placeholder.com'),'absent');
@@ -423,6 +426,10 @@ try {
     ]);
     same(1, $observations->delete(), 'The lost renewal retained one positive observation');
     same(['accepted', 'not_processed'], $renewalAnswerOptions(), 'A lost reply without proof offers both answers');
+    foreach (['admin.domains.manage','admin.invoices.update'] as $missing) {
+        $staff->role->update(['permissions'=>array_values(array_diff([...$all,Staff::POLICY,'admin.domains.settings.enom_answer'],[$missing]))]);
+        same(['accepted'], $renewalAnswerOptions(), 'Answer staff without either refund permission can only record processed');
+    }
 } finally { DB::rollBack(); }
 same(['accepted'], $renewalAnswerOptions(), 'A lost reply with retained expiry proof offers only the processed answer');
 // The copied details survive any account name: a quote or an entity in it never cuts the text or becomes markup.

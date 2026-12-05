@@ -209,6 +209,16 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
         same([$before, null, null], [nativeFinancialSnapshot($op), $op->funding['refund'] ?? null, $op->funding['refund_authorization'] ?? null],
             'Saving a negative registration answer commits no return or authorization');
         if ($scenario === 'not_processed') {
+            $permissions = $role->permissions; $viewer = Auth::user();
+            $row = DB::table('domains_operation_attempts')->where('id',$sealed->token->attemptId); $saved = $row->value('purchase_evidence');
+            try {
+                $row->update(['purchase_evidence'=>$sealed->purchaseEvidence->encrypted(1)]);
+                $op->refresh(); expect(RegistrarAnswers::correction($op),'New evidence revision requires a corrected answer');
+                $role->update(['permissions'=>array_values(array_diff($permissions,['admin.invoices.update']))]); Auth::setUser($staff);
+                $refusal = null; try { $settings->run($review($op),$input($op,'not_processed'),$clock->now()); } catch (DomainException $e) { $refusal = $e->getMessage(); }
+                same('Refund permission required.', $refusal, 'Corrected answer still requires refund permission');
+                expect(!EnomAnswerAction::make($op,Review::stamp($op->server_id,null))->isVisible(),'Correction with no permitted outcome is hidden');
+            } finally { $row->update(['purchase_evidence'=>$saved]); $role->update(['permissions'=>$permissions]); $op->refresh(); Auth::setUser($viewer); }
             ObservationSchema::install(); MoneyWorkSchema::install(); ReminderSchema::install();
             $account = Account::where('server_id', $op->server_id)->sole();
             DB::table('domains_observation_queues')->insertOrIgnore(['server_id'=>$account->server_id,'account_fingerprint'=>$account->account_fingerprint]);
