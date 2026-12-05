@@ -145,13 +145,13 @@ same($before,$credit(),'Confirmed gateway refund leaves account credit alone');
 // A bank can fail a previously succeeded refund. The gateway reclassifies that same return as credit.
 $key=array_key_last(MoneyReceiptGateway::$returns);$sends=MoneyReceiptGateway::$sends;
 MoneyReceiptGateway::$returns[$key]['state']='review';
-$refunds->creditRejected($original->id);same('review',array_values($original->fresh()->funding['receipt_return_results'])[0]['state'],'Disputed late failure remains visible without another payment');
+$returnState=static fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::allocations($original->fresh())[0][1]['state'];
+$refunds->creditRejected($original->id);same('review',$returnState(),'Disputed late failure remains visible without another payment');
 $negative=InvoiceTransaction::where('transaction_id',MoneyReceiptGateway::$returns[$key]['key'])->sole();$nativeReturn=$negative->getAttributes();
 commerceReject(fn()=>$negative->update(['is_credit_transaction'=>true]));
 MoneyReceiptGateway::credit(App\Models\Invoice::findOrFail($original->invoice_id),$key);
 $afterReturn=$negative->fresh()->getAttributes();same($nativeReturn,array_replace($afterReturn,['is_credit_transaction'=>$nativeReturn['is_credit_transaction']]),'Owned event-free reclassification changes only its flag while the general financial guard remains active');
-same(['amount'=>$original->amount,'currency'=>'USD'],$refunds->creditRejected($original->id),'Resolved gateway review is observed without a new payment');
-same('credited',array_values($original->fresh()->funding['receipt_return_results'])[0]['state'],'Gateway credit replaces the historical refunded outcome');
+$refunds->creditRejected($original->id);same('credited',$returnState(),'Gateway credit replaces the refunded outcome without a new payment');
 same($sends,MoneyReceiptGateway::$sends,'Late refund failure never allocates another return');
 $before+=PricingRule::minor($original->amount);$refunds->creditRejected($original->id);same($before,$credit(),'Gateway fallback is retained once, without a Domains credit');
 // A second worker may observe the plan before the first worker records its gateway result.
@@ -177,7 +177,7 @@ foreach(['reserved','pending','review'] as $outcome){
     $key=array_key_last(MoneyReceiptGateway::$returns);
     $refunds->creditRejected($waiting->id);same($sends+1,MoneyReceiptGateway::$sends,'Unfinished retries preserve one gateway allocation');same($before,$credit(),'Unfinished allocation cannot create bridge credit');
     MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($waiting->invoice_id),$key);
-    same(['amount'=>$waiting->amount,'currency'=>'USD'],$refunds->creditRejected($waiting->id),'Completed original allocation is recovered');
+    $refunds->creditRejected($waiting->id);same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($waiting->fresh()),'Completed original allocation is recovered');
     same(null,$refunds->creditRejected($waiting->id),'Recovered completion returns once');
 }
 // A completed status without its exact native reversal cannot clear the obligation or authorize another credit.
@@ -187,7 +187,7 @@ $refunds->refundHeld($staff,$broken->id,'customer_cancelled');$key=array_key_las
 MoneyReceiptGateway::$returns[$key]['state']='refunded';
 commerceReject(fn()=>$refunds->creditRejected($broken->id));
 MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($broken->invoice_id),$key);
-same(['amount'=>$broken->amount,'currency'=>'USD'],$refunds->creditRejected($broken->id),'Restored native reversal repairs the same allocation');
+$refunds->creditRejected($broken->id);same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($broken->fresh()),'Restored native reversal repairs the same allocation');
 same(null,$refunds->creditRejected($broken->id),'Native reversal repair never duplicates money');
 MoneyReceiptGateway::$outcome='refunded';
 echo "Account credit, retry, staff rights, mixed funding and contact disposition passed\n"; $nativeSuccessful=true;

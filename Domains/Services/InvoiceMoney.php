@@ -186,15 +186,12 @@ final class InvoiceMoney
                     if (!$r || $r['gateway_id'] !== $a['gateway_id'] || $r['receipt'] !== $a['receipt']) { throw new \DomainException('Return receipt identity changed.'); }
                     $key = $identity($a['gateway_id'], $a['receipt'], $a['gateway_key'] ?? $a['key']);
                     if (isset($allocations[$key])) { throw new \DomainException('Duplicate receipt allocation.'); }
-                    $result = $funding['receipt_return_results'][$a['key']] ?? [];
-                    if (isset($result['amount_minor']) && $result['amount_minor'] !== $a['amount_minor']) { throw new \DomainException('Return result amount changed.'); }
-                    $entry = $entries[$key] ?? null;
-                    if ($entry && (int)$entry['amount_minor'] !== $a['amount_minor']) { throw new \DomainException('Receipt allocation amount changed.'); }
-                    $localState = $result['state'] ?? null;
-                    if (in_array($localState, ['void','released'], true) && ($entry['state'] ?? null) !== 'void'
-                        || ($entry['state'] ?? null) === 'void' && (in_array($localState, ['pending','refunded','credited'], true) || isset($result['refund_id'])
-                            || isset($result['key']) && $result['key'] !== ($entry['return_key'] ?? null))) { throw new \DomainException('Void receipt return changed.'); }
-                    $allocations[$key] = [$id, $a['amount_minor'], $localState === 'released' ? $result : ($entry ?? $result)];
+                    // The owner's row is the only return state; a missing one is unreadable, never available funds.
+                    $entry = $entries[$key] ?? throw new \DomainException('Receipt return is missing from the ledger.');
+                    if ((int)$entry['amount_minor'] !== $a['amount_minor']) { throw new \DomainException('Receipt allocation amount changed.'); }
+                    $release = $funding['released'][$a['key']] ?? null;
+                    if ($release !== null && $entry['state'] !== 'void') { throw new \DomainException('Void receipt return changed.'); }
+                    $allocations[$key] = [$id, $a['amount_minor'], $entry, $release];
                     $split[$id] = ($split[$id] ?? 0) - $a['amount_minor'];
                 }
                 $minor = ($plan['to'] ?? null) === 'original_payment' ? ReceiptReturns::bridge($plan) : PricingRule::minor($plan['amount']);
@@ -212,23 +209,23 @@ final class InvoiceMoney
                 $receipts[$id]['recovered'] += $recovery['removed_minor'];
             }
         }
-        // Gateway rows survive a crash before Domains saves a result, including gateway-owned excess returns.
+        // Gateway rows no plan names, including gateway-owned excess returns.
         foreach ($entries as $key=>$entry) {
             if (str_starts_with($entry['allocation_key'], 'stripe:') || isset($allocations[$key])) { continue; }
             $ids = array_keys(array_filter($receipts, fn($r)=>$r['gateway_id'] === $entry['gateway_id'] && $r['receipt'] === $entry['payment_intent_id']));
             if (count($ids) !== 1) { throw new \DomainException('Gateway receipt is missing or ambiguous.'); }
-            $allocations[$key] = [$ids[0], (int)$entry['amount_minor'], $entry];
+            $allocations[$key] = [$ids[0], (int)$entry['amount_minor'], $entry, null];
         }
-        foreach ($allocations as [$id, $minor, $result]) {
-            $state = $result['state'] ?? 'reserved';
-            $key = $result['return_key'] ?? $result['key'] ?? null;
+        foreach ($allocations as [$id, $minor, $result, $release]) {
+            $state = $result['state'];
+            $key = $result['return_key'] ?? null;
             $matches = $key === null ? [] : array_filter($negative, fn($r)=>$r['transaction_id'] === $key);
             if (count($matches) > 1) { throw new \DomainException('Duplicate native return identity.'); }
-            if ($matches && in_array($state, ['void','released'], true)) { throw new \DomainException('Void receipt has a native return.'); }
-            if ($state === 'void') { continue; }
-            if ($state === 'released') {
-                if (!is_int($result['credit_minor'] ?? null) || $result['credit_minor'] < 0 || $result['credit_minor'] > $minor) { throw new \DomainException('Released credit needs review.'); }
-                $receipts[$id]['credit'] += $result['credit_minor']; continue;
+            if ($matches && $state === 'void') { throw new \DomainException('Void receipt has a native return.'); }
+            if ($state === 'void') {
+                // A local release is Domains' own write-once credit, zero included.
+                if ($release !== null && (!is_int($release['credit_minor'] ?? null) || $release['credit_minor'] < 0 || $release['credit_minor'] > $minor)) { throw new \DomainException('Released credit needs review.'); }
+                $receipts[$id]['credit'] += $release['credit_minor'] ?? 0; continue;
             }
             if (in_array($state, ['refunded', 'credited'], true)) {
                 if (count($matches) !== 1) { throw new \DomainException('Completed return reversal needs review.'); }
@@ -238,7 +235,7 @@ final class InvoiceMoney
                 if (!empty($result['refund_id'])) { $refunds[$identity($receipts[$id]['gateway_id'], $receipts[$id]['receipt'], $result['refund_id'])] = $minor; }
             } else {
                 $receipts[$id]['reserved'] += $minor;
-                // A known sending key may already have its native row while a local result is stale.
+                // A sending key may already have its native row before the owner records completion.
                 foreach ($matches as $nativeId=>$native) { if (PricingRule::minor($native['amount']) !== -$minor || isset($used[$nativeId])) { throw new \DomainException('Sending return reversal needs review.'); } $used[$nativeId] = true; }
                 if ($state === 'review') { $receipts[$id]['hold'] = true; }
             }

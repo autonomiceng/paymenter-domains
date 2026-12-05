@@ -51,9 +51,9 @@ final class RefundPayment
             self::requireLine($op, $l);
             // Incremental returns do not grant replacement authority or resolve an unseen Auto Pay attempt.
             $net=$l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->sum(fn($row)=>PricingRule::minor($row->amount));
-            if(!RenewalCycles::closedEarly($op)&&$net+ReceiptReturns::completedMinor($op,$l)!==PricingRule::minor($op->amount)){return false;}
             // Owner choices read the plain ledger; billing rechecks it under locks.
-            return self::retiredPool(($l['advisory'] ?? false) ? InvoiceMoney::project((int)$op->invoice_id) : InvoiceMoney::load($l, (int)$op->invoice_id));
+            $money=($l['advisory'] ?? false) ? InvoiceMoney::project((int)$op->invoice_id) : InvoiceMoney::load($l, (int)$op->invoice_id);
+            return (RenewalCycles::closedEarly($op)||$net+ReceiptReturns::completedMinor($op,$money)===PricingRule::minor($op->amount))&&self::retiredPool($money);
         } catch (\PDOException $e) { throw $e; } catch (\Throwable) { return false; }
     }
     private static function retiredPool(array $record): bool
@@ -105,8 +105,9 @@ final class RefundPayment
                 $payments[] = ['id' => (int) $row->id, 'amount_minor' => $minor];
             }
         }
-        $returned=0;
-        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!($l['advisory']??false),fn($q)=>$q->lockForUpdate())->get() as $peer){$returned+=ReceiptReturns::completedMinor($peer,$l);}
+        // Writers read the locked record; advisory callers read the plain projection. Either covers every peer on the invoice.
+        $advisory=$l['advisory']??false;$money=$advisory?InvoiceMoney::project((int)$invoice->id):InvoiceMoney::load($l,(int)$invoice->id);$returned=0;
+        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get() as $peer){$returned+=ReceiptReturns::completedMinor($peer,$money);}
         if ($total <= 0 || $net <= 0 || $net+$returned < $total) { throw new \DomainException('Full net succeeded native funding required.'); }
         return ['invoice_id' => (int) $invoice->id, 'invoice_item_id' => (int) $item->id, 'amount' => $op->amount, 'currency' => 'USD',
             'invoice_total_minor' => $total, 'succeeded_net_minor' => $net, 'payments' => $payments];

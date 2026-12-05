@@ -165,12 +165,8 @@ trait GuardsOperation
             $history=$before[$key]??[];$next=$after[$key]??[];
             if(!is_array($history)||!is_array($next)||!array_is_list($next)||array_slice($next,0,count($history))!==$history){throw new \DomainException('Money evidence is append-only.');}
         }
-        foreach($before['receipt_return_results']??[] as $key=>$result){
-            $next=$after['receipt_return_results'][$key]??null;
-            if(!is_array($next)||in_array($result['state']??null,['credited','released'],true)&&$next!==$result){throw new \DomainException('Receipt returns are retained.');}
-            foreach(['amount_minor','key','refund_id'] as $field){
-                if(isset($result[$field])&&($next[$field]??null)!==$result[$field]){throw new \DomainException('Receipt return identity is frozen.');}
-            }
+        foreach($before['released']??[] as $key=>$release){
+            if(($after['released'][$key]??null)!==$release){throw new \DomainException('Released credit is write-once.');}
         }
         foreach (['auto_pay', 'auto_pay_result'] as $key) {
             if (array_key_exists($key, $before) && (!array_key_exists($key, $after) || $after[$key] !== $before[$key])) {

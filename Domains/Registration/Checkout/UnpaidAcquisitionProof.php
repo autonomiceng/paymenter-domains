@@ -70,7 +70,7 @@ final class UnpaidAcquisitionProof
         $bound = $op->safe_code===self::CODE&&$op->state==='rejected'&&$op->completed_at!==null
             &&$d->status==='cancelled'&&in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'
             &&OperationAttempts::purchaseSend($op)->state===PurchaseSendState::NeverClaimed
-            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_diff(array_keys($op->funding??[]),['late_credits','receipt_return_results'])
+            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_diff(array_keys($op->funding??[]),['late_credits','released'])
             &&!array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])&&!array_key_exists('dispatch_attempted_at',$op->policy??[])
             &&$d->provider_expires_at===null&&$d->provider_domain_id===null&&$d->provider_order_id===null
             &&$op->domain_id===$d->id&&$op->service_id===$d->service_id

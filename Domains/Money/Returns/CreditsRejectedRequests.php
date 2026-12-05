@@ -67,7 +67,7 @@ trait CreditsRejectedRequests
             // Consume the bound staff review before gateway recovery. Deferred work stays queued as automatic work, and staff
             // are told to try again.
             $review?->local(static fn()=>null);$review=null;
-            $returned = ReceiptReturns::resume($id, $this->clock->now(), self::REJECTED, $deferred);
+            $returned = ReceiptReturns::release($id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred && $staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
             $seen->refresh();
             if (ReceiptReturns::malformed($seen) || ReceiptReturns::outstanding($seen)>0 || (!RefundProof::retired($seen, $seen->domain)&&!FundsWaits::closedRenewal($seen,$seen->domain))) { return $returned; }
@@ -77,15 +77,10 @@ trait CreditsRejectedRequests
         $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
             fn (array $l, array $prepared): ?array => $this->creditRejectedLocked($l, $id, $review, $prepared));
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
-        try {
-            if ($decision->error) { throw $decision->error; }
-            $result = $decision->value;
-            if (!ReceiptReturns::plans(Operation::findOrFail($id))) { RefundRepairs::resolved($id, $this->clock->now()->getTimestamp()); return $result; }
-            $resumed = ReceiptReturns::resume($id, $this->clock->now(), self::REJECTED, $deferred);
-        } catch (\Throwable $e) { RefundRepairs::failed($id, $this->clock->now()->getTimestamp()); throw $e; }
-        // Outside the repair catch: a deferral is queued work, not a failure.
-        if ($deferred && $staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
-        return $resumed ?? $result ?? ($returned ?? null);
+        if ($decision->error) { RefundRepairs::failed($id, $this->clock->now()->getTimestamp()); throw $decision->error; }
+        // AE Stripe owns the new return; a later void is released by the next sweep.
+        RefundRepairs::resolved($id, $this->clock->now()->getTimestamp());
+        return $decision->value ?? $returned ?? null;
     }
 
     private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review, array $prepared): ?array

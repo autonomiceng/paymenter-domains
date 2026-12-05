@@ -13,10 +13,10 @@ final class TransferRejections
 {
     public const CODE='transfer_fee_absorbed';
     private static ?array $feeCorrection = null;
-    public static function eligible(Operation $op): bool
+    public static function eligible(Operation $op, ?array $money = null): bool
     {
         if ($op->action !== 'transfer') { return false; }
-        if (RegistrarAnswers::correction($op)) { return true; }
+        if (RegistrarAnswers::correction($op, money: $money)) { return true; }
         $attempt = $op->acquisitionAttempt();
         return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->term===1
             &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&$op->lease_expires_at===null
@@ -29,10 +29,10 @@ final class TransferRejections
             &&!array_intersect(['refund','refund_authorization'],array_keys($op->receiptFunding()))&&!array_key_exists('actual',$op->cost??[]);
     }
     /** Caller holds the staff, account, holding and invoice locks used by RegistrarAnswers. */
-    public static function evidence(Operation $op,array $l,array $input): array
+    public static function evidence(Operation $op,array $l,array $input,?array $money=null): array
     {
         $d=$l['domain'];
-        if(!self::eligible($op)||!$l['staff']->hasPermission('admin.domains.manage')||!$l['staff']->hasPermission('admin.invoices.update')){
+        if(!self::eligible($op,$money)||!$l['staff']->hasPermission('admin.domains.manage')||!$l['staff']->hasPermission('admin.invoices.update')){
             throw new \DomainException('Current transfer and refund permissions required.');}
         if(!in_array($d->status,['transfer_pending','transfer_rejected'],true)||!$d->billing_managed||$d->reservation_name!==$d->domain
             ||$d->provider_expires_at!==null||$d->provider_domain_id!==null||$d->provider_order_id!==null
