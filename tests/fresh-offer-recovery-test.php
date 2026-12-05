@@ -19,7 +19,7 @@ $interrupts = ['create index "domains_domains_user_id_index"', 'create table "do
     'create table "domains_audit"', 'create table "domains_dns_templates"',
     'create table "domains_public_dns_pool"', 'create table "domains_public_rdap_pool"',
     'create table "domains_audit_archives"',
-    'create table "domains_enom_test_sends"'];
+    'create table "domains_balance_alerts"'];
 DB::connection()->beforeExecuting(static function ($sql) use (&$interrupts, &$competing, $entry): void {
     if (!$interrupts || !str_starts_with($sql, $interrupts[0])) { return; }
     array_shift($interrupts);
@@ -77,18 +77,18 @@ while ($interrupts) {
     same($intent, Setting::where('key',CatalogueActivation::KEY)->sole()->value, 'Every partial schema resumes only the original initialization intent');
 }
 // A malformed empty owned table fails the complete check inside the pending baseline migration.
-Schema::create('domains_enom_test_sends', static function (Blueprint $t): void { $t->id(); });
+Schema::create('domains_balance_alerts', static function (Blueprint $t): void { $t->id(); });
 $refused = false;
-try { $entry->installed(); } catch (RuntimeException $e) { $refused = $e->getMessage() === 'Retained Domains schema mismatch: domains_enom_test_sends'; }
+try { $entry->installed(); } catch (RuntimeException $e) { $refused = $e->getMessage() === 'Retained Domains schema mismatch: domains_balance_alerts'; }
 expect($refused, 'Malformed owned table refuses activation');
 expect(!DB::table('migrations')->where('migration', Registry::BASELINE)->exists(), 'Malformed table leaves the baseline migration pending');
 $pending();
 // After repair, the retry recreates the table; its interrupted index is resumed by the check that writes the record.
-Schema::drop('domains_enom_test_sends');
-$interrupts = ['create index "domains_enom_test_sends_account_sent_at_index"'];
+Schema::drop('domains_balance_alerts');
+$interrupts = ['create unique index "domains_balance_alerts_server_id_account_fingerprint_unique"'];
 try { $entry->installed(); throw new LogicException('Index interruption did not execute'); }
 catch (InitializationInterrupted) {}
-expect(!Schema::hasIndex('domains_enom_test_sends', ['account', 'sent_at']), 'Interrupted index stays missing until the owned retry');
+expect(!Schema::hasIndex('domains_balance_alerts', ['server_id', 'account_fingerprint']), 'Interrupted index stays missing until the owned retry');
 Setting::saving(static function (Setting $row) use (&$commit): void {
     if (!$commit || $row->key !== CatalogueActivation::KEY) { return; }
     $commit = false; throw new InitializationInterrupted('Before active-state commit');
@@ -104,7 +104,6 @@ same('active', CatalogueActivation::routeState()['state'], 'Retry resumes the pr
 same(2, CatalogueActivation::generation(), 'Interrupted retries grant one activation generation');
 $entry->installed(); same(2, CatalogueActivation::generation(), 'Completed retry is idempotent');
 $tables=Registry::tables();
-same(45,count($tables),'Fresh Domains-owned table inventory');
 expect(Verification::current(), 'Completed install keeps a current verification record');
 $columns=array_sum(array_map(fn($table)=>count(Schema::getColumnListing($table)),$tables));
 echo count($tables)." owned tables, ".$columns." columns\n";

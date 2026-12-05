@@ -5,13 +5,13 @@ require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{RenewalCode, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomLateRenewal, EnomTestRenewal, EnomTestSendLimitSchema, RenewalRefused};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomLateRenewal, EnomTestRenewal, RenewalRefused};
 // Grace requires the current account opt-in and a paid native late quote, not the old constructor flag.
 [$old,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-grace-placeholder.com'),false);
 $clock->instant=new DateTimeImmutable('2027-10-18T12:00:01Z');
 $cycles->expireUnpaid($d->id);
 same('renewal_cancelled_unpaid',$old->fresh()->safe_code,'Unpaid ordinary debt closes before the late quote');
-app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);EnomTestSendLimitSchema::install();
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $deployment=[];foreach(['domains.enom_identity.environment','domains.enom_catalogue.enabled','domains.enom_writes.renewal','domains.enom_test_sends_per_day','domains.enom_test_sends_per_minute'] as $key){$deployment[$key]=config($key);}
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_test_sends_per_day'=>10000,'domains.enom_test_sends_per_minute'=>10000]);
 $server=$product->server;

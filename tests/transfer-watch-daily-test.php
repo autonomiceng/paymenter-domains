@@ -1,14 +1,14 @@
 <?php
-// MIT, Copyright (c) 2026 Autonomic Engineering. Real parser, account ledger and atomic send guard are needed to test checkout headroom.
+// MIT, Copyright (c) 2026 Autonomic Engineering. Real parser, send guard are needed to test checkout headroom.
 declare(strict_types=1);
 require_once __DIR__.'/bootstrap.php';
 $transferEnvironment=\Paymenter\Extensions\Servers\Domains\Data\Environment::Test;
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,EnomTestSendLimit as Limit,EnomTestSendLimitSchema as Tables,HistoryAcceptances,Runtime};
-app()->instance(Clock::class,$clock);Tables::install();$cohort=[];
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,EnomTestSendLimit as Limit,HistoryAcceptances,Runtime};
+app()->instance(Clock::class,$clock);$cohort=[];
 for($i=0;$i<5;$i++){
     $op=$prepare(placeholderComFixtureName('daily-watch-'.$i.'-placeholder.com'));$observe->fault='pending';$observe->unowned=true;$observe->orders=20;$observe->countSends=true;
     $before=Limit::usage('account-enom')['day'];$r=$reconcile->run($op->id);
@@ -32,13 +32,11 @@ same(false,$r->policy['reconciliation']['staff_alert'],'Recovered ordinary pendi
 app()->instance(ReadLimiter::class,new AccountReadBudget($clock,48));
 $op=$cohort[0];$observe->name=$op->domain->domain;$clock->instant=new DateTimeImmutable('@'.$op->policy['reconciliation']['next_at']);
 // Existing account traffic approaches our transfer headroom floor, independently of minute usage.
-$used=Limit::usage('account-enom')['day'];$rows=[];
-for($i=$used;$i<499;$i++){$rows[]=['account'=>Limit::account('account-enom'),'command'=>'Check','sent_at'=>$clock->now()->getTimestamp()-120];}
-DB::table(Tables::SENDS)->insert($rows);$observe->calls=[];
-// Another send wins after the read budget's precheck. The physical admission must still enforce headroom atomically.
+RateLimiter::increment('domains.enom_test.'.Limit::account('account-enom').':day',86400,499-Limit::usage('account-enom')['day']);$observe->calls=[];
+// Another send wins after the read budget's precheck. The physical admission must still recheck headroom.
 $observe->beforeSend=fn()=>Limit::admit(Environment::Test,'account-enom','Check');
 $r=$reconcile->run($op->id);same([],$observe->calls,'Headroom refusal occurs before a physical transfer read');
-same(500,Limit::usage('account-enom')['day'],'Transfer scope cannot cross half our rolling-day allowance');
+same(500,Limit::usage('account-enom')['day'],'Transfer scope cannot cross half our daily allowance');
 $clock->instant=$clock->now()->modify('+61 seconds');$reconcile->run($op->id);same([],$observe->calls,'A later minute cannot spend checkout daily headroom');
 Limit::admit(Environment::Test,'account-enom','Check');same(501,Limit::usage('account-enom')['day'],'Checkout retains capacity and the narrowed transfer scope does not leak');
-echo "Light pending polling and atomic rolling-day checkout headroom passed.\n";$nativeSuccessful=true;
+echo "Light pending polling and daily checkout headroom passed.\n";$nativeSuccessful=true;

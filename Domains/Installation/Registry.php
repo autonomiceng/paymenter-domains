@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateClaimsSc
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\{AdoptionSchema,BalanceAlertSchema,BalanceSchema,
     ComplimentaryAccountSchema,ContactProfileSchema,DomainAuditSchema,
-    EnomLiveCallSchema,EnomTestSendLimitSchema,FoundationSchema,HistoryLinkSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
+    EnomLiveCallSchema,FoundationSchema,HistoryLinkSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
     ProfileContactSchema,ReminderSchema,RetentionSchema,RuntimeSchema,StaffAlertSchema,StaffAuditSchema,
     UserDeletionSchema};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\{DnsQuotaSchema,RdapQuotaSchema};
@@ -42,7 +42,6 @@ final class Registry
         RdapQuotaSchema::class,
         DnsTemplateClaimsSchema::class,
         StaffAuditSchema::class,
-        EnomTestSendLimitSchema::class,
         UserDeletionSchema::class,
         EnomLiveCallSchema::class,
         StaffAlertSchema::class,

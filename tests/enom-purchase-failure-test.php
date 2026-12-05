@@ -11,11 +11,11 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestSendLimit, EnomTestSendLimitSchema, EnomTestTransfer, OperationClaims, Rdap, RenewalAcceptance, Runtime, StaffOperationReview, StaffOperations, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestSendLimit, EnomTestTransfer, OperationClaims, Rdap, RenewalAcceptance, Runtime, StaffOperationReview, StaffOperations, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 app()->instance(Clock::class,$clock);app()->instance(Runtime::class,new Runtime);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new AccountReadBudget($clock));
-EnomTestSendLimitSchema::install();BalanceSchema::install();\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+BalanceSchema::install();\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
 $binding=$bindingFor(0);
 BalanceReads::record($binding,new Money('100.00','USD'),$clock->now(),'manual');
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true,
@@ -37,7 +37,6 @@ $fresh=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\Registrat
 $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
 $engine=new \Paymenter\Extensions\Servers\Domains\Services\DomainOperations($claims,$fresh,$bridge,$clock);
 Cache::forget('domains-write-slot:'.$binding->fingerprint);
-$sends=static fn(?string $command=null):int=>$command===null?DB::table(EnomTestSendLimitSchema::SENDS)->count():DB::table(EnomTestSendLimitSchema::SENDS)->where('command',$command)->count();
 $purchaseForms=static fn():int=>count(array_filter($GLOBALS['enomWire']['forms'],fn($p)=>$p['Command']==='Purchase'));
 $accepts=static fn($p)=>'<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate></interface-response>';
 

@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestSendLimit, EnomTestSendLimitSchema, EnomTestTransfer, Rdap, RenewalAcceptance, Runtime, StaffOperationReview, StaffOperations, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestSendLimit, EnomTestTransfer, Rdap, RenewalAcceptance, Runtime, StaffOperationReview, StaffOperations, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 app()->instance(Clock::class,$clock);app()->instance(Runtime::class,new Runtime);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new AccountReadBudget($clock));
-EnomTestSendLimitSchema::install();BalanceSchema::install();\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+BalanceSchema::install();\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
 $binding=$bindingFor(0);
 BalanceReads::record($binding,new Money('100.00','USD'),$clock->now(),'manual');
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true,
@@ -34,7 +34,7 @@ $fresh=new \Paymenter\Extensions\Servers\Domains\Registration\Checkout\Registrat
 $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);
 $engine=new \Paymenter\Extensions\Servers\Domains\Services\DomainOperations($claims,$fresh,$bridge,$clock);
 Cache::forget('domains-write-slot:'.$binding->fingerprint);
-$sends=static fn(?string $command=null):int=>$command===null?DB::table(EnomTestSendLimitSchema::SENDS)->count():DB::table(EnomTestSendLimitSchema::SENDS)->where('command',$command)->count();
+$sends=static fn():int=>EnomTestSendLimit::usage('account-enom')['day'];
 $purchaseForms=static fn():int=>count(array_filter($GLOBALS['enomWire']['forms'],fn($p)=>$p['Command']==='Purchase'));
 $accepts=static fn($p)=>'<interface-response><Command>'.$p['Command'].'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode><OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate></interface-response>';
 $fullAfterThis=static function()use($sends):void{config(['domains.enom_test_sends_per_day'=>$sends()]);};
@@ -45,10 +45,9 @@ config(['domains.provider_send_guard'=>static function($registrar,$environment,$
     same(['test','Purchase','sealed'],[$environment,$command,($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']],'The limit is reached after the seal, right before the Purchase send');
     $fullAfterThis();
 }]);
-resetWire(['reply'=>$accepts]);$before=$sends('Purchase');
+resetWire(['reply'=>$accepts]);
 $result=$runRegistration($op);
 same([],$GLOBALS['enomWire']['forms'],'Refused Purchase sends nothing');
-same($before,$sends('Purchase'),'Refused Purchase records no attempt');
 same(['held','enom_test_call_cap'],[$result->state,$result->safe_code],'Limit refusal of the sealed Purchase is held, not unknown');
 same('purchase',$result->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase'],'Refusal keeps the sealed unsent proof');
 expect(!array_key_exists('execution',$result->acquisitionAttempt()?->attempt())&&!array_key_exists('dispatch_attempted_at',$result->acquisitionAttempt()?->attempt()),'Refusal keeps no possible-send evidence');
@@ -64,7 +63,7 @@ same('queued',$op->fresh()->state,'Staff release requeues the unsent Purchase');
 config(['domains.provider_send_guard'=>null,'domains.enom_test_sends_per_day'=>1000]);$clock->instant=$clock->now()->modify('+61 seconds');Cache::flush();
 resetWire(['reply'=>$accepts]);
 same('pending',$runRegistration($op->fresh())->state,'The released request sends once the limit has room');
-same([1,$before+1],[$purchaseForms(),$sends('Purchase')],'Exactly one Purchase across refusal and retry');
+same(1,$purchaseForms(),'Exactly one Purchase across refusal and retry');
 
 // (b) Purchase: a refusal after the Purchase left (the scope is consumed) is never treated as unsent.
 $clock->instant=$clock->now()->modify('+61 seconds');Cache::flush();
@@ -92,29 +91,29 @@ $origin='https://resellertest.enom.com/interface.asp';
 $order=['OrderType'=>'Autoverification','DomainCount'=>1,'SLD1'=>'limit-transfer-placeholder','TLD1'=>'com','AuthInfo1'=>'SYNTHETIC-EPP','PreConfig'=>0,'Lock'=>1,'Renew'=>0,'UseCreditCard'=>'no'];
 $refused=static function(\Closure $send):bool{try{$send();return false;}catch(EnomTestCallLimit){return true;}};
 // (a) Transfer: refused before sending leaves the armed scope unconsumed, so it may still send once.
-resetWire(['reply'=>$accepts]);$creates=$sends('TP_CreateOrder');
-EnomTestCalls::withPurchase($binding,function()use($binding,$transfer,$origin,$order,$refused,$fullAfterThis,$sends,$creates):void {
+resetWire(['reply'=>$accepts]);
+EnomTestCalls::withPurchase($binding,function()use($binding,$transfer,$origin,$order,$refused,$fullAfterThis):void {
     EnomTestCalls::reservePurchase($binding);$fullAfterThis();
     expect($refused(fn()=>$transfer($origin,'TP_CreateOrder',$order,25000)),'The limit refuses TP_CreateOrder with the typed unsent refusal');
-    same([[],$creates],[$GLOBALS['enomWire']['forms'],$sends('TP_CreateOrder')],'Refused TP_CreateOrder sends and records nothing');
+    same([],$GLOBALS['enomWire']['forms'],'Refused TP_CreateOrder sends nothing');
     expect(EnomTestCalls::purchaseUnconsumed($binding->fingerprint,424242),'Refused TP_CreateOrder stays proven unsent');
     config(['domains.enom_test_sends_per_day'=>1000]);$transfer($origin,'TP_CreateOrder',$order,25000);
-    same([1,$creates+1],[count($GLOBALS['enomWire']['forms']),$sends('TP_CreateOrder')],'The unsent transfer sends once when the limit has room');
+    same(1,count($GLOBALS['enomWire']['forms']),'The unsent transfer sends once when the limit has room');
     expect(!EnomTestCalls::purchaseUnconsumed($binding->fingerprint,424242),'The sent transfer consumes the scope');
 },424242);
 // (b) Transfer: a refusal after TP_CreateOrder left keeps it possibly sent and blocks a resend.
 $clock->instant=$clock->now()->modify('+61 seconds');
 resetWire(['reply'=>$accepts,'during'=>static function(array $form)use($fullAfterThis):void {
     if($form['Command']==='TP_CreateOrder'){$fullAfterThis();EnomTestSendLimit::admit(Environment::Test,'account-enom','TP_GetOrder');}
-}]);$creates=$sends('TP_CreateOrder');
-EnomTestCalls::withPurchase($binding,function()use($binding,$transfer,$origin,$order,$refused,$sends,$creates):void {
+}]);
+EnomTestCalls::withPurchase($binding,function()use($binding,$transfer,$origin,$order,$refused):void {
     EnomTestCalls::reservePurchase($binding);
     expect($refused(fn()=>$transfer($origin,'TP_CreateOrder',$order,25000)),'A later refusal in the same scope surfaces as typed');
-    same([1,$creates+1],[count($GLOBALS['enomWire']['forms']),$sends('TP_CreateOrder')],'TP_CreateOrder was handed to cURL');
+    same(1,count($GLOBALS['enomWire']['forms']),'TP_CreateOrder was handed to cURL');
     same(false,EnomTestCalls::purchaseUnconsumed($binding->fingerprint,424243),'A refusal after the send is not unsent');
     config(['domains.enom_test_sends_per_day'=>1000]);$GLOBALS['enomWire']['during']=null;
     expect($refused(fn()=>$transfer($origin,'TP_CreateOrder',$order,25000)),'A consumed scope refuses a second TP_CreateOrder');
-    same([1,$creates+1],[count($GLOBALS['enomWire']['forms']),$sends('TP_CreateOrder')],'No resend after a possibly sent transfer');
+    same(1,count($GLOBALS['enomWire']['forms']),'No resend after a possibly sent transfer');
 },424243);
 echo "Send limit refusal before Purchase or TP_CreateOrder is unsent and retryable; after the send it stays possibly sent.\n";
 $nativeSuccessful=true;

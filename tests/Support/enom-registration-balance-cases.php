@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,DispatchSeal,Environment,ExecutionRecord,HistoryAcceptance,Query,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, EnomTestSendLimit, EnomTestSendLimitSchema, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, EnomTestSendLimit, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
@@ -35,9 +35,11 @@ same($beforeUsed,enomTestSendCount(),'Non-integer cap refuses without increment'
 config(['domains.enom_test_sends_per_day'=>500]);
 $clock->at=$clock->at->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());Cache::flush();
 $beforeCalls=count($GLOBALS['enomWire']['forms']);$beforeUsed=enomTestSendCount();$faultFacts=EnomTestSendLimit::facts('test-uid');$counterFault=true;
-DB::listen(static function($query)use(&$counterFault):void{if($counterFault&&str_starts_with(strtolower($query->sql),'insert')&&str_contains($query->sql,EnomTestSendLimitSchema::SENDS)){$counterFault=false;throw new RuntimeException('Synthetic counter error');}});
+$real=\Illuminate\Support\Facades\RateLimiter::getFacadeRoot();$mock=Mockery::mock($real);
+$mock->shouldReceive('hit')->once()->andReturnUsing(static function()use(&$counterFault){$counterFault=false;throw new RuntimeException('Synthetic counter error');});
+\Illuminate\Support\Facades\RateLimiter::swap($mock);
 Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$server->id])
     ->callAction('checkBalance')->assertNotified(\Filament\Notifications\Notification::make()->danger()->title("Couldn't check balance")->body($faultFacts));
-expect(!$counterFault,'Synthetic counter error reached the send limit');same($beforeUsed,enomTestSendCount(),'Counter error refusal rolls back its attempt');same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Counter error refuses before transport');
+\Illuminate\Support\Facades\RateLimiter::swap($real);expect(!$counterFault,'Synthetic counter error reached the send limit');same($beforeUsed,enomTestSendCount(),'Counter write error admits no attempt');same($beforeCalls,count($GLOBALS['enomWire']['forms']),'Counter error refuses before transport');
 
 $nativeSuccessful=true;

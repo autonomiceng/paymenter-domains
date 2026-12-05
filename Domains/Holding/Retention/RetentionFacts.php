@@ -9,7 +9,6 @@ final class RetentionFacts
 {
     public static function at(string $family,object $r): int|string|null
     {
-        if($family==='test_sends'){return self::epoch($r->sent_at);}
         if($family==='reminders'){
             if(in_array($r->state,['handoff','uncertain'],true)){return null;}
             if($r->state==='reviewed'){return self::epoch(self::recordedAt($family,(int)$r->id));}

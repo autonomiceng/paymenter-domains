@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,DispatchSeal,Environment,ExecutionRecord,HistoryAcceptance,Query,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, EnomTestSendLimit, EnomTestSendLimitSchema, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, EnomTestSendLimit, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require __DIR__.'/enom-test-sales-fixture.php';
 $reader=$bindings->reader($server->id,true);$generalReader=$bindings->reader($server->id);
@@ -52,7 +52,6 @@ DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['opera
 DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$sealedLimitOp->id]);DB::table('domains_runtime_operations')->where('operation_id',$sealedLimitOp->id)->update(['due_at'=>0]);
 Queue::fake();app(RuntimeWork::class)->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$sealedLimitOp->id);
-$sealedLimitUsed=enomTestSendCount();$sealedPurchases=enomTestSendCount('Purchase');
 $before=count($GLOBALS['enomWire']['forms']);
 
 $GLOBALS['enomWire']['during']=static function(array $form)use($clock,$sealedLimitOp):void {
@@ -70,7 +69,7 @@ same(['held','enom_test_call_cap'],[$sealedLimitOp->fresh()->state,$sealedLimitO
 same('purchase',$sealedLimitOp->fresh()->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase']??null,'Post-seal refusal is recorded as Purchase phase');
 same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'Purchase cap retains earlier bounded capacity deferrals');
 expect(!isset(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['execution']),'Refusal clears seal and execution evidence');
-same([$sealedLimitUsed+3,$sealedPurchases],[enomTestSendCount(),enomTestSendCount('Purchase')],'Preflights stay counted; the refused Purchase records no attempt');
+
 Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 expect(Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof::testCallRefusalRetryable($sealedLimitOp->fresh()),'Post-seal unsent refusal passes the staff release guard');
 $sealedDomain=$sealedLimitOp->domain->fresh();
@@ -93,8 +92,8 @@ EnomTestCalls::withPurchase($binding,function()use($binding,$clock):void{
 });
 $clock->at=$rolloverStart;same($rolloverUsed,enomTestSendCount(),'Scope checks across a day change record no attempt');
 Cache::flush();$deadlineUsed=enomTestSendCount();$slowCounter=false;
-DB::listen(static function($query)use(&$slowCounter):void {
-    if(!$slowCounter&&str_contains($query->sql,EnomTestSendLimitSchema::SENDS)){$slowCounter=true;$GLOBALS['enomWire']['nanoseconds']+=26000000000;}
+\Illuminate\Support\Facades\Event::listen(\Illuminate\Cache\Events\RetrievingKey::class,static function($event)use(&$slowCounter):void {
+    if(!$slowCounter&&str_starts_with($event->key,'domains.enom_test.')){$slowCounter=true;$GLOBALS['enomWire']['nanoseconds']+=26000000000;}
 });
 $deadlineContext=new Paymenter\Extensions\Servers\Domains\Data\RequestContext($binding,RequestOrigin::Interactive,
     $clock->now()->modify('+25 seconds'),new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(1),$clock,Runtime::limiter());

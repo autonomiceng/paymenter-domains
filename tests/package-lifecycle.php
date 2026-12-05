@@ -131,7 +131,7 @@ if($phase==='server-delete'){
         echo "Native upload/extract/Install branch passed.\n";
     }elseif($phase==='reinstall'){
         same(1,DB::table('migrations')->where('migration',Installation::BASELINE)->count(),'Reinstall retains the baseline migration record');
-        assertRetained($receipt);echo "Native reinstall retained all recorded data and the TEST send limit schema.\n";
+        assertRetained($receipt);echo "Native reinstall retained all recorded data.\n";
     }else{assertRetained($receipt);echo "Native upload retained all recorded data (".$phase.").\n";}
 }elseif($phase==='enom-live'){
     require __DIR__.'/Support/enom-live.php';
@@ -164,10 +164,19 @@ if($phase==='server-delete'){
     expect(in_array($group,['contracts','work','contacts','cap','balance','reconciliation','scope','checkout'],true),'Known registration guard group');
     require __DIR__.'/Support/enom-registration-'.$group.'-cases.php';
     file_put_contents($receipt.'.enom-sales-fixture',json_encode(['staff'=>$staff->id,'server'=>$server->id,'user'=>$user->id,'tld'=>$tld->id,'at'=>$clock->now()->format(DATE_ATOM)],JSON_THROW_ON_ERROR));
-}elseif($phase==='enom-test-calls'){
-    require __DIR__.'/Support/installed-test-counter.php';
-}elseif($phase==='enom-test-call-count'){
-    same(7,DB::table(Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimitSchema::SENDS)->where('account',Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::account('counter-race-uid'))->count(),'TEST send attempts remain retained across process restart and reinstall');
+}elseif(in_array($phase,['enom-test-cap-seed','enom-test-cap-refuse','enom-test-cap-refuse-reinstall'],true)){
+    $limit=Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::class;
+    $environment=Paymenter\Extensions\Servers\Domains\Data\Environment::Test;$uid='retained-test-cap-uid';
+    config([$limit::PER_DAY=>1,$limit::PER_MINUTE=>100000]);
+    if($phase==='enom-test-cap-seed'){
+        $limit::admit($environment,$uid,'GetBalance');
+        same(1,$limit::usage($uid)['day'],'First process fills the shared cache window');
+        file_put_contents($receipt,json_encode(retained(),JSON_THROW_ON_ERROR));
+    }else{
+        same(1,$limit::usage($uid)['day'],'New process sees the existing exhausted window');
+        try{$limit::admit($environment,strtoupper($uid),'GetBalance');throw new LogicException('Fresh process admitted above the cap');}
+        catch(Paymenter\Extensions\Servers\Domains\Services\EnomTestCallLimit $error){same('over_limit',$error->reason,'Fresh process refuses within the exhausted window');}
+    }
 }elseif($phase==='held'){
     require __DIR__.'/Support/registration-held.php';
     require __DIR__.'/Support/runtime-activation.php';

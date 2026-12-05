@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomTestRenewal, EnomTestSendLimit, EnomTestSendLimitSchema, NativeDomainGuard, Refunds, RuntimePorts, RuntimeWork, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomTestRenewal, EnomTestSendLimit, NativeDomainGuard, Refunds, RuntimePorts, RuntimeWork, StaffOperationReview, StaffOperations};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $renewalGroup='cap';
 $renewalCases=['cap'];
@@ -18,7 +18,7 @@ try{(new StaffOperations($clock))->run($staff,$domain->id,$op->id,'release',$off
 same('held',$op->fresh()->state,'Deployment off retains cap hold');config(['domains.enom_writes.renewal'=>true]);$ticket=StaffOperationReview::ticket($staff->id,$domain->id,$op->id,'release',StaffOperationReview::stamp($op->fresh(),$domain),$clock);
 (new StaffOperations($clock))->run($staff,$domain->id,$op->id,'release',$ticket,'Reviewed unsent renewal and restored TEST call capacity');same('queued',$op->fresh()->state,'Audited release makes unsent cap retryable');
 Cache::flush();(new RuntimeWork($clock,new RuntimePorts))->operation($op->id);same('pending',$op->fresh()->state,'Released cap renewal freshly admits');same(1,count(array_filter($GLOBALS['enomWire']['forms'],fn($p)=>$p['Command']==='Extend')),'Released cap sends one Extend');
-file_put_contents($receipt.'.renewal',json_encode(['operation'=>$op->id,'used'=>DB::table(EnomTestSendLimitSchema::SENDS)->count(),'money'=>$money()],JSON_THROW_ON_ERROR));
+file_put_contents($receipt.'.renewal',json_encode(['operation'=>$op->id,'money'=>$money()],JSON_THROW_ON_ERROR));
 
 $nativeSuccessful=true;
 echo "Installed renewal cap passed.\n";

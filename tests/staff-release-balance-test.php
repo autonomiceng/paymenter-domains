@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,CostUnit,Disposition,DriverResult,Environment,Evidence,HistoryAcceptance,Money,QuoteEvidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, BalanceSchema, EnomTestRegistration, EnomTestSendLimitSchema, DomainOperations, HistoryAcceptances, OperationClaims, RenewalAuthority, Runtime, RuntimePorts, RuntimeWork, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, BalanceSchema, EnomTestRegistration, DomainOperations, HistoryAcceptances, OperationClaims, RenewalAuthority, Runtime, RuntimePorts, RuntimeWork, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
@@ -34,7 +34,7 @@ foreach(\Paymenter\Extensions\Servers\Domains\Models\Price::where('server_id',$f
 }
 $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($fixtureBinding,'com',$fixtureCosts),$fixtureRevision());
 activeFixtureRepublish($native,$tlds[0]->id);
-EnomTestSendLimitSchema::install();BalanceSchema::install();\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+BalanceSchema::install();\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
 // The registrar edge only: the page, service and balance row are real.
 $registry=new RegistrarRegistry;

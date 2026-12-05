@@ -47,7 +47,7 @@ resetCurl();
 $transport->send(Environment::Test, ReadCommand::Balance, [], 'uid', 'token', 25000);
 same(8000, $GLOBALS['enomCurl']['options'][CURLOPT_CONNECTTIMEOUT_MS], 'Long request caps connect timeout');
 same(25000, $GLOBALS['enomCurl']['options'][CURLOPT_TIMEOUT_MS], 'Long request preserves total timeout');
-$sends=static fn():int=>\Illuminate\Support\Facades\DB::table(\Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimitSchema::SENDS)->where('account',\Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::account('uid'))->count();
+$sends=static fn():int=>\Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::usage('uid')['day'];
 resetCurl();$before=$sends();$transport->send(Environment::Test,ReadCommand::Balance,[],'uid','token',25000);
 same([$before+1,1],[$sends(),$GLOBALS['enomCurl']['calls']],'One TEST transport send records exactly one attempt');
 resetCurl();$before=$sends();$transport->send(Environment::Live,ReadCommand::Balance,[],'uid','token',25000);
@@ -72,8 +72,8 @@ same([$before+1,0],[$sends(),$GLOBALS['enomCurl']['calls']],'The next read canno
 $before=$sends();
 config(['domains.enom_test_sends_per_day'=>1000]);
 $slow=false;
-\Illuminate\Support\Facades\DB::listen(static function($query)use(&$slow):void {
-    if(!$slow&&str_contains($query->sql,\Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimitSchema::SENDS)){$slow=true;$GLOBALS['enomCurl']['nanoseconds']+=26000000000;}
+\Illuminate\Support\Facades\Event::listen(\Illuminate\Cache\Events\RetrievingKey::class,static function($event)use(&$slow):void {
+    if(!$slow&&str_starts_with($event->key,'domains.enom_test.')){$slow=true;$GLOBALS['enomCurl']['nanoseconds']+=26000000000;}
 });
 resetCurl();try{$transport->send(Environment::Test,ReadCommand::Balance,[],'uid','token',25000);throw new \LogicException('Counter latency cannot extend a TEST read deadline');}catch(\RuntimeException){}
 same(0,$GLOBALS['enomCurl']['calls'],'Counter delay beyond deadline refuses before curl_exec');

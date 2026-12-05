@@ -351,7 +351,7 @@ final class SettingsActions
                 // Filament casts numeric fields to floats after validating integer input.
                 $fields[]=TextInput::make('day')->label('Daily call limit')->default($limits['day']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
                     ->dehydrateStateUsing(static fn($state):int=>(int)$state)
-                    ->helperText('Our daily limit on registrar calls. It stops a runaway job. '.($test?'Counts the last 24 hours.':'Resets at midnight UTC.'));
+                    ->helperText('Our daily limit on registrar calls. It stops a runaway job. '.($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.'));
                 $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->visible($test)->required($test)->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
                     ->dehydrateStateUsing(static fn($state):int=>(int)$state);
             }

@@ -70,6 +70,9 @@ if(in_array($packagePhase,['catalogue','catalogue-retained'],true)){
 if(getenv('PACKAGE_PHASE')==='enom-live'){
     $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,static fn()=>config(['domains.enom_identity.environment'=>'live','app.url'=>'https://billing.example.com']));
 }
+// Ordinary fixture cache flushes release synthetic worker slots, not the send allowance.
+$app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
+    static fn()=>config(['cache.limiter'=>'domains-test','cache.stores.domains-test'=>str_starts_with($packagePhase,'enom-test-cap-')?config('cache.stores.database'):['driver'=>'array']]));
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 config(['hashing.bcrypt.rounds'=>4,'audit.enabled'=>false,'settings.mail_disabled'=>true,
     'settings.default_currency'=>'USD','settings.tax_enabled'=>false,'settings.theme'=>'default']);

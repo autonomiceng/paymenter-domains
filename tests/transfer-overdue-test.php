@@ -10,12 +10,12 @@ use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestSendLimitSchema, HistoryAcceptances, RuntimeDispatch, RuntimeSchema, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, HistoryAcceptances, RuntimeDispatch, RuntimeSchema, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 
 RuntimeSchema::install();
-EnomTestSendLimitSchema::install();
+
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
 $registry = new RegistrarRegistry;
 $registry->register('enom', ['token'], $verifier, static function ($binding, $credentials) use ($wire) {

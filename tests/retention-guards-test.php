@@ -8,7 +8,7 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Models\DomainAudit;
-use Paymenter\Extensions\Servers\Domains\Services\{AuditArchives,AuditEvents,EnomTestSendLimitSchema,NativeUserDeletion,RetentionSchema,StaffSettingsReview,UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{AuditArchives,AuditEvents,NativeUserDeletion,RetentionSchema,StaffSettingsReview,UserDeletionSchema};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
 // Every case starts from the same installed extension, owner, other customer, server and DNS profile. Each case adds
 // its own history, money or deletion rows; the deletion cases boot the native user deletion hooks themselves.
@@ -153,18 +153,6 @@ HistoryRetention::tick(strtotime('2036-11-11 UTC'));
 same($rows,DB::table('invoices')->get()->toJson(),'Even after seven years money is never automatically deleted');
 };
 
-// TEST send retention keeps the thirty-day boundary and the rolling count window.
-$cases['sends']=static function()use($fixed):void {extract($fixed);
-    $pin();
-$now=1800000000;$account=str_repeat('a',64);
-DB::table(EnomTestSendLimitSchema::ACCOUNTS)->insert(['account'=>$account]);
-foreach([$now-30*86400-1,$now-30*86400,$now-86400,$now-1] as $at){DB::table(EnomTestSendLimitSchema::SENDS)->insert(['account'=>$account,'command'=>'GetDomains','sent_at'=>$at]);}
-HistoryRetention::tick($now);
-same(3,DB::table(EnomTestSendLimitSchema::SENDS)->count(),'TEST sends older than thirty days are deleted');
-// The count window remains intact; a second turn at the same time is harmless.
-HistoryRetention::tick($now);same(3,DB::table(EnomTestSendLimitSchema::SENDS)->count(),'Repeated sweep does not delete boundary or live sends');
-same(2,DB::table(EnomTestSendLimitSchema::SENDS)->where('sent_at','>=',$now-86400)->count(),'Entire live rolling window survives');
-};
 nativeFixtureCases($cases,compact('entry','owner','other','server','profile'));
 echo "Retention guards keep history, deletion fences, money and TEST send windows.\n";
 $nativeSuccessful=true;

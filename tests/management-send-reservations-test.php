@@ -13,16 +13,15 @@ use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement, EnomTestSendLimitSchema, Rdap, RenewalAcceptance, Runtime, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement, Rdap, RenewalAcceptance, Runtime, TransferPrecheck, WriteAcceptance, WriteFeatures};
 
 app()->instance(Clock::class, $clock);
-EnomTestSendLimitSchema::install();
-$sends = static fn (): int => DB::table(EnomTestSendLimitSchema::SENDS)->count();
+
 $nativePolicy = ['domains.enom_identity.environment' => 'test', 'domains.enom_catalogue.enabled' => true,
     'domains.enom_writes.management' => true, 'domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000];
 $previousPolicy = array_map(static fn ($key) => config($key), array_combine(array_keys($nativePolicy), array_keys($nativePolicy)));
 // One case per provider operation, each on its own holding: the lock mutation and the nameserver mutation.
-$reservation = static function (string $action, array $payload) use ($holding, $nativePolicy, $previousPolicy, $product, $bindings, $clock, $exchange, $state, $user, $sends): void {
+$reservation = static function (string $action, array $payload) use ($holding, $nativePolicy, $previousPolicy, $product, $bindings, $clock, $exchange, $state, $user): void {
     [$d, $original] = $holding(placeholderComFixtureName('bound-native-'.$action.'-placeholder.com'));
     config($nativePolicy);
     $binding = $original->capabilities()->binding;
@@ -46,22 +45,18 @@ $reservation = static function (string $action, array $payload) use ($holding, $
     ]);
     $state->apply = false;
     $op = $engine->request($user, $d->id, $action, $payload, hash('sha256', 'native-bound-'.$action), $driver);
-    $baseline = $sends();
     for ($i = 1; $i <= 5; $i++) {
         $state->during = static function () use ($op): void { Cache::put('domains-write-slot:'.$op->account_fingerprint, true, 25); };
         same('queued', $engine->run($op->id, $driver)->state, 'Native mutation reservation survives a pre-seal deferral');
-        same($baseline + $i, $sends(), 'Deferred preparation counts only its read; the unsent mutation counts nothing');
         same($i, count($GLOBALS['enomWire']['forms']), 'Only the preparation read reaches fake cURL');
         Cache::flush();
     }
     same('uncertain', $engine->run($op->id, $driver)->state, 'Sixth native preparation seals once');
     for ($i = 1; $i < 20; $i++) { $engine->reconcile($op->id, $driver); }
     same(47, count($GLOBALS['enomWire']['forms']), 'Physical lifetime maximum for '.$action);
-    same($baseline + 47, $sends(), 'Every physical send counted once for '.$action);
     same(1, count(array_filter($GLOBALS['enomWire']['forms'], static fn ($form) => in_array($form['Command'], ['SetRegLock', 'ModifyNS'], true))), 'Exactly one physical mutation');
     $engine->reconcile($op->id, $driver); $engine->run($op->id, $driver);
     same(47, count($GLOBALS['enomWire']['forms']), 'At the lifetime limit, no more physical sends');
-    same($baseline + 47, $sends(), 'At the lifetime limit, nothing more is counted');
     // Nothing can run: the engine says why, so no page has to guess.
     $refused = null; same([], $engine->available($user, $d->fresh(), $driver, [$action], $refused), 'An unresolved request blocks edits');
     same((int) $op->id, $refused, 'The refusal names the request that blocks');

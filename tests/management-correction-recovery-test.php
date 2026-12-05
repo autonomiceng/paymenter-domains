@@ -4,10 +4,10 @@ declare(strict_types=1);
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/management.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork, EnomTestManagement, EnomTestSendLimitSchema, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork, EnomTestManagement, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-EnomTestSendLimitSchema::install();
+
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true]);
 $management=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 // Frozen corrections have a deterministic producer and exact readback, including provider auto renew off.

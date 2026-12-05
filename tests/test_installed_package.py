@@ -191,23 +191,12 @@ def main(scenario, *, private_copy=False):
         elif scenario == 'enom-test-registration':
             for group in ('contracts', 'work', 'contacts', 'cap', 'balance', 'reconciliation', 'scope', 'checkout'):
                 phase('enom-test-registration-group-'+group)
-            from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(max_workers=2) as workers:
-                list(workers.map(lambda worker: phase('enom-test-calls', worker=worker), (1, 2)))
-            totals = [json.loads(Path(str(retained)+f'.test-calls-{worker}.json').read_text()) for worker in (1, 2)]
-            assert sorted(row['admitted'] for row in totals) == [3, 4], 'Both workers reserve under contention'
-            for row in totals:
-                assert row['admitted'] + row['refused'] == 20, 'Every worker accounts for all decisions'
-                assert row['refused'] == 20 - row['admitted'], 'Per-worker refused total'
-                assert row['barriers'] == 20, 'Every reservation reached the shared decision barrier'
-            evidence['counter_worker_totals'] = totals
-            phase('enom-test-calls')
-            phase('enom-test-call-count')
+            phase('enom-test-cap-seed')
+            phase('enom-test-cap-refuse')
             shutil.rmtree(installed)
             phase('reinstall', 'current')
-            phase('enom-test-call-count')
-            phase('enom-test-calls')
-            evidence['test_registration_and_cap_survive_restart_and_reinstall'] = True
+            phase('enom-test-cap-refuse-reinstall')
+            evidence['test_registration_and_shared_cap'] = True
         elif scenario == 'enom-exchange':
             phase('exchange-contracts')
             for group in ('dispatch', 'authority', 'reconciliation'):

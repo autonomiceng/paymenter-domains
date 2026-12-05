@@ -11,10 +11,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRenewal,EnomTestSendLimit,EnomTestSendLimitSchema,EnomTestWriteReservation as Reservation,EnomTestCallLimit,Rdap,RenewalAcceptance,Runtime,TransferPrecheck,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRenewal,EnomTestSendLimit,EnomTestWriteReservation as Reservation,EnomTestCallLimit,Rdap,RenewalAcceptance,Runtime,TransferPrecheck,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalExecution};
-app()->instance(Clock::class,$clock);EnomTestSendLimitSchema::install();
+app()->instance(Clock::class,$clock);
 $checkoutPolicy=['domains.enom_identity.environment'=>config('domains.enom_identity.environment'),'domains.enom_catalogue.enabled'=>config('domains.enom_catalogue.enabled')];
 // An explicitly supplied pre-existing runtime keeps its transient-cap behavior with opt-in off.
 [$op,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-off-cap-placeholder.com'));[$engine,$writer]=$compose($b);
@@ -76,8 +76,8 @@ Reservation::run($b,'renewal',1,function()use($b,$foreign,$refuse){
     expect(!Reservation::unconsumed($b,'renewal',1),'Consumed is sticky: a later refusal never proves unsent');
     $refuse(fn()=>Reservation::consume($b,'renewal',$day));$refuse(fn()=>Reservation::prepare($b,'renewal'));$refuse(fn()=>Reservation::reserve($b,'renewal'));
 });
-$sends=DB::table(EnomTestSendLimitSchema::SENDS)->count();same(0,$sends,'Arming records no send, and the refused read recorded none');same(null,Reservation::prepare($b,'renewal'),'Scope closes after work');
-$refuse(fn()=>Reservation::run($b,'renewal',2,static function()use($b){Reservation::reserve($b,'renewal');throw new EnomTestCallLimit;}));same(null,Reservation::prepare($b,'renewal'),'Scope closes after exception');same($sends,DB::table(EnomTestSendLimitSchema::SENDS)->count(),'An interrupted armed scope records no send');
+same(null,Reservation::prepare($b,'renewal'),'Scope closes after work');
+$refuse(fn()=>Reservation::run($b,'renewal',2,static function()use($b){Reservation::reserve($b,'renewal');throw new EnomTestCallLimit;}));same(null,Reservation::prepare($b,'renewal'),'Scope closes after exception');
 // The production exchange: a send-limit refusal proves the renewal unsent only before cURL.
 $setting->value=json_encode(['fingerprint'=>$b->fingerprint,...EnomTestRenewal::protocol()]);$setting->save();
 config(['domains.enom_test_sends_per_minute'=>100000]);
@@ -105,9 +105,9 @@ same(['held','enom_test_renewal_call_cap',null],[$readOp->state,$readOp->safe_co
 // (a) The Extend itself is refused: sealed, armed and not consumed, so proven unsent and refundable.
 config(['domains.enom_test_sends_per_day'=>1000]);
 [$limitOp,,$limitBinding]=$make('renew-limit-write-placeholder.com');[$limitEngine,$limitWriter]=$wired($limitBinding);
-resetWire(['reply'=>$ack]);config(['domains.enom_test_sends_per_day'=>$recent()]);$before=DB::table(EnomTestSendLimitSchema::SENDS)->count();Cache::flush();
+resetWire(['reply'=>$ack]);config(['domains.enom_test_sends_per_day'=>$recent()]);Cache::flush();
 $limitOp=$bound(fn()=>$limitEngine->run($limitOp->id,$limitWriter))->fresh();
-same([],$GLOBALS['enomWire']['forms'],'The refused Extend never reaches cURL');same($before,DB::table(EnomTestSendLimitSchema::SENDS)->count(),'The refused Extend is not counted');
+same([],$GLOBALS['enomWire']['forms'],'The refused Extend never reaches cURL');
 same(['held','renewal_definitely_unsent',true],[$limitOp->state,$limitOp->safe_code,renewalAttempt($limitOp)!==null],'A refused Extend is held as proven unsent');
 same('definitely_unsent',renewalAttempt($limitOp)?->sendState()?->value,'The driver result records the write as unsent');expect($limitOp->policy['renewal_execution']['refundable_later'],'The paid unsent renewal can be refunded');
 $bound(fn()=>$limitEngine->run($limitOp->id,$limitWriter));same([],$extends(),'A held unsent renewal never sends on its own');

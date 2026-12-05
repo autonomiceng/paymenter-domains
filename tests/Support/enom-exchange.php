@@ -4,7 +4,7 @@ declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCallLimit, EnomTestSendLimit, EnomTestSendLimitSchema, Installation, Rdap, RenewalAcceptance, Runtime, AccountReadBudget, RuntimePorts, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomTestCallLimit, EnomTestSendLimit, Installation, Rdap, RenewalAcceptance, Runtime, AccountReadBudget, RuntimePorts, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -12,12 +12,11 @@ require_once __DIR__.'/FakeRegistrar.php';
 ini_set('zend.exception_ignore_args','0');
 $binding=new AccountBinding('enom',1,Environment::Test,'synthetic-uid');$bindings=new AccountBindings(new RegistrarRegistry);
 $clock=new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z'));$count=0;
-app()->instance(Clock::class,$clock);app()->instance(Installation::class,new Installation);EnomTestSendLimitSchema::install();
+app()->instance(Clock::class,$clock);app()->instance(Installation::class,new Installation);
 // The fake clock stands still, so every send lands in one minute.
 config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 expect(app()->bound(Installation::class),'Synthetic Enom fixture binds the retained installation authority');
-expect(\Illuminate\Support\Facades\Schema::hasTable(EnomTestSendLimitSchema::SENDS),'Synthetic Enom fixture installs the TEST send limit');
-$sends=static fn():int=>\Illuminate\Support\Facades\DB::table(EnomTestSendLimitSchema::SENDS)->where('account',EnomTestSendLimit::account('synthetic-uid'))->count();
+$sends=static fn():int=>EnomTestSendLimit::usage('synthetic-uid')['day'];
 $credentials=static function()use(&$count){$count++;return ['uid'=>'synthetic-uid','token'=>'SYNTHETIC-TOKEN'];};
 $make=static fn($b,$get)=>RuntimeFactory::make($b,$bindings,$clock,new WriteFeatures,new WriteAcceptance($b,catalogue: $GLOBALS['caps']??null),new RenewalAcceptance($b),new TransferPrecheck(new Rdap(static fn()=>null)),$get);
 app()->instance(Runtime::class,new Runtime);app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new AccountReadBudget($clock));
@@ -93,8 +92,8 @@ config(['domains.enom_test_sends_per_day'=>1000,'domains.provider_send_guard'=>s
 try{$exchange($wire,'management')($origin,'GetBalance',[],25000);throw new LogicException('Expected send guard refusal');}catch(EnomTestCallLimit){}
 same([[],$before+1],[$GLOBALS['enomWire']['forms'],$sends()],'A send guard refusal at the exchange records no attempt');
 config(['domains.provider_send_guard'=>null]);$beforeUsed=$sends();$slow=false;
-\Illuminate\Support\Facades\DB::listen(static function($query)use(&$slow):void {
-    if(!$slow&&str_contains($query->sql,EnomTestSendLimitSchema::SENDS)){$slow=true;$GLOBALS['enomWire']['nanoseconds']+=26000000000;}
+\Illuminate\Support\Facades\Event::listen(\Illuminate\Cache\Events\RetrievingKey::class,static function($event)use(&$slow):void {
+    if(!$slow&&str_starts_with($event->key,'domains.enom_test.')){$slow=true;$GLOBALS['enomWire']['nanoseconds']+=26000000000;}
 });
 resetWire();try{$exchange($wire,'management')($origin,'GetBalance',[],25000);throw new LogicException('Counter latency cannot extend the TEST deadline');}catch(EnomTestCallLimit){}
 same([],$GLOBALS['enomWire']['forms'],'Counter delay beyond deadline refuses before curl_exec');

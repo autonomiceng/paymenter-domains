@@ -7,7 +7,6 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 final class CatalogueShare
 {
     public const PERCENT=30;
-    public const MARK='catalogue:';
     public static function limit(int $daily,int $percent=self::PERCENT): int
     { return intdiv($daily,100)*$percent+intdiv(($daily%100)*$percent,100); }
 }
