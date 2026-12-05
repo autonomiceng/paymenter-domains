@@ -28,8 +28,11 @@ final class ReceiptReturns
     public static function close(Operation $seen, MoneyRequest $request, \Closure $decide): MoneyResult
     {
         for($round=0;;$round++){
-            $invoice=$round===0||$seen->invoice_id===null?null:Invoice::find($seen->invoice_id);$prepared=[];$gateway=null;
-            foreach($invoice?InvoiceTransaction::with('gateway')->where('invoice_id',$invoice->id)->where('status',InvoiceTransactionStatus::Succeeded)->orderBy('id')->get():[] as $row){
+            try{$invoice=$round===0||$seen->invoice_id===null?null:Invoice::find($seen->invoice_id);
+                $rows=$invoice?InvoiceTransaction::with('gateway')->where('invoice_id',$invoice->id)->where('status',InvoiceTransactionStatus::Succeeded)->orderBy('id')->get():[];}
+            catch(\Throwable $e){return new MoneyResult(MoneyOutcome::Failed,error:$e);} // The caller records refund repair, as for a failed decision.
+            $prepared=[];$gateway=null;
+            foreach($rows as $row){
                 if(PricingRule::minor($row->amount)<=0||!self::capable($row->gateway)||!is_string($row->transaction_id)||$row->transaction_id===''){continue;}
                 $gateway??=$row->gateway;
                 try{$prepared[$row->transaction_id]=ExtensionHelper::call($row->gateway,'prepareReceiptReturn',[$invoice,$row->transaction_id]);}
@@ -245,7 +248,9 @@ final class ReceiptReturns
                 throw new \DomainException('Closed receipt credit exceeds its payment.');
             }
         }
-        if (!self::ownsCredits($invoice, $account['credits'], $credit)) {
+        // A release that credited money must name the customer's own credit, like an account credit entry.
+        $released = array_values(array_map(fn ($r) => $r['credit_id'] ?? null, array_filter($results, fn ($r) => ($r['state'] ?? null) === 'released' && ($r['credit_minor'] ?? 0) > 0)));
+        if (!self::ownsCredits($invoice, [...$account['credits'], ...$released], $credit)) {
             throw new \DomainException('Closed receipt credit owner changed.');
         }
     }
@@ -349,7 +354,7 @@ final class ReceiptReturns
     private static function outcome(array $a,mixed $result): array
     {
         if(!self::validResult($result,$a['amount_minor'])||$result['state']==='released'||$result['state']==='void'&&(isset($a['gateway_key'])||isset($result['sent_at'])||isset($result['refund_id'])||!empty($result['recheck']))){throw new \DomainException('Gateway return outcome needs review.');}
-        if(in_array($result['state'],['refunded','credited'],true)&&(!is_string($result['key']??null)||$result['key']==='')){throw new \DomainException('Completed return reversal identity is missing.');}
+        if(in_array($result['state'],['refunded','credited','void'],true)&&(!is_string($result['key']??null)||$result['key']==='')){throw new \DomainException('Gateway return identity is missing.');}
         return array_intersect_key($result,array_flip(['state','amount_minor','refund_id','reason','key']));
     }
     private static function saveResult(Operation $op,array $a,array $result,array $l): void
