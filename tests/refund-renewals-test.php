@@ -284,6 +284,47 @@ $replacement=$billing->invoice($returnedDomain->id,$user);
 expect($replacement->id!==$returned->invoice_id,'Exact full returned credit releases ordinary replacement');
 same(null,$returned->fresh()->policy['renewal_replacement']['actor_id'],'System replacement audit has no invented staff actor');
 same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Repeated invoice recovery cannot duplicate debt');
+// An exact original-method return releases the same cycle only after its matched reversal settles.
+class ReplacementReceiptGateway extends MoneyReceiptGateway {
+    public static array $ledger=[];public static int $locks=0;
+    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array{return self::$ledger;}
+    public function receiptLedger(\App\Models\Invoice $invoice):array{self::$locks++;return self::$ledger;}
+}
+class_alias(ReplacementReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\ReplacementReceipt\\ReplacementReceipt');
+$replacementGateway=\App\Models\Gateway::create(['extension'=>'ReplacementReceipt','name'=>'Replacement receipt fixture','type'=>'gateway','enabled'=>true]);
+[$returned,$returnedDomain,,$returnedInvoice]=$makeRenewal(placeholderComFixtureName('renew-card-replace-placeholder.com'),false);
+$receipt=InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>$returned->amount,'fee'=>'0.00','status'=>'succeeded',
+    'gateway_id'=>$replacementGateway->id,'transaction_id'=>'receipt_renewal_replacement']);
+$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
+MoneyReceiptGateway::$outcome='pending';$refunds->refundHeld($staff,$returned->id,'service_cancelled');
+$key=$returned->fresh()->funding['refund']['allocations'][0]['key'];
+$recover=fn()=>\Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::recoverDomain($returnedDomain,$clock);
+$recover();commerceReject(fn()=>$billing->requestOptions($returnedDomain));
+MoneyReceiptGateway::$returns[$key]['state']='review';$refunds->creditRejected($returned->id);
+$recover();commerceReject(fn()=>$billing->requestOptions($returnedDomain));
+MoneyReceiptGateway::complete($returnedInvoice,$key);$refunds->creditRejected($returned->id);MoneyReceiptGateway::$outcome='refunded';
+ReplacementReceiptGateway::$ledger=[ [...MoneyReceiptGateway::$returns[$key],'invoice_id'=>(int)$returnedInvoice->id,'user_id'=>(int)$user->id,
+    'currency'=>'USD','payment_intent_id'=>$receipt->transaction_id,'allocation_key'=>$key,'return_key'=>MoneyReceiptGateway::$returns[$key]['key']] ];
+commerceReject(fn()=>DB::transaction(fn()=>RefundPayment::requireCurrent($returned->fresh(),HoldingLocks::take($returnedDomain))));
+$recover();
+expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::reviewed($returned->fresh(),$returnedDomain->fresh()),'Completed original-method return authorizes replacement');
+expect($billing->requestOptions($returnedDomain)['terms']!==[],'Completed original-method return releases the replacement preview');
+foreach(['credited','pending','review','credit_row','partial_return','changed_receipt','extra_debt'] as $change){
+    DB::beginTransaction();
+    try {
+        if(in_array($change,['credited','pending','review'],true)){ReplacementReceiptGateway::$ledger[0]['state']=$change;}
+        elseif($change==='credit_row'){DB::table('invoice_transactions')->where('transaction_id',MoneyReceiptGateway::$returns[$key]['key'])->update(['is_credit_transaction'=>true]);}
+        elseif($change==='partial_return'){DB::table('invoice_transactions')->where('transaction_id',MoneyReceiptGateway::$returns[$key]['key'])->update(['amount'=>'-0.50']);}
+        elseif($change==='changed_receipt'){DB::table('invoice_transactions')->where('id',$receipt->id)->update(['transaction_id'=>'changed_receipt']);}
+        else{InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);}
+        $locks=ReplacementReceiptGateway::$locks;commerceReject(fn()=>$billing->requestOptions($returnedDomain));
+        same($locks,ReplacementReceiptGateway::$locks,'Owner preview never locks the receipt ledger');
+        commerceReject(fn()=>RenewalCycles::next(HoldingLocks::take($returnedDomain)));
+    } finally { DB::rollBack();ReplacementReceiptGateway::$ledger[0]['state']='refunded'; }
+}
+$replacement=$billing->invoice($returnedDomain->id,$user);
+expect($replacement->id!==$returnedInvoice->id,'Exact full card return releases one new renewal invoice');
+same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Repeated card-return recovery cannot duplicate debt');
 // A reversed receipt retains its Domains credit attribution even after the pooled balance was spent.
 // The gateway boundary replays local observations only; no Stripe or registrar calls are installed.
 class DomainsReversalGateway extends \App\Classes\Extension\Gateway {
