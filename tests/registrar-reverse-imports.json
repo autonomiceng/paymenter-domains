@@ -44,12 +44,8 @@
  "Contracts/RegistrationTransport.php": [
   "Services\\EnomTestCallLimit"
  ],
- "Holding/Retention/HistoryRetention.php": [
-  "Services\\EnomTestSendLimitSchema"
- ],
  "Installation/Registry.php": [
-  "Services\\EnomLiveCallSchema",
-  "Services\\EnomTestSendLimitSchema"
+  "Services\\EnomLiveCallSchema"
  ],
  "Management/Records/OwnerRecords.php": [
   "Registrars\\NameSilo\\DnsSequence"
@@ -167,8 +163,7 @@
  "Services/EnomTestSendLimit.php": [
   "Services\\ApiCallLimits",
   "Services\\EnomTestCallLimit",
-  "Services\\EnomTestCalls",
-  "Services\\EnomTestSendLimitSchema"
+  "Services\\EnomTestCalls"
  ],
  "Services/EnomTestWriteReservation.php": [
   "Services\\EnomLive",

@@ -8,8 +8,8 @@ require __DIR__.'/Support/transfer-completion-enom-fixture.php';
 use Illuminate\Support\Facades\{Cache,DB,Mail,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance,RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,BalanceSchema,EnomTestSendLimitSchema,HistoryAcceptances,ObligationAlerts,OperationClaims,PricingRule,ReminderSchema,ReminderSchedules,Reminders,RenewalAcceptance,RuntimeComposition,RuntimeDispatch,RuntimePorts,RuntimeSchema,RuntimeWork,TransferInputs,TransferPolling,TransferPrecheck,WriteFeatures};
-RuntimeSchema::install();BalanceSchema::install();EnomTestSendLimitSchema::install();ReminderSchema::install();Queue::fake();
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,BalanceSchema,HistoryAcceptances,ObligationAlerts,OperationClaims,PricingRule,ReminderSchema,ReminderSchedules,Reminders,RenewalAcceptance,RuntimeComposition,RuntimeDispatch,RuntimePorts,RuntimeSchema,RuntimeWork,TransferInputs,TransferPolling,TransferPrecheck,WriteFeatures};
+RuntimeSchema::install();BalanceSchema::install();ReminderSchema::install();Queue::fake();
 app()->instance(AccountBindings::class,$freshBindings);app()->instance(Clock::class,$clock);app()->instance(OperationClaims::class,$claims);app()->instance(TransferInputs::class,$inputs);
 $advance=static function(int $seconds)use($clock):void {
     $clock->instant=$clock->now()->modify('+'.$seconds.' seconds');Cache::flush();

@@ -14,13 +14,13 @@ use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, EnomTestSendLimitSchema, HistoryAcceptances, HoldingAnchor, HoldingLocks, RuntimeDispatch, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, HistoryAcceptances, HoldingAnchor, HoldingLocks, RuntimeDispatch, StaffOperationReview, StaffOperations};
 
 // Native debt, funding, seal and completion need the existing financial fixture; a pure rule test cannot
 // prove invoice totals, the final no-send boundary or preservation of an incurred charge discrepancy.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
 staffPanel();
-EnomTestSendLimitSchema::install();
+
 $review = static function ($d) use ($ports, $clock): void {
     $t = Tld::where('server_id', $d->server_id)->where('tld', 'com')->sole();
     $facts = TermSupport::attach('com', OfferState::facts($t->catalogue_facts), TermSupport::REVIEWED_EVIDENCE['enom']['com'] ?? null);

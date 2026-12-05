@@ -6,7 +6,7 @@ use App\Models\{BillingAgreement,Gateway,Invoice};
 use Illuminate\Support\Facades\{Cache,Mail};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,EnomLateRenewal,EnomTestRenewal,EnomTestSendLimitSchema,PricingRule,RenewalAutoPay,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,EnomLateRenewal,EnomTestRenewal,PricingRule,RenewalAutoPay,StaffSettingsReview};
 // Consent and one-attempt collection use the existing native gateway route.
 class LateRenewalGateway {
     public static int $calls=0;

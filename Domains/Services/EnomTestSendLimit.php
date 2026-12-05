@@ -2,12 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Illuminate\Cache\MemcachedStore;
+use Illuminate\Support\Facades\RateLimiter;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 /**
- * Our safety limit per Enom TEST login: a rolling 24-hour ceiling and a per-minute rate.
+ * Our safety limit per Enom TEST login: a 24-hour ceiling and a per-minute rate.
  * Checked once right before each physical send. Every admitted attempt stays counted, sent or not.
  * Catalogue sends also stop at our catalogue share, counted on catalogue sends only. Neither is an Enom limit.
  */
@@ -17,9 +17,7 @@ final class EnomTestSendLimit
     private static array $catalogue=[];
     /** Catalogue reads (prices and TLD facts) may use this share of our daily cap, counted on catalogue sends only. */
     public const CATALOGUE_PERCENT=CatalogueShare::PERCENT;
-    /** Prefixes a catalogue send's command. Rows without it, including every row written before it, are other work. */
-    public const CATALOGUE_MARK=CatalogueShare::MARK;
-    /** A synchronous read scope narrows only this login's atomic allowance; checkout keeps the original guard. */
+    /** A synchronous read scope narrows only this login's allowance; checkout keeps the original guard. */
     public static function withCheckoutHeadroom(string $uid,\Closure $read,int $dailyPercent=50): mixed
     {
         if($dailyPercent<1||$dailyPercent>50){throw new \InvalidArgumentException('Invalid daily read share.');}
@@ -47,40 +45,39 @@ final class EnomTestSendLimit
     {
         if($environment!==Environment::Test){return;}
         try {
-            // Inside an outer transaction a rollback could refund the attempt.
-            OperationClaims::outside();
+            OperationClaims::outside(); // A database-backed cache must not inherit a rollback.
             ['day'=>$perDay,'minute'=>$perMinute]=self::limits($uid);
             if($perDay===null||$perMinute===null){throw new EnomTestCallLimit('bad_setting');}
             if(!$perDay||!$perMinute||$uid===''||!preg_match('/^[A-Za-z_]{1,32}$/D',$command)){throw new EnomTestCallLimit;}
             $account=self::account($uid);
             $catalogue=isset(self::$catalogue[$account])?CatalogueShare::limit($perDay,self::CATALOGUE_PERCENT):null;
-            if($catalogue!==null){$command=self::CATALOGUE_MARK.$command;if(strlen($command)>32){throw new EnomTestCallLimit;}}
             if(isset(self::$checkoutHeadroom[$account])){$perDay=CatalogueShare::limit($perDay,self::$checkoutHeadroom[$account]);}
-            // Concurrent first use creates the row in autocommit before anyone locks it to count sends.
-            $row=DB::table(EnomTestSendLimitSchema::ACCOUNTS)->where('account',$account)->useWritePdo();
-            if(!(clone $row)->exists()){$row->insertOrIgnore(['account'=>$account]);}
-            // A deadlock rolls back with nothing written, so the whole check is retried.
-            DB::transaction(static function()use($row,$account,$command,$perDay,$perMinute,$catalogue):void {
-                // SQLite needs a write to take its write lock before any count is read.
-                if(DB::getDriverName()==='sqlite'){(clone $row)->update(['account'=>$account]);}
-                (clone $row)->lockForUpdate()->sole();
-                $now=self::now();$sends=fn(int $seconds)=>DB::table(EnomTestSendLimitSchema::SENDS)->where('account',$account)->where('sent_at','>',$now-$seconds)->count();
-                if($sends(86400)>=$perDay||$sends(60)>=$perMinute||$catalogue!==null&&self::catalogueSends($account,$now)>=$catalogue){throw new EnomTestCallLimit('over_limit');}
-                DB::table(EnomTestSendLimitSchema::SENDS)->insert(['account'=>$account,'command'=>$command,'sent_at'=>$now]);
-            },3);
+            $key=self::key($uid);$caps=['day'=>[$perDay,86400],'minute'=>[$perMinute,60]];
+            if($catalogue!==null){$caps['catalogue']=[$catalogue,86400];}
+            foreach($caps as $name=>[$cap,$seconds]){if(self::count($key.$name)>=$cap){throw new EnomTestCallLimit('over_limit');}}
+            foreach($caps as $name=>[$cap,$seconds]){$hits=RateLimiter::hit($key.$name,$seconds);if($hits<1){throw new EnomTestCallLimit('unreadable');}if($hits>$cap){throw new EnomTestCallLimit('over_limit');}}
         } catch(EnomTestCallLimit $error) { EnomTestCalls::refuse($error->reason); }
         catch(\Throwable) { EnomTestCalls::refuse('unreadable'); }
     }
-    private static function now(): int { return app(Clock::class)->now()->getTimestamp(); }
-    private static function catalogueSends(string $account,int $now): int
-    { return DB::table(EnomTestSendLimitSchema::SENDS)->where('account',$account)->where('sent_at','>',$now-86400)->where('command','like',self::CATALOGUE_MARK.'%')->count(); }
+    private static function key(string $uid): string { return 'domains.enom_test.'.self::account($uid).':'; }
+    private static function count(string $key): int
+    {
+        $store=app('cache')->store(config('cache.limiter'))->getStore();
+        // MemcachedStore returns null even on transport errors; only a genuine miss means zero.
+        if($store instanceof MemcachedStore){
+            $count=$store->get($key);$code=$store->getMemcached()->getResultCode();
+            if($code===\Memcached::RES_NOTFOUND){return 0;}
+            if($code!==\Memcached::RES_SUCCESS){throw new EnomTestCallLimit('unreadable');}
+        }else{$count=RateLimiter::attempts($key);}
+        if((!is_int($count)&&!(is_string($count)&&ctype_digit($count)))||$count<0){throw new EnomTestCallLimit('unreadable');}
+        return (int)$count;
+    }
     /** @return array{day:?int,day_limit:?int,minute:?int,minute_limit:?int,catalogue:?int,catalogue_limit:?int} counts are null when unreadable */
     public static function usage(string $uid): array
     {
         ['day'=>$perDay,'minute'=>$perMinute]=self::limits($uid);
         try {
-            $now=self::now();$sends=fn(int $seconds)=>DB::table(EnomTestSendLimitSchema::SENDS)->where('account',self::account($uid))->where('sent_at','>',$now-$seconds)->count();
-            [$day,$minute,$catalogue]=[$sends(86400),$sends(60),self::catalogueSends(self::account($uid),$now)];
+            $key=self::key($uid);[$day,$minute,$catalogue]=array_map(fn($name)=>self::count($key.$name),['day','minute','catalogue']);
         } catch(\Throwable) { [$day,$minute,$catalogue]=[null,null,null]; }
         return ['day'=>$day,'day_limit'=>$perDay,'minute'=>$minute,'minute_limit'=>$perMinute,
             'catalogue'=>$catalogue,'catalogue_limit'=>$perDay===null?null:CatalogueShare::limit($perDay,self::CATALOGUE_PERCENT)];
@@ -91,9 +88,9 @@ final class EnomTestSendLimit
         $u=self::usage((string)$uid);
         if($u['day_limit']===null||$u['minute_limit']===null){return 'Our test send limit on this site is invalid, so no Enom test requests are sent. Ask your site admin to fix it.';}
         if($u['day_limit']===0||$u['minute_limit']===0){return 'Our test send limit is 0, so no Enom test requests are sent.';}
-        if($uid===null||$uid===''){return 'Our test send limit allows '.$u['day_limit'].' Enom test requests per login in any 24 hours and '.$u['minute_limit'].' per minute.';}
+        if($uid===null||$uid===''){return 'Our test send limit allows '.$u['day_limit'].' Enom test requests per login per 24-hour window and '.$u['minute_limit'].' per minute.';}
         if($u['day']===null){return "Couldn't read our test send count, so no Enom test requests are sent. Try again.";}
-        $summary=$u['day'].' of '.$u['day_limit'].' sends in the last 24 hours and '.$u['minute'].' of '.$u['minute_limit'].' in the last minute for this login. Failed sends count too.';
+        $summary=$u['day'].' of '.$u['day_limit'].' sends in this 24-hour window and '.$u['minute'].' of '.$u['minute_limit'].' in this minute for this login. Failed sends count too.';
         return $u['day']>=$u['day_limit']||$u['minute']>=$u['minute_limit']?$summary.' Limit reached. Try again later.':$summary;
     }
 }

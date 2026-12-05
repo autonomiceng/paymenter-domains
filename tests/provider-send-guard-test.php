@@ -8,8 +8,8 @@ require __DIR__.'/Support/provider-send-namesilo-wire.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{Environment, ReadCommand, ManagementCommand};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,EnomTestSendLimitSchema,EnomTestWriteReservation as Reservation};
-$sends=static fn():int=>DB::table(EnomTestSendLimitSchema::SENDS)->count();
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,EnomTestSendLimit,EnomTestWriteReservation as Reservation};
+$sends=static fn():int=>EnomTestSendLimit::usage('synthetic-uid')['day'];
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Client as NameSiloClient;
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{Environment as NsEnvironment,RequestContext as NsContext,RegistrarRequest};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment as AccountEnvironment, RequestBudget, RequestContext, RequestOrigin};
@@ -51,9 +51,6 @@ foreach([Environment::Test,Environment::Live] as $env){
         same(1,count($GLOBALS['enomWire']['forms']),'Allowed Enom read sends once');
         if($named->bulkPricing()){
             same('Text',$GLOBALS['enomWire']['forms'][0]['ResponseType'],'Bulk requests use the documented cost-bearing format');
-            if($env===Environment::Test){
-                same(1,DB::table(EnomTestSendLimitSchema::SENDS)->where('command',$named->value)->count(),'Each bulk read is recorded in the normal TEST ledger');
-            }
         }
     }
 }

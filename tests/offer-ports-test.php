@@ -4,12 +4,12 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 
 use App\Models\Server;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB,RateLimiter};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Projection, Writer};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\{CredentialFeed, OfferPorts};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestCallLimit, EnomTestSendLimit, EnomTestSendLimitSchema, Installation, NativeCatalogue, PriceCatalogue, PricingRules};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, EnomTestCallLimit, EnomTestSendLimit, Installation, NativeCatalogue, PriceCatalogue, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\OfferTransport;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ReadCommand, Transport, Environment as EnomEnvironment};
@@ -34,8 +34,7 @@ same(0, $ports->allowance($binding, RequestOrigin::Background), 'Identity-only d
 try { $ports->feed($binding); throw new LogicException('Catalogue-off feed constructed'); } catch (DomainException) {}
 config(['domains.enom_catalogue.enabled'=>true]);
 same(25, $ports->allowance($binding, RequestOrigin::Background), 'Our catalogue allowance also reserves minute headroom');
-DB::table(EnomTestSendLimitSchema::ACCOUNTS)->insertOrIgnore(['account' => EnomTestSendLimit::account('offer-fixture')]);
-DB::table(EnomTestSendLimitSchema::SENDS)->insert(['account' => EnomTestSendLimit::account('offer-fixture'), 'command' => 'Check', 'sent_at' => $clock->now()->getTimestamp() - 120]);
+$counterKey='domains.enom_test.'.EnomTestSendLimit::account('offer-fixture').':';RateLimiter::hit($counterKey.'day',86400);
 same(25, $ports->allowance($binding, RequestOrigin::Interactive), 'Manual sync shares catalogue headroom instead of consuming checkout capacity');
 $revision = $ports->revision($binding);
 same(5, $ports->feed($binding)->priceReads(), 'The real Enom factory composes the bounded five-read feed without sending');
@@ -78,8 +77,7 @@ config([EnomTestSendLimit::PER_DAY => 1000, EnomTestSendLimit::PER_MINUTE => 60]
 $normalMinute = new AccountReadBudget($clock);
 $lease = $normalMinute->reserve($binding, RequestOrigin::Interactive, 25);
 $normalMinute->release($binding, RequestOrigin::Interactive, $lease);
-DB::table(EnomTestSendLimitSchema::SENDS)->insert(array_fill(0, 25,
-    ['account' => EnomTestSendLimit::account('offer-fixture'), 'command' => 'Check', 'sent_at' => $clock->now()->getTimestamp() - 5]));
+RateLimiter::increment($counterKey.'day',86400,25);RateLimiter::increment($counterKey.'minute',60,25);
 $attempts = 0;
 config(['domains.provider_send_guard' => static function () use (&$attempts): never {
     $attempts++; throw new RuntimeException('Synthetic no-send boundary');
@@ -98,13 +96,10 @@ $normalMinute->release($binding, RequestOrigin::Interactive, $lease);
 same(26, (int) DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->value('used'), 'Ordinary interactive checkout retains its normal allowance above the catalogue ceiling');
 config(['domains.provider_send_guard' => null]);
 // Our catalogue share counts catalogue sends only; the whole day still stops at our cap.
-$account = EnomTestSendLimit::account('offer-fixture');
-$reset = static function (int $day, int $older) use ($account, $clock): void {
-    DB::table(EnomTestSendLimitSchema::SENDS)->where('account', $account)->delete();
+$reset = static function (int $day, int $older) use ($counterKey): void {
+    foreach (['day','minute','catalogue'] as $name) { RateLimiter::clear($counterKey.$name); }
     config([EnomTestSendLimit::PER_DAY => $day, EnomTestSendLimit::PER_MINUTE => 100000]);
-    // Rows written before catalogue sends were marked, including old catalogue reads, count as other work.
-    DB::table(EnomTestSendLimitSchema::SENDS)->insert(array_map(static fn (int $i) => ['account' => $account,
-        'command' => $i % 2 ? 'GetTLDList' : 'Check', 'sent_at' => $clock->now()->getTimestamp() - 120], range(1, $older)));
+    RateLimiter::increment($counterKey.'day',86400,$older);
 };
 // The real feed's read scope, driven without a provider send.
 $scope = (new ReflectionProperty(CredentialFeed::class, 'scope'))->getValue($ports->feed($binding));
@@ -112,7 +107,6 @@ $sends = static function (int $count, bool $catalogue) use ($scope): int {
     $admit = static fn () => EnomTestSendLimit::admit(Environment::Test, 'offer-fixture', 'GetTLDList');
     for ($sent = 0; $sent < $count; $sent++) {
         try { $catalogue ? $scope($admit) : $admit(); } catch (EnomTestCallLimit) { return $sent; }
-        same(0, DB::transactionLevel(), 'A physical send happens after the atomic admission transaction');
     }
     return $sent;
 };

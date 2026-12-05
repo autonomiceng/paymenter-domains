@@ -5,9 +5,9 @@ require __DIR__.'/Support/management.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement as Policy, EnomTestSendLimitSchema, EnomTestWriteReservation as Reservation, EnomTestCallLimit, ManagementEvidence, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement as Policy, EnomTestWriteReservation as Reservation, EnomTestCallLimit, ManagementEvidence, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
-app()->instance(Clock::class,$clock);EnomTestSendLimitSchema::install();
+app()->instance(Clock::class,$clock);
 [$d,$driver]=$holding(placeholderComFixtureName('management-test-policy-placeholder.com'));$b=$driver->capabilities()->binding;
 $driver=new \Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management($b,$exchange,testManagement:true);
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true,'domains.enom_test_sends_per_day'=>1000]);
@@ -80,6 +80,5 @@ Reservation::run($b,'management',(int)$op->id,function()use($b,$op,$valid,$refus
     $day=Reservation::prepare($b,'management');same('',$day,'TEST arms the scope without a day');Reservation::consume($b,'management',$day);expect(!Reservation::unconsumed($b,'management',(int)$op->id),'Consumed wire cannot become unsent');
     $refuse(fn()=>Reservation::reserve($b,'management'));expect(!Reservation::unconsumed($b,'management',(int)$op->id),'Consumed is sticky for the scope');
 });
-same(0,DB::table(EnomTestSendLimitSchema::SENDS)->count(),'Arming and consuming the scope record no send; the limiter counts at the wire');
 $op->attempt=$valid;$op->syncOriginalAttribute('attempt');$op->attempt=array_diff_key($valid,['management_test_unsent'=>true]);commerceReject(fn()=>ManagementEvidence::guard($op));
 echo "TEST management current policy and unsent-proof guards passed\n";$nativeSuccessful=true;

@@ -109,7 +109,6 @@ class InstalledSelection(unittest.TestCase):
             'tests/test_installed_package.py': installed,
             'tests/Support/enom-renewal-race.php': {'tests/test_installed_package_enom_renewal.py'},
             'tests/Support/enom-renewal-restart.php': {'tests/test_installed_package_enom_renewal.py'},
-            'tests/Support/installed-test-counter.php': {'tests/test_installed_package_enom_test.py'},
             'tests/Support/template-defaults.php': {
                 'tests/glossary-sweep-test.php',
                 'tests/test_installed_package_fresh.py',

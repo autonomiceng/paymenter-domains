@@ -5,12 +5,11 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Retention;
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{AuditEvents, EnomTestSendLimitSchema, OperationClaims, RetentionSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{AuditEvents, OperationClaims, RetentionSchema};
 /** Each cursor claim commits before row work. A crash skips only until the next pass; each move is atomic. */
 final class HistoryRetention
 {
-    public const TABLES=['test_sends'=>'domains_enom_test_sends',
-        'domain_audit'=>'domains_audit','audit_events'=>'domains_audit_archives','reminders'=>'domains_reminder_deliveries'];
+    public const TABLES=['domain_audit'=>'domains_audit','audit_events'=>'domains_audit_archives','reminders'=>'domains_reminder_deliveries'];
     public static function cutoff(int $now,int $months): int
     {return \Carbon\CarbonImmutable::createFromTimestampUTC($now)->subMonthsNoOverflow($months)->getTimestamp();}
     public static function replayed(string $family,string $key): bool
@@ -37,10 +36,8 @@ final class HistoryRetention
         $table=self::TABLES[$family];
         $rows=self::claim($family,DB::table($table),$limit);
         foreach($rows as $hint){DB::transaction(static function()use($family,$table,$hint,$now):void {
-            // No lock on progress survives into owner/account locks. Never lock two owners in one row transaction.
-            if($family==='test_sends'){
-                if(!DB::table(EnomTestSendLimitSchema::ACCOUNTS)->where('account',$hint->account)->lockForUpdate()->exists()){self::issue($family,$hint->id,'missing_account');return;}
-            }elseif($family==='audit_events'){
+            // No lock on progress survives into owner locks. Never lock two owners in one row transaction.
+            if($family==='audit_events'){
                 if(!Server::whereKey($hint->server_id)->lockForUpdate()->exists()){self::issue($family,$hint->id,'missing_server');return;}
             }else{
                 $owner=$hint->user_id??($family==='reminders'?Domain::find($hint->domain_id)?->user_id:null);
@@ -53,14 +50,11 @@ final class HistoryRetention
             }
             $query=DB::table($table)->where('id',$hint->id);$row=(clone $query)->lockForUpdate()->first();if(!$row){return;}
             // Current owner changes are not classified from an earlier hint.
-            foreach(['user_id','account','server_id','domain_id'] as $key){if(isset($hint->$key)&&($row->$key??null)!==$hint->$key){return;}}
+            foreach(['user_id','server_id','domain_id'] as $key){if(isset($hint->$key)&&($row->$key??null)!==$hint->$key){return;}}
             $at=RetentionFacts::at($family,$row);
             if(is_string($at)){self::issue($family,$row->id,$at);return;}
             if($at===null){return;} // Current authority or unresolved work.
             DB::table(RetentionSchema::MARKS)->where('family',$family)->where('source_id',$row->id)->update(['reason'=>null]);
-            if($family==='test_sends'){
-                if($at<$now-30*86400){$query->delete();}return;
-            }
             if($at>=self::cutoff($now,13)){return;}
             if($family==='reminders'){self::remember('reminder',$row->delivery_key);}
             if($family==='audit_events'){

@@ -49,6 +49,9 @@ Illuminate\Database\Connection::resolverFor('sqlite', static fn ($pdo, $database
         }
     });
 $app = require $fixture.'/bootstrap/app.php';
+// Ordinary fixture cache flushes release synthetic worker slots, not the send allowance.
+$app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
+    static fn()=>config(['cache.limiter'=>'domains-test','cache.stores.domains-test'=>['driver'=>'array']]));
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 config(['hashing.bcrypt.rounds' => 4, 'audit.enabled' => false, 'settings.mail_disabled' => true,
     'settings.default_currency' => 'USD', 'settings.tax_enabled' => false, 'settings.theme' => 'default']);

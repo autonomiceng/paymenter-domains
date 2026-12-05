@@ -9,13 +9,13 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Cost, FeedObserved, OfferState, Query, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestSendLimitSchema, RenewalCycles};
+use Paymenter\Extensions\Servers\Domains\Services\{RenewalCycles};
 
 // Native debt, funding, seal and completion need the existing financial fixture; a pure rule test cannot
 // prove invoice totals, the final no-send boundary or preservation of an incurred charge discrepancy.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class, $clock);
 staffPanel();
-EnomTestSendLimitSchema::install();
+
 $review = static function ($d) use ($ports, $clock): void {
     $t = Tld::where('server_id', $d->server_id)->where('tld', 'com')->sole();
     $facts = TermSupport::attach('com', OfferState::facts($t->catalogue_facts), TermSupport::REVIEWED_EVIDENCE['enom']['com'] ?? null);

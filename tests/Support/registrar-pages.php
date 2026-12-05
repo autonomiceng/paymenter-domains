@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, BalanceSchema, ContactDetails, EnomTestSendLimit, EnomTestSendLimitSchema, ObservationSchema, RegistrarBalances, ReminderSchedules, ReminderSchema, RenewalBillingSettings, StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, BalanceSchema, ContactDetails, EnomTestSendLimit, ObservationSchema, RegistrarBalances, ReminderSchedules, ReminderSchema, RenewalBillingSettings, StaffSettingsReview};
 // The feature-readiness matrix deliberately retains the pre-enrollment NameSilo account.
 extract(commerceFixture(true,nameSiloLocal:$registrarsPart!=='features'));$clock=new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);
 app()->instance(AccountBindings::class,$bindings);app()->instance(Clock::class,$clock);app()->instance(RegistrarBalances::class,new RegistrarBalances($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock)));
@@ -157,7 +157,7 @@ if ($registrarsPart === 'account') {
 // Account page.
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful();
 foreach(['Enom test account','Not for sale','Check balance','Account','Registrar','Enom','Mode','Test','Balance','$7.99','Low balance','Add funds','Due in 30 days','$8.00',
-    'Domains','API calls, last 24 hours','0 of 1,000'] as $needle){$page->assertSee($needle);}
+    'Domains','0 of 1,000'] as $needle){$page->assertSee($needle);}
 $html=$page->html();
 foreach(['https://cp.enom.com/','Registrars'] as $needle){expect(str_contains($html,$needle),'Account page: '.$needle);}
 foreach(['Server #','Unknown','Enom TEST daily calls','Verified user ID','Retained domains','Environment',"\u{2014}"] as $needle){expect(!str_contains($html,$needle),'Account page never shows: '.$needle);}
@@ -293,11 +293,10 @@ if ($registrarsPart === 'capacity') {
 $capAccount=Account::where('server_id',$enom->server_id)->sole();
 $capFacts=Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts::class;
 same('0 of 1,000',$capFacts::calls($capAccount)['value'],'Absent setting uses the default limit of 1000');
-$capKey=EnomTestSendLimit::account((string)$capAccount->stable_identity);DB::table(EnomTestSendLimitSchema::ACCOUNTS)->insert(['account'=>$capKey]);
-DB::table(EnomTestSendLimitSchema::SENDS)->insert(array_fill(0,50,['account'=>$capKey,'command'=>'GetBalance','sent_at'=>$clock->now()->getTimestamp()-3600]));
+$capKey='domains.enom_test.'.EnomTestSendLimit::account((string)$capAccount->stable_identity).':day';Illuminate\Support\Facades\RateLimiter::increment($capKey,86400,50);
 config(['domains.enom_test_sends_per_day'=>50]);
 $capPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSee('50 of 50')->assertSee('Limit reached. Try again later.');
-same('50 of 50',$capFacts::calls($capAccount)['value'],'Sends from the last 24 hours fill the limit');
+same('50 of 50',$capFacts::calls($capAccount)['value'],'Window sends fill the limit');
 config(['domains.enom_test_sends_per_day'=>0]);same('50 of 0',$capFacts::calls($capAccount)['value'],'Zero explicitly refuses all test calls');
 foreach([[0,60],[50,0]] as [$dayLimit,$minuteLimit]){
     config(['domains.enom_test_sends_per_day'=>$dayLimit,'domains.enom_test_sends_per_minute'=>$minuteLimit]);
@@ -305,16 +304,16 @@ foreach([[0,60],[50,0]] as [$dayLimit,$minuteLimit]){
     $capPage->call('$refresh')->assertSee('Our test send limit is 0, so no Enom test requests are sent.')->assertDontSee('Limit reached. Try again later.');
 }
 config(['domains.enom_test_sends_per_day'=>0,'domains.enom_test_sends_per_minute'=>60]);
-$beforeCap=[DB::table('domains_operations')->count(),DB::table(EnomTestSendLimitSchema::SENDS)->count()];
+$beforeCap=[DB::table('domains_operations')->count(),EnomTestSendLimit::usage((string)$capAccount->stable_identity)['day']];
 foreach(['many',-1] as $invalidCap){
     config(['domains.enom_test_sends_per_day'=>$invalidCap]);
     same('Our test send limit on this site is invalid, so no Enom test requests are sent. Ask your site admin to fix it.',$capFacts::calls($capAccount)['sub'],'Invalid limit explains refusal');
 }
-same($beforeCap,[DB::table('domains_operations')->count(),DB::table(EnomTestSendLimitSchema::SENDS)->count()],'Reading bad limit facts changes no requests or counts');
+same($beforeCap,[DB::table('domains_operations')->count(),EnomTestSendLimit::usage((string)$capAccount->stable_identity)['day']],'Reading bad limit facts changes no requests or counts');
 config(['domains.enom_test_sends_per_day'=>50]);
-Illuminate\Support\Facades\Schema::rename(EnomTestSendLimitSchema::SENDS,'domains_test_sends_saved');
+$fault=true;Illuminate\Support\Facades\Event::listen(Illuminate\Cache\Events\RetrievingKey::class,static function($e)use(&$fault){if($fault&&str_starts_with($e->key,'domains.enom_test.')){throw new RuntimeException('Synthetic cache failure');}});
 same("Couldn't read our test send count, so no Enom test requests are sent. Try again.",$capFacts::calls($capAccount)['sub'],'Unreadable count has its own cause');
-Illuminate\Support\Facades\Schema::rename('domains_test_sends_saved',EnomTestSendLimitSchema::SENDS);
+$fault=false;
 // A valid persisted Live binding must not fall back to TEST counts or limits when deployment is off.
 $liveCapServer=App\Models\Server::create(['name'=>'Synthetic Live count','extension'=>'Domains','type'=>'server','enabled'=>true]);
 $liveCap=Account::withVerifiedBindingWrite(fn()=>Account::create(['server_id'=>$liveCapServer->id,'registrar_key'=>'enom','environment'=>'live','stable_identity'=>'live-count-uid']));
@@ -322,7 +321,6 @@ $identityEnvironment=config('domains.enom_identity.environment');config(['domain
 $liveCapFacts=$capFacts::calls($liveCap);
 same(null,$liveCapFacts['value'],'Unconfigured Live account never reports the TEST count or cap');
 expect(str_contains($liveCapFacts['sub'],'Live account setup'),'Missing Live count or cap says what to fix');
-Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$liveCapServer->id])->assertSee('API calls, today (UTC)')->assertDontSee('API calls, last 24 hours');
 config(['domains.enom_identity.environment'=>$identityEnvironment]);
 
 config(['domains.enom_test_sends_per_day'=>'many']);
@@ -330,7 +328,7 @@ $capPage->call('$refresh')->assertSee(\Paymenter\Extensions\Servers\Domains\Pres
 config(['domains.enom_test_sends_per_day'=>1000]);
 unset($capPage);gc_collect_cycles();gc_mem_caches();
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$silo->server_id])->assertSee('NameSilo test account')->assertSee(\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet->label())->assertSee('Not checked yet')
-    ->assertSee('Add funds')->assertSeeHtml('https://ote.namesilo.com/cart/add-funds')->assertDontSee('API calls, last 24 hours');
+    ->assertSee('Add funds')->assertSeeHtml('https://ote.namesilo.com/cart/add-funds');
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$off->id])->assertSee('Not connected')->assertSee('Off in Paymenter')->assertDontSee('Add funds');
 // Overview has an API connection row; History and an account without setup say the cause in a notice.
 $historyViewer=staffUser([Staff::VIEW,Staff::POLICY]);

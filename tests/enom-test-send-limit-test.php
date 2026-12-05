@@ -5,31 +5,29 @@ require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
 require_once __DIR__.'/Support/accounts.php';
 use App\Models\Server;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\{DB,Event,RateLimiter};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
-use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits,EnomLive,EnomLiveCalls,EnomLiveCallSchema,StaffSettingsReview as Review,EnomTestCallLimit,EnomTestCalls,EnomTestSendLimit as Limit,EnomTestSendLimitSchema as Tables,Installation};
+use Paymenter\Extensions\Servers\Domains\Services\{ApiCallLimits,EnomLive,EnomLiveCalls,EnomLiveCallSchema,StaffSettingsReview as Review,EnomTestCallLimit,EnomTestCalls,EnomTestSendLimit as Limit,Installation};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 (new Installation)->install();(new Installation)->install();
 $clock=new FakeClock(new DateTimeImmutable('2026-10-28T23:59:30Z'));app()->instance(Clock::class,$clock);
 function admits(string $uid,string $command='GetBalance'): bool { try{Limit::admit(Environment::Test,$uid,$command);return true;}catch(EnomTestCallLimit){return false;} }
-function sends(): int { return DB::table(Tables::SENDS)->count(); }
 $t0=$clock->instant;$uid='Synthetic-UID';
 
-same(['day'=>1000,'minute'=>60],Limit::limits(),'Defaults: 1000 per rolling 24 hours, 60 per minute');
+same(['day'=>1000,'minute'=>60],Limit::limits(),'Defaults: 1000 per 24-hour window, 60 per minute');
 same(hash('sha256','synthetic-uid'),Limit::account($uid),'Account key is the lower-cased UID hash LIVE uses');
 config(['domains.enom_test_sends_per_day'=>5,'domains.enom_test_sends_per_minute'=>3]);
 $generation=EnomTestCalls::refusalGeneration();
 same([true,true,true,false],[admits($uid),admits($uid),admits($uid,'Purchase'),admits($uid)],'Fourth send in one minute is refused');
 expect(EnomTestCalls::refusedSince($generation),'A refusal is the typed definitely-unsent path');
-same(3,sends(),'Refusals record no attempt');
-same(['Purchase'],DB::table(Tables::SENDS)->where('command','Purchase')->pluck('command')->all(),'Attempts record their command');
-$clock->instant=$t0->modify('+61 seconds');
-same([true,true,false],[admits($uid),admits($uid),admits($uid)],'UTC midnight frees nothing; the rolling ceiling holds');
+same(3,Limit::usage($uid)['day'],'Refusals record no attempt');
+$clock->instant=$t0->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->instant);RateLimiter::clear('domains.enom_test.'.Limit::account($uid).':minute');
+same([true,true,false],[admits($uid),admits($uid),admits($uid)],'Day ceiling still holds in the next minute');
 same(['day'=>5,'day_limit'=>5,'minute'=>2,'minute_limit'=>3,'catalogue'=>0,'catalogue_limit'=>1],Limit::usage($uid),'Usage reports both windows and our catalogue share');
-expect(str_contains(Limit::facts($uid),'5 of 5'),'Facts show the rolling count');
+expect(str_contains(Limit::facts($uid),'5 of 5'),'Facts show the window count');
 // The existing native fixture covers saved bindings and shared counters; a unit test cannot.
 fixtureAccount(1,'enom',$uid);
 foreach([0=>$uid,1=>'other-uid'] as $server=>$submittedUid){
@@ -40,30 +38,46 @@ foreach([0=>$uid,1=>'other-uid'] as $server=>$submittedUid){
 same(['day'=>0,'day_limit'=>5,'minute'=>0,'minute_limit'=>3,'catalogue'=>0,'catalogue_limit'=>1],Limit::usage('other-uid'),'Accounts are counted apart');
 same([true,true],[admits('OTHER-UID'),admits('other-uid')],'Another login has its own limit');
 same(2,Limit::usage('Other-Uid')['day'],'UID case aliases share one limit');
-$clock->instant=$t0->modify('+86399 seconds');same(false,admits($uid),'Sends from 24 hours ago still count one second early');
-$clock->instant=$t0->modify('+86400 seconds');same(true,admits($uid),'Sends leave the window after exactly 24 hours');
-$clock->instant=$t0->modify('-1 hour');same(false,admits($uid),'A clock stepped back keeps newer attempts counted');
-$clock->instant=$t0->modify('+3 days');same(true,admits($uid),'Old attempts expire');
-same(9,sends(),'Attempts are never deleted or refunded');
+RateLimiter::clear('domains.enom_test.'.Limit::account($uid).':day');RateLimiter::clear('domains.enom_test.'.Limit::account($uid).':minute');
 foreach([0,'5',-1,100001,1.5,null,true] as $bad){
     foreach(['domains.enom_test_sends_per_day','domains.enom_test_sends_per_minute'] as $key){
-        $saved=config($key);config([$key=>$bad]);$before=sends();
-        same(false,admits('fresh-uid'),'Setting '.$key.'='.var_export($bad,true).' refuses');same($before,sends(),'Refused setting records nothing');
+        $saved=config($key);config([$key=>$bad]);
+        same(false,admits('fresh-uid'),'Setting '.$key.'='.var_export($bad,true).' refuses');
         expect(str_contains(Limit::facts('fresh-uid'),$bad===0?'is 0':'invalid'),'Facts explain the setting '.var_export($bad,true));
         config([$key=>$saved]);
     }
 }
 config(['domains.enom_test_sends_per_day'=>100000,'domains.enom_test_sends_per_minute'=>100000]);same(true,admits('fresh-uid'),'Upper bound is allowed');
 config(['domains.enom_test_sends_per_day'=>5,'domains.enom_test_sends_per_minute'=>3]);
-$before=sends();Limit::admit(Environment::Live,$uid,'Purchase');same($before,sends(),'LIVE sends are not counted here');
+Limit::admit(Environment::Live,$uid,'Purchase');same(0,Limit::usage($uid)['day'],'LIVE sends are not counted here');
 DB::transaction(function(){same(false,admits('fresh-uid'),'Refused inside an outer transaction, so a rollback cannot refund it');});
-same($before,sends(),'Outer-transaction refusal records nothing');
-Schema::rename(Tables::SENDS,'domains_enom_test_sends_moved');same(false,admits('fresh-uid'),'A database error refuses');
-expect(str_contains(Limit::facts('fresh-uid'),"Couldn't read"),'Facts report an unreadable count');
-Schema::rename('domains_enom_test_sends_moved',Tables::SENDS);same($before,sends(),'Database error recorded nothing');
+$fault=true;Event::listen(\Illuminate\Cache\Events\RetrievingKey::class,static function($e)use(&$fault){if($fault&&str_starts_with($e->key,'domains.enom_test.')){throw new RuntimeException('Synthetic cache error');}});
+try{Limit::admit(Environment::Test,'fresh-uid','Check');throw new LogicException('A cache error must refuse');}catch(EnomTestCallLimit $error){same('unreadable',$error->reason,'Cache failure refuses as unreadable');}
+expect(str_contains(Limit::facts('fresh-uid'),"Couldn't read"),'Facts report an unreadable count');$fault=false;
+// Memcached reports a timeout as null, which Repository::get otherwise substitutes with zero.
+if(!class_exists('Memcached')){class Memcached {const RES_SUCCESS=0,RES_NOTFOUND=16,RES_TIMEOUT=31;}}
+$dayKey='domains.enom_test.'.Limit::account('cache-fault-uid').':day';
+$client=new class($dayKey) {
+    public array $values;public int $code=Memcached::RES_SUCCESS;public bool $fault=true;
+    public function __construct(private string $key){$this->values=[$key=>5,$key.':timer'=>time()+86400];}
+    public function get($key){if($this->fault&&$key===$this->key){$this->code=Memcached::RES_TIMEOUT;return false;}$this->code=array_key_exists($key,$this->values)?Memcached::RES_SUCCESS:Memcached::RES_NOTFOUND;return $this->values[$key]??false;}
+    public function getResultCode(){return $this->code;}
+    public function add($key,$value,$ttl){if(isset($this->values[$key])){return false;}$this->values[$key]=$value;return true;}
+    public function increment($key,$amount){return $this->values[$key]+=$amount;}
+};
+$store=new class($client) extends \Illuminate\Cache\MemcachedStore {public function __construct($client){$this->memcached=$client;$this->prefix='';}};
+$repository=new \Illuminate\Cache\Repository($store);$real=RateLimiter::getFacadeRoot();
+app('cache')->extend('synthetic-memcached',fn()=>$repository);
+config(['cache.limiter'=>'failed-counter','cache.stores.failed-counter'=>['driver'=>'synthetic-memcached']]);
+RateLimiter::swap(new \Illuminate\Cache\RateLimiter($repository));
+try{Limit::admit(Environment::Test,'cache-fault-uid','Check');throw new LogicException('A silent cache timeout must never admit at the exhausted cap');}catch(EnomTestCallLimit $error){same('unreadable',$error->reason,'Silent read fault refuses as unreadable');}
+same(null,Limit::usage('cache-fault-uid')['day'],'A silent read fault reports unknown usage');
+$client->fault=false;same(5,Limit::usage('cache-fault-uid')['day'],'The intact exhausted count was not reset or incremented by the read fault');
+same(false,admits('cache-fault-uid'),'A readable exhausted count still refuses');
+same(true,admits('cache-miss-uid'),'A genuine missing key starts a window');
+RateLimiter::swap($real);config(['cache.limiter'=>'domains-test']);
 same(false,admits(''),'An empty UID refuses');
-Tables::verify();(new Installation)->install();same($before,sends(),'Reinstall keeps every attempt');
-echo "Enom TEST send limit: rolling 24 hours, per minute, accounts, settings, LIVE, transactions and errors passed.\n";
+echo "Enom TEST send limit: day, minute, accounts, settings, LIVE, transactions and cache errors passed.\n";
 
 // Native fixture is required: reviewed native settings, permissions, shared login counts and atomic audit.
 require_once __DIR__.'/Support/staff-tlds.php';
@@ -74,7 +88,7 @@ $review=static function(?string $stamp=null)use($staff): Review {
     return new Review($staff->id,1,null,'call_limits',Review::ticket($staff->id,1,null,'call_limits',$stamp??Review::stamp(1,null)),'Adjust our runaway guard');
 };
 $write=static fn($r,$day,$minute=3)=>ApiCallLimits::save($r,['day'=>$day,'minute'=>$minute]);
-same(true,admits($uid),'Seed current usage before lowering the guard');
+same([true,true],[admits($uid),admits($uid)],'Seed current usage before lowering the guard');
 $before=\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::usage($binding);
 // Real encrypted credential binding; synthetic verifier performs no provider I/O.
 $allowanceRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -113,16 +127,16 @@ $staff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage
 $write($review(),100,3);
 same(1,$allowance(),'Minute ceiling still limits the raised daily allowance');
 // Our catalogue share counts catalogue sends only: other work at thirty percent leaves it open.
-DB::table(Tables::SENDS)->insert(array_fill(0,28,['account'=>Limit::account($uid),'command'=>'GetBalance','sent_at'=>$clock->now()->getTimestamp()-120]));
+RateLimiter::increment('domains.enom_test.'.Limit::account($uid).':day',86400,28);
 same(70,ApiCallLimits::usage($binding)['limit']-ApiCallLimits::usage($binding)['used'],'Daily cap still has room at thirty percent used');
 same(1,$allowance(),'Active feed keeps its minute-bound room at thirty percent used by other work');
 // Unknown usage still closes the execution guard, but it must not be presented as a measured zero.
-Schema::rename(Tables::SENDS,'domains_test_sends_unreadable');
+$fault=true;
 same(null,\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::usage($binding),'Unreadable send storage makes usage unknown');
 same(0,$allowance(),'Unknown usage keeps active feed allowance closed');
-Schema::rename('domains_test_sends_unreadable',Tables::SENDS);
+$fault=false;
 $write($review(),200,3);
-$clock->instant=$clock->now()->modify('+61 seconds');same(3,$allowance(),'Raised daily cap still honors the saved minute allowance');
+RateLimiter::clear('domains.enom_test.'.Limit::account($uid).':minute');same(3,$allowance(),'Raised daily cap still honors the saved minute allowance');
 config(['app.url'=>'https://billing.example.test','domains.enom_live.site'=>'https://billing.example.test','domains.enom_identity.environment'=>'live']);
 $liveServer=Server::create(['name'=>'Synthetic live cap','type'=>'server','extension'=>'Domains','enabled'=>true]);
 $live=Account::withVerifiedBindingWrite(static fn()=>Account::create(['server_id'=>$liveServer->id,'registrar_key'=>'enom','environment'=>'live','stable_identity'=>'live-cap-uid']));

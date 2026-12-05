@@ -12,9 +12,9 @@ set_exception_handler(static function (Throwable $error): never {fwrite(STDERR,$
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,EnomTestManagement,EnomTestSendLimit,EnomTestSendLimitSchema,ManagementEvidence,Rdap,RenewalAcceptance,Runtime,TransferPrecheck,WriteAcceptance,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestCallLimit,EnomTestManagement,EnomTestSendLimit,ManagementEvidence,Rdap,RenewalAcceptance,Runtime,TransferPrecheck,WriteAcceptance,WriteFeatures};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
-app()->instance(Clock::class,$clock);EnomTestSendLimitSchema::install();
+app()->instance(Clock::class,$clock);
 // The holding is made under the default policy; the TEST policy applies only to the runs.
 [$d,$original]=$holding(fundedRegistrationFixtureName());$binding=$original->capabilities()->binding;
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true,
@@ -33,7 +33,7 @@ $reset=static function()use($exchange):void {
     }]);
 };
 $commands=static fn():array=>array_column($GLOBALS['enomWire']['forms'],'Command');
-$sends=static fn():int=>DB::table(EnomTestSendLimitSchema::SENDS)->count();
+$sends=static fn():int=>EnomTestSendLimit::usage('account-enom')['day'];
 $recent=static fn():int=>EnomTestSendLimit::usage('account-enom')['day'];
 $ask=static fn(string $action,array $payload)=>$engine->request($user,$d->id,$action,$payload,bin2hex(random_bytes(32)),$driver);
 

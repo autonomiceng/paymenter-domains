@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, ComplimentaryCosts, ComplimentaryInvoices, EnomTestSendLimit, EnomTestSendLimitSchema, FundsWaits, HolderPricing, HoldingLocks, NativeDomainGuard, OwnerPorts, OwnerSetup, PricingRule, Refunds, StaffOperationReview, StaffOperations, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, ComplimentaryCosts, ComplimentaryInvoices, EnomTestSendLimit, FundsWaits, HolderPricing, HoldingLocks, NativeDomainGuard, OwnerPorts, OwnerSetup, PricingRule, Refunds, StaffOperationReview, StaffOperations, TransferInputs};
 (new NativeDomainGuard(new HolderPricing($prices), $clock))->boot();
 app()->instance(Clock::class, $clock); app()->instance(Refunds::class, new Refunds($clock));
 $staff = commerceUser();
@@ -134,10 +134,10 @@ try {
 same([$before + 600, 1], [$credit(), count($split->fresh()->funding['late_credits'] ?? [])], 'Gateway settlement and replay leave the original credit in place');
 same([], $inputFailures, 'Complimentary receipt authority: '.json_encode($inputFailures));
 // Exercise the real TEST counter, staff release and price approval against returned zero receipts.
-EnomTestSendLimitSchema::install();
+
 config(['domains.enom_test_sends_per_day' => 1000, 'domains.enom_test_sends_per_minute' => 100000]);
 EnomTestSendLimit::admit(Environment::Test, 'account-enom', 'Check');
-$spent = DB::table(EnomTestSendLimitSchema::SENDS)->count();
+$spent = EnomTestSendLimit::usage('account-enom')['day'];
 $retryFailures = [];
 foreach (['release', 'funds deadline', 'price'] as $case) {
     $op = $new(placeholderComFixtureName('comp-receipt-retry-'.str_replace(' ', '-', $case).'-placeholder.com'), false);
