@@ -146,7 +146,6 @@ same(implode(', ', $five), Paymenter\Extensions\Servers\Domains\Admin\Support\Do
 $domain = new Paymenter\Extensions\Servers\Domains\Models\Domain(['domain' => 'fieldnote.example', 'user_id' => $writer->id, 'service_id' => 100, 'renewal_policy' => []]);
 $errors = [];
 foreach ([
-    'import preview' => static fn (): array => Paymenter\Extensions\Servers\Domains\Admin\Support\AdoptionRows::sections($domain, [], '', null, 'Imports are off.'),
 ] as $name => $build) {
     try { expect($build() !== [], 'The section is available: '.$name); }
     catch (Throwable $error) { $errors[] = $name.': '.$error->getMessage(); }

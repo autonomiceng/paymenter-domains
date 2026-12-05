@@ -23,7 +23,7 @@ class Domain extends Model
 
     protected $casts = ['provider_expires_at' => 'immutable_date', 'snapshot' => 'encrypted:array', 'last_synced_at' => 'immutable_datetime',
         'billing_managed' => 'boolean', 'renewal_policy' => 'encrypted:array', 'observation' => 'encrypted:array',
-        'authority_generation' => 'integer', 'confirmed_revision' => 'integer', 'adoption_id' => 'integer'];
+        'authority_generation' => 'integer', 'confirmed_revision' => 'integer'];
 
     protected static function booted(): void
     {
@@ -33,7 +33,7 @@ class Domain extends Model
             }
         });
         static::creating(static function (self $domain): void {
-            if ($domain->adoption_id !== null || isset($domain->snapshot['holding'])) { throw new \DomainException('Adoption requires locked attachment.'); }
+            if ($domain->provenance === 'adopted' || isset($domain->snapshot['holding'])) { throw new \DomainException('Adoption requires locked attachment.'); }
             if ($domain->provenance !== null && !in_array($domain->provenance, ['purchased', 'adopted', 'adoption_pending'], true)) { throw new \InvalidArgumentException('Unknown holding provenance.'); }
             if ($domain->adoptionPending()) { throw new \DomainException('Pending holdings require reviewed conversion.'); }
             $name = \Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName::parse($domain->domain, [$domain->tld]);
@@ -52,13 +52,13 @@ class Domain extends Model
                     || ($current->snapshot['checkout'] ?? null) !== ($domain->snapshot['checkout'] ?? null))) {
                 throw new \DomainException('Current holding identity is frozen.');
             }
-            if (!$domain->attachingAdoption && ($domain->isDirty('adoption_id') || (($domain->snapshot['holding'] ?? null) !== (($domain->getOriginal('snapshot') ?? [])['holding'] ?? null)))) { throw new \DomainException('Original holding adoption is frozen.'); }
+            if (!$domain->attachingAdoption && ($domain->snapshot['holding'] ?? null) !== (($domain->getOriginal('snapshot') ?? [])['holding'] ?? null)) { throw new \DomainException('Original holding adoption is frozen.'); }
             if (!$domain->attachingAdoption && ($domain->isDirty('provenance') || (($domain->adoptionPending() || $domain->getRawOriginal('status') === 'adoption_pending' || $domain->getRawOriginal('provenance') === 'adoption_pending') && $domain->isDirty(['status', 'billing_managed', 'provider_expires_at', 'confirmed_revision', 'renewal_policy'])))) { throw new \DomainException('Holding provenance requires verified adoption.'); }
             // Departure is terminal; its record is written once, together with the status, and a stale save cannot erase it.
             $departure = fn ($policy) => is_array($policy) ? ($policy['departure'] ?? null) : null;
             if ($current->status === 'departed' && ($domain->status !== 'departed' || $departure($domain->renewal_policy) !== $departure($current->renewal_policy))) { throw new \DomainException('Departed holdings are retained.'); }
             if ($current->status !== 'departed' && ($domain->status === 'departed') !== ($departure($domain->renewal_policy) !== null)) { throw new \DomainException('Departure requires its confirmation record.'); }
-            if ($domain->getRawOriginal('adoption_id') !== null && isset($domain->snapshot['checkout'])) { throw new \DomainException('Adoption is not checkout evidence.'); }
+            if ($domain->getRawOriginal('provenance') === 'adopted' && isset($domain->snapshot['checkout'])) { throw new \DomainException('Adoption is not checkout evidence.'); }
             $checkout = ($domain->getOriginal('snapshot') ?? [])['checkout'] ?? null;
             if ($checkout !== null && ($domain->snapshot['checkout'] ?? null) !== $checkout) { throw new \DomainException('Domain checkout evidence is frozen.'); }
             if (!$domain->attachingAdoption && $domain->isDirty('authority_generation')) { throw new \DomainException('Domain generation requires verified adoption.'); }
@@ -75,7 +75,7 @@ class Domain extends Model
                 $saved = parent::save($options);
                 if ($saved) {
                     $created = self::findOrFail($this->getKey());
-                    if ($created->adoption_id !== null || isset($created->snapshot['holding']) || $created->adoptionPending()) {
+                    if ($created->provenance === 'adopted' || isset($created->snapshot['holding']) || $created->adoptionPending()) {
                         throw new \DomainException('Adoption requires locked attachment.');
                     }
                 }
@@ -87,7 +87,7 @@ class Domain extends Model
         return DB::transaction(function () use ($options) {
             $before = self::whereKey($this->getRawOriginal('id'))->lockForUpdate()->firstOrFail();
             $fields = ['id', 'domain', 'sld', 'tld', 'reservation_name', 'server_id', 'registrar_key',
-                'account_fingerprint', 'service_id', 'user_id', 'adoption_id', 'authority_generation', 'provenance'];
+                'account_fingerprint', 'service_id', 'user_id', 'authority_generation', 'provenance'];
             $expected = [];
             foreach ($fields as $field) { $expected[$field] = $this->attachingAdoption ? $this->$field : $before->$field; }
             $proof = $this->attachingAdoption ? $this->snapshot : $before->snapshot;
@@ -117,39 +117,40 @@ class Domain extends Model
     { throw new \DomainException('Domain changes require an explicit save.'); }
 
     /** Internal A3 storage boundary. The caller owns fresh proof, permission and confirmation. */
-    public function attachAdoption(HoldingIdentityLock $lock, int $adoptionId): self
+    public function attachAdoption(HoldingIdentityLock $lock, array $e, string $digest, ?int $cancellation): self
     {
         $owners = $lock->owners((int) $this->user_id);
         $native = $lock->nativeIdentity($this);
         $d = self::whereKey($this->getRawOriginal('id'))->lockForUpdate()->firstOrFail();
-        $a = Adoption::whereKey($adoptionId)->lockForUpdate()->firstOrFail();
-        $e = $a->evidence;
-        if (!$d->adoptionPending() || $d->adoption_id !== null || isset($d->snapshot['checkout'])
-            || isset($d->snapshot['holding']) || $a->state !== 'committed' || !$a->committed_at
-            || (int) $a->domain_id !== (int) $d->id || (int) $a->service_id !== (int) $d->service_id
-            || (int) $a->user_id !== (int) $d->user_id || (int) $a->server_id !== (int) $d->server_id
-            || $a->registrar_key !== $d->registrar_key || $a->account_fingerprint !== $d->account_fingerprint
-            || $a->authority_generation !== $d->authority_generation + 1 || $d->authority_generation < 0
+        if (!$d->adoptionPending() || $d->provenance === 'adopted' || isset($d->snapshot['checkout']) || isset($d->snapshot['holding'])
+            || $d->authority_generation < 0 || ($e['domain_id'] !== null && $e['domain_id'] !== $d->id)
+            || (int) $d->user_id !== $native['user_id'] || (int) $d->service_id !== $native['service_id'] || (int) $d->server_id !== $native['server_id']
+            || ($e['registrar_key'] ?? null) !== $d->registrar_key
+            || !is_bool($e['do_not_renew'] ?? null) || ($e['do_not_renew'] ? !$cancellation : $cancellation !== null)
             || ($e['version'] ?? null) !== 1 || ($e['canonical_name'] ?? null) !== $d->domain
             || ($e['native_identity'] ?? null) !== $native || $native['route_action'] !== 'register'
-            || $owners['order_id'] !== $native['order_id'] || ($e['prior_generation'] ?? null) !== $d->authority_generation || ($e['resulting_generation'] ?? null) !== $a->authority_generation
+            || $owners['order_id'] !== $native['order_id'] || ($e['prior_generation'] ?? null) !== $d->authority_generation || ($e['resulting_generation'] ?? null) !== $d->authority_generation + 1
             || !is_int($e['resulting_revision'] ?? null) || $e['resulting_revision'] < 1
             || ($e['prior_revision'] ?? null) !== $d->confirmed_revision || $e['resulting_revision'] !== $d->confirmed_revision + 1
             || ($e['account_proof_digest'] ?? null) !== $d->account_fingerprint
+            || !hash_equals($digest, \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::digest($e))
+            || ($e['auto_renew'] ?? null) !== false || ($e['ordinary'] ?? null) !== true
+            || ($e['hold'] ?? null) !== false || ($e['redemption'] ?? null) !== false || !array_key_exists('refusal', $e) || $e['refusal'] !== null
             || !is_string($e['expiry']['value'] ?? null)) { throw new \DomainException('Committed adoption does not match this holding.'); }
         $expiry = substr($e['expiry']['value'], 0, 10);
         new \Paymenter\Extensions\Servers\Domains\Data\DateEvidence($expiry, \Paymenter\Extensions\Servers\Domains\Data\ExpiryPrecision::Date, 'adoption');
-        $holding = ['version' => 1, 'adoption_id' => (int) $a->id, 'request_digest' => $a->request_digest,
-            'name' => $d->domain, 'native_identity' => $native, 'registrar_key' => $a->registrar_key,
-            'environment' => $a->environment, 'account_fingerprint' => $a->account_fingerprint,
-            'generation' => $a->authority_generation, 'confirmed_revision' => $e['resulting_revision'],
+        $holding = ['version' => 1, 'reviewed_digest' => $digest, 'do_not_renew' => $e['do_not_renew'], 'cancellation_id' => $cancellation,
+            'actor_id' => $e['actor_id'], 'reason' => $e['reason'], 'prior_operations_stamp' => $e['revisions']['operations'], 'settings' => $e['settings'],
+            'name' => $d->domain, 'native_identity' => $native, 'registrar_key' => $d->registrar_key,
+            'environment' => $e['environment'], 'account_fingerprint' => $d->account_fingerprint,
+            'generation' => $e['resulting_generation'], 'confirmed_revision' => $e['resulting_revision'],
             'expiry' => $expiry, 'provider_domain_id' => $e['provider_domain_id'] ?? null];
         $d->attachingAdoption = true;
         try {
-            $d->fill(['authority_generation' => $a->authority_generation, 'adoption_id' => $a->id, 'provenance' => 'adopted', 'status' => 'active', 'billing_managed' => true,
+            $d->fill(['authority_generation' => $e['resulting_generation'], 'provenance' => 'adopted', 'status' => 'active', 'billing_managed' => true,
                 'snapshot' => [...($d->snapshot ?? []), 'holding' => $holding], 'confirmed_revision' => $holding['confirmed_revision'],
                 'provider_expires_at' => $expiry, 'provider_domain_id' => $holding['provider_domain_id'],
-                'renewal_policy' => [...($d->renewal_policy ?? []), 'billing_anchor' => ['kind' => 'adoption', 'adoption_id' => (int) $a->id,
+                'renewal_policy' => [...($d->renewal_policy ?? []), 'billing_anchor' => ['kind' => 'adoption',
                     'expiry' => $expiry, 'confirmed_revision' => $holding['confirmed_revision']]]])->save();
         } finally { $d->attachingAdoption = false; }
         return $this->refresh();

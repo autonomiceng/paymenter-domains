@@ -260,17 +260,11 @@ for($i=1;$i<25;$i++){$h=$make(placeholderComFixtureName('forecast-bounded-'.$i.'
 $manyChunk=$queryCount();same($oneChunk,$manyChunk,'Forecast read count stays bounded across one chunk of obligations');
 same(19,$forecast()['count'],'Issued, refused and unproven sent obligations retain their distinct forecast semantics');
 // Retained adoption stops are loaded once for the same bounded chunk.
-Paymenter\Extensions\Servers\Domains\Services\AdoptionSchema::install();
 
 
 $adoptStop=static function(Domain $h,bool $stop)use($clock,$user):void{
-    $record=new Paymenter\Extensions\Servers\Domains\Models\Adoption([...$h->only(['service_id','user_id','server_id','registrar_key','account_fingerprint','authority_generation']),
-        'request_key'=>'forecast-adoption-'.$h->id,'request_digest'=>str_repeat('b',64),'domain_id'=>$h->id,'state'=>'committed','origin'=>'staff','environment'=>'test',
-        'actor_id'=>$user->id,'reason'=>'Synthetic retained forecast stop','do_not_renew'=>$stop,'cancellation_id'=>$stop?999999:null,
-        'evidence'=>['version'=>1,'registrar_key'=>$h->registrar_key,'environment'=>'test','resulting_generation'=>$h->authority_generation],
-        'observed_at'=>$clock->now(),'valid_until'=>$clock->now()->modify('+1 hour'),'committed_at'=>$clock->now()]);
-    $aid=DB::table('domains_adoptions')->insertGetId($record->getAttributes());
-    DB::table('domains_domains')->where('id',$h->id)->update(['provenance'=>'adopted','adoption_id'=>$aid]);
+    $row = clone $h; $row->snapshot = ['holding' => ['do_not_renew' => $stop]];
+    DB::table('domains_domains')->where('id',$h->id)->update(['provenance'=>'adopted','snapshot'=>$row->getAttributes()['snapshot']]);
 };
 $adoptStop($bounded[0],false);$oneAdoption=$queryCount();
 foreach(array_slice($bounded,1) as $i=>$h){$adoptStop($h,$i===0);}

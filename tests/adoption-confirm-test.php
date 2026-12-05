@@ -11,7 +11,7 @@ use App\Models\{Invoice, InvoiceItem, Order, Product, Server, Service, ServiceCa
 use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\{Money, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext;
-use Paymenter\Extensions\Servers\Domains\Models\{Adoption, Domain, HistoryLink, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HoldingAnchor, HoldingLocks, RenewalAuthority, RenewalCycles, RenewalFunding, RenewalReminders, RenewalStop, RuntimeDispatch};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionEnrollment;
 // Confirmed adoption cases share one committed-fixture preparation; each case restores rows, schema, listeners,
@@ -32,46 +32,30 @@ foreach (['paid', 'cancelled', 'pending'] as $status) {
 $context = new StaffContext($staff->id, 'Confirmed original customer service and historical relations', true);
 same('unresolved_debt', $reader->preview($target, $context)->code, 'Dispatchable unpaid native debt blocks even with do-not-renew');
 DB::table('invoice_items')->where('id', $invoices['pending'][1]->id)->delete(); DB::table('invoices')->where('id', $invoices['pending'][0]->id)->delete();
-$review = $reader->preview($target, $context); same('ready', $review->code, 'Paid/cancelled exact same-owner history eligible');
-$a = Adoption::findOrFail($review->previewId); $confirm = fn () => $commit->confirm($a->request_key, $a->request_digest, $staff);
 DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode(array_values(array_diff($permissions, ['admin.invoices.view'])))]);
-$denied = false; try { $confirm(); } catch (DomainException) { $denied = true; } expect($denied, 'History requires fresh invoice-view permission');
-DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode($permissions)]);
+$review = $reader->preview($target, $context); same('ready', $review->code, 'Paid/cancelled exact same-owner history eligible without invoice write authority');
+$a = $review; $confirm = fn () => $commit->confirm($a->ticket(), $staff);
 $money = scenarioMoney(); $native = $service->fresh()->getAttributes();
-$vetoAt = 0; $linkAttempt = 0;
-HistoryLink::creating(static function () use (&$vetoAt, &$linkAttempt) { if ($vetoAt > 0 && ++$linkAttempt === $vetoAt) { return false; } });
-$failure = 'cancellation';
-ServiceCancellation::created(static function () use (&$failure): void { if ($failure === 'cancellation') { $failure = ''; throw new DomainException('Injected cancellation failure'); } });
-HistoryLink::creating(static function () use (&$failure): void { if ($failure === 'history') { $failure = ''; throw new DomainException('Injected history failure'); } });
-foreach (['cancellation', 'history'] as $kind) {
-    $failure = $kind; $refused = false; try { $confirm(); } catch (DomainException $e) { $refused = true; }
-    expect($refused, 'Injected '.$kind.' failure refused');
-    same(['preview', 0, 0, 0], [$a->fresh()->state, Domain::count(), ServiceCancellation::count(), HistoryLink::count()], 'Whole transaction rolled back after '.$kind.' failure');
-    same($native, $service->fresh()->getAttributes(), 'Native projection rolls back after '.$kind.' failure'); same($money, scenarioMoney(), 'Failure leaves finances byte-identical');
-}
-foreach ([1, 2] as $veto) {
-    $vetoAt = $veto; $linkAttempt = 0; $yes = false; try { $confirm(); } catch (DomainException) { $yes = true; }
-    expect($yes, 'History link save veto on item '.$veto.' aborts');
-    same(['preview', 0, 0, 0], [$a->fresh()->state, Domain::count(), ServiceCancellation::count(), HistoryLink::count()], 'History veto rolls all links/cancellation/holding back'); same($money, scenarioMoney(), 'History veto no financial changes');
-}
-$vetoAt = 0;
+$failure = true;
+ServiceCancellation::created(static function () use (&$failure): void { if ($failure) { $failure = false; throw new DomainException('Injected cancellation failure'); } });
+$refused = false; try { $confirm(); } catch (DomainException) { $refused = true; }
+expect($refused, 'Injected cancellation failure refused');
+same([0,0], [Domain::count(), ServiceCancellation::count()], 'Whole transaction rolled back');
+same($native, $service->fresh()->getAttributes(), 'Native projection rolls back'); same($money, scenarioMoney(), 'Failure leaves finances byte-identical');
 $lateHoldingRead=false;$cancellationOrder=[];
 DB::listen(static function($query)use(&$lateHoldingRead):void{
     if(DB::transactionLevel()!==1){return;}
     $sql=strtolower($query->sql);
     if(str_starts_with($sql,'select * from "users"')){$lateHoldingRead=false;}
-    if(str_starts_with($sql,'select ')&&(str_contains($sql,'from "domains_domains"')||str_contains($sql,'from "domains_adoptions"'))){$lateHoldingRead=true;}
+    if(str_starts_with($sql,'select ')&&str_contains($sql,'from "domains_domains"')){$lateHoldingRead=true;}
 });
 App\Models\ServiceCancellation::creating(static function()use(&$cancellationOrder,&$lateHoldingRead):void{$cancellationOrder[]=$lateHoldingRead;});
-$d = $confirm(); $a->refresh(); $c = ServiceCancellation::sole();
+$d = $confirm(); $c = ServiceCancellation::sole();
 same([false],$cancellationOrder,'New holding cancellation precedes domain/adoption reads under the native prefix');
 same('end_of_period', $c->type, 'Adoption uses end-of-period cancellation'); same($service->id, (int) $c->service_id, 'Cancellation is on domain service');
-same($c->id, (int) $a->cancellation_id, 'Durable cancellation identity'); same('active', $service->fresh()->status, 'Display stays active'); same(null, $service->fresh()->expires_at, 'Native expiry remains null');
-same(2, HistoryLink::count(), 'Paid/cancelled history links created once');
-foreach (HistoryLink::all() as $link) {
-    same([$d->id, $service->id, $owner->id, 'native_service', $staff->id], [(int) $link->domain_id, (int) $link->service_id, (int) $link->user_id, $link->source, (int) $link->linked_by], 'History exact identity');
-    same($a->id, $link->evidence['adoption_id'], 'History retains adoption audit');
-}
+same($c->id, (int) $d->snapshot['holding']['cancellation_id'], 'Durable cancellation identity'); same('active', $service->fresh()->status, 'Display stays active'); same(null, $service->fresh()->expires_at, 'Native expiry remains null');
+same($staff->id, $d->snapshot['holding']['actor_id'], 'Imported actor is retained');
+same($context->reason, $d->snapshot['holding']['reason'], 'Imported reason is retained');
 // A retained billing-window alert must never contradict original renewal-off intent.
 staffPanel(); \Illuminate\Support\Facades\Auth::login($staff);
 $d->update(['observation' => [...($d->observation ?? []), 'adoption_review' => ['inside_issue_window' => true, 'near_due' => true]]]);
@@ -83,9 +67,9 @@ same(null, \Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::noti
 same($money, scenarioMoney(), 'Adoption history never rewrites invoice/payment/reference/credit'); same(0, Operation::count(), 'History never fabricates operation/funding/refund candidates');
 (new App\Listeners\CancellationCreatedListener)->handle(new App\Events\ServiceCancellation\Created($c));
 same('active', $service->fresh()->status, 'Native end-of-period listener cannot terminate adoption'); same($money, scenarioMoney(), 'Native cancellation listener does not cancel history');
-$authority = scenarioAuthority($d); $links = HistoryLink::all()->map(fn ($l) => $l->getRawOriginal())->all();
+$authority = scenarioAuthority($d);
 $clock->time = $clock->time->modify('+1 day'); same($d->id, $confirm()->id, 'Duplicate returns original adopted holding');
-same(1, ServiceCancellation::count(), 'Duplicate reuses original cancellation'); same($links, HistoryLink::all()->map(fn ($l) => $l->getRawOriginal())->all(), 'Duplicate preserves exact links'); same($authority, scenarioAuthority($d), 'Duplicate preserves authority bytes');
+same(1, ServiceCancellation::count(), 'Duplicate reuses original cancellation'); same($authority, scenarioAuthority($d), 'Duplicate preserves authority bytes');
 $l = DB::transaction(fn () => HoldingLocks::take($d)); same('adoption', $l['identity_source']['kind'], 'DNR has structural adoption identity');
 same('adoption', HoldingAnchor::resolve($l)->kind, 'DNR read-only anchor available'); expect(RenewalStop::blocksRenewal($l), 'Original DNR blocks issued as well as future authority');
 $clock->time = new DateTimeImmutable('2027-09-29T00:00:00Z'); $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null);
@@ -115,8 +99,12 @@ $op = Operation::create(['domain_id' => $d->id, 'service_id' => $d->service_id, 
     'base_expires_at' => $d->provider_expires_at, 'expected_expires_at' => $d->provider_expires_at->addYear(), 'payload' => [],
     'policy' => ['calendar' => ['due' => '2027-10-13'], 'renewal' => ['confirmed_revision' => $d->confirmed_revision, 'provider_domain_id' => $d->provider_domain_id, 'term' => 1,
         'product_id' => (int) $service->product_id, 'annual_plan_id' => (int) $service->plan_id, 'user_id' => (int) $service->user_id, 'order_id' => (int) $service->order_id]]]);
+same(3, count($presenter->present($d->fresh(), false)->history), 'Native history includes the exact issued renewal with null reference');
+DB::table('domains_operations')->where('id', $op->id)->update(['invoice_item_id' => $invoices['paid'][1]->id]);
+same(2, count($presenter->present($d->fresh(), false)->history), 'The renewal invoice is excluded if its exact item is not on it');
+DB::table('domains_operations')->where('id', $op->id)->update(['invoice_item_id' => $line->id]);
 $l = DB::transaction(fn () => HoldingLocks::take($d));
-$counterfactual = $l; $counterfactual['adoption'] = clone $a; $counterfactual['adoption']->do_not_renew = false; $counterfactual['cancel'] = collect();
+$counterfactual = $l; $counterfactual['domain'] = clone $d; $counterfactual['domain']->snapshot = ['holding' => [...$d->snapshot['holding'], 'do_not_renew' => false]]; $counterfactual['cancel'] = collect();
 $reservation = RenewalFunding::requireCurrent($op, $counterfactual);
 expect($reservation instanceof RenewalReservation, 'Funded fixture has no independent funding refusal masking DNR');
 same($op->fresh()->retry_number, $reservation->retryNumber, 'New paid renewal uses its stored attempt number');
@@ -166,7 +154,7 @@ foreach (['pending', 'uncertain', 'running'] as $sentState) {
     DB::table('domains_operations')->where('id', $op->id)->update(['state' => $sentState]);
     expect($dispatch->current($op->fresh()), 'DNR retains original '.$sentState.' outcome reconciliation');
 }
-$retainedCancellation=$c->getRawOriginal();$retainedAdoption=$a->getRawOriginal();
+$retainedCancellation=$c->getRawOriginal();$retainedAdoption=$d->getRawOriginal('snapshot');
 foreach(['type'=>'immediate','service_id'=>$service->id+999,'reason'=>'Changed original renewal stop']as$field=>$value){
     $candidate=$c->fresh();$refused=false;
     try{$candidate->update([$field=>$value]);}catch(Illuminate\Validation\ValidationException $e){
@@ -174,12 +162,15 @@ foreach(['type'=>'immediate','service_id'=>$service->id+999,'reason'=>'Changed o
     }
     expect($refused,'Original cancellation '.$field.' update is guarded');
     same($retainedCancellation,$c->fresh()->getRawOriginal(),'Update refusal retains cancellation bytes');
-    same($retainedAdoption,$a->fresh()->getRawOriginal(),'Update refusal retains adoption identity');
+    same($retainedAdoption,$d->fresh()->getRawOriginal('snapshot'),'Update refusal retains adoption identity');
     same($money,scenarioMoney(),'Update refusal retains financial history');
 }
 $refusedDelete = false; try { $c->delete(); } catch (Illuminate\Validation\ValidationException) { $refusedDelete = true; }
 expect($refusedDelete, 'Original adoption cancellation deletion is guarded');
 same(1, ServiceCancellation::count(), 'Original renewal stop retained');
+$projected = ServiceCancellation::query()->select('id')->findOrFail($c->id); $refusedDelete = false;
+try { $projected->delete(); } catch (Illuminate\Validation\ValidationException) { $refusedDelete = true; }
+expect($refusedDelete && ServiceCancellation::count() === 1, 'A projected cancellation without its service ID is still guarded');
 DB::table('service_cancellations')->where('id', $c->id)->delete();
 expect(RenewalStop::stopped(RenewalStop::read($d)), 'Removing native cancellation never means renewal on');
 $refuse(fn () => $billing->invoice($d->id, $owner), 'Missing original cancellation requires review, never grants renewal');
@@ -194,9 +185,9 @@ $hostingPlan = $hostingProduct->plans()->create(['name'=>'Monthly','type'=>'recu
 $hostingOrder = Order::create(['user_id'=>$owner->id,'currency_code'=>'USD']);
 $hosting = Service::create(['user_id'=>$owner->id,'order_id'=>$hostingOrder->id,'product_id'=>$hostingProduct->id,'plan_id'=>$hostingPlan->id,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
 DB::statement("CREATE TRIGGER refuse_initial_queue BEFORE INSERT ON domains_observation_queues BEGIN SELECT RAISE(IGNORE); END");
-$r=$reader->preview($target,$context); same('ready',$r->code,'Adoption preview is ready');$a=Adoption::findOrFail($r->previewId);$money=scenarioMoney();$calls=count($wire->calls);
-$d=$commit->confirm($a->request_key,$a->request_digest,$staff);
-same('committed',$a->fresh()->state,'Enrollment failure never rolls back committed adoption');
+$r=$reader->preview($target,$context); same('ready',$r->code,'Adoption preview is ready');$a=$r;$money=scenarioMoney();$calls=count($wire->calls);
+$d=$commit->confirm($a->ticket(), $staff);
+same('adopted',$d->fresh()->provenance,'Enrollment failure never rolls back committed adoption');
 DB::statement('DROP TRIGGER refuse_initial_queue');
 $enrollment=new AdoptionEnrollment($clock);
 // Simulate a database ignoring a required work insert without raising an exception.
@@ -256,9 +247,9 @@ Domain::retrieved(static function(Domain $row)use(&$staleField,$d):void{
         $prior=$row->observation;$prior['adoption_enrollment'][$staleField]=-1;$row->observation=$prior;$staleField=null;
     }
 });
-foreach(['adoption_id','generation']as$field){$staleField=$field;$queries=[];$enrollment->repair($d->id);expect(count($queries)>1,'Changed seed '.$field.' cannot skip locked recheck');same($marker,$d->fresh()->observation,'Locked marker retains original enrollment');}
-$commit->confirm($a->request_key,$a->request_digest,$staff);
-same($marker,$d->fresh()->observation,'Replay preserves enrollment');same($calls,count($wire->calls),'Repair performs no network reads');same($money,scenarioMoney(),'Repair preserves finances');
+foreach(['generation']as$field){$staleField=$field;$queries=[];$enrollment->repair($d->id);expect(count($queries)>1,'Changed seed '.$field.' cannot skip locked recheck');same($marker,$d->fresh()->observation,'Locked marker retains original enrollment');}
+$commit->confirm($a->ticket(), $staff);
+same($marker,$d->fresh()->observation,'Replay preserves enrollment');same($calls+4,count($wire->calls),'Fresh confirmation reads once; repair and replay are local');same($money,scenarioMoney(),'Repair preserves finances');
 };
 // Retained cancellation reuse, immediate conflict and exact-object grant isolation.
 $cases['intent']=static function()use($fixture):void {extract($fixture);
@@ -268,12 +259,12 @@ $r = $reader->preview($target, $context); $money = scenarioMoney();
 expect($r->code !== 'ready', 'Immediate cancellation conflict refuses preview'); same(0, Domain::count(), 'Conflicting cancellation creates no holding');
 DB::table('service_cancellations')->where('id', $id)->update(['type' => 'end_of_period']);
 $r = $reader->preview($target, $context); same('ready', $r->code, 'Existing end-of-period can be retained');
-$a = Adoption::findOrFail($r->previewId); same(true, $a->do_not_renew, 'Existing stop cannot become renewal on');
-$d = $commit->confirm($a->request_key, $a->request_digest, $staff);
-same($id, (int) $a->fresh()->cancellation_id, 'Original cancellation ID reused'); same(1, ServiceCancellation::count(), 'No duplicate cancellation');
+$a = $r; same(true, $a->evidence['do_not_renew'], 'Existing stop cannot become renewal on');
+$d = $commit->confirm($a->ticket(), $staff);
+same($id, (int) $d->fresh()->snapshot['holding']['cancellation_id'], 'Original cancellation ID reused'); same(1, ServiceCancellation::count(), 'No duplicate cancellation');
 same('end_of_period', ServiceCancellation::sole()->type, 'Retained type never immediate'); same($money, scenarioMoney(), 'Existing intent does not rewrite history');
 // Event-time clones and unrelated guarded objects never inherit the exact-object grant.
-DB::table('domains_domains')->where('id', $d->id)->delete(); DB::table('domains_adoptions')->where('id', $a->id)->delete();
+DB::table('domains_domains')->where('id', $d->id)->delete();
 DB::table('service_cancellations')->where('id', $id)->delete(); DB::table('services')->where('id', $service->id)->update(['status' => 'pending']);
 DB::table('invoices')->delete();
 $seen = false; ServiceCancellation::creating(static function (ServiceCancellation $c) use (&$seen): void {
@@ -282,8 +273,8 @@ $seen = false; ServiceCancellation::creating(static function (ServiceCancellatio
     throw new DomainException('Injected cross-object cancellation save');
 });
 $r = $reader->preview($target, new Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext($staff->id, 'Verify isolated grant', true));
-$a = Adoption::findOrFail($r->previewId); $yes = false;
-try { $commit->confirm($a->request_key, $a->request_digest, $staff); } catch (DomainException) { $yes = true; }
+$a = $r; $yes = false;
+try { $commit->confirm($a->ticket(), $staff); } catch (DomainException) { $yes = true; }
 expect($seen && $yes, 'Nested other-object cancellation aborts adoption'); same(0, Domain::count(), 'Cross-object callback rolls holding back'); same(0, ServiceCancellation::count(), 'Cross-object callback rolls cancellation back');
 };
 nativeFixtureCases($cases,$fixture);

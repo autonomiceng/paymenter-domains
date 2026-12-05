@@ -6,10 +6,10 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
-use Paymenter\Extensions\Servers\Domains\Services\{AdoptionSchema, HistoryLinkSchema, HolderPricing};
+use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing};
 
 $op=$newTransfer(placeholderComFixtureName('rows-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
-AdoptionSchema::install(); HistoryLinkSchema::install();
+
 $controller=new OwnedDomainController($owners); $session=app('request')->session();
 $request=static function()use($session,$user){$r=Request::create('/domains','GET');$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);return $r;};
 $norm=static fn(?DOMNode $n)=>$n?preg_replace('/\s+/',' ',trim($n->textContent)):null;

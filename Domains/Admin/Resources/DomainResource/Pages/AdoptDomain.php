@@ -17,11 +17,11 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{RefusalCode, Review, StaffContext, Target};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Adoption, Domain};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain};
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Reader, StaffTime, State};
 use Paymenter\Extensions\Servers\Domains\Services\StaffReason;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused};
-/** Native staff wizard. Request keys, digests and private evidence never leave the server. */
+/** Native staff wizard. Private review facts stay in an encrypted ticket. */
 class AdoptDomain extends Page
 {
     protected static string $resource = DomainResource::class;
@@ -29,7 +29,7 @@ class AdoptDomain extends Page
     #[\Livewire\Attributes\Locked] public array $target = [];
     #[\Livewire\Attributes\Locked] public array $review = [];
     #[\Livewire\Attributes\Locked] public string $reason = '';
-    #[\Livewire\Attributes\Locked] public ?int $previewId = null;
+    #[\Livewire\Attributes\Locked] public ?string $ticket = null;
     #[\Livewire\Attributes\Locked] public ?int $adoptedId = null;
     #[\Livewire\Attributes\Locked] public ?string $refusal = null;
     public function mount(): void { self::permission(); }
@@ -54,7 +54,7 @@ class AdoptDomain extends Page
                         ->orderBy('id')->limit(100)->get()->mapWithKeys(fn ($s) => [$s->id => 'Service #'.$s->id.' ('.($s->properties()->where('key', 'domain')->value('value') ?? 'No domain field').')'])->all()),
                 Select::make('account')->label('Registrar account')->required()->options(fn () => self::accountOptions()),
             ])->action(function (array $data): void {
-                self::permission(); $this->review = []; $this->previewId = null; $this->reason = ''; $this->adoptedId = null; $this->refusal = null;
+                self::permission(); $this->review = []; $this->ticket = null; $this->reason = ''; $this->adoptedId = null; $this->refusal = null;
                 $s = Service::whereKey($data['service'])->where('user_id', $data['customer'])->firstOrFail();
                 $a = Account::where('server_id', $data['account'])->firstOrFail();
                 $target = self::targetFor($s, $a); abort_unless(is_array($target), 422); // The form rule explains this first.
@@ -94,21 +94,23 @@ class AdoptDomain extends Page
                 ->helperText('Say how you confirmed this customer and service. Leave out contacts and credentials.'),
                 Toggle::make('do_not_renew')->label('Do not renew')->helperText('The domain ends at its expiry date. No renewal invoice, reminder or request goes out.')])
             ->action(function (array $data): void {
-                self::permission(); $this->review = []; $this->previewId = null; $this->refusal = null;
+                self::permission(); $this->review = []; $this->ticket = null; $this->refusal = null;
                 try {
                     $t = $this->target; $context = new StaffContext((int) Auth::id(), trim($data['reason']), (bool) ($data['do_not_renew'] ?? false));
                     $this->reason = $context->reason;
                     $result = app(AdoptionReader::class)->preview(new Target($t['name'], $t['service'], $t['customer'], $t['account'], Environment::from($t['environment'])), $context);
-                    $this->review = $result->jsonSerialize(); $this->previewId = $result->previewId;
+                    $this->review = $result->jsonSerialize(); $this->ticket = $result->ticket();
                 } catch (\Throwable $e) { $this->diagnostic($e, 'preview'); $this->review = (new Review('preview_failed'))->jsonSerialize(); }
                 unset($this->cachedSchemas['content']);
             });
     }
-    private function confirmable(): bool
-    { return config('domains.adoption.enabled', false) === true && Staff::can(Staff::ADOPT) && ($this->review['code'] ?? null) === 'ready' && ($this->review['details']['environment'] ?? null) === 'live' && $this->adoptedId === null; }
+    private function admission(): ?RefusalCode
+    { return AdoptionCommit::admission(User::find(Auth::id()), $this->review['code'] ?? null, $this->review['details']['environment'] ?? null,
+        $this->review['observed_at'] ?? null, app(Clock::class)->now()->getTimestamp()); }
+    private function confirmable(): bool { return $this->ticket !== null && $this->adoptedId === null && $this->admission() === null; }
     public function confirmAction(): Action
     {
-        return Action::make('confirm')->label('Confirm import')->visible(fn () => $this->previewId !== null && $this->adoptedId === null)
+        return Action::make('confirm')->label('Confirm import')->visible(fn () => $this->ticket !== null && $this->adoptedId === null)
             ->disabled(fn () => !$this->confirmable())->modalHeading(fn () => 'Import '.($this->target['name'] ?? 'domain').' for '.$this->customerLabel())->modalSubmitActionLabel('Confirm import')
             ->modalDescription(function (): string {
                 $facts = $this->review['details'] ?? [];
@@ -120,11 +122,10 @@ class AdoptDomain extends Page
             ->schema([Toggle::make('verified')->label('I checked the details above.')->required()->accepted()])
             ->action(function (): void {
                 self::permission(); abort_unless($this->confirmable(), 403);
-                $a = Adoption::whereKey($this->previewId)->where('actor_id', Auth::id())->firstOrFail();
                 try {
-                    $d = app(AdoptionCommit::class)->confirm($a->request_key, $a->request_digest, Auth::user());
+                    $d = app(AdoptionCommit::class)->confirm($this->ticket, Auth::user());
                     $this->adoptedId = (int) $d->id; $this->refusal = null;
-                } catch (\Throwable $e) { $this->diagnostic($e, 'confirmation'); $this->refusal = self::refused($e); $this->previewId = null; $this->review = []; }
+                } catch (\Throwable $e) { $this->diagnostic($e, 'confirmation'); $this->refusal = self::refused($e); $this->ticket = null; $this->review = []; }
                 unset($this->cachedSchemas['content']);
             });
     }
@@ -133,16 +134,17 @@ class AdoptDomain extends Page
         if ($error instanceof AdoptionRefused) { return; }
         try { \Illuminate\Support\Facades\Log::warning('Domains adoption action failed.', [
             'phase' => $phase, 'exception_class' => $error::class, 'actor_id' => (int) Auth::id(),
-            'service_id' => $this->target['service'] ?? null, 'server_id' => $this->target['account'] ?? null, 'preview_id' => $this->previewId]); }
+            'service_id' => $this->target['service'] ?? null, 'server_id' => $this->target['account'] ?? null]); }
         catch (\Throwable) { /* Diagnostics must preserve fixed browser text. */ }
     }
     /** One plain sentence for a disabled confirm action, in the order staff can act on it. */
     private function unavailable(): ?string
     {
-        if ($this->previewId === null || $this->confirmable()) { return null; }
-        if (config('domains.adoption.enabled', false) !== true) { return "You can't confirm: import is off on this site. You can check domains, but nothing is imported."; }
+        if ($this->ticket === null || $this->confirmable()) { return null; }
+        if ($this->admission() === RefusalCode::Disabled) { return "You can't confirm: import is off on this site. You can check domains, but nothing is imported."; }
         if (($this->review['code'] ?? null) !== 'ready') { return "You can't confirm: this check found a problem. Fix the issue in Result, then check again."; }
         if (($this->review['details']['environment'] ?? null) !== 'live') { return "You can't confirm: this is a test account. Pick a live account and check again."; }
+        if ($this->admission() === RefusalCode::VerificationChanged) { return RefusalCode::VerificationChanged->message(); }
         return "You can't confirm: your role can check domains but not import them. Ask the site administrator.";
     }
     /** Fixed refusal sentences; exception text never reaches the browser. Mapped refusals are thrown before the attempt commits; anything else may follow a commit, so its outcome is reported as uncertain. */
@@ -185,21 +187,21 @@ class AdoptDomain extends Page
         if ($this->target && $this->adoptedId === null) { $sections[] = Section::make('2. Check at the registrar')->description('The result lasts 2 minutes.')->schema([Actions::make([$this->readbackAction()])]); }
         if ($this->refusal) { $sections[] = Section::make('Import not finished')->description($this->refusal)->schema([]); }
         if ($this->review && $this->adoptedId === null) {
-            $details = $this->review['details'] ?? []; $a = $this->previewId ? Adoption::whereKey($this->previewId)->where('actor_id', Auth::id())->first() : null;
+            $details = $this->review['details'] ?? [];
             $facts = ['Result' => ($this->review['code'] ?? '') === 'ready' ? (($details['test_only'] ?? false) ? 'Test only. No real domain is imported.' : 'Checks passed') : $this->review['message'],
                 'Expiry' => self::when($details['expiry'] ?? null), 'Renewal due' => ($details['do_not_renew'] ?? false) ? 'No renewal' : self::when($details['renewal_due'] ?? null),
                 'Annual charge' => ($charge = Fact::money($details['annual_charge'] ?? null)?->text) === null ? 'Unconfirmed' : $charge.' (including tax)',
                 'Price review' => Review::priceNotice($details['price_notice'] ?? null),
                 'Past invoices' => array_map(fn ($i) => 'Invoice #'.$i['invoice_id'].' ('.ucfirst($i['status']).')', $details['history'] ?? []) ?: ['No verified past invoices.'],
                 'Renewal' => Review::renewalNotice($details),
-                'Reason' => $this->reason, 'Valid until' => $a?->valid_until ? Sheet::moment($a->valid_until->getTimestamp()) : 'Expired. Check again.'];
+                'Reason' => $this->reason, 'Valid until' => isset($this->review['observed_at']) ? Sheet::moment($this->review['observed_at'] + 120) : 'Expired. Check again.'];
             $entries = []; foreach ($facts as $label => $value) { $entries[] = TextEntry::make('review_'.count($entries))->label($label)->state($value)->listWithLineBreaks(); }
             if ($why = $this->unavailable()) { $entries[] = TextEntry::make('unavailable')->label("Why you can't confirm")->hiddenLabel()->state($why)->columnSpanFull(); }
             $sections[] = Section::make('3. Review the details')->description(Fact::IN_USD)->columns(2)->schema([...$entries, Actions::make([$this->confirmAction()])->columnSpanFull()]);
         }
         if ($this->adoptedId !== null) {
-            $d = Domain::findOrFail($this->adoptedId); $a = Adoption::findOrFail($d->adoption_id);
-            $sections[] = Section::make('Imported')->description($a->do_not_renew ? 'Renewal off. No renewal invoices or reminders are scheduled.' : 'Domain imported. Renewals follow the normal rules.')
+            $d = Domain::findOrFail($this->adoptedId);
+            $sections[] = Section::make('Imported')->description(\Paymenter\Extensions\Servers\Domains\Services\RenewalStop::adopted(['domain' => $d]) ? 'Renewal off. No renewal invoices or reminders are scheduled.' : 'Domain imported. Renewals follow the normal rules.')
                 ->schema([TextEntry::make('adopted')->label('Domain')->state($d->domain.', Service #'.$d->service_id.', Expires '.StaffTime::day($d->provider_expires_at)),
                     Actions::make([Action::make('holding')->label('View imported domain')->url(DomainResource::getUrl('view', ['record' => $d->id]))])]);
         }

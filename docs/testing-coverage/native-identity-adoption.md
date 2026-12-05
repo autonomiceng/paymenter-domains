@@ -44,10 +44,8 @@ billing and paid privacy tests check issued text stays frozen when registrar exp
 invoice/theme acceptance. Privacy purchase dates are expected from invoice day; privacy renewal
 uses its own frozen subscription expiry, independently of the domain's term.
 
-`adoption-storage-test.php` verifies retained adoption requests and append-only invoice-history links,
-request/committed-generation/link uniqueness, encrypted hidden evidence, frozen intent, stale-preview
-refusal, skipped-migration schema verification and uninstall/reinstall/down retention. Storage fixtures
-create no holdings, operations or invoices; adoption authority and native history validation stay deferred.
+The adoption commitment and holding tests verify frozen encrypted proof, rollback, stale-review refusal,
+immutable cancellation and owner-scoped native invoice history. Fresh installation excludes the retired tables.
 
 Renewal admission tests for both registrars run the shared `Support/renewal-acceptance.php` matrix:
 accepted and sales-withdrawn endings, renewal-safe/annual-term revocation, missing endings, revocation between
@@ -204,12 +202,9 @@ native credit transactions and remaining-only settlement after partial, full or 
 
 ## Holding adoption storage
 
-`holding-adoption-test.php` uses native synthetic fixtures to attach a committed
-reverse-linked adoption under the existing identity prefix. It covers expired locks,
-one-way linkage, noncommitted/terminal rows, pointer and every original holding field
-freeze, numeric-update refusal, ordinary revision/expiry/observation/anchor evolution,
-retained migration and missing-column verification. It adds no confirmation action
-and makes no provider calls. Shared-database concurrency and activation remain open.
+The holding attachment fixture checks expired locks, wrong target, existing checkout, immutable holding proof,
+numeric-update refusal, revision/expiry evolution, second attachment refusal and missing-column verification.
+The confirmation test exercises the real second unlocked registrar read and native cancellation transaction.
 
 ### Adopted renewal authority
 

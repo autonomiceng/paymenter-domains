@@ -15,7 +15,7 @@ ordinary-domain proof and renewal off; it does not infer these from a TLD price 
 missing reference. Local timestamps without a proven zone refuse. Null references do
 not collide with other null references; present references still enforce identity checks.
 Mapping and confirmation retain the chosen registrar and the existing native lock order,
-replay checks and local-only commit. This interface alone does not enable NameSilo imports. See [NameSilo import](namesilo-import.md) for the dormant adapter and its renewal restriction.
+replay checks and a second unlocked read before local commit. This interface alone does not enable NameSilo imports. See [NameSilo import](namesilo-import.md) for the dormant adapter and its renewal restriction.
 
 Enom adoption v1 reads only GetDomainInfo, GetDomainExp, GetRenew and GetExtendInfo.
 A narrow enum and a transport check enforce that list independently of the general
@@ -37,10 +37,9 @@ replaces that timestamp with an invented midnight; contradictory aliases refuse.
 ## Fresh staff review
 
 `AdoptionReader::preview` requires current view and dedicated adopt-preview permission. It captures revision/intent
-digests before unlocked reads, rechecks current native/account/site/catalogue state, and retains only encrypted
-normalized A1 evidence. Required permission grants and effective/requested DNR intent are frozen in the digest.
+digests before unlocked reads, rechecks current native/account/site/catalogue state, and returns normalized evidence in an encrypted, actor-bound review ticket, valid for 120 seconds. No preview row is saved. Effective/requested DNR intent is covered by the reviewed digest.
 Ready/refused projections expose no account/provider identifiers, raw replies, credentials or request authority.
-TEST is rehearsal only; every preview has confirmation and live-anchor eligibility disabled.
+TEST is rehearsal only; the import action and writer use the same current permission and review admission rule.
 
 The native service must have null expiry, exact annual registration route, quantity one/USD and matching order owner.
 Pending IDs/dates must agree; competing registrar services, unresolved debt or operations without the existing bound
@@ -50,13 +49,15 @@ Current published renewal retail is grossed through the same native helper; reta
 without a price floor. Billing and preview share the validated issue/due calendar (21/7 defaults). Existing native
 end-of-period cancellation forces effective DNR; the preview never creates or deletes one.
 
-A stock Filament action/page on adoption-pending records reads only on explicit submission with a reason. Results,
-history IDs/status, environment, expiry, due date, charge, price alert and DNR are escaped native entries. Confirm is
-disabled with “Adoption is not enabled yet”. No holding, service, invoice, operation or authority is committed here.
+The import page reads only on explicit submission with a reason. On Confirm, a second unlocked read must match the reviewed digest. The writer locks native and extension rows, recaptures local facts and rechecks admission before attachment.
 
 Pending imports compare fresh expiry against encrypted `source_expiry`, falling back to a retained
 provider date. Missing/invalid pending source dates require separate qualification; the preview never substitutes a
 registrar date for an unknown source date. New matched services without a pending source still require all fresh
-provider expiry reads to agree. TEST success is labelled rehearsal; live success remains a disabled eligible preview.
+provider expiry reads to agree. TEST success is labelled rehearsal; live success can be confirmed only by permitted staff with imports enabled.
 
 Converted pending rows are matched by canonical name even when their reservation is null. Preview preserves their ID and never acquires a reservation; competing names or reservations still refuse.
+
+The committed domain's encrypted, immutable holding snapshot retains the native identity, binding, original expiry, generation and revision, prior-operation stamp, actor, reason, reviewed digest, and the effective do-not-renew flag and exact cancellation ID. Replay matches that digest and the current locked identity without another provider read. An import cannot replace existing holding proof or checkout authority. Missing or unreadable renewal intent stops renewal; the original native cancellation cannot be edited or deleted.
+
+History reads native invoice items referencing the service and the exact invoice items of its renewal operations, scoped to the holding's owner. The import neither creates nor edits invoices, payments, credits or operations. A departed owner's history and late receipts stay with that owner.

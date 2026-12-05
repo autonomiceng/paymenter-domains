@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\{Money\Allocations\RenewalFundingLedger, Catalogue\TermSupport, Renewal\BillingCalendar};
 use App\Models\{Invoice,Server,ServiceCancellation};
-use Paymenter\Extensions\Servers\Domains\Models\{Account,Adoption,Domain,Price};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 final class BalanceForecast
 {
@@ -25,8 +25,6 @@ final class BalanceForecast
             ->whereIn('status',['active','expired','grace'])->with(['service','operations'])->chunkById(100,function($domains)use($rates,$now,$timing,$catalogue,$observed,&$total,&$unknown,&$count,&$unreadable,&$unpriced,&$unobserved):void {
             $serviceIds=$domains->pluck('service_id')->all();
             $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$serviceIds)->get(),$serviceIds,true)->groupBy('service_id');
-            $adoptionIds=$domains->pluck('adoption_id')->filter();
-            $adoptions=$adoptionIds->isEmpty()?collect():Adoption::whereKey($adoptionIds)->get()->keyBy('id');
             $invoices=Invoice::whereKey($domains->flatMap(fn($d)=>$d->operations->pluck('invoice_id'))->filter()->unique())->get()->keyBy('id');
             // The chunk's renewal seals, replies and observations come from two reads; no read per renewal.
             // A renewal whose evidence no longer decrypts is left out and reads below as possibly spent.
@@ -39,7 +37,7 @@ final class BalanceForecast
                 if(!$d->billing_managed||!$d->service||$d->service->status!=='active'){continue;}
                 $policy=RenewalStop::policy($d);if($policy===null){$unknown++;$count++;$unreadable++;continue;}
                 if($policy['automatic_spend_paused']??false){continue;}
-                $stop=['domain'=>$d,'adoption'=>$adoptions->get($d->adoption_id),'cancel'=>$cancel->get($d->service_id,collect())];if(RenewalStop::blocksRenewal($stop)){continue;}
+                $stop=['domain'=>$d,'cancel'=>$cancel->get($d->service_id,collect())];if(RenewalStop::blocksRenewal($stop)){continue;}
                 $ops=$d->operations->filter(fn($o)=>$o->action==='renew'&&$o->account_fingerprint===$d->account_fingerprint
                     &&$o->registrar_key===$d->registrar_key&&(int)$o->server_id===(int)$d->server_id&&$o->authority_generation===$d->authority_generation);
                 $open=$ops->filter(fn($o)=>in_array($o->state,['awaiting_payment','queued','held','running'],true)

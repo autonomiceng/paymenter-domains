@@ -42,7 +42,6 @@ final class FoundationSchema extends TableSchema
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
                 $t->string('provenance', 32)->nullable();
-                $t->unsignedBigInteger('adoption_id')->nullable();
                 $t->index(['server_id', 'id']);
             },
             'domains_accounts' => static function (Blueprint $t): void {

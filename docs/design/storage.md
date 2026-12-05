@@ -792,6 +792,6 @@ is never rewritten, a failed card row is not money and an invoice already Paid g
 on an open invoice the customer applies it, because an open card form leaves no local trace to guard a spend. Notifications 38,
 scheduling 31 and MariaDB races 39 remain. Refunded unsuitable paid renewals still own their cycle; safe replacement authority
 remains 35/36. Correction-only history remains unattempted; current native rows are rechecked and seals retain audits. See
-[adoption and invoice-history storage](storage-adoptions.md). CR30: RenewalAuthority now rechecks current per-TLD renewal-safe and
+[frozen adoption proof and native invoice history](adoption-preview.md). CR30: RenewalAuthority now rechecks current per-TLD renewal-safe and
 annual-term acceptance at capture and recheck, including revocation, using CanonicalName and the settings locks already held by
 HoldingLocks.

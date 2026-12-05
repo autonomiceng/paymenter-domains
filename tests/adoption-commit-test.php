@@ -10,14 +10,14 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\EnomAdoptionReader;
-use Paymenter\Extensions\Servers\Domains\Models\{Adoption, Domain, Operation, Price};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, Price};
 use Paymenter\Extensions\Servers\Domains\Services\{NativeDomainGuard, HolderPricing};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit;
 config(['app.url' => 'https://domains-tests.invalid']);
 // The alternate-provider contract below uses a synthetic provider identity, not local enrollment lineage.
-extract(adoptionFixture(Environment::Live,nameSiloLocal:false));  \Paymenter\Extensions\Servers\Domains\Services\HistoryLinkSchema::install();
+extract(adoptionFixture(Environment::Live,nameSiloLocal:false));
 same(false, \Paymenter\Extensions\Servers\Domains\Services\LocalAccountEnrollment::enrolled(
     \Paymenter\Extensions\Servers\Domains\Models\Account::where('registrar_key', 'namesilo')->sole()),
     'Alternate-provider fixture retains provider identity without local enrollment lineage');
@@ -33,11 +33,11 @@ $permissions = [Staff::VIEW, Staff::ADOPT_PREVIEW, Staff::ADOPT, 'admin.domains.
 DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode($permissions)]);
 $guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
 $commit = new AdoptionCommit($mapping, $bindings, $clock);
-$preview = function () use ($reader, $target, $context): Adoption {
+$preview = function () use ($reader, $target, $context): \Paymenter\Extensions\Servers\Domains\Data\Adoption\Review {
     $r = $reader->preview($target, $context); same('ready', $r->code, 'Fresh live preview ready: '.$r->code);
-    return Adoption::findOrFail($r->previewId);
+    return $r;
 };
-$confirm = fn ($a, $actor = null, $digest = null) => $commit->confirm($a->request_key, $digest ?? $a->request_digest, $actor ?? $staff);
+$confirm = fn ($a, $actor = null, $digest = null) => $commit->confirm($digest ?? $a->ticket(), $actor ?? $staff);
 $refuse = function (callable $call, string $label, string $expected): void {
     $money = scenarioMoney(); $domains = Domain::count(); $ops = Operation::count(); $c = ServiceCancellation::count();
     $yes = false; try { $call(); } catch (DomainException|LogicException $e) { $yes = true; same($expected, $e->getMessage(), $label.' exact refusal'); }
@@ -61,9 +61,9 @@ expect($blocked,'Marked owner cannot confirm valid adoption');same(0,Domain::cou
 
 $refuse(fn () => $confirm($a, $other), 'Another actor cannot use request key', 'Import request changed. Check the domain again.');
 $refuse(fn () => $confirm($a, digest: str_repeat('f', 64)), 'Digest change refused', 'Import request changed. Check the domain again.');
-$clock->time = $a->observed_at->toDateTimeImmutable()->modify('+120 seconds');
+$clock->time = (new DateTimeImmutable($a->evidence['read_started_at']))->modify('+120 seconds');
 $refuse(fn () => $confirm($a), 'Evidence expires at 120 seconds', 'Details changed or expired. Check the domain again.');
-$clock->time = $a->observed_at->toDateTimeImmutable()->modify('-1 second');
+$clock->time = (new DateTimeImmutable($a->evidence['read_started_at']))->modify('-1 second');
 $refuse(fn () => $confirm($a), 'Future evidence refused', 'Details changed or expired. Check the domain again.');
 $clock->time = new DateTimeImmutable('2026-10-19T00:00:00Z');
 foreach ($permissions as $permission) {
@@ -106,19 +106,23 @@ foreach ($payloads as $key => $value) { $wire->payloads[$key] = str_replace(['10
 $expiring = $preview(); $clock->time = $clock->time->modify('+60 seconds');
 $refuse(fn () => $confirm($expiring), 'Registrar expiry crossing inside preview lifetime refused', 'Details changed or expired. Check the domain again.');
 $clock->time = new DateTimeImmutable('2026-10-19T00:00:00Z'); $wire->payloads = $payloads;
+$wire->payloads['GetRenew'] = '<auto-renew>true</auto-renew>';
+$refuse(fn () => $confirm($a), 'Registrar auto-renew changed after review', 'Details changed or expired. Check the domain again.');
+$wire->payloads = $payloads;
+$wire->during = static fn () => expect(DB::transactionLevel() === 0, 'Confirmation provider read is outside locks');
 $before = scenarioMoney(); $calls = count($wire->calls); $ops = Operation::count(); $nativeIds = [$order->id, $service->id, $owner->id, $product->id, $plan->id];
-$queries = []; DB::listen(function ($q) use (&$queries): void { $queries[] = strtolower($q->sql); });
+$queries = []; DB::listen(function ($q) use (&$queries): void { if (DB::transactionLevel() === 1) { $queries[] = strtolower($q->sql); } });
 $d = $confirm($a);
 same('adopted', $d->provenance, 'Fresh adoption provenance'); same('active', $d->status, 'Adopted active');
 same(1, $d->authority_generation, 'New holding starts at positive generation one'); same(1, $d->confirmed_revision, 'First confirmed revision');
-same($a->id, $d->adoption_id, 'Two-way adoption pointer'); same($d->id, (int) $a->fresh()->domain_id, 'Reverse pointer');
+same(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::digest($a->evidence), $d->snapshot['holding']['reviewed_digest'], 'Reviewed digest committed');
 same('2027-10-20', $d->provider_expires_at->format('Y-m-d'), 'Verified UTC expiry');
 same('example.com', $d->reservation_name, 'Globally reserved'); same(true, $d->billing_managed, 'Managed holding');
 same(null, $service->fresh()->expires_at, 'Native expiry remains null'); same('active', $service->fresh()->status, 'Native active projection');
 same($a->evidence['retail']['annual_gross'], number_format((float) $service->fresh()->price, 2, '.', ''), 'Annual current retail projected');
 same($nativeIds, [$service->fresh()->order_id, $d->service_id, $d->user_id, $service->fresh()->product_id, $service->fresh()->plan_id], 'All native IDs retained');
 same($before, scenarioMoney(), 'Adoption creates no charge, payment, invoice, credit or history rewrite');
-same($ops, Operation::count(), 'No operation synthesized'); same($calls, count($wire->calls), 'Confirm makes no provider call');
+same($ops, Operation::count(), 'No operation synthesized'); same($calls+4, count($wire->calls), 'Confirm makes a fresh bounded read');
 expect(!isset($d->snapshot['checkout']), 'No fabricated checkout'); same('standard', $d->price_mode, 'No complimentary authority');
 $first = static function (string $table) use (&$queries): int {
     foreach ($queries as $i => $sql) { if (str_starts_with($sql, 'select *') && str_contains($sql, 'from "'.$table.'"')) { return $i; } }
@@ -132,14 +136,6 @@ $rate = Price::where('server_id', $tld->server_id)->where('action', 'renew')->so
 DB::table('domains_prices')->where('id', $rate->id)->update(['retail' => '19.99', 'revision' => 999]);
 $clock->time = $clock->time->modify('+1 day');
 same($d->id, $confirm($a)->id, 'Committed replay returns original holding after preview expiry');
-// Serialized waiting-call model: discovery returns the old preview while the mutex-protected row is committed.
-$staleSeed = true;
-Adoption::retrieved(static function (Adoption $row) use (&$staleSeed, $a): void {
-    if ($staleSeed && DB::transactionLevel() === 0 && (int) $row->id === (int) $a->id) {
-        $staleSeed = false; $row->setRawAttributes([...$row->getAttributes(), 'state' => 'preview', 'domain_id' => null], true);
-    }
-});
-same($d->id, $confirm($a)->id, 'Waiting confirmation with stale discovery returns locked original');
 same($authority, scenarioAuthority($d), 'Replay never bumps generation or rewrites evidence');
 same($savedPrice, $service->fresh()->price, 'Replay never reprices native service');
 same($before, scenarioMoney(), 'Replay does not fabricate finances');
@@ -153,7 +149,7 @@ $pending = adoptionPendingFixture($service, $binding, ['reservation_name' => nul
 $a2 = $preview(); $before = scenarioMoney();
 $late = true; Service::updated(static function (Service $s) use (&$late): void { if ($late) { $late = false; throw new DomainException('Injected native projection failure'); } });
 $refuse(fn () => $confirm($a2), 'Late projection failure rolls whole adoption back', 'Injected native projection failure');
-same('preview', $a2->fresh()->state, 'Rollback retains preview'); same(null, $pending->fresh()->adoption_id, 'Rollback retains pending proof absence');
+same(null, $pending->fresh()->snapshot['holding'] ?? null, 'Rollback retains pending proof absence');
 same(null, $pending->fresh()->reservation_name, 'Rollback does not acquire pending reservation');
 $promoted = $confirm($a2); same($pending->id, $promoted->id, 'Pending ID preserved');
 same([$service->id, $owner->id, $binding->serverId, $binding->fingerprint], [$promoted->service_id, $promoted->user_id, $promoted->server_id, $promoted->account_fingerprint], 'Pending identity preserved');
@@ -175,13 +171,13 @@ DB::table('domains_domains')->where('id',$promoted->id)->delete();
 DB::table('services')->where('id',$service->id)->update(['status'=>'pending']);
 $pending=adoptionPendingFixture($service,$binding,['reservation_name'=>null]);
 $dnrContext=new \Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext($staff->id,'Reviewed converted holding with renewal stopped',true);
-$ready=$reader->preview($target,$dnrContext);same('ready',$ready->code,'Converted DNR preview ready');$a2=Adoption::findOrFail($ready->previewId);
+$ready=$reader->preview($target,$dnrContext);same('ready',$ready->code,'Converted DNR preview ready');$a2=$ready;
 $lateHoldingRead=false;$cancellationOrder=[];
 DB::listen(static function($query)use(&$lateHoldingRead):void{
     if(DB::transactionLevel()!==1){return;}
     $sql=strtolower($query->sql);
     if(str_starts_with($sql,'select * from "users"')){$lateHoldingRead=false;}
-    if(str_starts_with($sql,'select ')&&(str_contains($sql,'from "domains_domains"')||str_contains($sql,'from "domains_adoptions"'))){$lateHoldingRead=true;}
+    if(str_starts_with($sql,'select ')&&str_contains($sql,'from "domains_domains"')){$lateHoldingRead=true;}
 });
 ServiceCancellation::creating(static function()use(&$cancellationOrder,&$lateHoldingRead):void{$cancellationOrder[]=$lateHoldingRead;});
 $late=true;$refuse(fn()=>$confirm($a2),'Converted DNR late projection rolls back', 'Injected native projection failure');

@@ -9,10 +9,10 @@ use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Dns\CompanyLabels;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainSummary;
-use Paymenter\Extensions\Servers\Domains\Services\{AdoptionSchema, DomainSummaryStrings, HistoryLinkSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaryStrings};
 
 $op=$newTransfer(placeholderComFixtureName('domains-list-placeholder.com'),0,false,false); $d=$op->domain; storefrontViews();
-AdoptionSchema::install(); HistoryLinkSchema::install();
+
 $controller=new OwnedDomainController($owners); $session=app('request')->session();
 $request=static function(array $query=[])use($session,$user){$r=Request::create('/domains','GET',$query);$r->setUserResolver(fn()=>$user);$r->setLaravelSession($session);return $r;};
 $norm=static fn(?DOMNode $n)=>$n?preg_replace('/\s+/',' ',trim($n->textContent)):null;

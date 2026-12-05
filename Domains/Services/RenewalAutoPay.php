@@ -7,7 +7,7 @@ use App\Helpers\{ExtensionHelper, NotificationHelper};
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation, User};
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Adoption, Operation, Tld};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation, Tld};
 
 /** One saved-method attempt per newly issued debt. No retry entry point or funding authority. */
 final readonly class RenewalAutoPay
@@ -80,7 +80,6 @@ final readonly class RenewalAutoPay
             $op=Operation::where('invoice_id',$invoiceId)->sole();
             $domain=$op->domain()->firstOrFail();$service=Service::findOrFail($domain->service_id);
             $server=$service->product->server;$account=Account::where('server_id',$domain->server_id)->firstOrFail();
-            $adoption=$domain->adoption_id===null?null:Adoption::find($domain->adoption_id);
             $cancel=NativeCancellation::withIntents(ServiceCancellation::where('service_id',$service->id)->get(),[(int)$service->id],true);
             $operations=Operation::where('domain_id',$domain->id)->orderBy('id')->get();
             $invoices=Invoice::whereIn('id',$operations->pluck('invoice_id'))->get();
@@ -93,8 +92,8 @@ final readonly class RenewalAutoPay
                 'links'=>DB::table('config_option_products')->where('product_id',$service->product_id)->get()];
             if($domain->adoptionPending()||!$domain->billing_managed||$domain->reservation_name!==$domain->domain
                 ||$account->account_fingerprint!==$domain->account_fingerprint||$account->registrar_key!==$domain->registrar_key){return false;}
-            $identity_source=HoldingIdentitySource::resolve($domain,HoldingNativeIdentity::capture($domain,$native,$tld),$adoption,$account,$cancel);
-            $current=$this->context($op,compact('domain','service','server','account','adoption','cancel','operations','invoices','items','transactions','identity_source'),false);
+            $identity_source=HoldingIdentitySource::resolve($domain,HoldingNativeIdentity::capture($domain,$native,$tld),$account,$cancel);
+            $current=$this->context($op,compact('domain','service','server','account','cancel','operations','invoices','items','transactions','identity_source'),false);
             return $current!==null && $current===$expected;
         } catch(\Throwable) { Log::warning('Domains renewal Auto Pay payment-time check failed; debit refused.'); return false; }
     }

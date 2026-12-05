@@ -4,13 +4,13 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Server, ServiceCancellation};
 use Illuminate\Support\Collection;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Adoption, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** What DomainStates::project reads for a set of owned domains, in a fixed number of queries for up to 250 domains.
  * The Domains list loads a batch; the domain page loads its one domain. Reads only: no locks, writes or provider calls. */
 final class DomainStateInputs
 {
-    private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $adoptions, $servers, $accounts;
+    private Collection $acquisitions, $cycles, $invoices, $items, $transactions, $cancel, $servers, $accounts;
     /** Domain ids without an expiry that have a renewal request in their generation. */
     private array $renewed = [];
     /** Domain ids whose retired renewal cycle fails billing's replacement proof. */
@@ -51,7 +51,6 @@ final class DomainStateInputs
         $in->latestAttempts = InvoiceMoney::latestAttempts($in->transactions);
         $serviceIds = array_map(fn ($d) => (int) $d->service_id, array_values($domains));
         $in->cancel = NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id', $serviceIds)->get(), $serviceIds, true);
-        $in->adoptions = Adoption::whereIn('id', array_filter(array_map(fn ($d) => $d->adoption_id, $domains)))->get()->keyBy('id');
         // A renewal still being confirmed reads its account, domain and server for the registrar check.
         $waiting = $in->cycles->whereIn('state', ['running', 'pending', 'uncertain'])->each(fn ($op) => $op->setRelation('domain', $domains[$op->domain_id]));
         $in->servers = Server::with('settings')->whereIn('id', [...array_map(fn ($d) => $d->server_id, $domains), ...$waiting->pluck('server_id')->all()])->get()->keyBy('id');
@@ -102,7 +101,7 @@ final class DomainStateInputs
     public function stopped(Domain $d): bool { return $this->cancel->contains('service_id', $d->service_id); }
     /** The RenewalStop read ledger. */
     public function stops(Domain $d): array
-    { return ['domain' => $d, 'policy' => RenewalStop::policy($d), 'adoption' => $d->adoption_id === null ? null : $this->adoptions->get($d->adoption_id), 'cancel' => $this->cancel->where('service_id', $d->service_id)->values()]; }
+    { return ['domain' => $d, 'policy' => RenewalStop::policy($d), 'cancel' => $this->cancel->where('service_id', $d->service_id)->values()]; }
     public function settings(Domain $d): ?Collection { return $this->servers->get($d->server_id)?->settings; }
     /** The customer's registrar check line for this renewal request, from the batch. */
     public function check(Operation $cycle): array

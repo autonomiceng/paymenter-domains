@@ -8,7 +8,7 @@ use Livewire\Livewire;
 use Filament\Facades\Filament;
 use Filament\Navigation\NavigationItem;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,DnsResolver,RegistrarAccount,RegistrarBalances,RegistrarSetup,WhatYouSell};
-use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,PendingAdoptionResource,RoutingProfileResource,TldResource};
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource,RoutingProfileResource,TldResource};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Dns\DohEndpoint;
 use Paymenter\Extensions\Servers\Domains\Services\DnsResolverSettings;
@@ -20,7 +20,7 @@ Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($
 // Three pages in one Domains group, in the planned order; resolver settings and DNS templates are tabs of Domains (Ilya, decision 1).
 // Every other page leaves the menu but keeps its route.
 $all=[DomainResource::class,OperationResource::class,TldResource::class,RegistrarSetup::class,RoutingProfileResource::class,
-    PendingAdoptionResource::class,RegistrarAccount::class,RegistrarBalances::class,ActivationStatus::class,DnsResolver::class];
+    RegistrarAccount::class,RegistrarBalances::class,ActivationStatus::class,DnsResolver::class];
 same([DomainResource::class,TldResource::class,RegistrarSetup::class],array_values(array_filter($all,fn($c)=>$c::shouldRegisterNavigation())),'Resolver settings and DNS templates have no menu item of their own');
 $menu=array_values(array_filter($all,fn($c)=>$c::shouldRegisterNavigation()));usort($menu,fn($a,$b)=>[$a::getNavigationSort()??PHP_INT_MAX]<=>[$b::getNavigationSort()??PHP_INT_MAX]);
 same([DomainResource::class,RegistrarSetup::class,TldResource::class],$menu,'Three staff pages in order');
@@ -29,8 +29,8 @@ foreach($menu as $c){same('Domains',$c::getNavigationGroup(),'One Domains group:
 foreach(array_filter($all,fn($c)=>is_subclass_of($c,\Filament\Resources\Resource::class)) as $c){same($c::getNavigationLabel(),$c::getBreadcrumb(),'Sentence-case breadcrumb: '.$c);}
 same(count($menu),count(array_unique(array_map(fn($c)=>$c::getNavigationIcon(),$menu))),'Each staff page has its own icon');
 // Current staff page addresses.
-same(['domains','registrar-requests','tlds','registrars','dns-templates','import-pending','dns-resolver'],
-    [DomainResource::getSlug(),OperationResource::getSlug(),TldResource::getSlug(),RegistrarSetup::getSlug(),RoutingProfileResource::getSlug(),PendingAdoptionResource::getSlug(),DnsResolver::getSlug()],'Slugs name their pages');
+same(['domains','registrar-requests','tlds','registrars','dns-templates','dns-resolver'],
+    [DomainResource::getSlug(),OperationResource::getSlug(),TldResource::getSlug(),RegistrarSetup::getSlug(),RoutingProfileResource::getSlug(),DnsResolver::getSlug()],'Slugs name their pages');
 Auth::setUser(staffUser([Staff::VIEW,Staff::COSTS]));
 same(2,count(\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffTabs::tldCatalogue('All TLDs',[])),'Pricing has two views');
 

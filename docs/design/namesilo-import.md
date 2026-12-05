@@ -22,8 +22,8 @@ Successful account-scoped domainInfo proves ownership of the requested name. Nam
 opaque domain reference to manufacture: it stays null through evidence and the committed
 holding. Expiry remains a provider date with `namesilo_domain_info` provenance and no timezone
 or fabricated instant precision. Privacy, lock and normalized nameservers are retained in the
-encrypted adoption evidence. Contact profiles are not imported or associated. Commit retains
-native IDs/locks, replay behavior and evidence, with no provider call, purchase or invoice.
+encrypted holding snapshot. Contact profiles are not imported or associated. Commit retains
+native IDs/locks, replay behavior and evidence, after another unlocked read, with no purchase or invoice.
 
 Active state (`ordinary` in the shared import DTO) does not prove non-premium renewal cost.
 `AdoptionRenewalEligibility` is the NS16 seam: imported NameSilo holdings cannot obtain new

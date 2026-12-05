@@ -3,7 +3,6 @@
 declare(strict_types=1);
 require __DIR__.'/Support/adoption-confirm.php';
 use App\Models\{BillingAgreement, Gateway, Invoice, ServiceCancellation};
-use Paymenter\Extensions\Servers\Domains\Models\Adoption;
 use Paymenter\Extensions\Servers\Domains\Services\DomainBilling;
 extract(adoptionCommitFixture());
 class AdoptedAutoPayGateway
@@ -19,9 +18,9 @@ $service->update(['billing_agreement_id'=>$agreement->id]);
 // Retained end-of-period intent predates adoption, matching the native-intent fixture.
 Illuminate\Support\Facades\DB::table('service_cancellations')->insert(['service_id'=>$service->id,'type'=>'end_of_period',
     'reason'=>'Synthetic renewal off','created_at'=>now(),'updated_at'=>now()]);
-$r = $reader->preview($target, $context); $a = Adoption::findOrFail($r->previewId);
-expect($a->do_not_renew, 'Preview retains adopted renewal Off');
-$d = $commit->confirm($a->request_key, $a->request_digest, $staff);
+$r = $reader->preview($target, $context); $a = $r;
+expect($a->evidence['do_not_renew'], 'Preview retains adopted renewal Off');
+$d = $commit->confirm($a->ticket(), $staff);
 $clock->time = new DateTimeImmutable('2027-09-29T00:00:00Z');
 $before = scenarioMoney();
 same(null, (new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null))->invoice($d->id), 'Scheduled adopted renewal Off creates no debt');

@@ -10,7 +10,7 @@ $history = $domain->operations()->sole(); $historyBytes = $history->getRawOrigin
 DB::table('domains_operations')->where('id', $history->id)->update(['attempt' => encrypt(json_encode(['seal' => 'sealed', 'send_state' => 'possibly_sent']), false)]);
 try { holdingRefused(fn () => $billing->invoice($domain->id, $owner), 'Changed previous-generation history requires review'); }
 finally { DB::table('domains_operations')->where('id', $history->id)->update(['attempt' => $historyBytes]); }
-$original = $domain->getRawOriginal('snapshot'); $adoptionBytes = $adoption->getRawOriginal('evidence');
+$original = $domain->getRawOriginal('snapshot');
 same(1, $domain->operations()->count(), 'Only retained proved-unsent history exists');
 same(null, $domain->snapshot['checkout'] ?? null, 'Adoption has no checkout');
 $domain->update(['observation' => ['ordinary' => true], 'last_synced_at' => $clock->now()]);
@@ -36,8 +36,6 @@ foreach ([2027, 2028] as $year) {
     same(2 + $year - 2027, $domain->confirmed_revision, 'Verified renewal advances one revision');
     same('completed_operation', DB::transaction(fn () => HoldingAnchor::resolve(HoldingLocks::take($domain)))->kind, 'Completed union branch');
     same($original, $domain->getRawOriginal('snapshot'), 'Original adoption snapshot bytes retained');
-    same($adoptionBytes, $adoption->fresh()->getRawOriginal('evidence'), 'Original adoption evidence bytes retained');
-    same($adoption->id, $domain->adoption_id, 'Original adoption pointer retained');
     same(null, $domain->service->fresh()->expires_at, 'Native expiry stays null');
     $sealed = $op->fresh()->getRawOriginal('policy'); $changed = $op->fresh()->policy; $changed['renewal']['confirmed_revision'] = 99;
     DB::table('domains_operations')->where('id', $op->id)->update(['policy' => encrypt(json_encode($changed), false)]);

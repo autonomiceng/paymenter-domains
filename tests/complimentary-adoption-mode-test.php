@@ -2,12 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/adoption-confirm.php';
-use Paymenter\Extensions\Servers\Domains\Models\{Adoption,Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,DomainBilling,NativeDomainGuard,HolderPricing};
 extract(adoptionCommitFixture());
 ComplimentaryAccounts::set($owner->id,$staff,true,'Cover future imported renewals',$clock);
 $ready=$reader->preview($target,$context);same('ready',$ready->code,'Complimentary customer has a real ready import');
-$a=Adoption::findOrFail($ready->previewId);$money=scenarioMoney();
+$a=$ready;$money=scenarioMoney();
 // Observe the actual query builder: SQLite omits FOR UPDATE from SQL, so this proves
 // the native locking-read protocol, not a concurrent REPEATABLE READ interleave.
 $settingReads=[];
@@ -17,7 +17,7 @@ Illuminate\Support\Facades\DB::listen(static function($query)use(&$settingReads)
         if(($frame['object']??null) instanceof Illuminate\Database\Query\Builder){$settingReads[]=$frame['object']->lock;break;}
     }
 });
-$d=$commit->confirm($a->request_key,$a->request_digest,$staff);
+$d=$commit->confirm($a->ticket(), $staff);
 expect(count($settingReads)>=2&&!array_filter($settingReads,fn($lock)=>$lock!==true),'Both import reservation and existing-row admission read current funding under locks');
 same('complimentary',$d->price_mode,'A new imported holding inherits current account funding');
 same($money,scenarioMoney(),'Import creates no invoice, payment or credit');

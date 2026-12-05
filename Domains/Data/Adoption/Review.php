@@ -54,8 +54,9 @@ final readonly class Review implements \JsonSerializable
             default => 'Renewal stays on. Normal invoices apply. If the domain is already due, an invoice may go out right away.',
         };
     }
-    public function __construct(public string $code, public array $details = [], public ?int $previewId = null)
+    public function __construct(public string $code, public array $details = [], public array $evidence = [])
     { if (!isset(self::LABELS[$code])) { throw new \InvalidArgumentException('Unknown adoption review.'); } }
+    public function ticket(): ?string { return $this->evidence ? encrypt($this->evidence) : null; }
     public function jsonSerialize(): array
-    { return ['code' => $this->code, 'message' => ($this->code === 'ready' && ($this->details['test_only'] ?? false) ? 'Test only. No real domain is imported.' : self::LABELS[$this->code]), 'details' => $this->details, 'preview_id' => $this->previewId, 'can_confirm' => false, 'live_anchor_eligible' => false]; }
+    { return ['code' => $this->code, 'message' => ($this->code === 'ready' && ($this->details['test_only'] ?? false) ? 'Test only. No real domain is imported.' : self::LABELS[$this->code]), 'details' => $this->details, 'observed_at' => isset($this->evidence['read_started_at']) ? strtotime($this->evidence['read_started_at']) : null, 'can_confirm' => false, 'live_anchor_eligible' => false]; }
 }

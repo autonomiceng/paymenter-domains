@@ -10,7 +10,6 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Page\PageType;
 const PAGES_BEFORE_TYPES = [
     'Pages\PanelKit', 'Pages\WhatYouSell',
     'Resources\DomainResource\Pages\AdoptDomain',
-    'Resources\PendingAdoptionResource\Pages\ListPending',
 ];
 $admin = dirname(__DIR__).'/Domains/Admin';
 $prefix = 'Paymenter\\Extensions\\Servers\\Domains\\Admin\\';

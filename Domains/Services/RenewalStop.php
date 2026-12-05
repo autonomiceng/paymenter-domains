@@ -3,13 +3,13 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\ServiceCancellation;
-use Paymenter\Extensions\Servers\Domains\Models\{Adoption, Domain};
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 /** Pure predicates; write callers hold HoldingLocks. Issued obligations retain authority. */
 final class RenewalStop
 {
     /** Read-only presentation state; writers use the locked cancellation set. */
     public static function read(Domain $d): array
-    {return ['domain'=>$d,'policy'=>self::policy($d),'adoption'=>$d->adoption_id === null ? null : Adoption::find($d->adoption_id),'cancel'=>NativeCancellation::withIntents(ServiceCancellation::where('service_id',$d->service_id)->get(),[(int)$d->service_id],true)];}
+    {return ['domain'=>$d,'policy'=>self::policy($d),'cancel'=>NativeCancellation::withIntents(ServiceCancellation::where('service_id',$d->service_id)->get(),[(int)$d->service_id],true)];}
     /** Advisory reads retain unknown settings. Locked writers still use the strict encrypted cast. */
     public static function policy(Domain $d): ?array
     {try{return $d->renewal_policy??[];}catch(\Illuminate\Contracts\Encryption\DecryptException){return null;}}
@@ -19,8 +19,8 @@ final class RenewalStop
     public static function adopted(array $l): bool
     {
         if ($l['domain']->provenance !== 'adopted') { return false; }
-        $a = $l['adoption'] ?? null;
-        return !$a || $a->do_not_renew;
+        try { return ($l['domain']->snapshot['holding']['do_not_renew'] ?? null) !== false; }
+        catch (\Throwable) { return true; }
     }
     /** All future automatic renewal stops, including the owner's reversible preference. */
     public static function stopped(array $l): bool

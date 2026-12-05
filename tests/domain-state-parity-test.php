@@ -11,7 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
 
 [$d,$invoice,$cycle]=$make(placeholderComFixtureName('state-parity-placeholder.com'));
 $user=$d->service->user;$op=Operation::where('domain_id',$d->id)->whereIn('action',['register','transfer'])->sole();
-Paymenter\Extensions\Servers\Domains\Services\AdoptionSchema::install();
 $rows=['domain'=>(array)DB::table('domains_domains')->where('id',$d->id)->first(),'op'=>(array)DB::table('domains_operations')->where('id',$op->id)->first(),'cycle'=>(array)DB::table('domains_operations')->where('id',$cycle->id)->first(),
     'invoice'=>(array)DB::table('invoices')->where('id',$invoice->id)->first(),'order'=>(array)DB::table('invoices')->where('id',$op->invoice_id)->first()];
 $start=$clock->instant;$expiry=$d->provider_expires_at->format('Y-m-d');
@@ -47,15 +46,11 @@ $reset=static function()use($d,$op,$cycle,$invoice,$rows,$clock,$start,$requests
     // A retirement case leaves terminal proof on the renewal; the restored row starts without it.
     DB::table(Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema::EVIDENCE)->where('operation_id',$cycle->id)->delete();
     DB::table('domains_operations')->where('id',$cycle->id)->update($rows['cycle']);DB::table('invoices')->where('id',$invoice->id)->update($rows['invoice']);DB::table('invoices')->where('id',$op->invoice_id)->update($rows['order']);
-    DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();DB::table('domains_adoptions')->where('domain_id',$d->id)->delete();$clock->instant=$start;
+    DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->delete();$clock->instant=$start;
 };
 $adopt=static function(bool $stop)use($d,$clock,$user):void {
-    $record=new Paymenter\Extensions\Servers\Domains\Models\Adoption([...$d->only(['service_id','user_id','server_id','registrar_key','account_fingerprint','authority_generation']),
-        'request_key'=>'parity-adoption-'.DB::table('domains_adoptions')->count(),'request_digest'=>str_repeat('b',64),'domain_id'=>$d->id,'state'=>'committed','origin'=>'staff','environment'=>'test',
-        'actor_id'=>$user->id,'reason'=>'Synthetic import','do_not_renew'=>$stop,'cancellation_id'=>$stop?999999:null,
-        'evidence'=>['version'=>1,'registrar_key'=>$d->registrar_key,'environment'=>'test','resulting_generation'=>$d->authority_generation],
-        'observed_at'=>$clock->now(),'valid_until'=>$clock->now()->modify('+1 hour'),'committed_at'=>$clock->now()]);
-    DB::table('domains_domains')->where('id',$d->id)->update(['provenance'=>'adopted','adoption_id'=>DB::table('domains_adoptions')->insertGetId($record->getAttributes())]);
+    $row = clone $d; $row->snapshot = ['holding' => ['do_not_renew' => $stop]];
+    DB::table('domains_domains')->where('id',$d->id)->update(['provenance'=>'adopted','snapshot'=>$row->getAttributes()['snapshot']]);
 };
 // An open order: the registration is pending with its request and invoice in these states.
 $order=static fn(string $state,string $paid)=>function()use($d,$op,$cycle,$state,$paid):void {

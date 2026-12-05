@@ -23,8 +23,11 @@ final class DemoData
     private const MARKER = 'offline_demo';
     public static function is(mixed $model): bool
     {
+        if ($model instanceof Domain) {
+            try { return ($model->snapshot[self::MARKER] ?? null) === true; }
+            catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; }
+        }
         return match (true) {
-            $model instanceof Domain => ($model->snapshot[self::MARKER] ?? null) === true,
             $model instanceof Operation => ($model->policy[self::MARKER] ?? null) === true || $model->funding_basis === self::MARKER,
             $model instanceof Account => self::account($model),
             default => false,

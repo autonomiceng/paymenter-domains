@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Ad
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\RefusalCode;
-use Paymenter\Extensions\Servers\Domains\Models\{Adoption, Domain};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionEnrollment, AdoptionReader, AdoptionRefused};
 extract(adoptionCommitFixture()); staffPanel();
 app()->instance(AdoptionReader::class, $reader); app()->instance(AdoptionCommit::class, $commit); app()->instance(Clock::class, $clock);
@@ -45,7 +45,7 @@ Livewire::actingAs($staff);
 $page->callAction('choose', data: $choose)->assertHasNoActionErrors()->assertSee('example.com')->assertSee('2. Check at the registrar')->assertDontSee($owner->email)->assertSee('Registrar account');
 same('Import example.com for Customer #'.$owner->id,$page->instance()->confirmAction()->getModalHeading(),'Confirmation identifies the registration and customer first');
 same(0, count($wire->calls), 'Choosing mapping performs no wire');
-$page->callAction('readback', data: ['reason' => 'Verified native dedicated service for original customer', 'do_not_renew' => true])->assertHasNoActionErrors()
+$page->callAction('readback', data: ['reason' => '<script>alert(1)</script> Verified native dedicated service', 'do_not_renew' => true])->assertHasNoActionErrors()
     ->assertSee('Checks passed')->assertSee('No renewal')->assertActionDisabled('confirm')
     ->assertSeeHtml('datetime="2027-10-20T06:14:00+00:00"')->assertSee('Valid until')->assertDontSee('Expiry (UTC)')->assertDontSeeText('2027-10-20T06:14')
     ->assertSee('import is off on this site');
@@ -55,30 +55,36 @@ app()->beforeResolving(AdoptionReader::class, static function () use (&$previewR
 same($reader, app(AdoptionReader::class), 'Resolution probe uses the real preview reader');
 same(1, $previewResolutions, 'Resolution probe observes a real reader lookup');
 $previewResolutions = 0;
-$previousPreview = [$page->get('review'), $page->get('previewId'), $page->get('reason')];
-$previousEvidence = [Adoption::count(), count($wire->calls)];
+$previousPreview = [$page->get('review'), $page->get('ticket'), $page->get('reason')];
+$previousEvidence = [Domain::count(), count($wire->calls)];
 expect($previousPreview[1] !== null && $previousPreview[0]['code'] === 'ready', 'A successful preview exists before invalid input');
 foreach (["Verified\u{2028}customer", "Verified\u{2029}customer", "Verified\tcustomer", "Verified\x7fcustomer"] as $badReason) {
     $page->callAction('readback', data: ['reason' => $badReason])->assertHasActionErrors(['reason' => 'regex']);
-    same($previousPreview, [$page->get('review'), $page->get('previewId'), $page->get('reason')], 'Reason field error preserves the previous preview');
+    same($previousPreview, [$page->get('review'), $page->get('ticket'), $page->get('reason')], 'Reason field error preserves the previous preview');
     same(0, $previewResolutions, 'Reason field error prevents even resolving the preview reader');
-    same($previousEvidence, [Adoption::count(), count($wire->calls)], 'Invalid reason reads no registrar and creates no preview');
+    same($previousEvidence, [Domain::count(), count($wire->calls)], 'Invalid reason reads no registrar and creates no preview');
     $page->unmountAction();
 }
-$html = $page->html(); $a = Adoption::sole(); $page->assertSeeHtml('datetime="'.gmdate('c', $a->valid_until->getTimestamp()).'"');
-foreach ([$a->request_key, $a->request_digest, 'synthetic-secret', 'account-enom', 'provider_domain_id', 'account_fingerprint'] as $secret) { expect(!str_contains($html, $secret), 'Browser excludes private authority '.$secret); }
+$html = $page->html(); $a = decrypt($page->get('ticket'));
+expect(!str_contains($html, '<script>alert(1)</script>'), 'Entered reason is escaped in the staff review');
+foreach ([\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::digest($a), 'synthetic-secret', 'account-enom', 'provider_domain_id', 'account_fingerprint'] as $secret) { expect(!str_contains($html, $secret), 'Browser excludes private authority '.$secret); }
 $page->callAction('confirm', data: ['verified' => true]); same(0, Domain::count(), 'Default off UI cannot confirm');
+foreach ([str_repeat('é',501), '   ', "invalid\xff"] as $badReason) {
+    $denied=false; try { new \Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext($staff->id,$badReason); } catch (InvalidArgumentException) { $denied=true; }
+    expect($denied,'Import reason rejects overlong, blank and malformed input');
+}
 config(['domains.adoption.enabled' => true]);
 $clock->time = $clock->time->modify('+120 seconds');
-$page->callAction('confirm', data: ['verified' => true])->assertSee('Import not finished')->assertSee('Nothing was changed or charged. Check the domain again.'); same(0, Domain::count(), 'Stale POST rolls back');
+$page->call('$refresh')->assertActionDisabled('confirm'); $page->callAction('confirm', data: ['verified' => true]); same(0, Domain::count(), 'Stale POST rolls back');
 $role = fn (array $p) => DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode($p)]);
 $role(array_values(array_diff($permissions, [Staff::ADOPT])));
 $page->callAction('readback', data: ['reason' => 'Preview without adopt permission', 'do_not_renew' => true])->assertActionDisabled('confirm')
     ->assertSee('your role can check domains but not import them');
-$role(array_values(array_diff($permissions, ['admin.services.update'])));
-$page->callAction('readback', data: ['reason' => 'Preview without service update permission', 'do_not_renew' => true])->assertDontSee('Why you can')
-    ->assertSee('Before you import');
-$page->callAction('confirm', data: ['verified' => true])->assertSee('your role is missing a permission'); same(0, Domain::count(), 'Permission refusal rolls back');
+foreach (['admin.domains.manage', 'admin.services.update'] as $missing) {
+    $role(array_values(array_diff($permissions, [$missing])));
+    $page->callAction('readback', data: ['reason' => 'Preview without writer permission', 'do_not_renew' => true])->assertActionDisabled('confirm');
+}
+$page->callAction('confirm', data: ['verified' => true]); same(0, Domain::count(), 'Permission refusal rolls back');
 $role($permissions);
 // Every typed code has staff text independent of the exception's diagnostic message.
 $refused = new ReflectionMethod(AdoptDomain::class, 'refused');
@@ -124,13 +130,12 @@ $failures = [];
 \Illuminate\Support\Facades\Log::listen(static function ($event) use (&$failures): void {
     if ($event->message === 'Domains adoption action failed.') { $failures[] = $event->context; }
 });
-$failedPreview = $page->get('previewId');
 app()->instance(AdoptionCommit::class, new class {
     public function confirm(...$arguments): never { throw new RuntimeException('PRIVATE-confirmation-detail'); }
 });
 $page->callAction('confirm', data: ['verified' => true])->assertSee("can't tell if the import finished")->assertDontSee('PRIVATE-confirmation-detail');
 same([['phase' => 'confirmation', 'exception_class' => RuntimeException::class, 'actor_id' => $staff->id,
-    'service_id' => $service->id, 'server_id' => $binding->serverId, 'preview_id' => $failedPreview]], $failures, 'Confirmation logs only class and safe IDs');
+    'service_id' => $service->id, 'server_id' => $binding->serverId]], $failures, 'Confirmation logs only class and safe IDs');
 app()->instance(AdoptionCommit::class, $commit);
 app()->instance(AdoptionReader::class, new class {
     public function preview(...$arguments): never { throw new RuntimeException('PRIVATE-preview-detail'); }
@@ -138,7 +143,7 @@ app()->instance(AdoptionReader::class, new class {
 $page->callAction('readback', data: ['reason' => 'Check preview failure diagnostics'])->assertDontSee('PRIVATE-preview-detail');
 same('preview_failed', $page->get('review')['code'], 'Preview keeps fixed browser refusal');
 same(['phase' => 'preview', 'exception_class' => RuntimeException::class, 'actor_id' => $staff->id,
-    'service_id' => $service->id, 'server_id' => $binding->serverId, 'preview_id' => null], $failures[1], 'Preview logs only class and safe IDs');
+    'service_id' => $service->id, 'server_id' => $binding->serverId], $failures[1], 'Preview logs only class and safe IDs');
 app()->instance(AdoptionReader::class, $reader);
 $page->callAction('readback', data: ['reason' => 'Rechecked after diagnostic failures', 'do_not_renew' => true])->assertSee('Checks passed');
 
@@ -153,7 +158,7 @@ $enrollment = new class {
     {
         $this->ids[] = $id;
         $this->transactionLevel = DB::transactionLevel();
-        $this->state = Adoption::where('domain_id', $id)->sole()->state;
+        $this->state = Domain::findOrFail($id)->provenance;
         throw new RuntimeException('private-enrollment-failure');
     }
 };
@@ -177,13 +182,13 @@ try {
 } finally { $logger->popHandler(); app()->offsetUnset(AdoptionEnrollment::class); }
 same([Domain::sole()->id], $enrollment->ids, 'Failing enrollment was invoked for the committed holding');
 same(0, $enrollment->transactionLevel, 'Enrollment runs after the adoption transaction');
-same('committed', $enrollment->state, 'Adoption is durable before enrollment fails');
+same('adopted', $enrollment->state, 'Adoption is durable before enrollment fails');
 same($clock, $clockSeen, 'Container enrollment retains the confirmer clock');
 same([['domain_id' => Domain::sole()->id, 'exception_class' => RuntimeException::class]], $handler->warnings, 'Failed warning contains only safe identifiers');
-same('committed', Adoption::findOrFail($page->get('previewId'))->state, 'Double failure retains committed adoption');
+same('adopted', Domain::sole()->provenance, 'Double failure retains committed adoption');
 same(Domain::sole()->id, $page->get('adoptedId'), 'Page receives the committed domain despite double failure');
 same(null, $page->get('refusal'), 'Double failure is the adopted outcome, never a refusal');
-same(1, Domain::count(), 'Wizard uses real confirmer'); same($calls, count($wire->calls), 'Confirmation no provider call'); same($money, scenarioMoney(), 'Wizard no financial fabrication');
+same(1, Domain::count(), 'Wizard uses real confirmer'); same($calls+4, count($wire->calls), 'Confirmation checks registrar again'); same($money, scenarioMoney(), 'Wizard no financial fabrication');
 $page->assertActionHidden('confirm'); same(1, Domain::count(), 'Completed UI has no second confirm action');
 DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode([Staff::VIEW])]); $page->call('$refresh')->assertForbidden();
 $nativeSuccessful = true; echo "Native adoption wizard, stale refusal, safe browser state and permission rechecks passed\n";

@@ -6,7 +6,6 @@ require __DIR__.'/storefront.php';
 require_once __DIR__.'/fixture-cases.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\StaffContext;
-use Paymenter\Extensions\Servers\Domains\Models\Adoption;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, OwnedDomains, OwnerPorts, RenewalCycles, Refunds, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
@@ -33,7 +32,7 @@ $old=App\Models\Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','s
 $old->items()->create(['reference_type'=>$service->getMorphClass(),'reference_id'=>$service->id,'description'=>'Historical registration','quantity'=>1,'price'=>'13.00']);
 DB::table('invoices')->where('id',$old->id)->update(['number'=>'H-100']);
 $collision=App\Models\Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>'paid']);DB::table('invoices')->where('id',$collision->id)->update(['number'=>(string)$old->id]);
-$r=$reader->preview($target,new StaffContext($staff->id,'Verified original customer',true));$a=Adoption::findOrFail($r->previewId);$d=$commit->confirm($a->request_key,$a->request_digest,$staff);
+$r=$reader->preview($target,new StaffContext($staff->id,'Verified original customer',true));$a=$r;$d=$commit->confirm($a->ticket(), $staff);
 config(['settings.company_name'=>' <Synthetic & Company> ']);
 $billing=new DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);$owners=new OwnedDomains($clock,new OwnerPorts(),billing:$billing);$dto=$owners->present($d,false);
 $prepared=get_defined_vars();
@@ -70,9 +69,9 @@ return;
 }
 config(['settings.company_name'=>' ']);
 // Separate serialized renewal-on adoption, retaining the same native service and history.
-DB::table('domains_domains')->where('id',$d->id)->delete();DB::table('domains_adoptions')->where('id',$a->id)->delete();
+DB::table('domains_domains')->where('id',$d->id)->delete();
 DB::table('service_cancellations')->where('service_id',$service->id)->delete();$clock->time=new DateTimeImmutable('2026-10-19T00:00:00Z');
-$r=$reader->preview($target,$context);same('ready',$r->code,'Fresh renewal-on customer fixture');$a=Adoption::findOrFail($r->previewId);$d=$commit->confirm($a->request_key,$a->request_digest,$staff);
+$r=$reader->preview($target,$context);same('ready',$r->code,'Fresh renewal-on customer fixture');$a=$r;$d=$commit->confirm($a->ticket(), $staff);
 if($part==='renewal'){
 foreach (['2027-10-12'=>'2027-10-13','2027-10-13'=>null,'2027-10-14'=>null] as $today=>$due) {
  $clock->time=new DateTimeImmutable($today.'T00:00:00Z');$projected=$owners->present($d->fresh(),false);

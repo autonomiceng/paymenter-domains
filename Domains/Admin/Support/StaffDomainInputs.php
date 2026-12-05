@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use App\Models\{Invoice, Service, ServiceCancellation};
 use Illuminate\Support\Facades\Schema;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Adoption, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Services\{NativeCancellation, ObligationAlerts, OwnedDomains, RenewalCycles, RenewalStop};
 /** What the staff status and the Registration card read beyond the domain row, in one batch per page.
@@ -38,8 +38,6 @@ final class StaffDomainInputs
         $services=$domains->pluck('service_id')->filter()->unique()->values()->all();
         $statuses=Service::whereIn('id',$services)->pluck('status','id');
         $cancel=NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id',$services)->get(),$services,true);
-        $adoptionIds=$domains->pluck('adoption_id')->filter()->unique()->values()->all();
-        $adoptions=$adoptionIds?Adoption::whereIn('id',$adoptionIds)->get()->keyBy('id'):collect();
         $invoices=Invoice::whereIn('id',$domains->map(fn(Domain $d)=>$d->latestAcquisition?->invoice_id)->filter()->unique()->all())->get(['id','user_id','status'])->keyBy('id');
         $waiting=($release?$operations->flatten(1)->filter(fn(Operation $op)=>in_array($op->state,[...StaffDomainStatus::MOVING,'held','uncertain'],true))
             :Operation::withAcquisitionStep()->whereIn('domain_id',$ids)->whereIn('state',[...StaffDomainStatus::MOVING,'held','uncertain'])->orderBy('id')->get())->keyBy('domain_id');
@@ -51,7 +49,7 @@ final class StaffDomainInputs
             $ops=$operations[$d->id]??collect(); $rows=$open[$d->id]??collect(); $current=RenewalCycles::current($d,$ops)->last();
             $replaced=$current!==null&&$current->safe_code!=='renewal_cancelled_unpaid';
             $stops=$cancel->where('service_id',$d->service_id)->values();
-            try { $off=RenewalStop::stopped(['domain'=>$d,'adoption'=>$adoptions->get($d->adoption_id),'cancel'=>$stops]); } catch (\Throwable) { $off=null; }
+            try { $off=RenewalStop::stopped(['domain'=>$d,'cancel'=>$stops]); } catch (\Throwable) { $off=null; }
             $invoice=$invoices->get($d->latestAcquisition?->invoice_id);
             $live=$rows->reject(fn(object $a)=>$a->code==='renewal_unpaid'&&$replaced||$a->code==='observation_review'&&(DomainFacts::ended($d)||$d->status==='departed')
                 ||ObligationAlerts::outdated($a,$a->operation_id===null?null:$ops->firstWhere('id',(int)$a->operation_id),$ops,$d));

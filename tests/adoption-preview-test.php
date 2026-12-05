@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Environment};
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\{StaffContext, Target};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Adoption, Domain, Operation, Price};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResultSchema;
 // Preview cases share one adoption fixture; each case restores rows, schema, listeners, container, config,
 // clocks and fake ports before the next.
@@ -23,17 +23,8 @@ same('ready', $review->code, 'Verified TEST mapping eligible for rehearsal');
 same(true, $review->details['test_only'], 'TEST visibly flagged'); same(false, $review->jsonSerialize()['live_anchor_eligible'], 'TEST grants no live authority');
 same(false, $review->jsonSerialize()['can_confirm'], 'No adoption commit enabled');
 same('2027-10-13', $review->details['renewal_due'], 'Default seven day due cutoff');
-$row = Adoption::findOrFail($review->previewId);
-same('preview', $row->state, 'Only preview row persisted'); same('test', $row->environment, 'Evidence and row bind TEST');
-same('123', $row->evidence['provider_domain_id'], 'Exact parsed identity saved encrypted');
-same(0, $row->evidence['prior_generation'], 'No fabricated holding'); same(null, $row->authority_generation, 'No committed generation');
-same($context->reason, $row->evidence['reason'], 'Full intent in digest evidence');
-same([Staff::VIEW => true, Staff::ADOPT_PREVIEW => true], $row->evidence['permission_snapshot'], 'Exact required permission snapshot retained');
-same(64, strlen($row->evidence['capture_digest']), 'Pre-read revision digest retained');
-same(64, strlen($row->evidence['intent_digest']), 'Pre-read intent digest retained');
-same(hash('sha256', json_encode($row->evidence, JSON_THROW_ON_ERROR)), $row->request_digest, 'Digest covers complete normalized intent');
-$raw = DB::table('domains_adoptions')->where('id', $row->id)->value('evidence');
-expect(!str_contains($raw, 'example.com') && !str_contains($raw, 'provider_domain_id'), 'Evidence encrypted at rest');
+same('123', $review->evidence['provider_domain_id'], 'Exact parsed identity reviewed');
+same($review->evidence, decrypt($review->ticket()), 'Encrypted ticket carries the exact reviewed facts');
 $safe = json_encode($review);
 foreach (['account-enom', 'synthetic-secret', 'provider_domain_id', 'request_digest', 'account_fingerprint'] as $secret) { expect(!str_contains($safe, $secret), 'Safe DTO excludes '.$secret); }
 same($nativeBefore, [$service->fresh()->getAttributes(), $order->fresh()->getAttributes(), Invoice::count(), Domain::count(), Operation::count()], 'Preview cannot mutate native or holding authority');
@@ -62,7 +53,6 @@ same('mapping_unconfirmed', $reader->preview($target, $context)->code, 'Native o
 foreach (['true' => 'auto_renew_on', 'unknown' => 'auto_renew_unknown'] as $flag => $code) {
     $wire->payloads['GetRenew'] = '<auto-renew>'.$flag.'</auto-renew>';
     $refused = $reader->preview($target, $context); same($code, $refused->code, 'Fresh provider refusal persists safely');
-    same('refused', Adoption::findOrFail($refused->previewId)->state, 'Refusal retained');
 }
 $wire->payloads['GetRenew'] = '<auto-renew>false</auto-renew>';
 $wire->payloads['GetDomainExp'] = '<ExpirationDate>10/20/2027 11:14:00 PM</ExpirationDate>';
@@ -82,7 +72,7 @@ foreach (['owner', 'role', 'property', 'price', 'site'] as $change) {
             'site' => config(['app.url' => 'http://changed.invalid']),
         };
     };
-    $before = Adoption::count(); same('changed', $reader->preview($target, $context)->code, 'Mid-read '.$change.' change discards proof'); same($before, Adoption::count(), 'Changed proof never persisted as fresh preview');
+    $changed = $reader->preview($target, $context); same(['changed', null], [$changed->code, $changed->ticket()], 'Mid-read '.$change.' discards proof');
     DB::table('services')->where('id', $service->id)->update(['user_id' => $owner->id]);
     DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode([Staff::VIEW, Staff::ADOPT_PREVIEW])]);
     DB::table('properties')->where('id', $property->id)->update(['value' => 'example.com']);
@@ -94,7 +84,7 @@ $pending = adoptionPendingFixture($service, $binding, ['provider_domain_id' => '
 same('ready', $reader->preview($target, $context)->code, 'Reviewed pending row agrees with fresh identity and expiry');
 DB::table('domains_domains')->where('id', $pending->id)->update(['reservation_name' => null]);
 $unreserved = $reader->preview($target, $context); same('ready', $unreserved->code, 'Converted null reservation remains previewable');
-same($pending->id, Adoption::findOrFail($unreserved->previewId)->domain_id, 'Preview retains original pending row identity');
+same($pending->id, $unreserved->evidence['domain_id'], 'Preview retains original pending row identity');
 same(null, $pending->fresh()->reservation_name, 'Preview never acquires a reservation');
 $peerService = Service::withoutEvents(fn()=>Service::create(['user_id' => $owner->id, 'order_id' => $order->id, 'product_id' => $product->id, 'plan_id' => $plan->id,
     'quantity' => 1, 'price' => '10.00', 'currency_code' => 'USD', 'status' => 'pending']));
@@ -136,6 +126,18 @@ same('ready', $reader->preview($target, $context)->code, 'Existing bound definit
 $before = count($wire->calls);
 DB::transaction(function () use ($reader, $target, $context): void { try { $reader->preview($target, $context); expect(false, 'Outer transaction forbidden'); } catch (LogicException) {} });
 same($before, count($wire->calls), 'No provider read under caller locks');
+// TEST rehearsal remains non-confirmable even for a staff role with every writer permission.
+$commit = new \Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionCommit($mapping, $bindings, $clock);
+DB::table('roles')->where('id',$staff->role_id)->update(['permissions'=>json_encode($commit::PERMISSIONS)]);
+config(['domains.adoption.enabled'=>true]); staffPanel();
+app()->instance(\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionReader::class,$reader);
+app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+$page=\Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain::class)
+    ->callAction('choose',data:['customer'=>$owner->id,'service'=>$service->id,'account'=>$binding->serverId])
+    ->callAction('readback',data:['reason'=>'Synthetic TEST rehearsal'])->assertHasNoActionErrors()->assertActionDisabled('confirm');
+$before=[Domain::count(),count($wire->calls)]; $denied=false;
+try { $commit->confirm($page->get('ticket'),$staff); } catch (\Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRefused) { $denied=true; }
+expect($denied,'Writer refuses TEST review'); same($before,[Domain::count(),count($wire->calls)],'TEST confirm reads and writes nothing');
 };
 // Adoption native route, invoice history, calendar and synthetic live site guards.
 $cases['guards']=static function()use($fixture):void {extract($fixture);
@@ -150,13 +152,11 @@ $wire->during = static function () use (&$ownerChanged, $service, $other): void 
     $ownerChanged = true;
     DB::table('services')->where('id', $service->id)->update(['user_id' => $other->id]);
 };
-$previews = Adoption::count();
 try {
     $changed = $run();
     expect($ownerChanged, 'Owner change occurred during provider readback');
     same('changed', $changed->code, 'Post-read owner loss keeps the changed refusal, got '.$changed->code);
-    same([null, []], [$changed->previewId, $changed->details], 'Changed owner produces no reusable preview details');
-    same($previews, Adoption::count(), 'Changed owner evidence is not retained');
+    same([null, []], [$changed->ticket(), $changed->details], 'Changed owner produces no reusable preview details');
     same([], $diagnostics, 'Expected post-read mapping refusal logs no private detail');
 } finally {
     $wire->during = null;
@@ -232,7 +232,7 @@ DB::table('service_cancellations')->where('id', $cancel->id)->delete();
 $end = ServiceCancellation::create(['service_id' => $service->id, 'type' => 'end_of_period', 'reason' => 'Synthetic existing DNR']);
 $existing = $run(); same(true, $existing->details['do_not_renew'], 'Existing native cancellation forces effective DNR');
 same(true, $existing->details['existing_do_not_renew'], 'Existing DNR displayed explicitly');
-same(true, Adoption::findOrFail($existing->previewId)->do_not_renew, 'Existing DNR frozen in retained intent');
+same(true, $existing->evidence['do_not_renew'], 'Existing DNR frozen in retained intent');
 DB::table('service_cancellations')->where('id', $end->id)->delete();
 
 $invoice = Invoice::create(['user_id' => $owner->id, 'currency_code' => 'USD', 'status' => 'pending', 'due_at' => '2026-10-20']);
@@ -244,14 +244,12 @@ $before = [DB::table('invoices')->get()->toJson(), DB::table('invoice_items')->g
 $review = $reader->preview($target, new StaffContext($staff->id, 'Reviewed invoice mapping', true));
 same('ready', $review->code, 'Paid exact native service history may be reviewed');
 same([['invoice_id' => $invoice->id, 'status' => 'paid']], $review->details['history'], 'History safe ID/status projection');
-same([['invoice_id' => $invoice->id, 'invoice_item_id' => $item->id]], Adoption::findOrFail($review->previewId)->evidence['history_link_ids'], 'Canonical exact invoice/item pair retained');
 $laterInvoice = Invoice::create(['user_id' => $owner->id, 'currency_code' => 'USD', 'status' => 'pending', 'due_at' => '2026-10-20']);
 DB::table('invoices')->where('id', $laterInvoice->id)->update(['status' => 'paid']);
 $laterItem = $laterInvoice->items()->create(['quantity' => 1, 'price' => 10, 'description' => 'Synthetic history', 'reference_type' => $service->getMorphClass(), 'reference_id' => $service->id]);
 $olderLateItem = $invoice->items()->create(['quantity' => 1, 'price' => 10, 'description' => 'Synthetic older invoice late item', 'reference_type' => $service->getMorphClass(), 'reference_id' => $service->id]);
 $ordered = $run();
-same([['invoice_id' => $invoice->id, 'invoice_item_id' => $item->id], ['invoice_id' => $invoice->id, 'invoice_item_id' => $olderLateItem->id],
-    ['invoice_id' => $laterInvoice->id, 'invoice_item_id' => $laterItem->id]], Adoption::findOrFail($ordered->previewId)->evidence['history_link_ids'], 'History canonical invoice then item order');
+same([$invoice->id, $laterInvoice->id], array_column($ordered->details['history'], 'invoice_id'), 'Native invoice review deduplicates multiple items');
 $before = [DB::table('invoices')->get()->toJson(), DB::table('invoice_items')->get()->toJson(), DB::table('invoice_transactions')->get()->toJson()];
 same(true, $review->details['do_not_renew'], 'Do not renew intent reviewed'); same(0, ServiceCancellation::count(), 'Preview creates no cancellation');
 same($before, [DB::table('invoices')->get()->toJson(), DB::table('invoice_items')->get()->toJson(), DB::table('invoice_transactions')->get()->toJson()], 'No historical status, line, payment or credit rewrite');
@@ -265,7 +263,7 @@ $offerPorts->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::retainRe
 $belowCost = $run();
 same('below_cost', $belowCost->details['price_notice'], 'Below-cost retail is reviewed without a floor');
 same('1.00', $belowCost->details['annual_charge'], 'Reviewed annual charge preserves the below-cost edit');
-same('1.00', Adoption::findOrFail($belowCost->previewId)->evidence['retail']['annual_net'], 'Stored annual net preserves the below-cost edit');
+same('1.00', $belowCost->evidence['retail']['annual_net'], 'Stored annual net preserves the below-cost edit');
 $offerPorts->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::retainRenewal($binding,'com',$retained),$offerRevision());
 $server = Server::findOrFail($tld->server_id);
 $setting = $server->settings()->create(['key' => 'domains_due_days', 'value' => '14', 'type' => 'string']);

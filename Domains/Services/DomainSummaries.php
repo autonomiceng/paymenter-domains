@@ -51,8 +51,8 @@ final class DomainSummaries
             $states[]=$pending?'adopt.pending':match($t->status){'active'=>$state->daysLeft===null?'domain.review':($state->daysLeft<0?'domain.expired':'domain.active'),'expired','grace'=>'domain.expired','redemption'=>'domain.redemption','registration_pending'=>'domain.pending','transfer_pending'=>'domain.transfer','cancelled'=>'domain.cancelled',default=>'domain.review'};
             if (!$pending) { $expiry=$t->provider_expires_at?->format('Y-m-d');$precision=$expiry?'date':null;$source=$expiry?'Confirmed registration':null; }
             if(!$pending && $op && (int)$op->service_id===(int)$t->service_id && (int)$op->server_id===(int)$t->server_id && $op->registrar_key===$t->registrar_key){if($op->state==='awaiting_payment'){$states=['domain.awaiting_payment'];}elseif(in_array($op->state,['held','uncertain'],true)){$states=[$op->action==='register' && !in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true)?'domain.processing':'domain.review'];}}
-            $s=$services[$t->service_id];$a=$state->stops['adoption'];$off=$state->renewalOff;
-            $reminderOff=$t->provenance==='adopted' && $a && $a->do_not_renew;
+            $s=$services[$t->service_id];$off=$state->renewalOff;
+            $reminderOff=RenewalStop::adopted($state->stops);
             if ($t->provenance==='adopted') { $states[]='adopt.provenance'; }
             if ($state->stops['policy']===null) { $states[]='domain.review'; } elseif ($off && !$pending) { $states[]='adopt.renewal_off'; }
             if (!$pending) { try { if ($s->currency_code==='USD') { $price=MoneyDisplay::charge(HolderPricing::shown($t,$s,(new \DateTimeImmutable)->setTimestamp($now),$renewals)); } } catch (\Throwable) {} }
