@@ -27,7 +27,7 @@ DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::
     'operation_id'=>$op->id,'first_seen'=>$committed->getTimestamp(),'last_seen'=>$committed->getTimestamp()]);
 // A paused account keeps delivery pending while reminder checks still evaluate its alerts.
 Server::whereKey($domain->server_id)->update(['enabled'=>false]);
-$delivery=static fn()=>DB::table('domains_reminder_deliveries')->where('delivery_key',hash('sha256',$domain->id.':recovery:'.$dispute));
+$delivery=static fn()=>DB::table(\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('notice_key',hash('sha256',$domain->id.':recovery:'.$dispute));
 $alerts=static fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','credit_notice_overdue');
 same(false,$reminders->remind((int)$domain->id),'Paused account leaves the 59-minute notice undelivered');
 same(0,$delivery()->count(),'No delivery recorded before the overdue threshold');
@@ -40,13 +40,13 @@ same(1,$alerts()->whereNull('resolved_at')->count(),'An undelivered 61-minute cr
 
 Server::whereKey($domain->server_id)->update(['enabled'=>true]);
 same(true,$reminders->remind((int)$domain->id),'Resuming the account delivers the pending credit notice');
-same('accepted',$delivery()->sole()->state,'The credit notice has a recorded delivery');
+same('notice_accepted',$delivery()->sole()->kind,'The credit notice has a recorded delivery');
 $reminders->remind((int)$domain->id);
 same(0,$alerts()->whereNull('resolved_at')->count(),'A recorded delivery clears the overdue alert');
 same($clock->now()->getTimestamp(),(int)$alerts()->sole()->resolved_at,'The overdue alert retains its resolution');
 same(1,$delivery()->count(),'Repeated reminder checks do not duplicate the credit notice');
 $reminders->remind((int)$peer->domain_id);
-same(1,DB::table('domains_reminder_deliveries')->where('template','domains_credit_removed')->count(),'Peer checks preserve one removal notice per dispute');
+same(1,fixtureNoticeEvents(null,'domains_credit_removed')->count(),'Peer checks preserve one removal notice per dispute');
 // G11: a recent first notice cannot hide a later dispute's overdue notice while delivery is paused.
 $hold=static fn(string $id,int $minutes)=>['dispute_id'=>$id,'payment_id'=>(int)$payment->id,'lost_minor'=>300,'owed_minor'=>50,'removed_minor'=>50,
     'remainder_minor'=>0,'credit_id'=>null,'at'=>$clock->now()->modify('-'.$minutes.' minutes')->format(DATE_ATOM)];
@@ -76,7 +76,7 @@ $staleOp->refresh()->update(['funding'=>[...($staleOp->funding??[]),
 ]]);
 DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_notice_stale'),
     'domain_id'=>$stale->id,'generation'=>$stale->authority_generation,'code'=>'account_money_hold','operation_id'=>$staleOp->id,'first_seen'=>1,'last_seen'=>1]);
-$sent=static fn(string $template)=>DB::table('domains_reminder_deliveries')->where('domain_id',$stale->id)->where('template',$template)->count();
+$sent=static fn(string $template)=>fixtureNoticeEvents($stale->id,$template)->count();
 $reminders->remind((int)$stale->id);$reminders->remind((int)$stale->id);
 same([1,0],[$sent('domains_credit_removed'),$sent('domains_domain_order_refunded')],'Only the removal notice is sent for removed credit');
 // Removal recorded on a peer: the shared receipt's credit is gone, so this order's credit notice is not sent either.
@@ -91,5 +91,5 @@ $sharedPeer->refresh()->update(['funding'=>['refund'=>['to'=>'account_credit','a
 $sharedOp->refresh()->update(['funding'=>[...($sharedOp->funding??[]),'refund'=>['to'=>'account_credit','amount'=>'0.80','currency'=>'USD','credit_id'=>$credit->id,
     'at'=>$clock->now()->modify('-2 hours')->format(DATE_ATOM),'payments'=>[['id'=>(int)$sharedPayment->id,'amount_minor'=>80]]],'dispute_holds'=>[$sharedHold(0)]]]);
 $reminders->remind((int)$shared->id);$reminders->remind((int)$shared->id);
-same(0,DB::table('domains_reminder_deliveries')->where('domain_id',$shared->id)->where('template','domains_domain_order_refunded')->count(),'Credit removed on a peer sends no spendable credit notice');
+same(0,fixtureNoticeEvents($shared->id,'domains_domain_order_refunded')->count(),'Credit removed on a peer sends no spendable credit notice');
 $nativeSuccessful=true;

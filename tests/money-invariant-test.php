@@ -542,7 +542,7 @@ foreach([0,70,300] as $unused){
     same((array)$service,(array)DB::table('services')->find($op->service_id),'A money hold leaves paid service terms unchanged');
     $snapshot=[$balance(),$op->fresh()->funding];$recovery->recover($entry);
     same($snapshot,[$balance(),$op->fresh()->funding],'Recovery replay changes no money or evidence');
-    same($unused>0?1:0,DB::table('domains_reminder_deliveries')->where('domain_id',$op->domain_id)->where('template','domains_credit_removed')->count(),'One notice only when credit was removed');
+    same($unused>0?1:0,fixtureNoticeEvents($op->domain_id,'domains_credit_removed')->count(),'One notice only when credit was removed');
     $alert=DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',DisputeRecoveries::dispute($entry)))->sole();
     AccountMoneyHolds::release($staff,(int)$alert->id);$recovery->recover($entry);
     same(1,\App\Models\Audit::where('auditable_id',$op->invoice_id)->where('event','account_money_hold_released')->where('user_id',$staff->id)->count(),'Hold release retains one native invoice audit for its actor');
@@ -558,7 +558,7 @@ $credit->refresh()->update(['amount'=>'3.00']);$entry=$loss($op,300,'synthetic_s
 same(200,$balance(),'Shared receipt recovers $1 once, not once per operation');
 same([],$op->fresh()->funding['dispute_holds']??[],'Kept anchor has no returned credit share');
 same(100,$other->fresh()->funding['dispute_holds'][0]['removed_minor'],'Only the credited peer records the removal');
-same(1,DB::table('domains_reminder_deliveries')->where('domain_id',$op->domain_id)->where('template','domains_credit_removed')->count(),'Anchor sends one notice for credit removed on its peer');
+same(1,fixtureNoticeEvents($op->domain_id,'domains_credit_removed')->count(),'Anchor sends one notice for credit removed on its peer');
 $before=[$op->fresh()->funding,$other->fresh()->funding,$balance()];$recovery->recover($entry);
 same($before,[$op->fresh()->funding,$other->fresh()->funding,$balance()],'Shared recovery replay retains both peer shares');
 AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_shared'))->value('id'));
@@ -598,10 +598,10 @@ $beforeLocks=InvariantReceiptGateway::$ledgerLocks;
 $pageOp=clone $op;$pageOp->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved']);
 same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$pageOp,null)['return']??null),'Page ledger includes a lost payment before the account hold exists');
 same($beforeLocks,InvariantReceiptGateway::$ledgerLocks,'Advisory ledger never requests a lock even in a transaction');
-$credit->refresh()->update(['amount'=>'1.00']);$notices=DB::table('domains_reminder_deliveries')->count();
+$credit->refresh()->update(['amount'=>'1.00']);$notices=fixtureNoticeEvents()->count();
 $record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain),(int)$op->invoice_id));
 expect(InvariantReceiptGateway::$ledgerLocks>$beforeLocks,'The writer still reads the locked ledger');
-same([0,0,$notices],[$balance(),$record['pool'],DB::table('domains_reminder_deliveries')->count()],'Locked fallback removes credit once and sends no notice inside the transaction');
+same([0,0,$notices],[$balance(),$record['pool'],fixtureNoticeEvents()->count()],'Locked fallback removes credit once and sends no notice inside the transaction');
 AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_fallback'))->value('id'));
 // Each regression reports on its own, so one failing case cannot hide another.
 $regressions=[];

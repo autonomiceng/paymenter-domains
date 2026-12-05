@@ -10,7 +10,7 @@ $nativeSuccessful=false;
 $held=$d->fresh();$entry=DepartedHistory::entry($held);
 $confirmed=(new DateTimeImmutable($held->renewal_policy['departure']['confirmed_at']))->getTimestamp();
 $accepted=$confirmed+300;
-DB::table('domains_reminder_deliveries')->where('delivery_key',$entry['email']['delivery_key'])->update(['accepted_at'=>$accepted]);
+DB::table(\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('notice_key',$entry['email']['delivery_key'])->update(['occurred_at'=>gmdate('Y-m-d H:i:s',$accepted)]);
 $fact=DepartedHistory::email($held,$entry);
 same($accepted,$fact['at']??null,'The delivery fact uses the later acceptance');
 $rows=array_values(array_filter(DomainHistory::entries($held),fn($row)=>is_array($row)&&($row['event']??null)==='Email sent'));

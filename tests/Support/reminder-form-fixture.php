@@ -11,6 +11,6 @@ extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$serve
 $u=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($u);
 app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$sellers,$bindings));
 config(['app.debug'=>true]);
-ReminderSchedules::enroll($server);$query=DB::table('domains_reminder_schedules')->where('server_id',$server);
-$original=(array)(clone $query)->sole();$name=setupAction('reminders',$server);
+ReminderSchedules::enroll($server);$query=static fn(?array $changes=null)=>fixtureReminderPolicy($server,$changes);
+$original=(array)$query();$name=setupAction('reminders',$server);
 $placeholder=static fn($page,string $key)=>$page->instance()->getSchema('mountedActionSchema0')->getComponent(fn($field)=>$field instanceof Filament\Forms\Components\TextInput&&$field->getName()===$key)->getPlaceholder();

@@ -30,7 +30,7 @@ final readonly class OwnerAutoRenew
             if(!$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'owner_auto_renew'=>$enabled]])){throw new \DomainException('Auto-renew could not be saved.');}
             Audit::append($d->id,'owner_auto_renew',['actor_id'=>(int)$actor->id,
                 'before_revision'=>$enabled?'off':'on','after_revision'=>$enabled?'on':'off',
-                'data'=>['enabled'=>$enabled],'at'=>$this->clock->now()],null,'domain');
+                'data'=>['enabled'=>$enabled],'at'=>$this->clock->now()],null,'domain',(int)$d->user_id);
         });
     }
 }

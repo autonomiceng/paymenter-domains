@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplatesSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceAlertSchema,BalanceSchema,
     EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
-    ReminderSchema,RetentionSchema,RuntimeSchema,StaffAlertSchema,
+    ReminderSchema,RuntimeSchema,StaffAlertSchema,
     UserDeletionSchema};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicQuotaSchema;
 
@@ -37,7 +37,6 @@ final class Registry
         EnomLiveCallSchema::class,
         StaffAlertSchema::class,
         BalanceAlertSchema::class,
-        RetentionSchema::class,
         MoneyWorkSchema::class,
     ];
 

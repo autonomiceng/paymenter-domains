@@ -407,7 +407,7 @@ $history=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['owne
 $history->assertSee('Search changes')->assertSee('Request #'.$active->operations()->sole()->id)->assertSee('Transfer')->assertSee('Completed')->assertSee('System')->assertDontSee('827.43');
 DB::table('domains_domains')->where('id',$active->id)->update(['renewal_policy'=>encrypt(json_encode([...$policy,'staff_holdings'=>[['at'=>'2026-10-21T09:30:00Z','actor_id'=>$viewer->id,'action'=>'stop','reason'=>'Customer asked by phone']]]),false)]);
 DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Audit\Audit::append($active->id,'owner_auto_renew',['actor_id'=>$customer->id,
-    'before_revision'=>'on','after_revision'=>'off','data'=>['enabled'=>false],'at'=>new DateTimeImmutable('2026-10-22T08:00:00Z')],null,'domain'));
+    'before_revision'=>'on','after_revision'=>'off','data'=>['enabled'=>false],'at'=>new DateTimeImmutable('2026-10-22T08:00:00Z')],null,'domain',(int)$customer->id));
 $history=Livewire::actingAs($viewer)->test(RequestsRelationManager::class,['ownerRecord'=>$active->fresh(),'pageClass'=>ViewDomain::class]);
 $history->assertSeeInOrder(['Oct 22, 2026, 8:00 AM UTC','Auto-renew turned off','Ada Lovelace','Oct 21, 2026, 9:30 AM UTC','Auto-renew turned off','Customer asked by phone','Synthetic Staff']);
 DB::table('domains_operations')->where('domain_id',$demo->id)->delete();

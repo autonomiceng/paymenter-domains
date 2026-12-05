@@ -10,10 +10,10 @@ use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,ReminderTem
 same(false,$reminders->remind($d->id),'Disabled delivery still inspects');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','unknown_expiry')->exists(),'Disabled schedule gets expiry alert');
 $enable();[$d]=$make(placeholderComFixtureName('binding-drift-placeholder.com'));
-$q=DB::table('domains_reminder_schedules')->where('server_id',$d->server_id);$old=(clone $q)->first();$q->update(['account_fingerprint'=>str_repeat('b',64)]);
+$old=fixtureReminderPolicy($d->server_id);fixtureReminderPolicy($d->server_id,['account_fingerprint'=>str_repeat('b',64)]);
 same(false,$reminders->remind($d->id),'Binding drift blocks customer notice');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','schedule_binding')->exists(),'Binding drift alerts staff');
-expect(in_array($d->id,ReminderSchedules::next($clock->now()->getTimestamp()),true),'Inspection cursor sees current holdings despite drift');$q->update(['account_fingerprint'=>$old->account_fingerprint]);
+expect(in_array($d->id,ReminderSchedules::next($clock->now()->getTimestamp()),true),'Inspection cursor sees current holdings despite drift');fixtureReminderPolicy($d->server_id,['account_fingerprint'=>$old->account_fingerprint]);
 [$d]=$make(placeholderComFixtureName('complimentary-notice-placeholder.com'),false);DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'complimentary']);
 $clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');expect($reminders->remind($d->id),'Complimentary month-out has no invoice promise');
 $clock->instant=new DateTimeImmutable('2027-10-05T12:00:00Z');same(false,$reminders->remind($d->id),'No false invoice alert for complimentary pricing');
@@ -29,7 +29,7 @@ same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where(
 [$d]=$make(placeholderComFixtureName('issued-calendar-placeholder.com'));$setting=$d->service->product->server->settings()->updateOrCreate(['key'=>'domains_issue_days'],['value'=>'invalid','type'=>'string']);
 expect($reminders->remind($d->id),'Issued invoice keeps immutable calendar despite later malformed settings');$setting->delete();
 [$d]=$make(placeholderComFixtureName('missing-template-placeholder.com'));$template->delete();same(false,$reminders->remind($d->id),'Missing template never becomes a preference suppression');
-same(0,DB::table('domains_reminder_deliveries')->where('domain_id',$d->id)->count(),'No claim for absent template');ReminderTemplates::ensure();expect($reminders->remind($d->id),'Restored template remains retryable');
+same(0,fixtureNoticeEvents($d->id)->count(),'No claim for absent template');ReminderTemplates::ensure();expect($reminders->remind($d->id),'Restored template remains retryable');
 [$d,$invoice,$op]=$make(placeholderComFixtureName('retired-unpaid-expiry-placeholder.com'));(new \Paymenter\Extensions\Servers\Domains\Services\RenewalCycles($bindings,$clock))->retireUnpaid($op->id);
 $clock->instant=new DateTimeImmutable('2027-10-21T12:00:00Z');expect($reminders->remind($d->id),'Retired unpaid cycle still gets expiry notice');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','renewal_unpaid')->exists(),'Retired unpaid debt has an accurate label');

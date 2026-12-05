@@ -86,7 +86,7 @@ final class ObligationAlerts
         $key=self::key($d,$code,$operationId,$identity);
         $q=DB::table('domains_obligation_alerts')->where('alert_key',$key);$old=(clone $q)->first();
         if($old){
-            $ack=$code==='acquisition_late_money'&&collect($d->renewal_policy['acquisition_payment_reviews']??[])->contains(fn($review)=>in_array((int)$old->id,$review['alert_ids']??[],true));
+            $ack=$code==='acquisition_late_money'&&\Paymenter\Extensions\Servers\Domains\Audit\Audit::used(AcquisitionPaymentReviews::key($old->alert_key));
             $q->update(['last_seen'=>$now,...($ack?[]:['resolved_at'=>null])]);
         }
         else{DB::table('domains_obligation_alerts')->insert(['alert_key'=>$key,'domain_id'=>$d->id,'generation'=>$d->authority_generation,'code'=>$code,

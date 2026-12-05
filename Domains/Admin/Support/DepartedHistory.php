@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Services\HoldingDeparture;
 /** A confirmed departure's History rows, read from its saved record and the confirmation's history entry only (mock 07b,
@@ -18,8 +19,8 @@ final class DepartedHistory
     {
         $fact = $entry['email'] ?? null;
         if (!is_array($fact) || !is_string($fact['delivery_key'] ?? null) || !is_string($fact['subject'] ?? null) || !is_string($fact['to'] ?? null)) { return null; }
-        $row = DB::table('domains_reminder_deliveries')->where('delivery_key', $fact['delivery_key'])->where('domain_id', $d->id)->first();
-        return $row && $row->state === 'accepted' && $row->accepted_at !== null ? ['subject' => $fact['subject'], 'to' => $fact['to'], 'at' => (int) $row->accepted_at] : null;
+        $row = DB::table(Audit::TABLE)->where('notice_key', $fact['delivery_key'])->where('subject_type','domain')->where('subject_id', $d->id)->where('owner_id',$d->user_id)->where('kind','notice_accepted')->first();
+        return $row && $row->occurred_at !== null ? ['subject' => $fact['subject'], 'to' => $fact['to'], 'at' => strtotime($row->occurred_at.' UTC')] : null;
     }
     /** Requests a confirmed departure closed, by id. Its own invoice and credit rows say what happened to each, so History
      * does not add a separate ended row for them; the request keeps its own page and history.

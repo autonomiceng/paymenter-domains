@@ -4,7 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use App\Models\User;
-use Illuminate\Support\Facades\{Crypt,DB};
+use Illuminate\Support\Facades\{Crypt,DB,Schema};
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 /** Acknowledge exact late-payment evidence; never change money, reservations or registrar work. */
@@ -20,6 +21,10 @@ final class AcquisitionPaymentReviews
         }
         return true;
     }
+    public static function count(Domain $d): int
+    {return Schema::hasTable('domains_obligation_alerts')?DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_late_money')->whereNull('resolved_at')->count():0;}
+    public static function key(string $alert): string
+    {return hash('sha256','acquisition_payment_review:'.$alert);}
     public function ticket(User $actor,int $domain): string
     {
         OperationClaims::outside();$seed=Domain::findOrFail($domain);
@@ -38,14 +43,10 @@ final class AcquisitionPaymentReviews
                 ||!is_int($t['until']??null)||$t['until']<=$now||$t['until']>$now+900
                 ||!is_string($t['stamp']??null)||!is_string($t['key']??null)||preg_match('/\A[a-f0-9]{32}\z/',$t['key'])!==1
                 ||!hash_equals($t['stamp'],self::stamp($l))){throw new \DomainException('Payment evidence changed. Reload this page and review it again.');}
-            $history=$d->renewal_policy['acquisition_payment_reviews']??[];
-            if(!is_array($history)||!array_is_list($history)||count($history)>=100){throw new \DomainException('Payment review audit full or unavailable.');}
-            if(array_filter($history,fn($r)=>($r['key']??null)===$t['key'])){throw new \DomainException('Review key used.');}
             $ids=$l['alerts']->pluck('id')->map(fn($id)=>(int)$id)->all();
-            $history[]=['key'=>$t['key'],'actor_id'=>(int)$actor->id,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
-                'stamp'=>$t['stamp'],'alert_ids'=>$ids];
-            if(!$d->update(['renewal_policy'=>[...($d->renewal_policy??[]),'acquisition_payment_reviews'=>$history]])){
-                throw new \DomainException('Payment review audit could not be saved.');
+            foreach($l['alerts'] as $alert){
+                $key=self::key($alert->alert_key);
+                Audit::append((int)$d->id,'acquisition_payment_review',['actor_id'=>(int)$actor->id,'reason'=>$reason,'at'=>$this->clock->now(),'stamp'=>$t['stamp'],'alert_id'=>(int)$alert->id],$key,'domain',(int)$d->user_id);
             }
             if(DB::table('domains_obligation_alerts')->whereIn('id',$ids)->whereNull('resolved_at')->update(['resolved_at'=>$now])!==count($ids)){
                 throw new \DomainException('Payment alerts changed. Reload this page.');
@@ -67,7 +68,7 @@ final class AcquisitionPaymentReviews
         $l['transactions']=HoldingNativeLocks::transactions($l['invoices']->pluck('id'),$advisory);
         foreach($alerts as$a){
             $op=$ops->firstWhere('id',$a->operation_id);
-            if(!$op||!in_array($op->action,['register','transfer'],true)||!$l['invoices']->contains('id',$op->invoice_id)){
+            if(!$op||!in_array($op->action,['register','transfer'],true)||!$l['invoices']->contains('id',$op->invoice_id)||Audit::used(self::key($a->alert_key),!$advisory)){
                 throw new \DomainException('Payment review invoice or request missing.');
             }
         }

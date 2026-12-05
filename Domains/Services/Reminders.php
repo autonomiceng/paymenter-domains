@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\DisputeRecoveries, Money\Returns\ReceiptReturns};
 /** Dormant explicit worker. No provider calls, financial mutation, registration or default activation. */
 final readonly class Reminders
@@ -33,14 +33,14 @@ final readonly class Reminders
         if(!$seed->billing_managed||$seed->adoptionPending()){return false;}
         $claim=FreshTransaction::run(function()use($seed,$now):?array {
             $l=HoldingLocks::take($seed,released:$seed->reservation_name===null);$d=$l['domain'];
-            $schedule=DB::table('domains_reminder_schedules')->where('server_id',$d->server_id)->lockForUpdate()->first();
+            $schedule=ReminderSchedules::read((int)$d->server_id,true);
             $deliver=$schedule&&$schedule->account_fingerprint===$d->account_fingerprint&&$l['server']->enabled;
             $schedule??=(object)['enabled'=>false,'before_days'=>'[]','after_days'=>'[]'];
             $alerts=ObligationAlerts::retained($l,$now->getTimestamp());
             if(isset($schedule->account_fingerprint)&&$schedule->account_fingerprint!==$d->account_fingerprint){$alerts[]=ObligationAlerts::record($d,'schedule_binding',$now->getTimestamp());}
             $candidates=[RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings),TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
-            foreach($candidates as $candidate){if($candidate&&($schedule->enabled||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed'],true))&&!HistoryRetention::replayed('reminder',hash('sha256',$d->id.':'.$candidate['identity']))&&!DB::table('domains_reminder_deliveries')->where('delivery_key',hash('sha256',$d->id.':'.$candidate['identity']))->exists()){$notice=$candidate;break;}}
-            foreach(DB::table('domains_reminder_deliveries')->where('domain_id',$id=$d->id)->whereIn('state',['handoff','uncertain'])->get() as $delivery){
+            foreach($candidates as $candidate){if($candidate&&($schedule->enabled||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
+            if(Audit::openNotices((int)$d->id,(int)$d->user_id)->exists()){
                 $alerts[]=ObligationAlerts::record($d,'delivery_uncertain',$now->getTimestamp());
             }
             ObligationAlerts::finish($d,$alerts,$now->getTimestamp());
@@ -49,7 +49,7 @@ final readonly class Reminders
                 return $claim?[...$claim,'failure_key'=>ObligationAlerts::key($d,'template_failed',null,$notice['identity'])]:null;}
             catch(\Throwable){ObligationAlerts::record($d,'template_failed',$now->getTimestamp(),null,$notice['identity']);return null;}
         });
-        $sent=ReminderDelivery::handoff($claim,$now->getTimestamp());
+        $sent=ReminderDelivery::handoff($claim,$this->clock->now()->getTimestamp());
         if($sent){DB::table('domains_obligation_alerts')->where('alert_key',$claim['failure_key'])->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);}
         if($claim&&!$sent){$this->failure($id,'delivery_uncertain');}return $sent;
     }
@@ -83,7 +83,7 @@ final readonly class Reminders
                 }
                 if($minor===0){continue;}
                 $identity='recovery:'.$id;$key=hash('sha256',$l['domain']->id.':'.$identity);
-                if(HistoryRetention::replayed('reminder',$key)||DB::table('domains_reminder_deliveries')->where('delivery_key',$key)->exists()){continue;}
+                if(Audit::used($key)){continue;}
                 if($unreadable||$at===null||$at<$now->getTimestamp()-3600){$alerts[]=ObligationAlerts::record($l['domain'],'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);}
                 $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
                 $notice??=['identity'=>$identity,'template'=>'domains_credit_removed','data'=>['amount'=>MoneyDisplay::notice(PricingRule::decimal($minor)),
@@ -120,7 +120,7 @@ final readonly class Reminders
                 ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation){continue;}
             $credit=$l['credit'];
             if(!$credit||$credit->id!==($r['credit_id']??null)||$credit->user_id!==$d->user_id||$credit->currency_code!=='USD'){continue;}
-            if(HistoryRetention::replayed('reminder',hash('sha256',$d->id.':'.$identity))||DB::table('domains_reminder_deliveries')->where('delivery_key',hash('sha256',$d->id.':'.$identity))->exists()){continue;}
+            if(Audit::used(hash('sha256',$d->id.':'.$identity))){continue;}
             try{$at=new \DateTimeImmutable($r['at']??'invalid');}catch(\Throwable){$at=null;}
             if(!$at||$at>$now){$alerts[]=ObligationAlerts::record($d,'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);continue;}
             return ['identity'=>$identity,'template'=>'domains_domain_order_refunded','data'=>['domain'=>$d->domain,

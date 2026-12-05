@@ -123,7 +123,7 @@ final class AccountBindings
 
     private function scheduleReads(AccountBinding $binding, bool $newAccount): void
     {
-        if ($newAccount && Schema::hasTable('domains_reminder_schedules')) {
+        if ($newAccount && Schema::hasTable('domains_runtime_turns')) {
             ReminderSchedules::enroll($binding->serverId);
         }
         if (app()->bound(Runtime::class)) {

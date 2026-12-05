@@ -19,8 +19,8 @@ for($i=0;$i<28;$i++){
         'authority_generation'=>$i===0?(int)$original['authority_generation']+1:$original['authority_generation']]);
 }
 $tables=['domains_domains','domains_tlds','domains_prices','domains_observation_queues',
-    'domains_reminder_schedules','invoices','invoice_items','invoice_transactions','services','credits'];
-$snapshot=static fn()=>array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),$tables);
+    'invoices','invoice_items','invoice_transactions','services','credits'];
+$snapshot=static fn()=>[...array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),$tables),\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::settings()->orderBy('id')->get()->toJson()];
 $before=$snapshot();
 $ports=new RuntimePorts;$extra=0;
 $ports->registerInitialManagedRecordObservations(static function()use(&$extra):void{$extra++;});
@@ -44,7 +44,7 @@ same(0,$extra,'Operation mode does not run independent observation producers');
 same($before,$snapshot(),'Operation mode does not enroll observations, reminders, change prices or run billing');
 $clock->instant=$clock->now()->modify('+61 seconds');
 $runtime->tick();
-same(1,DB::table('domains_reminder_schedules')->where('server_id',$domain->server_id)->count(),'Full runtime repairs missing reminder enrollment after operations-only mode');
+same(1,\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::settings()->where('settingable_id',$domain->server_id)->count(),'Full runtime repairs missing reminder enrollment after operations-only mode');
 same(1,DB::table('domains_observation_queues')->where('server_id',$domain->server_id)->count(),'Full runtime repairs missing observation enrollment after operations-only mode');
 $heldId=DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,
     'operation_key'=>'held-renewal-dispatch','action'=>'renew','state'=>'held','safe_code'=>'renewal_definitely_unsent']);

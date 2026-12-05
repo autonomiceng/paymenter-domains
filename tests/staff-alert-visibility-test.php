@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts, Staff, Staf
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, RenewalOwnership};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
-staffPanel(); [, $domain]=staffData(ordinaryCompleted:true); \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install(); \Paymenter\Extensions\Servers\Domains\Services\RetentionSchema::install();
+staffPanel(); [, $domain]=staffData(ordinaryCompleted:true); \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Data\SystemClock);
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);

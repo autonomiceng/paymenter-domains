@@ -8,7 +8,7 @@ require __DIR__.'/Support/reminder-mail.php';
 use App\Models\{Credit,Gateway,Invoice,InvoiceTransaction,Role,Service};
 use Illuminate\Support\Facades\{Auth,Crypt,DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -192,8 +192,8 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
     $first=$pending($op);$allocations=$op->fresh()->funding['refund']['allocations'];ReminderSchedules::enroll($op->server_id);$reminders=new Reminders($clock,$bindings);
     $equal($before+($sequential?0:100),$balance(),'Only the bridge is credited before release');
     if($mode!=='removed'){$equal(!$sequential,$reminders->remind($op->domain_id),'Only a committed bridge sends an initial notice');$equal($sequential?[]:['$1.00'],$mails($op),'Bridge notice gives only its dollar');}
-    if($mode==='retained'){HistoryRetention::sweep('reminders',$clock->now()->modify('+14 months')->getTimestamp());
-        $equal([0,true],[DB::table('domains_reminder_deliveries')->where('domain_id',$op->domain_id)->count(),HistoryRetention::replayed('reminder',hash('sha256',$op->domain_id.':refund:'.$op->id))],'Retained bridge identity survives removal of active delivery');}
+    if($mode==='retained'){EventRetention::tick($clock->now()->modify('+14 months')->getTimestamp());
+        $equal([0,true],[fixtureNoticeEvents($op->domain_id)->count(),\Paymenter\Extensions\Servers\Domains\Audit\Audit::used(hash('sha256',$op->domain_id.':refund:'.$op->id))],'Retained bridge identity survives removal of active delivery');}
     if($mode==='removed'){$observe($op,'lost',100,$second->transaction_id);$void($first);$poll($op);$equal($before,$balance(),'Bridge removal precedes the released credit');$releaseHold($op);$equal(true,$reminders->remind($op->domain_id),'Recovery notice precedes surviving refund notice');}
     foreach($allocations as $i=>$a){$void($a);$poll($op);
         $equal($a['amount_minor'],$op->fresh()->funding['receipt_return_results'][$a['key']]['credit_minor']??null,'Each release commits its own credit');

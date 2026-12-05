@@ -18,7 +18,7 @@ $departure=new HoldingDeparture($clock);
 $confirm=static fn()=>$departure->confirm($staff,(int)$d->id,StaffHoldingReview::ticket((int)$staff->id,(int)$d->id,HoldingDeparture::ACTION,
     StaffHoldingReview::stamp(HoldingLocks::take($d->fresh(),advisory:true)),$clock),'other_registrar','Checked the registrar account.');
 $sent=static fn()=>Mail::queued(DomainNotice::class)->count();
-$deliveries=static fn()=>DB::table('domains_reminder_deliveries')->where('domain_id',$d->id)->where('template','domains_domain_departed')->get();
+$deliveries=static fn()=>fixtureNoticeEvents($d->id,'domains_domain_departed');
 
 // Before confirming, staff see the Email job row while the departure email will send, and none once it is off.
 $template=\App\Models\NotificationTemplate::where('key','domains_domain_departed')->firstOrFail();
@@ -44,7 +44,7 @@ same(MoneyOutcome::Applied,$result->outcome,'Confirmation applies');
 same(1,$sent(),'The departure email is sent once after the decision commits');
 $mail=Mail::queued(DomainNotice::class)->first();$owner=$d->fresh()->user;
 same([true,$d->domain.' transferred away'],[$mail->hasTo($owner->email),$mail->envelope()->subject],'The email goes to the owner with the reason in its subject');
-same(['accepted',1],[$deliveries()->first()?->state,$deliveries()->count()],'Its delivery is recorded as accepted');
+same(['notice_accepted',1],[$deliveries()->first()?->kind,$deliveries()->count()],'Its delivery is recorded as accepted');
 $entry=DepartedHistory::entry($d->fresh());
 same([$d->domain.' transferred away',$owner->email],[$entry['email']['subject']??null,$entry['email']['to']??null],'The confirmation history keeps the Email sent fact');
 $rows=array_values(array_filter(DomainHistory::entries($d->fresh()),fn($r)=>is_array($r)&&($r['event']??null)==='Email sent'));

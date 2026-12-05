@@ -192,12 +192,12 @@ expect(!str_contains($help[0],'wire:click'),'Help button runs nothing');
 unset($dialog);gc_collect_cycles();gc_mem_caches();
 
 $reminderAction=TestAction::make('reminders_'.$enom->server_id)->schemaComponent('sheet','content');
-$beforeInvalidReason=(array)DB::table('domains_reminder_schedules')->where('server_id',$enom->server_id)->sole();
+$beforeInvalidReason=(array)ReminderSchedules::read($enom->server_id);
 $page->callAction($reminderAction,['reason'=>"Reviewed\u{2029}reminders"])->assertHasActionErrors(['reason'=>'regex']);
-same($beforeInvalidReason,(array)DB::table('domains_reminder_schedules')->where('server_id',$enom->server_id)->sole(),'Reminder reason field error changes no schedule');
+same($beforeInvalidReason,(array)ReminderSchedules::read($enom->server_id),'Reminder reason field error changes no schedule');
 $page->unmountAction();
 // The switch keeps the reminder revision check: a page left open can't undo a newer change.
-$schedule=static fn()=>DB::table('domains_reminder_schedules')->where('server_id',$enom->server_id)->sole();$saved=$schedule();
+$schedule=static fn()=>ReminderSchedules::read($enom->server_id);$saved=$schedule();
 $switch=TestAction::make('reminders_switch_'.$enom->server_id)->schemaComponent('sheet','content')->arguments(['revision'=>(int)$saved->revision]);
 $stale=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSeeHtml('role="switch"')->assertSeeHtml('aria-label="Reminder emails"');
 // The switch reaches customers, so it asks first and says who it reaches; opening the question changes nothing.
@@ -208,7 +208,7 @@ same((bool)$saved->enabled,(bool)$schedule()->enabled,'Opening the question chan
 $asked->callMountedAction()->assertNotified('Reminders saved');unset($asked);
 same(!(bool)$saved->enabled,(bool)$schedule()->enabled,'Confirming flips reminders');
 $stale->callAction($switch)->assertNotified("Couldn't save reminders");same(!(bool)$saved->enabled,(bool)$schedule()->enabled,'A stale switch changes nothing');
-DB::table('domains_reminder_schedules')->where('server_id',$enom->server_id)->update((array)$saved);
+fixtureReminderPolicy($enom->server_id,(array)$saved);
 unset($stale);gc_collect_cycles();gc_mem_caches();
 foreach(['Account','API connection','OK','Test connection','Sales','What you sell','.com','TLD prices','Registrations','Transfers (Experimental)','Renewals','Domain settings','DNS, nameservers and contacts',
     'Orders','Invoice issued','21 days before expiry','Invoice due','7 days before expiry','Reminder emails','Reminder schedule',
@@ -234,17 +234,17 @@ foreach(['test','live'] as $mode){
 }
 DB::table('domains_accounts')->where('id',$siloAccount->id)->update(['environment'=>'test','account_fingerprint'=>$silo->account_fingerprint,'identity_fingerprint'=>$silo->identity_fingerprint]);
 
-$reminderQuery=DB::table('domains_reminder_schedules')->where('server_id',$enom->server_id);$savedReminder=(array)(clone $reminderQuery)->sole();$reminderQuery->update(['enabled'=>true]);
+$reminderQuery=static fn(?array $changes=null)=>fixtureReminderPolicy($enom->server_id,$changes);$savedReminder=(array)$reminderQuery();$reminderQuery(['enabled'=>true]);
 $reminderPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id]);
 foreach([[[1],'1 day before, 1 day after'],[[0],'0 days before, 0 days after'],[[2],'2 days before, 2 days after'],[[1,2],'2 and 1 days before, 1 and 2 days after'],[[],null]] as [$days,$expected]){
-    $reminderQuery->update(['before_days'=>json_encode($days),'after_days'=>json_encode($days)]);
+    $reminderQuery(['before_days'=>json_encode($days),'after_days'=>json_encode($days)]);
     same($expected??'No days set',Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::scheduleRow((int)$enom->server_id)['value'],'Reminder day grammar: '.json_encode($days));
     if($expected!==null){$reminderPage->call('$refresh')->assertSee($expected);}
 }
 unset($reminderPage);gc_collect_cycles();gc_mem_caches();
-$reminderQuery->update(['before_days'=>'{']);
+$reminderQuery(['before_days'=>'{']);
 same("Saved reminder days can't be read. Restore them from a backup.",Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::emails((int)$enom->server_id)['cause'],'Unreadable reminders retain their cause');
-$reminderQuery->update($savedReminder);Auth::setUser($admin);
+$reminderQuery($savedReminder);Auth::setUser($admin);
 
 // A cause shows under a value only when there is a problem: a valid invoice day has none.
 $enomAccount=Account::where('server_id',$enom->server_id)->sole();
@@ -440,7 +440,7 @@ DB::table('domains_accounts')->where('id',$enom->id)->update(['stable_identity'=
     'identity_fingerprint'=>hash('sha256',json_encode(['enom','live',$enom->stable_identity],JSON_THROW_ON_ERROR))]);
 same(Environment::Live,\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::findOrFail($enom->id))->environment,'Healthy inverse uses a valid live binding');
 same($liveBinding->fingerprint,\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::findOrFail($enom->id))->fingerprint,'Healthy inverse fingerprint matches live identity');
-DB::table('domains_reminder_schedules')->where('server_id',$enom->server_id)->update(['account_fingerprint'=>$liveBinding->fingerprint]);
+fixtureReminderPolicy($enom->server_id,['account_fingerprint'=>$liveBinding->fingerprint]);
 Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful()->assertDontSee('Restore the API connection first.');
 // Unavailable features explain themselves; Transfers names the deployment setting needed to enable its switch.
 $checklist=fn()=>array_column(Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup(Account::findOrFail($enom->id),['label'=>'Active','reason'=>null]),null,'label');
@@ -480,7 +480,7 @@ same(0,App\Models\Server::findOrFail($enom->server_id)->settings()->where('key',
 unset($page);gc_collect_cycles();gc_mem_caches();
 DB::table('domains_accounts')->where('id',$enom->id)->update(['environment'=>'test','live_site'=>null,'account_fingerprint'=>(new AccountBinding('enom',(int)$enom->server_id,Environment::Test,$enom->stable_identity))->fingerprint,
     'identity_fingerprint'=>hash('sha256',json_encode(['enom','test',$enom->stable_identity],JSON_THROW_ON_ERROR))]);
-DB::table('domains_reminder_schedules')->where('server_id',$enom->server_id)->update(['account_fingerprint'=>(new AccountBinding('enom',(int)$enom->server_id,Environment::Test,$enom->stable_identity))->fingerprint]);
+fixtureReminderPolicy($enom->server_id,['account_fingerprint'=>(new AccountBinding('enom',(int)$enom->server_id,Environment::Test,$enom->stable_identity))->fingerprint]);
 $bindings->configure((int)$enom->server_id,'enom',Environment::Test,['token'=>$enom->stable_identity]);
 config(['domains.enom_identity.environment'=>'test','domains.enom_writes.renewal'=>true,'domains.enom_catalogue.enabled'=>false]);$noKeys();
 same('Not available yet',$checklist()['Transfers (Experimental)']['value'],'TEST site off shows no switch');
