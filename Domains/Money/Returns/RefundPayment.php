@@ -105,9 +105,9 @@ final class RefundPayment
                 $payments[] = ['id' => (int) $row->id, 'amount_minor' => $minor];
             }
         }
-        // Only a peer's original-payment plan reads the owner ledger (locked for writers), so an unreadable one never undoes an approval.
+        // Only a peer's original-payment plan reads the owner ledger (locked for writers); others are shape-checked, so an unreadable ledger never undoes an approval.
         $advisory=$l['advisory']??false;$money=null;$returned=0;
-        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get() as $peer){if(!ReceiptReturns::plans($peer)){continue;}
+        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get() as $peer){if(!ReceiptReturns::plans($peer)){ReceiptReturns::effective($peer);continue;}
             $money??=$advisory?InvoiceMoney::project((int)$invoice->id):InvoiceMoney::load($l,(int)$invoice->id);$returned+=ReceiptReturns::completedMinor($peer,$money);}
         if ($total <= 0 || $net <= 0 || $net+$returned < $total) { throw new \DomainException('Full net succeeded native funding required.'); }
         return ['invoice_id' => (int) $invoice->id, 'invoice_item_id' => (int) $item->id, 'amount' => $op->amount, 'currency' => 'USD',
