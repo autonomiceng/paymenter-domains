@@ -17,7 +17,7 @@ class LostHoldGateway extends MoneyReceiptGateway {
     public function receiptReversals(Invoice $invoice,string $receipt):array {
         return array_map(fn($r)=>['kind'=>'dispute','id'=>substr($r['allocation_key'],15),'status'=>$r['state'],'invoice_id'=>$r['invoice_id'],'user_id'=>$r['user_id'],
             'payment_intent_id'=>$r['payment_intent_id'],'currency'=>$r['currency'],'amount_minor'=>$r['amount_minor'],'needs_review'=>true],
-            array_filter(self::$ledger,fn($r)=>$r['payment_intent_id']===$receipt));
+            array_filter(self::$ledger,fn($r)=>$r['invoice_id']===(int)$invoice->id&&$r['payment_intent_id']===$receipt));
     }
 }
 class_alias(LostHoldGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');

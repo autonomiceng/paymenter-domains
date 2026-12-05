@@ -26,7 +26,7 @@ class StaffInvoiceReversalGateway extends MoneyReceiptGateway {
     public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array {
         self::$reads++;
         if((self::$observations[$receipt]??null)==='unreadable'){throw new RuntimeException('Synthetic gateway read failure');}
-        return self::$observations[$receipt]??[];
+        return array_values(array_filter(self::$observations[$receipt]??[],fn($r)=>$r['invoice_id']===(int)$invoice->id));
     }
 }
 class_alias(StaffInvoiceReversalGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
