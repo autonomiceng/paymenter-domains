@@ -11,7 +11,7 @@ extract(dnsFixture());$manager=staffUser(['admin.domains.view','admin.domains.ma
 $profile->enabled=true;$profile->saveQuietly();
 $queries=[];$record=false;DB::listen(static function($q)use(&$queries,&$record):void{if($record){$queries[]=[$q->sql,$q->bindings];}});
 $position=static function(string $table)use(&$queries):int {
-    foreach($queries as $i=>[$sql,$bindings]){if(str_starts_with($sql,'select')&&($table==='choices'?in_array(\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::LOCK,$bindings,true):str_contains($sql,'"'.$table.'"'))){return $i;}}
+    foreach($queries as $i=>[$sql,$bindings]){if($table==='choices'?in_array(\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::LOCK,$bindings,true)&&!str_starts_with($sql,'select exists'):str_starts_with($sql,'select')&&str_contains($sql,'"'.$table.'"')){return $i;}}
     throw new RuntimeException('Expected query: '.$table);
 };
 $queries=[];$record=true;SiteDnsDefault::save($manager,$profile->id);$record=false;
