@@ -16,4 +16,4 @@ require dirname(__DIR__,2).'/Domains/routes/web.php';
 require dirname(__DIR__,2).'/Domains/routes/owned.php';
 storefrontViews();
 
-foreach(['Services\\DomainAuditSchema','Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\DnsQuotaSchema','Storefront\\Search\\RdapQuotaSchema','Services\\NativeIntentSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}
+foreach(['Services\\DomainAuditSchema','Management\\Records\\DnsTemplatesSchema','Storefront\\Search\\PublicQuotaSchema','Services\\NativeIntentSchema'] as $schema){('Paymenter\\Extensions\\Servers\\Domains\\'.$schema)::install();}

@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{BalanceAlertSchema,BalanceSch
     EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
     ReminderSchema,RetentionSchema,RuntimeSchema,StaffAlertSchema,StaffAuditSchema,
     UserDeletionSchema};
-use Paymenter\Extensions\Servers\Domains\Storefront\Search\{DnsQuotaSchema,RdapQuotaSchema};
+use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicQuotaSchema;
 
 /** The one ordered list of feature-owned table definitions and the identity of the code that defines them. */
 final class Registry
@@ -35,8 +35,7 @@ final class Registry
         DnsTemplatesSchema::class,
         NativeIntentSchema::class,
         BalanceSchema::class,
-        DnsQuotaSchema::class,
-        RdapQuotaSchema::class,
+        PublicQuotaSchema::class,
         DnsTemplateClaimsSchema::class,
         StaffAuditSchema::class,
         UserDeletionSchema::class,

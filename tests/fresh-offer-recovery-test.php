@@ -17,7 +17,7 @@ $interrupts = ['create index "domains_domains_user_id_index"', 'create table "do
     'create table "domains_acquisition_results"',
     'create table "domains_observation_queues"', 'create table "domains_reminder_deliveries"',
     'create table "domains_audit"', 'create table "domains_dns_templates"',
-    'create table "domains_public_dns_pool"', 'create table "domains_public_rdap_pool"',
+    'create table "domains_public_read_pool"',
     'create table "domains_audit_archives"',
     'create table "domains_balance_alerts"'];
 DB::connection()->beforeExecuting(static function ($sql) use (&$interrupts, &$competing, $entry): void {

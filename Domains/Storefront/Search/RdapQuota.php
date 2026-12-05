@@ -7,8 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Services\Rdap;
 /** Durable independent public HTTP family. A host circuit never holds DNS or another registry. */
 final class RdapQuota
 {
-    public const TABLE='domains_public_rdap_pool';
-    public int $blockedUntil=0;
+    public const TABLE=PublicQuotaSchema::TABLE;
     private array $claims=[];
     public function reserve(string $url,int $now): bool
     {
@@ -18,7 +17,6 @@ final class RdapQuota
             foreach (['global',$host] as $scope) { DB::table(self::TABLE)->insertOrIgnore(['scope'=>$scope,'window_at'=>$now]); }
             $g=DB::table(self::TABLE)->where('scope','global')->lockForUpdate()->first();
             $h=DB::table(self::TABLE)->where('scope',$host)->lockForUpdate()->first();
-            $this->blockedUntil=max($now+60,(int)$h->backoff_until);
             if ($now<(int)$g->window_at || $now<(int)$h->window_at || $h->lease_until>$now || $h->backoff_until>$now) { return false; }
             $gu=$now>=$g->window_at+60?0:(int)$g->used; $hu=$now>=$h->window_at+60?0:(int)$h->used;
             if ($gu>=30 || $hu>=6) { return false; }
@@ -40,7 +38,6 @@ final class RdapQuota
             $failures=$deferred?(int)$h->failures:($failed?min(30,(int)$h->failures+1):0);
             $retry=$status===429?self::retryAfter($response['retry_after']??null,$now):0;
             $until=max($retry,$failed && $failures>=5?$now+3600:0);
-            $this->blockedUntil=max($this->blockedUntil,$until);
             $q->update(['claim'=>null,'lease_until'=>null,'failures'=>$failures,'backoff_until'=>$until]);
         });
     }
