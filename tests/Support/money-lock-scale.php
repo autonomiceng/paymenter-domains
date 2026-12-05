@@ -160,6 +160,8 @@ $measure = static function(string $label, array $ops, array $required, Closure $
     finally { MoneyScaleMeter::$active = false; }
     $counts = MoneyScaleMeter::$total; $decisions = MoneyScaleMeter::$decisions;
     [$passCeiling, $decisionCeiling] = MONEY_SCALE_SQL_CEILINGS[$label];
+    // Fresh refund and closed decisions discover the AE gateway once per decision, not per history row.
+    if (str_contains($label, ':fresh:')) { $passCeiling += count($ops); $decisionCeiling++; }
     $bound($counts['sql'] <= $passCeiling, $label.':pass:sql', ['actual'=>$counts['sql'], 'ceiling'=>$passCeiling]);
     $seconds = (hrtime(true)-$start)/1e9;
     $sum = ['Invoice'=>0, 'InvoiceItem'=>0, 'InvoiceTransaction'=>0];
