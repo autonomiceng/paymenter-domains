@@ -29,7 +29,7 @@ function curl_exec($h): bool {
         same(true,$renewal?$renewal->sealed():($purchase?$op->acquisitionAttempt()?->sealed():($op->attempt['seal']??null)==='sealed'),'Durable engine seal precedes physical send');
         expect($renewal?$renewal->sentAt()!==null:($purchase?$op->acquisitionAttempt()?->sentAt()!==null:isset($op->attempt['dispatch_attempted_at'])),'Dispatch marker precedes physical send');
         same(false,$GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact grant consumed at physical handoff');
-        if($op->funding_basis==='paid_invoice'){$funded = $op->action === 'renew' ? \Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFundingLedger::funded($op) : ($op->acquisitionAttempt()?->sealFunding() !== null);
+        if($op->funding_basis==='paid_invoice'){$funded = $op->action === 'renew' ? $renewal?->funded($op) : ($op->acquisitionAttempt()?->sealFunding() !== null);
             expect($funded,'Native funding sealed before paid send');}
         same('https://www.namesilo.com/apibatch/'.$cmd,strtok($url,'?'),'Fixed Live batch mutation route');
     }

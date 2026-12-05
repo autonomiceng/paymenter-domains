@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, Money, SendState
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptFacts, OperationAttempts, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\FundsWaits;
+use Paymenter\Extensions\Servers\Domains\{Money\Allocations\RenewalReservation, Services\FundsWaits, Services\PricingRule};
 
 /**
  * The attempt facts of one renewal, read from its sealed attempt row and evidence rows. Read-only: it never grants a
@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Services\FundsWaits;
 final readonly class RenewalAttempt
 {
     /** Evidence kinds of the sealed attempt this reader carries; operation-level terminal proof is read beside them. */
-    private const KINDS = ['reply', 'observation', 'held', 'settlement', 'answer', 'terminal'];
+    private const KINDS = ['admission', 'reply', 'observation', 'held', 'settlement', 'answer', 'terminal'];
 
     private function __construct(private ?AttemptFacts $sealed = null, private array $evidence = [], private ?array $terminalRow = null,
         private ?\DateTimeImmutable $startedAt = null) {}
@@ -103,6 +103,14 @@ final readonly class RenewalAttempt
 
     /** The sealed attempt's identity, for callers that bind a write to that exact attempt; null when never sealed. */
     public function attempt(): ?AttemptFacts { return $this->sealed; }
+
+    public function reservation(Operation $op): ?RenewalReservation
+    { return $this->sealed?->token->operationId === (int) $op->id && ($admission = $this->evidence['admission'] ?? null)
+        && ($admission['source'] ?? null) === 'local' && ($admission['outcome'] ?? null) === 'sealed'
+        ? RenewalReservation::fromSeal($op, $admission['evidence']['funding'] ?? null) : null; }
+
+    public function funded(Operation $op): bool
+    { return $this->reservation($op)?->covers(PricingRule::minor($op->amount)) ?? false; }
 
     /** When the renewal was sealed for dispatch, in UTC; null when never sealed. */
     public function sentAt(): ?\DateTimeImmutable { return $this->sealed?->sealedAt->setTimezone(new \DateTimeZone('UTC')); }

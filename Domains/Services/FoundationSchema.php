@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
 // Column declarations adapted from Enom d2c55e2.
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalAllocationSchema;
 use Illuminate\Database\Schema\Blueprint;
 use Paymenter\Extensions\Servers\Domains\Installation\{Installer, TableSchema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema, OperationSchema};
@@ -69,10 +68,9 @@ final class FoundationSchema extends TableSchema
      */
     public static function install(): void
     {
-        self::requireWhole([...self::tables(), ...OperationSchema::tables(), ...AcquisitionResultSchema::tables(), ...RenewalAllocationSchema::tables()], Installer::recovering());
+        self::requireWhole([...self::tables(), ...OperationSchema::tables(), ...AcquisitionResultSchema::tables()], Installer::recovering());
         parent::install();
         OperationSchema::install();
         AcquisitionResultSchema::install();
-        RenewalAllocationSchema::install();
     }
 }

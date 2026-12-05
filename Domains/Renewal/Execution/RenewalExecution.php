@@ -2,7 +2,7 @@
 // Enom d1392a8 managed renewal execution; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\{RenewalFundingLedger, RenewalReservation};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalReservation;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyDecisions, MoneyLockContext};
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -127,12 +127,13 @@ final class RenewalExecution
         $reservedContext->requireReservedCapacity();$claim = $token->claimKey; $digest = hash('sha256', json_encode([$op->operation_key, $op->policy['renewal'], $op->payload], JSON_THROW_ON_ERROR));
         $now = $this->clock->now();
         // The sealed attempt records the post-seal revision; for a paid renewal it identifies the reserved postings.
-        if ($funding instanceof RenewalReservation) { RenewalFundingLedger::reserve($funding); $reservation = []; }
+        if ($funding instanceof RenewalReservation) { $reservation = []; }
         else {
             $reservation = ['funding' => [...($op->funding ?? []), 'seal' => ['attempt_id' => $token->attemptId, 'funding' => $funding]]];
         }
         $op->update([...$reservation, 'state' => 'running', 'started_at' => $now, 'lease_expires_at' => $now->modify('+360 seconds')]);
-        if ($this->attempts->seal($token, new SealTerms($op->transition_revision, $digest, $ready->cost, $ready->status->value, $now->modify('+360 seconds'))) !== Transition::Applied) {
+        if ($this->attempts->seal($token, new SealTerms($op->transition_revision, $digest, $ready->cost, $ready->status->value, $now->modify('+360 seconds')),
+            $funding instanceof RenewalReservation ? ['funding' => $funding->seal()] : null) !== Transition::Applied) {
             throw new \DomainException('Renewal claim changed.');
         }
         $descriptor = new AdmittedOperation($binding, new Query($name, Action::Renew, (int) $op->term), $op->operation_key, $claim,
@@ -212,7 +213,7 @@ final class RenewalExecution
             $row = Operation::findOrFail($grant['id']); $l = HoldingLocks::take($row->domain()->firstOrFail()); $row = $l['operations']->firstWhere('id', $row->id);
             $funding = $this->standing->current($row, $l); $writer->requirePolicy($op->binding, $this->features, $this->accepted);
             $matchesFunding = $funding instanceof RenewalReservation
-                ? RenewalFundingLedger::reservation($row) == $funding
+                ? RenewalAttempt::of($row)->reservation($row) == $funding
                 : !array_key_exists('claim', $row->funding ?? []) && ($row->funding['seal'] ?? null) === [
                     'attempt_id' => $grant['attempt']->attemptId, 'funding' => $funding,
                 ];
