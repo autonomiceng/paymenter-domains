@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateClaimsSchema, DnsTemplatesSchema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceAlertSchema,BalanceSchema,
-    ComplimentaryAccountSchema,DomainAuditSchema,
+    DomainAuditSchema,
     EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
     ReminderSchema,RetentionSchema,RuntimeSchema,StaffAlertSchema,StaffAuditSchema,
     UserDeletionSchema};
@@ -40,7 +40,6 @@ final class Registry
         EnomLiveCallSchema::class,
         StaffAlertSchema::class,
         BalanceAlertSchema::class,
-        ComplimentaryAccountSchema::class,
         RetentionSchema::class,
         MoneyWorkSchema::class,
     ];

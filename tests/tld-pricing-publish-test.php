@@ -209,7 +209,7 @@ foreach([$t->server_id,$other->server_id] as $id){
     $history=Review::historyRows(App\Models\Server::findOrFail($id));$entry=end($history);
     same('Edit default pricing',$entry['action'],'Every account records the save');same('all_accounts',$entry['after']['scope'],'History says the save covers every account');
 }
-expect(Illuminate\Support\Facades\DB::table(Review::KEYS)->where('server_id',Review::ALL_ACCOUNTS)->where('review_key',$entry['key'])->exists(),'One key is held for the whole business');
+expect(Review::used($entry['key']),'One key is held for the whole business');
 $otherServer->update(['enabled'=>true]);
 // A business-wide review goes stale when any account changes; a one-account review goes stale when the shared rule changes.
 $everyAccount=pricingReview($u->id);$oneAccount=$review('override',$t->id);$intent=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($other->fresh()->catalogue_intent);$intent['longest']=2;Tld::whereKey($other->id)->update(['catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json($intent)]);

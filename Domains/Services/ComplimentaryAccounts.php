@@ -2,11 +2,11 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use App\Models\User;
-use Illuminate\Support\Facades\{DB,Schema};
+use App\Models\{Setting,User};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-/** Append-only account authorization. The native user lock serializes checkout, billing and changes. */
+/** Owner-scoped account authorization. The native user lock serializes checkout, billing and changes. */
 final class ComplimentaryAccounts
 {
     public const LABEL='Complimentary';
@@ -14,12 +14,13 @@ final class ComplimentaryAccounts
     public static function current(int $user,bool $lock=false):?array
     {
         if($lock&&DB::transactionLevel()<1){throw new \LogicException('Current funding requires the owner transaction.');}
-        if(!Schema::hasTable('domains_complimentary_accounts')){return null;}
-        $query=DB::table('domains_complimentary_accounts')->where('user_id',$user)->orderByDesc('id');
-        $row=($lock?$query->lockForUpdate():$query)->first();
-        return $row?['id'=>(int)$row->id,'user_id'=>(int)$row->user_id,'enabled'=>(bool)$row->enabled,'actor'=>(int)$row->actor_id,'reason'=>$row->reason,'at'=>$row->created_at]:null;
+        return Setting::where(self::scope($user))->when($lock,fn($q)=>$q->lockForUpdate())->first()?->value;
     }
-    /** $seen is the setting row id the staff confirm showed (0 when never set); a different latest row refuses, so no one overwrites a change they did not see. */
+    private static function scope(int $user):array
+    {return ['settingable_type'=>(new User)->getMorphClass(),'settingable_id'=>$user,'key'=>'domains_complimentary_account'];}
+    public static function changes(?array $setting,bool $enabled):bool
+    {return ($setting['enabled']??false)!==$enabled;}
+    /** $seen is the setting revision shown at confirmation (0 when never set). */
     public static function set(int $user,User $actor,bool $enabled,string $reason,Clock $clock,?int $seen=null):void
     {
         OperationClaims::outside();$reason=trim($reason);
@@ -28,24 +29,18 @@ final class ComplimentaryAccounts
             $users=User::whereIn('id',[$user,$actor->id])->orderBy('id')->lockForUpdate()->get();
             $staff=$users->firstWhere('id',$actor->id);$staff?->setRelation('role',$staff->role()->lockForUpdate()->first());
             if(!$users->contains('id',$user)||!$staff?->hasPermission('admin.domains.fund')){throw new \DomainException('Domain funding permission required.');}
-            if($seen!==null&&(self::current($user)['id']??0)!==$seen){throw new ComplimentaryAccountChanged('Complimentary domains changed after this opened');}
-            if((self::current($user)['enabled']??false)===$enabled){return;}
-            DB::table('domains_complimentary_accounts')->insert(['user_id'=>$user,'actor_id'=>$staff->id,'enabled'=>$enabled,'reason'=>$reason,'created_at'=>self::stamp($clock->now()),'time_zone'=>self::ZONE]);
+            $current=self::current($user,true);$revision=$current['revision']??0;
+            if($seen!==null&&$revision!==$seen){throw new ComplimentaryAccountChanged('Complimentary domains changed after this opened');}
+            if(!self::changes($current,$enabled)){return;}
+            Setting::updateOrCreate(self::scope($user),['type'=>'array','encrypted'=>false,'value'=>['revision'=>$revision+1,'user_id'=>$user,'enabled'=>$enabled,
+                'actor'=>(int)$staff->id,'reason'=>$reason,'at'=>$clock->now()->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM)]]);
             self::audit($users->firstWhere('id',$user),$enabled,$reason);
             // Dedicated audited transition. No core service price or funded operation is rewritten.
             Domain::where('user_id',$user)->update(['price_mode'=>$enabled?'complimentary':'standard']);
         });
     }
-    /** New audit rows store UTC and mark it in time_zone. */
-    public const ZONE='UTC';
-    public static function stamp(\DateTimeInterface $at):string
-    {return \DateTimeImmutable::createFromInterface($at)->setTimezone(new \DateTimeZone(self::ZONE))->format('Y-m-d H:i:s');}
-    /** A retained row without a zone is wall time in the store's PHP time zone, as SystemClock wrote it; it is read, never rewritten. */
-    public static function instant(string $stored,?string $zone=null):\Carbon\CarbonImmutable
-    {return \Carbon\CarbonImmutable::parse($stored,$zone??date_default_timezone_get())->utc();}
-    /** The instant of a current() setting, read with its row's own zone. */
     public static function changedAt(array $setting):\Carbon\CarbonImmutable
-    {return self::instant((string)$setting['at'],DB::table('domains_complimentary_accounts')->where('id',$setting['id'])->value('time_zone'));}
+    {return \Carbon\CarbonImmutable::parse($setting['at'])->utc();}
     public static function nativeAuditAvailable():bool
     {return config('audit.enabled',true)&&class_exists(\OwenIt\Auditing\Events\AuditCustom::class)&&\Illuminate\Support\Facades\Event::hasListeners(\OwenIt\Auditing\Events\AuditCustom::class);}
     /** The same change in the customer's native Audit Log, through the auditing package's public custom event, as core's extension actions do. */
@@ -62,10 +57,10 @@ final class ComplimentaryAccounts
     {
         $a=self::current($user,$lock);return ($a['enabled']??false)?$a:null;
     }
-    /** Issued grants survive switch-off; prove their exact retained audit row, never a caller boolean. */
+    /** The frozen operation grant survives future setting changes. */
     public static function require(array $a,int $user):void
     {
-        $row=DB::table('domains_complimentary_accounts')->where('id',$a['id']??0)->where('user_id',$user)->where('enabled',true)->first();
-        if(!$row||$a!==['id'=>(int)$row->id,'user_id'=>(int)$row->user_id,'enabled'=>true,'actor'=>(int)$row->actor_id,'reason'=>$row->reason,'at'=>$row->created_at]){throw new \DomainException('Complimentary account authorization changed.');}
+        if(($a['user_id']??null)!==$user||($a['enabled']??null)!==true||($a['revision']??0)<1||($a['actor']??0)<1
+            ||empty($a['reason'])||empty($a['at'])){throw new \DomainException('Complimentary account authorization changed.');}
     }
 }

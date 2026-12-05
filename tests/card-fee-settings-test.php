@@ -91,7 +91,7 @@ fixtureBusinessChoice('domains_pricing_default_rule',$default);
 pinStaffClock($now);app()->instance(StaffSettingsWrites::class,$writer);
 $own->update(['catalogue_intent'=>OfferState::json([...OfferState::decode($own->catalogue_intent),'pricing_rule'=>PricingRule::validate([...PricingRule::DEFAULT,'mode'=>'markup_fee_percent','markup'=>'100','card_fee'=>CardFee::NONE])])]);
 fixtureBusinessChoice(CardFee::KEY,'unreadable','string');
-$brokenFee=fixtureBusinessRaw(CardFee::KEY);$before=$rows();$historyBefore=Review::historyRows($server);$keysBefore=DB::table(Review::KEYS)->count();
+$brokenFee=fixtureBusinessRaw(CardFee::KEY);$before=$rows();$historyBefore=Review::historyRows($server);
 $display=new \Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
 $display->remember(static fn()=>['retained display']);
 $mountFee=static fn()=>Livewire::actingAs($u)->test(WhatYouSell::class)->assertSuccessful()->mountAction('default_pricing')->assertActionMounted('default_pricing');
@@ -101,7 +101,7 @@ same([null,null],[$defaults['fee_percent'],$defaults['fee_fixed']],'An unreadabl
 $page->setActionData(['fee_percent'=>'60','fee_fixed'=>'0','reason'=>'Refuse impossible own fee-mode rule'])->callMountedAction()->assertHasNoActionErrors()
     ->assertNotified(\Filament\Notifications\Notification::make()->danger()->title("Couldn't save")->body('No price can cover the card fee with this markup. Lower the markup or the card fee. Nothing was changed.'));
 same($brokenFee,fixtureBusinessRaw(CardFee::KEY),'Impossible own rule rolls back the new fee');
-same($historyBefore,Review::historyRows($server),'Impossible fee adds no audit');same($keysBefore,DB::table(Review::KEYS)->count(),'Impossible fee rolls back the review key');
+same($historyBefore,Review::historyRows($server),'Impossible fee adds no audit');
 same($before,$rows(),'Impossible fee leaves published revisions alone');same(['retained display'],$display->cachedRows(),'Rolled-back fee does not invalidate the display cache');
 try{$writer->run(pricingReview($u->id),[...$feeRule,'fee_percent'=>'99','fee_fixed'=>'0'],$now);expect(false,'Impossible default escaped');}
 catch(InvalidArgumentException $e){same('This percentage cannot cover the card fee. Lower the markup or card fee.',$e->getMessage(),'Impossible default rule refused');}

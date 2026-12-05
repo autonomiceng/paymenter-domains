@@ -80,14 +80,14 @@ validatedHistory($server->id,$t->id,$u->id);
 expect(count(Review::historyRows($server))<=2*Review::HISTORY_LIMIT,'Both history families have explicit independent entry bounds');
 same($stamp,Review::stamp($t->server_id,$t->id),'Audit growth leaves the reviewed state unchanged');
 tldRefusal(fn()=>$first->local(static fn()=>null),'Review key used.');
-$keyRows=DB::table(Review::KEYS)->get()->toJson();$archiveRows=DB::table(AuditArchives::TABLE)->orderBy('id')->get()->toJson();
+$archiveRows=DB::table(AuditArchives::TABLE)->orderBy('id')->get()->toJson();
 (new Domains([]))->uninstalled();
 $installation = app(Installation::class);
 $installation->install();
 StaffAuditSchema::verify();
-same($keyRows,DB::table(Review::KEYS)->get()->toJson(),'Uninstall and reinstall retain used keys');
+tldRefusal(fn()=>$first->local(static fn()=>null),'Review key used.');
 same($archiveRows,DB::table(AuditArchives::TABLE)->orderBy('id')->get()->toJson(),'Uninstall and reinstall retain encrypted archive bytes');
-foreach([Review::KEYS,AuditArchives::TABLE] as $table){
+foreach([AuditArchives::TABLE] as $table){
     Schema::rename($table,'retained_audit_fixture');
     try {
         $refused = false;
@@ -98,8 +98,8 @@ foreach([Review::KEYS,AuditArchives::TABLE] as $table){
     }
 }
 StaffAuditSchema::verify();
-$used=DB::table(Review::KEYS)->first();
-try{DB::table(Review::KEYS)->insert((array)$used);expect(false,'Duplicate key accepted');}
+$used=DB::table(AuditArchives::TABLE)->first();
+try{DB::table(AuditArchives::TABLE)->insert(array_diff_key((array)$used,['id'=>true]));expect(false,'Duplicate key accepted');}
 catch(Illuminate\Database\QueryException){}
 $failed=$review();
 try{$failed->local(static fn()=>throw new DomainException('Synthetic write failure'));}

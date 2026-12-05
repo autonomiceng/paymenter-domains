@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\ComplimentaryAccountSetting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccountSchema,FoundationSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,FoundationSchema};
 /** A customer page that, like a store's own page, lists the domain price actions in its "..." menu. */
 final class ComplimentaryMenuUserPage extends EditUser
 {
@@ -20,7 +20,7 @@ final class ComplimentaryMenuUserPage extends EditUser
 }
 config(['audit.enabled'=>true,'audit.console'=>true,'settings.company_name'=>'Example Hosting (test)']);
 app()->instance(Clock::class,new class implements Clock {public function now():DateTimeImmutable{return new DateTimeImmutable('2026-11-06T18:52:00Z');}});
-staffPanel();FoundationSchema::install();ComplimentaryAccountSchema::install();ComplimentaryAccountSetting::boot();
+staffPanel();FoundationSchema::install();ComplimentaryAccountSetting::boot();
 $staff=staffUser(['admin.domains.fund','admin.users.viewAny','admin.users.view','admin.users.update']);$staff->update(['first_name'=>'Ilya','last_name'=>'Kravchenko']);
 $customer=App\Models\User::create(['first_name'=>'Demo','last_name'=>'Sandbox','email'=>'demo-sandbox@example.test','password'=>'synthetic-password']);
 $line=fn()=>Livewire::actingAs($staff)->test(ComplimentaryAccountSetting::class,['customer'=>$customer->id]);
@@ -34,7 +34,7 @@ $last=function()use($line,$customer):string {$on=(bool)(Paymenter\Extensions\Ser
 $line()->assertActionVisible('turnOn')->assertActionHidden('turnOff');expect(!str_contains($last(),'Turned'),'No last change before the first');
 $confirm($line()->mountAction('turnOn'),['Make domains complimentary?','Example Hosting pays for new registrations, transfers and renewals for Demo Sandbox. Hosting is billed as usual.'])
     ->callMountedAction()->assertHasActionErrors(['reason'=>'required']);
-same(0,DB::table('domains_complimentary_accounts')->count(),'No change without a reason');
+same(null,ComplimentaryAccounts::current($customer->id),'No change without a reason');
 same(0,$customer->audits()->count(),'No audit row without a change');
 $long=str_repeat('Partner_account ',31).'end.';same(500,strlen($long),'Longest allowed reason');
 $line()->callAction('turnOn',['reason'=>$long])->assertHasNoActionErrors()->assertActionVisible('turnOff')->assertActionHidden('turnOn');
@@ -42,7 +42,6 @@ $line()->callAction('turnOn',['reason'=>$long])->assertHasNoActionErrors()->asse
 $confirm($line()->mountAction('turnOff'),['Orders and renewals from before now stay covered. New registrations, transfers and renewals use standard prices.','Turned on by Ilya Kravchenko, ','. Reason: '.$long])
     ->setActionData(['reason'=>'Partnership ended'])->callMountedAction()->assertHasNoActionErrors();
 $confirm($line()->mountAction('turnOn'),['Turned off by Ilya Kravchenko, ','Reason: Partnership ended']);
-same([1,0],DB::table('domains_complimentary_accounts')->where('user_id',$customer->id)->orderBy('id')->pluck('enabled')->map(fn($v)=>(int)$v)->all(),'Each change is kept');
 // The stock Audit Log on the customer lists both changes, who made them and each whole reason.
 same([['turned on complimentary domains for',$long,$staff->id],['turned off complimentary domains for','Partnership ended',$staff->id]],
     $customer->audits()->orderBy('id')->get()->map(fn($a)=>[$a->event,$a->new_values['reason']??null,(int)$a->user_id])->all(),'Native audit rows');
@@ -56,7 +55,7 @@ Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($custom
 Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($customer->id,$other,false,'Second staff off',$clock);
 $stale->callMountedAction()->assertHasNoActionErrors()
     ->assertNotified(Filament\Notifications\Notification::make()->danger()->title('Complimentary domains changed after this opened')->body('Reload the customer and check the current setting.'));
-same([4,'Second staff off',4],[DB::table('domains_complimentary_accounts')->where('user_id',$customer->id)->count(),
+same([4,'Second staff off',4],[ComplimentaryAccounts::current($customer->id)['revision'],
     Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::current($customer->id)['reason'],$customer->audits()->count()],'An unseen change stays as it is, with no extra row or audit');
 // A same-state write changes nothing and adds no audit row.
 Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($customer->id,$staff,false,'Again',app(Clock::class));
@@ -68,7 +67,7 @@ try{foreach([['2026-07-01T03:30:00+00:00','2026-07-01 03:30:00'],['2026-11-06T18
     app()->instance(Clock::class,new class($instant) implements Clock {public function __construct(private string $at){}public function now():DateTimeImmutable{return new DateTimeImmutable($this->at);}});
     $on=(bool)(Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::current($customer->id)['enabled']??false);
     $line()->callAction($on?'turnOff':'turnOn',['reason'=>'Store time zone'])->assertHasNoActionErrors();expect(str_contains($last(),'<time datetime="'.$instant.'"'),'The confirm shows the change time: '.$instant);
-    same([$utc,'UTC'],array_values((array)DB::table('domains_complimentary_accounts')->where('user_id',$customer->id)->orderByDesc('id')->first(['created_at','time_zone'])),'The row keeps UTC: '.$instant);}
+    same($instant,ComplimentaryAccounts::current($customer->id)['at'],'The setting keeps UTC: '.$instant);}
     // Changing the store time zone later does not move a saved change.
     date_default_timezone_set('Asia/Tokyo');config(['app.timezone'=>'Asia/Tokyo']);
     expect(str_contains($last(),'<time datetime="2026-11-01T09:30:00+00:00"'),'A later store zone keeps the saved time');}

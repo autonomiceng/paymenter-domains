@@ -136,13 +136,12 @@ $check('complimentary price hold release only retries until its cost is approved
         expect(!str_contains($body,'Release hold sends'),'Without approval the request never says release sends');
         expect($release($op)!=='Send to Enom now?','Without approval release asks nothing about sending');
         // An approval that already covers this cost: release goes ahead, so the request says so and release asks first.
-        DB::table('domains_complimentary_approvals')->insert(['operation_id'=>$op->id,'actor_id'=>$staff->id,'amount'=>'8.01','reason'=>'Approved exact registrar quote','created_at'=>$clock->now()->format('Y-m-d H:i:s')]);
+        $op->update(['policy'=>[...$op->policy,'staff_actions'=>[['action'=>'release','phase'=>'completed','actor_id'=>$staff->id,'approved_cost'=>'8.01','reason'=>'Approved exact registrar quote','at'=>$clock->now()->format(DATE_ATOM)]]]]);
         $op=$op->fresh();$body=(string)(RequestFacts::notice($op)['body']??'');
         expect(EnomTestRegistration::releaseSends($op,$account)&&!Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::awaitingApproval($op),'The approval covers the held cost and release still sends');
         expect(str_starts_with($body,'Release hold sends the '),'With approval the request says release sends: '.$body);
         expect(!str_contains($body,'only retries the price check'),'With approval release is no longer called a retry');
         same('Send to Enom now?',$release($op),'With approval release asks before it sends');
-        DB::table('domains_complimentary_approvals')->where('operation_id',$op->id)->delete();
         $op->update(['state'=>'rejected','safe_code'=>'staff_review_required']);
     }finally{$clock->instant=$prior;}
 });

@@ -215,7 +215,7 @@ final class AcquisitionResult
             };
             if (!$valid) { throw new \DomainException('Acquisition admission proof changed.'); }
             $proof['refusal_evidence_id'] = $refusal;
-            $proof['approval_id'] = null;
+            $proof['approval'] = null;
             if ($admission === AcquisitionAdmission::ContactRetry) {
                 $proof['contact_operation_id'] = $operation->contact_step['claim_key'] ?? null;
             }
@@ -227,14 +227,6 @@ final class AcquisitionResult
         if ($requiresCutoff && ($cutoff === null || $cutoff <= $now)) {
             throw new \DomainException('Transfer input deadline is unavailable.');
         }
-        if ($admission === AcquisitionAdmission::CostApproval) {
-            $approvalId = $approve($now);
-            if (!DB::table('domains_complimentary_approvals')->where(['id' => $approvalId, 'operation_id' => $id,
-                'amount' => $operation->policy['complimentary_cost_review']['amount']])->exists()) {
-                throw new \DomainException('Acquisition cost approval changed.');
-            }
-            $proof['approval_id'] = $approvalId;
-        }
         if ($refused ?? false) {
             if (OperationWriter::at($now)->releaseUnsentAcquisition($latest->token) !== Transition::Applied) {
                 throw new \DomainException('The refused purchase has changed.');
@@ -242,6 +234,14 @@ final class AcquisitionResult
             $operation->reloadAcquisitionAttempt();
         }
         $issued = $transition($now);
+        if ($admission === AcquisitionAdmission::CostApproval) {
+            $approval = $approve($now);$history = $operation->fresh()->policy['staff_actions'] ?? [];
+            if (($approval['approved_cost'] ?? null) !== ($current->policy['complimentary_cost_review']['amount'] ?? null)
+                || end($history) !== $approval || count($history) !== count($current->policy['staff_actions'] ?? []) + 1) {
+                throw new \DomainException('Acquisition cost approval changed.');
+            }
+            $proof['approval'] = $approval;
+        }
         if ($admission->startsWorker()) {
             if ($operation->state !== 'running' || !$issued instanceof AttemptToken
                 || OperationAttempts::current($id, $key, true)?->token != $issued || $issued == $expectedAttempt) {

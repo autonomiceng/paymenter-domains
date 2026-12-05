@@ -5,14 +5,12 @@ Fresh staff grants are resolved once for that render; neither grants nor snapsho
 Livewire properties or write authority. Price validation reuses the same pure evidence
 validator as fresh catalogue reads. Writes still reload and lock current evidence.
 
-`domains_staff_review_keys` retains the consumed random 128-bit ticket key under the
-composite primary key `(server_id, review_key)`, with ticket expiry for future retention policy. The account/server mutex serializes
-claims; the unique constraint is a second duplicate guard. A local failure rolls back
-the claim and write together. I/O request phases commit consumption before leaving
-the transaction; only the same verified review instance can perform its in-flight
-recheck. Tickets still bind actor, account, TLD, action, expiry and current state.
-Reinstallation retains consumed keys. This unreleased foundation declaration evolves
-in place; there is no upgrade migration or reconstruction from encrypted archives.
+The first audit event of a reviewed action has a unique identity derived from its random
+128-bit ticket key. The account/server mutex serializes claims. A local failure rolls back
+the event and write together. I/O request phases commit consumption before leaving the
+transaction; only the same verified review instance can perform its in-flight recheck.
+Tickets bind actor, account, TLD, action, expiry and current state. Reinstallation retains
+the events; retention outlasts every ticket. No legacy schema conversion runs.
 
 The current encrypted native setting remains bounded by 64,000 bytes. Rotation moves
 older batches into extension-owned `domains_audit_archives`, with encrypted payloads

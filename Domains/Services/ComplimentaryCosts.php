@@ -14,7 +14,7 @@ final class ComplimentaryCosts
 {
     public static function cap(Operation $op,string $usual):string
     {
-        $approved=DB::table('domains_complimentary_approvals')->where('operation_id',$op->id)->orderByDesc('id')->value('amount');
+        $approvals=array_column($op->policy['staff_actions']??[],'approved_cost');$approved=$approvals?end($approvals):null;
         if($approved===null||WriteMoney::compare($approved,$usual)<=0){return $usual;}
         [$whole,$fraction]=explode('.',$approved);return $whole.'.'.(rtrim($fraction,'0')?:'0');
     }
@@ -41,11 +41,12 @@ final class ComplimentaryCosts
         return $need===null?null:$need.' Nothing is charged until approval.';
     }
     /** Release hold only retries a held cost: without an approval the same registrar cost holds it again. */
-    public static function awaitingApproval(Operation $op):bool
+    public static function awaitingApproval(Operation $op,?\DateTimeImmutable $now=null):bool
     {
         try {
-            return isset($op->policy['account_complimentary']) && self::unapproved($op)
-                && AcquisitionResult::admissionOpen($op, app(Clock::class)->now());
+            return isset($op->policy['account_complimentary']) && self::unapproved($op) && !isset($op->cost['actual'])
+                && (AcquisitionAttempt::key($op->action) !== null ? AcquisitionRetryProof::unsealed($op) : $op->action === 'renew' && RenewalAttempt::of($op)->unsealed())
+                && AcquisitionResult::admissionOpen($op, $now??app(Clock::class)->now());
         }
         catch (\Throwable) { return false; }
     }
@@ -72,19 +73,14 @@ final class ComplimentaryCosts
             $staff=$l['staff'];$review=$op?->policy['complimentary_cost_review']??null;
             $purchase = $op && AcquisitionAttempt::key($op->action) !== null;
             if(!$staff?->hasPermission('admin.domains.fund')||!$staff->hasPermission('admin.domains.manage')||!$staff->hasPermission('admin.domains.costs')||$reason===''||strlen($reason)>500
-                ||!$review||$review['amount']!==$amount||!self::unapproved($op)||!isset($op->policy['account_complimentary'])
-                ||!($purchase ? AcquisitionRetryProof::unsealed($op) : $op->action === 'renew' && RenewalAttempt::of($op)->unsealed())
-                ||isset($op->cost['actual'])){throw new \DomainException('Current unsent registrar cost approval required.');}
+                ||!$review||$review['amount']!==$amount||!self::awaitingApproval($op,$clock->now())){throw new \DomainException('Current unsent registrar cost approval required.');}
             ComplimentaryAccounts::require($op->policy['account_complimentary'],(int)$l['domain']->user_id);
-            $approve = static fn (\DateTimeImmutable $at): int => (int) DB::table('domains_complimentary_approvals')->insertGetId([
-                'operation_id'=>$id, 'actor_id'=>$staff->id, 'amount'=>$amount, 'reason'=>$reason,
-                'created_at'=>ComplimentaryAccounts::stamp($at), 'time_zone'=>ComplimentaryAccounts::ZONE,
-            ]);
-            $queue = static function (\DateTimeImmutable $at) use ($op, $staff, $reason): bool {
+            $approve = static fn (\DateTimeImmutable $at): array => ['action'=>'release','phase'=>'completed','operation_key'=>$op->operation_key,
+                'generation'=>$op->authority_generation,'actor_id'=>$staff->id,'reason'=>$reason,'at'=>$at->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM),'approved_cost'=>$amount,
+                'before'=>['state'=>'held','reason'=>'registrar_price_increased'],'after'=>['state'=>'queued','reason'=>null]];
+            $queue = static function (\DateTimeImmutable $at) use ($op, $approve): bool {
                 $policy = $op->policy;
-                $policy['staff_actions']=[...($policy['staff_actions']??[]),['action'=>'release','phase'=>'completed','operation_key'=>$op->operation_key,
-                    'generation'=>$op->authority_generation,'actor_id'=>$staff->id,'reason'=>$reason,'at'=>$at->format(DATE_ATOM),
-                    'before'=>['state'=>'held','reason'=>'registrar_price_increased'],'after'=>['state'=>'queued','reason'=>null]]];
+                $policy['staff_actions']=[...($policy['staff_actions']??[]),$approve($at)];
                 return $op->update(['state'=>'queued','safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy]);
             };
             if ($purchase) {
@@ -92,7 +88,6 @@ final class ComplimentaryCosts
                     $op->acquisitionAttemptFacts()?->token, $clock, $queue, approve: $approve)->requireApplied();
             } else {
                 $now = $clock->now();
-                $approve($now);
                 OperationWriter::at($now)->releaseCurrent($id, StepKey::renew());
                 $queue($now);
             }

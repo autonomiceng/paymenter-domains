@@ -13,12 +13,6 @@ final class StaffAuditSchema extends TableSchema
     protected static function definitions(): array
     {
         return [
-            'domains_staff_review_keys' => static function (Blueprint $t): void {
-                $t->unsignedBigInteger('server_id');
-                $t->string('review_key', 32);
-                $t->unsignedBigInteger('expires_at');
-                $t->primary(['server_id', 'review_key']);
-            },
             'domains_audit_archives' => static function (Blueprint $t): void {
                 $t->id();
                 $t->unsignedBigInteger('server_id');

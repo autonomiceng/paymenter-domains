@@ -53,10 +53,11 @@ trait GuardsOperation
             \Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::guard($operation);
             $old = $operation->getOriginal('policy') ?? []; $new = $operation->policy ?? [];
             CheckoutEvidence::guardUpdate($old, $new);
+            if (($old['account_complimentary'] ?? null) !== ($new['account_complimentary'] ?? null)) { throw new \DomainException('Complimentary grant is frozen.'); }
             if (isset($old['renewal']) && $operation->isDirty(['base_expires_at', 'expected_expires_at'])) {
                 throw new \DomainException('Issued renewal expiry obligations are frozen.');
             }
-            foreach (['funds_wait_until', 'native_acquisition_cancelled_at', 'native_acquisition_closure', 'held_order_refund', 'unpaid_retirement', 'account_complimentary', 'price', 'seller_revision', 'calendar', 'renewal', 'complimentary', 'management', 'privacy'] as $key) {
+            foreach (['funds_wait_until', 'native_acquisition_cancelled_at', 'native_acquisition_closure', 'held_order_refund', 'unpaid_retirement', 'price', 'seller_revision', 'calendar', 'renewal', 'complimentary', 'management', 'privacy'] as $key) {
                 if (array_key_exists($key, $old) && ($new[$key] ?? null) !== $old[$key]) { throw new \DomainException('Checkout evidence is frozen.'); }
             }
             $old = $operation->getOriginal('cost') ?? []; $new = $operation->cost ?? [];
