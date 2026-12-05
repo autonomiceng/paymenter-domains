@@ -77,13 +77,15 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-receipt-'.$index,'amount'=>PricingRule::decimal($total-$bridge)]);
         if($bridge){InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);}
     }
-    $beforeCredit=PricingRule::minor((string)Credit::sum('amount'));
+    $beforeCredit=PricingRule::minor((string)Credit::sum('amount'));$workBefore=$gatewayWork();
     if($expected!==null){$refunds->refundHeld($staff,$op->id,'customer_cancelled');}
     else{$op->update(['state'=>'rejected']);$op->domain->update(['status'=>$action==='transfer'?'transfer_rejected':'registration_rejected']);}
     $saved=$op->fresh();$plan=$saved->funding['refund']??null;
     if(in_array($expected,['split','returned'],true)){
         same([$bridge,$total-$bridge,'synthetic-receipt-'.$index],[$plan['bridge_minor'],$plan['allocations'][0]['amount_minor'],$plan['allocations'][0]['receipt']],'The actual native return plan retains its exact split');
         same($beforeCredit+$bridge,PricingRule::minor((string)Credit::sum('amount')),'Only the incapable receipt becomes credit');
+        expect($gatewayWork()[0]>$workBefore[0],'The return decision reads the ledger under locks');
+        $reads=MoneyReceiptGateway::$projectionCalls;$quiet(fn()=>\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id),$action.': advisory money'); expect(MoneyReceiptGateway::$projectionCalls>$reads,'Advisory money uses the projection');
     }
     $money=$nativeMoney();$sends=MoneyReceiptGateway::$sends;
     for($repeat=0;$repeat<2;$repeat++){$quiet(function()use(&$failures,&$html,&$dto,$owners,$saved,$expected,$action,$index,$user,$clock,$total){
@@ -103,7 +105,7 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         expect(!str_contains($html,'after the next sync')&&!str_contains($html,'Pay invoice'),'No future expiry or renewal payment promise');
         if(in_array($expected,['split','returned'],true)){same(false,$dto->order['returned']??null,'A pending gateway plan is not shown as finished');}
     },$action.':'.$index.': render');}
-    same($money,$nativeMoney(),'Repeated projection changes no native money history');same($sends,MoneyReceiptGateway::$sends,'Rendering never calls the gateway');
+    same($money,$nativeMoney(),'Repeated projection changes no native money history');same($sends,MoneyReceiptGateway::$sends,'Rendering never sends a return');
     same($plan,$saved->fresh()->funding['refund']??null,'Rendering never rewrites retained allocation authority');
     if($expected===null){
         if($action==='transfer'){expect(str_contains($html,'The domain stays at your current registrar.'),'Note-only rejected transfer remains visible');}
@@ -113,10 +115,8 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         $raw=$saved->fresh()->getRawOriginal('funding');
         foreach($malformed($plan,$bridge) as $kind=>[$bad,$late]){$writePlan($saved,$bad,$late);
             $reviewed($saved,$action.':'.$index.': pending '.$kind);
-            same($money,$nativeMoney(),'Malformed funding projection writes no money');same($sends,MoneyReceiptGateway::$sends,'Malformed funding projection never calls a gateway');}
+            same($money,$nativeMoney(),'Malformed funding projection writes no money');same($sends,MoneyReceiptGateway::$sends,'Malformed funding projection never sends a return');}
         DB::table('domains_operations')->where('id',$saved->id)->update(['funding'=>$raw]);
-    }
-    if(in_array($expected,['split','returned'],true)){
         foreach($plan['allocations']as$allocation){MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$allocation['key']);}
         $refunds->creditRejected($op->id);
         [$done,$completed]=$quiet(fn()=>[$done=$owners->present($saved->domain->fresh()),DomainPage::expires($done,null,null)],$action.':'.$index.': completed render');

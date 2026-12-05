@@ -18,8 +18,9 @@ App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction
 MoneyReceiptGateway::automatic($bill,'receipt_closed_auto',100);
 $returns=app(Paymenter\Extensions\Servers\Domains\Services\Refunds::class);$account=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$automatic->server_id)->firstOrFail();
 $returns->creditRetired($account);$returns->creditRetired($account);$retirement->inspect($automatic->domain_id);
-same(1,count($automatic->fresh()->funding['late_credits'][0]['allocations']),'Closed acquisition adopts one gateway return');
-same([0,true],array_values(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$bill->id),['pool'=>true,'settled'=>true])),'Closed receipt and native reversal settle together');
+same([['receipt_closed_auto',100,'excess']],array_map(fn($a)=>[$a['receipt'],$a['amount_minor'],$a['gateway_key']],$automatic->fresh()->funding['late_credits'][0]['allocations']),'Closed acquisition adopts one exact gateway return');
+$record=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$bill->id);
+same([0,true],[$record['pool'],$record['settled']],'Closed receipt and native reversal settle together');
 expect(UnpaidAcquisitionProof::terminal($automatic->fresh(),$automatic->domain->fresh()),'Return results preserve retained no-send proof');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$automatic->domain_id)->whereIn('code',['refund_repair','acquisition_late_money'])->whereNull('resolved_at')->count(),'Expected gateway reversal creates no new repair step');
 same(1,MoneyReceiptGateway::$sends,'Gateway owns the only closed acquisition return');

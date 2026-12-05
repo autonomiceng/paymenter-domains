@@ -61,7 +61,9 @@ $check($blocked && $rows() === $before, 'Unobserved pending gateway return block
 // Only the fixed refusal path can safely continue through completion without a premature replacement.
 if ($blocked) {
     $sends = MoneyReceiptGateway::$sends;
-    same(null, $refunds->creditRejected($pending->id), 'Adopting the pending return does not complete it');
+    $refunds->creditRejected($pending->id);
+    same(['excess'], array_column($pending->fresh()->funding['late_credits'][0]['allocations'],'gateway_key'), 'The existing pending return is adopted once');
+    same(false, InvoiceMoney::project((int)$pendingInvoice->id)['settled'], 'Adopting the pending return does not complete it');
     commerceReject(fn()=>$billing->invoice($pendingDomain->id, $user));
     MoneyReceiptGateway::complete($pendingInvoice, 'synthetic_pending_retirement:excess');
     $refunds->creditRejected($pending->id);

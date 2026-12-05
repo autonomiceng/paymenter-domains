@@ -67,7 +67,8 @@ foreach(['topup','return','unknown'] as $case){
     InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.75','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_funds_closed']);
     $refunds->creditRejected($op->id);$refunds->creditRejected($op->id);
     $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$invoice->id);$own=array_values(array_filter($money['ledger'],fn($r)=>$r['payment_intent_id']==='receipt_funds_closed'));
-    same([true,[[75,'refunded']] ],[$money['settled'],array_map(fn($r)=>[$r['amount_minor'],$r['state']],$own)],'The closed receipt has its own completed allocation');
+    same([true,[[75,'refunded']]],[$money['settled'],array_map(fn($r)=>[$r['amount_minor'],$r['state']],$own)],'The closed receipt has its own completed allocation');
+    same([['receipt_funds_closed',75]],array_map(fn($a)=>[$a['receipt'],$a['amount_minor']],\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::plans($op->fresh())[0]['allocations']),'The retained plan covers the exact late receipt');
     same([1,$before+50],[MoneyReceiptGateway::$sends,$credit()],'Only the original payment returned this late receipt, with no second account credit');
     expect(!DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'The own return leaves no repair alert');
 
