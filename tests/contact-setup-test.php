@@ -204,13 +204,15 @@ contactReject(static fn () => ContactRecovery::replace($other, $held->id, 'Corre
 contactReject(static fn () => ContactRecovery::replace($user, $held->id, 'Corrected details'));
 same($heldPayload, $held->fresh()->payload, 'Invalid correction rolls back');
 contactProperty($user, 'phone', '(206) 555-0100');
+require_once __DIR__.'/Support/fixture-checkpoint.php';
 // Rules/country changes can leave stale flags despite valid frozen data: audited recovery must work.
+$restore = nativeFixtureCheckpoint();
 foreach ([['setup_required' => true, 'registry_supported' => true], ['setup_required' => false, 'registry_supported' => false]] as $flags) {
     ContactSetup::recoveryWrite(static fn () => $held->fresh()->update(['state' => 'queued', 'safe_code' => null,
         'payload' => array_replace($heldPayload, ['contacts' => $enom], $flags)]));
     ContactRecovery::hold($held->id); same('contact_details_required', $held->fresh()->safe_code, 'Stale flags become recoverable hold');
     ContactSetup::requireReady(ContactRecovery::replace($staff, $held->id, 'Revalidated owner contact setup'));
-    DB::table('domains_operations')->where('id', $held->id)->update($rawHeld);
+    $restore();
 }
 // A privileged fixture simulates retained unsupported registry setup; recovery never edits it away.
 ContactSetup::recoveryWrite(static fn () => $held->fresh()->update(['payload' => array_replace($heldPayload,

@@ -76,7 +76,7 @@ $advance=static function(int $seconds)use($clock):void {
     $clock->instant=$clock->now()->modify('+'.$seconds.' seconds');Cache::flush();
     Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 };
-$due=static fn($op)=>AcquisitionResult::continuation($op)->dueAt;
+$due=static fn($op)=>AcquisitionResult::continuation($op->fresh())->dueAt;
 $readCount=static fn()=>array_sum(array_map(static fn($r)=>count($r->calls),$state->readers));
 \Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
 require_once __DIR__.'/Support/fixture-cases.php';

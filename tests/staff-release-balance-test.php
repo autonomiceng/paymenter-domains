@@ -288,7 +288,7 @@ $cases = [
         expect(!\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::candidate($unclaimed->fresh()),'Unpaid pre-claim row never promises an automatic send');
         $advance(900);
         $claims->readmitBalance((int)$unclaimed->id);
-        expect(\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($unclaimed)->dueAt>$clock->now()->getTimestamp(),'Unpaid pre-claim retry defers instead of remaining overdue');
+        expect(\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($unclaimed->fresh())->dueAt>$clock->now()->getTimestamp(),'Unpaid pre-claim retry defers instead of remaining overdue');
         Auth::setUser($staff);$notice=RequestFacts::notice($unclaimed->fresh());
         same('invoice',$notice['link'],'Pre-claim payment issue opens the invoice');expect(!str_contains(json_encode($notice),'automatically'),'Unpaid pre-claim notice names the payment issue');
         App\Models\Invoice::whereKey($unclaimed->invoice_id)->update(['status'=>'paid']);

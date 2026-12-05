@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Artisan,DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\{Registry,SchemaVerifier,Verification};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{Installation,DomainAuditSchema};
 
 same(getenv('DB_SOCKET'), DB::connection()->getConfig('unix_socket'), 'Resolved socket belongs to this disposable fixture');
@@ -69,17 +69,17 @@ foreach (array_keys($references) as $reference) {
     expect(!in_array($reference, $after, true), 'Every observed reference was removed');
 }
 // A reinstall can verify the baseline but must never adopt an older incomplete shape.
-Schema::drop(AcquisitionResultSchema::TABLE);
+Schema::drop('domains_audit');
 try {
     $entry->upgraded('0.0.1');
     throw new LogicException('Upgrade recreated a missing Domains table');
 } catch (RuntimeException $error) {
     same('Retained Domains table inventory differs from the installed schema.', $error->getMessage(), 'Upgrade refuses incomplete retained data');
 }
-expect(!Verification::current() && !Schema::hasTable(AcquisitionResultSchema::TABLE), 'Refusal leaves the incomplete shape without a verification receipt');
+expect(!Verification::current() && !Schema::hasTable('domains_audit'), 'Refusal leaves the incomplete shape without a verification receipt');
 same([Registry::BASELINE], DB::table('migrations')->where('migration', 'like', '%domains%')->pluck('migration')->all(),
     'The baseline is the only recorded Domains migration');
-AcquisitionResultSchema::install(); Verification::run();
+DomainAuditSchema::install(); Verification::run();
 same($before, $snapshot(), 'Repairing the fixture restores the exact installed shape and rows');
 
 $server = \App\Models\Server::create(['name' => 'Result creation fixture', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);
@@ -98,12 +98,13 @@ try {
         'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'authority_generation' => $domain->authority_generation,
         'operation_key' => 'result-creation', 'action' => 'register', 'state' => 'awaiting_payment', 'currency' => 'USD',
     ]);
-    same(1, DB::table(AcquisitionResultSchema::TABLE)->where('operation_id', $acquisition->id)->count(),
-        'A never-claimed acquisition immediately owns one result');
+    $saved = $acquisition->fresh();
+    same([0, null, null, null, null, null, null, null], array_values($saved->only(['acquisition_revision', 'retry_lane', 'retry_due_at',
+        'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'])), 'New acquisition continuation defaults');
 } finally {
     DB::rollBack();
 }
-same($beforeCreation, $snapshot(), 'Operation and result creation roll back together');
+same($beforeCreation, $snapshot(), 'Operation creation rolls back');
 // Exercise finally cleanup on a real metadata mismatch as well as successful verification.
 Schema::table('domains_domains', static fn ($t) => $t->string('unexpected')->nullable());
 try { \Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::verify(); throw new LogicException('Schema drift accepted'); }

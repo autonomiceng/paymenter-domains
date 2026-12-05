@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateClaimsSchema, DnsTemplatesSchema};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceAlertSchema,BalanceSchema,
     DomainAuditSchema,
     EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
@@ -23,7 +23,6 @@ final class Registry
     public const SCHEMAS = [
         FoundationSchema::class,
         OperationSchema::class,
-        AcquisitionResultSchema::class,
         OfferSchema::class,
         PriceSchema::class,
         ObservationSchema::class,

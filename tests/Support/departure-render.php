@@ -45,7 +45,7 @@ writeRenderArtifact($out.'/attention.txt',\Paymenter\Extensions\Servers\Domains\
 $invoice=App\Models\Invoice::create(['user_id'=>$user->id,'number'=>'INV-142','currency_code'=>'USD','status'=>'pending','due_at'=>'2026-11-26']);
 $invoice->update(['number'=>'142']);
 $invoice->items()->create(['description'=>'Domain renewal','price'=>'14.99','quantity'=>1]);
-$renewal=$d->operations()->where('action','register')->firstOrFail()->replicate();
+$renewal=$d->operations()->where('action','register')->firstOrFail()->replicate(['acquisition_revision', 'retry_lane', 'retry_due_at', 'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at']);
 $renewal->fill(['operation_key'=>'departure-render-renewal','action'=>'renew','invoice_id'=>$invoice->id,'state'=>'awaiting_payment','base_expires_at'=>$d->provider_expires_at]);$renewal->save();
 writePanelPage($out.'/staff-invoice.html',Livewire\Livewire::actingAs($actor)->test(ViewDomain::class,['record'=>$d->id]));
 // This synthetic renewal's records don't agree with its invoice, so line 8 blocks Confirm.

@@ -17,7 +17,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry,CatalogueRate};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationWriter,Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, NativeServiceRefusal, OwnedDomains, PayCheck, PricingRule, Refunds, Reminders, RuntimePorts, RuntimeSchema, RuntimeWork, UnpaidHoldSetting, WriteHeld};
 
@@ -189,7 +189,6 @@ foreach($batch as $table=>$rows){foreach(array_chunk($rows,50) as $chunk){DB::ta
 DB::transaction(static function () use ($settled,$clock): void {
     $writer=new OperationWriter($clock);
     foreach(Operation::whereIn('domain_id',$settled)->get() as $op){
-        AcquisitionResultSchema::insert((int)$op->id);
         same(Transition::Applied,$writer->recordTerminal((int)$op->id,'unpaid_closed',UnpaidAcquisitionProof::terminalEvidence($op)),'Record settled closure');
     }
 });

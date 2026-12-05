@@ -5,7 +5,7 @@ require __DIR__.'/acquisition-retirement.php';
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Service};
 use Illuminate\Support\Facades\{Cache, DB, Event, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema, OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, PricingRule, Refunds, RuntimeSchema};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
@@ -38,7 +38,6 @@ $make=static function(int $owner,string $mode)use($rows,$seed,$seedDomain,$inser
  $op->forceFill(['operation_key'=>$key,'domain_id'=>$domainId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,'state'=>'rejected','safe_code'=>$closed?UnpaidAcquisitionProof::CODE:'refund_approved','completed_at'=>$clock->now(),'policy'=>[...$seed->policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($d,$c)]]);
  $op->forceFill(['funding'=>$mode==='closed_settled'?['late_credits'=>[['payments'=>[['id'=>$paymentId,'amount_minor'=>PricingRule::minor($op->amount)]],'amount'=>$op->amount,'currency'=>'USD','to'=>'account_credit','credit_id'=>null,'at'=>$clock->now()->format(DATE_ATOM)]]]:[]]);
  $persisted=Operation::findOrFail($insert('domains_operations',$op->getAttributes()));
- AcquisitionResultSchema::insert((int) $persisted->id);
  DB::transaction(static function () use ($closed, $persisted, $clock): void {
      if (!$closed) {
          OperationTerminalProof::recordUnsent($persisted, null, $clock->now());

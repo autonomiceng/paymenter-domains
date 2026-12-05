@@ -18,14 +18,15 @@ final class AcquisitionResult
         return self::readContinuation(self::row($operation, $lock));
     }
 
-    private static function readContinuation(object $row): AcquisitionContinuation
+    private static function readContinuation(Operation $operation): AcquisitionContinuation
     {
+        $row = (object) $operation->getRawOriginal();
         return new AcquisitionContinuation(
-            (int) $row->revision,
-            $row->retry_lane === null ? null : AcquisitionLane::from($row->retry_lane),
-            $row->retry_due_at === null ? null : (int) $row->retry_due_at,
-            $row->confirmed_shortfall_at === null ? null : AcquisitionWindow::time($row->confirmed_shortfall_at),
-            self::readWindow($row),
+            (int) $row->acquisition_revision,
+            isset($row->retry_lane) ? AcquisitionLane::from($row->retry_lane) : null,
+            isset($row->retry_due_at) ? (int) $row->retry_due_at : null,
+            isset($row->confirmed_shortfall_at) ? AcquisitionWindow::time($row->confirmed_shortfall_at) : null,
+            self::readWindow($operation, $row),
         );
     }
 
@@ -67,7 +68,7 @@ final class AcquisitionResult
         }
         if ($row->retry_lane === $lane?->value && ($row->retry_due_at === null ? null : (int) $row->retry_due_at) === $dueAt
             && $row->confirmed_shortfall_at === $start) { return; }
-        self::update($operation, (int) $row->revision, [
+        self::update($operation, (int) $row->acquisition_revision, [
             'retry_lane' => $lane?->value, 'retry_due_at' => $dueAt, 'confirmed_shortfall_at' => $start,
         ]);
     }
@@ -82,21 +83,22 @@ final class AcquisitionResult
     /** The model closes the schedule in the same transaction as any terminal purchase update. */
     public static function close(Operation $operation): void
     {
-        self::query($operation)->where(fn ($q) => $q->whereNotNull('retry_lane')->orWhereNotNull('confirmed_shortfall_at'))
-            ->increment('revision', 1, [
-            'retry_lane' => null, 'retry_due_at' => null, 'confirmed_shortfall_at' => null,
-        ]);
-        $operation->clearAcquisitionResultSnapshot();
+        $row = self::row($operation, true);
+        if ($row->retry_lane !== null || $row->confirmed_shortfall_at !== null) {
+            self::update($operation, (int) $row->acquisition_revision, [
+                'retry_lane' => null, 'retry_due_at' => null, 'confirmed_shortfall_at' => null,
+            ]);
+        }
     }
 
     public static function revision(Operation $operation, bool $lock = true): int
     {
-        return (int) self::row($operation, $lock)->revision;
+        return (int) self::row($operation, $lock)->getRawOriginal('acquisition_revision');
     }
 
     public static function unclaimed(Operation $operation): bool
     {
-        return self::row($operation, true)->first_claim_at === null && self::neverAttempted($operation);
+        return self::neverAttempted($operation);
     }
 
     private static function neverAttempted(Operation $operation): bool
@@ -142,13 +144,12 @@ final class AcquisitionResult
     {
         $key = AcquisitionAttempt::key($operation->action) ?? throw new \LogicException('Acquisition required.');
         $id = (int) $operation->id;
-        $current = Operation::whereKey($id)->lockForUpdate()->firstOrFail();
         $row = self::row($operation, true);
-        $send = OperationAttempts::purchaseSend($current, true);
+        $send = OperationAttempts::purchaseSend($row, true);
         $latest = $send->latest;
-        if ($send->state === PurchaseSendState::Unresolved || (int) $row->revision !== $expectedRevision || $latest?->token != $expectedAttempt
-            || $current->transition_revision !== $operation->transition_revision || $current->state !== $operation->state
-            || $current->safe_code !== $operation->safe_code || $current->completed_at !== null) {
+        if ($send->state === PurchaseSendState::Unresolved || (int) $row->acquisition_revision !== $expectedRevision || $latest?->token != $expectedAttempt
+            || $row->transition_revision !== $operation->transition_revision || $row->state !== $operation->state
+            || $row->safe_code !== $operation->safe_code || $row->completed_at !== null) {
             throw new \DomainException('Acquisition admission changed.');
         }
         $continuation = self::readContinuation($row);
@@ -167,7 +168,7 @@ final class AcquisitionResult
         $proof = ['operation_revision' => $operation->transition_revision, 'result_revision' => $expectedRevision,
             'state' => $operation->state, 'reason' => $hold, 'prior_attempt_id' => $latest?->token->attemptId];
         if ($admission === AcquisitionAdmission::FirstClaim) {
-            if ($row->first_claim_at !== null || !self::neverAttempted($operation)
+            if (!self::neverAttempted($operation)
                 || !in_array($operation->state, ['queued', 'awaiting_payment', 'awaiting_code'], true)) {
                 throw new \DomainException('Acquisition has already claimed a worker.');
             }
@@ -179,7 +180,7 @@ final class AcquisitionResult
             $eligible = $recoveringContact
                 ? $contact !== null && $contact['claim_key'] === $expectedContact
                 : $expectedContact === null && AcquisitionRetryProof::localRecovery($operation, $now);
-            if ($row->first_claim_at === null || !$latest || !$window || $window->fits($now) || $operation->state === 'queued'
+            if (!$latest || !$window || $window->fits($now) || $operation->state === 'queued'
                 || !$send->replaceablePreSeal($now) || !self::ownsAttempt($operation, $window, $latest, true) || !$eligible) {
                 throw new \DomainException('The acquisition worker cannot be recovered.');
             }
@@ -189,7 +190,7 @@ final class AcquisitionResult
             if (!$ordinaryOrigin && !$contactOrigin && !AcquisitionRetryProof::catalogueRetry($operation)) { return AcquisitionAdmissionOutcome::Unavailable; }
             $proof['contact_operation_id'] = $contact['claim_key'] ?? null;
         } elseif ($admission === AcquisitionAdmission::ContactCorrection) {
-            if ($operation->state !== 'held' || $hold !== 'contact_details_required' || $row->first_claim_at !== null
+            if ($operation->state !== 'held' || $hold !== 'contact_details_required'
                 || !self::neverAttempted($operation) || !ContactRecovery::provenUnsent($operation)) {
                 throw new \DomainException('The acquisition hold no longer permits contact correction.');
             }
@@ -221,7 +222,7 @@ final class AcquisitionResult
             }
         }
 
-        $saveWindow = $admission === AcquisitionAdmission::FirstClaim || $row->first_claim_at !== null;
+        $saveWindow = $admission === AcquisitionAdmission::FirstClaim || $latest !== null;
         $requiresCutoff = $operation->action === 'transfer' && $admission !== AcquisitionAdmission::ContactCorrection;
         $cutoff = $requiresCutoff ? TransferInputs::deadline($operation, $now) : null;
         if ($requiresCutoff && ($cutoff === null || $cutoff <= $now)) {
@@ -236,8 +237,8 @@ final class AcquisitionResult
         $issued = $transition($now);
         if ($admission === AcquisitionAdmission::CostApproval) {
             $approval = $approve($now);$history = $operation->fresh()->policy['staff_actions'] ?? [];
-            if (($approval['approved_cost'] ?? null) !== ($current->policy['complimentary_cost_review']['amount'] ?? null)
-                || end($history) !== $approval || count($history) !== count($current->policy['staff_actions'] ?? []) + 1) {
+            if (($approval['approved_cost'] ?? null) !== ($row->policy['complimentary_cost_review']['amount'] ?? null)
+                || end($history) !== $approval || count($history) !== count($row->policy['staff_actions'] ?? []) + 1) {
                 throw new \DomainException('Acquisition cost approval changed.');
             }
             $proof['approval'] = $approval;
@@ -265,64 +266,38 @@ final class AcquisitionResult
         }
         if ($saveWindow) {
             $changes += [
-                'window_revision' => $revision,
                 'window_origin' => $admission->value,
                 'window_reason' => $hold,
                 'window_authority_id' => $authorityId,
                 'window_started_at' => OperationAttempts::at($now),
-                'window_ends_at' => OperationAttempts::at($now->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds')),
-                'transfer_input_until' => $cutoff === null ? null : OperationAttempts::at($cutoff),
-                'window_expiry_reason' => match (true) {
-                    in_array($hold, ['namesilo_account_guard', 'registrar_price_increased'], true) => $hold,
-                    $admission === AcquisitionAdmission::StaffRelease && $hold !== null && $hold !== 'processing' => $hold,
-                    default => 'write_rate_limited',
-                },
             ];
         }
-        if ($admission === AcquisitionAdmission::FirstClaim) { $changes['first_claim_at'] = OperationAttempts::at($now); }
         self::update($operation, $expectedRevision, $changes);
         return AcquisitionAdmissionOutcome::Applied;
     }
 
     private static function update(Operation $operation, int $revision, array $changes): void
     {
-        if (self::query($operation)->where('revision', $revision)->update(['revision' => $revision + 1, ...$changes]) !== 1) {
+        $changes = ['acquisition_revision' => $revision + 1, ...$changes];
+        if (DB::table('domains_operations')->where('id', $operation->id)->where('acquisition_revision', $revision)->update($changes) !== 1) {
             throw new \DomainException('Acquisition admission revision changed.');
         }
-        $operation->clearAcquisitionResultSnapshot();
+        $operation->forceFill($changes)->syncOriginalAttributes(array_keys($changes));
     }
 
-    private static function readWindow(object $row): ?AcquisitionWindow
+    private static function readWindow(Operation $operation, object $row): ?AcquisitionWindow
     {
-        if ($row->window_started_at === null) { return null; }
-        return new AcquisitionWindow(
-            (int) $row->window_revision,
-            $row->window_origin,
-            $row->window_reason,
-            (int) $row->window_authority_id,
-            AcquisitionWindow::time($row->window_started_at),
-            AcquisitionWindow::time($row->window_ends_at),
-            $row->transfer_input_until === null ? null : AcquisitionWindow::time($row->transfer_input_until),
-            $row->window_expiry_reason,
-        );
+        if (!isset($row->window_started_at)) { return null; }
+        $start = AcquisitionWindow::time($row->window_started_at);
+        return new AcquisitionWindow($row->window_origin, $row->window_reason, (int) $row->window_authority_id,
+            $start, $start->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'),
+            $operation->action === 'transfer' ? TransferInputs::deadline($operation, $start) : null);
     }
 
-    private static function row(Operation $operation, bool $lock): object
+    private static function row(Operation $operation, bool $lock): Operation
     {
-        $inTransaction = DB::transactionLevel() > 0;
-        if ($lock && !$inTransaction) {
-            throw new \LogicException('Acquisition result writes require the operation lock.');
-        }
-        $row = $inTransaction ? null : $operation->acquisitionResultSnapshot();
-        if ($row === null) {
-            $query = self::query($operation);
-            $row = ($lock ? $query->lockForUpdate() : $query)->first();
-        }
-        return $row ?: throw new \DomainException('Acquisition result unavailable.');
-    }
-
-    private static function query(Operation $operation): \Illuminate\Database\Query\Builder
-    {
-        return DB::table(AcquisitionResultSchema::TABLE)->where('operation_id', $operation->id);
+        if (!$lock) { return $operation; }
+        if (DB::transactionLevel() === 0) { throw new \LogicException('Acquisition result writes require the operation lock.'); }
+        return Operation::whereKey($operation->id)->lockForUpdate()->firstOrFail();
     }
 }

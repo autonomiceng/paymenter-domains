@@ -95,25 +95,26 @@ $unsentRefusal = static function (callable $call): void {
     try { $call(); expect(false, 'Expected finance evidence refusal'); }
     catch (\DomainException $error) { same('This request is not proven unsent.', $error->getMessage(), 'Finance evidence is the actual refusal reason'); }
 };
+require_once __DIR__.'/Support/fixture-checkpoint.php';
+$restore = nativeFixtureCheckpoint();
 foreach ([['attempt' => ['claim_key' => null]], ['attempt' => ['seal' => 'sealed']], ['attempt' => ['execution' => null]],
     ['attempt' => ['authorized_cost' => null]], ['attempt' => ['grant' => null]], ['funding' => ['claim' => null]],
     ['funding' => ['seal' => null]], ['funding' => ['grant' => null]], ['request_fingerprint' => 'digest'],
     ['started_at' => '2026-10-18 12:00:00'], ['lease_expires_at' => '2026-10-18 12:06:00']] as $evidence) {
     foreach ([$base, $management] as $target) {
-        $raw = $target->fresh()->getAttributes();
         // Prove no independent peer/state/funding blocker before EACH injected evidence case.
         if ($target->id === $base->id) {
             same('queued', ContactRecovery::replace($user, $target->id, 'Evidence-free recovery control')->state, 'Evidence-free acquisition recovers');
         } else {
             same('rejected', ContactRecovery::closeUnsent($staff, $target->id, 'Evidence-free closure control')->state, 'Evidence-free contact change closes');
         }
-        DB::table('domains_operations')->where('id', $target->id)->update($raw);
+        $restore();
         $inject($target, $evidence);
         if ($target->id === $base->id) {
             $unsentRefusal(fn () => ContactRecovery::hold($target->id));
             $unsentRefusal(fn () => ContactRecovery::replace($user, $target->id, 'Cannot readmit finance evidence'));
         } else { $unsentRefusal(fn () => ContactRecovery::closeUnsent($staff, $target->id, 'Cannot close finance evidence')); }
-        DB::table('domains_operations')->where('id', $target->id)->update($raw);
+        $restore();
     }
 }
 $closed = ContactRecovery::closeUnsent($staff, $management->id, 'Close the proven unsent contact change');

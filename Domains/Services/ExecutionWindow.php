@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
 /** Checks the independent input cutoff before an acquisition can claim or recover. */
 final class ExecutionWindow
 {
@@ -12,7 +11,7 @@ final class ExecutionWindow
     public static function pastTransferCutoff(Operation $op, \DateTimeImmutable $now): bool
     {
         if ($op->action !== 'transfer') { return false; }
-        $cutoff = AcquisitionResult::window($op)?->inputCutoff ?? TransferInputs::deadline($op, $now);
+        $cutoff = TransferInputs::deadline($op, $now);
         return $cutoff !== null && $now >= $cutoff;
     }
 

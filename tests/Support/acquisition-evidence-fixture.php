@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionLane, AcquisitionResult,
-    AcquisitionResultSchema, AcquisitionWindow, AttemptToken, OperationSchema, OperationWriter, ReadToken, SealTerms, Transition, WireOutcome};
+    AcquisitionWindow, AttemptToken, OperationSchema, OperationWriter, ReadToken, SealTerms, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Services\FundsWaits;
 
 /** These closure fixtures start from an already-confirmed provider shortfall. */
@@ -42,11 +42,9 @@ function restoreAcquisitionFixture(array $raw): void
         DB::table(OperationSchema::EVIDENCE)->where('operation_id', $raw['id'])->delete();
         DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', (clone $steps)->select('id'))->delete();
         $steps->delete();
-        DB::table('domains_operations')->where('id', $raw['id'])->update($raw);
-        if (AcquisitionAttempt::key($raw['action'])) {
-            DB::table(AcquisitionResultSchema::TABLE)->where('operation_id', $raw['id'])->delete();
-            AcquisitionResultSchema::insert((int) $raw['id']);
-        }
+        DB::table('domains_operations')->where('id', $raw['id'])->update([...$raw, 'acquisition_revision' => 0,
+            ...array_fill_keys(['retry_lane', 'retry_due_at', 'confirmed_shortfall_at', 'window_origin',
+                'window_reason', 'window_authority_id', 'window_started_at'], null)]);
     });
 }
 
@@ -65,7 +63,7 @@ function fixturePurchaseAttempt(Operation $op, DateTimeImmutable $start, ?WireOu
         if (!$seal) { return $token; }
         $origin = AcquisitionAdmission::FirstClaim;
         $authority = $writer->recordAcquisitionAdmission((int) $op->id, $origin, 1, $token, []);
-        $window = new AcquisitionWindow(1, $origin->value, null, $authority, $start, $end, null, 'write_rate_limited');
+        $window = new AcquisitionWindow($origin->value, null, $authority, $start, $end, null);
         $terms = new SealTerms($op->transition_revision, $digest, new Money($op->amount, $op->currency), 'standard', $end);
         $writer = OperationWriter::at($sealedAt ?? $start);
         same(Transition::Applied, $writer->seal($token, $terms, ['window' => $window->seal(true), 'funding' => []]), 'Fixture purchase seals');

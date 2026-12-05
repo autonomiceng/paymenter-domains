@@ -49,7 +49,7 @@ $history()->assertSuccessful()->assertSee('Request #'.$op->id)->assertDontSee('R
 // History carries each request plus its hold/release events; one and four requests perform exactly the same reads.
 $measure=static function($page){DB::enableQueryLog();DB::flushQueryLog();$page->call('$refresh')->assertSuccessful();$q=DB::getQueryLog();DB::disableQueryLog();return count($q);};
 $cell=$activity();$one=$measure($cell);$timeline=$history();$historyOne=$measure($timeline);
-for($i=1;$i<=3;$i++){$copy=$op->fresh()->replicate();$copy->operation_key='history-copy-'.$i;$copy->invoice_item_id=null;$copy->save();}
+for($i=1;$i<=3;$i++){$copy=$op->fresh()->replicate(['acquisition_revision', 'retry_lane', 'retry_due_at', 'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at']);$copy->operation_key='history-copy-'.$i;$copy->invoice_item_id=null;$copy->save();}
 $copies=Paymenter\Extensions\Servers\Domains\Models\Operation::where('operation_key','like','history-copy-%')->get();
 $cell->call('$refresh')->assertCanSeeTableRecords([$op,...$copies]);$many=$measure($cell);
 same(4,$domain->operations()->count(),'Exactly four retained requests share the domain');
