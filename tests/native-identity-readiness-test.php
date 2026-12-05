@@ -31,13 +31,13 @@ foreach(['Renewal safety','Adoption readiness','Credentials','Worker cadence','W
     same(0,$count($label),'Removed or renamed fact never appears: '.$label);
 }
 same('60, 30, 7, 1',\Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::schedule($tlds[0]->server_id)['Days before expiry'],'Default reminder display order');
-$scheduleTable=DB::table('domains_reminder_schedules');
-$scheduleTable->where('server_id',$tlds[0]->server_id)->update(['before_days'=>'[1,7,30,60]','after_days'=>'[7,1,3]']);
-$raw=$scheduleTable->where('server_id',$tlds[0]->server_id)->first();
+$schedule=static fn(?array $changes=null)=>fixtureReminderPolicy($tlds[0]->server_id,$changes);
+$schedule(['before_days'=>'[1,7,30,60]','after_days'=>'[7,1,3]']);
+$raw=$schedule();
 $sorted=\Paymenter\Extensions\Servers\Domains\Admin\Support\ReminderFacts::schedule($tlds[0]->server_id);
 same('60, 30, 7, 1',$sorted['Days before expiry'],'Saved reminders display descending');
 same('1, 3, 7',$sorted['Days after expiry'],'Saved after reminders display ascending');
-same((array)$raw,(array)$scheduleTable->where('server_id',$tlds[0]->server_id)->first(),'Display sorting never changes stored JSON');
+same((array)$raw,(array)$schedule(),'Display sorting never changes stored JSON');
 $out=$argv[1]??null;
 if($out!==null){
     expect(is_dir($out)&&is_writable($out),'Output directory required');

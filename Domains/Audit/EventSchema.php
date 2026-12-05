@@ -17,11 +17,12 @@ final class EventSchema extends TableSchema
             $t->unsignedBigInteger('subject_id')->nullable();
             $t->string('kind',64);
             $t->unsignedBigInteger('actor_id')->nullable();
+            $t->unsignedBigInteger('owner_id')->nullable();
             $t->longText('details')->nullable();
             $t->string('notice_key',64)->nullable()->unique();
             $t->index(['subject_type','subject_id','kind','id']);
             $t->index(['subject_type','subject_id','id']);
-            $t->index(['subject_type','actor_id','id']);
+            $t->index(['owner_id','id']);
         }];
     }
 }

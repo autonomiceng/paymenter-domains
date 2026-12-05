@@ -50,7 +50,7 @@ expect($reminders->remind($d->id),'Expired notice at configured three-day window
 $d->service->user->notificationsPreferences()->create(['notification_template_id'=>$template->id,'mail_enabled'=>false,'in_app_enabled'=>false]);
 $before=Mail::queued(DomainNotice::class)->count();same(false,$reminders->remind($d->id),'Native opt-out respected');
 same($before,Mail::queued(DomainNotice::class)->count(),'Opt-out queues no mail');
-same('suppressed',DB::table('domains_reminder_deliveries')->where('domain_id',$d->id)->sole()->state,'Preference outcome retained');
+same('notice_suppressed',fixtureNoticeEvents($d->id)->sole()->kind,'Preference outcome retained');
 // Mail-disable is email-only; native in-app preferences still apply.
 $d->service->user->notificationsPreferences()->delete();[$appOnly]=$make(placeholderComFixtureName('in-app-only-placeholder.com'));
 config(['settings.mail_disable'=>true]);$count=\App\Models\Notification::where('user_id',$appOnly->user_id)->count();
@@ -60,7 +60,7 @@ same($before,Mail::queued(DomainNotice::class)->count(),'Global mail-disable que
 // Customized schedules survive uninstall and schema reinstallation.
 (new Domains([]))->uninstalled();
 ReminderSchema::install();
-$row=DB::table('domains_reminder_schedules')->where('server_id',$d->server_id)->sole();same(true,(bool)$row->enabled,'Reinstall retains customized schedule');
+$row=ReminderSchedules::read($d->server_id);same(true,(bool)$row->enabled,'Reinstall retains customized schedule');
 $enable(1);$staff->role->update(['permissions'=>[\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]]);
 commerceReject(fn()=>ReminderSchedules::save($staff,$d->server_id,$row->revision,true,'1','3','revoked_role'));
 // A durable bounded cursor progresses; repeated fixed-time invocation cannot storm an account.
@@ -86,8 +86,8 @@ $handler=new class extends \Monolog\Handler\AbstractHandler {
 $logger=logger()->getLogger();$logger->pushHandler($handler);
 try {
     foreach([false,true]as$loggerFails){
-        DB::table('domains_reminder_schedules')->update(['due_at'=>$clock->now()->getTimestamp()+300]);
-        DB::table('domains_reminder_schedules')->where('server_id',$broken->server_id)->update(['due_at'=>0,'cursor'=>$broken->id-1]);
+        DB::table('domains_runtime_turns')->update(['reminder_due_at'=>$clock->now()->getTimestamp()+300]);
+        DB::table('domains_runtime_turns')->where('server_id',$broken->server_id)->update(['reminder_due_at'=>0,'reminder_cursor'=>$broken->id-1]);
         $throwOnRead=[$broken->id=>true];$handler->fail=$loggerFails;
         same($loggerFails?0:1,$reminders->sweep(1,2),'Sweep continues to healthy next domain even if warning handler throws; no duplicate notice');
         expect(DB::table('domains_obligation_alerts')->where('domain_id',$broken->id)->where('code','reminder_failed')->exists(),'Throwing reminder retains staff evidence');
@@ -95,10 +95,10 @@ try {
 }finally{$logger->popHandler();}
 same(array_fill(0,2,['level'=>\Monolog\Level::Warning,'message'=>'Domains reminder check failed.',
     'context'=>['domain_id'=>$broken->id,'exception_class'=>RuntimeException::class]]),$handler->warnings,'Warnings contain only class and domain ID, never private exception text or objects');
-expect(DB::table('domains_reminder_deliveries')->where('domain_id',$healthy->id)->where('state','accepted')->exists(),'Later holding still receives its notice');
+expect(fixtureNoticeEvents($healthy->id)->where('kind','notice_accepted')->isNotEmpty(),'Later holding still receives its notice');
 [$unmanaged]=$make(placeholderComFixtureName('unmanaged-reminder-placeholder.com'));
 DB::table('domains_domains')->where('id',$unmanaged->id)->update(['billing_managed'=>false]);
 same(false,$reminders->remind($unmanaged->id),'Unmanaged holding quietly skips before managed authority locks');
-expect(!DB::table('domains_reminder_deliveries')->where('domain_id',$unmanaged->id)->exists(),'Unmanaged holding sends no notice');
+expect(!fixtureNoticeEvents($unmanaged->id)->isNotEmpty(),'Unmanaged holding sends no notice');
 expect(!DB::table('domains_obligation_alerts')->where('domain_id',$unmanaged->id)->exists(),'Unmanaged holding creates no reminder failure alert');
 echo "Native invoice authority, scheduled/off/expired notices, preferences, retained migration and bounded cursor checks passed.\n";$nativeSuccessful=true;

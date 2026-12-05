@@ -22,10 +22,10 @@ invoice notices share the pre-payment eligibility checks with renewal funding;
 cancellation, pause, revision, anchor or sibling drift suppress the payment promise.
 
 A delivery key binds domain, generation, expiry and reminder window, or the exact
-transfer/refund operation. Template render failures are retryable before a durable
-handoff claim. Claims commit before native queue/in-app delivery outside locks.
-Acceptance means queued, never delivered. Uncertain handoff is never automatically
-replayed; staff must inspect native queue/log evidence before any manual resend.
+transfer/refund operation. Template render failures are retryable before a keyed domain event claim.
+Claims commit before native queue/in-app delivery outside locks.
+Acceptance means queued, never delivered. One conditional event update closes the claim.
+An open claim is never automatically replayed; staff must inspect native queue/log evidence before any manual resend.
 Disabled template or channel preferences suppress that window durably. Missing
 templates and temporary channel unavailability alert without consuming a claim.
 Render failures stay open until that exact notice is accepted or staff dispose of it.
@@ -53,7 +53,8 @@ Expired notices do not require a live invoice, including after unpaid retirement
 They make no
 restoration or automatic-renewal promise.
 
-Installed activation, enrollment of accounts for inspection, mandatory event notices
+Native per-server settings hold saved enrollment and reminder policy; runtime turns hold
+five-minute reminder progress independently of operation scans. Mandatory event notices
 while customer schedules are off, binding recovery, audit-cap rotation, rotation-lag
 monitoring, failure/uncertain disposition, template enrollment and route wiring,
 operational monitoring and final acceptance remain the runtime integration gate.

@@ -13,7 +13,7 @@ $billing=RenewalBillingSettings::read($server);
 $review=static fn()=>new Review($u->id,$server,null,'renewal_billing',Review::ticket($u->id,$server,null,'renewal_billing',Review::stamp($server,null)),'Turned on');
 $writes->run($review(),['scheduled'=>$billing['scheduled'],'manual'=>!$billing['manual'],'issue_days'=>$billing['issue_days'],'due_days'=>$billing['due_days'],'confirmed'=>true]);
 same('Customer can renew early turned '.(!$billing['manual']?'on':'off'),TldFacts::accountHistory($server)[0]['change'],'The Customer can renew early switch is named, not Edit renewal schedule');
-ReminderSchedules::enroll($server);$row=Illuminate\Support\Facades\DB::table('domains_reminder_schedules')->where('server_id',$server)->sole();
+ReminderSchedules::enroll($server);$row=ReminderSchedules::read($server);
 Carbon\Carbon::setTestNow($now->modify('+1 minute'));
 ReminderSchedules::save($u,$server,(int)$row->revision,false,'1,7,30,60','3','Turned off');
 // The reminder audit stamps the wall clock, not the frozen test clock, so find the row rather than read the first.
@@ -21,7 +21,7 @@ $first=array_values(array_filter(TldFacts::accountHistory($server),fn(array $r)=
 same('Reminder emails turned off',$first['change'],'A Reminder emails change is in account history');
 same(trim($u->first_name.' '.$u->last_name)?:$u->email,$first['by'],'It names who changed it');
 // A days-only change keeps the switch and lists the new days.
-Carbon\Carbon::setTestNow($now->modify('+2 minutes'));$row=Illuminate\Support\Facades\DB::table('domains_reminder_schedules')->where('server_id',$server)->sole();
+Carbon\Carbon::setTestNow($now->modify('+2 minutes'));$row=ReminderSchedules::read($server);
 ReminderSchedules::save($u,$server,(int)$row->revision,false,'1,7,30','3,10','Shorter schedule');
 $schedule=array_values(array_filter(TldFacts::accountHistory($server),fn(array $r)=>$r['change']==='Reminder schedule changed'))[0]??['reason'=>null];
 same('Days before expiry: 1, 7, 30; days after: 3, 10. Shorter schedule',$schedule['reason'],'A schedule change lists the saved days and the reason');
@@ -72,7 +72,7 @@ foreach(['broken ciphertext',Illuminate\Support\Facades\Crypt::encryptString('nu
         ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE)->assertDontSee('No changes yet');
 }
 (clone $reminder)->where('id',$last->id)->update(['details'=>$last->details]);
-Illuminate\Support\Facades\DB::table('domains_reminder_schedules')->where('server_id',$server)->delete();
+\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::settings()->where('settingable_id',$server)->delete();
 $afterRemoval=TldFacts::accountHistory($server);
 same($reminderRows,array_values(array_filter($afterRemoval,fn($r)=>str_starts_with($r['change'],'Reminder '))),'Reminder events and their details survive schedule removal');
 same(['Synthetic newest','Reminder emails turned off','Synthetic oldest','Synthetic invalid'],array_column($selected,'change'),'Parsed event times sort newest first with invalid times last');

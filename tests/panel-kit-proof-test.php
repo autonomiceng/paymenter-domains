@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules;
 $server = panelKitFixture();
 $setup = (string) getenv('DOMAINS_PANEL_SETUP');
 if ($setup !== '') { (static fn (string $file, $panel): mixed => require $file)($setup, Filament::getPanel('admin')); }
-$schedule = static fn (): object => DB::table('domains_reminder_schedules')->where('server_id', $server)->sole();
+$schedule = static fn (): object => ReminderSchedules::read( $server);
 // The days a reader sees on the Reminder schedule row and the days saved, each side of the expiry on its own.
 $days = static fn (string $html): array => panelKitShownDays(storefrontDom($html)->evaluate('string(//div[@data-domains-row][normalize-space(div[@class="domains-panel-row-k"])="Reminder schedule"]//*[@data-domains-fact])'));
 $stored = static fn (): array => panelKitSavedDays($server);

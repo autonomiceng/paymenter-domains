@@ -30,7 +30,7 @@ $checkFailure = static function (Closure $fault, string $emailAlert, array $emai
     same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',RenewalOwnership::REVIEW)->whereNull('resolved_at')->count(),'The departure review closes');
     same(1,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',$emailAlert)->whereNull('resolved_at')->count(),'Staff get one email alert');
     same(0,Mail::queued(DomainNotice::class)->count(),'No departure email is sent');
-    same($emailDeliveries,DB::table('domains_reminder_deliveries')->where('domain_id',$d->id)->orderBy('id')->pluck('state')->all(),'Only the expected delivery row is left');
+    same($emailDeliveries,fixtureNoticeEvents($d->id)->pluck('kind')->all(),'Only the expected delivery row is left');
     if($emailRestore instanceof Closure){$emailRestore();}
 };
 

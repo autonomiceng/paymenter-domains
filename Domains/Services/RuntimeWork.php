@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionEnrollment;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\{EventRetention,HistoryRetention};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionLane,AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, RefundCandidates};
@@ -82,7 +82,7 @@ final readonly class RuntimeWork
         OperationClaims::outside();if(!Schema::hasTable('domains_runtime_turns')){return;}
         // Producer enrollment can be absent after an operations-only deployment.
         if(!$operationsOnly){
-            foreach(Account::where(fn($q)=>$q->whereNotIn('server_id',DB::table('domains_reminder_schedules')->select('server_id'))
+            foreach(Account::where(fn($q)=>$q->whereNotIn('server_id',ReminderSchedules::settings()->select('settingable_id'))
                 ->orWhereNotIn('server_id',DB::table('domains_observation_queues')->select('server_id')))->orderBy('server_id')->limit(8)->get() as $a){
                 $this->attempt('enrollment',function()use($a):void {ReminderSchedules::enroll((int)$a->server_id);Runtime::observations()->enroll((int)$a->server_id);},(int)$a->server_id);
             }
@@ -148,7 +148,6 @@ final readonly class RuntimeWork
         $this->attempt('dispute_recovery',fn()=>app(DisputeRecoveries::class)->sweep());
         foreach(ObservationCandidates::next('timeout') as $ids){foreach($ids as $id){$this->attempt('timeout',fn()=>app(TransferInputs::class)->expireMissingCode((int)$id),(int)$id);}}
         $this->attempt('reminders',fn()=>app(Reminders::class)->sweep());
-        $this->attempt('history_retention',fn()=>HistoryRetention::tick($this->clock->now()->getTimestamp()));
         $this->attempt('event_retention',fn()=>EventRetention::tick($this->clock->now()->getTimestamp()));
         // Dispatch every selected account and independent producer before optional registrar I/O.
         foreach($balanceAccounts as $a){

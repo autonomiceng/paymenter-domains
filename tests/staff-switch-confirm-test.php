@@ -9,12 +9,12 @@ use Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules;
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 Auth::setUser(staffUser([Staff::VIEW,Staff::POLICY]));
 ReminderSchedules::enroll($server);
-DB::table('domains_reminder_schedules')->where('server_id',$server)->update(['enabled'=>true]);
+fixtureReminderPolicy($server,['enabled'=>true]);
 $on=ReminderAction::toggle($server);
 expect($on->isConfirmationRequired(),'The Reminder emails switch asks first');
 same(['Turn off reminder emails?','Turn off','Customers stop getting renewal reminder emails for this account’s domains until you turn this back on.'],
     [$on->getModalHeading(),$on->getModalSubmitActionLabel(),$on->getModalDescription()],'Turning reminders off says who it reaches');
-DB::table('domains_reminder_schedules')->where('server_id',$server)->update(['enabled'=>false]);
+fixtureReminderPolicy($server,['enabled'=>false]);
 $off=ReminderAction::toggle($server);
 same(['Turn on reminder emails?','Turn on'],[$off->getModalHeading(),$off->getModalSubmitActionLabel()],'Turning reminders on asks first');
 expect(str_starts_with((string)$off->getModalDescription(),'Customers start getting renewal reminder emails'),'Turning reminders on says who it reaches: '.$off->getModalDescription());

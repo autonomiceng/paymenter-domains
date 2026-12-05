@@ -7,7 +7,8 @@ use App\Models\{NotificationTemplate,ServiceCancellation};
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Price;
-use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts,ReminderSchema,ReminderSchedules,ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts,ReminderSchedules,ReminderTemplates};
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 [$d,$invoice,$op]=$make(placeholderComFixtureName('neutral-reminder-placeholder.com'));
 // New longer-term billing remains closed on signed C2; reminders must still describe already-issued legacy debt.
 require_once __DIR__.'/Support/retained-reminder-invoice.php';
@@ -17,7 +18,7 @@ $enable();expect($reminders->remind((int)$d->id),'Known multi-year invoice sends
 Mail::assertQueued(DomainNotice::class,fn($mail)=>$mail->data['years']===3&&$mail->data['domain']===$d->domain&&$mail->data['invoice']===true);
 same(false,$reminders->remind((int)$d->id),'One notice per domain/generation/expiry/window');
 $clock->instant=$clock->now()->modify('+2 days');same(false,$reminders->remind((int)$d->id),'No duplicate catch-up');
-$marker=DB::table('domains_reminder_deliveries')->sole();same('accepted',$marker->state,'Queue acceptance distinct from delivery');
+$marker=fixtureNoticeEvents()->sole();same('notice_accepted',$marker->kind,'Queue acceptance distinct from delivery');
 // Template upgrades and schedule enrollment retain staff edits and history.
 $template=NotificationTemplate::where('key','domains_domain_expiring')->sole();$template->update(['subject'=>'Customized {{ $domain }}']);
 ReminderTemplates::ensure();same('Customized {{ $domain }}',$template->fresh()->subject,'Custom template survives upgrade');
@@ -51,14 +52,14 @@ foreach($siblings as $sibling){$sibling->update(['body'=>'Custom sibling email',
 $before=$siblings->map(fn($row)=>$row->fresh()->getAttributes())->all();ReminderTemplates::ensure();
 same($before,$siblings->map(fn($row)=>$row->fresh()->getAttributes())->all(),'Other managed templates retain custom content and settings');
 
-$row=DB::table('domains_reminder_schedules')->where('server_id',$d->server_id)->first();ReminderSchedules::enroll((int)$d->server_id);
-same((array)$row,(array)DB::table('domains_reminder_schedules')->where('server_id',$d->server_id)->first(),'Custom schedule survives upgrade');
+$row=ReminderSchedules::read($d->server_id);ReminderSchedules::enroll((int)$d->server_id);
+same((array)$row,(array)ReminderSchedules::read($d->server_id),'Custom schedule survives upgrade');
 same(1,count(\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($d->server_id,'reminders')),'Schedule change has retained actor/reason/before/after audit');
 commerceReject(fn()=>ReminderSchedules::save($staff,(int)$d->server_id,1,true,'7','3','test_stale'));
 foreach([str_repeat('é',4),str_repeat('é',501),"valid\xff"] as $bad){commerceReject(fn()=>ReminderSchedules::save($staff,(int)$d->server_id,$row->revision,true,'7','3',$bad));}
 ReminderSchedules::save($staff,(int)$d->server_id,$row->revision,true,'7','3',str_repeat('🦦',500));
-$unicodeRow=DB::table('domains_reminder_schedules')->where('server_id',$d->server_id)->first();$unicodeAudit=\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($d->server_id,'reminders');same(str_repeat('🦦',500),end($unicodeAudit)['reason'],'Schedule accepts 500 Unicode characters');
-commerceReject(fn()=>ReminderSchedules::offsets('bogus,7'));ReminderSchema::install();ReminderSchema::verify();
+$unicodeRow=ReminderSchedules::read($d->server_id);$unicodeAudit=\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($d->server_id,'reminders');same(str_repeat('🦦',500),end($unicodeAudit)['reason'],'Schedule accepts 500 Unicode characters');
+commerceReject(fn()=>ReminderSchedules::offsets('bogus,7'));
 // Unknowns and missing/held obligations create staff alerts without a customer guess.
 foreach(['expiry','cost','price','held','missing'] as $case){
     [$x,$bill,$renew]=$make(placeholderComFixtureName('unknown-'.$case.'-placeholder.com'),$case!=='missing');
@@ -86,10 +87,7 @@ foreach ([false, true] as $sentBeforeUpgrade) {
             // The previous worker sent on September 17 under the UTC-converted expiry date.
             $sent = (new DateTimeImmutable('2027-09-17T12:00:00Z'))->getTimestamp();
             $identity = $ownerOff->id.':renew:'.$ownerOff->authority_generation.':2027-10-17:30';
-            DB::table('domains_reminder_deliveries')->insert([
-                'delivery_key'=>hash('sha256',$identity),'domain_id'=>$ownerOff->id,'template'=>'domains_domain_expiring',
-                'state'=>'accepted','created_at'=>$sent,'accepted_at'=>$sent,
-            ]);
+            DB::transaction(fn()=>Audit::append((int)$ownerOff->id,'notice_accepted',['template'=>'domains_domain_expiring','claimed_at'=>$sent,'at'=>gmdate(DATE_ATOM,$sent)],hash('sha256',$identity),'domain',(int)$ownerOff->user_id));
             same(false,$reminders->remind($ownerOff->id),'A reminder sent before the upgrade does not send again');
         } else {
             expect($reminders->remind($ownerOff->id),'Owner Off still receives expiry information');
@@ -119,7 +117,7 @@ expect(DB::table('domains_obligation_alerts')->where('operation_id',$renew->id)-
 // Fair durable cursors: a broken first account still gives the other its next turn.
 $enable(1);$clock->instant=new DateTimeImmutable('2027-10-11T12:00:00Z');
 $a=ReminderSchedules::next($clock->now()->getTimestamp(),1);$b=ReminderSchedules::next($clock->now()->getTimestamp(),1);
-$turns=DB::table('domains_reminder_schedules')->orderBy('server_id')->pluck('turn')->all();expect($turns[0]>0&&$turns[1]>0,'Both accounts take independent durable turns');
+$turns=DB::table('domains_runtime_turns')->orderBy('server_id')->pluck('reminder_turn')->all();expect($turns[0]>0&&$turns[1]>0,'Both accounts take independent durable turns');
 same([],ReminderSchedules::next($clock->now()->getTimestamp()),'Five-minute cadence bounds repeat sweeps');
 // Exhausted saved observation work escalates from retained phase evidence, once per holding.
 [$x]=$make(placeholderComFixtureName('observation-exhausted-placeholder.com'));$follow=$x->observation['followup'];

@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Services\StaffReason;
 use Filament\Actions\Action;
 use Filament\Forms\Components\{Hidden,TextInput,Textarea};
 use Filament\Notifications\Notification;
-use Illuminate\Support\Facades\{Auth,DB,Schema};
+use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules;
 /** Optional reminders never toggle mandatory paid-order or recorded-credit notices. */
@@ -15,7 +15,7 @@ final class ReminderAction
     /** The Reminder emails switch. The revision is the one this page showed, so a stale page is refused. */
     public static function toggle(int $server): Action
     {
-        $row=Schema::hasTable('domains_reminder_schedules')?DB::table('domains_reminder_schedules')->where('server_id',$server)->first():null;
+        $row=ReminderSchedules::read($server);
         $before=ReminderSchedules::storedDays($row?->before_days);$after=ReminderSchedules::storedDays($row?->after_days);
         // Reminders email customers, so turning them on or off asks first, as the Orders and Renewals switches do.
         $on=(bool)($row?->enabled??false);
@@ -29,7 +29,7 @@ final class ReminderAction
     }
     public static function make(int $server): Action
     {
-        $row=Schema::hasTable('domains_reminder_schedules')?DB::table('domains_reminder_schedules')->where('server_id',$server)->first():null;
+        $row=ReminderSchedules::read($server);
         $before=ReminderSchedules::storedDays($row?->before_days);$after=ReminderSchedules::storedDays($row?->after_days);
         return Action::make('reminders_'.$server)->label('Edit reminders')->color('gray')
             ->visible(fn()=>Staff::can(Staff::POLICY)&&$row!==null)

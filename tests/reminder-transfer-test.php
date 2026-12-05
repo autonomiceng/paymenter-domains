@@ -39,13 +39,13 @@ foreach([0,1] as $i){
     $inputs->expireMissingCode($op->id);config(['settings.mail_disable'=>true]);
     $queued=Mail::queued(DomainNotice::class)->count();$appCount=Notification::where('user_id',$d->user_id)->count();
     same(false,$reminders->remind($d->id),'Forced credit mail cannot fall back to app-only acceptance');
-    same(0,DB::table('domains_reminder_deliveries')->where('domain_id',$d->id)->where('template','domains_domain_order_refunded')->count(),'Unavailable forced credit mail consumes no delivery identity');
+    same(0,fixtureNoticeEvents($d->id,'domains_domain_order_refunded')->count(),'Unavailable forced credit mail consumes no delivery identity');
     expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->whereNull('resolved_at')->exists(),'Unavailable forced credit mail alerts staff');
     same($queued,Mail::queued(DomainNotice::class)->count(),'Unavailable credit mail queues nothing');
     same($appCount,Notification::where('user_id',$d->user_id)->count(),'Credit app notice waits for mandatory mail');
     config(['settings.mail_disable'=>false]);expect($reminders->remind($d->id),'Only actual account credit is notified');
     same($queued+1,Mail::queued(DomainNotice::class)->count(),'Restored forced credit mail queues exactly once');
-    same('accepted',DB::table('domains_reminder_deliveries')->where('domain_id',$d->id)->where('template','domains_domain_order_refunded')->sole()->state,'Restored credit claim is accepted');
+    same('notice_accepted',fixtureNoticeEvents($d->id,'domains_domain_order_refunded')->sole()->kind,'Restored credit claim is accepted');
     same(0,DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','template_failed')->whereNull('resolved_at')->count(),'Accepted credit resolves unavailable-mail alert');
     same(false,$reminders->remind($d->id),'Credit notice deduplicates');
     $last=Mail::queued(DomainNotice::class)->last();same('domains_domain_order_refunded',$last->emailTemplate->key,'Account credit wording');
@@ -81,11 +81,11 @@ $op=$newTransfer(placeholderComFixtureName('already-has-code-placeholder.com'),0
 // Temporary mail unavailability never consumes a mandatory notice.
 $op=$newTransfer(placeholderComFixtureName('mail-unavailable-placeholder.com'),0,true,false);config(['settings.mail_disable'=>true]);
 same(false,$reminders->remind($op->domain_id),'Unavailable forced channel alerts without a claim');
-same(0,DB::table('domains_reminder_deliveries')->where('domain_id',$op->domain_id)->count(),'Temporary unavailability is retryable');
+same(0,fixtureNoticeEvents($op->domain_id)->count(),'Temporary unavailability is retryable');
 config(['settings.mail_disable'=>false]);expect($reminders->remind($op->domain_id),'Restored forced channel can send');
 $op=$newTransfer(placeholderComFixtureName('historical-credit-placeholder.com'),0,true,false);$clock->instant=$now->modify('+30 days');$inputs->expireMissingCode($op->id);
 $clock->instant=$now->modify('+33 days');expect($reminders->remind($op->domain_id),'Never-handed old credit recovers automatically');
-same(hash('sha256',$op->domain_id.':refund:'.$op->id),DB::table('domains_reminder_deliveries')->where('domain_id',$op->domain_id)->sole()->delivery_key,'Recovery keeps original delivery key');
+same(hash('sha256',$op->domain_id.':refund:'.$op->id),fixtureNoticeEvents($op->domain_id)->sole()->notice_key,'Recovery keeps original delivery key');
 same(false,(new Reminders($clock,$bindings))->remind($op->domain_id),'Recovered overdue credit stays once-only after restart');
 $credited=$op->fresh();$credited->update(['funding'=>[...$credited->funding,'late_credits'=>[[...$credited->funding['refund'],'amount'=>'1.00']]]]);
 expect($reminders->remind($op->domain_id),'Never-handed overdue late credit also recovers');
@@ -96,7 +96,7 @@ $op=$newTransfer(placeholderComFixtureName('uncertain-mail-placeholder.com'),0,t
 EmailLog::creating(static function(){throw new RuntimeException('Synthetic queue boundary failure');});
 same(false,$reminders->remind($op->domain_id),'Handoff failure returns safely');
 same(false,(new Reminders($clock,$bindings))->remind($op->domain_id),'Restart never resends uncertain handoff');
-same('domains_domain_order_refunded',DB::table('domains_reminder_deliveries')->where('domain_id',$op->domain_id)->sole()->template,'Uncertain overdue refund retains exact delivery for review');
+same('domains_domain_order_refunded',\Paymenter\Extensions\Servers\Domains\Audit\Audit::details(fixtureNoticeEvents($op->domain_id)->sole())['template'],'Uncertain overdue refund retains exact delivery for review');
 same($before,Mail::queued(DomainNotice::class)->count(),'No replay after handoff failure');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','delivery_uncertain')->exists(),'Handoff uncertainty visible');
 // Email Logs follows the real send, because native logging skips these mail classes.

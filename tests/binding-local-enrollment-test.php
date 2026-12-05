@@ -107,7 +107,7 @@ try {
     }
 } finally { $conn->setQueryGrammar($grammar); }
 same($before, count($wire->calls), 'Credential checks never contact the registrar');
-foreach (Server::findOrFail(10)->settings()->get() as $setting) {
+foreach (Server::findOrFail(10)->settings()->where('key', '!=', \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::KEY)->get() as $setting) {
     expect($setting->encrypted, 'Enrollment secrets, revision and audit are encrypted on first save');
     expect(!str_contains($setting->getRawOriginal('value'), 'placeholder-key-one'), 'Enrollment stores no plaintext credentials');
 }

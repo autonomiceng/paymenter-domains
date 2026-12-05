@@ -229,7 +229,7 @@ $failMarker=false;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(AdoptionEnrollment::class,$enrollment);
 $neighbor=Domain::create(['user_id'=>$other->id,'server_id'=>$d->server_id,'service_id'=>$hosting->id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'domain'=>placeholderComFixtureName('neighbor-placeholder.com'),'sld'=>'neighbor-placeholder','tld'=>'com','status'=>'cancelled']);
-DB::table('domains_runtime_turns')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'domain_cursor'=>$neighbor->id,'due_at'=>0]);
+same(1,DB::table('domains_runtime_turns')->where('server_id',$d->server_id)->update(['domain_cursor'=>$neighbor->id,'due_at'=>0]),'Account enrollment supplies the runtime turn');
 $runtime=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
 $runtime->tick();same(0,(int)DB::table('domains_runtime_turns')->value('domain_cursor'),'Exhausted cursor wraps for earlier adopted row');
 expect(!isset($d->fresh()->observation['adoption_enrollment']),'First turn only wraps cursor');

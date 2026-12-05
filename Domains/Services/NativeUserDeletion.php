@@ -53,7 +53,6 @@ final class NativeUserDeletion
                 DB::table(UserDeletionSchema::TABLE)->insert(['user_id'=>$owner,'created_at'=>now()]);
             }
             \Paymenter\Extensions\Servers\Domains\Audit\Audit::eraseOwner($owner);
-            DB::table(RetentionSchema::COLD)->where('user_id', $owner)->delete();
             User::find($owner)?->properties()->whereIn('key', [...ContactDetails::REQUIRED_PROPERTIES, 'company_name', 'address2'])->delete();
         };
         if(DB::transactionLevel()===0){DB::transaction($write);}else{$write();}

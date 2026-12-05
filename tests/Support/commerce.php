@@ -36,6 +36,7 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
         if (class_exists(\Paymenter\Extensions\Servers\Domains\Services\UserDeletionSchema::class)) { \Paymenter\Extensions\Servers\Domains\Services\UserDeletionSchema::install(); }
         // Historical installed ZIPs predate this schema; current partial fixtures need it explicitly.
         if (class_exists(\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::class)) { \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install(); }
+        \Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
     }
     if ($catalogue === null) {
         Currency::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'format' => '1,000.00', 'prefix' => '$', 'suffix' => '']);
@@ -172,4 +173,16 @@ function activeCommerceCostObservations(DateTimeImmutable $now,DateTimeImmutable
         $query=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,[$t->tld],'register');
         $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($binding,$t->tld,$costs),$ports->readOffers($query,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
     }
+}
+
+function fixtureReminderPolicy(int $server,?array $changes=null): ?object
+{
+    $q=\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::settings()->where('settingable_id',$server);
+    if($changes!==null){$q->update(['value'=>json_encode([...json_decode($q->sole()->value,true),...$changes],JSON_THROW_ON_ERROR)]);}
+    return \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::read($server);
+}
+function fixtureNoticeEvents(?int $domain=null,?string $template=null): \Illuminate\Support\Collection
+{
+    $rows=\Illuminate\Support\Facades\DB::table(\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('subject_type','domain')->where('kind','like','notice_%')->when($domain!==null,fn($q)=>$q->where('subject_id',$domain))->orderBy('id')->get();
+    return $template===null?$rows:$rows->filter(fn($r)=>\Paymenter\Extensions\Servers\Domains\Audit\Audit::details($r)['template']===$template)->values();
 }

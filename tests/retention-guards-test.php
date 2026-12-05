@@ -8,8 +8,8 @@ require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\Services\{NativeUserDeletion,RetentionSchema,StaffSettingsReview,UserDeletionSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\{EventRetention,HistoryRetention};
+use Paymenter\Extensions\Servers\Domains\Services\{NativeUserDeletion,StaffSettingsReview,UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 // Every case starts from the same installed extension, owner, other customer, server and DNS profile. Each case adds
 // its own history, money or deletion rows; the deletion cases boot the native user deletion hooks themselves.
 $nativeSuccessful=false;
@@ -46,14 +46,14 @@ same('staff_settings',DB::table(Audit::TABLE)->find($unknownId)->kind,'Unclassif
 $retryKey=hash('sha256','synthetic-retry-settings');
 DB::transaction(fn()=>Audit::append($server->id,'staff_settings',$old,$retryKey));
 $retryId=DB::table(Audit::TABLE)->where('notice_key',$retryKey)->value('id');
-DB::table(RetentionSchema::SCANS)->where('family','events')->update(['cursor'=>0]);
+DB::table('settings')->where(EventRetention::CURSOR)->update(['value'=>'0']);
 DB::unprepared("CREATE TRIGGER retention_event_fail BEFORE UPDATE ON domains_events WHEN OLD.id = ".(int)$retryId." BEGIN SELECT RAISE(ABORT, 'synthetic event failure'); END");
 try{EventRetention::tick($at);expect(false,'Event move must fail');}catch(Illuminate\Database\QueryException $e){expect(str_contains($e->getMessage(),'synthetic event failure'),'Expected event failure');}
 DB::unprepared('DROP TRIGGER retention_event_fail');
 same('staff_settings',DB::table(Audit::TABLE)->find($retryId)->kind,'Failed move retains current event');
 EventRetention::tick($at);EventRetention::tick($at);
 same('cold:staff_settings',DB::table(Audit::TABLE)->find($retryId)->kind,'Cursor wrap retries the failed event');
-same(strtotime('2025-02-28 UTC'),HistoryRetention::cutoff(strtotime('2026-03-31 UTC'),13),'Month-end cutoff does not overflow');
+same(strtotime('2025-02-28 UTC'),EventRetention::cutoff(strtotime('2026-03-31 UTC'),13),'Month-end cutoff does not overflow');
 $expiry=Carbon\CarbonImmutable::createFromTimestampUTC($now)->addYearsNoOverflow(3)->getTimestamp();
 EventRetention::tick($expiry);EventRetention::tick($expiry);
 same('cold:staff_settings',DB::table(Audit::TABLE)->find($oldId)->kind,'Three-year boundary is retained');
@@ -103,14 +103,15 @@ $fail=false;$owner->fresh()->delete();expect(!User::whereKey($owner->id)->exists
 $cases['deletion']=static function()use($fixed):void {extract($fixed);
     $pin();
 $uid=$owner->id;NativeUserDeletion::boot();
-$ownerEvent=DB::transaction(fn()=>Audit::append(123,'owner_auto_renew',['actor_id'=>$uid,'data'=>['enabled'=>true]],hash('sha256','synthetic-owner-key'),'domain'));
-$coldEvent=DB::transaction(fn()=>Audit::append(124,'owner_auto_renew',['actor_id'=>$uid],null,'domain'));DB::table(Audit::TABLE)->where('id',$coldEvent)->update(['kind'=>'cold:owner_auto_renew']);
+$ownerEvent=DB::transaction(fn()=>Audit::append(123,'notice_open',['template'=>'synthetic','claimed_at'=>now()->getTimestamp()],hash('sha256','123:erased-notice'),'domain',$uid));
+$coldEvent=DB::transaction(fn()=>Audit::append(124,'owner_auto_renew',['actor_id'=>$other->id],null,'domain',$uid));DB::table(Audit::TABLE)->where('id',$coldEvent)->update(['kind'=>'cold:owner_auto_renew']);
 $owner->properties()->create(['key'=>'phone','name'=>'Phone','value'=>'+1.2025550100']);
 $other->properties()->create(['key'=>'phone','name'=>'Phone','value'=>'+1.2025550100']);
 $deleting=$owner->fresh();$deleting->id=$other->id;$deleting->delete();
 expect($other->properties()->where('key','phone')->exists(),'Changed in-memory key cannot erase another customer contact');
-$remnant=DB::table(Audit::TABLE)->find($ownerEvent);same(['expired',null,null,null,null],[$remnant->kind,$remnant->subject_id,$remnant->actor_id,$remnant->occurred_at,$remnant->details],'Erased owner replay key retains no identity or digest');
-expect(!DB::table(Audit::TABLE)->where('id',$coldEvent)->exists(),'Cold owner history erased');
+$remnant=DB::table(Audit::TABLE)->find($ownerEvent);same(['expired',null,null,null,null,null],[$remnant->kind,$remnant->subject_id,$remnant->actor_id,$remnant->owner_id,$remnant->occurred_at,$remnant->details],'Erased owner replay key retains no identity or digest');
+expect(!DB::table(Audit::TABLE)->where('id',$coldEvent)->exists(),'Cold owner history erased despite different actor');
+same(null,DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ReminderDelivery::reserve(123,'erased-notice','synthetic',[],$owner,now()->getTimestamp())),'Erasure never permits a second claim');
 expect(DB::table(UserDeletionSchema::TABLE)->where('user_id',$uid)->exists(),'Deletion retains the fence for the erased customer');
 expect(!DB::table(UserDeletionSchema::TABLE)->where('user_id',$other->id)->exists(),'Changed in-memory key cannot fence another customer');
 DB::transaction(fn()=>NativeUserDeletion::requireOwner((int)$other->id));
@@ -135,7 +136,7 @@ try{$owner->fresh()->delete();}catch(DomainException $e){same(NativeUserDeletion
 expect(App\Models\Invoice::whereKey($invoice->id)->exists(),'Customer deletion cannot cascade retained invoices');
 expect(App\Models\User::whereKey($owner->id)->exists(),'Financial invoice still has its native owner');
 $rows=DB::table('invoices')->get()->toJson();
-HistoryRetention::tick(strtotime('2036-11-11 UTC'));
+EventRetention::tick(strtotime('2036-11-11 UTC'));
 same($rows,DB::table('invoices')->get()->toJson(),'Even after seven years money is never automatically deleted');
 };
 

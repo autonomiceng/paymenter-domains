@@ -254,7 +254,7 @@ class PanelKit extends Page implements \Filament\Tables\Contracts\HasTable
     /** The demo account's saved reminder days, read the way the account page reads them. */
     private function reminderDays(): Value
     {
-        $row = Tables::hasTable('domains_reminder_schedules') ? DB::table('domains_reminder_schedules')->where('server_id', $this->server)->first() : null;
+        $row = ReminderSchedules::read($this->server);
         if ($row === null) { return Value::state(State::NotReadYet, Reader::Staff); }
         $before = ReminderSchedules::storedDays($row->before_days);$after = ReminderSchedules::storedDays($row->after_days);
         if ($before === null || $after === null) { return Value::state(State::CouldntRead, Reader::Staff, 'Saved reminder days can\'t be read.'); }
