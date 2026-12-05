@@ -70,8 +70,8 @@ if($phase==='hold'){
         DB::beginTransaction();
         if($case==='deadlock'){
             // Enough undo makes InnoDB choose the lighter staff write as the deadlock victim.
-            $rows=array_map(static fn($i)=>['claim'=>hash('sha256','ballast-'.$name.'-'.$i)],range(1,300));
-            foreach(array_chunk($rows,100)as$chunk){DB::table('domains_dns_template_claims')->insert($chunk);}
+            $rows=array_map(static fn($i)=>['subject_type'=>'synthetic','kind'=>'ballast','subject_id'=>$i],range(1,300));
+            foreach(array_chunk($rows,100)as$chunk){DB::table('domains_events')->insert($chunk);}
         }
         DnsTemplate::whereKey($id)->lockForUpdate()->firstOrFail();
         $signal('locked');$observe();
@@ -87,15 +87,15 @@ if($phase==='hold'){
 expect($phase==='mutate','Known fixture phase');
 $state=static fn():array=>['template'=>(array)DB::table('domains_dns_templates')->where('id',$id)->first(),
     'audit'=>DB::table('domains_events')->where('subject_type','dns_profile')->where('subject_id',$id)->count(),
-    'claims'=>DB::table('domains_dns_template_claims')->count()];
+    'inventory'=>Writes::inventoryRevision()];
 $before=$state();same(1,(int)$before['template']['enabled'],'The template starts on');
-$ticket=Writes::ticket((int)$manager->id,$id,(int)$before['template']['revision'],$action);
+$revision=(int)$before['template']['revision'];
 $connection=(string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
 // With snapshot isolation on, a locking read of a row changed after the read view fails instead of reading it.
 same('OFF',DB::selectOne("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")?->Value??'OFF','Pinned MariaDB keeps repeatable-read locking reads');
 $error=$code=$old=$stale=null;
-$run=static function()use($writes,$manager,$id,$action,$ticket,&$error,&$code):void {
-    try{$writes->run($manager,$id,$action,$ticket,'Synthetic contended template change');}
+$run=static function()use($writes,$manager,$id,$action,$revision,&$error,&$code):void {
+    try{$writes->run($manager,$id,$action,$revision,'Synthetic contended template change');}
     catch(DomainException $e){$error=$e->getMessage();}catch(QueryException $e){$code=(int)($e->errorInfo[1]??0);}
 };
 if($case==='late'){
@@ -119,6 +119,6 @@ if($case==='late'){
     same($case==='timeout'?1205:1213,$code,'The waiting '.$action.' ends with the '.$case.' error');
     same(0,DB::transactionLevel(),'The failed write leaves no open transaction');
 }
-same($before,$state(),'The '.$case.' '.$action.' leaves the template, its audit and the staff claim unchanged');
+same($before,$state(),'The '.$case.' '.$action.' leaves the template, its audit and the inventory revision unchanged');
 echo json_encode(['complete'=>true,'phase'=>$phase,'case'=>$case,'action'=>$action,'prefix'=>$prefix,
     'error'=>$error,'code'=>$code])."\n";$nativeSuccessful=true;

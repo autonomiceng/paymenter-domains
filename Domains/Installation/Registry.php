@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Audit\EventSchema;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema;
-use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateClaimsSchema, DnsTemplatesSchema};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplatesSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceAlertSchema,BalanceSchema,
     EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
@@ -33,7 +33,6 @@ final class Registry
         NativeIntentSchema::class,
         BalanceSchema::class,
         PublicQuotaSchema::class,
-        DnsTemplateClaimsSchema::class,
         UserDeletionSchema::class,
         EnomLiveCallSchema::class,
         StaffAlertSchema::class,

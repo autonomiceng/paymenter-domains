@@ -87,8 +87,7 @@ class EditConfiguration extends RecordDetailPage
         $data = $this->form->getState();
         $id = (int) $this->getRecord()->id;
         try {
-            (new Writes())->run(Auth::user(), $id, 'save', Writes::ticket((int) Auth::id(), $id,
-                $this->revision, 'save', $this->defaultId), 'DNS template saved', $data);
+            (new Writes())->run(Auth::user(), $id, 'save', $this->revision, 'DNS template saved', $data, $this->defaultId);
         } catch (\Illuminate\Database\QueryException|\Illuminate\Database\Eloquent\ModelNotFoundException) {
             Notification::make()->warning()->title('Reload the template and try again.')->send();
             return;

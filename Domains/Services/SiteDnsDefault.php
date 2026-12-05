@@ -8,6 +8,7 @@ use App\Models\{Setting,User};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 /** The DNS template selected for new registrations. */
 final class SiteDnsDefault
 {
@@ -63,6 +64,7 @@ final class SiteDnsDefault
                 try{self::validateRegistrars($routing->nameservers);}catch(\DomainException){return false;}
                 // System installation has no staff actor. Quiet maintenance preserves normal staff validation.
                 $p=new DnsTemplate(['name'=>'Site DNS','nameservers'=>$routing->nameservers,'enabled'=>true,'edited_by'=>0,'reason'=>'Deployment DNS default']);
+                DnsTemplateWrites::advanceInventory();
                 $p->saveQuietly();
                 self::write($p);
                 Audit::append($p->id,'deployment_dns_default',['reason'=>'Deployment DNS default','after_revision'=>'1','data'=>['profile_id'=>$p->id],'at'=>now()],null,'dns_profile');
