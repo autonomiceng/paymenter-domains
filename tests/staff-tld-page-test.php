@@ -106,13 +106,13 @@ foreach([$page,$history] as $tab){
     $tab->assertActionVisible('override')->assertActionVisible('seller');
     $tab->mountAction('seller')->assertActionMounted('seller')->unmountAction();
 }
-$auditQuery=DB::table('domains_audit_archives')->where('server_id',$enom->server_id);
+$auditQuery=DB::table('domains_events')->where('subject_type','server')->where('subject_id',$enom->server_id);
 $auditBytes=(clone $auditQuery)->get()->map(fn($r)=>(array)$r)->all();
 try{
     $auditQuery->delete();
     same([],TldFacts::history((int)$enom->server_id,(int)$enom->id),'Empty history fixture contains no events');
     Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->assertDontSee('View all');
-}finally{DB::table('domains_audit_archives')->insert($auditBytes);}
+}finally{DB::table('domains_events')->insert($auditBytes);}
 $plain=$text($page->html());
 expect(!str_contains($plain,'grace')&&!str_contains($plain,'Redemption'),'The TLD page asks staff nothing about grace or redemption');
 expect(str_contains($plain,'OFFLINE DEMO NameSilo (synthetic) (demo data)'),'Prices: the demo account is marked as demo data');

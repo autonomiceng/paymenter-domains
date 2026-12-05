@@ -7,15 +7,13 @@ require __DIR__.'/Support/dns-template.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
-use Paymenter\Extensions\Servers\Domains\Models\DomainAudit;
-use Paymenter\Extensions\Servers\Domains\Services\{AuditArchives,AuditEvents,NativeUserDeletion,RetentionSchema,StaffSettingsReview,UserDeletionSchema};
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
+use Paymenter\Extensions\Servers\Domains\Services\{NativeUserDeletion,RetentionSchema,StaffSettingsReview,UserDeletionSchema};
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{EventRetention,HistoryRetention};
 // Every case starts from the same installed extension, owner, other customer, server and DNS profile. Each case adds
 // its own history, money or deletion rows; the deletion cases boot the native user deletion hooks themselves.
 $nativeSuccessful=false;
 extract(dnsFixture());
-// The DNS profile audit is marked with the real clock. Fix that mark so the far-future sweeps copy a fixed epoch.
-DB::table(RetentionSchema::MARKS)->where('family','domain_audit')->update(['recorded_at'=>strtotime('2026-10-18 12:00:00 UTC')]);
 // Pin each case to the prepared Carbon clocks explicitly, whatever a reset restores.
 $pinned=[Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($pinned):void{[$native,$immutable]=$pinned;Carbon\Carbon::setTestNow($native);Carbon\CarbonImmutable::setTestNow($immutable);};
@@ -30,43 +28,40 @@ $young=[...$old,'key'=>'young','at'=>gmdate(DATE_ATOM,$at-1)];$unknown=[...$old,
 $entry=['actor_id'=>$owner->id,'at'=>gmdate(DATE_ATOM,$now),'revision'=>2,'reason'=>'Synthetic saved reminder policy','before'=>['enabled'=>false],'after'=>['enabled'=>true]];
 $key=hash('sha256','synthetic-retained-settings');
 DB::transaction(static function()use($server,$old,$young,$unknown,$entry,$key):void {
-    AuditEvents::append($server->id,'staff_settings',$old,$key);
-    AuditEvents::append($server->id,'staff_settings',$young);
-    AuditEvents::append($server->id,'staff_settings',$unknown);
-    AuditEvents::append($server->id,'reminders',$entry);
+    Audit::append($server->id,'staff_settings',$old,$key);
+    Audit::append($server->id,'staff_settings',$young);
+    Audit::append($server->id,'staff_settings',$unknown);
+    Audit::append($server->id,'reminders',$entry);
 });
-$unknownId=DB::table(AuditArchives::TABLE)->where('server_id',$server->id)->where('family','staff_settings')->max('id');
-$oldId=DB::table(AuditArchives::TABLE)->where('event_key',$key)->value('id');
-HistoryRetention::tick($at);
-same(['young','unknown'],array_column(AuditEvents::recent($server->id,'staff_settings'),'key'),'Expired completed events leave current event history');
-same([],AuditEvents::recent($server->id,'reminders'),'Expired reminder policy history leaves the active event rows');
-same(2,DB::table(RetentionSchema::COLD)->where('family','audit_events')->count(),'Both event families move cold');
-$cold=DB::table(RetentionSchema::COLD)->where('family','audit_events')->where('source_id',$oldId)->sole();
-$copy=json_decode(Crypt::decryptString($cold->payload),true,64,JSON_THROW_ON_ERROR)['row'];
-same($key,$copy['event_key'],'Cold copy retains the original event identity');
-same($old,json_decode(Crypt::decryptString($copy['payload']),true,32,JSON_THROW_ON_ERROR),'Cold copy retains the exact encrypted entry');
-same('unclassified_audit_event',DB::table(RetentionSchema::MARKS)->where('family','audit_events')->where('source_id',$unknownId)->value('reason'),'Unclassified events stay active and listed');
+$unknownId=DB::table(Audit::TABLE)->where('subject_type','server')->where('subject_id',$server->id)->where('kind','staff_settings')->max('id');
+$oldId=DB::table(Audit::TABLE)->where('notice_key',$key)->value('id');
+EventRetention::tick($at);
+same(['young','unknown'],array_column(Audit::recent($server->id,'staff_settings'),'key'),'Expired completed events leave current event history');
+same([],Audit::recent($server->id,'reminders'),'Expired reminder policy history leaves the active event rows');
+same(2,DB::table(Audit::TABLE)->where('subject_type','server')->where('kind','like','cold:%')->count(),'Both event families move cold');
+$cold=DB::table(Audit::TABLE)->find($oldId);
+same($old,Audit::details($cold),'Cold copy retains the exact encrypted entry');
+same('staff_settings',DB::table(Audit::TABLE)->find($unknownId)->kind,'Unclassified events stay active');
 // Source deletion, cold payload and replay identities commit together.
 $retryKey=hash('sha256','synthetic-retry-settings');
-DB::transaction(fn()=>AuditEvents::append($server->id,'staff_settings',$old,$retryKey));
-$retryId=DB::table(AuditArchives::TABLE)->where('event_key',$retryKey)->value('id');
-DB::table(RetentionSchema::SCANS)->where('family','audit_events')->update(['cursor'=>0]);
-DB::unprepared("CREATE TRIGGER retention_event_fail BEFORE DELETE ON domains_audit_archives WHEN OLD.id = ".(int)$retryId." BEGIN SELECT RAISE(ABORT, 'synthetic event failure'); END");
-try{HistoryRetention::tick($at);expect(false,'Event move must fail');}catch(Illuminate\Database\QueryException $e){expect(str_contains($e->getMessage(),'synthetic event failure'),'Expected event failure');}
+DB::transaction(fn()=>Audit::append($server->id,'staff_settings',$old,$retryKey));
+$retryId=DB::table(Audit::TABLE)->where('notice_key',$retryKey)->value('id');
+DB::table(RetentionSchema::SCANS)->where('family','events')->update(['cursor'=>0]);
+DB::unprepared("CREATE TRIGGER retention_event_fail BEFORE UPDATE ON domains_events WHEN OLD.id = ".(int)$retryId." BEGIN SELECT RAISE(ABORT, 'synthetic event failure'); END");
+try{EventRetention::tick($at);expect(false,'Event move must fail');}catch(Illuminate\Database\QueryException $e){expect(str_contains($e->getMessage(),'synthetic event failure'),'Expected event failure');}
 DB::unprepared('DROP TRIGGER retention_event_fail');
-expect(DB::table(AuditArchives::TABLE)->where('event_key',$retryKey)->exists(),'Failed move retains current event');
-expect(!DB::table(RetentionSchema::COLD)->where('family','audit_events')->where('source_id',$retryId)->exists(),'Failed move leaves no cold duplicate');
-expect(!HistoryRetention::replayed('audit_event',$retryKey),'Failed move leaves no replay marker');
-HistoryRetention::tick($at);HistoryRetention::tick($at);
-expect(!DB::table(AuditArchives::TABLE)->where('event_key',$retryKey)->exists(),'Cursor wrap retries the failed event');
+same('staff_settings',DB::table(Audit::TABLE)->find($retryId)->kind,'Failed move retains current event');
+EventRetention::tick($at);EventRetention::tick($at);
+same('cold:staff_settings',DB::table(Audit::TABLE)->find($retryId)->kind,'Cursor wrap retries the failed event');
 same(strtotime('2025-02-28 UTC'),HistoryRetention::cutoff(strtotime('2026-03-31 UTC'),13),'Month-end cutoff does not overflow');
-HistoryRetention::tick((int)$cold->delete_after);
-expect(DB::table(RetentionSchema::COLD)->where('id',$cold->id)->exists(),'Three-year boundary is retained');
-HistoryRetention::tick((int)$cold->delete_after+1);
-expect(!DB::table(RetentionSchema::COLD)->where('id',$cold->id)->exists(),'Cold event payload expires after three years');
-DB::transaction(fn()=>AuditEvents::append($server->id,'staff_settings',$old,$key));
-expect(!DB::table(AuditArchives::TABLE)->where('event_key',$key)->exists(),'Original identity cannot replay after cold expiry');
-try{DB::transaction(fn()=>AuditEvents::append($server->id,'staff_settings',[...$old,'key'=>'changed'],$key));expect(false,'Changed event identity accepted');}
+$expiry=Carbon\CarbonImmutable::createFromTimestampUTC($now)->addYearsNoOverflow(3)->getTimestamp();
+EventRetention::tick($expiry);EventRetention::tick($expiry);
+same('cold:staff_settings',DB::table(Audit::TABLE)->find($oldId)->kind,'Three-year boundary is retained');
+EventRetention::tick($expiry+1);EventRetention::tick($expiry+1);
+same('expired',DB::table(Audit::TABLE)->find($oldId)->kind,'Cold event payload expires after three years');
+DB::transaction(fn()=>Audit::append($server->id,'staff_settings',$old,$key));
+same(1,DB::table(Audit::TABLE)->where('notice_key',$key)->count(),'Original identity cannot replay after cold expiry');
+try{DB::transaction(fn()=>Audit::append($server->id,'staff_settings',[...$old,'key'=>'changed'],$key));expect(false,'Changed event identity accepted');}
 catch(DomainException $e){same('Audit event identity changed.',$e->getMessage(),'Changed event identity still refuses after cold expiry');}
 };
 
@@ -74,33 +69,23 @@ catch(DomainException $e){same('Audit event identity changed.',$e->getMessage(),
 $cases['audit']=static function()use($fixed):void {extract($fixed);
     $pin();
 $now=1800000000;
-$a=DomainAudit::create(['subject_type'=>'dns_profile','subject_id'=>$profile->id,'user_id'=>$owner->id,'event'=>'dns_profile_saved','after_revision'=>'1','data'=>[],'created_at'=>'2020-01-01 00:00:00']);
-$legacy=DomainAudit::create(['subject_type'=>'dns_profile','subject_id'=>$profile->id,'user_id'=>$owner->id,'event'=>'dns_profile_saved','after_revision'=>'1','data'=>[],'created_at'=>'2020-01-01 00:00:00']);
-if(is_file(dirname(__DIR__).'/Domains/Services/RetentionSchema.php')){
-    DB::table(RetentionSchema::MARKS)->where('family','domain_audit')->where('source_id',$a->id)->update(['recorded_at'=>$now]);
-    DB::table(RetentionSchema::MARKS)->where('family','domain_audit')->where('source_id',$legacy->id)->delete();
-    DB::table('domains_audit')->where('id',$legacy->id)->update(['time_zone'=>null]);
-}
+$a=DB::transaction(fn()=>Audit::append($profile->id,'dns_profile_saved',['after_revision'=>'1','data'=>[],'at'=>gmdate(DATE_ATOM,$now)],null,'dns_profile'));
 $entry=['key'=>'synthetic','phase'=>'completed','action'=>'catalogue_feed','at'=>gmdate(DATE_ATOM,$now)];
 $key=hash('sha256','synthetic-catalogue-retention');
-DB::transaction(fn()=>AuditEvents::append($server->id,'catalogue_sync',$entry,$key));
-$event=DB::table(AuditArchives::TABLE)->where('event_key',$key)->value('id');
-// UTC rows written before retention have a proven instant without a recording mark.
-$utc=DomainAudit::create(['subject_type'=>'dns_profile','subject_id'=>$profile->id,'user_id'=>$owner->id,'event'=>'dns_profile_saved','after_revision'=>'1','data'=>[],'created_at'=>gmdate('Y-m-d H:i:s',$now)]);
-DB::table(RetentionSchema::MARKS)->where('family','domain_audit')->where('source_id',$utc->id)->delete();
+$event=DB::transaction(fn()=>Audit::append($server->id,'catalogue_sync',$entry,$key));
 $at=Carbon\CarbonImmutable::createFromTimestampUTC($now)->addMonthsNoOverflow(13)->getTimestamp()+1;
-HistoryRetention::tick($at);
-expect(!DomainAudit::whereKey($a->id)->exists(),'Marked ordinary audit leaves active history after thirteen months');
-expect(DomainAudit::whereKey($legacy->id)->exists(),'Unmarked mixed-zone audit stays active');
-same('unmarked_audit_time',DB::table(RetentionSchema::MARKS)->where('family','domain_audit')->where('source_id',$legacy->id)->value('reason'),'Ambiguous audit is listed explicitly');
-expect(!DB::table('domains_audit_archives')->where('id',$event)->exists(),'Explicitly dated completed audit event moves to cold storage');
-expect(!DomainAudit::whereKey($utc->id)->exists(),'Earlier explicitly UTC audit moves without guessing a site zone');
-$bad=DB::table('domains_audit_archives')->insertGetId(['server_id'=>$server->id,'family'=>'catalogue_sync','event_key'=>hash('sha256','synthetic-bad-event'),'payload'=>'damaged encrypted event']);
-$badDate=DB::table('domains_audit_archives')->insertGetId(['server_id'=>$server->id,'family'=>'catalogue_sync','event_key'=>hash('sha256','synthetic-bad-date'),'payload'=>Crypt::encryptString(json_encode(['key'=>'synthetic','phase'=>'completed','action'=>'catalogue_feed','at'=>'2020-02-31T00:00:00+00:00']))]);
-HistoryRetention::tick($at);HistoryRetention::tick($at);
-same('unknown_audit_time',DB::table(RetentionSchema::MARKS)->where('family','audit_events')->where('source_id',$badDate)->value('reason'),'Impossible dates are listed instead of normalized');
-expect(DB::table('domains_audit_archives')->where('id',$bad)->exists(),'Unreadable event remains active');
-same('unreadable_audit_event',DB::table(RetentionSchema::MARKS)->where('family','audit_events')->where('source_id',$bad)->value('reason'),'Unreadable event is listed without its contents');
+EventRetention::tick($at);
+same('cold:dns_profile_saved',DB::table(Audit::TABLE)->find($a)->kind,'Ordinary audit leaves active history after thirteen months');
+same('cold:catalogue_sync',DB::table(Audit::TABLE)->find($event)->kind,'Explicitly dated completed audit event moves cold');
+$row=['subject_type'=>'server','subject_id'=>$server->id,'kind'=>'catalogue_sync','occurred_at'=>gmdate('Y-m-d H:i:s',$now),'details'=>Crypt::encryptString(json_encode($entry))];
+$bad=DB::table(Audit::TABLE)->insertGetId([...$row,'details'=>'damaged encrypted event','notice_key'=>hash('sha256','synthetic-bad')]);
+$badDate=DB::table(Audit::TABLE)->insertGetId([...$row,'occurred_at'=>'2020-03-02 00:00:00','notice_key'=>hash('sha256','synthetic-bad-date'),'details'=>Crypt::encryptString(json_encode([...$entry,'at'=>'2020-02-31T00:00:00+00:00']))]);
+$partial=[DB::table(Audit::TABLE)->insertGetId($row),DB::table(Audit::TABLE)->insertGetId([...$row,'notice_key'=>'not-a-key']),DB::table(Audit::TABLE)->insertGetId([...$row,'subject_id'=>null,'notice_key'=>hash('sha256','synthetic-no-subject')])];
+$late=Carbon\CarbonImmutable::createFromTimestampUTC($now)->addYearsNoOverflow(4)->getTimestamp();
+EventRetention::tick($at);EventRetention::tick($at);EventRetention::tick($late);EventRetention::tick($late);
+same(array_fill(0,3,'catalogue_sync'),DB::table(Audit::TABLE)->whereIn('id',$partial)->orderBy('id')->pluck('kind')->all(),'Missing or malformed identities never move cold or expire');
+same('catalogue_sync',DB::table(Audit::TABLE)->find($badDate)->kind,'Impossible dates remain active instead of normalized');
+same('catalogue_sync',DB::table(Audit::TABLE)->find($bad)->kind,'Unreadable event remains active');
 };
 
 // A later native deletion failure keeps the deletion fence and the retry finishes deletion.
@@ -118,10 +103,14 @@ $fail=false;$owner->fresh()->delete();expect(!User::whereKey($owner->id)->exists
 $cases['deletion']=static function()use($fixed):void {extract($fixed);
     $pin();
 $uid=$owner->id;NativeUserDeletion::boot();
+$ownerEvent=DB::transaction(fn()=>Audit::append(123,'owner_auto_renew',['actor_id'=>$uid,'data'=>['enabled'=>true]],hash('sha256','synthetic-owner-key'),'domain'));
+$coldEvent=DB::transaction(fn()=>Audit::append(124,'owner_auto_renew',['actor_id'=>$uid],null,'domain'));DB::table(Audit::TABLE)->where('id',$coldEvent)->update(['kind'=>'cold:owner_auto_renew']);
 $owner->properties()->create(['key'=>'phone','name'=>'Phone','value'=>'+1.2025550100']);
 $other->properties()->create(['key'=>'phone','name'=>'Phone','value'=>'+1.2025550100']);
 $deleting=$owner->fresh();$deleting->id=$other->id;$deleting->delete();
 expect($other->properties()->where('key','phone')->exists(),'Changed in-memory key cannot erase another customer contact');
+$remnant=DB::table(Audit::TABLE)->find($ownerEvent);same(['expired',null,null,null,null],[$remnant->kind,$remnant->subject_id,$remnant->actor_id,$remnant->occurred_at,$remnant->details],'Erased owner replay key retains no identity or digest');
+expect(!DB::table(Audit::TABLE)->where('id',$coldEvent)->exists(),'Cold owner history erased');
 expect(DB::table(UserDeletionSchema::TABLE)->where('user_id',$uid)->exists(),'Deletion retains the fence for the erased customer');
 expect(!DB::table(UserDeletionSchema::TABLE)->where('user_id',$other->id)->exists(),'Changed in-memory key cannot fence another customer');
 DB::transaction(fn()=>NativeUserDeletion::requireOwner((int)$other->id));

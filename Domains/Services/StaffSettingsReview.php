@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation;
 use App\Models\{Role,Server,User};
 use Illuminate\Support\Facades\{Crypt,DB};
@@ -93,7 +94,7 @@ final class StaffSettingsReview
         $this->verified=$t;$this->before=$catalogueStamp!==null&&$this->action!=='default_pricing'?['snapshot'=>$catalogueStamp()]:$this->state($this->serverId,$this->tldId);
     }
     public static function used(string $key,bool $lock=false):bool
-    {return DB::table(AuditArchives::TABLE)->where('event_key',hash('sha256',$key))->when($lock,fn($q)=>$q->lockForUpdate())->exists();}
+    {return Audit::used(hash('sha256',$key),$lock);}
     /** One account's rows, in mutex order. */
     private function lockOne(): void
     {
@@ -108,14 +109,14 @@ final class StaffSettingsReview
     /** Independent recent windows: bulk syncs cannot evict staff saves. Never replay authority. */
     public static function historyRows(Server $s,bool $lock=false): array
     {
-        $rows=AuditEvents::recentById(0,'staff_settings',self::HISTORY_LIMIT,$lock)+self::historyWindow($s,'staff_settings',$lock)+self::historyWindow($s,'catalogue_sync',$lock);
+        $rows=Audit::recentById(0,'staff_settings',self::HISTORY_LIMIT,$lock)+self::historyWindow($s,'staff_settings',$lock)+self::historyWindow($s,'catalogue_sync',$lock);
         // Saves in the same second keep their write order.
         uksort($rows,static fn(int $a,int $b)=>[strtotime($rows[$a]['at']),$a]<=>[strtotime($rows[$b]['at']),$b]);
         return array_values($rows);
     }
     private static function historyWindow(Server $s,string $family,bool $lock): array
     {
-        return AuditEvents::recentById((int)$s->id,$family,self::HISTORY_LIMIT,$lock);
+        return Audit::recentById((int)$s->id,$family,self::HISTORY_LIMIT,$lock);
     }
     public function record(string $phase='completed',?array $outcome=null,array $outgoing=[]): void
     {
@@ -138,7 +139,7 @@ final class StaffSettingsReview
     {
         if(DB::transactionLevel()!==1){throw new \LogicException('Outer audit transaction required.');}
         $sync=in_array($entry['action'],['catalogue_feed','catalogue_facts','catalogue_republish','catalogue_sync'],true)||($entry['phase']??null)==='catalogue_imported';
-        AuditEvents::append((int)$s->id,$sync?'catalogue_sync':'staff_settings',$entry,$eventKey);
+        Audit::append((int)$s->id,$sync?'catalogue_sync':'staff_settings',$entry,$eventKey);
     }
     private function state(int $server,?int $tld): array
     {

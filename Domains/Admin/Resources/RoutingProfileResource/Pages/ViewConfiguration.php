@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileRes
 use Filament\Actions\Action;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Sheet;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace;
-use Paymenter\Extensions\Servers\Domains\Models\DomainAudit;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,DnsTemplateActions};
@@ -72,9 +72,9 @@ class ViewConfiguration extends RecordDetailPage
             $new->actions(Sheet::link('default_template', $default->name.' is used', RoutingProfileResource::getUrl('view', ['record' => $default])));
         }
         $trace = Trace::make(Reader::Staff);
-        $events = DomainAudit::where('subject_type', 'dns_profile')->where('subject_id', $r->id)->latest('id')->limit(Sheet::RAIL_STEPS)->get();
+        $events = Audit::rows('dns_profile',(int)$r->id,null,Sheet::RAIL_STEPS);
         foreach ($events as $event) {
-            $trace->step($event->event === 'deployment_dns_default' ? 'Deployment template added' : 'Template saved', null, $event->created_at);
+            $trace->step($event->kind === 'deployment_dns_default' ? 'Deployment template added' : 'Template saved', null, \Carbon\CarbonImmutable::parse($event->occurred_at,'UTC'));
         }
         return [Section::make('Used by', [$new]),
             Section::make('History', $events->isEmpty() ? [] : [$trace], $events->isEmpty() ? 'No history yet.' : null)];

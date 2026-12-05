@@ -1,0 +1,73 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Audit;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\{Crypt,DB};
+
+/** Encrypted, subject-scoped history. The caller supplies safe facts under the change's locks. */
+final class Audit
+{
+    public const TABLE='domains_events';
+    public static function append(int $subject,string $kind,array $entry,?string $key=null,string $type='server'): int
+    {
+        if(DB::transactionLevel()<1){throw new \LogicException('Audit transaction required.');}
+        $time=$entry['at']??now();
+        if(is_string($time)){
+            $time=new \DateTimeImmutable($time);
+            if(\DateTimeImmutable::getLastErrors()!==false){throw new \DomainException('Invalid audit time.');}
+        }
+        $at=CarbonImmutable::instance($time)->utc();
+        $entry['at']=$at->format(DATE_ATOM);
+        $actor=$entry['actor_id']??null;
+        if($type==='domain'&&(!$actor||!is_int($actor))){throw new \DomainException('Owner audit identity required.');}
+        $json=json_encode($entry,JSON_THROW_ON_ERROR);
+        $payload=Crypt::encryptString($json);
+        if(strlen($payload)>64000){throw new \DomainException('Audit entry too large. Changes held.');}
+        $key??=$type==='server'?bin2hex(random_bytes(32)):null;
+        if($key!==null&&!preg_match('/^[a-f0-9]{64}$/D',$key)){throw new \InvalidArgumentException('Invalid event identity.');}
+        $row=['subject_type'=>$type,'subject_id'=>$subject,'kind'=>$kind,'actor_id'=>$actor,'occurred_at'=>$at->format('Y-m-d H:i:s'),'details'=>$payload,'notice_key'=>$key];
+        if($key!==null){
+            $old=DB::table(self::TABLE)->where('notice_key',$key)->lockForUpdate()->first();
+            if($old){
+                $same=$old->kind==='expired'?$old->details!==null&&hash_equals($old->details,self::digest($type,$subject,$kind,$entry))
+                    :$old->subject_type===$type&&(int)$old->subject_id===$subject&&in_array($old->kind,[$kind,'cold:'.$kind],true)&&self::details($old)===$entry;
+                if(!$same){throw new \DomainException('Audit event identity changed.');}
+                return (int)$old->id;
+            }
+        }
+        return DB::table(self::TABLE)->insertGetId($row);
+    }
+    public static function digest(string $type,int $subject,string $kind,array $entry): string
+    {return hash('sha256',json_encode([$type,$subject,$kind,$entry],JSON_THROW_ON_ERROR));}
+
+    public static function details(object $row): array
+    {
+        try{$entry=json_decode(Crypt::decryptString($row->details),true,32,JSON_THROW_ON_ERROR);
+            if(!is_array($entry)){throw new \DomainException;}return $entry;
+        }catch(\Throwable){throw new \DomainException('Audit unavailable. Changes held.');}
+    }
+    public static function used(string $key,bool $lock=false): bool
+    {return DB::table(self::TABLE)->where('notice_key',$key)->when($lock,fn($q)=>$q->lockForUpdate())->exists();}
+    public static function rows(string $type,int $subject,?string $kind,int $limit,bool $lock=false): \Illuminate\Support\Collection
+    {
+        if($limit<1||$limit>100){throw new \InvalidArgumentException('Invalid audit window.');}
+        return DB::table(self::TABLE)->where('subject_type',$type)->where('subject_id',$subject)
+            ->when($kind!==null,fn($q)=>$q->where('kind',$kind),fn($q)=>$q->where('kind','not like','cold:%'))
+            ->orderByDesc('id')->limit($limit)->when($lock,fn($q)=>$q->lockForUpdate())->get();
+    }
+    public static function recent(int $server,string $family,int $limit=50,bool $lock=false): array
+    {return array_values(self::recentById($server,$family,$limit,$lock));}
+    public static function recentById(int $server,string $family,int $limit=50,bool $lock=false): array
+    {return array_reverse(self::rows('server',$server,$family,$limit,$lock)->mapWithKeys(fn($r)=>[(int)$r->id=>self::details($r)])->all(),true);}
+    /** Erase owner history with the native deletion fence; keyed remnants can never be claimed again. */
+    public static function eraseOwner(int $owner): void
+    {
+        $q=DB::table(self::TABLE)->where('subject_type','domain')->where('actor_id',$owner);
+        (clone $q)->whereNull('notice_key')->delete();
+        $q->update(self::remnant());
+    }
+    public static function remnant(?string $digest=null): array
+    {return ['subject_type'=>'expired','subject_id'=>null,'actor_id'=>null,'occurred_at'=>null,'kind'=>'expired','details'=>$digest];}
+}

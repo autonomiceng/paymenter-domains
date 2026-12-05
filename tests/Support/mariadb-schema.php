@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Installation\{Registry,SchemaVerifier,Verification};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,DomainAuditSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{Installation};
 
 same(getenv('DB_SOCKET'), DB::connection()->getConfig('unix_socket'), 'Resolved socket belongs to this disposable fixture');
 same(getenv('DB_DATABASE'), DB::connection()->getDatabaseName(), 'Resolved database belongs to this disposable fixture');
@@ -69,17 +69,17 @@ foreach (array_keys($references) as $reference) {
     expect(!in_array($reference, $after, true), 'Every observed reference was removed');
 }
 // A reinstall can verify the baseline but must never adopt an older incomplete shape.
-Schema::drop('domains_audit');
+Schema::drop('domains_events');
 try {
     $entry->upgraded('0.0.1');
     throw new LogicException('Upgrade recreated a missing Domains table');
 } catch (RuntimeException $error) {
     same('Retained Domains table inventory differs from the installed schema.', $error->getMessage(), 'Upgrade refuses incomplete retained data');
 }
-expect(!Verification::current() && !Schema::hasTable('domains_audit'), 'Refusal leaves the incomplete shape without a verification receipt');
+expect(!Verification::current() && !Schema::hasTable('domains_events'), 'Refusal leaves the incomplete shape without a verification receipt');
 same([Registry::BASELINE], DB::table('migrations')->where('migration', 'like', '%domains%')->pluck('migration')->all(),
     'The baseline is the only recorded Domains migration');
-DomainAuditSchema::install(); Verification::run();
+\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install(); Verification::run();
 same($before, $snapshot(), 'Repairing the fixture restores the exact installed shape and rows');
 
 $server = \App\Models\Server::create(['name' => 'Result creation fixture', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]);

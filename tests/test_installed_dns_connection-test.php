@@ -29,7 +29,7 @@ $names=static fn(int $n)=>array_map(fn($i)=>sprintf('ns%02d.connection.test',$i)
 $make=static fn(int $n)=>DB::transaction(fn()=>DnsTemplate::create(['name'=>'Connection template '.$n,'nameservers'=>$names($n),
     'enabled'=>true,'edited_by'=>$staff->id,'reason'=>'Synthetic connection limit']));
 $snapshot=static fn()=>array_map(fn($table)=>DB::table($table)->orderBy('id')->get()->toJson(),[
-    'domains_domains','domains_operations','domains_dns_templates','domains_audit']);
+    'domains_domains','domains_operations','domains_dns_templates','domains_events']);
 $connect=static function(string $registrar)use($snapshot):Account {
     $before=$snapshot();$saved=fixtureBusinessRaw(SiteDnsDefault::KEY);
     $server=Server::create(['name'=>'Synthetic '.$registrar,'extension'=>'Domains','type'=>'server','enabled'=>true]);

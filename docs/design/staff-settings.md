@@ -12,18 +12,15 @@ transaction; only the same verified review instance can perform its in-flight re
 Tickets bind actor, account, TLD, action, expiry and current state. Reinstallation retains
 the events; retention outlasts every ticket. No legacy schema conversion runs.
 
-The current encrypted native setting remains bounded by 64,000 bytes. Rotation moves
-older batches into extension-owned `domains_audit_archives`, with encrypted payloads
-and an index on `(server_id, family, id)`. Reminder schedule archives use the same
-store under a separate family. Native extension calls load all server settings, so
-archives must live outside that relation. Writes read only their current batch; audit
-retention is independent of replay authority.
-Stamps and non-audit settings locks exclude the current audit and legacy archive keys
-in SQL. No archive conversion or silent repair of older development schemas runs.
-Recent history reads the current batch and latest archive only, then displays at most
-50 entries. TLD filtering applies within that recent account window, so it may show
-fewer entries; older batches remain retained. Corrupt current history refuses writes;
-corrupt older archives cannot block a safe change or force a full-history scan.
+Each review appends one encrypted event (at most 64,000 bytes) to `domains_events`.
+Its subject and kind index separates the staff, catalogue and reminder history windows
+from native settings, which upstream loads in full. Replay lookups use the unique
+notice key and do not depend on the recent window or retained payload.
+Stamps and non-audit settings locks exclude legacy audit setting keys in SQL.
+Recent history displays at most 50 records per staff or catalogue window. TLD
+filtering applies within the account window; older events remain retained according
+to the retention policy. Corrupt current history is unreadable; corrupt older
+events cannot block a safe change or force a full-history scan.
 
 Narrowing terms or pausing existing sale flags requires no catalogue acceptance proof.
 Widening bounds and restoring withdrawn sales still require explicit confirmation and
