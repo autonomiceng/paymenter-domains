@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Cache,DB};
@@ -73,7 +73,7 @@ $heldOrder=static function(string $name)use($nsNew,$grants,$execute,$sent,$clock
 // Like a page test, the reader acts as the named staff member: checkout fixtures sign the customer in.
 $actions=static function(Operation $op,App\Models\User $as):array{Auth::setUser($as);$op=$op->fresh();return collect(OperationActions::make($op,StaffOperationReview::stamp($op,$op->domain)))->keyBy(fn($a)=>$a->getName())->all();};
 $serviceStatus=fn(Operation $op)=>App\Models\Service::findOrFail($op->service_id)->status;
-$gateway=App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
+$gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
 $viaGateway=static function(Operation $op,string $receipt)use($gateway):void {
     DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>$receipt]);
 };

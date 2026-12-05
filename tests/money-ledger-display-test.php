@@ -2,13 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\{Gateway,Invoice,InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney,OwnedDomains,Refunds};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
-$gateway=Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
+$gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
 $op=$new('ledger-display-placeholder.com');$op->update(['state'=>'held','safe_code'=>'staff_review']);
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_display']);
 MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='refunded';

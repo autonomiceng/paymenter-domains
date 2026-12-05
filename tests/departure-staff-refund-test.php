@@ -2,16 +2,16 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic card returns only.
 declare(strict_types=1);
 require __DIR__.'/departure-late-receipt.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\Gateway;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney,RenewalCycles,StaffOperationReview,StaffOperations,StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 
 $nativeSuccessful=false;
-Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
+Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
 MoneyReceiptGateway::$lost=false;
 $before=$cash($owner);
-App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'MoneyReceipt','1.20','0.00','departed-staff-receipt');
+App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe','1.20','0.00','departed-staff-receipt');
 MoneyReceiptGateway::automatic($invoice->fresh(),'departed-staff-receipt',120,'pending');
 $refunds->creditRejected((int)$renewal->id);
 same(120,ReceiptReturns::outstanding($renewal->fresh()),'The departed renewal retains its in-flight card return');

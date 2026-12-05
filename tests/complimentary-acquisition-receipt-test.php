@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Helpers\ExtensionHelper;
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role, Service};
 use Illuminate\Http\Request;
@@ -106,11 +106,11 @@ DB::transaction(static function () use ($transfer, $otherReceiptId, $foreignCred
     }
 });
 // Net is zero once the ledger reserves the rest, but the owner can enter a code only after that remainder settles.
-Gateway::create(['extension' => 'MoneyReceipt', 'name' => 'Synthetic receipt ledger', 'type' => 'gateway', 'enabled' => true]);
+Gateway::create(['extension' => 'AeStripe', 'name' => 'Synthetic receipt ledger', 'type' => 'gateway', 'enabled' => true]);
 $split = $checkout(placeholderComFixtureName('comp-receipt-split-placeholder.com'), 'transfer');
 $invoice = Invoice::findOrFail($split->invoice_id); $reference = 'comp-transfer-split';
 $before = $credit();
-InvoiceTransaction::withoutEvents(static fn () => ExtensionHelper::addPayment($invoice, 'MoneyReceipt', '10.00', '0.00', $reference));
+InvoiceTransaction::withoutEvents(static fn () => ExtensionHelper::addPayment($invoice, 'AeStripe', '10.00', '0.00', $reference));
 MoneyReceiptGateway::automatic($invoice, $reference, 400, 'pending');
 app(Refunds::class)->creditRenewalReceipts((int) $invoice->id);
 same($before + 600, $credit(), 'Sweep credits only the portion available outside the pending return');

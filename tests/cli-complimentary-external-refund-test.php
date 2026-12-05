@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Helpers\ExtensionHelper;
 use App\Models\{Gateway, Invoice, InvoiceTransaction, Role, Service};
 use Illuminate\Support\Facades\Cache;
@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, Holder
 (new NativeDomainGuard(new HolderPricing($prices), $clock))->boot();
 app()->instance(Clock::class, $clock);
 $refunds = new Refunds($clock); app()->instance(Refunds::class, $refunds);
-Gateway::create(['extension' => 'MoneyReceipt', 'name' => 'Money receipt fixture', 'type' => 'gateway', 'enabled' => true]);
+Gateway::create(['extension' => 'AeStripe', 'name' => 'Money receipt fixture', 'type' => 'gateway', 'enabled' => true]);
 MoneyReceiptGateway::$lost = false;
 $staff = commerceUser();
 $staff->update(['role_id' => Role::create(['name' => 'Complimentary refund review', 'permissions' => ['admin.domains.fund']])->id]);
@@ -34,7 +34,7 @@ foreach ([400, 1000] as $returned) {
     $prior = $stateOf($op, $invoice); $before = $cash();
     $reference = 'cli-comp-refund-'.$returned;
     // Core retained the payment but the Domains after-commit handler never ran.
-    $receipt = InvoiceTransaction::withoutEvents(static fn () => ExtensionHelper::addPayment($invoice, 'MoneyReceipt', '10.00', '0.00', $reference));
+    $receipt = InvoiceTransaction::withoutEvents(static fn () => ExtensionHelper::addPayment($invoice, 'AeStripe', '10.00', '0.00', $reference));
     InvoiceTransaction::withoutEvents(static fn () => MoneyReceiptGateway::automatic($invoice, $reference, $returned));
     same($before, $cash(), 'The missed handler and external card refund add no account credit');
     $transactions = $invoice->transactions()->orderBy('id')->get()->map(static fn ($row) => $row->getRawOriginal())->all();
