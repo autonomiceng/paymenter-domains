@@ -22,7 +22,7 @@ final class Audit
         $entry['at']=$at->format(DATE_ATOM);
         $actor=$entry['actor_id']??null;
         if($type==='domain'&&(!$owner||$owner<1)){throw new \DomainException('Owner audit identity required.');}
-        $json=json_encode($entry,JSON_THROW_ON_ERROR);
+        $json=json_encode($entry,JSON_THROW_ON_ERROR);$facts=json_decode($json,true,32,JSON_THROW_ON_ERROR); // As stored: 1.0 reads back as 1.
         $payload=Crypt::encryptString($json);
         if(strlen($payload)>64000){throw new \DomainException('Audit entry too large. Changes held.');}
         $key??=$type==='server'?bin2hex(random_bytes(32)):null;
@@ -31,8 +31,8 @@ final class Audit
         if($key!==null){
             $old=DB::table(self::TABLE)->where('notice_key',$key)->lockForUpdate()->first();
             if($old){
-                $same=$old->kind==='expired'?$old->details!==null&&hash_equals($old->details,self::digest($type,$subject,$kind,$entry))
-                    :$old->subject_type===$type&&($old->owner_id===null?null:(int)$old->owner_id)===$owner&&(int)$old->subject_id===$subject&&in_array($old->kind,[$kind,'cold:'.$kind],true)&&self::details($old)===$entry;
+                $same=$old->kind==='expired'?$old->details!==null&&hash_equals($old->details,self::digest($type,$subject,$kind,$facts))
+                    :$old->subject_type===$type&&($old->owner_id===null?null:(int)$old->owner_id)===$owner&&(int)$old->subject_id===$subject&&in_array($old->kind,[$kind,'cold:'.$kind],true)&&self::details($old)===$facts;
                 if(!$same){throw new \DomainException('Audit event identity changed.');}
                 return (int)$old->id;
             }
