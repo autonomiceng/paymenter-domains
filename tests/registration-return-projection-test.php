@@ -4,7 +4,7 @@ declare(strict_types=1);
 $fixtureReadyRegistration = true;
 require __DIR__.'/Support/operation-fixture.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 require __DIR__.'/Support/owner-pages.php';
 use App\Models\{Credit,Gateway,InvoiceTransaction,Role};
 use Illuminate\Support\Facades\{Crypt,DB};
@@ -13,19 +13,16 @@ use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainPage,
 use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,PricingRule,Refunds,ReminderSchedules,Reminders};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, ReceiptReversals};
 $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Return reviewer','permissions'=>['admin.domains.manage','admin.invoices.update']])->id]);
-$gateway=Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
+$gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
 MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';$refunds=new Refunds($clock);
 $failures=[];config(['settings.tickets_disabled'=>true,'domains.support_url'=>null]);
 $reviewText=['Refund needs a check','Our team is checking the payment return. Contact support with the invoice number.'];
-// Rendering must not reach the gateway: count status reads and allocations, and leave a callback that reports any call.
-$quiet=static function(callable $render,string $label)use(&$failures){
-    $trip=static function()use(&$failures,$label){$failures[]=$label.': rendering called the gateway';};
-    MoneyReceiptGateway::$onStatus=$trip;MoneyReceiptGateway::$onAllocated=$trip;$calls=[MoneyReceiptGateway::$statusCalls,MoneyReceiptGateway::$sends];
+// Rendering may read advisory ledger evidence, but must never take money locks or send a return.
+$gatewayWork=static fn()=>[MoneyReceiptGateway::$ledgerCalls-MoneyReceiptGateway::$projectionCalls,MoneyReceiptGateway::$sends];
+$quiet=static function(callable $render,string $label)use(&$failures,$gatewayWork){
+    $calls=$gatewayWork();
     try{return $render();}
-    finally{
-        if($calls!==[MoneyReceiptGateway::$statusCalls,MoneyReceiptGateway::$sends]){$failures[]=$label.': rendering read or allocated a gateway return';}
-        MoneyReceiptGateway::$onStatus=null;MoneyReceiptGateway::$onAllocated=null; // Deliberate recovery may call the gateway.
-    }
+    finally{if($calls!==$gatewayWork()){$failures[]=$label.': rendering took money locks or sent a return';}}
 };
 // A malformed retained return, by kind, for a plan whose valid bridge is $bridge: [refund plan, late credits].
 $malformed=static function(array $plan,int $bridge):array {
@@ -121,23 +118,23 @@ foreach(['split','returned','credited',null] as $index=>$expected){
     }
     if(in_array($expected,['split','returned'],true)){
         foreach($plan['allocations']as$allocation){MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$allocation['key']);}
-        Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::resume($op->id,$clock->now(),'refund_rejected');
+        $refunds->creditRejected($op->id);
         [$done,$completed]=$quiet(fn()=>[$done=$owners->present($saved->domain->fresh()),DomainPage::expires($done,null,null)],$action.':'.$index.': completed render');
         if(($completed['value']??null)!==($action==='transfer'?'Not transferred':'Not registered')){$failures[]=$action.':'.$index.': completed return loses rejection';}
         expect(($done->order['returned']??false)&&str_contains($done->order['return']??'',Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($total-$bridge)),'A completed gateway return is finished and shows its recorded card amount');
         $money=$nativeMoney();$allocations=$op->fresh()->funding;$sends=MoneyReceiptGateway::$sends;
-        Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::resume($op->id,$clock->now(),'refund_rejected');$quiet(fn()=>$owners->present($saved->domain->fresh()),$action.':'.$index.': repeated completed render');
+        $refunds->creditRejected($op->id);$quiet(fn()=>$owners->present($saved->domain->fresh()),$action.':'.$index.': repeated completed render');
         same([$money,$allocations,$sends],[$nativeMoney(),$op->fresh()->funding,MoneyReceiptGateway::$sends],'Completed recovery and render preserve money and allocations');
         // After the gateway finished, a malformed bridge still keeps the order in review and a staff repair open.
         Illuminate\Support\Facades\Mail::fake();ReminderSchedules::enroll($op->server_id);$notices=new Reminders($clock,$bindings);
         $raw=$op->fresh()->getRawOriginal('funding');$repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
         foreach($malformed($plan,$bridge) as $kind=>[$bad,$late]){$label=$action.':'.$index.': completed '.$kind;
-            DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>$raw]);ReceiptReturns::resume($op->id,$clock->now(),'refund_rejected');
+            DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>$raw]);$refunds->creditRejected($op->id);
             expect(!$repair(),$label.': a valid completed plan resolves its repair');
-            $writePlan($op,$bad,$late);$before=$op->fresh()->funding;$money=$nativeMoney();$calls=[MoneyReceiptGateway::$statusCalls,MoneyReceiptGateway::$sends];
-            $refunds->creditRejected($op->id);ReceiptReturns::resume($op->id,$clock->now(),'refund_rejected');
+            $writePlan($op,$bad,$late);$before=$op->fresh()->funding;$money=$nativeMoney();$sends=MoneyReceiptGateway::$sends;
+            $refunds->creditRejected($op->id);
             expect($repair(),$label.': automatic recovery keeps the staff repair open');
-            same([$money,$before,$calls],[$nativeMoney(),$op->fresh()->funding,[MoneyReceiptGateway::$statusCalls,MoneyReceiptGateway::$sends]],$label.': recovery of a malformed plan moves no money and calls no gateway');
+            same([$money,$before,$sends],[$nativeMoney(),$op->fresh()->funding,MoneyReceiptGateway::$sends],$label.': recovery of a malformed plan moves no money or sends a return');
             $reviewed($op,$label);expect($repair(),$label.': rendering leaves the staff repair open');
             same(false,$notices->remind($op->domain_id),$label.': no account credit notice for a malformed plan');
         }

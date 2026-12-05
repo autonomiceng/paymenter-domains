@@ -32,7 +32,7 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
         if(self::$conflicts>0){self::$conflicts--; $e=new PDOException('Synthetic contention');$e->errorInfo=['40001',1213,'Synthetic'];throw $e;}
         if (self::$unreadable) { throw new RuntimeException('Synthetic unreadable ledger'); }
         $ledger = self::$ledger;
-        if ($extension==='InvariantReceipt') { $ledger=[...$ledger,...array_filter(parent::receiptLedger($invoice),fn($r)=>$r['state']==='void')]; }
+        if ($extension==='InvariantReceipt') { $ledger=[...$ledger,...parent::receiptLedger($invoice)]; }
         foreach (self::$observations as $receipt=>$observations) {
             foreach ($observations as $o) {
                 if ($o['invoice_id'] === (int)$invoice->id && InvoiceTransaction::where('invoice_id',$invoice->id)
@@ -477,14 +477,10 @@ InvoiceTransaction::create(['invoice_id'=>$orphanInvoice->id, 'amount'=>'2.00', 
 foreach (['synthetic_known'=>100, 'synthetic_before_native'=>200] as $receipt=>$minor) {
     MoneyReceiptGateway::automatic($orphanInvoice, $receipt, $minor, 'pending');
 }
+InvariantReceiptGateway::$ledger = [];
 same(null, $refunds->creditRejected($orphanOp->id), 'Posted receipts adopt the existing pending gateway returns');
 same(2, count($orphanOp->fresh()->funding['late_credits'][0]['allocations']), 'Both gateway returns are retained once');
-foreach (InvariantReceiptGateway::$ledger as &$entry) {
-    MoneyReceiptGateway::complete($orphanInvoice, $entry['payment_intent_id'].':excess');
-    $entry = [...$entry, ...MoneyReceiptGateway::$returns[$entry['payment_intent_id'].':excess']];
-    $entry['return_key'] = $entry['key'];
-}
-unset($entry);
+foreach (['synthetic_known','synthetic_before_native'] as $receipt) { MoneyReceiptGateway::complete($orphanInvoice, $receipt.':excess'); }
 same(['amount'=>'3.00','currency'=>'USD'], $refunds->creditRejected($orphanOp->id), 'Posted gateway receipts finish through their existing returns');
 same(null, $refunds->creditRejected($orphanOp->id), 'Completed orphan handoff replays without another payout');
 same($orphanBefore, $balance(), 'Gateway-owned money is never also credited by Domains');

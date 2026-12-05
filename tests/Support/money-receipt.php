@@ -4,24 +4,28 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     public static array $returns=[];public static bool $lost=true;public static int $sends=0;public static ?\Closure $onAllocated=null;
-    public static string $outcome='refunded';public static ?\Closure $onStatus=null;public static int $statusCalls=0;
+    public static string $outcome='refunded';public static ?\Closure $onStatus=null;public static int $statusCalls=0,$ledgerCalls=0,$projectionCalls=0;
     public static array $claimed=[];private static ?int $scope=null;
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
-    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {return $this->receiptLedger($invoice);}
+    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {self::$projectionCalls++;return $this->receiptLedger($invoice);}
     public function receiptLedger(\App\Models\Invoice $invoice):array {
-        $ledger=[];
+        self::$ledgerCalls++;$ledger=[];
         foreach(self::$returns as $key=>$result){
             $excess=str_ends_with($key,':excess');
-            if(!$excess&&$result['state']!=='void'){continue;}
             $receipt=$excess?substr($key,0,-7):$result['receipt'];
-            if(!\App\Models\InvoiceTransaction::where('invoice_id',$invoice->id)->where('transaction_id',$receipt)->exists()){continue;}
+            if(($result['invoice_id']??(int)$invoice->id)!==(int)$invoice->id||!$invoice->transactions()->where('transaction_id',$receipt)->where('amount','>',0)->exists()){continue;}
             $ledger[]=[...$result,'invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'currency'=>$invoice->currency_code,
                 'payment_intent_id'=>$receipt,'allocation_key'=>$excess?'excess':$key,'return_key'=>$result['key']];
         }
         return $ledger;
     }
+    public function autoPayDefault(\App\Models\User $user,bool $lock=false):?array {return null;}
+    public function lostDisputes(int $afterAt,string $afterKey,int $limit):array {return [];}
+    public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
+    public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array {return [];}
     public function receiptReturnStatus(\App\Models\Invoice $invoice,string $receipt,string $key):?array {
         self::$statusCalls++;$result=self::$returns[$key==='excess'?$receipt.':excess':$key]??null;
+        if($result&&(($result['invoice_id']??(int)$invoice->id)!==(int)$invoice->id||($result['receipt']??$receipt)!==$receipt)){return null;}
         $next=self::$onStatus;self::$onStatus=null;$next?->__invoke();return $result;
     }
     /** Mirrors AE Stripe: the scope opens the outer transaction and a rollback leaves no reservation behind. */
@@ -54,9 +58,9 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
         if(!isset(self::$returns[$key])){
             $used=array_sum(array_map(fn($r)=>$r['amount_minor'],array_filter(self::$returns,fn($r,$k)=>$r['state']!=='void'&&(($r['receipt']??null)===$receipt||$k===$receipt.':excess'),ARRAY_FILTER_USE_BOTH)));
             abort_unless($minor<=self::$claimed[$receipt]-$used,409);
-            self::$sends++;self::$returns[$key]=['state'=>'reserved','amount_minor'=>$minor,'refund_id'=>null,'key'=>'fixture-return:'.$key,'receipt'=>$receipt];
+            self::$sends++;self::$returns[$key]=['state'=>'reserved','amount_minor'=>$minor,'refund_id'=>null,'key'=>'fixture-return:'.$key,'receipt'=>$receipt,'invoice_id'=>(int)$invoice->id];
             DB::afterCommit(function()use($invoice,$key):void {
-                self::$returns[$key]=[...self::$returns[$key],'state'=>self::$outcome,'refund_id'=>self::$outcome==='void'?null:'synthetic-return'];
+                self::$returns[$key]=[...self::$returns[$key],'state'=>self::$outcome,'refund_id'=>self::$outcome==='void'?null:'synthetic-return:'.$key];
                 if(self::$outcome==='refunded'){self::complete($invoice,$key);}
                 $next=self::$onAllocated;self::$onAllocated=null;$next?->__invoke();
             });
@@ -66,7 +70,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     }
     public static function automatic(\App\Models\Invoice $invoice,string $receipt,int $minor,string $state='refunded'):void {
         $key=$receipt.':excess';self::$sends++;
-        self::$returns[$key]=['state'=>$state,'amount_minor'=>$minor,'refund_id'=>'synthetic-auto-return','key'=>'fixture-return:'.$key];
+        self::$returns[$key]=['state'=>$state,'amount_minor'=>$minor,'refund_id'=>'synthetic-auto-return:'.$receipt,'key'=>'fixture-return:'.$key,'receipt'=>$receipt,'invoice_id'=>(int)$invoice->id];
         if($state==='refunded'){self::complete($invoice,$key);}
     }
     public static function credit(\App\Models\Invoice $invoice,string $key):void {
@@ -74,14 +78,14 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
         DB::transaction(function()use($invoice,$key):void {
             $credit=\App\Models\Credit::firstOrCreate(['user_id'=>$invoice->user_id,'currency_code'=>$invoice->currency_code],['amount'=>'0.00']);
             $credit->update(['amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($credit->amount)+self::$returns[$key]['amount_minor'])]);
-            $row=\App\Models\InvoiceTransaction::where('transaction_id',self::$returns[$key]['key'])->lockForUpdate()->firstOrFail();
+            $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['key'])->lockForUpdate()->firstOrFail();
             DB::table('invoice_transactions')->where('id',$row->id)->update(['is_credit_transaction'=>true]);
         });
         self::$returns[$key]['state']='credited';
     }
     public static function complete(\App\Models\Invoice $invoice,string $key):void {
-        if(!\App\Models\InvoiceTransaction::where('transaction_id',self::$returns[$key]['key'])->exists()){
-            \App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(-self::$returns[$key]['amount_minor']),'fee'=>'0.00','status'=>'succeeded','transaction_id'=>self::$returns[$key]['key']]);
+        if(!$invoice->transactions()->where('transaction_id',self::$returns[$key]['key'])->exists()){
+            \App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(-self::$returns[$key]['amount_minor']),'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$invoice->transactions()->where('transaction_id',self::$returns[$key]['receipt']??substr($key,0,-7))->sole()->gateway_id,'transaction_id'=>self::$returns[$key]['key']]);
         }
         self::$returns[$key]['state']='refunded';
     }

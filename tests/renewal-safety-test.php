@@ -62,11 +62,12 @@ foreach(['topup','return','unknown'] as $case){
     same(null,$refunds->creditRejected($op->id),'Late bridge return retries once');
     expect($notices->remind($d->id),'Late bridge return receives its own customer notice');
     same(false,$notices->remind($d->id),'Late notice preserves its original delivery identity');
-    require __DIR__.'/Support/money-receipt.php';MoneyReceiptGateway::$lost=false;
-    $gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
+    require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');MoneyReceiptGateway::$lost=false;
+    $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
     InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.75','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_funds_closed']);
-    same(['amount'=>'0.75','currency'=>'USD'],$refunds->creditRejected($op->id),'A closed receipt without an automatic return gets its own reserved return');
-    same(null,$refunds->creditRejected($op->id),'Its own return is observed once');
+    $refunds->creditRejected($op->id);$refunds->creditRejected($op->id);
+    $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$invoice->id);$own=array_values(array_filter($money['ledger'],fn($r)=>$r['payment_intent_id']==='receipt_funds_closed'));
+    same([true,[[75,'refunded']] ],[$money['settled'],array_map(fn($r)=>[$r['amount_minor'],$r['state']],$own)],'The closed receipt has its own completed allocation');
     same([1,$before+50],[MoneyReceiptGateway::$sends,$credit()],'Only the original payment returned this late receipt, with no second account credit');
     expect(!DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'The own return leaves no repair alert');
 

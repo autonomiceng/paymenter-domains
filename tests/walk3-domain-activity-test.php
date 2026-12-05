@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 require __DIR__.'/Support/staff-operation-fixture.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Services\HoldingLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
@@ -11,7 +11,7 @@ expect(in_array('Cancelled',$events,true),'Activity retains the cancellation');
 expect(in_array('Credit added',$events,true),'Activity retains the completed payment return');
 // The walked order returned to its original payment, so retain that outcome too.
 $card=$held('walk3-card-activity-placeholder.com');
-$gateway=App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Receipt fixture','type'=>'gateway','enabled'=>true]);
+$gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Receipt fixture','type'=>'gateway','enabled'=>true]);
 App\Models\InvoiceTransaction::where('invoice_id',$card->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-activity-receipt']);
 MoneyReceiptGateway::$lost=false;$run($card,'refund');
 $events=array_column(array_filter(DomainHistory::entries($card->domain->fresh()),'is_array'),'event');
@@ -32,13 +32,13 @@ Illuminate\Support\Facades\DB::transaction(function()use($card,$clock):void {
     $domain=$card->domain->fresh();$l=HoldingLocks::take($domain,released:$domain->reservation_name===null);
     expect(ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$card->id),$l,$clock->now()),'The late receipt gets its own retained return plan');
 });
-ReceiptReturns::resume($card->id,$clock->now(),'refund_rejected');
+app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($card->id);
 same(false,ReceiptReturns::settled($card->fresh()),'The late return is still pending for retry settlement');
 same('Refunded',$refundEvent($card)[0]['event']??null,'A pending late return retains the earlier completed refund');
 // Settle the later receipt as credit to prove it cannot change the earlier refund destination label.
 MoneyReceiptGateway::complete($invoice,'synthetic-late-activity:excess');
 MoneyReceiptGateway::credit($invoice,'synthetic-late-activity:excess');
-ReceiptReturns::resume($card->id,$clock->now(),'refund_rejected');
+app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($card->id);
 same(true,ReceiptReturns::settled($card->fresh()),'The later return has settled');
 same('Refunded',$refundEvent($card)[0]['event']??null,'Later account credit cannot relabel the original payment refund');
 $nativeSuccessful=true;

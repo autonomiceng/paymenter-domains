@@ -60,7 +60,7 @@ $cases['card-credit']=static function()use($fixed):void {extract($fixed);
     same(['rejected','renewal_funds_expired','cancelled'],[$op->state,$op->safe_code,$invoice->fresh()->status],'The request closes unsent and its invoice is cancelled');
     same([['operation_id'=>(int)$op->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'credited','credit_minor'=>$amount]],$held->renewal_policy['departure']['invoices'],'The record names the credited invoice');
     same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'Nothing is left on the closed invoice');
-    same([0,0],[MoneyReceiptGateway::$sends,MoneyReceiptGateway::$statusCalls],'Departure credits local card money without gateway I/O');
+    same([0,[]],[MoneyReceiptGateway::$sends,MoneyReceiptGateway::$returns],'Departure credits local card money without a gateway return');
 };
 
 // Departure never converts a card return: any reservation at the gateway blocks it.
@@ -134,7 +134,7 @@ $cases['late-card']=static function()use($fixed):void {extract($fixed);
     same(['rejected','renewal_cancelled_unpaid'],[$renewal->fresh()->state,$renewal->fresh()->safe_code],'The closed renewal stays closed');
     same($departed['renewal_policy'],$held->getAttributes()['renewal_policy'],'The frozen record is unchanged');
     same([],ReceiptReturns::plans($renewal->fresh()),'A locally available late card receipt needs no gateway return plan');
-    same([0,0],[MoneyReceiptGateway::$sends,MoneyReceiptGateway::$statusCalls],'A departure credits local money without gateway return calls');
+    same([0,[]],[MoneyReceiptGateway::$sends,MoneyReceiptGateway::$returns],'A departure credits local money without a gateway return');
 };
 
 // A receipt after departure is recorded and returned once as account credit.

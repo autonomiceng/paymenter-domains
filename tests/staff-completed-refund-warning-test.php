@@ -4,7 +4,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
@@ -24,7 +24,7 @@ expect($messages->isNotEmpty(),'The refused old click gives staff a notification
 expect(!$messages->contains(fn($n)=>($n['title']??null)==='Cancelled, refund not finished'),'An old click never claims a completed refund is unfinished');
 
 // A saved gateway plan can still be pending. Hide its warning only after the same return completes.
-$gateway=App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
+$gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
 $op=$held('staff-completed-gateway-placeholder.com');
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'receipt_completed_warning']);
 MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';
@@ -33,7 +33,7 @@ expect(ReceiptReturns::outstanding($op->fresh())>0,'The gateway return is unfini
 same('Cancelled, refund not finished',OperationActions::refundPending($op->fresh(),'guard_refused')?->getTitle(),'A pending gateway return keeps its warning');
 $key=array_key_last(MoneyReceiptGateway::$returns);$sends=MoneyReceiptGateway::$sends;
 MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$key);
-$run($op->fresh(),'credit');
+app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id);
 same(0,ReceiptReturns::outstanding($op->fresh()),'The gateway return finished');
 same(null,OperationActions::refundPending($op->fresh(),'guard_refused'),'A completed gateway return needs no retry warning');
 same($sends,MoneyReceiptGateway::$sends,'Completion reuses the same return');

@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\{Gateway,InvoiceTransaction,Role};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
@@ -21,7 +21,7 @@ app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bin
 $staff=commerceUser();$role=Role::create(['name'=>'Synthetic final answer','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
 [$op,$domain,$binding,$invoice]=$makeRenewal(placeholderComFixtureName('money-recheck-renewal-placeholder.com'));
 MoneyReceiptGateway::$lost=false;
-$gateway=Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
+$gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'receipt_recheck_renewal']);
 [$engine,$renewWriter]=$compose($binding);$state->lost=true;
 same('uncertain',$engine->run($op->id,$renewWriter)->state,'Original renewal response was lost');
@@ -62,11 +62,10 @@ app()->instance(AccountBindings::class,$bindings);
 $op=$op->fresh();
 same(['rejected','refund_approved',true],[$op->state,$op->safe_code,RegistrarAnswers::unprocessed($op,$domain->fresh())],'Audited final no-order answer closes renewal');
 same(true,OperationTerminalProof::safe($op,$domain->fresh()),'Terminal proof independently accepts the final answer');
-same(['refunded'],array_column($op->funding['receipt_return_results'],'state'),'Original renewal payment was refunded');
 $rows=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->get();
 same([PricingRule::minor($op->amount),-PricingRule::minor($op->amount)],$rows->map(fn($r)=>PricingRule::minor($r->amount))->all(),'No later payment exists');
 $record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($domain->fresh()),(int)$op->invoice_id));
-same([0,true],[$record['pool'],$record['settled']],'Invoice money record proves fully settled return');
+same([0,true,['refunded']],[$record['pool'],$record['settled'],array_column($record['ledger'],'state')],'Invoice money record proves fully settled return');
 $money=$nativeMoney();$scan();$first=$open()->count();$scan();$second=$open()->count();
 $inputs=StaffDomainInputs::for([$domain->fresh()])[$domain->id];
 $visible=array_values(array_column(array_filter($inputs['alerts'],fn($a)=>$a['request']===(int)$op->id),'code'));
