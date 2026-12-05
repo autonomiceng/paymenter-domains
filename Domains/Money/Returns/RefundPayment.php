@@ -105,9 +105,10 @@ final class RefundPayment
                 $payments[] = ['id' => (int) $row->id, 'amount_minor' => $minor];
             }
         }
-        // Writers read the locked record; advisory callers read the plain projection. Either covers every peer on the invoice.
-        $advisory=$l['advisory']??false;$money=$advisory?InvoiceMoney::project((int)$invoice->id):InvoiceMoney::load($l,(int)$invoice->id);$returned=0;
-        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get() as $peer){$returned+=ReceiptReturns::completedMinor($peer,$money);}
+        // Only a peer's original-payment plan reads the owner ledger (locked for writers), so an unreadable one never undoes an approval.
+        $advisory=$l['advisory']??false;$money=null;$returned=0;
+        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get() as $peer){if(!ReceiptReturns::plans($peer)){continue;}
+            $money??=$advisory?InvoiceMoney::project((int)$invoice->id):InvoiceMoney::load($l,(int)$invoice->id);$returned+=ReceiptReturns::completedMinor($peer,$money);}
         if ($total <= 0 || $net <= 0 || $net+$returned < $total) { throw new \DomainException('Full net succeeded native funding required.'); }
         return ['invoice_id' => (int) $invoice->id, 'invoice_item_id' => (int) $item->id, 'amount' => $op->amount, 'currency' => 'USD',
             'invoice_total_minor' => $total, 'succeeded_net_minor' => $net, 'payments' => $payments];
