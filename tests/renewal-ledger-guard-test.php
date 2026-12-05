@@ -11,9 +11,10 @@ use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 class RetiredLossGateway extends \App\Classes\Extension\Gateway
 {
-    public static array $ledger=[];
+    public static array $ledger=[]; public static int $locks=0;
     public function pay(Invoice $invoice,$total){return '';}
-    public function receiptLedger(Invoice $invoice):array{return self::$ledger;}
+    public function receiptLedgerProjection(Invoice $invoice):array {return self::$ledger;}
+    public function receiptLedger(Invoice $invoice):array{self::$locks++;return self::$ledger;}
 }
 class_alias(RetiredLossGateway::class,'Paymenter\\Extensions\\Gateways\\RetiredLoss\\RetiredLoss');
 
@@ -57,6 +58,8 @@ $op->update(['funding'=>[...$op->funding,'late_credits'=>[['to'=>'account_credit
     'dispute_holds'=>[['dispute_id'=>'synthetic_retired_loss','payment_id'=>(int)$payment->id,'owed_minor'=>300,'removed_minor'=>100,'remainder_minor'=>200]]]]);
 RetiredLossGateway::$ledger=[['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$user->id,'currency'=>'USD','payment_intent_id'=>$payment->transaction_id,
     'allocation_key'=>'stripe:dispute:synthetic_retired_loss','state'=>'lost','amount_minor'=>300]];
+$beforeLocks=RetiredLossGateway::$locks;
+same([false,$beforeLocks],[\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::outdated((object)['code'=>'operation_review'],$op->fresh(),$d->operations()->get(),$d->fresh()),RetiredLossGateway::$locks],'An unsettled terminal renewal keeps its review alert without locking its receipt ledger');
 foreach([false,true] as $advisory){
     $read=fn()=>RefundPayment::retiredSettled($op->fresh(),HoldingLocks::take($d->fresh(),advisory:$advisory));
     same(true,$advisory?$read():DB::transaction($read),'Dispute remainder does not block its retired renewal cycle');

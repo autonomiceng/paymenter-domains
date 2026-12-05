@@ -63,7 +63,7 @@ final class RenewalReplacements
         $ops=$d->operations()->where('action','renew')->get()->filter(fn($op)=>array_key_exists('renewal_replacement',$op->policy??[]));
         if($ops->isEmpty()){return [];}
         $ids=$ops->pluck('invoice_id');$service=$d->service;
-        $l=['domain'=>$d,'service'=>$service,'invoices'=>\App\Models\Invoice::whereIn('id',$ids)->get(),
+        $l=['advisory'=>true,'domain'=>$d,'service'=>$service,'invoices'=>\App\Models\Invoice::whereIn('id',$ids)->get(),
             'items'=>\App\Models\InvoiceItem::whereIn('invoice_id',$ids)->get(),
             'transactions'=>\App\Models\InvoiceTransaction::whereIn('invoice_id',$ids)->get(),
             'credit'=>$service?->user?->credits()->where('currency_code','USD')->first()];

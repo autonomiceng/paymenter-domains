@@ -40,7 +40,8 @@ final class ReceiptReversals
         foreach($invoice->transactions()->where('status',InvoiceTransactionStatus::Succeeded)->with('gateway')->orderBy('id')->get() as $payment){
             if(PricingRule::minor($payment->amount)<=0||!is_string($payment->transaction_id)||$payment->transaction_id===''||!$payment->gateway
                 ||!ExtensionHelper::hasFunction($payment->gateway,'receiptReversals')){continue;}
-            foreach(ExtensionHelper::call($payment->gateway,'receiptReversals',[$invoice,$payment->transaction_id]) as $r){
+            if(!ExtensionHelper::hasFunction($payment->gateway,'receiptReversalProjection')){throw new \DomainException('Unreadable receipt reversals.');}
+            foreach(ExtensionHelper::call($payment->gateway,'receiptReversalProjection',[$invoice,$payment->transaction_id]) as $r){
                 if(($r['invoice_id']??null)!==(int)$invoice->id||($r['user_id']??null)!==(int)$invoice->user_id
                     ||($r['payment_intent_id']??null)!==$payment->transaction_id||strtoupper($r['currency']??'')!==$invoice->currency_code){
                     throw new \DomainException('Receipt reversal identity changed. Check the invoice payment.');

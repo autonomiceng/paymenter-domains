@@ -189,7 +189,13 @@ Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$longOp->id])
 
 // Gateway return facts keep their title but direct staff to the invoice/gateway, never to support.
 require __DIR__.'/Support/money-receipt.php';
-$returnGateway=App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
+class StaffPageReceiptGateway extends MoneyReceiptGateway {
+    public static int $locks=0;
+    public function receiptLedger(\App\Models\Invoice $invoice):array {self::$locks++;return parent::receiptLedger($invoice);}
+    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {return parent::receiptLedger($invoice);}
+}
+class_alias(StaffPageReceiptGateway::class,'Paymenter\Extensions\Gateways\StaffPageReceipt\StaffPageReceipt');
+$returnGateway=App\Models\Gateway::create(['extension'=>'StaffPageReceipt','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
 $returnInvoice=new App\Models\Invoice(['user_id'=>$manager->id,'currency_code'=>'USD','status'=>'paid']);$returnInvoice->send_create_email=false;$returnInvoice->save();
 $returnPayment=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$returnInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$returnGateway->id,'transaction_id'=>'synthetic_staff_return']);
 foreach(['review'=>'Refund needs a check','pending'=>'Refund processing','refunded'=>'Refunded'] as $result=>$title){
@@ -201,6 +207,7 @@ foreach(['review'=>'Refund needs a check','pending'=>'Refund processing','refund
     expect(!str_contains($facts['refund_sub'],'Contact support')&&!str_contains($facts['refund_sub'],'We are returning'),'Staff guidance does not address the customer');
     same('Refund',$facts['refund_label'],'A gateway return is named Refund, not Credit');
 }
+same(0,StaffPageReceiptGateway::$locks,'Staff request return facts never enter the locked ledger read');
 // rw-J9-1: a card refund is a refund, and its row says where the money went.
 same('Refund approved',Labels::reason('refund_approved'),'A card refund reads as a refund, not Credit approved');
 // Review: the header names the destination. Credit returns read Credit approved; only a card refund reads Refund approved.

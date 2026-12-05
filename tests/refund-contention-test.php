@@ -14,6 +14,7 @@ class ContentionCreditGateway extends \App\Classes\Extension\Gateway
 {
     public static bool $held = false;
     public function pay(Invoice $invoice, $total) { return ''; }
+    public function receiptLedgerProjection(Invoice $invoice):array {return $this->receiptLedger($invoice);}
     public function receiptLedger(Invoice $invoice): array
     {
         if (!self::$held) { return []; }

@@ -65,6 +65,9 @@ if ($blocked) {
     commerceReject(fn()=>$billing->invoice($pendingDomain->id, $user));
     MoneyReceiptGateway::complete($pendingInvoice, 'synthetic_pending_retirement:excess');
     same(['amount'=>$pending->amount,'currency'=>'USD'], $refunds->creditRejected($pending->id), 'Gateway completion is observed once');
+    MoneyReceiptGateway::$returns['synthetic_pending_retirement:excess']['state'] = 'pending'; // The gateway reopens the return.
+    $check(!RefundPayment::retiredSettled($pending->fresh(), HoldingLocks::take($pendingDomain->fresh(), advisory:true)), 'Owner choices read the gateway ledger, not retained evidence');
+    MoneyReceiptGateway::$returns['synthetic_pending_retirement:excess']['state'] = 'refunded';
     $replacement = $billing->invoice($pendingDomain->id, $user);
     expect($replacement->id !== $pendingInvoice->id, 'Completed return releases replacement billing');
     same($replacement->id, $billing->invoice($pendingDomain->id, $user)->id, 'Completed return permits only one replacement');

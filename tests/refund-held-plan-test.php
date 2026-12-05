@@ -26,7 +26,9 @@ class HeldPlanGateway extends MoneyReceiptGateway
 class HeldPlanCreditGateway extends \App\Classes\Extension\Gateway
 {
     public function pay(Invoice $invoice, $total) { return ''; }
+    public function receiptLedgerProjection(Invoice $invoice):array {return $this->receiptLedger($invoice);}
     public function receiptLedger(Invoice $invoice): array { return HeldPlanGateway::ledger($invoice, 'HeldPlanCredit'); }
+    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(Invoice $invoice, string $receipt): array { return []; }
 }
 class_alias(HeldPlanGateway::class, 'Paymenter\\Extensions\\Gateways\\HeldPlan\\HeldPlan');

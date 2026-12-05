@@ -37,6 +37,7 @@ class ReleaseGateway extends MoneyReceiptGateway
         if(self::$beforeSend){self::$beforeSend=false;throw new RuntimeException('Synthetic crash before gateway acceptance');}
         return parent::allocateReceiptReturn($invoice,$receipt,$key,$minor);
     }
+    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(Invoice $invoice,string $receipt): array
     {
         return array_map(fn($r)=>[...$r,'kind'=>'dispute','id'=>'synthetic_dispute','status'=>$r['state'],

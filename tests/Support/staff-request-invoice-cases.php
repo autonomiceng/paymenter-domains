@@ -20,6 +20,7 @@ class StaffInvoiceReversalGateway extends \App\Classes\Extension\Gateway {
     public static array $observations=[];
     public static int $reads=0;
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
+    public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array {
         self::$reads++;
         if((self::$observations[$receipt]??null)==='unreadable'){throw new RuntimeException('Synthetic gateway read failure');}
@@ -75,6 +76,7 @@ foreach(['gateway failure'=>'unreadable','missing amount'=>$row(['amount_minor'=
 // and the invoice money holds nothing more, and then names this request's own line. Otherwise the refund row keeps its next step.
 class StaffInvoiceLedgerGateway extends StaffInvoiceReversalGateway {
     public static array $ledger=[];
+    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {return $this->receiptLedger($invoice);}
     public function receiptLedger(\App\Models\Invoice $invoice):array { return self::$ledger; }
 }
 class_alias(StaffInvoiceLedgerGateway::class,'Paymenter\\Extensions\\Gateways\\StaffInvoiceLedger\\StaffInvoiceLedger');

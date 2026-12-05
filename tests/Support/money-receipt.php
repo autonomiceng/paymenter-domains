@@ -5,6 +5,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     public static array $returns=[];public static bool $lost=true;public static int $sends=0;public static ?\Closure $onAllocated=null;
     public static string $outcome='refunded';public static ?\Closure $onStatus=null;public static int $statusCalls=0;
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
+    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {return $this->receiptLedger($invoice);}
     public function receiptLedger(\App\Models\Invoice $invoice):array {
         $ledger=[];
         foreach(self::$returns as $key=>$result){
