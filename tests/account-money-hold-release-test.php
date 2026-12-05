@@ -13,9 +13,11 @@ class UnreadableHoldGateway extends MoneyReceiptGateway {
 }
 class_alias(UnreadableHoldGateway::class,'Paymenter\\Extensions\\Gateways\\UnreadableHold\\UnreadableHold');
 class LostHoldGateway extends MoneyReceiptGateway {
-    public static array $ledger=[];
-    public function receiptLedger(Invoice $invoice):array { return self::$ledger; }
+    public static array $ledger=[]; public static int $locks=0;
+    public function receiptLedger(Invoice $invoice):array { self::$locks++; return self::$ledger; }
+    public function receiptLedgerProjection(Invoice $invoice):array { return self::$ledger; }
     /** The same lost dispute as the request page's Payment row reads it. */
+    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(Invoice $invoice,string $receipt):array {
         return array_map(fn($r)=>['kind'=>'dispute','id'=>substr($r['allocation_key'],15),'status'=>$r['state'],'invoice_id'=>$r['invoice_id'],'user_id'=>$r['user_id'],
             'payment_intent_id'=>$r['payment_intent_id'],'currency'=>$r['currency'],'amount_minor'=>$r['amount_minor'],'needs_review'=>true],
@@ -85,6 +87,6 @@ $lostAct=static function()use($pendingOp,$staff):bool {
     return (bool)$row['act'];
 };
 same(true,$lostAct(),'A lost dispute needs review while its account hold is open');
-AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',$holdKey)->value('id'));
-same(false,$lostAct(),'A lost dispute needs no review once its account hold is released');
+LostHoldGateway::$locks=0; AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',$holdKey)->value('id'));
+same([false,1],[$lostAct(),LostHoldGateway::$locks],'Release reads the locked ledger once and the subsequent request needs no dispute review');
 $nativeSuccessful=true;

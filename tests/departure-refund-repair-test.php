@@ -11,6 +11,7 @@ class DepartureRepairGateway extends \App\Classes\Extension\Gateway {
     public static bool $unreadable=false;
     public static array $ledger=[];
     public function pay(Invoice $invoice,$total){return '';}
+    public function receiptLedgerProjection(Invoice $invoice):array {return $this->receiptLedger($invoice);}
     public function receiptLedger(Invoice $invoice):array {
         if(self::$unreadable){throw new DomainException('Synthetic unreadable receipt evidence.');}
         return self::$ledger;

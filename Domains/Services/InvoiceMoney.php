@@ -75,15 +75,15 @@ final class InvoiceMoney
     {
         if(DB::transactionLevel()<1||($l['advisory']??true)){throw new \LogicException('Money reads require holding locks.');}
         InvoiceScope::cover($l,$invoiceId);
-        return self::readRecord($l['invoices']->firstWhere('id',$invoiceId),$l['transactions']->where('invoice_id',$invoiceId),$peers,self::ownerHeld((int)$l['user']->id,true),$exclude);
+        return self::readRecord($l['invoices']->firstWhere('id',$invoiceId),$l['transactions']->where('invoice_id',$invoiceId),$peers,self::ownerHeld((int)$l['user']->id,true),$exclude,locked:true);
     }
-    /** Display and attention only. No recovery or payout authority. Gateway reads use their read transaction contract. */
-    public static function project(int|Invoice $invoiceId,?iterable $rows=null,?iterable $peers=null,?bool $ownerHold=null): array
+    /** Display and attention only by default. No recovery or payout authority. Locked ledger reads require the writer transaction. */
+    public static function project(int|Invoice $invoiceId,?iterable $rows=null,?iterable $peers=null,?bool $ownerHold=null,bool $locked=false): array
     {
         $invoice=$invoiceId instanceof Invoice?$invoiceId:Invoice::findOrFail($invoiceId);
         $rows??=\App\Models\InvoiceTransaction::with('gateway')->where('invoice_id',$invoice->id)->orderBy('id')->get();
         $peers??=self::peers([(int)$invoice->id]);
-        return self::readRecord($invoice,$rows,$peers,$ownerHold??self::ownerHeld((int)$invoice->user_id));
+        return self::readRecord($invoice,$rows,$peers,$ownerHold??self::ownerHeld((int)$invoice->user_id),locked:$locked);
     }
     /** Bounded peer reads shared by display batches and advisory replacement proofs. */
     public static function peers(array $invoiceIds): \Illuminate\Support\Collection
@@ -107,7 +107,7 @@ final class InvoiceMoney
         }
         return $out;
     }
-    private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,?string $exclude=null): array
+    private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,?string $exclude=null,bool $locked=false): array
     {
         if(!$invoice){throw new \DomainException('Invoice missing.');}
         $invoiceId=(int)$invoice->id;
@@ -120,12 +120,11 @@ final class InvoiceMoney
                 'gateway_id'=>(int)$row->gateway_id, 'transaction_id'=>$row->transaction_id, 'cardOk'=>$capable];
             if (!$readable || $row->status !== InvoiceTransactionStatus::Succeeded || PricingRule::minor($row->amount) <= 0 || isset($gateways[$gateway->id])) { continue; }
             $gateways[$gateway->id] = true;
-            $read=static function()use($gateway,$invoice):array{
-                $source=ExtensionHelper::call($gateway,'receiptLedger',[$invoice]);
-                if(!is_iterable($source)){throw new \DomainException('Unreadable receipt ledger.');}
-                $entries=[];foreach($source as $entry){$entries[]=(array)$entry;}return $entries;
-            };
-            $source = DB::transactionLevel()>0?$read():DB::transaction($read);
+            $method=$locked?'receiptLedger':'receiptLedgerProjection';
+            if($locked&&DB::transactionLevel()<1){throw new \LogicException('Money reads require holding locks.');}
+            if(!ExtensionHelper::hasFunction($gateway,$method)){throw new \DomainException('Unreadable receipt ledger.');}
+            $source=ExtensionHelper::call($gateway,$method,[$invoice]);
+            if(!is_iterable($source)){throw new \DomainException('Unreadable receipt ledger.');}
             foreach ($source as $entry) {
                 $entry = (array)$entry;
                 if ((int)($entry['invoice_id'] ?? 0) !== $invoiceId || (int)($entry['user_id'] ?? 0) !== (int)$invoice->user_id

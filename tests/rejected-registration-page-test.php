@@ -19,5 +19,16 @@ foreach(['Registration did not finish'=>['Not registered',''],'Transfer did not 
 // A domain still waiting for its first expiry keeps the existing Missing line.
 same(true,DomainPage::expires(new OwnedDomain('waiting.example','Active','ok',null,'',null,['show'=>'/domains/1'],[],[],[],[],false),null,'/tickets/create')['missing'],'Other missing expiries are unchanged');
 
-
+\Paymenter\Extensions\Servers\Domains\Services\FoundationSchema::install();\Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
+class RejectedPageGateway extends \App\Classes\Extension\Gateway {
+    public function pay(\App\Models\Invoice $invoice,$total){return '';}
+    public function receiptLedger(\App\Models\Invoice $invoice):array {return [];}
+}
+class_alias(RejectedPageGateway::class,'Paymenter\Extensions\Gateways\RejectedPage\RejectedPage');
+$gateway=\App\Models\Gateway::create(['extension'=>'RejectedPage','name'=>'Synthetic page receipt','type'=>'gateway','enabled'=>true]);
+$user=\App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Owner','email'=>'rejected@example.test','password'=>'synthetic-password']);
+$invoice=new \App\Models\Invoice(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'paid']);$invoice->send_create_email=false;$invoice->save();
+$id=\Illuminate\Support\Facades\DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_rejected']);
+$op=(new \Paymenter\Extensions\Servers\Domains\Models\Operation)->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved','invoice_id'=>$invoice->id,'funding'=>['refund'=>['to'=>'account_credit','amount'=>'1.00','payments'=>[['id'=>$id,'amount_minor'=>100]]]]]);
+same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$op,null)['return']??null,'Missing plain ledger read leaves the refund under review');
 $nativeSuccessful=true;echo "Rejected registration page checked.\n";

@@ -31,25 +31,25 @@ final class ComplimentaryInvoices
             ||$op->registrar_key!==$l['domain']->registrar_key||$op->account_fingerprint!==$l['domain']->account_fingerprint||$op->authority_generation!==$l['domain']->authority_generation
             ||$op->funding_basis!=='complimentary'||PricingRule::minor($op->amount)!==0||!$invoice||!$item||$invoice->status!=='paid'
             ||(int)$invoice->user_id!==(int)$l['domain']->user_id||$invoice->currency_code!=='USD'||(int)$item->invoice_id!==$op->invoice_id
-            ||!self::receipt($op,$invoice,$item,$items,$l['transactions']->where('invoice_id',$op->invoice_id),$l['credit']??null)) {throw new \DomainException('Complimentary receipt authority changed.');}
+            ||!self::receipt($op,$invoice,$item,$items,$l['transactions']->where('invoice_id',$op->invoice_id),$l['credit']??null,locked:!($l['advisory']??false))) {throw new \DomainException('Complimentary receipt authority changed.');}
         return ['basis'=>'complimentary','authorization'=>$a,'invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id];
     }
     /** Every payment on the receipt already returned, as credit or by a settled gateway refund or lost dispute; none processing. */
-    private static function returned(Operation $op, Invoice $invoice, $transactions, ?Credit $credit): bool
+    private static function returned(Operation $op, Invoice $invoice, $transactions, ?Credit $credit, bool $locked): bool
     {
         $history = ReceiptReturns::complimentaryCredits($op);
         if ($history === null || $transactions->contains(fn ($row) => (int) $row->invoice_id !== (int) $invoice->id)) { return false; }
         if ($transactions->isEmpty()) { return $history['payments'] === []; }
         if (!ReceiptReturns::ownsCredits($invoice, $history['credits'], $credit)) { return false; }
         // The dedicated zero receipt has one operation. Use the same funding for the audit and the ledger.
-        $money = InvoiceMoney::project($invoice, $transactions, [$op], false);
+        $money = InvoiceMoney::project($invoice, $transactions, [$op], false, locked: $locked);
         foreach ($history['payments'] as $id => $minor) {
             if ($minor > ($money['receipts'][$id]['gross'] ?? 0)) { return false; }
         }
         return InvoiceMoney::settled($money) && !array_filter($money['receipts'], fn ($r) => $r['net'] !== 0);
     }
     /** Exact informational receipt, including its confirmed charge/offset pair. A payment on it counts once returned as credit. */
-    public static function receipt(Operation $op,Invoice $invoice,InvoiceItem $item,$items,$transactions,?Credit $credit=null):bool
+    public static function receipt(Operation $op,Invoice $invoice,InvoiceItem $item,$items,$transactions,?Credit $credit=null,bool $locked=false):bool
     {
         try{
             $auth=$op->policy['account_complimentary']??[];ComplimentaryAccounts::require($auth,(int)$invoice->user_id);
@@ -63,7 +63,7 @@ final class ComplimentaryInvoices
                 'renew' => $item->reference_type === null && $item->reference_id === null,
                 default => false,
             };
-            if (!$reference || !self::returned($op,$invoice,$transactions,$credit)) { return false; }
+            if (!$reference || !self::returned($op,$invoice,$transactions,$credit,$locked)) { return false; }
             if($items->count()===1){return PricingRule::minor($item->price)===0;}
             if($items->count()!==2||$op->state!=='succeeded'){return false;}
             $cost=$op->cost['actual']??null;
@@ -90,7 +90,7 @@ final class ComplimentaryInvoices
         // Native invoices store cents; retain the exact provider amount in the operation.
         $amount=self::nativeCharge($cost['amount']);
         if($invoice->items()->count()===2){return;}
-        if(!self::receipt($op,$invoice,$item,$invoice->items,$invoice->transactions()->get())){throw new \DomainException('Complimentary receipt changed.');}
+        if(!self::receipt($op,$invoice,$item,$invoice->items,$invoice->transactions()->get(),locked:true)){throw new \DomainException('Complimentary receipt changed.');}
         // Exact owned receipt only. Suppressing observers prevents Paid/InvoiceItem hooks from launching a second path.
         $item->forceFill(['price'=>$amount,'description'=>$description])->saveQuietly();
         $discount=new InvoiceItem(['invoice_id'=>$invoice->id,'price'=>'-'.$amount,'quantity'=>1,'description'=>'Complimentary','reference_type'=>null,'reference_id'=>null]);

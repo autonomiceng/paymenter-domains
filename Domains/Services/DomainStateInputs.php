@@ -112,7 +112,7 @@ final class DomainStateInputs
     private static function slice(Domain $d, ?\App\Models\Service $service, Collection $ops, array $rows): array
     {
         $ids = $ops->pluck('invoice_id')->filter()->all();
-        return ['domain' => $d, 'service' => $service, 'operations' => $ops, 'invoices' => $rows['invoices']->only($ids)->values(),
+        return ['advisory' => true, 'domain' => $d, 'service' => $service, 'operations' => $ops, 'invoices' => $rows['invoices']->only($ids)->values(),
             'items' => $rows['items']->whereIn('invoice_id', $ids)->values(), 'transactions' => $rows['transactions']->whereIn('invoice_id', $ids)->values()];
     }
 }

@@ -3,14 +3,15 @@
 declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
 use App\Helpers\ExtensionHelper;
-use App\Models\{Gateway, Invoice, InvoiceItem, InvoiceTransaction, Role};
+use App\Models\{Gateway, Invoice, InvoiceTransaction, Role};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, ComplimentaryInvoices, HolderPricing, NativeDomainGuard, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, HolderPricing, NativeDomainGuard, PricingRule, Refunds};
 class ComplimentaryRefundGateway extends \App\Classes\Extension\Gateway {
-    public static array $ledger = [];
+    public static array $ledger = []; public static int $locks=0;
     public function pay(Invoice $invoice, $total) { return ''; }
-    public function receiptLedger(Invoice $invoice): array { return self::$ledger[$invoice->id] ?? []; }
+    public function receiptLedgerProjection(Invoice $invoice):array {return self::$ledger[$invoice->id] ?? [];}
+    public function receiptLedger(Invoice $invoice): array { self::$locks++; return self::$ledger[$invoice->id] ?? []; }
 }
 class_alias(ComplimentaryRefundGateway::class, 'Paymenter\\Extensions\\Gateways\\ComplimentaryRefund\\ComplimentaryRefund');
 Gateway::create(['extension' => 'ComplimentaryRefund', 'name' => 'Synthetic refunded receipt', 'type' => 'gateway', 'enabled' => true]);
@@ -20,6 +21,8 @@ $staff = commerceUser();
 $staff->update(['role_id' => Role::create(['name' => 'Complimentary refunded receipts', 'permissions' => ['admin.domains.fund']])->id]);
 ComplimentaryAccounts::set($user->id, $staff, true, 'Complimentary refunded fixture', $clock);
 $credit = static fn () => PricingRule::minor((string) ($user->credits()->where('currency_code', 'USD')->value('amount') ?? '0.00'));
+require __DIR__.'/Support/owner-pages.php';
+$presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter($owners,$native,new HolderPricing($prices));
 $results = []; $expected = [];
 // The gateway refunded part or all of a 10.00 payment on the zero receipt before the missed handler's sweep.
 foreach ([0 => 1000, 400 => 600, 1000 => 0] as $refunded => $owed) {
@@ -32,10 +35,10 @@ foreach ([0 => 1000, 400 => 600, 1000 => 0] as $refunded => $owed) {
     $refunds = app(Refunds::class); $account = Account::where('server_id', $op->server_id)->sole();
     $refunds->creditRetired($account); $first = $credit() - $before;
     $refunds->creditRetired($account); $refunds->creditRenewalReceipts((int) $invoice->id);
-    $fresh = $op->fresh(); $invoice = $invoice->fresh();
+    $fresh = $op->fresh(); $invoice = $invoice->fresh(); $beforeLocks=ComplimentaryRefundGateway::$locks;
     $results[$refunded] = [$first, $credit() - $before, $invoice->status,
-        ComplimentaryInvoices::receipt($fresh, $invoice, InvoiceItem::findOrFail($fresh->invoice_item_id), $invoice->items, $invoice->transactions)];
-    $expected[$refunded] = [$owed, $owed, 'paid', true];
+        isset($presenter->invoice($user,$invoice->id)[$fresh->invoice_item_id]), ComplimentaryRefundGateway::$locks-$beforeLocks];
+    $expected[$refunded] = [$owed, $owed, 'paid', true, 0];
 }
-same($expected, $results, 'A refunded complimentary receipt credits only its unrefunded remainder, once, and the receipt stays valid: '.json_encode($results));
+same($expected, $results, 'A refunded complimentary receipt credits only its unrefunded remainder, once, and the native invoice line stays valid without a ledger lock: '.json_encode($results));
 echo "Refunded complimentary receipts credit only the remainder.\n"; $nativeSuccessful = true;

@@ -290,6 +290,7 @@ class DomainsReversalGateway extends \App\Classes\Extension\Gateway {
     public static array $observations=[];
     public static bool $fail=false;
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
+    public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array {if(self::$fail){throw new RuntimeException('Synthetic reversal read failure');}return self::$observations[$receipt]??[];}
 }
 class_alias(DomainsReversalGateway::class,'Paymenter\\Extensions\\Gateways\\DomainsReversal\\DomainsReversal');

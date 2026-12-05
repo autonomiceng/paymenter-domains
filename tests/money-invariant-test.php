@@ -14,7 +14,7 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
 {
     public static array $observations = [];
     public static array $requests = []; public static array $ledger = []; public static bool $unreadable = false;
-    public static int $conflicts = 0; public static array $lostRows = [];
+    public static int $ledgerLocks=0; public static int $conflicts = 0; public static array $lostRows = [];
     public function lostDisputes(int $afterAt,string $afterKey,int $limit):array
     {
         same(0,DB::transactionLevel(),'Discovery runs outside money transactions');
@@ -26,8 +26,9 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
         return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor);
     }
     public function receiptLedger(Invoice $invoice, string $extension = 'InvariantReceipt'): array
+    { self::$ledgerLocks++;expect(DB::transactionLevel() > 0, 'Ledger reads require the caller transaction');return $this->receiptLedgerProjection($invoice,$extension); }
+    public function receiptLedgerProjection(Invoice $invoice,string $extension='InvariantReceipt'):array
     {
-        expect(DB::transactionLevel() > 0, 'Ledger reads require the caller transaction');
         if(self::$conflicts>0){self::$conflicts--; $e=new PDOException('Synthetic contention');$e->errorInfo=['40001',1213,'Synthetic'];throw $e;}
         if (self::$unreadable) { throw new RuntimeException('Synthetic unreadable ledger'); }
         $ledger = self::$ledger;
@@ -41,6 +42,7 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
         }
         return $ledger;
     }
+    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(Invoice $invoice, string $receipt): array
     {
         return self::$observations[$receipt] ?? [];
@@ -50,6 +52,8 @@ class InvariantCreditGateway extends \App\Classes\Extension\Gateway
 {
     public function pay(Invoice $invoice, $total) { return ''; }
     public function receiptLedger(Invoice $invoice): array { return (new InvariantReceiptGateway)->receiptLedger($invoice, 'InvariantCredit'); }
+    public function receiptLedgerProjection(Invoice $invoice):array {return (new InvariantReceiptGateway)->receiptLedgerProjection($invoice,'InvariantCredit');}
+    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(Invoice $invoice, string $receipt): array
     {
         return InvariantReceiptGateway::$observations[$receipt] ?? [];
@@ -560,8 +564,13 @@ foreach([false,true] as $gatewayOwned){
 $op=$new('recovery-fallback-placeholder.com');$entry=$loss($op,100,'synthetic_fallback');
 $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();
 $op->update(['funding'=>['refund'=>['to'=>'account_credit','amount'=>$op->amount,'payments'=>[['id'=>(int)$payment->id,'amount_minor'=>PricingRule::minor($op->amount)]]]]]);
+$beforeLocks=InvariantReceiptGateway::$ledgerLocks;
+$pageOp=clone $op;$pageOp->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved']);
+same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$pageOp,null)['return']??null),'Page ledger includes a lost payment before the account hold exists');
+same($beforeLocks,InvariantReceiptGateway::$ledgerLocks,'Advisory ledger never requests a lock even in a transaction');
 $credit->refresh()->update(['amount'=>'1.00']);$notices=DB::table('domains_reminder_deliveries')->count();
 $record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain),(int)$op->invoice_id));
+expect(InvariantReceiptGateway::$ledgerLocks>$beforeLocks,'The writer still reads the locked ledger');
 same([0,0,$notices],[$balance(),$record['pool'],DB::table('domains_reminder_deliveries')->count()],'Locked fallback removes credit once and sends no notice inside the transaction');
 AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_fallback'))->value('id'));
 // Each regression reports on its own, so one failing case cannot hide another.
@@ -617,7 +626,8 @@ $regression('C2 locked load recovers increase',static function()use($sharedLoss,
 });
 // Discovery finds history on its first sweep, retries failures before new pages and keeps its cursor atomic.
 class DiscoveryRecoveryGateway extends InvariantReceiptGateway {
-    public function receiptLedger(Invoice $invoice,string $extension='InvariantReceipt'):array {
+    public function receiptLedger(Invoice $invoice,string $extension='InvariantReceipt'):array {return $this->receiptLedgerProjection($invoice,$extension);}
+    public function receiptLedgerProjection(Invoice $invoice,string $extension='InvariantReceipt'):array {
         if(self::$unreadable){throw new RuntimeException('Synthetic unreadable ledger');}return self::$ledger;
     }
 }
