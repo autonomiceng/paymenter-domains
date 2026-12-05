@@ -290,12 +290,14 @@ final class ReceiptReturns
      * $money. A missing row or unreadable ledger needs review: never completed, never available funds. */
     public static function allocations(Operation $op,?array &$money=null): array
     {
-        $out=[];
-        foreach(self::effective($op) as $p){foreach($p['allocations']??[] as $a){
+        $out=[];self::effective($op);
+        // Released shares are checked too: the owner must still show their void, or the credit that replaced them needs review.
+        foreach(self::returns($op) as $p){foreach($p['allocations']??[] as $a){
             try{$money??=InvoiceMoney::project((int)$op->invoice_id);}catch(\Throwable $e){throw new \DomainException('Receipt return ledger needs review.',0,$e);}
             $e=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key']);
-            if(!$e||(int)$e['amount_minor']!==$a['amount_minor']){throw new \DomainException('Receipt return ledger needs review.');}
-            $out[]=[$a,$e];
+            $released=isset($op->funding['released'][$a['key']]);
+            if(!$e||(int)$e['amount_minor']!==$a['amount_minor']||$released&&$e['state']!=='void'){throw new \DomainException('Receipt return ledger needs review.');}
+            if(!$released){$out[]=[$a,$e];}
         }}
         return $out;
     }
