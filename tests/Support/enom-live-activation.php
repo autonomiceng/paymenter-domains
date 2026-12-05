@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AuditArchives,BalanceSchema,EnomLiveActivation,EnomTestRenewal,EnomTestManagement,EnomTestTransfer,HistoryAcceptances,RenewalBillingSettings,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceSchema,EnomLiveActivation,EnomTestRenewal,EnomTestManagement,EnomTestTransfer,HistoryAcceptances,RenewalBillingSettings,StaffSettingsReview as Review};
 $activation=['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>false,'confirmed'=>true];
 $beforeWire=count($GLOBALS['enomWire']['forms']);
 // Staff saves are independent of automatic catalogue publication.
@@ -39,7 +39,7 @@ $server->settings()->where('key',RenewalBillingSettings::DUE)->delete();
 // Force failure after the existing feature writers run: a refused audit insert must undo every local write.
 $failAudit=true;$auditAttempted=false;
 DB::connection()->beforeExecuting(static function(string $sql)use(&$failAudit,&$auditAttempted):void {
-    if($failAudit&&str_starts_with($sql,'insert into "'.AuditArchives::TABLE.'"')){
+    if($failAudit&&str_starts_with($sql,'insert into "'.Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE.'"')){
         $auditAttempted=true;throw new DomainException('Synthetic audit append refusal');
     }
 });

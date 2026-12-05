@@ -67,9 +67,9 @@ $edit($default)->set('data.nameservers', "ns1.edited.test\nns2.edited.test")->ca
 same(['ns1.edited.test','ns2.edited.test'],SiteDnsDefault::profile()->nameservers,'Editing the selected default changes its nameservers');
 $stale = $edit($default)->set('data.nameservers', "ns1.stale.test\nns2.stale.test");
 SiteDnsDefault::save($manager,$replacement->id);
-$before=[DnsTemplate::orderBy('id')->get()->toJson(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count(),DB::table('domains_dns_template_claims')->count()];
+$before=[DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()];
 $stale->call('save')->assertNoRedirect();
-same($before,[DnsTemplate::orderBy('id')->get()->toJson(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count(),DB::table('domains_dns_template_claims')->count()],'Changed default refuses a stale edit without updating either template');
+same($before,[DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()],'Changed default refuses a stale edit without updating either template');
 SiteDnsDefault::save($manager,$default->id);
 \Livewire\Livewire::actingAs($manager)->test($settingsPage)->assertSee('ns1.edited.test, ns2.edited.test');
 $default=$default->fresh();
@@ -84,10 +84,10 @@ $servers=static fn(int $count)=>array_map(static fn($n)=>'ns'.$n.'.registrar.tes
 $make=static fn(int $count)=>DB::transaction(fn()=>DnsTemplate::create(['name'=>'Count '.$count,'enabled'=>true,'nameservers'=>$servers($count),
     'edited_by'=>$manager->id,'reason'=>'Synthetic registrar limit']));
 $refuse=static function(Closure $write,string $rule):void {
-    $before=[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count()];
+    $before=[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()];
     $error=null;try{$write();}catch(DomainException $e){$error=$e->getMessage();}
     expect($error!==null && str_contains($error,$rule),'Save refuses with the registrar rule: '.$rule);
-    same($before,[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count()],'Refused save preserves selection, templates and audit');
+    same($before,[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()],'Refused save preserves selection, templates and audit');
 };
 $connect('namesilo');$one=$make(1);$thirteen=$make(13);
 // The chooser offers only templates every connected registrar accepts, each with its nameservers; reserved test names are marked.
@@ -96,10 +96,10 @@ expect(!isset($options[$one->id]),'The chooser leaves out a template a connected
 same('Count 13: '.implode(', ',$thirteen->fresh()->nameservers).' (test names, not for real domains)',$options[$thirteen->id]??null,'A choice shows its nameservers and marks reserved test names');
 expect(!\Paymenter\Extensions\Servers\Domains\Admin\Support\DefaultNameservers::testNames(['nameserver-placeholder.com','nameserver-placeholder-2.com']),'Real names are not marked');
 // A template left out of the list is refused in the dialog, before anything is saved.
-$pageBefore=[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count()];
+$pageBefore=[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()];
 \Livewire\Livewire::actingAs($manager)->test($page)->callAction('siteDefault',['profile'=>$one->id])
     ->assertSuccessful()->assertHasActionErrors(['profile'])->assertNotNotified('Default nameservers saved');
-same($pageBefore,[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count()],'Page refusal preserves selection, templates and audit');
+same($pageBefore,[SiteDnsDefault::profile()->id,DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count()],'Page refusal preserves selection, templates and audit');
 $refuse(fn()=>SiteDnsDefault::save($manager,$one->id),'NameSilo takes 2 to 13');
 SiteDnsDefault::save($manager,$thirteen->id);same(13,count(SiteDnsDefault::profile()->nameservers),'NameSilo accepts thirteen');
 $refuse(fn()=>DB::transaction(fn()=>$thirteen->fresh()->update(['nameservers'=>$servers(1),'revision'=>$thirteen->revision+1])),'NameSilo takes 2 to 13');

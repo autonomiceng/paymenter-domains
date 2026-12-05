@@ -9,7 +9,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{Artisan,DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{DomainAudit,DnsTemplate};
+use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, Installation, SiteDnsDefault};
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -86,7 +86,7 @@ if($phase==='hold'){
 }
 expect($phase==='mutate','Known fixture phase');
 $state=static fn():array=>['template'=>(array)DB::table('domains_dns_templates')->where('id',$id)->first(),
-    'audit'=>DomainAudit::where('subject_type','dns_profile')->where('subject_id',$id)->count(),
+    'audit'=>DB::table('domains_events')->where('subject_type','dns_profile')->where('subject_id',$id)->count(),
     'claims'=>DB::table('domains_dns_template_claims')->count()];
 $before=$state();same(1,(int)$before['template']['enabled'],'The template starts on');
 $ticket=Writes::ticket((int)$manager->id,$id,(int)$before['template']['revision'],$action);

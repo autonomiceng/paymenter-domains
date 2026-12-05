@@ -5,20 +5,19 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Models\DomainAudit;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Services\{Installation};
 $install=new Installation;$install->install();
 $prior=date_default_timezone_get();date_default_timezone_set('America/Los_Angeles');
-$attrs=['subject_type'=>'dns_profile','subject_id'=>7,'event'=>'dns_profile_saved','after_revision'=>'1','data'=>[]];
+$attrs=['after_revision'=>'1','data'=>[]];
 try{
     foreach(['2026-11-01T08:30:00Z','2026-11-01T09:30:00Z','2026-03-08T09:59:59Z','2026-03-08T10:00:00Z'] as $value){
         $at=new DateTimeImmutable($value);$local=CarbonImmutable::instance($at)->setTimezone('America/Los_Angeles');
-        $a=DomainAudit::create([...$attrs,'created_at'=>$local]);$raw=DB::table('domains_audit')->find($a->id);
-        same($at->format('Y-m-d H:i:s'),$raw->created_at,'UTC wall time survives DST and a non-UTC writer');
-        same('UTC',$raw->time_zone,'Every new row declares UTC');
-        same($at->getTimestamp(),$a->fresh()->created_at->getTimestamp(),'The stored instant round-trips');
+        $id=DB::transaction(fn()=>Audit::append(7,'dns_profile_saved',[...$attrs,'at'=>$local],null,'dns_profile'));$raw=DB::table(Audit::TABLE)->find($id);
+        same($at->format('Y-m-d H:i:s'),$raw->occurred_at,'UTC wall time survives DST and a non-UTC writer');
+        same($at->getTimestamp(),CarbonImmutable::parse(DB::table(Audit::TABLE)->find($id)->occurred_at,'UTC')->getTimestamp(),'The stored instant round-trips');
         date_default_timezone_set('Asia/Tokyo');
-        same($at->getTimestamp(),$a->fresh()->created_at->getTimestamp(),'A later site zone cannot reinterpret UTC');
+        same($at->getTimestamp(),CarbonImmutable::parse(DB::table(Audit::TABLE)->find($id)->occurred_at,'UTC')->getTimestamp(),'A later site zone cannot reinterpret UTC');
         date_default_timezone_set('America/Los_Angeles');
     }
 }finally{date_default_timezone_set($prior);}

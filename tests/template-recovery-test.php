@@ -5,7 +5,7 @@ require __DIR__.'/Support/staff-templates.php';require __DIR__.'/Support/site-dn
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\{ListConfiguration,ViewConfiguration};
-use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,DomainAudit};
+use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 $errors=[];$check=function(string $name,Closure $run)use(&$errors):void{try{$run();echo "PASS $name\n";}catch(Throwable $e){$errors[]=$name.': '.$e->getMessage();}};
@@ -15,7 +15,7 @@ $check('Unused unreadable template can be deleted from the real page',function()
  $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id]);$page->assertActionVisible('delete')->assertActionDisabled('save');
  $blocked=$page->instance()->getAction('enable');expect(str_contains($blocked->getTooltip()??'','read'),'Unreadable Turn on explains saved data failure');
  $page->callAction('delete')->assertNotified('DNS template deleted');same(null,DnsTemplate::find($row->id),'Unreadable unused template removed');
- same(1,DomainAudit::where('subject_type','dns_profile')->where('subject_id',$row->id)->where('event','dns_profile_deleted')->count(),'Deletion retains the audit');
+ same(1,DB::table('domains_events')->where('subject_type','dns_profile')->where('subject_id',$row->id)->where('kind','dns_profile_deleted')->count(),'Deletion retains the audit');
 });
 $check('Unreadable saved site default cannot be deleted',function()use($make,$manager):void{
  $row=$make();siteDnsFixture($row->id);DB::table('domains_dns_templates')->where('id',$row->id)->update(['enabled'=>true,'nameservers'=>'["bad host"]']);

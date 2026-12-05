@@ -56,7 +56,7 @@ $unsupported=$nativeServer();same('not_configured',$bindings->configurationStatu
 $emptySetup=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$unsupported->id])->assertSee('Not connected')->assertSee('Account not set up yet. Use Connect account.')->assertDontSee('OTE only · immutable')->assertDontSee('Unavailable · not a current OTE enrollment.');unset($emptySetup);gc_collect_cycles();
 $unsupportedReview=$review($unsupported,'configure');
 $refuse(fn()=>$writes->run($unsupportedReview,['registrar'=>'enom','environment'=>'test','uid'=>'synthetic-uid','token'=>'synthetic-token','reason'=>'Check unsupported Enom','review_key'=>'unused']),'Enom is unavailable in a NameSilo-only deployment','Connection checks are unavailable.');
-expect(!DB::table('domains_audit_archives')->where('server_id',$unsupported->id)->exists(),'Unavailable Enom composition refuses before consuming review');
+expect(!DB::table('domains_events')->where('subject_type','server')->where('subject_id',$unsupported->id)->exists(),'Unavailable Enom composition refuses before consuming review');
 $attempt=static function(#[SensitiveParameter] array $change=[],?Server $s=null)use($writes,$review,$fresh,$input):Server {
     $s??=$fresh();$writes->run($review($s),[...$input,...$change]);return $s;
 };

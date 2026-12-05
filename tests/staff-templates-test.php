@@ -8,7 +8,7 @@ use Filament\Facades\Filament;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\{ListConfiguration as ListTemplates,ViewConfiguration as ViewTemplate};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,DomainAudit};
+use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 // DNS templates.
@@ -22,8 +22,9 @@ $template = Livewire::actingAs($manager)->test(ViewTemplate::class, ['record'=>$
 same(RoutingProfileResource::getUrl('edit', ['record'=>$profile]), $template->instance()->getAction('save')->getUrl(), 'Edit opens this template');
 $off=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Spare template','nameservers'=>['ns1.spare.test'],'edited_by'=>$manager->id,'reason'=>'Synthetic spare']));
 $reason = 'Synthetic spare';
-$audit = DomainAudit::where('subject_type','dns_profile')->where('subject_id',$off->id)->where('event','dns_profile_saved')->sole();
-foreach ([$off->fresh(), $audit] as $record) {
+$audit = DB::table('domains_events')->where('subject_type','dns_profile')->where('subject_id',$off->id)->where('kind','dns_profile_saved')->sole();
+expect(!str_contains($audit->details,$reason),'Audit reason is encrypted'); same($reason,Paymenter\Extensions\Servers\Domains\Audit\Audit::details($audit)['reason'],'Audit preserves reason');
+foreach ([$off->fresh()] as $record) {
     $raw = $record->getRawOriginal('reason');
     expect(str_starts_with($raw, 'encrypted:v1:') && !str_contains($raw, $reason), 'Reason is stored as versioned ciphertext in '.$record->getTable());
     same($reason, Crypt::decryptString(substr($raw, strlen('encrypted:v1:'))), 'Raw reason uses application encryption');

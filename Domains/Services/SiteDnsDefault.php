@@ -2,11 +2,12 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use App\Models\{Setting,User};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
-use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate,DomainAudit};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
 /** The DNS template selected for new registrations. */
 final class SiteDnsDefault
 {
@@ -64,8 +65,7 @@ final class SiteDnsDefault
                 $p=new DnsTemplate(['name'=>'Site DNS','nameservers'=>$routing->nameservers,'enabled'=>true,'edited_by'=>0,'reason'=>'Deployment DNS default']);
                 $p->saveQuietly();
                 self::write($p);
-                DomainAudit::create(['subject_type'=>'dns_profile','subject_id'=>$p->id,'event'=>'deployment_dns_default',
-                    'reason'=>'Deployment DNS default','after_revision'=>'1','data'=>['profile_id'=>$p->id],'created_at'=>now()]);
+                Audit::append($p->id,'deployment_dns_default',['reason'=>'Deployment DNS default','after_revision'=>'1','data'=>['profile_id'=>$p->id],'at'=>now()],null,'dns_profile');
                 return true;
             });
         });
@@ -85,9 +85,9 @@ final class SiteDnsDefault
                 if(!($p?->enabled && $p->readProfile() !== null)){throw new \DomainException('Choose an enabled DNS template.');}
                 self::validateRegistrars($p->nameservers);
                 $before=self::profile()?->id;self::write($p);
-                DomainAudit::create(['subject_type'=>'site_dns','subject_id'=>0,'actor_id'=>$actor->id,'event'=>'site_dns_default_changed',
+                Audit::append(0,'site_dns_default_changed',['actor_id'=>$actor->id,
                     'reason'=>'Site DNS default changed','before_revision'=>(string)$before,'after_revision'=>(string)$id,
-                    'data'=>['profile_id'=>$id],'created_at'=>now()]);
+                    'data'=>['profile_id'=>$id],'at'=>now()],null,'site_dns');
             });
         });
     }

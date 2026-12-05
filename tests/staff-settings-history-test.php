@@ -6,7 +6,7 @@ use App\Models\{Server,Setting};
 use Illuminate\Support\Facades\{Auth,Crypt,DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff,TldFacts};
 use Paymenter\Extensions\Servers\Domains\Domains;
-use Paymenter\Extensions\Servers\Domains\Services\{AuditArchives,Installation,StaffAuditSchema,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Audit\{Audit,EventSchema}; use Paymenter\Extensions\Servers\Domains\Services\{Installation,StaffSettingsReview as Review};
 extract(commerceFixture());Carbon\Carbon::setTestNow($now);$t=$tlds[0];
 $u=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('default_rule'),Review::permission('publish')]);Auth::setUser($u);
 $review=static fn(?string $ticket=null)=>new Review($u->id,$t->server_id,$t->id,'default_rule',$ticket??Review::ticket($u->id,$t->server_id,$t->id,'default_rule',Review::stamp($t->server_id,$t->id)),'Retain synthetic audit evidence');
@@ -15,8 +15,8 @@ $inFlight=static function(Review $r):void {DB::transaction(function()use($r):voi
 tldRefusal(fn()=>$inFlight($unverified),'Verified in-flight review required.');
 $firstTicket=Review::ticket($u->id,$t->server_id,$t->id,'default_rule',Review::stamp($t->server_id,$t->id));
 $first=$review($firstTicket);$first->local(static fn()=>null);$stamp=Review::stamp($t->server_id,$t->id);
-$server=Server::findOrFail($t->server_id);$batch=DB::table(AuditArchives::TABLE)->where('server_id',$server->id)->where('family','staff_settings')->orderByDesc('id')->first();
-$prototype=['server_id'=>$server->id,'payload'=>$batch->payload];
+$server=Server::findOrFail($t->server_id);$batch=DB::table(Audit::TABLE)->where('subject_type','server')->where('subject_id',$server->id)->where('kind','staff_settings')->orderByDesc('id')->first();
+$prototype=array_diff_key((array)$batch,['id'=>true]);
 $inFlight($first);
 $fresh=$review($firstTicket);
 tldRefusal(fn()=>$inFlight($fresh),'Verified in-flight review required.');
@@ -24,7 +24,7 @@ tldRefusal(fn()=>$inFlight($fresh),'Verified in-flight review required.');
 function seedArchives(array $row,int $from,int $through): void
 {
     for($i=$from;$i<=$through;$i++){
-        foreach(['staff_settings','reminders'] as $family){DB::table(AuditArchives::TABLE)->insert([...$row,'family'=>$family,'event_key'=>bin2hex(random_bytes(32))]);}
+        foreach(['staff_settings','reminders'] as $family){DB::table(Audit::TABLE)->insert([...$row,'kind'=>$family,'notice_key'=>bin2hex(random_bytes(32))]);}
     }
 }
 $retrieved=0;
@@ -63,31 +63,31 @@ same($nativeTen,$nativeMany,'Native full-settings locked loads do not grow with 
 same($writeTen,$writeMany,'10 versus 500 archives have constant write queries and setting decrypts');
 same($readTen,$readMany,'10 versus 500 archives have constant display queries and setting decrypts');
 same(0,$readMany[1],'History reads no encrypted native settings');
-DB::table(AuditArchives::TABLE)->where('id',DB::table(AuditArchives::TABLE)->where('family','staff_settings')->min('id'))->update(['payload'=>'broken old ciphertext']);
+DB::table(Audit::TABLE)->where('id',DB::table(Audit::TABLE)->where('kind','staff_settings')->min('id'))->update(['details'=>'broken old ciphertext']);
 $review()->local(static fn()=>null);
 validatedHistory($server->id,null,$u->id);
-$current=DB::table(AuditArchives::TABLE)->where('server_id',$server->id)->where('family','staff_settings')->where('id',DB::table(AuditArchives::TABLE)->where('server_id',$server->id)->where('family','staff_settings')->max('id'));$ciphertext=(clone $current)->value('payload');
+$current=DB::table(Audit::TABLE)->where('subject_type','server')->where('subject_id',$server->id)->where('kind','staff_settings')->where('id',DB::table(Audit::TABLE)->where('subject_type','server')->where('subject_id',$server->id)->where('kind','staff_settings')->max('id'));$ciphertext=(clone $current)->value('details');
 expect(is_string($ciphertext)&&$ciphertext!=='','Current encrypted history has raw ciphertext to restore');
 try{
-    same(1,$current->update(['payload'=>'broken current ciphertext']),'Current history ciphertext is corrupted');
+    same(1,$current->update(['details'=>'broken current ciphertext']),'Current history ciphertext is corrupted');
     $unreadable=TldFacts::history($server->id,$t->id);
     same(null,$unreadable,'Corrupt current history returns strict null');
     tldPanel();
     Livewire\Livewire::actingAs($u)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\TldResource\Pages\ViewTld::class,['record'=>$t->id])->assertSee(DomainFacts::UNREADABLE);
-}finally{$current->update(['payload'=>$ciphertext]);}
-same($ciphertext,(clone $current)->value('payload'),'Current history restores the exact raw ciphertext');
+}finally{$current->update(['details'=>$ciphertext]);}
+same($ciphertext,(clone $current)->value('details'),'Current history restores the exact raw ciphertext');
 validatedHistory($server->id,$t->id,$u->id);
 expect(count(Review::historyRows($server))<=2*Review::HISTORY_LIMIT,'Both history families have explicit independent entry bounds');
 same($stamp,Review::stamp($t->server_id,$t->id),'Audit growth leaves the reviewed state unchanged');
 tldRefusal(fn()=>$first->local(static fn()=>null),'Review key used.');
-$archiveRows=DB::table(AuditArchives::TABLE)->orderBy('id')->get()->toJson();
+$archiveRows=DB::table(Audit::TABLE)->orderBy('id')->get()->toJson();
 (new Domains([]))->uninstalled();
 $installation = app(Installation::class);
 $installation->install();
-StaffAuditSchema::verify();
+EventSchema::verify();
 tldRefusal(fn()=>$first->local(static fn()=>null),'Review key used.');
-same($archiveRows,DB::table(AuditArchives::TABLE)->orderBy('id')->get()->toJson(),'Uninstall and reinstall retain encrypted archive bytes');
-foreach([AuditArchives::TABLE] as $table){
+same($archiveRows,DB::table(Audit::TABLE)->orderBy('id')->get()->toJson(),'Uninstall and reinstall retain encrypted archive bytes');
+$table=Audit::TABLE;
     Schema::rename($table,'retained_audit_fixture');
     try {
         $refused = false;
@@ -96,10 +96,9 @@ foreach([AuditArchives::TABLE] as $table){
     } finally {
         Schema::rename('retained_audit_fixture', $table);
     }
-}
-StaffAuditSchema::verify();
-$used=DB::table(AuditArchives::TABLE)->first();
-try{DB::table(AuditArchives::TABLE)->insert(array_diff_key((array)$used,['id'=>true]));expect(false,'Duplicate key accepted');}
+EventSchema::verify();
+$used=DB::table(Audit::TABLE)->first();
+try{DB::table(Audit::TABLE)->insert(array_diff_key((array)$used,['id'=>true]));expect(false,'Duplicate key accepted');}
 catch(Illuminate\Database\QueryException){}
 $failed=$review();
 try{$failed->local(static fn()=>throw new DomainException('Synthetic write failure'));}
@@ -107,18 +106,18 @@ catch(DomainException $e){same('Synthetic write failure',$e->getMessage(),'Write
 tldRefusal(fn()=>$inFlight($failed),'Verified in-flight review required.');
 $failed->local(static fn()=>null); // Failed local transaction rolls key consumption back too.
 // Select the latest batch for the right family, then enforce the entry cap across both batches.
-$template=json_decode(Crypt::decryptString($batch->payload),true);$template['before']=[];$template['after']=[];
+$template=json_decode(Crypt::decryptString($batch->details),true);$template['before']=[];$template['after']=[];
 $staffWindow=static fn()=>array_values(array_filter(Review::historyRows($server),static fn($row)=>!in_array($row['action'],['catalogue_feed','catalogue_facts','catalogue_republish','catalogue_sync','Sync TLD prices'],true)));
 $rows=static fn($label,$count)=>array_map(static fn($i)=>[...$template,'key'=>$label.$i,'reason'=>$label.$i],range(0,$count-1));
-DB::transaction(fn()=>AuditArchives::append($server->id,'staff_settings',json_encode($rows('latest archive ',60))));
-DB::transaction(fn()=>AuditArchives::append($server->id,'reminders',json_encode(['rows'=>[['unrelated'=>'newer reminder archive']]])));
-DB::transaction(fn()=>AuditArchives::append($server->id,'staff_settings',json_encode($rows('current ',10))));$window=$staffWindow();
+DB::transaction(fn()=>array_map(fn($row)=>Audit::append($server->id,'staff_settings',$row),$rows('latest archive ',60)));
+DB::transaction(fn()=>Audit::append($server->id,'reminders',['unrelated'=>'newer reminder archive']));
+DB::transaction(fn()=>array_map(fn($row)=>Audit::append($server->id,'staff_settings',$row),$rows('current ',10)));$window=$staffWindow();
 same(50,count($window),'History caps the combined batches');same('latest archive 20',$window[0]['reason'],'History uses the newest inserted archive');same('current 9',$window[49]['reason'],'Current batch follows the archive');
-DB::transaction(fn()=>AuditArchives::append($server->id,'staff_settings',json_encode($rows('current ',60))));$window=$staffWindow();
+DB::transaction(fn()=>array_map(fn($row)=>Audit::append($server->id,'staff_settings',$row),$rows('current ',60)));$window=$staffWindow();
 same(50,count($window),'Current batch alone is capped');same('current 10',$window[0]['reason'],'Oldest current entries omitted');
 // A TLD history shows its own row changes, with the actual choice and terms, and ignores unrelated account edits.
 $base=end($window);
-DB::table(AuditArchives::TABLE)->where('server_id',$server->id)->delete();
+DB::table(Audit::TABLE)->where('subject_type','server')->where('subject_id',$server->id)->delete();
 foreach(['org','com'] as $name){
     DB::transaction(fn()=>Review::append($server,[...$base,'key'=>'display-'.$name,'action'=>'Edit what you sell','tld_id'=>null,'reason'=>'','at'=>'2026-10-31T02:00:00+00:00',
         'input'=>['rule_changed'=>false,'changes'=>[],'rows'=>[$name=>['old'=>['choice'=>'sell','longest'=>1,'transfer'=>true],'new'=>['choice'=>null,'longest'=>3,'transfer'=>false]]]] ]));

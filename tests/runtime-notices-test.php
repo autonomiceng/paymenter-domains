@@ -7,7 +7,7 @@ require __DIR__.'/Support/transfer-fixture.php';require __DIR__.'/Support/staff-
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
-use Paymenter\Extensions\Servers\Domains\Services\{AuditArchives,ReminderSchedules,Reminders,StaffSettingsReview as Review,StaffSettingsWrites,Runtime,RuntimeSchema,RuntimeWork,RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,Reminders,StaffSettingsReview as Review,StaffSettingsWrites,Runtime,RuntimeSchema,RuntimeWork,RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 $staff=staffUser([...array_keys(Staff::permissions())]);$reminders=new Reminders($clock,$bindings);
 foreach($tlds as $t){ReminderSchedules::enroll($t->server_id);DB::table('domains_reminder_schedules')->where('server_id',$t->server_id)->update(['enabled'=>false]);}
@@ -22,8 +22,8 @@ foreach($tlds as $i=>$t){
 // Rotation retains every prior audit row and permits the101st edit.
 $clock->instant=$now;$t=$tlds[0];$q=DB::table('domains_reminder_schedules')->where('server_id',$t->server_id);$audit=[];
 for($i=1;$i<=100;$i++){$audit[]=['revision'=>$i,'actor_id'=>$staff->id,'reason'=>'prior_review'];}
-DB::transaction(fn()=>AuditArchives::append($t->server_id,'reminders',json_encode(['rows'=>$audit])));$q->update(['revision'=>101]);ReminderSchedules::save($staff,$t->server_id,101,false,'1,7','3','review_rotation');
-same(101,DB::table(AuditArchives::TABLE)->where('server_id',$t->server_id)->where('family','reminders')->whereNotNull('event_key')->count(),'All prior rows plus the new change retained separately');
+DB::transaction(fn()=>array_map(fn($row)=>Paymenter\Extensions\Servers\Domains\Audit\Audit::append($t->server_id,'reminders',$row),$audit));$q->update(['revision'=>101]);ReminderSchedules::save($staff,$t->server_id,101,false,'1,7','3','review_rotation');
+same(101,DB::table(Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('subject_type','server')->where('subject_id',$t->server_id)->where('kind','reminders')->whereNotNull('notice_key')->count(),'All prior rows plus the new change retained separately');
 expect(!App\Models\Server::find($t->server_id)->settings()->where('key','like','domains_reminder_audit.%')->exists(),'Archives stay outside native settings loads');
 // A manual disposition records staff review without any resend or release of the claim.
 $op=$newTransfer(placeholderComFixtureName('manual-outcome-placeholder.com'),0,true,false);

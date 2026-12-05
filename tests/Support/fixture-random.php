@@ -26,6 +26,9 @@ namespace Illuminate\Support {
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }
+namespace Paymenter\Extensions\Servers\Domains\Audit {
+    if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
+}
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Feed {
     if (!function_exists(__NAMESPACE__.'\random_bytes')) { function random_bytes(int $length): string { return \NativeFixtureRandom::bytes($length, 'domains'); } }
 }

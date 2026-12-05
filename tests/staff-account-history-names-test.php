@@ -44,12 +44,13 @@ foreach([[$rows[0],$staff,$rows[2]],[$rows[0],[...$rows[1],'change'=>'Prices syn
 // Mixed audit sources sort by instant; a raw invalid time stays readable at the end.
 $account=App\Models\Server::findOrFail($server);
 foreach(['2026-11-10 01:30:00-05:00'=>'Synthetic newest','2026-11-10T06:00:00Z'=>'Synthetic oldest','zz-invalid-time'=>'Synthetic invalid'] as $at=>$action){
-    Illuminate\Support\Facades\DB::transaction(fn()=>Review::append($account,['key'=>'synthetic-'.$action,'at'=>$at,'action'=>$action,'phase'=>'completed','actor_id'=>$u->id,'reason'=>'Readable retained detail','input'=>[],'before'=>[],'after'=>[]]));
+    $entry=['key'=>'synthetic-'.$action,'at'=>$at,'action'=>$action,'phase'=>'completed','actor_id'=>$u->id,'reason'=>'Readable retained detail','input'=>[],'before'=>[],'after'=>[]];
+    Illuminate\Support\Facades\DB::table('domains_events')->insert(['subject_type'=>'server','subject_id'=>$server,'kind'=>'staff_settings','actor_id'=>$u->id,'details'=>Illuminate\Support\Facades\Crypt::encryptString(json_encode($entry))]);
 }
-$reminder=Illuminate\Support\Facades\DB::table('domains_audit_archives')->where('server_id',$server)->where('family','reminders');
-$saved=(clone $reminder)->orderBy('id')->first();$audit=json_decode(Illuminate\Support\Facades\Crypt::decryptString($saved->payload),true);$audit['at']='2026-11-10 06:15:00 UTC';
+$reminder=Illuminate\Support\Facades\DB::table('domains_events')->where('subject_type','server')->where('subject_id',$server)->where('kind','reminders');
+$saved=(clone $reminder)->orderBy('id')->first();$audit=json_decode(Illuminate\Support\Facades\Crypt::decryptString($saved->details),true);$audit['at']='2026-11-10 06:15:00 UTC';
 $reminder->delete();
-$append=static fn(array $entry)=>Illuminate\Support\Facades\DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\AuditEvents::append($server,'reminders',$entry));
+$append=static fn(array $entry)=>Illuminate\Support\Facades\DB::table('domains_events')->insert(['subject_type'=>'server','subject_id'=>$server,'kind'=>'reminders','actor_id'=>$entry['actor_id']??null,'details'=>Illuminate\Support\Facades\Crypt::encryptString(json_encode($entry))]);
 $append($audit);
 $history=TldFacts::accountHistory($server);
 $selected=array_values(array_filter($history,fn($r)=>str_starts_with($r['change'],'Synthetic ')||str_starts_with($r['change'],'Reminder emails')));
@@ -65,12 +66,12 @@ Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPat
 app('router')->getRoutes()->refreshNameLookups();
 $last=(clone $reminder)->orderByDesc('id')->first();
 foreach(['broken ciphertext',Illuminate\Support\Facades\Crypt::encryptString('null')] as $unreadable){
-    (clone $reminder)->where('id',$last->id)->update(['payload'=>$unreadable]);
+    (clone $reminder)->where('id',$last->id)->update(['details'=>$unreadable]);
     same(null,TldFacts::accountHistory($server),'Unreadable reminder event makes combined history unreadable');
     \Livewire\Livewire::actingAs($u)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarHistory::class,['account'=>$server])
         ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE)->assertDontSee('No changes yet');
 }
-(clone $reminder)->where('id',$last->id)->update(['payload'=>$last->payload]);
+(clone $reminder)->where('id',$last->id)->update(['details'=>$last->details]);
 Illuminate\Support\Facades\DB::table('domains_reminder_schedules')->where('server_id',$server)->delete();
 $afterRemoval=TldFacts::accountHistory($server);
 same($reminderRows,array_values(array_filter($afterRemoval,fn($r)=>str_starts_with($r['change'],'Reminder '))),'Reminder events and their details survive schedule removal');

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionEnrollment;
-use Paymenter\Extensions\Servers\Domains\Holding\Retention\HistoryRetention;
+use Paymenter\Extensions\Servers\Domains\Holding\Retention\{EventRetention,HistoryRetention};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionLane,AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, RefundCandidates};
@@ -149,6 +149,7 @@ final readonly class RuntimeWork
         foreach(ObservationCandidates::next('timeout') as $ids){foreach($ids as $id){$this->attempt('timeout',fn()=>app(TransferInputs::class)->expireMissingCode((int)$id),(int)$id);}}
         $this->attempt('reminders',fn()=>app(Reminders::class)->sweep());
         $this->attempt('history_retention',fn()=>HistoryRetention::tick($this->clock->now()->getTimestamp()));
+        $this->attempt('event_retention',fn()=>EventRetention::tick($this->clock->now()->getTimestamp()));
         // Dispatch every selected account and independent producer before optional registrar I/O.
         foreach($balanceAccounts as $a){
             $this->attempt('registrar_balance',fn()=>app(RegistrarBalances::class)->daily($a),(int)$a->server_id);

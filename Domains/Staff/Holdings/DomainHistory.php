@@ -4,8 +4,9 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Staff\Holdings;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DepartedHistory,Labels,RequestFacts,RequestRows,Sheet,Staff,StaffDomainStatus,StaffReviewHistory};
 use App\Models\User;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Illuminate\Support\HtmlString;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, DomainAudit};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingDeparture,StaffOperationReview};
@@ -21,7 +22,7 @@ final class DomainHistory
         $holdings=[]; $audits=[];
         try { $holdings=$domain->renewal_policy['staff_holdings']??[]; } catch (\Throwable) {}
         $holdings=is_array($holdings)&&array_is_list($holdings)?array_filter($holdings,'is_array'):[];
-        try { $audits=DomainAudit::query()->where('subject_type','domain')->where('subject_id',$domain->id)->where('event','owner_auto_renew')->orderByDesc('id')->limit(100)->get(); }
+        try { $audits=Audit::rows('domain',(int)$domain->id,'owner_auto_renew',100); }
         catch (\Throwable) { $audits=collect(); }
         try { $sync=$domain->observation['sync_history']??[]; } catch (\Throwable) { $sync=[]; }
         $sync=is_array($sync)?array_filter(array_slice($sync,-20),'is_array'):[];
@@ -34,8 +35,8 @@ final class DomainHistory
                 'sub'=>is_string($h['reason']??null)&&$h['reason']!==(StaffOperationReview::ACTIONS[$h['action']??'']??null)?$h['reason']:null,'status'=>null,'by'=>$names[$h['actor_id']??0]??'Staff'];
         }
         foreach ($audits as $a) {
-            $enabled=null; try { $enabled=$a->data['enabled']??null; } catch (\Throwable) {}
-            $rows[]=['__key'=>'audit-'.$a->id,'time'=>$a->created_at,'event'=>$enabled===null?'Auto-renew changed':'Auto-renew turned '.($enabled?'on':'off'),
+            $enabled=null; try { $enabled=Audit::details($a)['data']['enabled']??null; } catch (\Throwable) {}
+            $rows[]=['__key'=>'audit-'.$a->id,'time'=>\Carbon\CarbonImmutable::parse($a->occurred_at,'UTC'),'event'=>$enabled===null?'Auto-renew changed':'Auto-renew turned '.($enabled?'on':'off'),
                 'sub'=>null,'status'=>null,'by'=>$names[$a->actor_id]??'Customer'];
         }
         $events=['Sync requested','Sync retry scheduled','Domain synced',"Couldn't read all records",'Records not read',"Couldn't sync domain",'Sync stopped','Sync needs a check'];

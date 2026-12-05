@@ -164,7 +164,7 @@ $history=Review::historyRows(App\Models\Server::findOrFail($t->server_id));same(
 // Losing the final audit cannot undo the already committed default and follower publication.
 $setFixtureRule($t->fresh(),null);$auditWrites=0;$failAudit=true;
 Illuminate\Support\Facades\DB::listen(static function($query)use(&$auditWrites,&$failAudit):void{
-    if($failAudit&&str_starts_with($query->sql,'insert into')&&str_contains($query->sql,'domains_audit_archives')&&in_array('staff_settings',$query->bindings,true)&&++$auditWrites===3){throw new RuntimeException('Synthetic outcome audit failure');}
+    if($failAudit&&str_starts_with($query->sql,'insert into')&&str_contains($query->sql,'domains_events')&&in_array('staff_settings',$query->bindings,true)&&++$auditWrites===3){throw new RuntimeException('Synthetic outcome audit failure');}
 });
 $before=array_map(fn(Price $p)=>$p->revision,$rows($t->fresh()));
 $failedAudit=$writer->run(pricingReview($u->id),pricingForm(['mode'=>'markup_percent','markup'=>'30','round_up'=>'none']),$now);$failAudit=false;

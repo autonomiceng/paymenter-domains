@@ -76,7 +76,7 @@ $reviewed=$preview();$wire->during=static function()use($setExpected):void {$set
 $reject(fn()=>$accept($reviewed),'Account settings changed. Open this review again.');$wire->during=null;$setExpected('new@example.com');
 // Audit persistence failure rolls back pin replacement and single-use key consumption.
 $reviewed=$preview();
-Illuminate\Support\Facades\DB::statement("CREATE TRIGGER refuse_contact_audit BEFORE INSERT ON domains_audit_archives BEGIN SELECT RAISE(ABORT, 'synthetic audit refusal'); END");
+Illuminate\Support\Facades\DB::statement("CREATE TRIGGER refuse_contact_audit BEFORE INSERT ON domains_events BEGIN SELECT RAISE(ABORT, 'synthetic audit refusal'); END");
 try{$accept($reviewed);expect(false,'Audit persistence failure refused');}catch(Illuminate\Database\QueryException $e){expect(str_contains($e->getMessage(),'synthetic audit refusal'),'Expected audit storage failure');}
 same('901',json_decode($server->settings()->where('key',$guardKey)->sole()->value,true)['contact_id'],'Audit failure rolls back the fingerprint');
 Illuminate\Support\Facades\DB::statement('DROP TRIGGER refuse_contact_audit');
