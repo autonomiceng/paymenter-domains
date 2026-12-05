@@ -11,6 +11,11 @@ final class StaffSyncReview
     private const ACTION='resume_observation';
     public function __construct(public readonly int $actorId, private readonly int $domainId, private readonly string $stamp, private readonly string $reason, private readonly Clock $clock) {}
     public static function stamp(Domain $d): string { return hash('sha256',json_encode($d->getRawOriginal(),JSON_THROW_ON_ERROR)); }
+    public static function historyAvailable(Domain $d): bool
+    {
+        try { $history=$d->renewal_policy['staff_holdings']??[]; } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; }
+        return is_array($history)&&count($history)<100;
+    }
     public function check(array $l): void
     {
         if(DB::transactionLevel()!==1){throw new \LogicException('Staff review requires the outer writer transaction.');}
@@ -19,7 +24,7 @@ final class StaffSyncReview
         StaffOperationReview::requirePermission($staff,self::ACTION,null);
         StaffReason::require($this->reason);
         if((int)$d->id!==$this->domainId||!hash_equals($this->stamp,self::stamp($d))||!is_array($d->renewal_policy['staff_holdings']??[])){throw new StaffReviewRefused('This domain changed. Reload the page and try again.');}
-        if(count($d->renewal_policy['staff_holdings']??[])>=100){throw new StaffReviewRefused('History for this domain is full. Ask your site admin.');}
+        if(!self::historyAvailable($d)){throw new StaffReviewRefused('History for this domain is full. Ask your site admin.');}
     }
     public function record(array $l): void
     {

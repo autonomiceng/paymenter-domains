@@ -29,6 +29,10 @@ $shown=static function(Paymenter\Extensions\Servers\Domains\Models\Operation $op
 };
 $more=static fn($op)=>array_values(array_filter(['approve_charge','hold','disposition','refund','credit','replacement'],fn($name)=>$shown($op,$name)));
 $domainResume=static function(Paymenter\Extensions\Servers\Domains\Models\Domain $d)use($staff):bool{Auth::setUser($staff);return (bool)(OperationActions::scheduledReads($d->fresh())[0]??null)?->isVisible();};
+$seedAudit=static function($model,string $field,array $policy):void{
+    $model->setAttribute($field,$policy);
+    DB::table($model->getTable())->where('id',$model->id)->update([$field=>$model->getAttributes()[$field]]);
+};
 try{
 // Native re-check calls the existing read-only reconciliation engine; actual proof alone can complete.
 [$check]=$prepare(placeholderComFixtureName('staff-recheck-placeholder.com'));$calls=count($observation->calls);
@@ -105,6 +109,13 @@ foreach(array_keys(StaffOperationReview::ACTIONS) as $action){
 $stoppedKey=['domain_id'=>$check->domain_id,'generation'=>$check->authority_generation,'phase'=>hash('sha256',$check->operation_key)];
 DB::table('domains_observation_work')->updateOrInsert($stoppedKey,['server_id'=>$check->server_id,'account_fingerprint'=>$check->account_fingerprint,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
 $stopped=DB::table('domains_observation_work')->where($stoppedKey)->value('id');
+$savedPolicy=$check->fresh()->policy;
+foreach([89,90] as $rows){
+    $seedAudit($check->fresh(),'policy',[...$savedPolicy,'staff_actions'=>array_fill(0,$rows,$history[0])]);
+    if($rows===90){commerceReject(fn()=>$run($check->fresh(),'resume_observation'));}
+    same($rows===89,$domainResume($check->domain),'Scheduled resume respects request audit capacity');
+}
+$seedAudit($check->fresh(),'policy',$savedPolicy);
 $stoppedPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$check->domain_id])->assertActionVisible('resume_observation');
 same([],$more($check),'Stopped domain work adds no request action');
 foreach(array_keys(StaffOperationReview::ACTIONS) as $action){if($action!=='resume_observation'){commerceReject(fn()=>$run($check->fresh(),$action));}}
@@ -132,6 +143,13 @@ $noRow->assertActionVisible('sync_now');
 DB::table('domains_observation_work')->where('domain_id',$soloDomain->id)->delete();$removeFixtureRequest($solo->id);
 $soloWork=DB::table('domains_observation_work')->insertGetId(['server_id'=>$soloDomain->server_id,'account_fingerprint'=>$soloDomain->account_fingerprint,'domain_id'=>$soloDomain->id,
     'generation'=>$soloDomain->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::phase($soloDomain),'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
+$savedPolicy=$soloDomain->renewal_policy??[];
+foreach([99,100] as $rows){
+    $seedAudit($soloDomain->fresh(),'renewal_policy',[...$savedPolicy,'staff_holdings'=>array_fill(0,$rows,['action'=>'resume_observation'])]);
+    if($rows===100){commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review',new StaffSyncReview((int)$staff->id,(int)$soloDomain->id,StaffSyncReview::stamp($soloDomain->fresh()),'Reviewed current evidence',$clock)));}
+    same($rows===99,$domainResume($soloDomain),'Scheduled resume respects domain audit capacity');
+}
+$seedAudit($soloDomain->fresh(),'renewal_policy',$savedPolicy);
 $soloPage=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$soloDomain->id])->assertActionVisible('resume_observation')->assertSee('Use Sync now.');
 same(5,(int)DB::table('domains_observation_work')->where('id',$soloWork)->value('tries'),'Viewing stopped work preserves its exhausted retry budget');
 commerceReject(fn()=>app(ObservationWork::class)->resume($soloWork,'staff_review',new StaffSyncReview((int)$staff->id,(int)$soloDomain->id,'stale',StaffOperationReview::ACTIONS['resume_observation'],$clock)));
@@ -153,6 +171,15 @@ foreach([4,5] as $polls){
     $decide=collect(OperationActions::make($boundary,StaffOperationReview::stamp($boundary,$boundary->domain)))->keyBy(fn($a)=>$a->getName());
     same([$polls===4,$polls===5],[$decide['recheck']->isVisible(),$decide['resume_reads']->isVisible()],'Registration read limit at '.$polls.' polls');
 }
+$savedPolicy=$resume->policy;
+foreach([4=>['recheck',88],5=>['resume_reads',89]] as $polls=>[$action,$limit]){
+    foreach([$limit,$limit+1] as $rows){
+        $seedAudit($resume->fresh(),'policy',[...$savedPolicy,'reconciliation'=>['polls'=>$polls],'staff_actions'=>array_fill(0,$rows,$history[0])]);
+        if($rows>$limit){commerceReject(fn()=>$run($resume->fresh(),$action));}
+        same($rows===$limit,$shown($resume,$action),'Request read respects audit capacity: '.$action);
+    }
+}
+DB::table($resume->getTable())->where('id',$resume->id)->update(['policy'=>$resume->getRawOriginal('policy')]);
 same($resume->getRawOriginal(),$resume->fresh()->getRawOriginal(),'Deciding on copies writes nothing');
 $p=$resume->policy;$p['reconciliation']=['polls'=>5];$resume->update(['policy'=>$p]);$original=$resume->fresh()->acquisitionAttempt()?->attempt();
 $resumedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$resume->id])->callAction('resume_reads')->assertNotified('Status checks restarted')
