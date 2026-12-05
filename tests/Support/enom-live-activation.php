@@ -22,7 +22,7 @@ $syntheticEvidence=['fingerprint'=>$binding->fingerprint,'site'=>'https://billin
 // A row as well as config: a global setting save reloads config('settings') when the next request ends.
 App\Models\Setting::updateOrCreate(['key'=>'tickets_disabled','settingable_type'=>null,'settingable_id'=>null],['value'=>true,'type'=>'boolean']);
 $accountConfig['evidence']=$syntheticEvidence;config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig],'settings.tickets_disabled'=>true,'domains.support_url'=>null]);
-DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'finished_at'=>$clock->now()->getTimestamp()]);
+same(1,DB::table('domains_runtime_turns')->where('server_id',$server->id)->update(['finished_at'=>$clock->now()->getTimestamp()]),'Account enrollment supplies the runtime turn');
 $deny(fn()=>$write('activate',$activation));same($beforeActivation,$unchanged(),'Missing support rolls back everything');
 config(['domains.support_url'=>'https://support.example.com']);
 $review=static fn()=>new Review($staff->id,$server->id,null,'activate',Review::ticket($staff->id,$server->id,null,'activate',Review::stamp($server->id,null)),'Approve synthetic offline spending summary');

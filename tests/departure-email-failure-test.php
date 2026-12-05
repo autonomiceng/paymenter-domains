@@ -11,7 +11,7 @@ $checkFailure(static function():void {
         'subject'=>'@if(!empty($GLOBALS["departureBodyRendered"])) @php throw new \RuntimeException("Subject dependency unavailable."); @endphp @endif {{ $domain }}',
         'body'=>'@php $GLOBALS["departureBodyRendered"]=true; @endphp Departure notice.',
     ]);
-}, 'template_failed', ['handoff']);
+}, 'template_failed', ['notice_open']);
 unset($GLOBALS['departureBodyRendered']);
 
 $checkFailure(static function():Closure{
@@ -21,6 +21,6 @@ $checkFailure(static function():Closure{
 
 $checkFailure(static fn()=>App\Models\NotificationTemplate::where('key','domains_domain_departed')->delete(), 'template_failed', []);
 
-$checkFailure(static fn()=>App\Models\EmailLog::creating(static function():void{throw new RuntimeException('Mail handoff unavailable.');}), 'delivery_uncertain', ['uncertain']);
+$checkFailure(static fn()=>App\Models\EmailLog::creating(static function():void{throw new RuntimeException('Mail handoff unavailable.');}), 'delivery_uncertain', ['notice_open']);
 
 $nativeSuccessful = true;
