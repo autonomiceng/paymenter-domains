@@ -48,7 +48,7 @@ $id=$ids[$name];$manager=User::findOrFail($ids['manager']);
 $writes=new Writes;
 if($phase==='hold'){
     // Verify the staff writer is blocked by this connection on the relevant row.
-    $table=$case==='late'?'domains_business_settings':'domains_dns_templates';
+    $table=$case==='late'?'settings':'domains_dns_templates';
     $lockTable='`'.DB::getDatabaseName().'`.`'.DB::getTablePrefix().$table.'`';
     $observe=static function()use($root,$name,$table,$lockTable,$wait):void {
         $wait('started');$writer=(int)file_get_contents($root.'/'.$name.'-connection');
@@ -77,7 +77,7 @@ if($phase==='hold'){
         $signal('locked');$observe();
         if($case==='deadlock'){
             // Deliberately reverse the supported order to prove rollback on an external deadlock.
-            try{BusinessSetting::singleton(true);}
+            try{BusinessSetting::lock();}
             catch(QueryException $e){throw new RuntimeException('The assignment holder was chosen as the deadlock victim: '.($e->errorInfo[1]??'unknown'));}
         }
         $wait('done');DB::rollBack();

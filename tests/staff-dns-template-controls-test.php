@@ -132,7 +132,7 @@ $check('Default template saves require both default permissions',function()use($
     siteDnsFixture(null);
 });
 $check('Default label lookup is constant per table render',function()use($profile,$make,$manager):void{
- $count=0;DB::listen(static function($q)use(&$count):void{if(str_contains($q->sql,'"domains_business_settings"')){$count++;}});
+ $count=0;DB::listen(static function($q)use(&$count):void{if(in_array(SiteDnsDefault::KEY,$q->bindings,true)){$count++;}});
  foreach([1,25,100]as$size){$page=Livewire::actingAs($manager)->test(ListConfiguration::class);$column=$page->instance()->getTable()->getColumn('name');$count=0;
   for($i=0;$i<$size;$i++){tplMark($column,$profile);}expect($count<=1,'Default lookup stays constant for '.$size.' rows');}
  siteDnsFixture(null);$page=Livewire::actingAs($manager)->test(ListConfiguration::class);$column=$page->instance()->getTable()->getColumn('name');$count=0;

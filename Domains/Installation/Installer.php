@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,CatalogueActivation,OfferState,Writer};
-use Paymenter\Extensions\Servers\Domains\Services\{BusinessSettingsSchema,NativeIdentity,OperationClaims,ReminderTemplates,Runtime,SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Services\{NativeIdentity,OperationClaims,ReminderTemplates,Runtime,SiteDnsDefault};
 
 /**
  * The extension lifecycle owns new-install authority; schema maintenance alone never grants it.
@@ -195,12 +195,9 @@ final class Installer
         }
         if ($new) { self::work(); }
         foreach (Registry::tables() as $table) {
-            $query = DB::table($table)->lockForUpdate();
-            if ($table === BusinessSettingsSchema::TABLE) {
-                foreach ($query->get() as $row) {
-                    if ((int)$row->id!==1||!$row->imported||$row->pricing_rule!==null||$row->card_fee!==null||$row->dns_template!==null) { throw new \DomainException('Domains initialization has retained global choices.'); }
-                }
-            } elseif ($query->exists()) { throw new \DomainException('Domains initialization is no longer empty. Keep it paused and investigate.'); }
+            if (DB::table($table)->lockForUpdate()->exists()) {
+                throw new \DomainException('Domains initialization is no longer empty. Keep it paused and investigate.');
+            }
         }
     }
 

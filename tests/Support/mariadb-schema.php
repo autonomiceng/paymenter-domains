@@ -44,7 +44,7 @@ $tables = Schema::getTableListing($database, false); sort($tables);
 $owned = array_values(array_diff($tables, $native));
 $prefix = DB::connection()->getTablePrefix();
 $registered = array_map(static fn (string $table): string => $prefix.$table, Installation::expectedTables()); sort($registered);
-same(46, count($registered), 'The registry lists the complete Domains schema');
+same(45, count($registered), 'The registry lists the complete Domains schema');
 same($registered, $owned, 'Fresh native install created exactly the registered Domains schema: '
     .json_encode(['missing' => array_values(array_diff($registered, $owned)), 'extra' => array_values(array_diff($owned, $registered))]));
 foreach ($owned as $table) {

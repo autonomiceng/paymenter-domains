@@ -73,8 +73,8 @@ $renewal->update([...costColumns($cost),'revision'=>$renewal->revision+1]);
 // Register a real postcommit race on the matching fee save, after the completed audit and before fanout.
 $server=App\Models\Server::findOrFail($t->server_id);$default=\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row('domains_pricing_default_rule')->value;
 $pending=true;$raced=false;
-\Paymenter\Extensions\Servers\Domains\Models\BusinessSettings::saved(static function($setting)use($server,&$pending,&$raced):void{
-    if(!$pending||(\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row(CardFee::KEY)->value['percent']??null)!=='12.00'){return;}
+\App\Models\Setting::saved(static function($setting)use($server,&$pending,&$raced):void{
+    if(!$pending||$setting->key!==CardFee::KEY||(\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row(CardFee::KEY)->value['percent']??null)!=='12.00'){return;}
     $pending=false;
     DB::afterCommit(static function()use($server,&$raced):void{
         same(0,DB::transactionLevel(),'Fault occurs after fee transaction commits');

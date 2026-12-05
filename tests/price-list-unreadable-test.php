@@ -22,7 +22,7 @@ DB::listen(static function($query)use(&$watch,&$writes):void{if($watch&&!preg_ma
 $setting=static function(string $key,mixed $value,bool $encrypted):void{
     fixtureBusinessChoice($key,$encrypted?'synthetic-invalid-ciphertext':$value,'array',$encrypted);
 };
-$rawSettings=static fn():string=>DB::table('domains_business_settings')->orderBy('id')->get()->toJson();
+$rawSettings=static fn():string=>fixtureBusinessSettings()->orderBy('id')->get()->toJson();
 $csvRows=static fn(string $csv):array=>array_map(static fn($line)=>str_getcsv($line,',','"',''),preg_split('/\r?\n/',trim($csv)));
 // The page adds missing sales rows on its first read. After that, reads write nothing.
 Livewire::actingAs($u)->test(WhatYouSell::class)->set('account',WhatYouSell::ALL);

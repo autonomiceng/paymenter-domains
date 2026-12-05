@@ -2,38 +2,51 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+
+use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Models\BusinessSettings;
-/** Pricing, card fee and DNS defaults share one extension-owned row and mutex. */
+
+/** Site-wide pricing, card fee and DNS choices share one native settings lock. */
 final class BusinessSetting
 {
-    public const COLUMNS=[PricingRules::KEY=>'pricing_rule',CardFee::KEY=>'card_fee',SiteDnsDefault::KEY=>'dns_template'];
-    public static function singleton(bool $lock=false): BusinessSettings
+    private const SCOPE = ['settingable_type' => self::class, 'settingable_id' => 0];
+    public const LOCK = 'domains_business_choices';
+
+    private static function settings(): \Illuminate\Database\Eloquent\Builder
+    { return Setting::where(self::SCOPE); }
+
+    public static function lock(): void
     {
-        if($lock&&DB::transactionLevel()<1){throw new \LogicException('Global choice locks require a transaction.');}
-        return BusinessSettings::whereKey(1)->when($lock,fn($q)=>$q->lockForUpdate())->sole();
+        if (DB::transactionLevel() === 0) { throw new \LogicException('Global choices require a transaction.'); }
+        $anchor = self::settings()->where('key', self::LOCK);
+        if ($anchor->exists()) {
+            $anchor->lockForUpdate()->sole();
+        } else {
+            self::settings()->toBase()->upsert([self::SCOPE + ['key' => self::LOCK, 'type' => 'string', 'value' => '']],
+                ['key', 'settingable_id', 'settingable_type'], ['key']);
+        }
     }
-    private static function column(string $key): string
-    { return self::COLUMNS[$key]??throw new \LogicException('Unknown global domain choice.'); }
-    /** Preserve unreadable or encrypted legacy choices as invalid, rather than selecting a new default. */
-    public static function row(string $key,bool $lock=false): ?object
+
+    public static function row(string $key, bool $lock = false): ?Setting
     {
-        $s=self::singleton($lock);$column=self::column($key);$saved=$s->$column;
-        if($s->getRawOriginal($column)===null){return null;}
-        if(!is_array($saved)||!is_string($saved['type']??null)||!is_bool($saved['encrypted']??null)||!array_key_exists('value',$saved)){throw new \DomainException('Saved global domain choice cannot be read.');}
-        $value=$saved['value'];
-        if($saved['encrypted']){$value=null;}
-        elseif($saved['type']==='array'){$value=json_decode((string)$value,true);}
-        return (object)['type'=>$saved['type'],'encrypted'=>(bool)$saved['encrypted'],'value'=>$value];
+        if ($lock) { self::lock(); }
+        return self::settings()->where('key', $key)->when($lock, fn ($q) => $q->lockForUpdate())->first();
     }
-    public static function saveLocked(string $key,array|string $value): void
+
+    public static function saveLocked(string $key, array|string $value): void
     {
-        if(DB::transactionLevel()<1){throw new \LogicException('Global choices require an outer transaction.');}
-        $s=self::singleton(true);$s->{self::column($key)}=['type'=>is_array($value)?'array':'string','encrypted'=>false,'value'=>is_array($value)?json_encode($value,JSON_THROW_ON_ERROR):$value];$s->save();
+        $row = self::row($key, true) ?? new Setting(self::SCOPE + ['key' => $key]);
+        $row->encrypted = false;
+        $row->type = is_array($value) ? 'array' : 'string';
+        $row->value = $value;
+        $row->save();
     }
-    /** What every pricing review reads. DNS changes do not invalidate a pricing review. */
-    public static function stamp(bool $lock=false): array
+
+    /** DNS changes do not invalidate a pricing review. */
+    public static function stamp(bool $lock = false): array
     {
-        $s=self::singleton($lock);return ['pricing_rule'=>$s->pricing_rule,'card_fee'=>$s->card_fee];
+        if ($lock) { self::lock(); }
+        return self::settings()->whereIn('key', [PricingRules::KEY, CardFee::KEY])->orderBy('key')
+            ->when($lock, fn ($q) => $q->lockForUpdate())->toBase()->get(['key', 'type', 'encrypted', 'value'])->all();
     }
 }

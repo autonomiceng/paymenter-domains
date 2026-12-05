@@ -27,7 +27,7 @@ final class DnsTemplateWrites
             self::authorize($actor);
             $claim=hash('sha256',$ticket);
             if(!DB::table(DnsTemplateClaimsSchema::TABLE)->insertOrIgnore(['claim'=>$claim])){throw new \DomainException('Reload and try again.');}
-            BusinessSetting::singleton(true);
+            BusinessSetting::lock();
             $row=$id?DnsTemplate::whereKey($id)->lockForUpdate()->firstOrFail():new DnsTemplate;
             if(($row->exists?(int)$row->revision:0)!==($t['revision']??null)){throw new \DomainException('The saved details changed. Reload and try again.');}
             if($action==='save'){
