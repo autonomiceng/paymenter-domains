@@ -120,14 +120,9 @@ final class RequestFacts
             if ($neverPaid) { /* No money moved, so no refund row. */ }
             elseif ($returned=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($op)) {
                 // A return to the card is a refund, not credit, so the row is named for what happened.
-                $out['refund']=$returned[0]; $out['refund_label']=$returned[0]==='Credit added'?'Credit':'Refund';
-                $out['refund_sub']=match($returned[0]) {
-                    'Refund needs a check'=>'Check the refund alert and gateway outcome. Do not return it again.',
-                    'Refund processing'=>'Gateway return in progress. Automatic checks continue.',
-                    'Refunded'=>'Returned to the original payment method. The refund shows on the invoice.',
-                    'Money returned'=>'Part returned to the original payment method, the rest added as account credit.',
-                    default=>'The original payment could not be refunded, so it went to account credit.',
-                };
+                $out['refund']=$returned[0]; $out['refund_label']=in_array($returned[0],['Credit added',\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::ZERO[0]],true)?'Credit':'Refund';
+                // The customer's words, with the recorded amounts; a return under review gets the staff step instead.
+                $out['refund_sub']=$returned===\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW?'Check the refund alert and gateway outcome. Do not return it again.':$returned[1];
             }
             elseif (array_key_exists('refund',$f)||array_key_exists('late_credits',$f)) {
                 try{$money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);

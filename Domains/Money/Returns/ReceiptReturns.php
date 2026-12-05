@@ -8,26 +8,19 @@ use App\Models\{Credit,Gateway,Invoice,InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, NativeDomainGuard, OperationClaims, PricingRule, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Native\InvoiceScope};
 /** Optional gateway receipt-allocation port, dispatched by native Paymenter. Gateway owns all remote I/O. */
 final class ReceiptReturns
 {
     private const CLOSED_ALLOCATION = 'excess'; // Gateway-owned closed-invoice return; never allocate it here.
     /** Title and customer words for a retained return that needs a person to check it. */
     public const REVIEW=['Refund needs a check','Our team is checking the payment return. Contact support with the invoice number.'];
+    /** Staff words for a recorded return where every share was released with no credit; customers read it as under review. */
+    public const ZERO=['No credit added','Nothing was left on the payment to return.'];
     public static function capable(?Gateway $gateway): bool
     {
         if(!$gateway){return false;}
         return ExtensionHelper::hasFunction($gateway,'allocateReceiptReturn')&&ExtensionHelper::hasFunction($gateway,'receiptReturnStatus');
-    }
-    /** Where a refund of these invoice payments would go, as reserve() splits it: 'original' when every paid row's gateway
-     * can return it, 'credit' when none can, 'split' when some can. Null when nothing was paid. */
-    public static function destination(iterable $rows): ?string
-    {
-        $paid=collect($rows)->filter(fn($r)=>($r->status===InvoiceTransactionStatus::Succeeded||$r->status===InvoiceTransactionStatus::Succeeded->value)&&PricingRule::minor((string)$r->amount)>0);
-        if($paid->isEmpty()){return null;}
-        $capable=$paid->filter(fn($r)=>self::capable($r->gateway))->count();
-        return match(true){$capable===0=>'credit',$capable===$paid->count()=>'original',default=>'split'};
     }
     /** Caller holds the owner/invoice/operation locks. Commit the immutable plan before any gateway call. */
     public static function reserve(Operation $op,array $l,array $payment,array $money,\DateTimeImmutable $now): bool
@@ -296,7 +289,7 @@ final class ReceiptReturns
     }
     public static function summary(Operation $op): ?array
     {
-        $plans=self::plans($op);if(!$plans){return null;}$states=[];$bridge=0;
+        $plans=self::plans($op);if(!$plans){return null;}$states=[];$bridge=0;$card=0;
         if(self::malformed($op)){return self::REVIEW;}
         try{$money=InvoiceMoney::project((int)$op->invoice_id);}
         catch(\Throwable){return self::REVIEW;}
@@ -308,17 +301,23 @@ final class ReceiptReturns
             $bridge += $p['bridge_minor'];
             foreach ($p['allocations'] as $a) {
                 $entry = InvoiceMoney::ledgerAllocation($money, $a, $a['gateway_key'] ?? $a['key']);
-                $states[] = $entry['state'] ?? $op->funding['receipt_return_results'][$a['key']]['state'] ?? 'reserved';
+                $states[] = $state = $entry['state'] ?? $op->funding['receipt_return_results'][$a['key']]['state'] ?? 'reserved';
+                if ($state === 'refunded') { $card += $a['amount_minor']; } elseif ($state === 'credited') { $bridge += $a['amount_minor']; }
             }
         }
-        if(!$states&&$bridge===0){return null;}
+        if(!$states&&$bridge===0){return self::ZERO;}
         if(array_intersect($states,['review'])){return self::REVIEW;}
-        if(array_diff($states,['refunded','credited'])){return ['Refund processing','We are returning your payment and checking its progress automatically.'];}
+        if(array_diff($states,['refunded','credited'])){return ['Refund processing','The refund is not finished yet. We check its progress automatically.'];}
         // Words that say the return is account credit are wrong once a lost dispute removed credit from this order's receipt.
-        if(($bridge>0||in_array('credited',$states,true))&&DisputeRecoveries::creditRemoved($op)){return self::REVIEW;}
-        if(in_array('refunded',$states,true)&&($bridge>0||in_array('credited',$states,true))){return ['Money returned','Part was refunded to your original payment method. The rest is account credit because it could not be refunded.'];}
-        return in_array('refunded',$states,true)?['Refunded','Your payment was refunded to your original payment method.']:['Credit added','The payment could not be refunded. The returned amount is account credit.'];
+        if($bridge>0&&DisputeRecoveries::creditRemoved($op)){return self::REVIEW;}
+        // The recorded amounts: card allocations the gateway refunded, and bridge plus credited allocations as account credit.
+        $refunded=MoneyDisplay::charge($card).' refunded to the original payment';$credited=self::credited($bridge);
+        return match(true){$card>0&&$bridge>0=>['Money returned',$refunded.' and '.$credited],$card>0=>['Refunded',$refunded.'.'],default=>['Credit added',$credited]};
     }
+    /** The customer's summary: a recorded zero return has no customer words, so the page keeps it under review. */
+    public static function customerSummary(Operation $op): ?array { $s=self::summary($op);return $s===self::ZERO?null:$s; }
+    /** The recorded account credit, in the same words on customer and staff pages. */
+    public static function credited(int $minor): string { return MoneyDisplay::charge($minor).' added to account credit.'; }
     /** Read-only candidates only. A saved result or gateway allocation keeps its original return authority. */
     public static function localAllocations(Operation $op, array $money): array
     {

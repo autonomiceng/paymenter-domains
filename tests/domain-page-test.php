@@ -325,8 +325,7 @@ $d=$domain(['expiry'=>null,'renewNow'=>[]]);$dom=storefrontDom($render($d,$summa
 same('Not read yet Fills in by itself after the next sync',$card($dom,'Expires'),'Unread expiry: its state, then its cause');
 same('Not read yet Fills in by itself after the next sync',$card($dom,'Next invoice'),'Unread next invoice: its state, then its cause');
 // Credited: one state, nothing to fix. No Missing and no Contact support, here or in the notice.
-$d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration','credit'=>true]]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
-expect(str_contains($html,'We added what you paid to account credit'),'Credited order: the notice stays');
+$d=$domain(['status'=>'Cancelled','expiry'=>null,'renewal'=>'','renewNow'=>[],'autoRenew'=>[],'order'=>['state'=>'cancelled','kind'=>'registration','credit'=>'$12.00 added to account credit.']]);$html=$render($d,$summary($d));$dom=storefrontDom($html);
 // r16: no registration means no date; the page leaves out Renewal rather than say Expires None.
 same([0,0],[$dom->query('//section[@id="renewal"]')->length,$dom->query('//dt[normalize-space(.)="Expires"]')->length],'Credited order: no Renewal card and no Expires None');
 same(0,$dom->query('//div[contains(@class,"domains-notice")]//a')->length,'Credited order: the notice asks for nothing');

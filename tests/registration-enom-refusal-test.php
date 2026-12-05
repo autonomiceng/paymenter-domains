@@ -130,9 +130,8 @@ foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $ch
 }
 require __DIR__.'/Support/owner-pages.php';
 $page=$owners->present($result->domain->fresh());
-same('credit',$page->refundTo,'Rejected customer page uses the actual return capability');
 $expires=\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::expires($page,null,null);
-same(['Not registered','Any refund goes to your account credit.'],[$expires['value']??null,$expires['note']??null],'Rejected registration has a final expiry value and honest return destination');
+same('Not registered',$expires['value']??null,'Rejected registration has a final expiry value');
 same(null,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($page,null,null),'Rejected registration predicts no future renewal invoice');
 $refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
 $account = Account::where('server_id', $result->server_id)->sole();

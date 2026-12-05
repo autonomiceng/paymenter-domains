@@ -178,7 +178,7 @@ final readonly class RenewalCycles
     public static function lateNote(Operation $op): ?string
     {
         if($op->action!=='renew'){return null;}
-        if(!self::closedEarly($op)||ReceiptReturns::plans($op)){return ReceiptReturns::summary($op)[1]??null;}
+        if(!self::closedEarly($op)||ReceiptReturns::plans($op)){return ReceiptReturns::customerSummary($op)[1]??null;}
         if(!isset($op->funding['refund'])&&!isset($op->funding['late_credits'])){return null;}
         // Account credit alone has no original-payment plan for summary(); unreadable coverage still reads as a check.
         if(ReceiptReturns::malformed($op)){return ReceiptReturns::REVIEW[1];}

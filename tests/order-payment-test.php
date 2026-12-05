@@ -33,7 +33,7 @@ same('paid',OwnedDomains::order($d(),$op(['state'=>'running']),$invoice('paid'),
 $rejected=fn(string $code,string $action='transfer',array $funding=[])=>OwnedDomains::order($d(['status'=>$action==='transfer'?'transfer_pending':'registration_pending']),$op(['action'=>$action,'state'=>'rejected','safe_code'=>$code,'funding'=>$funding]),$invoice('paid'));
 $pill=fn(array $order)=>StatusPill::of(...OwnedDomains::orderStatus(['transfer_pending',null],$d(['status'=>'transfer_pending']),$order));
 same(['Failed','Transfer did not finish'],[$pill($rejected('transfer_provider_rejected'))['label'],$pill($rejected('transfer_provider_rejected'))['reason']],'Failed transfer says so');
-$refund=['refund'=>['to'=>'account_credit']];
+$refund=['refund'=>['to'=>'account_credit','amount'=>'12.00','payments'=>[['id'=>1,'amount_minor'=>1200]]]];
 same(['Cancelled','Order cancelled'],[$pill($rejected('refund_approved','transfer',$refund))['label'],$pill($rejected('refund_approved','transfer',$refund))['reason']],'Credited order reads Cancelled');
 same(['Cancelled','Order cancelled'],[$pill($credited=OwnedDomains::order($d(['status'=>'registration_rejected']),$op(['state'=>'rejected','safe_code'=>'refund_approved','funding'=>$refund]),$invoice('paid')))['label'],$pill($credited)['reason']],'Applying the credit keeps the order Cancelled');
 same([],OwnedDomains::order($d(['status'=>'registration_rejected']),$op(['state'=>'rejected','safe_code'=>'preflight_failed']),$invoice('paid')),'A failed domain stays Failed');
@@ -149,7 +149,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
     }
 }
 $transferCredit=OwnedDomains::order($d(['status'=>'transfer_rejected']),$op(['action'=>'transfer','state'=>'rejected','safe_code'=>'transfer_fee_absorbed','funding'=>['refund'=>['to'=>'account_credit','amount'=>'12.00','payments'=>[['id'=>1,'amount_minor'=>1200]]]]]),$invoice('paid'));
-same('This order was cancelled. We added what you paid to account credit. You can apply it on an invoice.',DomainPage::notice($owned($transferCredit),'/tickets/create')['text']??null,'The rejected transfer page confirms the recorded credit bridge');
+expect(str_contains(DomainPage::notice($owned($transferCredit),'/tickets/create')['text']??'','$12.00'),'The rejected transfer page shows the recorded credit amount');
 
 // History: a Failed row has a reason and a next step, and every row can show its date.
 $failure=new ReflectionMethod(OwnedDomains::class,'failure');

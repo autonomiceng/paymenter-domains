@@ -11,7 +11,7 @@ use Filament\Forms\Components\{Hidden,Textarea};
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, ManagementEvidence, ObservationWork, OperationFailure, RefundProof, StaffOperationReview, StaffOperations, StaffOperationWrites, StaffReviewRefused, StaffSyncReview, TransferInputs, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -208,15 +208,12 @@ final class OperationActions
         if(TransferPolling::expected($op)){return false;}
         return ($p['renewal_polls']??0)>=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT||($p['reconciliation']['polls']??0)>=\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT;
     }
-    /** Cancel and refund names the amount and where it goes before staff confirm. A new order and its service end first. */
+    /** Cancel and refund promises no amount: the refund decides it from the payment, and the request shows what it recorded. */
     public static function refundWords(Operation $op): string
     {
-        $amount=is_numeric($op->amount)&&(float)$op->amount>0?MoneyDisplay::charge((string)$op->amount,$op->currency?:'USD'):'the payment';
-        if(in_array($op->action,['register','transfer'],true)){
-            $registrar=PaidUncertainty::registrar($op);
-            return "Cancels this order and its service, then refunds {$amount} to the original payment. If that payment can't be refunded, {$amount} goes to the customer's account credit. Nothing was sent to {$registrar}, so there is no registrar cost.";
-        }
-        return "Cancels this unsent request and refunds {$amount} to the original payment. If that payment can't be refunded, {$amount} is added to the customer's account credit instead.";
+        $order=in_array($op->action,['register','transfer'],true);
+        return ($order?'Cancels this order and its service':'Cancels this unsent request').', then refunds what is left of the payment. This request shows the amount and where it went once the refund is recorded.'
+            .($order?' Nothing was sent to '.PaidUncertainty::registrar($op).', so there is no registrar cost.':'');
     }
     /** Cancel and refund commits the cancel before any money moves. When the refund then fails, say both facts and the
      * retry, which reuses the same refund. Null when the cancel did not commit or the refund has finished. */
@@ -240,7 +237,6 @@ final class OperationActions
             'approve_charge'=>'Approves the charge already incurred at the registrar. Completes this renewal from its retained proof and keeps future spending paused.',
             'disposition'=>'Records the final result. Nothing is sent or credited.',
             'mark_failed'=>'Records that this change did not happen and closes the request. Nothing is sent to the registrar. Regular status checks keep showing the domain’s current settings.',
-            'refund'=>"Cancels this unsent request and returns the payment. Account credit is used only when the original payment cannot be refunded.",
             'credit'=>'Checks the payment return again using the same refund request.',
             'replacement'=>'Creates a new renewal invoice for this cycle.',
             default=>null,
