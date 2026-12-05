@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffOperationReview, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
@@ -445,8 +445,8 @@ final class RequestFacts
     }
     private static function statusAction(Operation $op): ?string
     {
-        if(!OperationActions::readLimit($op)||!in_array($op->action,['register','transfer','renew'],true)){return 'recheck';}
-        return ($op->action!=='renew'||OperationActions::relevant('resume_reads',$op))?'resume_reads':null;
+        $action=(!OperationActions::readLimit($op)||!in_array($op->action,['register','transfer','renew'],true))?'recheck':'resume_reads';
+        return ($action==='recheck'||$op->action!=='renew'||OperationActions::relevant($action,$op))&&StaffOperationReview::historyAvailable($op,$action)?$action:null;
     }
     /** The one request notice: the most urgent cause, a short next step and the action that fixes it, or null. */
     public static function notice(Operation $op, ?array $facts = null): ?array

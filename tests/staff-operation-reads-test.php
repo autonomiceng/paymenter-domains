@@ -176,7 +176,7 @@ foreach([4=>['recheck',88],5=>['resume_reads',89]] as $polls=>[$action,$limit]){
     foreach([$limit,$limit+1] as $rows){
         $seedAudit($resume->fresh(),'policy',[...$savedPolicy,'reconciliation'=>['polls'=>$polls],'staff_actions'=>array_fill(0,$rows,$history[0])]);
         if($rows>$limit){commerceReject(fn()=>$run($resume->fresh(),$action));}
-        same($rows===$limit,$shown($resume,$action),'Request read respects audit capacity: '.$action);
+        same([$rows===$limit,true],[$shown($resume,$action),$rows===$limit||(RequestFacts::notice($resume->fresh())['action']??null)!==$action],'Request read and its notice step respect audit capacity: '.$action);
     }
 }
 DB::table($resume->getTable())->where('id',$resume->id)->update(['policy'=>$resume->getRawOriginal('policy')]);
