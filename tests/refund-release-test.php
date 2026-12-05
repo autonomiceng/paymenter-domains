@@ -177,6 +177,9 @@ $case('release atomicity and readers',function()use($make,$pending,$void,$poll,$
                 $equal(false,$offers($saved),'Invalid released evidence offers no retry');}
         }finally{$write($funding);}
     }
+    $row=MoneyReceiptGateway::$returns[$a['key']];unset(MoneyReceiptGateway::$returns[$a['key']]);
+    try{$saved=$op->fresh();$equal([ReceiptReturns::REVIEW,false,['pending',null]],[ReceiptReturns::summary($saved),ReceiptReturns::settled($saved),$present($saved)],'A full release whose owner void is gone needs review');}
+    finally{MoneyReceiptGateway::$returns[$a['key']]=$row;}
 });
 $mails=static fn(Operation $op)=>Mail::queued(DomainNotice::class)->filter(fn($mail)=>($mail->data['domain']??null)===$op->domain->domain)->map(fn($mail)=>$mail->data['amount'])->values()->all();
 foreach(['delivered','retained','removed','sequential','released-removed'] as $mode){$case('notices '.$mode,function()use($mode,$makeTen,$pending,$void,$poll,$observe,$releaseHold,$refunds,$equal,$balance,$clock,$bindings,$mails,$offers):void{
