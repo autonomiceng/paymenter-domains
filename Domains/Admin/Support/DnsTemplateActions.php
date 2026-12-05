@@ -22,7 +22,7 @@ final class DnsTemplateActions
         if($fields){$a->schema($fields);}
         return $a->action(function(array $data,array $arguments,$livewire)use($id,$revision,$action,$defaultId):void {
                 $reason=match($action){'save'=>'DNS template saved','enable'=>'DNS template turned on','disable'=>'DNS template turned off','delete'=>'DNS template deleted'};
-                try{(new Writes())->run(Auth::user(),$id,$action,Writes::ticket((int)Auth::id(),$id,$revision,$action,$defaultId),$reason,$data+$arguments);}
+                try{(new Writes())->run(Auth::user(),$id,$action,$id?$revision:$livewire->createRevision,$reason,$data+$arguments,$defaultId);}
                 catch(\DomainException|\InvalidArgumentException|\Illuminate\Database\QueryException|\Illuminate\Database\Eloquent\ModelNotFoundException $e){
                     Notification::make()->warning()->title(self::error($e))->send();
                     // A refused template save keeps the dialog open with what was typed.
@@ -82,6 +82,7 @@ final class DnsTemplateActions
     public static function addTemplate(): Action
     {
         return self::action(0, 0, 'save', 'Add DNS template', self::templateFields())
+            ->beforeFormFilled(fn($livewire)=>$livewire->createRevision=Writes::inventoryRevision())
             ->modalDescription(self::ONE_PER_LINE)->modalWidth(Width::Medium)->modalSubmitActionLabel('Save');
     }
 

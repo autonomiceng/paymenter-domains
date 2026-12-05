@@ -19,7 +19,7 @@ expect($position('choices')<$position('domains_dns_templates'),'Site save uses t
 $unused=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Unused template','enabled'=>true,'nameservers'=>['ns1.unused.test','ns2.unused.test'],
     'edited_by'=>$manager->id,'reason'=>'Synthetic unused template']));
 $queries=[];$record=true;
-(new Writes)->run($manager,$unused->id,'delete',Writes::ticket($manager->id,$unused->id,$unused->revision,'delete'),'Delete unused template');
+(new Writes)->run($manager,$unused->id,'delete',$unused->revision,'Delete unused template');
 $record=false;
 expect($position('choices')<$position('domains_dns_templates'),'Template deletion uses global choices before templates');
 $nativeSuccessful=true;echo "DNS choice locks follow native owners, then global choices, then templates and assignments.\n";

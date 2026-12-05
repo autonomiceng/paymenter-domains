@@ -110,7 +110,7 @@ final class OperationActions
         foreach(self::make($op,StaffOperationReview::stamp($op,$d)) as $action){
             if($action->getName()==='resume_observation'){
                 return [$action->disabled(fn()=>ObservationWork::resumeBlocked($d)!==null)->tooltip(fn()=>ObservationWork::resumeBlocked($d))->visible(fn()=>Staff::can(StaffOperationReview::permission('resume_observation'))
-                    &&!StaffOperationReview::liveLease($op,app(Clock::class))&&!DomainFacts::ended($d)&&ObservationRecords::stopped($d)&&ObservationWork::currentId($d)!==null)];
+                    &&StaffOperationReview::historyAvailable($op,'resume_observation')&&!StaffOperationReview::liveLease($op,app(Clock::class))&&!DomainFacts::ended($d)&&ObservationRecords::stopped($d)&&ObservationWork::currentId($d)!==null)];
             }
         }
         return [];
@@ -121,7 +121,7 @@ final class OperationActions
         $name='resume_observation';
         return Action::make($name)->label(StaffOperationReview::ACTIONS[$name])->color('gray')
             ->disabled(fn()=>ObservationWork::resumeBlocked($d)!==null)->tooltip(fn()=>ObservationWork::resumeBlocked($d))
-            ->visible(fn()=>Staff::can(StaffOperationReview::permission($name))&&!DomainFacts::ended($d)&&ObservationRecords::stopped($d)&&ObservationWork::currentId($d)!==null)
+            ->visible(fn()=>Staff::can(StaffOperationReview::permission($name))&&StaffSyncReview::historyAvailable($d)&&!DomainFacts::ended($d)&&ObservationRecords::stopped($d)&&ObservationWork::currentId($d)!==null)
             ->action(function()use($d,$name):void {
                 try { $actor=Auth::user(); $id=ObservationWork::currentId($d); if(!$actor instanceof \App\Models\User||$id===null){throw new \DomainException('Staff required.');}
                     app(ObservationWork::class)->resume($id,'staff_review',new StaffSyncReview((int)$actor->id,(int)$d->id,StaffSyncReview::stamp($d->fresh()),StaffOperationReview::ACTIONS[$name],app(Clock::class)));
@@ -133,7 +133,7 @@ final class OperationActions
     }
     public static function relevant(string $action,Operation $op): bool
     {
-        if(StaffOperationReview::liveLease($op,app(Clock::class))){return false;}
+        if(!StaffOperationReview::historyAvailable($op,$action)||StaffOperationReview::liveLease($op,app(Clock::class))){return false;}
         if($op->state==='succeeded'){return false;}
         if($action==='resume_observation'){return !DomainFacts::ended($op->domain)&&ObservationRecords::stopped($op->domain);}
         if(PaidUncertainty::summary($op)!==null&&!in_array($action,['recheck','resume_reads','resume_observation','approve_charge'],true)){return false;}
@@ -154,7 +154,8 @@ final class OperationActions
             'replacement'=>$op->action==='renew'&&$op->state==='rejected',
             'disposition'=>self::closable($op),
             'mark_failed'=>StaffOperationWrites::failable($op),
-            'resume_reads'=>in_array($op->action,['register','transfer','renew'],true)&&in_array($op->state,['running','pending','uncertain','held'],true)&&self::readLimit($op),
+            'resume_reads'=>in_array($op->action,['register','transfer','renew'],true)&&in_array($op->state,['running','pending','uncertain','held'],true)&&self::readLimit($op)
+                &&($op->action!=='renew'||\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::resumeRefusal($op,app(Clock::class))===null),
             'recheck'=>in_array($op->action,['register','transfer','renew'],true)
                 ?in_array($op->state,['running','pending','uncertain','held'],true)&&!self::readLimit($op)
                 :DomainManagement::canReconcile($op,app(Clock::class)->now()),

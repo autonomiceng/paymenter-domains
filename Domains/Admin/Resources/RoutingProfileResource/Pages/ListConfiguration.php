@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages;
 use Filament\Actions\Action;
+use Livewire\Attributes\Locked;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{DefaultNameservers,Staff,StaffTabs,DnsTemplateActions};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Head,Row,Value};
@@ -16,6 +17,7 @@ class ListConfiguration extends RecordListPage
     protected const PAGE_CLASSES = [...parent::PAGE_CLASSES, 'domains-template-list'];
     protected static string $resource=RoutingProfileResource::class;
     protected ?array $marks = null;
+    #[Locked] public int $createRevision = -1;
     public function getSubNavigation(): array{return StaffTabs::domains('DNS templates');}
     public function getBreadcrumbs(): array{return [];}
     protected function head(): Head{return Head::make('Domains',Reader::Staff);}

@@ -15,7 +15,7 @@ $make=fn(string $name)=>DB::transaction(fn()=>DnsTemplate::create(['name'=>$name
     'edited_by'=>$manager->id,'reason'=>'Synthetic template setup']));
 $write=function(DnsTemplate $row,string $action)use($manager):void {
     (new Writes())->run($manager,(int)$row->id,$action,
-        Writes::ticket((int)$manager->id,(int)$row->id,(int)$row->revision,$action),'Synthetic template change');
+        (int)$row->revision,'Synthetic template change');
 };
 $errors=[];
 /** The line a template's name cell carries under its name: the mark that says it supplies new domains, or null. */
@@ -96,7 +96,7 @@ $check('Add and edit show done messages without losing page state',function()use
 });
 $check('Read-only staff cannot change templates',function()use($make):void{
     $row=$make('Permission template');$viewer=staffUser([Writes::VIEW]);$error=null;
-    try{(new Writes())->run($viewer,(int)$row->id,'delete',Writes::ticket((int)$viewer->id,(int)$row->id,(int)$row->revision,'delete'),'Synthetic permission refusal');}
+    try{(new Writes())->run($viewer,(int)$row->id,'delete',(int)$row->revision,'Synthetic permission refusal');}
     catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$error=$e->getStatusCode();}
     same(403,$error,'Deletion requires manage permission');expect($row->fresh()!==null,'Refused deletion preserves the template');
 });
@@ -107,11 +107,11 @@ $check('Default template saves require both default permissions',function()use($
     $input=fn(DnsTemplate $row)=>['name'=>$row->name,'nameservers'=>"ns1.changed.test\nns2.changed.test"];
     // Each default right is required independently, even with all template editing rights.
     foreach([[],['admin.domains.manage-policy'],[SiteDnsDefault::MANAGE]]as$extra){
-        $editor=staffUser([...$rights,...$extra]);$before=[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()];$status=null;
-        try{(new Writes())->run($editor,(int)$default->id,'save',Writes::ticket((int)$editor->id,(int)$default->id,(int)$default->revision,'save'),'DNS template saved',$input($default));}
+        $editor=staffUser([...$rights,...$extra]);$before=[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()];$status=null;
+        try{(new Writes())->run($editor,(int)$default->id,'save',(int)$default->revision,'DNS template saved',$input($default));}
         catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$status=$e->getStatusCode();}
         same(403,$status,'Default template save needs both default permissions');
-        same($before,[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()],'Permission refusal preserves the template, audit and claim');
+        same($before,[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()],'Permission refusal preserves the template, audit and inventory revision');
         Livewire::actingAs($editor)->test(ViewConfiguration::class,['record'=>$default->id])->assertActionHidden('save');
     }
     $editor=staffUser($rights);
@@ -119,13 +119,13 @@ $check('Default template saves require both default permissions',function()use($
     Livewire::actingAs($editor)->test(EditConfiguration::class,['record'=>$ordinary->id])->set('data.nameservers',$input($ordinary)['nameservers'])->call('save')->assertHasNoErrors();
     same(['ns1.changed.test','ns2.changed.test'],$ordinary->fresh()->nameservers,'Template-only staff can edit an ordinary template');
     $mounted=Livewire::actingAs($editor)->test(EditConfiguration::class,['record'=>$ordinary->id])->set('data.nameservers',$input($ordinary)['nameservers']);
-    $ticket=Writes::ticket((int)$editor->id,(int)$ordinary->id,(int)$ordinary->fresh()->revision,'save');
-    SiteDnsDefault::save($full,$ordinary->id);$before=[$ordinary->fresh()->getRawOriginal(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()];
+    $revision=(int)$ordinary->fresh()->revision;
+    SiteDnsDefault::save($full,$ordinary->id);$before=[$ordinary->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()];
     $mounted->call('save')->assertForbidden();
-    $status=null;try{(new Writes())->run($editor,(int)$ordinary->id,'save',$ticket,'DNS template saved',$input($ordinary));}
+    $status=null;try{(new Writes())->run($editor,(int)$ordinary->id,'save',$revision,'DNS template saved',$input($ordinary));}
     catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$status=$e->getStatusCode();}
-    same(403,$status,'A ticket issued before the template became default is refused at the writer');
-    same($before,[$ordinary->fresh()->getRawOriginal(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()],'A template selected after the editor opened cannot be saved by template-only staff');
+    same(403,$status,'A revision read before the template became default is refused at the writer');
+    same($before,[$ordinary->fresh()->getRawOriginal(),DB::table('domains_events')->count(),Writes::inventoryRevision()],'A template selected after the editor opened cannot be saved by template-only staff');
     Livewire::actingAs($full)->test(EditConfiguration::class,['record'=>$ordinary->id])
         ->set('data.nameservers',"ns1.authorized.test\nns2.authorized.test")->call('save')->assertHasNoErrors();
     same(['ns1.authorized.test','ns2.authorized.test'],$ordinary->fresh()->nameservers,'Fully authorized staff can edit the default template');

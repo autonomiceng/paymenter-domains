@@ -277,6 +277,9 @@ same(['rejected','refund_approved'],[$retry->fresh()->state,$retry->fresh()->saf
 // Exact old credit settlement automatically authorizes an ordinary replacement invoice, with no staff step.
 [$returned,$returnedDomain]=$makeRenewal(placeholderComFixtureName('renew-credit-replace-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
 $refunds->refundHeld($staff,$returned->id,'service_cancelled');
+$attempt=InvoiceTransaction::create(['invoice_id'=>$returned->invoice_id,'amount'=>$returned->amount,'fee'=>'0.00','status'=>'processing']);
+\Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::recoverDomain($returnedDomain,$clock);commerceReject(fn()=>$billing->requestOptions($returnedDomain));
+$attempt->update(['status'=>'failed']);// A moving attempt still refuses; once declined it is not money.
 \Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::recoverDomain($returnedDomain,$clock);
 expect($billing->requestOptions($returnedDomain)['terms']!==[],'Settlement recovery unblocks the owner renewal preview without issuing debt');
 $replacement=$billing->invoice($returnedDomain->id,$user);
@@ -321,8 +324,9 @@ foreach(['credited','pending','review','credit_row','partial_return','changed_re
         commerceReject(fn()=>RenewalCycles::next(HoldingLocks::take($returnedDomain)));
     } finally { DB::rollBack();ReplacementReceiptGateway::$ledger[0]['state']='refunded'; }
 }
+InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>$returned->amount,'fee'=>'0.00','status'=>'failed','gateway_id'=>$replacementGateway->id,'transaction_id'=>'declined_renewal_attempt']);
 $replacement=$billing->invoice($returnedDomain->id,$user);
-expect($replacement->id!==$returnedInvoice->id,'Exact full card return releases one new renewal invoice');
+expect($replacement->id!==$returnedInvoice->id,'Exact full card return releases one new renewal invoice, a declined attempt included');
 same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Repeated card-return recovery cannot duplicate debt');
 // A reversed receipt retains its Domains credit attribution even after the pooled balance was spent.
 // The gateway boundary replays local observations only; no Stripe or registrar calls are installed.

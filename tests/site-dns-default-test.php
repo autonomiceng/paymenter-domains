@@ -25,7 +25,7 @@ $reading=false;
 expect(!$legacyRead,'Registration never reads the retired account setting');
 $entry->upgraded();same($default->id,SiteDnsDefault::profile()->id,'Upgrade keeps one stable default reference');
 same(0,\App\Models\Setting::where('key',$legacy)->count(),'Site-default upgrade deletes retired account DNS settings');
-same(1,DnsTemplate::where('name','Site DNS')->count(),'Upgrade does not duplicate the deployment template');
+same([1,1],[DnsTemplate::where('name','Site DNS')->count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()],'Upgrade does not duplicate the deployment template or advance its inventory revision');
 $manager=staffUser(['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.new_domain_dns','admin.domains.dns.view','admin.domains.dns.manage']);
 \Illuminate\Support\Facades\Auth::setUser($manager);
 $viewer=staffUser(['admin.domains.view','admin.domains.dns.view','admin.domains.dns.manage']);
@@ -33,6 +33,12 @@ $replacement=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Explicit replac
     'edited_by'=>$manager->id,'reason'=>'Synthetic site change']));
 SiteDnsDefault::save($manager,$replacement->id);
 SiteDnsDefault::save($manager,$default->id);
+fixtureBusinessChoice(SiteDnsDefault::KEY,'0'.$default->id,'string');
+same([$default->id,true,true],[SiteDnsDefault::profile()?->id,isset(SiteDnsDefault::marks()[$default->id]),SiteDnsDefault::uses($default->id)],'Saved reference selects, marks and protects the same template');
+DB::table('domains_dns_templates')->where('id',$default->id)->update(['enabled'=>false]);
+same([null,SiteDnsDefault::RETAINED],[SiteDnsDefault::profile(),SiteDnsDefault::usesRefusal($default->id)],'Unusable saved reference remains protected');
+SiteDnsDefault::save($manager,$replacement->id);same((string)$default->id,\Paymenter\Extensions\Servers\Domains\Audit\Audit::details(DB::table('domains_events')->where('kind','site_dns_default_changed')->latest('id')->first())['before_revision'],'Audit retains the prior unusable reference');
+DB::table('domains_dns_templates')->where('id',$default->id)->update(['enabled'=>true]);SiteDnsDefault::save($manager,$default->id);
 // Mount the actual pages to verify Missing and the one site-level writer with permission checks. The default is set
 staffPanel();
 $templates=\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource::class;
@@ -67,9 +73,9 @@ $edit($default)->set('data.nameservers', "ns1.edited.test\nns2.edited.test")->ca
 same(['ns1.edited.test','ns2.edited.test'],SiteDnsDefault::profile()->nameservers,'Editing the selected default changes its nameservers');
 $stale = $edit($default)->set('data.nameservers', "ns1.stale.test\nns2.stale.test");
 SiteDnsDefault::save($manager,$replacement->id);
-$before=[DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()];
+$before=[DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()];
 $stale->call('save')->assertNoRedirect();
-same($before,[DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()],'Changed default refuses a stale edit without updating either template');
+same($before,[DnsTemplate::orderBy('id')->get()->toJson(),DB::table('domains_events')->count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()],'Changed default refuses a stale edit without updating either template');
 SiteDnsDefault::save($manager,$default->id);
 \Livewire\Livewire::actingAs($manager)->test($settingsPage)->assertSee('ns1.edited.test, ns2.edited.test');
 $default=$default->fresh();

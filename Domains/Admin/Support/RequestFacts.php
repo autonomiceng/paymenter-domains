@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffOperationReview, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
@@ -443,6 +443,11 @@ final class RequestFacts
                 && RegistrationDns::corrections($op,$reconciliation['observed_corrections']??[])===['nameservers'] && $op->domain!==null;
         }catch(\Throwable){return false;}
     }
+    private static function statusAction(Operation $op): ?string
+    {
+        $action=(!OperationActions::readLimit($op)||!in_array($op->action,['register','transfer','renew'],true))?'recheck':'resume_reads';
+        return ($action==='recheck'||$op->action!=='renew'||OperationActions::relevant($action,$op))&&StaffOperationReview::historyAvailable($op,$action)?$action:null;
+    }
     /** The one request notice: the most urgent cause, a short next step and the action that fixes it, or null. */
     public static function notice(Operation $op, ?array $facts = null): ?array
     {
@@ -458,12 +463,12 @@ final class RequestFacts
         if($op->state==='uncertain'&&\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::hasProof($op)){
             $approve=OperationActions::relevant('approve_charge',$op);
             // After an audited restart the one read is still to come, so Check status reads it now instead of restarting again.
-            $queued=!$approve&&!OperationActions::readLimit($op);
+            $status=self::statusAction($op);$queued=!$approve&&$status==='recheck';
             // A lost reply that order history no longer covers cannot be read again: offer history or ask Enom instead.
             $recover=!$approve&&HistoryRecovery::offered($op);$tooOld=!$approve&&!$recover&&HistoryRecovery::tooOld($op);
             return ['title'=>'The registrar already charged this order.','body'=>'The system cannot approve a charge above the original quote itself. '.($approve?'Review and approve the same captured charge to complete this renewal.'
-                :($recover?HistoryRecovery::CAUSE:($tooOld?HistoryRecovery::TOO_OLD:($queued?'Check status reads the original order once now, or the system reads it on its next turn.':'Check status to read the original order once.').' A different or unavailable charge remains under review.'))).' Future spending stays paused.',
-                'tone'=>'warning','action'=>$tooOld?null:($approve?'approve_charge':($recover?HistoryRecovery::NAME:($queued?'recheck':'resume_reads')))];
+                :($recover?HistoryRecovery::CAUSE:($tooOld?HistoryRecovery::TOO_OLD:($queued?'Check status reads the original order once now, or the system reads it on its next turn.':($status===null?'Ask support to review the original order.':'Check status to read the original order once.')).' A different or unavailable charge remains under review.'))).' Future spending stays paused.',
+                'tone'=>'warning','action'=>$tooOld?null:($approve?'approve_charge':($recover?HistoryRecovery::NAME:$status))];
         }
         if (\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::correction($op)) {
             return ['title'=>'The registrar’s answer needs another review.',
@@ -511,10 +516,11 @@ final class RequestFacts
             // Ask Enom comes after the first read, so a pending check doesn't say it yet.
             $cause=$recover?HistoryRecovery::CAUSE:($tooOld&&!in_array(RegistrarCheck::status($op)['outcome']??null,['awaiting_answer','not_checked'],true)?HistoryRecovery::TOO_OLD:null);
             $parts=array_values(array_filter([$said||($step['answer']??false)?null:$facts['outcome'],$step['title']??null,$step['body']??null,$cause,$facts['auto_renew']??PaidUncertainty::holdSummary($op)]));
-            if($said&&$step===null&&$cause===null){array_unshift($parts,self::CHECK_STATUS);}
+            $status=self::statusAction($op);
+            if($said&&$step===null&&$cause===null){array_unshift($parts,$status===null?'Status checks have stopped.':self::CHECK_STATUS);}
             return ['title'=>array_shift($parts),'body'=>$parts===[]?null:implode(' ',$parts),'tone'=>'warning',...(($step['answer']??false)?['primary'=>'enom_answer']:[]),
-                // Check status stays on every unconfirmed request: a read past the history window still reports what the registrar shows.
-                'action'=>$recover?HistoryRecovery::NAME:(OperationActions::readLimit($op)&&in_array($op->action,['register','transfer','renew'],true)?'resume_reads':'recheck')];
+                // A read past the history window still reports what the registrar shows, while the read budget permits it.
+                'action'=>$recover?HistoryRecovery::NAME:$status];
         }
         if ($op->state==='queued' && ($ready=self::readyMessage($op))!==null) {
             $ordersLink=!ManagementEvidence::retryable($op)||!RequestReads::account($op)['account']?->processing_enabled;
@@ -614,9 +620,9 @@ final class RequestFacts
         $check=RegistrarCheck::status($op)??[]; $hold=$facts['auto_renew']??PaidUncertainty::holdSummary($op);
         if ($stand==='checking') {
             // The reason stays in the sentence; its times and the Check status step go on the staff line under it (mock).
-            $times=array_filter(['Sent'=>StaffReviewHistory::sentAt($op)?->getTimestamp(),'Next automatic check'=>(int)$check['next_at']],fn($t)=>$t!==null);
-            return ['title'=>'Waiting for '.$who.' to confirm the '.$kind.'.','body'=>$hold,'times'=>$times,'note'=>'Check status reads '.$history.' now instead of waiting.','tone'=>PaidUncertainty::waitState($op)===State::Delayed?'warning':'info',
-                'action'=>OperationActions::readLimit($op)?'resume_reads':'recheck'];
+            $times=array_filter(['Sent'=>StaffReviewHistory::sentAt($op)?->getTimestamp(),'Next automatic check'=>(int)$check['next_at']],fn($t)=>$t!==null);$status=self::statusAction($op);
+            return ['title'=>'Waiting for '.$who.' to confirm the '.$kind.'.','body'=>$hold,'times'=>$times,'note'=>$status===null?null:'Check status reads '.$history.' now instead of waiting.','tone'=>PaidUncertainty::waitState($op)===State::Delayed?'warning':'info',
+                'action'=>$status];
         }
         return ['title'=>ucfirst($history).' gave no clear answer, so checks have stopped.','tone'=>'warning','primary'=>'enom_answer',
             'body'=>implode(' ',array_filter(['Ask '.$who.' support whether they made the '.$kind.'. Use Copy details on Registrar reply, then record their answer.',$hold]))];

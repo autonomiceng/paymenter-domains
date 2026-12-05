@@ -40,21 +40,23 @@ final class EnomAnswerAction
         $charge = isset($order['charged_usd']) ? 'The status check recorded USD '.$order['charged_usd'].'. ' : '';
         $totals = $facts?->purchaseEvidence->creditTotals() ?? [];
         $refund = $totals === [] ? '' : 'Status checks recorded USD '.implode(' and USD ', $totals).'. ';
+        $options = $transfer ? ['transfer_rejected'=>'Rejected: the transfer will not complete']
+            : ($correction ? ['not_processed'=>'Not processed: no order and no charge'] : (self::accepted($op,$renewal)
+                ? ['accepted'=>'Processed: support confirmed the order number']
+                : ['accepted'=>'Processed: '.$registrar.' made the order','not_processed'=>'Not processed: no order and no charge']));
+        $outcomes = static fn()=>isset($options['not_processed'])&&!Answers::canRecordNotProcessed(\App\Models\User::with('role')->find(Auth::id()))
+            ? array_diff_key($options,['not_processed'=>true]) : $options;
         return Action::make('enom_answer')->label(self::button($op))->modalHeading(self::label($op))->color('gray')
             // While an automatic check is scheduled the system can still read the result itself, so staff wait for it before asking support.
             ->visible(fn()=>Staff::can(Staff::POLICY)&&Staff::can(Review::permission('enom_answer'))&&Answers::ready($op,app(Clock::class)->now())
-                &&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::scheduled($op)&&($identity??Answers::reviewIdentity($op))!=='')
+                &&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::scheduled($op)&&($identity??Answers::reviewIdentity($op))!==''&&$outcomes()!==[])
             ->modalDescription('Record what '.$registrar.' support found for Request #'.$id.'. Saving sends nothing to '.$registrar.'.')
             ->modalSubmitActionLabel('Record answer')->schema([
                 Hidden::make('review_key')->default(fn()=>Review::ticket((int)Auth::id(),$server,null,'enom_answer',$stamp)),
                 Hidden::make('operation_id')->default($id)->required(),
                 Hidden::make('attempt_hash')->default(fn()=>$identity ?? Answers::reviewIdentity($op))->required(),
                 Section::make('1. What '.$registrar.' support said')->contained(false)->schema([
-                    Select::make('outcome')->label('Result')->required()->live()->options($transfer
-                        ?['transfer_rejected'=>'Rejected: the transfer will not complete']
-                        :($correction ? ['not_processed'=>'Not processed: no order and no charge'] : (self::accepted($op,$renewal)
-                            ? ['accepted'=>'Processed: support confirmed the order number']
-                            : ['accepted'=>'Processed: '.$registrar.' made the order','not_processed'=>'Not processed: no order and no charge']))),
+                    Select::make('outcome')->label('Result')->required()->live()->options($outcomes),
                     TextInput::make('order_reference')->default(fn()=>$transfer?($op->acquisitionAttempt()?->reply()['evidence']['evidence']['transferReference']??null):(Answers::capturedReference($op)??($unproven?$op->provider_order_id:null)))->label(fn($get)=>$get('outcome')==='transfer_rejected'&&$op->registrar_key==='enom'?'Enom transfer number':'Order number')
                         ->helperText(fn($get)=>$get('outcome')==='not_processed'?'Leave blank when there was no order.':'As support gave it. Saving it sends no new order.')->maxLength(20)
                         // The saved order number is not sent with a Not processed answer; the answer keeps it from the request.

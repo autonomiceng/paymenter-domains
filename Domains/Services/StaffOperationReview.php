@@ -80,12 +80,17 @@ final class StaffOperationReview
             throw new StaffReviewRefused("You don't have permission to do this.");
         }
     }
+    public static function historyAvailable(Operation $op,string $action): bool
+    {
+        // Unreadable history offers nothing; the page shows its own notice and the writer refuses too.
+        try { $history=$op->policy['staff_actions']??[]; } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; }
+        $limit=in_array($action,['recheck','resume_reads','resume_observation'],true)?($action==='recheck'?88:89):99;
+        return is_array($history)&&array_is_list($history)&&count($history)<=$limit;
+    }
     public static function requireHistory(Operation $op,string $action): array
     {
-        $history=$op->policy['staff_actions']??[];
-        $limit=in_array($action,['recheck','resume_reads','resume_observation'],true)?($action==='recheck'?88:89):99;
-        if(!is_array($history)||!array_is_list($history)||count($history)>$limit){throw new StaffReviewRefused(self::CHANGED);}
-        return $history;
+        if(!self::historyAvailable($op,$action)){throw new StaffReviewRefused(self::CHANGED);}
+        return $op->policy['staff_actions']??[];
     }
     /** A release that did not stick: every path back to held lands here, so History can say why. An order's first system hold keeps only its time
      * and reason, apart from staff_actions: that history is for staff, and its cap must not fill with system rows. Later holds stay out. */

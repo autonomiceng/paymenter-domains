@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, SiteDnsDefault, StaffReason};
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
-use Illuminate\Support\Facades\{Crypt,DB};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 /** Revision-checked DNS template edits and replay protection. */
@@ -14,25 +14,33 @@ final class DnsTemplateWrites
 {
     public const VIEW='admin.domains.dns.view',MANAGE='admin.domains.dns.manage';
     public const UNREADABLE='Saved DNS records cannot be read. Ask your site admin to restore this template.';
-    public static function ticket(int $actor,int $id,int $revision,string $action,?int $defaultId=null): string
-    { return Crypt::encryptString(json_encode(compact('actor','id','revision','action','defaultId')+['until'=>time()+600,'key'=>bin2hex(random_bytes(16))],JSON_THROW_ON_ERROR)); }
+    public const INVENTORY='domains_dns_template_revision';
+    public static function inventoryRevision(bool $lock=false): int
+    {
+        $row=BusinessSetting::row(self::INVENTORY,$lock);
+        if(!$row){return 0;}
+        $revision=filter_var($row->value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>PHP_INT_MAX-1]]);
+        return $row->type==='string' && !$row->encrypted && $revision!==false && $row->value===(string)$revision?$revision:-1;
+    }
+    public static function advanceInventory(?int $expected=null): void
+    {
+        $revision=self::inventoryRevision(true);
+        if($revision<0 || ($expected!==null && $revision!==$expected)){throw new \DomainException('The saved details changed. Reload and try again.');}
+        BusinessSetting::saveLocked(self::INVENTORY,(string)($revision+1));
+    }
     public static function authorize(User $actor): void
     { abort_unless(Staff::allows($actor,self::VIEW) && Staff::allows($actor,self::MANAGE),403); }
-    public function run(User $actor,int $id,string $action,string $ticket,string $reason,array $input=[]): void
+    public function run(User $actor,int $id,string $action,int $revision,string $reason,array $input=[],?int $defaultId=null): void
     {
         self::authorize($actor);$reason=trim($reason);
         StaffReason::require($reason);
-        try{$t=json_decode(Crypt::decryptString($ticket),true,16,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \DomainException('Reload and try again.');}
-        if(($t['actor']??null)!==(int)$actor->id || ($t['id']??null)!==$id || ($t['action']??null)!==$action || ($t['until']??0)<=time()){throw new \DomainException('Reload and try again.');}
-        DB::transaction(function()use($actor,$id,$action,$ticket,$reason,$input,$t):void {
+        DB::transaction(function()use($actor,$id,$action,$revision,$reason,$input,$defaultId):void {
             self::authorize($actor);
-            $claim=hash('sha256',$ticket);
-            if(!DB::table(DnsTemplateClaimsSchema::TABLE)->insertOrIgnore(['claim'=>$claim])){throw new \DomainException('Reload and try again.');}
-            BusinessSetting::lock();
+            self::advanceInventory($id?null:$revision);
             $row=$id?DnsTemplate::whereKey($id)->lockForUpdate()->firstOrFail():new DnsTemplate;
-            if(($row->exists?(int)$row->revision:0)!==($t['revision']??null)){throw new \DomainException('The saved details changed. Reload and try again.');}
+            if($id && (int)$row->revision!==$revision){throw new \DomainException('The saved details changed. Reload and try again.');}
             if($action==='save'){
-                if(($t['defaultId']??null)!==null && (SiteDnsDefault::uses($id,true) ? $id : 0) !== $t['defaultId']){throw new \DomainException('The default nameservers changed. Reload the page and try again.');}
+                if($defaultId!==null && (SiteDnsDefault::uses($id,true) ? $id : 0) !== $defaultId){throw new \DomainException('The default nameservers changed. Reload the page and try again.');}
                 if(SiteDnsDefault::uses($id,true)){SiteDnsDefault::authorize($actor);}
             }
             if($row->exists&&$row->readProfile()===null&&$action!=='delete'){throw new \DomainException(self::UNREADABLE);}
@@ -53,7 +61,7 @@ final class DnsTemplateWrites
                 $row->enabled=false;$row->edited_by=$actor->id;$row->reason=$reason;
             }elseif($action==='save'){
                 $row->edited_by=$actor->id;$row->reason=$reason;
-                $row->name=(string)($input['name']??'');self::requireUniqueName($row->name,$row->exists?(int)$row->id:null);
+                $row->name=(string)($input['name']??'');self::requireUniqueName($row->name,$row->exists?(int)$row->id:null,true);
                 $records = self::routingProfile($input);
                 $row->nameservers = $records->nameservers;
             }else{throw new \DomainException('Reload and try again.');}
@@ -64,10 +72,10 @@ final class DnsTemplateWrites
     }
     /** Templates are told apart by name in every list and choice, so two may not share one that looks the same: ignoring
      * case, spaces, invisible format characters (zero-width space, soft hyphen) and compatibility forms (fullwidth letters). */
-    public static function requireUniqueName(string $name,?int $except=null): void
+    public static function requireUniqueName(string $name,?int $except=null,bool $lock=false): void
     {
         $key=self::nameKey($name);
-        foreach(DnsTemplate::when($except,fn($q)=>$q->whereKeyNot($except))->pluck('name') as $other){
+        foreach(DnsTemplate::when($except,fn($q)=>$q->whereKeyNot($except))->when($lock,fn($q)=>$q->lockForUpdate())->pluck('name') as $other){
             if(self::nameKey((string)$other)===$key){throw new \DomainException('A DNS template named "'.trim($name).'" already exists. Choose another name.');}
         }
     }

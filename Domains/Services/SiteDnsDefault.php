@@ -8,6 +8,7 @@ use App\Models\{Setting,User};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
+use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 /** The DNS template selected for new registrations. */
 final class SiteDnsDefault
 {
@@ -20,15 +21,22 @@ final class SiteDnsDefault
     public const ASK='Ask staff who can change the default nameservers.';
     private static function row(bool $lock=false): ?object
     { return BusinessSetting::row(self::KEY,$lock); }
+    private static function reference(?object $row): ?int
+    {
+        if($row?->type!=='string' || $row->encrypted){return null;}
+        $value=$row->value;
+        if(!is_string($value)||!ctype_digit($value)){return null;}
+        $id=(int)$value;
+        return $id>0 && (string)$id===ltrim($value,'0')?$id:null;
+    }
     private static function usable(?object $row,bool $lock=false): ?DnsTemplate
     {
-        if($row===null || $row->type!=='string' || $row->encrypted){return null;}
-        $id=$row->value;
-        $p=is_string($id)&&ctype_digit($id)?DnsTemplate::whereKey($id)->when($lock,fn($q)=>$q->lockForUpdate())->first():null;
+        $id=self::reference($row);
+        $p=$id!==null?DnsTemplate::whereKey($id)->when($lock,fn($q)=>$q->lockForUpdate())->first():null;
         return ($p?->enabled && $p->readProfile() !== null)?$p:null;
     }
     private static function saves(?object $row,int $id): bool
-    { return $id>0 && $row?->type==='string' && !$row->encrypted && $row->value===(string)$id; }
+    { return self::reference($row)===$id; }
     public static function profile(bool $lock=false): ?DnsTemplate
     { return self::usable(self::row($lock),$lock); }
     public static function uses(int $id,bool $lock=false): bool
@@ -44,8 +52,8 @@ final class SiteDnsDefault
     public static function marks(): array
     {
         $row=self::row();
-        if($row?->type!=='string'||$row->encrypted||!is_string($row->value)||!ctype_digit($row->value)){return [];}
-        $id=(int)$row->value;
+        $id=self::reference($row);
+        if($id===null){return [];}
         return [$id=>self::usable($row)?->id===$id?'Used for new domains':'Saved for new domains but cannot be used'];
     }
     /** Called only after lifecycle initialization has proved and installed the retained schema. */
@@ -63,6 +71,7 @@ final class SiteDnsDefault
                 try{self::validateRegistrars($routing->nameservers);}catch(\DomainException){return false;}
                 // System installation has no staff actor. Quiet maintenance preserves normal staff validation.
                 $p=new DnsTemplate(['name'=>'Site DNS','nameservers'=>$routing->nameservers,'enabled'=>true,'edited_by'=>0,'reason'=>'Deployment DNS default']);
+                DnsTemplateWrites::advanceInventory();
                 $p->saveQuietly();
                 self::write($p);
                 Audit::append($p->id,'deployment_dns_default',['reason'=>'Deployment DNS default','after_revision'=>'1','data'=>['profile_id'=>$p->id],'at'=>now()],null,'dns_profile');
@@ -84,7 +93,7 @@ final class SiteDnsDefault
                 $p=DnsTemplate::whereKey($id)->lockForUpdate()->first();
                 if(!($p?->enabled && $p->readProfile() !== null)){throw new \DomainException('Choose an enabled DNS template.');}
                 self::validateRegistrars($p->nameservers);
-                $before=self::profile()?->id;self::write($p);
+                $before=self::reference(self::row(true));self::write($p);
                 Audit::append(0,'site_dns_default_changed',['actor_id'=>$actor->id,
                     'reason'=>'Site DNS default changed','before_revision'=>(string)$before,'after_revision'=>(string)$id,
                     'data'=>['profile_id'=>$id],'at'=>now()],null,'site_dns');

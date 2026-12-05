@@ -76,7 +76,7 @@ final class RenewalReplacements
             $current=RefundPayment::requireCurrent($op,$l);
             if(($refund['to']??null)!=='account_credit'||!$l['credit']||($refund['credit_id']??null)!==(int)$l['credit']->id
                 ||$current['invoice_total_minor']!==PricingRule::minor($op->amount)||$current['succeeded_net_minor']!==$current['invoice_total_minor']
-                ||count($current['payments'])!==$l['transactions']->where('invoice_id',$op->invoice_id)->count()){return false;}
+                ||count($current['payments'])!==self::moneyRows($l,(int)$op->invoice_id)->count()){return false;}
             foreach($current as $key=>$value){if(!array_key_exists($key,$refund)||$refund[$key]!==$value){return false;}}return true;
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
     }
@@ -89,7 +89,7 @@ final class RenewalReplacements
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
         $count=count($refund['allocations']);
         if(!InvoiceMoney::settled($money)||$money['deficit']!==0||!empty($op->funding['dispute_holds'])
-            ||count($money['receipts'])!==$count||$rows->count()!==2*$count){return false;}
+            ||count($money['receipts'])!==$count||self::moneyRows($l,(int)$invoice->id)->count()!==2*$count){return false;}
         $proof=['invoice_id'=>(int)$invoice->id,'invoice_item_id'=>(int)$item->id,'amount'=>$op->amount,'currency'=>'USD',
             'invoice_total_minor'=>$total,'succeeded_net_minor'=>$total,'payments'=>[]];
         foreach($money['receipts'] as $id=>$receipt){$proof['payments'][]=['id'=>(int)$id,'amount_minor'=>$receipt['gross']];}
@@ -103,4 +103,7 @@ final class RenewalReplacements
         }
         return true;
     }
+    /** Invoice rows that are or may become money. A failed attempt is not; a processing row still counts and refuses. */
+    private static function moneyRows(array $l,int $invoice): \Illuminate\Support\Collection
+    { return $l['transactions']->where('invoice_id',$invoice)->reject(fn($row)=>$row->status===\App\Enums\InvoiceTransactionStatus::Failed); }
 }

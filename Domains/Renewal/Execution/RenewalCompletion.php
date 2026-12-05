@@ -15,7 +15,7 @@ final readonly class RenewalCompletion
     public function run(int $id, bool $staff = false): Operation
     {
         OperationClaims::outside(); $op = Operation::findOrFail($id);
-        if (!$this->eligible($op) || self::capturedChargeHeld($op)) { return $op; }
+        if (!self::eligible($op,$this->clock) || self::capturedChargeHeld($op)) { return $op; }
         $check = new RegistrarCheck($this->clock);
         return $check->finish(EntryDeadline::run($this->clock, fn ($deadline) => $this->runEntered($id, $deadline, $check, $staff), RenewalAdmission::READ_SECONDS));
     }
@@ -24,7 +24,7 @@ final readonly class RenewalCompletion
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
         $capture = $this->decide($seed, $id, function (MoneyLockContext $locks) use ($id, $check, $staff, $deadline) {
             $op = $locks->operation($id);
-            if (!$op || !$this->eligible($op) || self::capturedChargeHeld($op)) { return null; }
+            if (!$op || !self::eligible($op,$this->clock) || self::capturedChargeHeld($op)) { return null; }
             // One registrar check at a time per attempt: another check (staff, cron or retry) waits while this one runs.
             if (RenewalProof::running($op, $this->clock->now())) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return null; }
             $l = $locks->facts();
@@ -84,7 +84,7 @@ final readonly class RenewalCompletion
         if (!$financialRead && !$covered && !$autoRenewUnconfirmed && !$autoRenewConfirmed && !$ran) { return Operation::findOrFail($id); }
         return $this->decide($seed, $id, function (MoneyLockContext $locks) use ($id, $stamp, $proof, $attempt, $covered, $autoRenewUnconfirmed, $autoRenewConfirmed,$financialRead,$check,$scan,$ran,$saved) {
             $op = $locks->operation($id); $d = $locks->domain(); $l = $locks->facts();
-            if (!$op || !$this->eligible($op) || $l['stamp'] !== $stamp || ($proof && $proof['provider_domain_id'] !== $d->provider_domain_id)) { return $op; }
+            if (!$op || !self::eligible($op,$this->clock) || $l['stamp'] !== $stamp || ($proof && $proof['provider_domain_id'] !== $d->provider_domain_id)) { return $op; }
             try { $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true); }
             catch (\PDOException|RenewalBusy $e) { throw $e; } catch (\Throwable) { return $op; }
             if($financialRead){CapturedChargeReview::retain($op,$financialRead,$proof,$this->clock);return $op;}
@@ -149,11 +149,11 @@ final readonly class RenewalCompletion
         OperationClaims::outside(); $seed=Operation::findOrFail($id)->domain()->firstOrFail();
         return FreshTransaction::run(function()use($seed,$id,$review){
             $l=HoldingLocks::take($seed,$review->actorId);$review->check($l);$op=$l['operations']->firstWhere('id',$id);
-            if(!$op||!$this->eligible($op)){throw new \DomainException('No unresolved sealed renewal.');}
+            if(!$op){throw new \DomainException('No unresolved sealed renewal.');}
+            if($reason=self::resumeRefusal($op,$this->clock)){throw new \DomainException($reason);}
             $this->bindings->requireReadableLocked($l['server'],$l['account']);RenewalFunding::requireCurrent($op,$l,true);
             ReconciliationEvidence::attempt($op,$l['domain'],AccountBindings::binding($l['account']));
             $policy=$op->policy;$history=$policy['renewal_resumptions']??[];
-            if(!is_array($history)||!array_is_list($history)||count($history)>=20){throw new \DomainException('Renewal read resume limit reached.');}
             $policy['renewal_resumptions']=[...$history,['prior_polls'=>$policy['renewal_polls']??0,'at'=>$this->clock->now()->format(DATE_ATOM)]];
             $policy['renewal_polls']=0;$policy['renewal_execution']=['staff_alert'=>true,'reason'=>'resumed','refundable_later'=>false];
             $op->update(['policy'=>$policy]);RegistrarCheck::resumed($op,$this->clock->now()->getTimestamp());$review->record($l);return $op;
@@ -166,9 +166,17 @@ final readonly class RenewalCompletion
             && ($op->policy['renewal_execution']['reason'] ?? null) !== 'resumed'
             && RenewalAttempt::of($op)->readProof() !== null;
     }
-    private function eligible(Operation $op): bool
+    /** Saved facts only; the writer still checks current funding and authority under lock. */
+    public static function resumeRefusal(Operation $op, Clock $clock): ?string
     {
-        return $op->action === 'renew' && (($op->state === 'running' && (!$op->lease_expires_at || $op->lease_expires_at <= $this->clock->now()))
+        try { if (!self::eligible($op,$clock)) { return 'No unresolved sealed renewal.'; } }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { return 'No unresolved sealed renewal.'; }
+        $history=$op->policy['renewal_resumptions']??[];
+        return !is_array($history)||!array_is_list($history)||count($history)>=20 ? 'Renewal read resume limit reached.' : null;
+    }
+    private static function eligible(Operation $op, Clock $clock): bool
+    {
+        return $op->action === 'renew' && (($op->state === 'running' && (!$op->lease_expires_at || $op->lease_expires_at <= $clock->now()))
             || in_array($op->state, ['pending', 'uncertain'], true)) && RenewalAttempt::of($op)->sealed();
     }
 }

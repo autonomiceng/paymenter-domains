@@ -337,7 +337,7 @@ final class OperationClaims
         $checkCutoff = AcquisitionRetryProof::unsealed($claimed) && AcquisitionResult::continuation($claimed)?->shortfallAt !== null;
         $complete = function (Operation $op, Domain $domain) use ($claimed, $result, $holdReason, $holdCost, $locallyUnsent, $failure, $checkCutoff): Operation {
             $sealed = !AcquisitionRetryProof::unsealed($op);
-            $late = $sealed && $op->state === 'uncertain' && $op->safe_code === 'stale_claim'
+            $late = $sealed && $op->state === 'uncertain'
                 && AcquisitionAttempt::sameWorker($op, $claimed);
             $worker = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($worker === null && !$late) { return $op; }
@@ -380,7 +380,7 @@ final class OperationClaims
             $state = $unsent ? 'held' : 'uncertain';
             $reason = match (true) {
                 $unsent => 'acquisition_definitely_unsent',
-                $expired => 'stale_claim',
+                $expired => $late ? ($op->safe_code ?? 'stale_claim') : 'stale_claim',
                 default => 'reconciliation_required',
             };
             $next = ['state' => $state, 'safe_code' => $reason, 'lease_expires_at' => null];
