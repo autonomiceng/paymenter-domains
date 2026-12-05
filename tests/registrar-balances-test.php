@@ -382,15 +382,15 @@ same($forecastBefore,$forecastQueries,'Unclaimed daily turn skips the balance fo
 $pace()->update(['daily_due_at'=>0]);$clock->instant=$clock->now()->modify('+1 day');$refreshForecastCost();$balances->daily($a);$assertAlerts();
 same('Low balance',RegistrarBalances::facts($a,$clock->now())['status'],'Dashboard warning accompanies the native inbox alert');
 // Real partial deliveries, listing failure and missing inbox all leave the same episode retryable.
-$notificationFailure=false;$listingFailure=false;$listingAttempts=0;$replacement=null;
+$notificationFailure=false;$listingFailure=false;$replacement=null;
 App\Models\Notification::creating(static function($n)use(&$notificationFailure,$staff){
     if($n->title!=='Low balance'||!$notificationFailure||(int)$n->user_id!==(int)$staff->id){return;}
     if($notificationFailure==='throw'){throw new RuntimeException('Synthetic inbox failure');}
     return false;
 });
-DB::connection()->beforeExecuting(static function($sql)use(&$listingFailure,&$listingAttempts):void{
+DB::connection()->beforeExecuting(static function($sql)use(&$listingFailure):void{
     if(str_contains($sql,'from "users"')&&str_contains($sql,'exists')&&str_contains($sql,'"roles"')){
-        $listingAttempts++;if($listingFailure){throw new RuntimeException('Synthetic recipient listing failure');}
+        if($listingFailure){throw new RuntimeException('Synthetic recipient listing failure');}
     }
 });
 \Illuminate\Support\Facades\Log::listen(static function($event)use(&$replacement,$pace):void {

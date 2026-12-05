@@ -16,7 +16,7 @@ final readonly class RegistrarBalances
     {
         Staff::requireView();OperationClaims::outside();
         $a=Account::where('server_id',$serverId)->sole();
-        if(!AccountReadBudget::claimBalance($a,'manual_due_at',$this->clock->now()->getTimestamp(),60)){return 'rate_limited';}
+        if(!AccountReadBudget::claimBalance($a,'manual_due_at',$this->clock,60)){return 'rate_limited';}
         // Recheck current permission after the durable claim, immediately before any provider read.
         Staff::requireView();return $this->read($a,'manual',RequestOrigin::Interactive);
     }
@@ -26,7 +26,7 @@ final readonly class RegistrarBalances
         $binding=AccountBindings::binding($account);
         // TEST remains manual-only. Live reads need the reviewed account/site deployment, not a write opt-in.
         if(TestCatalogue::testDeployment($binding)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
-        $claimedUntil=AccountReadBudget::claimBalance($account,'daily_due_at',$this->clock->now()->getTimestamp(),86400);
+        $claimedUntil=AccountReadBudget::claimBalance($account,'daily_due_at',$this->clock,86400);
         if($claimedUntil!==null&&$this->read($account,'daily',RequestOrigin::Background)==='rate_limited'){
             AccountReadBudget::retryBalance($account,$claimedUntil,$this->clock->now()->getTimestamp());return;
         }

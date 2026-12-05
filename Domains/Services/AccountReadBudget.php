@@ -59,13 +59,14 @@ final class AccountReadBudget implements ReadLimiter
         if ($token===null) { throw new ReadDeferred('Account read budget unavailable.'); }
         return $token;
     }
-    public static function claimBalance(Account $account,string $field,int $now,int $seconds): ?int
+    /** Time is read after both locks, so waiting behind another account transaction never shortens the shared minute. */
+    public static function claimBalance(Account $account,string $field,Clock $clock,int $seconds): ?int
     {
-        return DB::transaction(static function()use($account,$field,$now,$seconds):?int {
+        return DB::transaction(static function()use($account,$field,$clock,$seconds):?int {
             $a=Account::whereKey($account->id)->lockForUpdate()->sole();
             AccountBindings::binding($account)->requireMatch(AccountBindings::binding($a));
             $q=DB::table('domains_read_budgets')->where('server_id',$a->server_id);
-            $row=(clone $q)->lockForUpdate()->first();
+            $row=(clone $q)->lockForUpdate()->first();$now=$clock->now()->getTimestamp();
             $shared=$a->registrar_key==='enom'&&$a->environment==='live';
             if($row&&($row->account_fingerprint!==$a->account_fingerprint||$row->$field>$now||$shared&&$row->manual_due_at>$now)){return null;}
             $values=[$field=>$now+$seconds]+($shared?['manual_due_at'=>$now+60]:[]);
