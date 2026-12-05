@@ -79,11 +79,11 @@ final class ComplimentaryAccountSetting extends Component implements HasActions,
     private static function change(string $name,bool $enabled,\Closure $customer):Action
     {
         return Action::make($name)->color('gray')->modalWidth('md')->authorize(fn()=>self::allowed())
-            ->visible(fn()=>self::ready($customer())&&(bool)(ComplimentaryAccounts::current($customer())['enabled']??false)!==$enabled)
+            ->visible(fn()=>self::ready($customer())&&ComplimentaryAccounts::changes(ComplimentaryAccounts::current($customer()),$enabled))
             ->schema([TextInput::make('reason')->label('Reason')->required()->maxLength(500)->helperText(fn()=>ComplimentaryAccounts::nativeAuditAvailable()?'Saved in the audit log.':'Native audit logging is off. The reason is kept in Domains history.'),
-                // The setting row this confirm showed, so its submit only applies over what staff saw.
+                // The setting revision this confirm showed, so its submit only applies over what staff saw.
                 Hidden::make('seen')])
-            ->mountUsing(function(?Schema $schema)use($customer):void {$schema?->fill(['seen'=>(int)(ComplimentaryAccounts::current($customer())['id']??0)]);})
+            ->mountUsing(function(?Schema $schema)use($customer):void {$schema?->fill(['seen'=>(int)(ComplimentaryAccounts::current($customer())['revision']??0)]);})
             ->action(function(array $data)use($enabled,$customer):void {
                 try{ComplimentaryAccounts::set($customer(),Auth::user(),$enabled,$data['reason'],app(Clock::class),(int)($data['seen']??0));if(!ComplimentaryAccounts::nativeAuditAvailable()){Notification::make()->warning()->title('Domain pricing saved')->body('Native audit logging is off. The change and reason are retained in Domains history.')->send();}}
                 catch(ComplimentaryAccountChanged $e){Notification::make()->danger()->title($e->getMessage())->body('Reload the customer and check the current setting.')->send();}

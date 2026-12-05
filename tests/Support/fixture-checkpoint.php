@@ -10,8 +10,6 @@ function nativeFixtureCheckpoint(): Closure
     same(':memory:', config('database.connections.sqlite.database'), 'Checkpoint never restores a persistent database');
     same(0, DB::transactionLevel(), 'Checkpoint captures committed rows');
     same('array', config('cache.default'), 'Checkpoint only clears the isolated fixture cache');
-    $limiter = Cache::store('domains-test')->getStore();
-    $limiterValues = (fn () => [$this->storage, $this->locks])->call($limiter);
     $pdo = DB::connection()->getPdo();
     $quote = static fn (string $name): string => '"'.str_replace('"', '""', $name).'"';
     static $sequence = 0;
@@ -23,7 +21,7 @@ function nativeFixtureCheckpoint(): Closure
         $tables[$table] = $copy;
     }
     $foreignKeys = (int) $pdo->query('PRAGMA foreign_keys')->fetchColumn();
-    return static function () use ($pdo, $tables, $foreignKeys, $limiter, $limiterValues): void {
+    return static function () use ($pdo, $tables, $foreignKeys): void {
         same($pdo, DB::connection()->getPdo(), 'Checkpoint stays on the original fixture connection');
         same(0, DB::transactionLevel(), 'Each scenario starts outside a transaction');
         $pdo->exec('PRAGMA foreign_keys = OFF');
@@ -40,7 +38,6 @@ function nativeFixtureCheckpoint(): Closure
             });
         } finally { $pdo->exec('PRAGMA foreign_keys = '.$foreignKeys); }
         Cache::flush();
-        [$entries, $limiter->locks] = $limiterValues; (fn () => $this->storage = $entries)->call($limiter);
         Illuminate\Support\Once::flush();
     };
 }

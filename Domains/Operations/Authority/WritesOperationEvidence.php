@@ -57,6 +57,6 @@ trait WritesOperationEvidence
 
     private static function requireTransaction(): void
     {
-        if (DB::transactionLevel() < 1) { throw new \LogicException('Operation writes require the caller\'s locked transaction.'); }
+        if (DB::transactionLevel() < 1 || !DB::connection()->getPdo()->inTransaction()) { throw new \LogicException('Operation writes require the caller\'s locked transaction.'); }
     }
 }

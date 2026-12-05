@@ -75,6 +75,7 @@ final readonly class NameSiloAccountReset
     {
         OperationClaims::outside();self::actor();StaffReason::require($reason);$review=$this->details($id,$ticket);
         if($review['live']['email']!==$review['expected']){throw new \DomainException('Current email does not match Expected default contact email. Nothing was saved.');}
+        if(StaffSettingsReview::used($review['key'])){throw new \DomainException('This account review was already used.');}
         // Re-read on submit. The operator must see the same candidate that is saved.
         if($this->live($id)!==$review['live']){throw new \DomainException('The current contact changed. Open this review again.');}
         DB::transaction(function()use($id,$ticket,$reason,$review):void {
@@ -85,14 +86,12 @@ final readonly class NameSiloAccountReset
             if($binding->fingerprint!==$review['live']['binding']||!hash_equals($review['stamp'],StaffSettingsReview::stamp($id,null,true))
                 ||self::pinned($s,true)!==$review['pinned']||self::expected($s,true)!==$review['live']['email']){
                 throw new \DomainException('Account settings changed. Open this review again.');}
-            $keys=DB::table(StaffSettingsReview::KEYS)->where('server_id',$id)->where('review_key',$review['key']);
-            if((clone $keys)->lockForUpdate()->exists()){throw new \DomainException('This account review was already used.');}
-            DB::table(StaffSettingsReview::KEYS)->insert(['server_id'=>$id,'review_key'=>$review['key'],'expires_at'=>$review['until']]);
+            if(StaffSettingsReview::used($review['key'],true)){throw new \DomainException('This account review was already used.');}
             $pin=$s->settings()->where('key',Accounts::NAMESILO_CONTACT_PIN)->lockForUpdate()->sole();
             $pin->encrypted=true;$pin->value=json_encode($review['live'],JSON_THROW_ON_ERROR);$pin->save();
             StaffSettingsReview::append($s,['key'=>$review['key'],'actor_id'=>(int)$u->id,'at'=>$this->clock->now()->format(DATE_ATOM),
                 'action'=>self::LABEL,'reason'=>$reason,'phase'=>'completed','input'=>[],'tld_id'=>null,
-                'before'=>['fingerprint'=>$review['pinned']],'after'=>['fingerprint'=>$review['live']]]);
+                'before'=>['fingerprint'=>$review['pinned']],'after'=>['fingerprint'=>$review['live']]],hash('sha256',$review['key']));
         });
     }
 }

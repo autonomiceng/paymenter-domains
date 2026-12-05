@@ -10,7 +10,7 @@ require __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/staff-alerts.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Environment as EnomEnvironment;
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalFundingLedger, RenewalReservation};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalReservation};
 use App\Models\{Invoice,ServiceCancellation};
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\{Auth,DB,Route,Schema};
@@ -57,14 +57,11 @@ $renew=static function(Domain $d,string $state='awaiting_payment',array $extra=[
         'invoice_id'=>$invoice->id,'funding_basis'=>'paid_invoice','state'=>$state,'base_expires_at'=>$d->provider_expires_at,
         'payload'=>[],'policy'=>[],'attempt'=>[],'funding'=>[],...$extra]);
     if (isset($line)) {
-        // The paid reservation belongs to the attempt sealed in the same transaction.
-        DB::transaction(static function () use ($op, $line, $payment, $extra, $refused): void {
-            RenewalFundingLedger::reserve(RenewalReservation::forOperation($op->refresh(), [
-                new RenewalAllocation(PostingSource::Item, (int) $line->id, 1000),
-                new RenewalAllocation(PostingSource::Payment, (int) $payment->id, 1000),
-            ]));
-            sealRenewal($op, $extra['attempt'] ?? [], amount: '8.00', reply: $refused ? RenewalReply::localRefusal() : null);
-        });
+        $reservation = RenewalReservation::forOperation($op->refresh(), [
+            new RenewalAllocation(PostingSource::Item, (int) $line->id, 1000),
+            new RenewalAllocation(PostingSource::Payment, (int) $payment->id, 1000),
+        ]);
+        sealRenewal($op, $extra['attempt'] ?? [], amount: '8.00', reply: $refused ? RenewalReply::localRefusal() : null, funding: $reservation->seal());
     }
     return $op;
 };

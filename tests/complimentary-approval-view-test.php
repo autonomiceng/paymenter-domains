@@ -40,11 +40,11 @@ $check('Stale approval feedback',static function()use($staff,$d,$stale):void {
             $change=false;DB::table('domains_operations')->where('id',$stale->id)->update(['safe_code'=>'staff_review_required']);
         }
     });
-    $before=DB::table('domains_complimentary_approvals')->count();
+    $before=$stale->policy['staff_actions']??[];
     $page->callMountedAction()->assertHasNoActionErrors()->assertNotified(Notification::make()->danger()->title('Could not approve registrar cost')->body('Reload the domain and check the current registrar cost and hold.'));
     expect(!$change,'The request changed before the locked approval read');
     same('staff_review_required',$stale->fresh()->safe_code,'A different hold is not released');
-    same($before,DB::table('domains_complimentary_approvals')->count(),'A stale approval adds no audit entry');
+    same($before,$stale->fresh()->policy['staff_actions']??[],'A stale approval adds no audit entry');
 });
 // Native rendering and dispatch are required: a service-only check cannot detect a cost leak in either modal or callout.
 $all=[Staff::VIEW,Staff::COSTS,'admin.domains.manage','admin.domains.fund'];
@@ -68,11 +68,11 @@ $check('Cost permission revoked after modal mount',static function()use($staff,$
             $change=false;$staff->role()->first()->update(['permissions'=>$withoutCosts]);
         }
     });
-    $before=DB::table('domains_complimentary_approvals')->count();
+    $before=$revoked->policy['staff_actions']??[];
     $page->callMountedAction()->assertHasNoActionErrors()->assertNotified(Notification::make()->danger()->title('Could not approve registrar cost')->body('Reload the domain and check the current registrar cost and hold.'));
     expect(!$change,'Cost access was revoked after action selection and before the locked permission read');
     same('held',$revoked->fresh()->state,'Revoked cost access cannot release the request');
-    same($before,DB::table('domains_complimentary_approvals')->count(),'Revoked cost access adds no approval audit');
+    same($before,$revoked->fresh()->policy['staff_actions']??[],'Revoked cost access adds no approval audit');
 });
 $staff->role()->first()->update(['permissions'=>$all]);
 [$notice,$d]=$hold('approval-cost-reader-placeholder.com');
@@ -99,9 +99,9 @@ $check('Exact stored approval costs',static function()use($staff,$d,$fractional)
     // The clock answers in another zone; the approval row keeps UTC and says so.
     $clock=app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);$prior=$clock->instant;$clock->instant=$prior->setTimezone(new DateTimeZone('Asia/Tokyo'));
     try{$page->callMountedAction()->assertHasNoActionErrors()->assertNotified('Registrar cost approved');}finally{$clock->instant=$prior;}
-    same([$prior->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),'UTC'],array_values((array)DB::table('domains_complimentary_approvals')->where('operation_id',$fractional->id)->first(['created_at','time_zone'])),'The approval keeps UTC');
+    $approval=$fractional->fresh()->policy['staff_actions'][0];same($prior->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM),$approval['at'],'The approval keeps UTC');
     same('queued',$fractional->fresh()->state,'The displayed exact quote can be approved');
-    same(0,\Paymenter\Extensions\Servers\Domains\Services\WriteMoney::compare('8.0040',DB::table('domains_complimentary_approvals')->where('operation_id',$fractional->id)->sole()->amount),'The approval audit retains the exact displayed amount');
+    same(0,\Paymenter\Extensions\Servers\Domains\Services\WriteMoney::compare('8.0040',$approval['approved_cost']),'The approval audit retains the exact displayed amount');
 });
 [$changed,$d]=$hold('approval-replaced-quote-placeholder.com');
 $check('Quote changed after modal opens',static function()use($staff,$d,$changed):void {
@@ -109,12 +109,12 @@ $check('Quote changed after modal opens',static function()use($staff,$d,$changed
         ->setActionData(['reason'=>'Approve the displayed quote']);
     expect(str_contains($page->effects['partials']['action-modals.0']??'','registrar cost $8.01'),'The mounted modal displayed the original quote');
     $changed->update(['policy'=>[...$changed->policy,'complimentary_cost_review'=>['amount'=>'8.02','usual'=>'8.00']]]);
-    $before=DB::table('domains_complimentary_approvals')->count();
+    $before=$changed->policy['staff_actions']??[];
     $page->callMountedAction()->assertHasNoActionErrors();
-    same(['held',$before],[$changed->fresh()->state,DB::table('domains_complimentary_approvals')->count()],'An unseen replacement quote must remain held without an approval audit');
+    same(['held',$before],[$changed->fresh()->state,$changed->fresh()->policy['staff_actions']??[]],'An unseen replacement quote must remain held without an approval audit');
     $page->assertNotified(Notification::make()->danger()->title('Could not approve registrar cost')->body('Reload the domain and check the current registrar cost and hold.'));
     same('8.02',$changed->fresh()->policy['complimentary_cost_review']['amount'],'The replacement quote remains available for a fresh review');
-    same($before,DB::table('domains_complimentary_approvals')->count(),'An unseen replacement quote adds no approval audit');
+    same($before,$changed->fresh()->policy['staff_actions']??[],'An unseen replacement quote adds no approval audit');
 });
 [$retry,$d]=$hold('approval-release-retry-placeholder.com');
 $check('Release waits until the cost is approved',static function()use($staff,$retry,$d):void {

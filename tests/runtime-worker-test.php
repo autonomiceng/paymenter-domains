@@ -22,6 +22,10 @@ $preflight=new class($clock) implements OperationPreflight {
     public function inspect(Operation $op,Domain $d,RequestContext $c): DispatchReadiness {return new DispatchReadiness($c->binding,OperationClaims::query($op,$d),new Capabilities($c->binding,['register'=>new Capability(Support::Supported,[1])]),new Money('6.00','USD'),true,false,$this->clock->now(),$this->clock->now()->modify('+120 seconds'),OperationClaims::payloadDigest($op));}
 };
 $sent=[];$mailPairs=[];$expiryDebts=[];
+$limit=\Paymenter\Extensions\Servers\Domains\Services\EnomTestSendLimit::class;
+$limit::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'fixture-flush-uid','Check');
+Illuminate\Support\Facades\Cache::flush();
+same(1,$limit::usage('fixture-flush-uid')['day'],'Ordinary cache flush keeps the TEST send allowance');
 foreach(Domain::orderBy('id')->get() as $i=>$d){
     $clock->instant=$now;activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$offerPorts);$a=Account::where('server_id',$d->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);$op=$d->operations()->sole();$op->update(['state'=>'awaiting_payment']);
     $registry=new RegistrarRegistry;$verify=new class implements AccountVerifier {public function verify($e,array $c):string{return $c['token'];}};
@@ -45,17 +49,18 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     $ports->register($b->fingerprint,fn()=>$composition);expect($ports->accepted($a),'Complete synthetic composition accepted');same($composition['management'],Runtime::management($d,null),'Owner actions use accepted current engine');
     $ports->operation($op);same('awaiting_payment',$op->fresh()->state,'Unpaid job cannot permanently hold acquisition');
     $settingWriter=new StaffSettingsWrites($native,$sellers,$bindings);$bindings->setProcessing($a->server_id,false);
-    config(['cache.default'=>'database','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
+    config(['cache.default'=>'database','cache.limiter'=>'domains-test','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
     if($b->registrarKey==='namesilo'){
         // Each Orders prerequisite has its own words, on the Off row and in the refusal toast. Staff read the row.
         $priorUser=Illuminate\Support\Facades\Auth::user();Illuminate\Support\Facades\Auth::setUser($staff);
         $ordersStep=static fn()=>array_column(\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($a->fresh(),['label'=>'Active','reason'=>null]),null,'label')['Orders']['cause'];
         $ordersToast=static fn()=>\Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::refusal(new DomainException('Runtime acceptance and shared workers are required.'),'processing',[],(int)$a->server_id);
         foreach([[['cache.default'=>'array'],'Use a shared cache (database, Redis or Memcached), then try Orders again.'],
+            [['cache.limiter'=>'array'],'Use a shared cache (database, Redis or Memcached), then try Orders again.'],
             [['session.driver'=>'array'],'Use shared sessions (database, Redis or Memcached), then try Orders again.'],
             [['queue.default'=>'sync'],'Use a background queue (database or Redis), then start the queue worker.'],
             [['queue.connections.database.retry_after'=>899],'Set the queue retry time to at least 900 seconds, then restart the queue worker.']] as [$unsupported,$words]){
-            config($unsupported);same([$words,$words],[$ordersStep(),$ordersToast()],'Orders names its own setup step: '.$words);config(['cache.default'=>'database','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
+            config($unsupported);same([$words,$words],[$ordersStep(),$ordersToast()],'Orders names its own setup step: '.$words);config(['cache.default'=>'database','cache.limiter'=>'domains-test','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
         }
         same(['Ready. Turn on Orders.','Orders setup changed. Reopen Orders and try again.'],[$ordersStep(),$ordersToast()],'A ready account says so, and a refusal after setup changed asks to reopen Orders');
         // A runtime that can't be built has its own words. Orders On has no next step, so it builds the runtime once fewer.
@@ -70,13 +75,13 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     }
     $processingReview=static function()use($staff,$a):Review{$stamp=Review::stamp($a->server_id,null);return new Review($staff->id,$a->server_id,null,'processing',Review::ticket($staff->id,$a->server_id,null,'processing',$stamp),'Reject unsupported runtime settings');};
     foreach([
-        ['cache.default'=>'array'],['session.driver'=>'array'],['queue.default'=>'sync'],['queue.connections.database.retry_after'=>899],
+        ['cache.default'=>'array'],['cache.limiter'=>'array'],['session.driver'=>'array'],['queue.default'=>'sync'],['queue.connections.database.retry_after'=>899],
     ] as $unsupported){
         config($unsupported);$badReview=$processingReview();
         try{$settingWriter->run($badReview,['enabled'=>true,'confirmed'=>true]);expect(false,'Unsupported runtime acceptance must refuse');}
         catch(DomainException $error){same('Runtime acceptance and shared workers are required.',$error->getMessage(),'Unsupported runtime refusal reaches its intended guard');}
         same(false,$a->fresh()->processing_enabled,'Unsupported shared worker setting keeps processing off');
-        config(['cache.default'=>'database','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
+        config(['cache.default'=>'database','cache.limiter'=>'domains-test','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
     }
     $review=new Review($staff->id,$a->server_id,null,'processing',Review::ticket($staff->id,$a->server_id,null,'processing',Review::stamp($a->server_id,null)),'Review synthetic runtime acceptance');
     $settingWriter->run($review,['enabled'=>true,'confirmed'=>true]);$sameState=new Review($staff->id,$a->server_id,null,'processing',Review::ticket($staff->id,$a->server_id,null,'processing',Review::stamp($a->server_id,null)),'Reject duplicate processing change');

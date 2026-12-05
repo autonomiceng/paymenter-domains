@@ -12,7 +12,7 @@ $a=$ready;$money=scenarioMoney();
 // the native locking-read protocol, not a concurrent REPEATABLE READ interleave.
 $settingReads=[];
 Illuminate\Support\Facades\DB::listen(static function($query)use(&$settingReads):void {
-    if(!str_starts_with($query->sql,'select')||!str_contains($query->sql,'domains_complimentary_accounts')){return;}
+    if(!str_starts_with($query->sql,'select')||!in_array('domains_complimentary_account',$query->bindings,true)){return;}
     foreach(debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT|DEBUG_BACKTRACE_IGNORE_ARGS,30) as $frame){
         if(($frame['object']??null) instanceof Illuminate\Database\Query\Builder){$settingReads[]=$frame['object']->lock;break;}
     }

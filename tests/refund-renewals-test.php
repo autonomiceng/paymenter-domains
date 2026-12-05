@@ -75,18 +75,21 @@ $attempt=renewalRecord($op); $original=$op->fresh()->getRawOriginal();
 $sealedRow=(array)DB::table('domains_operation_attempts')->where('id',renewalAttempt($op)->attempt()->token->attemptId)->first();
 $replyRow=(array)DB::table('domains_operation_evidence')->where(['attempt_id'=>$sealedRow['id'],'kind'=>'reply'])->first();
 $replyEvidence=json_decode(Illuminate\Support\Facades\Crypt::decryptString($replyRow['evidence']),true);
-foreach(['reply_lost','fallback','possible_send','observed'] as $case){
+$admissionRow=(array)DB::table('domains_operation_evidence')->where(['attempt_id'=>$sealedRow['id'],'kind'=>'admission'])->first();
+foreach(['reply_lost','fallback','possible_send','observed','missing_funding'] as $case){
     // Privileged fixture corruption probes independent interpretation of the sealed attempt and its reply rows.
     $reply=$replyEvidence;
     if($case==='reply_lost'){DB::table('domains_operation_evidence')->where('id',$replyRow['id'])->update(['source'=>'unknown_reply','outcome'=>'unknown','evidence'=>Illuminate\Support\Facades\Crypt::encryptString('[]')]);}
     elseif($case==='fallback'){$reply['result']['reason']='fallback';DB::table('domains_operation_evidence')->where('id',$replyRow['id'])->update(['evidence'=>Illuminate\Support\Facades\Crypt::encryptString(json_encode($reply))]);}
     elseif($case==='possible_send'){DB::table('domains_operation_attempts')->where('id',$sealedRow['id'])->update(['send_state'=>'possibly_sent']);}
+    elseif($case==='missing_funding'){DB::table('domains_operation_evidence')->where('id',$admissionRow['id'])->delete();}
     // A positive observation retained on the refused attempt outweighs its local refusal.
     else{DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at($clock->now())->recordObservation(renewalAttempt($op)->attempt()->token,['identity'=>'probe'],$clock->now()));}
     commerceReject(fn()=>$refunds->refundHeld($staff,$op->id,'service_cancelled'));
     DB::table('domains_operations')->where('id',$op->id)->update($original);
     DB::table('domains_operation_attempts')->where('id',$sealedRow['id'])->update($sealedRow);DB::table('domains_operation_evidence')->where('id',$replyRow['id'])->update($replyRow);
     DB::table('domains_operation_evidence')->where(['attempt_id'=>$sealedRow['id'],'kind'=>'observation'])->delete();
+    if($case==='missing_funding'){DB::table('domains_operation_evidence')->insert($admissionRow);}
 }
 // The rows decide: a genuine prewire refusal still proves unsent with an empty JSON envelope.
 Operation::withoutEvents(fn()=>$op->fresh()->update(['attempt'=>[]]));
@@ -242,21 +245,22 @@ commerceReject(fn()=>$refunds->refundHeld($staff,$sent->id,'service_cancelled'))
 // Three delayed retries share the same paid invoice; each consumes only exact prewire proof.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
-[$retry,$retryDomain,$retryBinding]=$makeRenewal(placeholderComFixtureName('renew-unsent-retry-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
+[$retry,$retryDomain,$retryBinding,$retryInvoice]=$makeRenewal(placeholderComFixtureName('renew-unsent-retry-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
 $corrections->append($staff,$retry->id,'retry_reverse','-1.00','payment_correction');$corrections->append($staff,$retry->id,'retry_restore','1.00','payment_correction');
 [$engine,$writer]=$compose($retryBinding);$retryTarget=$retry->id;
 Operation::updated(static function($row)use(&$retryTarget,$retryDomain){if($row->id===$retryTarget&&$row->state==='running'){DB::table('services')->where('id',$retryDomain->service_id)->update(['status'=>'cancelled']);}});
 $writes=$state->writes;$root=$retry;
+$payments = $retryInvoice->transactions()->get()->mapWithKeys(fn ($row) => [(int) $row->id => PricingRule::minor($row->amount)])->all(); ksort($payments);
 for($number=0;$number<=3;$number++){
     $retryTarget=$retry->id;same('held',$engine->run($retry->id,$writer)->state,'Typed refusal held before send');$sealed=renewalRecord($retry);expect($sealed['attempt']!==null&&$sealed['reply']!==null,'The refused retry has a sealed attempt and reply');
     DB::table('services')->where('id',$retryDomain->service_id)->update(['status'=>'active']);
     same($retry->id,\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock)->id,'Retry delay is enforced');
     $clock->instant=$clock->now()->modify('+16 minutes');$next=\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock);
     same($sealed,renewalRecord($retry),'Retry never resets its sealed predecessor');
-    $ordinals = DB::table(\Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalAllocationSchema::TABLE)
-        ->where('invoice_item_id', $retry->invoice_item_id)->where('source', 'item')->where('source_id', $retry->invoice_item_id)
-        ->orderBy('retry_number')->pluck('retry_number')->map(static fn ($n) => (int) $n)->all();
-    same(range(0, $number), $ordinals, 'Each attempt retains its own funding against the original billed line');
+    $reservations = Operation::where('invoice_item_id', $retry->invoice_item_id)->where('action', 'renew')->where('retry_number', '<=', $number)
+        ->orderBy('retry_number')->get()->map(fn ($row) => renewalAttempt($row)?->reservation($row));
+    same(range(0, $number), $reservations->pluck('retryNumber')->all(), 'Each attempt retains its own funding against the original billed line');
+    foreach ($reservations as $reservation) { same($payments, $reservation->postings(\Paymenter\Extensions\Servers\Domains\Money\Allocations\PostingSource::Payment), 'Every retry preserves the original signed postings'); }
     if($number===3){same($retry->id,$next->id,'Our three-retry bound ends unsent automation');break;}
     expect($next->id!==$retry->id,'Fresh attempt created only from proved no send');same($root->invoice_id,$next->invoice_id,'Retry retains original paid debt');
     same($next->id,\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock)->id,'Duplicate recovery converges on same attempt');

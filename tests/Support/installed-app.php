@@ -72,7 +72,7 @@ if(getenv('PACKAGE_PHASE')==='enom-live'){
 }
 // Ordinary fixture cache flushes release synthetic worker slots, not the send allowance.
 $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
-    static fn()=>config(['cache.limiter'=>'domains-test','cache.stores.domains-test'=>str_starts_with($packagePhase,'enom-test-cap-')?config('cache.stores.database'):['driver'=>'array']]));
+    static fn()=>config(['cache.limiter'=>'domains-test','cache.stores.domains-test'=>str_starts_with($packagePhase,'enom-test-cap-')?config('cache.stores.database'):[...config('cache.stores.database'),'table'=>'fixture_limiter_cache']]));
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 config(['hashing.bcrypt.rounds'=>4,'audit.enabled'=>false,'settings.mail_disabled'=>true,
     'settings.default_currency'=>'USD','settings.tax_enabled'=>false,'settings.theme'=>'default']);
@@ -88,3 +88,7 @@ if(!$migrator->repositoryExists()||array_diff(array_keys($migrator->getMigration
     Illuminate\Support\Facades\Artisan::call('migrate',['--force'=>true]);
 }
 unset($migrator);
+// Keep non-cap phases isolated across process restarts, as with the former array store.
+if(!str_starts_with($packagePhase,'enom-test-cap-')){
+    Illuminate\Support\Facades\DB::statement('CREATE TEMP TABLE fixture_limiter_cache (key VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL, expiration INTEGER NOT NULL)');
+}

@@ -51,17 +51,13 @@ $clock->instant = $now->modify('+2 days');
 expect(ComplimentaryCosts::awaitingApproval($held), 'Cost approval is available while the original wait is open');
 $clock->instant = $now->modify('+3 days');
 $offered = ComplimentaryCosts::awaitingApproval($held);
-$inserted = false;
-DB::listen(static function ($query) use (&$inserted): void {
-    if (str_starts_with($query->sql, 'insert into "domains_complimentary_approvals"')) { $inserted = true; }
-});
 $refused = false;
 try { ComplimentaryCosts::approve($held->id, $staff, '10.01', 'Reviewed registrar cost', $clock); }
 catch (DomainException) { $refused = true; }
 $current = $held->fresh();
 $continuation = AcquisitionResult::continuation($current);
-same([false, true, false, true, $now->getTimestamp(), null],
-    [$offered, $refused, $inserted, $current->getRawOriginal() === $held->getRawOriginal(),
+same([false, true, true, $now->getTimestamp(), null],
+    [$offered, $refused, $current->getRawOriginal() === $held->getRawOriginal(),
         $continuation->shortfallAt?->getTimestamp(), $continuation->lane],
     'An elapsed funds wait blocks the cost approval offer, insert and release');
 FundsWaits::sweep($account, $clock->now());

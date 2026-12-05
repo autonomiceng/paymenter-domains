@@ -459,10 +459,10 @@ dispatch permission. Only ContactRecovery may release contact_details_required; 
 held codes. Registry-unsupported paid holds stay held; transfer timeout/disposition limits are in [transfers.md](transfers.md).
 Native identity checks consume current locked models, never a plain repeatable-read re-query after
 permission reads. MariaDB acceptance must test that older read-view/cancellation/owner/route race.
-Profile fingerprints use an HMAC keyed by a random secret in encrypted retained profile details.
-The first retained server profile anchors that key under the server/account lock; APP_KEY rotation
-with previous decryption keys preserves uniqueness. Missing decryption keys or corrupt anchors refuse
-recording. 39/42 must preserve encrypted keys during rotation/re-encryption; never delete the anchor.
+Profile fingerprints use an HMAC keyed by the account's random `profile_index_key`, created with the
+account row, encrypted and never changed. APP_KEY rotation with previous decryption keys preserves
+uniqueness. A missing decryption key or malformed key refuses recording. 39/42 must re-encrypt the key
+during rotation and keep the previous decryption keys until it is done; never regenerate or delete it.
 Sequential provider IDs cannot be enumerated from the index alone. NameSilo's empty schema originates from per-ending durable registry acceptance,
 not a live schema probe; that acceptance and the local blocked endings still apply. 39 must register
 admin.domains.manage and coordinate migration000003 with the finance lane before installation.

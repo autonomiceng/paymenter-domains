@@ -13,7 +13,7 @@ $staff=staffUser(['admin.domains.fund']);$plain=staffUser(['admin.users.update']
 $line=static fn($actor,int $target)=>Livewire::actingAs($actor)->test(ComplimentaryAccountSetting::class,['customer'=>$target]);
 // The last change as the next confirm shows it.
 $last=static function($test)use($user):string {$on=(bool)(ComplimentaryAccounts::current($user->id)['enabled']??false);return $test->instance()->{$on?'turnOffAction':'turnOnAction'}()->getModalDescription()->toHtml();};
-$rows=static fn()=>DB::table('domains_complimentary_accounts')->orderBy('id')->get()->map(static fn($row)=>(array)$row)->all();
+$rows=static fn()=>DB::table('settings')->where('key','domains_complimentary_account')->orderBy('id')->get()->map(static fn($row)=>(array)$row)->all();
 $refused=static function(callable $write,string $message):void {
     try{$write();}catch(DomainException $e){same($message,$e->getMessage(),'Refusal: '.$message);return;}
     throw new RuntimeException('Expected refusal: '.$message);
@@ -45,17 +45,17 @@ $before=$rows();
 $line($staff,$user->id)->callAction('turnOn',['reason'=>'Customer gift'])->assertHasNoActionErrors()->assertNoRedirect()
     ->assertSet('customer',$user->id)->assertActionVisible('turnOff');
 $current=ComplimentaryAccounts::current($user->id);same([$staff->id,true,'Customer gift'],[$current['actor'],$current['enabled'],$current['reason']],'The action retains the authenticated staff actor and reason');
-same(count($before)+1,count($rows()),'A valid action appends exactly one audit entry');
+same(3,$current['revision'],'A valid toggle advances the setting revision once');
 // Repeating the enabled setting is idempotent: only Turn off is offered, and a same-state write over the seen row adds nothing.
 $enabled=$rows();$clock=app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);
 $line($staff,$user->id)->assertActionHidden('turnOn')->assertActionVisible('turnOff');
-ComplimentaryAccounts::set($user->id,$staff,true,'Repeated gift',$clock,$current['id']);same($enabled,$rows(),'Repeated setting is idempotent');
+ComplimentaryAccounts::set($user->id,$staff,true,'Repeated gift',$clock,$current['revision']);same($enabled,$rows(),'Repeated setting is idempotent');
 // Turning off disables future gifts; repeating it adds nothing.
 $line($staff,$user->id)->callAction('turnOff',['reason'=>'Gift ended'])->assertHasNoActionErrors()->assertActionVisible('turnOn');
 same([false,'Gift ended'],[ComplimentaryAccounts::current($user->id)['enabled'],ComplimentaryAccounts::current($user->id)['reason']],'Disable is recorded');
 $disabled=$rows();
 $line($staff,$user->id)->assertActionHidden('turnOff')->assertActionVisible('turnOn');
-ComplimentaryAccounts::set($user->id,$staff,false,'Repeated end',$clock,ComplimentaryAccounts::current($user->id)['id']);same($disabled,$rows(),'Repeated disable adds no audit entry');
+ComplimentaryAccounts::set($user->id,$staff,false,'Repeated end',$clock,ComplimentaryAccounts::current($user->id)['revision']);same($disabled,$rows(),'Repeated disable adds no audit entry');
 // A missing customer shows nothing and cannot gain an audit entry, even for staff with the permission.
 $line($staff,PHP_INT_MAX)->assertActionHidden('turnOn')->assertActionHidden('turnOff');
 $refused(fn()=>ComplimentaryAccounts::set(PHP_INT_MAX,$staff,true,'Unknown customer',$clock),'Domain funding permission required.');
@@ -78,22 +78,13 @@ try{
   expect(str_contains($last($changed),'datetime="'.(new DateTimeImmutable($instant))->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM).'"'),'Summer and winter retained timestamps keep their actual offset');
  }
  // The PHP zone is the one Paymenter restores from its settings; the app zone may differ. Each new row keeps UTC, whatever zone the clock answers in, and shows its real instant.
- $utc=static fn(string $at)=>(new DateTimeImmutable($at))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
- $store=static fn(string $at)=>(new DateTimeImmutable($at))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
+ $utc=static fn(string $at)=>(new DateTimeImmutable($at))->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
  foreach(['2026-11-02T12:30:00+09:00','2026-03-08T19:30:00+09:00']as$instant){
   config(['app.timezone'=>'America/Los_Angeles']);
   app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateTimeImmutable($instant)));
   $on=(bool)ComplimentaryAccounts::current($user->id)['enabled'];$changed=$line($staff,$user->id)->callAction($on?'turnOff':'turnOn',['reason'=>'Clock zone differs'])->assertHasNoActionErrors();
   same($utc($instant),ComplimentaryAccounts::current($user->id)['at'],'The row keeps UTC: '.$instant);
-  same('UTC',DB::table('domains_complimentary_accounts')->where('id',ComplimentaryAccounts::current($user->id)['id'])->value('time_zone'),'The row says it is UTC: '.$instant);
   expect(str_contains($last($changed),'datetime="'.(new DateTimeImmutable($instant))->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM).'"'),'The confirm shows the clock instant: '.$instant);
- }
- // Retained rows from before this change have no zone; they read as store-zone wall time on both sides of the autumn change and stay as written.
- foreach(['2026-11-01T07:30:00+00:00','2026-11-01T11:30:00+00:00']as$instant){
-  config(['app.timezone'=>'America/Los_Angeles']);$wall=$store($instant);
-  $id=DB::table('domains_complimentary_accounts')->insertGetId(['user_id'=>$user->id,'actor_id'=>$staff->id,'enabled'=>!ComplimentaryAccounts::current($user->id)['enabled'],'reason'=>'Retained change','created_at'=>$wall]);
-  expect(str_contains($last($line($staff,$user->id)),'datetime="'.$instant.'"'),'A retained row shows its real instant: '.$instant);
-  same($wall,DB::table('domains_complimentary_accounts')->where('id',$id)->value('created_at'),'Showing a retained row leaves it as written');
  }
 }finally{date_default_timezone_set($priorTimezone);config(['app.timezone'=>$priorAppZone]);app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);}
 // Native audit disabled at provider boot means no listener; the extension still retains its history.

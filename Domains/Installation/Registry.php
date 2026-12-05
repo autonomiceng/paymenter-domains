@@ -3,14 +3,13 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Installation;
 
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalAllocationSchema;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateClaimsSchema, DnsTemplatesSchema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResultSchema,OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceAlertSchema,BalanceSchema,
-    ComplimentaryAccountSchema,DomainAuditSchema,
+    DomainAuditSchema,
     EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
     ReminderSchema,RetentionSchema,RuntimeSchema,StaffAlertSchema,StaffAuditSchema,
     UserDeletionSchema};
@@ -25,7 +24,6 @@ final class Registry
         FoundationSchema::class,
         OperationSchema::class,
         AcquisitionResultSchema::class,
-        RenewalAllocationSchema::class,
         OfferSchema::class,
         PriceSchema::class,
         ObservationSchema::class,
@@ -42,7 +40,6 @@ final class Registry
         EnomLiveCallSchema::class,
         StaffAlertSchema::class,
         BalanceAlertSchema::class,
-        ComplimentaryAccountSchema::class,
         RetentionSchema::class,
         MoneyWorkSchema::class,
     ];

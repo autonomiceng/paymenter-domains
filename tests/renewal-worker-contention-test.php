@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
 
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalFundingLedger};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\PostingSource;
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
@@ -62,7 +62,7 @@ try {
     same(['uncertain', 5, true], $afterExpiry, 'Expired reservation is quarantined before the first reply');
     same(['uncertain', 'stale_claim', 'accepted', 6], [$reply->state, $reply->safe_code, renewalReply($reply)['outcome'], $reply->transition_revision],
         'Late acknowledgement observes the original reservation without reviving it');
-    $reservation = RenewalFundingLedger::reservation($reply);
+    $reservation = renewalAttempt($reply)?->reservation($reply);
     same([$invoice->id, [$op->invoice_item_id => PricingRule::minor($op->amount)], [$invoice->transactions()->sole()->id => PricingRule::minor($op->amount)]],
         [$reservation?->invoiceId, $reservation?->postings(PostingSource::Item), $reservation?->postings(PostingSource::Payment)],
         'One original invoice line and signed payment are reserved');

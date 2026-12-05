@@ -60,7 +60,7 @@ $reject(fn()=>$accept($mismatch),'Current email does not match Expected default 
 same($reads,$wire->calls,'Mismatch makes no submit read');same($saved,$server->settings()->where('key',$guardKey)->sole()->getRawOriginal(),'Mismatch retains encrypted pin');same(1,count($history()),'Mismatch adds no success audit');
 $wire->email='new@example.com';
 // Old tickets and contact changes cannot overwrite a later acceptance.
-$reject(fn()=>$accept($ticket),'Account settings changed. Open this review again.');
+$reads=$wire->calls;$reject(fn()=>$accept($ticket),'This account review was already used.');same($reads,$wire->calls,'Replayed reset sends nothing');
 $reviewed=$preview();$wire->id='902';
 $reject(fn()=>$accept($reviewed),'The current contact changed. Open this review again.');
 same('901',json_decode($server->settings()->where('key',$guardKey)->sole()->value,true)['contact_id'],'Unreviewed contact is never saved');

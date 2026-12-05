@@ -27,7 +27,7 @@ $viewer = staffUser([Staff::VIEW]);
 $action = 'set_up_sales';
 $custom = ['pricing' => 'custom', 'mode' => 'markup_amount', 'markup' => '1.20', 'round_up' => 'half'];
 $reason = ['reason' => 'Set the reviewed domain prices.'];
-$reviewKeyCount = static fn() => DB::table(Review::KEYS)->count();
+$reviewCount = static fn() => count(Review::historyRows(Server::findOrFail($target->server_id)));
 
 $detail = Livewire::actingAs($viewer)->test(ViewTld::class, ['record' => $target->id]);
 $detail->assertActionHidden($action);
@@ -48,22 +48,22 @@ $detail = $singlePage()->call('mountAction', 'cancel')
     ->assertRedirect(TldResource::getUrl('view', ['record' => $target->id]).'#set-up-sales');
 $detail = $singlePage()->assertSeeHtml('wire:model.live="draft.server"')
     ->assertSeeHtml('wire:model.live="draft.register"')->assertSeeHtml('wire:model.live="draft.pricing"');
-$initialKeys = $reviewKeyCount();
+$initialKeys = $reviewCount();
 $detail->set('draft', [...$detail->get('draft'), ...$custom])->call('reviewChanges')->assertHasNoErrors();
 $single = $detail->get('review.rows');
 same(['com'], array_keys($single), 'The numeric entry reviews its own suffix');
 same('26.50', $single['com']['prices']['register:3']['after'], 'Review shows the calculated three-year amount');
 $detail->assertSee('$26.50');
-same($initialKeys, $reviewKeyCount(), 'Opening and reviewing the detail writes nothing');
+same($initialKeys, $reviewCount(), 'Opening and reviewing the detail writes nothing');
 
 $detail->set('draft.markup', '2.00')->set('confirmation', $reason)->call('save');
 same([], $detail->get('review'), 'A changed pricing field invalidates the review');
-same($initialKeys, $reviewKeyCount(), 'The changed draft writes nothing');
+same($initialKeys, $reviewCount(), 'The changed draft writes nothing');
 $detail->call('reviewChanges')->call('mountAction', 'cancel')->assertActionMounted('cancel');
 $detail->unmountAction()->assertSet('draft.markup', '2.00');
 $detail->callAction('cancel')->assertRedirect(TldResource::getUrl('view', ['record' => $target->id]).'#set-up-sales');
 same([], $detail->get('review'), 'Discarding clears the review');
-same($initialKeys, $reviewKeyCount(), 'Discarding never consumes a review');
+same($initialKeys, $reviewCount(), 'Discarding never consumes a review');
 
 $assertRow = static function ($page, $tld): void {
     $url = TldResource::getUrl('view', ['record' => $tld->id]);
@@ -115,7 +115,7 @@ $setup->assertSeeHtml('aria-label="Draft prices for .net"');
 DB::table('domains_tlds')->where('id', $absent->id)->update(['tld' => 'org']);
 $setup->set('confirmation', $reason)->call('save');
 same([], $setup->get('review'), 'A changed source record invalidates the review');
-same($initialKeys, $reviewKeyCount(), 'Selection substitution writes nothing');
+same($initialKeys, $reviewCount(), 'Selection substitution writes nothing');
 DB::table('domains_tlds')->where('id', $absent->id)->update(['tld' => 'net']);
 
 $setup->call('reviewChanges')->assertHasNoErrors();
@@ -130,7 +130,7 @@ same('8.50', $setup->get('previousReview.com.prices.transfer:1.after'), 'The pre
 same('10.50', $setup->get('review.rows.com.prices.transfer:1.after'), 'The updated proposal reflects the new cost');
 $setup->assertSee('$8.50')->assertSee('$10.50');
 $setup->assertSet('draft.markup', '1.20')->assertSet('confirmation.reason', $reason['reason']);
-same($initialKeys, $reviewKeyCount(), 'A stale review writes nothing');
+same($initialKeys, $reviewCount(), 'A stale review writes nothing');
 $rights = array_keys(Staff::permissions());
 $staff->role->update(['permissions' => array_values(array_diff($rights, [Staff::COSTS]))]);
 $setup->call('$refresh');
@@ -145,7 +145,7 @@ same(['net'], array_keys($setup->get('outcome.failures')), 'The blocked suffix i
 same('26.50', $setup->get('outcome.outcomes.com.prices.register:3.after'), 'The saved result uses the writer amount');
 same('10.50', $setup->get('outcome.outcomes.com.prices.transfer:1.after'), 'Confirmation publishes the refreshed amount');
 same([], $setup->get('previousReview'), 'Confirmation clears the comparison');
-same($initialKeys + 1, $reviewKeyCount(), 'The confirmed review is used once');
+same($initialKeys + 1, $reviewCount(), 'The confirmed review is used once');
 $setup->assertDontSeeHtml('wire:click="reviewChanges"')->assertDontSeeHtml('wire:click="save"');
 // Use a real Enom terms refusal and keep the other account's working sale.
 Auth::setUser($staff);
@@ -177,7 +177,7 @@ $refusal->assertSeeHtml('aria-label="Draft prices for .com"')
     ->assertSee('$'.$term['before'])->assertSee('$'.$term['after'])
     ->assertSee('$'.$refused['previous_sales']['register:1'])->assertDontSeeHtml('wire:click="save"');
 $refusal->set('confirmation', $reason)->call('save')->assertSet('outcome', null);
-same($initialKeys + 1, $reviewKeyCount(), 'The refused draft cannot be confirmed');
+same($initialKeys + 1, $reviewCount(), 'The refused draft cannot be confirmed');
 
 DB::table('domains_tlds')->where('id', $target->id)->update(['catalogue_facts' => null]);
 $refusal->assertSeeHtml('wire:click="reviewChanges"')->call('reviewChanges')->assertHasNoErrors();
@@ -207,7 +207,7 @@ try {
     DB::statement('DROP TRIGGER reject_sales_terms_hint');
 }
 $diagnostics->shouldHaveReceived('warning')->withArgs($hintWarning)->once();
-$audit = collect(Review::historyRows(\App\Models\Server::findOrFail($target->server_id)))->where('reason', $receiptReason)->sole();
+$audit = collect(Review::historyRows(Server::findOrFail($target->server_id)))->where('reason', $receiptReason)->sole();
 same(['com'], $audit['outcome']['rows'], 'The sale committed and recorded history despite the diagnostic failure');
 same(['com'], $checking->get('outcome.rows'), 'The writer saves intent while terms need checking');
 same(['com'], $checking->get('outcome.facts_hint_failed'), 'The result retains the failed hint for the saved suffix');

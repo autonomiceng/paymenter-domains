@@ -57,12 +57,12 @@ foreach(['staff_review_required','processing','transfer_setup_review_required']a
     $over->refresh();$over->update(['state'=>'held','safe_code'=>$reason]);$message=ComplimentaryCosts::message($over);
     $refused=false;try{ComplimentaryCosts::approve($over->id,$staff,'8.01','Stale cost review cannot release another hold',$clock);}catch(DomainException){$refused=true;}
     same([true,null,'held',$reason],[$refused,$message,$over->fresh()->state,$over->fresh()->safe_code],'A stale cost review cannot release an unrelated hold');
-    same(1,DB::table('domains_complimentary_approvals')->where('operation_id',$over->id)->count(),'Unrelated holds cannot add a cost approval');
+    same(1,count(array_column($over->fresh()->policy['staff_actions']??[],'approved_cost')),'Unrelated holds cannot add a cost approval');
 }
 $over->update(['state'=>'queued','safe_code'=>null]);
 // Advance the synthetic account slot without waiting for real cache time.
 Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$binding->fingerprint);
 $approved=$runRenewal($over,$binding);same('pending',$approved->state,'Approved exact cost can send through the same path: '.$approved->safe_code);same($writes+1,$state->writes,'Approval permits exactly one registrar send');
-same(1,DB::table('domains_complimentary_approvals')->where('operation_id',$over->id)->count(),'Cost approval is audited once');
+same(1,count(array_column($over->fresh()->policy['staff_actions']??[],'approved_cost')),'Cost approval is audited once');
 $disable();
 echo "Account renewal, switch-off, actual receipt and cost approval passed\n";$nativeSuccessful=true;

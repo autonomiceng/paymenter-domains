@@ -6,7 +6,10 @@ use App\Helpers\ExtensionHelper;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use App\Models\{Gateway,Invoice,InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalFundingLedger, RenewalReservation};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalReservation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, SealTerms, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 class RetiredLossGateway extends \App\Classes\Extension\Gateway
@@ -23,29 +26,30 @@ $reservation = RenewalReservation::forOperation($reservedOp, [
     new RenewalAllocation(PostingSource::Item, (int) $reservedOp->invoice_item_id, PricingRule::minor($reservedOp->amount)),
     new RenewalAllocation(PostingSource::Payment, (int) $paidInvoice->transactions()->sole()->id, PricingRule::minor($reservedOp->amount)),
 ]);
+$writer = OperationWriter::at($clock->now()); $until = $clock->now()->modify('+360 seconds');
+$token = DB::transaction(fn () => $writer->claim($reservedOp->id, StepKey::renew(), $until));
+$terms = new SealTerms($reservedOp->transition_revision, str_repeat('a', 64), new Money('8.00', 'USD'), 'ordinary', $until);
+$seal = fn () => $writer->seal($token, $terms, ['funding' => $reservation->seal()]);
 DB::beginTransaction();
 DB::beginTransaction();
-$refused = false;
 try {
     // A database rollback discards both the outer transaction and its savepoint.
     DB::connection()->getPdo()->rollBack();
     same(2, DB::transactionLevel(), 'Laravel still reports the discarded savepoint');
-    try { RenewalFundingLedger::reserve($reservation); }
-    catch (LogicException) { $refused = true; }
+    try { $seal(); expect(false, 'The attempt writer must refuse a discarded savepoint'); }
+    catch (LogicException) {}
 } finally {
     DB::rollBack(0);
 }
-same(null, RenewalFundingLedger::reservation($reservedOp), 'No renewal postings can autocommit after an engine rollback');
-expect($refused, 'The allocation writer refuses the discarded savepoint');
+same(null, RenewalAttempt::of($reservedOp)->reservation($reservedOp), 'No renewal postings can autocommit after an engine rollback');
 
 DB::beginTransaction();
 try {
-    RenewalFundingLedger::reserve($reservation);
-    $ledger = RenewalFundingLedger::forInvoiceItems([$reservedOp->invoice_item_id]);
+    same(Transition::Applied, $seal(), 'The attempt seals inside a real transaction');
+    $attempt = RenewalAttempt::loaded([$reservedOp])[$reservedOp->id];
     $partial = Operation::findOrFail($reservedOp->id, ['id', 'action', 'funding_basis', 'invoice_id', 'invoice_item_id']);
-    expect(RenewalFundingLedger::reservation($reservedOp, $ledger) == $reservation, 'The batch retains the original attempt postings');
-    same(null, RenewalFundingLedger::reservation($partial), 'A lookup without the attempt number cannot claim the original postings');
-    same(null, RenewalFundingLedger::reservation($partial, $ledger), 'A batch lookup without the attempt number cannot claim the original postings');
+    expect($attempt->reservation($reservedOp) == $reservation, 'The batch retains the original attempt postings');
+    same(null, $attempt->reservation($partial), 'A batch lookup without the attempt number cannot claim the original postings');
 } finally {
     DB::rollBack();
 }

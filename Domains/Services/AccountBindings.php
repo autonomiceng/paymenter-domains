@@ -213,7 +213,7 @@ final class AccountBindings
         foreach(Schema::getTableListing(null,false) as $listed){
             if($prefix!==''&&!str_starts_with($listed,$prefix)){continue;}
             $table=$prefix===''?$listed:substr($listed,strlen($prefix));
-            if(!str_starts_with($table,'domains_')||in_array($table,[StaffSettingsReview::KEYS,AuditArchives::TABLE],true)
+            if(!str_starts_with($table,'domains_')||$table===AuditArchives::TABLE
                 ||!Schema::hasColumn($table,'server_id')){continue;}
             $q=DB::table($table)->where('server_id',$serverId);if($lock){$q->lockForUpdate();}
             if($q->exists()){throw new \DomainException(self::FRESH_SERVER);}

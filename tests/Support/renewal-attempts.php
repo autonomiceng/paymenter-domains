@@ -58,12 +58,12 @@ if (!function_exists('sealRenewal')) {
      * A $reply is recorded on the sealed attempt; a registrar reply first spends the wire grant, a local refusal does not.
      */
     function sealRenewal(Operation $op, array $attempt = [], array $columns = [], ?RenewalReply $reply = null,
-        ?DateTimeImmutable $at = null, string $amount = '8.95', string $mode = 'ordinary'): Operation
+        ?DateTimeImmutable $at = null, string $amount = '8.95', string $mode = 'ordinary', ?array $funding = null): Operation
     {
         expect($op->action === 'renew', 'Only a renewal has a renewal attempt');
         $at ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $cost = new Money($amount, 'USD');
-        DB::transaction(static function () use ($op, $attempt, $columns, $reply, $at, $cost, $mode): void {
+        DB::transaction(static function () use ($op, $attempt, $columns, $reply, $at, $cost, $mode, $funding): void {
             $writer = OperationWriter::at($at);
             $row = DB::table('domains_operations')->where('id', $op->id)->lockForUpdate()->first(['id', 'transition_revision', 'request_fingerprint', 'operation_key']);
             expect($row !== null, 'The sealed renewal row exists');
@@ -79,7 +79,7 @@ if (!function_exists('sealRenewal')) {
             expect($token instanceof AttemptToken, 'The renewal fixture claims its step');
             $digest = is_string($row->request_fingerprint) && preg_match('/^[a-f0-9]{64}$/D', $row->request_fingerprint)
                 ? $row->request_fingerprint : hash('sha256', 'fixture|'.$row->operation_key);
-            expect($writer->seal($token, new SealTerms((int) $row->transition_revision, $digest, $cost, $mode, $at->modify('+360 seconds'))) === Transition::Applied,
+            expect($writer->seal($token, new SealTerms((int) $row->transition_revision, $digest, $cost, $mode, $at->modify('+360 seconds')), $funding === null ? null : ['funding' => $funding]) === Transition::Applied,
                 'The renewal fixture seals its claim');
             if ($reply !== null) {
                 if ($reply->kind === 'reply') { $writer->consumeGrant($token); }

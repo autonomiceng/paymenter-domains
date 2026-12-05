@@ -11,8 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 final class StaffSettingsReview
 {
     public const KEY='domains_staff_settings_audit';
-    private const SYNC_KEY=self::KEY.'.catalogue';
-    public const KEYS='domains_staff_review_keys';
     public const HISTORY_LIMIT=50;
     /** Stands in for a server id for business-wide pricing. */
     public const ALL_ACCOUNTS=0;
@@ -20,6 +18,7 @@ final class StaffSettingsReview
 
         'sales_setup'=>'Set up TLD sales','tld_settings'=>'Review TLD availability','seller'=>'Change registrar for new orders','publish'=>'Publish prices','import'=>'Sync TLD prices','acceptance'=>'Edit what you sell','history'=>'Check Enom order history','enroll_sandbox'=>'Connect NameSilo test account','configure'=>'Edit API credentials','probe'=>'Test connection','processing'=>'Pause or resume orders','delivery_review'=>'Review notification outcome','alert_review'=>'Review notification check'];
     private array $verified=[];
+    private ?string $recordKey=null;
     private bool $activating=false;
     private array $before=[];
     private array $input=[];
@@ -86,15 +85,15 @@ final class StaffSettingsReview
             ||!is_int($t['until']??null)||$t['until']<=now()->getTimestamp()||!is_string($t['key']??null)||!preg_match('/^[a-f0-9]{32}$/D',$t['key'])||!is_string($t['stamp']??null)
             ||($this->action==='activate'&&EnomLiveActivation::enabling(Account::where('server_id',$this->serverId)->sole(),$this->input)&&($t['ready']??null)!==EnomLiveActivation::stamp(Account::where('server_id',$this->serverId)->sole(),true))
             ||!hash_equals($this->synced??$t['stamp'],($catalogueStamp!==null?$catalogueStamp():self::stamp($this->serverId,$this->tldId,true)))){throw new \DomainException('Settings changed. Reload this page.');}
-        // The account mutex serializes checks; the primary key also prevents duplicate claims.
-        $keys=DB::table(self::KEYS)->where('server_id',$this->serverId)->where('review_key',$t['key']);
-        $used=(clone $keys)->lockForUpdate()->exists();
+        $used=self::used($t['key'],true);
         if($inFlight&&(!$used||$this->verified!==$t)){throw new \DomainException('Verified in-flight review required.');}
         if($used&&!$inFlight){throw new \DomainException('Review key used.');}
         if(!$consume){return;}
-        if(!$used){DB::table(self::KEYS)->insert(['server_id'=>$this->serverId,'review_key'=>$t['key'],'expires_at'=>$t['until']]);}
+        $this->recordKey=$used?null:hash('sha256',$t['key']);
         $this->verified=$t;$this->before=$catalogueStamp!==null&&$this->action!=='default_pricing'?['snapshot'=>$catalogueStamp()]:$this->state($this->serverId,$this->tldId);
     }
+    public static function used(string $key,bool $lock=false):bool
+    {return DB::table(AuditArchives::TABLE)->where('event_key',hash('sha256',$key))->when($lock,fn($q)=>$q->lockForUpdate())->exists();}
     /** One account's rows, in mutex order. */
     private function lockOne(): void
     {
@@ -124,7 +123,7 @@ final class StaffSettingsReview
         $entry=['key'=>$this->verified['key'],'actor_id'=>$this->actorId,'at'=>now()->utc()->format(DATE_ATOM),'action'=>self::ACTIONS[$this->action],
             'reason'=>$this->reason,'phase'=>$phase,...($outcome===null?[]:['outcome'=>$outcome]),'input'=>$this->input,'tld_id'=>$this->tldId,'before'=>$this->before,'after'=>$this->catalogueStamp!==null&&$this->action!=='default_pricing'?['snapshot'=>($this->catalogueStamp)()]:$this->state($this->serverId,$this->tldId)];
         // History is read per account, so a business-wide change is written to each one, disabled accounts too.
-        foreach($this->serverId===self::ALL_ACCOUNTS?self::domainServers():[$this->serverId] as $id){self::append(Server::whereKey($id)->lockForUpdate()->firstOrFail(),$entry);}
+        foreach($this->serverId===self::ALL_ACCOUNTS?self::domainServers():[$this->serverId] as $id){self::append(Server::whereKey($id)->lockForUpdate()->firstOrFail(),$entry,$this->recordKey);$this->recordKey=null;}
         foreach ($outgoing as $server => $endings) {
             if ($this->action !== 'sales_setup') { throw new \LogicException('Seller switch review required.'); }
             $changes = array_intersect_key($this->input['rows'], array_flip($endings));
@@ -135,12 +134,11 @@ final class StaffSettingsReview
         if($phase==='catalogue_imported'){$this->synced=self::stamp($this->serverId,$this->tldId,true);}
     }
     /** Caller holds the server/account mutex; audit and the local change commit together. */
-    public static function append(Server $s,array $entry): void
+    public static function append(Server $s,array $entry,?string $eventKey=null): void
     {
         if(DB::transactionLevel()!==1){throw new \LogicException('Outer audit transaction required.');}
         $sync=in_array($entry['action'],['catalogue_feed','catalogue_facts','catalogue_republish','catalogue_sync'],true)||($entry['phase']??null)==='catalogue_imported';
-        $key=$sync?self::SYNC_KEY:self::KEY;$family=$sync?'catalogue_sync':'staff_settings';
-        AuditEvents::append((int)$s->id,$family,$entry);
+        AuditEvents::append((int)$s->id,$sync?'catalogue_sync':'staff_settings',$entry,$eventKey);
     }
     private function state(int $server,?int $tld): array
     {

@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalFundingLedger;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -68,8 +67,7 @@ final class RefundProof
     }
 
     /** $renewal: this renewal's attempt facts when the caller already read them in a batch. */
-    public static function requireUnsent(Operation $op, Domain $d, ?RenewalFundingLedger $ledger = null,
-        ?RenewalAttempt $renewal = null, ?\DateTimeImmutable $at = null): ?AttemptFacts
+    public static function requireUnsent(Operation $op, Domain $d, ?RenewalAttempt $renewal = null, ?\DateTimeImmutable $at = null): ?AttemptFacts
     {
         $purchase = AcquisitionAttempt::key($op->action) !== null;
         $f = self::requireOwned($op, $d, $purchase);
@@ -83,7 +81,7 @@ final class RefundProof
             }
             return $send->latest;
         }
-        if ($op->action === 'renew') { self::requireRenewalUnsent($op, $f, $ledger, $renewal ?? RenewalAttempt::of($op)); return null; }
+        if ($op->action === 'renew') { self::requireRenewalUnsent($op, $f, $renewal ?? RenewalAttempt::of($op)); return null; }
         if (PrivacyRetirement::safe($op, $d)) { return null; }
 
         $a = $op->attempt ?? [];
@@ -142,7 +140,7 @@ final class RefundProof
      * A renewal is unsent only through its rows; its JSON copy is not read. Never sealed means no send, so its only
      * other proof is its own terminal row. A sealed attempt is unsent only through the final transport's local refusal.
      */
-    private static function requireRenewalUnsent(Operation $op, array $f, ?RenewalFundingLedger $ledger, RenewalAttempt $r): void
+    private static function requireRenewalUnsent(Operation $op, array $f, RenewalAttempt $r): void
     {
         $terminal = $r->terminal()['evidence'] ?? null;
         if ($terminal !== null && (($terminal['operation_key'] ?? null) !== $op->operation_key || ($terminal['generation'] ?? null) !== $op->authority_generation)) {
@@ -160,7 +158,7 @@ final class RefundProof
                     'funding' => ['basis' => 'complimentary', 'authorization' => $authorization]];
         } else {
             $funded = $op->funding_basis === 'paid_invoice'
-                ? !$r->observed() && !array_key_exists('claim', $f) && !array_key_exists('seal', $f) && RenewalFundingLedger::funded($op, $ledger)
+                ? !$r->observed() && !array_key_exists('claim', $f) && !array_key_exists('seal', $f) && $r->funded($op)
                 : isset($f['claim'], $f['seal']) && $f['claim'] === $f['seal'];
         }
         $claimKey = $r->claimKey();

@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';
 use App\Models\Setting;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,DomainAudit};
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,SiteDnsDefault,ComplimentaryAccountSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{Installation,SiteDnsDefault};
 // Same-version local setup calls Installation, not the uploader's upgraded hook.
 // Native settings, schema history and encrypted audit rows cannot be proved by a stub.
 $entry=new \Paymenter\Extensions\Servers\Domains\Domains([]);$entry->installed();
