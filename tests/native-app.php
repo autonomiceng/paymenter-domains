@@ -51,7 +51,7 @@ Illuminate\Database\Connection::resolverFor('sqlite', static fn ($pdo, $database
 $app = require $fixture.'/bootstrap/app.php';
 // Ordinary fixture cache flushes release synthetic worker slots, not the send allowance.
 $app->afterBootstrapping(Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
-    static fn()=>config(['cache.limiter'=>'domains-test','cache.stores.domains-test'=>['driver'=>'array']]));
+    static fn()=>config(['cache.limiter'=>'domains-test','cache.stores.domains-test'=>[...config('cache.stores.database'),'table'=>'fixture_limiter_cache']]));
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 config(['hashing.bcrypt.rounds' => 4, 'audit.enabled' => false, 'settings.mail_disabled' => true,
     'settings.default_currency' => 'USD', 'settings.tax_enabled' => false, 'settings.theme' => 'default']);
@@ -83,6 +83,7 @@ if ($snapshot !== '') {
     if (class_exists(FixtureSetup::class, false)) { FixtureSetup::$migrations++; }
 }
 $pdo=Illuminate\Support\Facades\DB::connection()->getPdo();
+$pdo->exec('CREATE TABLE IF NOT EXISTS fixture_limiter_cache (key VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL, expiration INTEGER NOT NULL)');
 $GLOBALS['nativeFixtureDatabase']=['pdo'=>$pdo,'changes'=>(int)$pdo->query('SELECT total_changes()')->fetchColumn(),
     'schema'=>(int)$pdo->query('PRAGMA schema_version')->fetchColumn()];
 // A file that compares exact case effects across processes and binds no FakeClock keeps the boot instant throughout.

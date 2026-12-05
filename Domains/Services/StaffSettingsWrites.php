@@ -21,7 +21,8 @@ class StaffSettingsWrites
         $shared = ['redis', 'database', 'memcached'];
         $queue = 'queue.connections.'.config('queue.default');
         return match (true) {
-            !in_array(config('cache.stores.'.config('cache.default').'.driver'), $shared, true) => 'Use a shared cache (database, Redis or Memcached), then try Orders again.',
+            !in_array(config('cache.stores.'.config('cache.default').'.driver'), $shared, true)
+            || !in_array(config('cache.stores.'.(config('cache.limiter') ?? config('cache.default')).'.driver'), $shared, true) => 'Use a shared cache (database, Redis or Memcached), then try Orders again.',
             !in_array(config('session.driver'), $shared, true) => 'Use shared sessions (database, Redis or Memcached), then try Orders again.',
             !in_array(config($queue.'.driver'), ['redis', 'database'], true) => 'Use a background queue (database or Redis), then start the queue worker.',
             (int) config($queue.'.retry_after', 0) < 900 => 'Set the queue retry time to at least 900 seconds, then restart the queue worker.',

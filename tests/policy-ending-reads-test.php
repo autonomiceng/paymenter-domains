@@ -68,6 +68,8 @@ $measure = static function (Closure $read) use (&$stats): array {
     try { $result = $read(); return [$result, $stats]; } finally { $stats = null; }
 };
 $fill = static function (int $size): void {
+    // Each size starts with an empty limiter table, so its request hits cost the same queries.
+    DB::table('fixture_limiter_cache')->delete();
     $rows = [];
     for ($i = DB::table('domains_sales_policies')->count(); $i < $size; $i++) {
         // Alphabetic supported suffixes, with every unrelated transfer enabled to expose a global subset read.
