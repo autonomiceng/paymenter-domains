@@ -24,8 +24,8 @@ class RejectedPageGateway extends \App\Classes\Extension\Gateway {
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
     public function receiptLedger(\App\Models\Invoice $invoice):array {return [];}
 }
-class_alias(RejectedPageGateway::class,'Paymenter\Extensions\Gateways\RejectedPage\RejectedPage');
-$gateway=\App\Models\Gateway::create(['extension'=>'RejectedPage','name'=>'Synthetic page receipt','type'=>'gateway','enabled'=>true]);
+class_alias(RejectedPageGateway::class,'Paymenter\Extensions\Gateways\AeStripe\AeStripe');
+$gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic page receipt','type'=>'gateway','enabled'=>true]);
 $user=\App\Models\User::create(['first_name'=>'Synthetic','last_name'=>'Owner','email'=>'rejected@example.test','password'=>'synthetic-password']);
 $invoice=new \App\Models\Invoice(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'paid']);$invoice->send_create_email=false;$invoice->save();
 $id=\Illuminate\Support\Facades\DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_rejected']);

@@ -2,10 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Money\Native\{InvoiceScope, MoneyLockContext};
+use Paymenter\Extensions\Servers\Domains\Money\{Native\InvoiceScope, Native\MoneyLockContext, StripeGateway};
 use App\Enums\InvoiceTransactionStatus;
-use App\Models\{Gateway, Invoice, InvoiceTransaction};
-use App\Helpers\ExtensionHelper;
+use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, ReceiptReturns};
@@ -100,17 +99,12 @@ final class InvoiceMoney
         $held=DB::table('domains_obligation_alerts')->join('domains_domains','domains_domains.id','=','domains_obligation_alerts.domain_id')
             ->whereIn('domains_domains.user_id',$invoices->pluck('user_id')->unique())->where('code','account_money_hold')->whereNull('resolved_at')
             ->distinct()->pluck('domains_domains.user_id')->all();
-        $out=[];$invoiceGateways=self::invoiceLedgerGateways();
+        $out=[];$invoiceGateways=StripeGateway::discover();
         foreach($invoices as $invoice){
             try{$out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$peers->get($invoice->id,collect()),in_array((int)$invoice->user_id,$held),invoiceGateways:$invoiceGateways);}
             catch(\Throwable){$out[$invoice->id]=null;}
         }
         return $out;
-    }
-    /** AE Stripe can retain a captured receipt before a native posting, even when the gateway is disabled or deleted. */
-    private static function invoiceLedgerGateways(): array
-    {
-        return Gateway::withTrashed()->where('extension','AeStripe')->orderBy('id')->with('settings')->limit(1)->get()->all();
     }
     private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,bool $locked=false,?array $invoiceGateways=null,?MoneyLockContext $context=null): array
     {
@@ -119,23 +113,20 @@ final class InvoiceMoney
         $rows = []; $ledger = []; $gateways = [];
         foreach ($transactions as $row) {
             $gateway = $row->gateway;
-            $readable = $gateway && ExtensionHelper::hasFunction($gateway, 'receiptLedger');
-            $capable = $readable && ReceiptReturns::capable($gateway);
+            $known = StripeGateway::known($gateway);
             $rows[] = ['id'=>(int)$row->id, 'amount'=>(string)$row->amount, 'status'=>$row->status->value,
-                'gateway_id'=>(int)$row->gateway_id, 'transaction_id'=>$row->transaction_id, 'cardOk'=>$capable];
-            if ((!$readable && $gateway?->extension !== 'AeStripe') || $row->status !== InvoiceTransactionStatus::Succeeded || PricingRule::minor($row->amount) <= 0 || isset($gateways[$gateway->id])) { continue; }
+                'gateway_id'=>(int)$row->gateway_id, 'transaction_id'=>$row->transaction_id, 'cardOk'=>$known];
+            if (!$known || $row->status !== InvoiceTransactionStatus::Succeeded || PricingRule::minor($row->amount) <= 0 || isset($gateways[$gateway->id])) { continue; }
             $gateways[$gateway->id] = $gateway;
         }
         // Prefer the posted AE gateway when present; its ledger already covers the whole invoice.
-        if (!array_filter($gateways, fn($gateway) => $gateway->extension === 'AeStripe')) {
-            $invoiceGateways ??= $context?->receiptGateways(self::invoiceLedgerGateways(...)) ?? self::invoiceLedgerGateways();
+        if (!$gateways) {
+            $invoiceGateways ??= $context?->receiptGateways(StripeGateway::discover(...)) ?? StripeGateway::discover();
             foreach ($invoiceGateways as $gateway) { $gateways[$gateway->id] = $gateway; }
         }
         foreach ($gateways as $gateway) {
-            $method=$locked?'receiptLedger':'receiptLedgerProjection';
             if($locked&&DB::transactionLevel()<1){throw new \LogicException('Money reads require holding locks.');}
-            if(!ExtensionHelper::hasFunction($gateway,$method)){throw new \DomainException('Unreadable receipt ledger.');}
-            $source=ExtensionHelper::call($gateway,$method,[$invoice]);
+            $source=StripeGateway::checked($gateway)->ledger($invoice,$locked);
             if(!is_iterable($source)){throw new \DomainException('Unreadable receipt ledger.');}
             foreach ($source as $entry) {
                 $entry = (array)$entry;

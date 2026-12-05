@@ -1,33 +1,28 @@
 <?php
-// Lost-dispute read on the system checklist; the unread case is tests/dispute-sweep-unread-test.php. MIT, Copyright (c) 2026 Autonomic Engineering.
+// MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-require __DIR__.'/native-app.php';
+require __DIR__.'/Support/operation-fixture.php';
 use App\Models\Gateway;
-use Illuminate\Support\Facades\{DB,Log};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist;
-use Paymenter\Extensions\Servers\Domains\Services\Installation;
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, ReminderSchema};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 
-/** $readable: the Stripe gateway class has lostDisputes. One file per case, since the class is fixed once loaded. */
-function disputeSweepCase(bool $readable): void
-{
-    (new Installation)->install();
-    $warnings=0;Log::listen(static function($event)use(&$warnings):void{if($event->level==='warning'){$warnings++;}});
-    $failing=static fn()=>count(AccountChecklist::system()['failing']);
-    $before=$failing();
-    $gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>false]);
-    same($before,$failing(),'A disabled Stripe gateway adds no system check');
-    $gateway->update(['enabled'=>true]);
-    same($before+($readable?0:1),$failing(),$readable?'A Stripe gateway that lists lost disputes adds no system check':'A Stripe gateway without lostDisputes adds exactly one failing system check');
-    $recovery=new DisputeRecoveries(new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
-    $recovery->sweep();$recovery->sweep();
-    same(0,DB::table('domains_obligation_alerts')->count(),'The sweep opens no hold or retry record');
-    same($readable?0:1,$warnings,'Two sweeps write one throttled warning only when lost disputes cannot be read');
-}
 class ReadDisputeGateway extends \App\Classes\Extension\Gateway {
+    public static array $loss=[];
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
-    public function lostDisputes(int $afterAt,string $afterKey,int $limit):array{return [];}
+    public function lostDisputes(int $afterAt,string $afterKey,int $limit):array{return $afterAt<1?[self::$loss]:[];}
 }
 class_alias(ReadDisputeGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
-disputeSweepCase(true);
-$nativeSuccessful=true;echo "Read lost dispute checks passed.\n";
+ReminderSchema::install();
+$op=$new('dispute-read-placeholder.com');
+$gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
+DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_loss']);
+ReadDisputeGateway::$loss=['invoice_id'=>(int)$op->invoice_id,'user_id'=>(int)$user->id,'currency'=>'USD','payment_intent_id'=>'synthetic_loss',
+    'allocation_key'=>'stripe:dispute:synthetic_loss','state'=>'lost','amount_minor'=>100,'updated_at'=>1];
+$before=$nativeMoney();
+commerceReject(fn()=>InvoiceMoney::project((int)$op->invoice_id));
+$recovery=new DisputeRecoveries($clock);$recovery->sweep();$recovery->sweep();
+expect(InvoiceMoney::ownerHeld((int)$user->id),'A readable loss holds the account even without the money contract');
+same(1,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','dispute_recovery')->whereNull('resolved_at')->count(),'Incomplete gateway retains retry evidence');
+same($before,$nativeMoney(),'Incomplete gateway authorizes no change to native money');
+$nativeSuccessful=true;echo "Readable lost dispute checks passed.\n";

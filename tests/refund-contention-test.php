@@ -10,21 +10,21 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, MoneyScopeChanged, MoneyWorkSchema, MoneyWorkUnqueued, NativeIntentSchema, PricingRule, Refunds, StaffOperationReview, StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 
-class ContentionCreditGateway extends \App\Classes\Extension\Gateway
+require __DIR__.'/Support/money-receipt.php';
+class ContentionCreditGateway extends MoneyReceiptGateway
 {
-    public static bool $held = false;
-    public function pay(Invoice $invoice, $total) { return ''; }
+    public static ?int $held = null;
     public function receiptLedgerProjection(Invoice $invoice):array {return $this->receiptLedger($invoice);}
     public function receiptLedger(Invoice $invoice): array
     {
-        if (!self::$held) { return []; }
-        $row = InvoiceTransaction::where('invoice_id', $invoice->id)->sole();
+        $row = InvoiceTransaction::where('invoice_id',$invoice->id)->whereHas('gateway',fn($q)=>$q->where('extension','AeStripe'))->where('amount','>',0)->first();
+        if(!$row){return [];}
         return [['invoice_id'=>$invoice->id, 'user_id'=>$invoice->user_id, 'currency'=>'USD', 'payment_intent_id'=>$row->transaction_id,
-            'allocation_key'=>'stripe:dispute:synthetic_hold', 'state'=>'open', 'amount_minor'=>PricingRule::minor($row->amount)]];
+            'allocation_key'=>'stripe:dispute:synthetic_hold', 'state'=>self::$held===$invoice->id?'open':'won', 'amount_minor'=>PricingRule::minor($row->amount)]];
     }
 }
-class_alias(ContentionCreditGateway::class, 'Paymenter\\Extensions\\Gateways\\ContentionCredit\\ContentionCredit');
-$gateway = Gateway::create(['extension'=>'ContentionCredit', 'name'=>'Offline credit', 'type'=>'gateway', 'enabled'=>true]);
+class_alias(ContentionCreditGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway = Gateway::create(['extension'=>'AeStripe', 'name'=>'Offline credit', 'type'=>'gateway', 'enabled'=>true]);
 $staff = commerceUser();
 $staff->update(['role_id'=>Role::create(['name'=>'Refund retry', 'permissions'=>['admin.domains.view','admin.domains.manage','admin.invoices.update',
     StaffOperationReview::permission('credit')]])->id]);
@@ -55,7 +55,7 @@ $rejected = static function(string $name) use ($new, $gateway, $refunds, $staff)
     $op = $new($name); $op->update(['state'=>'held','safe_code'=>'staff_review']);
     DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id, 'transaction_id'=>'synthetic_'.$op->id]);
     // An open dispute keeps the credit waiting after the staff decision commits.
-    ContentionCreditGateway::$held = true; $refunds->refundHeld($staff, $op->id, 'customer_cancelled'); ContentionCreditGateway::$held = false;
+    ContentionCreditGateway::$held = (int)$op->invoice_id; $refunds->refundHeld($staff, $op->id, 'customer_cancelled'); ContentionCreditGateway::$held = null;
     return $op->fresh();
 };
 $closed = static function(string $name) use ($new, $gateway, $retirement): Operation {

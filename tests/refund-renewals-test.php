@@ -178,7 +178,21 @@ commerceReject(fn()=>$refunds->creditRejected($partial->id));same($before,$credi
 $failLate=false;$refunds->creditRejected($partial->id);same($before+25,$credit(),'Late retry returns the same incremental amount once');
 // Closed-invoice returns belong to the gateway. Domains only adopts and polls the same automatic allocation.
 require __DIR__.'/Support/money-receipt.php';MoneyReceiptGateway::$lost=false;
-$gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
+class ReplacementReceiptGateway extends MoneyReceiptGateway {
+    public static array $ledger=[],$observations=[];public static int $locks=0;public static bool $fail=false;
+    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array{
+        $over=array_values(array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id));
+        $observed=[];foreach(self::$observations as $rows){foreach($rows as $r){if($r['invoice_id']===(int)$invoice->id){$observed[]=[...$r,'allocation_key'=>'stripe:'.$r['kind'].':'.$r['id'],'state'=>$r['status']];}}}
+        return [...($over?:parent::receiptLedger($invoice)),...$observed];
+    }
+    public function receiptLedger(\App\Models\Invoice $invoice):array{self::$locks++;return $this->receiptLedgerProjection($invoice);}
+    public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array{
+        if(self::$fail){throw new RuntimeException('Synthetic reversal read failure');}
+        return array_values(array_filter(self::$observations[$receipt]??[],fn($r)=>$r['invoice_id']===(int)$invoice->id));
+    }
+}
+class_alias(ReplacementReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
 [$card,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('retired-card-partial-placeholder.com'),false);$cycles->retireUnpaid($card->id);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_partial']);
 same('pending',$presenter->invoiceOutcome($user,(int)$bill->id)->money,'A capable receipt is not promised account credit before the sweep');
@@ -287,13 +301,7 @@ expect($replacement->id!==$returned->invoice_id,'Exact full returned credit rele
 same(null,$returned->fresh()->policy['renewal_replacement']['actor_id'],'System replacement audit has no invented staff actor');
 same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Repeated invoice recovery cannot duplicate debt');
 // An exact original-method return releases the same cycle only after its matched reversal settles.
-class ReplacementReceiptGateway extends MoneyReceiptGateway {
-    public static array $ledger=[];public static int $locks=0;
-    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array{return self::$ledger;}
-    public function receiptLedger(\App\Models\Invoice $invoice):array{self::$locks++;return self::$ledger;}
-}
-class_alias(ReplacementReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\ReplacementReceipt\\ReplacementReceipt');
-$replacementGateway=\App\Models\Gateway::create(['extension'=>'ReplacementReceipt','name'=>'Replacement receipt fixture','type'=>'gateway','enabled'=>true]);
+$replacementGateway=$gateway;
 [$returned,$returnedDomain,,$returnedInvoice]=$makeRenewal(placeholderComFixtureName('renew-card-replace-placeholder.com'),false);
 $receipt=InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>$returned->amount,'fee'=>'0.00','status'=>'succeeded',
     'gateway_id'=>$replacementGateway->id,'transaction_id'=>'receipt_renewal_replacement']);
@@ -330,25 +338,21 @@ expect($replacement->id!==$returnedInvoice->id,'Exact full card return releases 
 same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Repeated card-return recovery cannot duplicate debt');
 // A reversed receipt retains its Domains credit attribution even after the pooled balance was spent.
 // The gateway boundary replays local observations only; no Stripe or registrar calls are installed.
-class DomainsReversalGateway extends \App\Classes\Extension\Gateway {
-    public static array $observations=[];
-    public static bool $fail=false;
-    public function pay(\App\Models\Invoice $invoice,$total){return '';}
-    public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
-    public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array {if(self::$fail){throw new RuntimeException('Synthetic reversal read failure');}return self::$observations[$receipt]??[];}
-}
-class_alias(DomainsReversalGateway::class,'Paymenter\\Extensions\\Gateways\\DomainsReversal\\DomainsReversal');
-$legacyGateway=\App\Models\Gateway::create(['extension'=>'DomainsReversal','name'=>'Legacy reversal fixture','type'=>'gateway','enabled'=>true]);
+$legacyGateway=$gateway;
 [$reversed,$reversedDomain,,$reversedInvoice]=$makeRenewal(placeholderComFixtureName('reversed-credit-placeholder.com'),false);$cycles->retireUnpaid($reversed->id);
 $receipt=InvoiceTransaction::create(['invoice_id'=>$reversedInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$legacyGateway->id,'transaction_id'=>'pi_domains_reversed']);
 InvoiceTransaction::create(['invoice_id'=>$reversedInvoice->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$legacyGateway->id,'transaction_id'=>'pi_domains_other']);
-$refunds->creditRejected($reversed->id);
+foreach(['pi_domains_reversed'=>100,'pi_domains_other'=>25] as $ref=>$minor){
+    ReplacementReceiptGateway::$observations[$ref]=[['kind'=>'refund','id'=>'synthetic_failed_'.$ref,'status'=>'failed','needs_review'=>false,
+        'invoice_id'=>(int)$reversedInvoice->id,'user_id'=>(int)$user->id,'payment_intent_id'=>$ref,'currency'=>'usd','amount_minor'=>$minor,'credited_minor'=>0,'credit_balance_minor'=>0]];
+}
+$refunds->creditRejected($reversed->id);ReplacementReceiptGateway::$observations=[];
 // Reproduce a previously spent account balance; attribution must come from retained credits, not this zero.
 Credit::where('user_id',$user->id)->where('currency_code','USD')->sole()->update(['amount'=>'0.00']);
-DomainsReversalGateway::$observations['pi_domains_reversed']=[['kind'=>'dispute','id'=>'dp_domains','status'=>'lost','needs_review'=>true,
+ReplacementReceiptGateway::$observations['pi_domains_reversed']=[['kind'=>'dispute','id'=>'dp_domains','status'=>'lost','needs_review'=>true,
     'invoice_id'=>(int)$reversedInvoice->id,'user_id'=>(int)$user->id,'payment_intent_id'=>'pi_domains_reversed','currency'=>'usd',
     'amount_minor'=>100,'credited_minor'=>0,'credit_balance_minor'=>0,'next_step'=>'Review the invoice and credit history.']];
-DomainsReversalGateway::$observations['pi_domains_reversed'][]=DomainsReversalGateway::$observations['pi_domains_reversed'][0];
+ReplacementReceiptGateway::$observations['pi_domains_reversed'][]=ReplacementReceiptGateway::$observations['pi_domains_reversed'][0];
 $before=$nativeMoney();$services=\App\Models\Service::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all();$operations=Operation::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all();
 $reversals=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($reversedInvoice);
 same(1,count($reversals),'Repeated receipt observations appear once in staff context');
@@ -360,12 +364,12 @@ same($before,$nativeMoney(),'Reading a reversal never debits or returns money');
 // Native gateway dispatch and the rendered permission boundary need the existing SQLite/Filament fixture.
 $reversed->refresh()->forceFill(['funding'=>[...$reversed->funding,'refund'=>['amount'=>'1.00','to'=>'original_payment','bridge_minor'=>0,
     'payments'=>[['id'=>$receipt->id,'amount_minor'=>100]],'allocations'=>[['key'=>'review']]],'receipt_return_results'=>['review'=>['state'=>'review']]]])->saveQuietly();
-require_once __DIR__.'/Support/staff-panel.php';staffPanel();DomainsReversalGateway::$fail=true;
+require_once __DIR__.'/Support/staff-panel.php';staffPanel();ReplacementReceiptGateway::$fail=true;
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$reversed->id])
     ->assertSee('Do not return it again.')->assertSee('Missing.');
 $role->update(['permissions'=>['admin.domains.view']]);
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$reversed->id])->assertDontSee('Credit');
-DomainsReversalGateway::$fail=false;
+ReplacementReceiptGateway::$fail=false;
 // The staff form creates the row, then saves its gateway in a second write. Rows that already exist stay fixed.
 $gateway=\App\Models\Gateway::firstOrCreate(['extension'=>'Manual'],['name'=>'Manual','type'=>'gateway']);
 foreach([null,$gateway] as $choice){

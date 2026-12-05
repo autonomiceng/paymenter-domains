@@ -16,10 +16,12 @@ DB::table('invoices')->where('id',$op->invoice_id)->update(['number'=>'INV-29'])
 same('INV-29',RequestFacts::for($op->fresh())['invoice'],'A numbered invoice reads its INV number');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSee('INV-29')->assertDontSee('Invoice #'.$op->invoice_id)->assertDontSee('lost to a dispute');
 // A dispute lost on that invoice shows on the request in amber.
-class StaffInvoiceReversalGateway extends \App\Classes\Extension\Gateway {
+require __DIR__.'/money-receipt.php';
+class StaffInvoiceReversalGateway extends MoneyReceiptGateway {
     public static array $observations=[];
     public static int $reads=0;
-    public function pay(\App\Models\Invoice $invoice,$total){return '';}
+    public static array $ledger=[];
+    public function receiptLedger(\App\Models\Invoice $invoice):array {return [...parent::receiptLedger($invoice),...array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id)];}
     public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array {
         self::$reads++;
@@ -27,8 +29,8 @@ class StaffInvoiceReversalGateway extends \App\Classes\Extension\Gateway {
         return self::$observations[$receipt]??[];
     }
 }
-class_alias(StaffInvoiceReversalGateway::class,'Paymenter\\Extensions\\Gateways\\StaffInvoiceReversal\\StaffInvoiceReversal');
-$gateway=\App\Models\Gateway::create(['extension'=>'StaffInvoiceReversal','name'=>'Reversal fixture','type'=>'gateway','enabled'=>true]);
+class_alias(StaffInvoiceReversalGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Reversal fixture','type'=>'gateway','enabled'=>true]);
 InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'pi_staff_invoice']);
 $invoice=\App\Models\Invoice::findOrFail($op->invoice_id);
 StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[['kind'=>'dispute','id'=>'dp_staff','status'=>'lost','needs_review'=>true,
@@ -74,14 +76,6 @@ foreach(['gateway failure'=>'unreadable','missing amount'=>$row(['amount_minor'=
 }
 // A closed request with no credit says a lost dispute already returned its money only when the dispute took the whole payment
 // and the invoice money holds nothing more, and then names this request's own line. Otherwise the refund row keeps its next step.
-class StaffInvoiceLedgerGateway extends StaffInvoiceReversalGateway {
-    public static array $ledger=[];
-    public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {return $this->receiptLedger($invoice);}
-    public function receiptLedger(\App\Models\Invoice $invoice):array { return self::$ledger; }
-}
-class_alias(StaffInvoiceLedgerGateway::class,'Paymenter\\Extensions\\Gateways\\StaffInvoiceLedger\\StaffInvoiceLedger');
-$ledgerGateway=\App\Models\Gateway::create(['extension'=>'StaffInvoiceLedger','name'=>'Ledger fixture','type'=>'gateway','enabled'=>true]);
-InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$ledgerGateway->id]);
 $open=$op->only(['state','funding_basis']);$op->update(['state'=>'rejected','funding_basis'=>'paid_invoice']);
 // The dispute's account hold is open, as after any lost dispute, so the refund waits for it.
 $accountHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries::key('account_money_hold','dp_share'),
@@ -90,7 +84,7 @@ $lost=static function(int $minor)use($invoice):void {
     $who=['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'payment_intent_id'=>'pi_staff_invoice'];
     StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[['kind'=>'dispute','id'=>'dp_share','status'=>'lost','needs_review'=>true,...$who,
         'currency'=>strtolower($invoice->currency_code),'amount_minor'=>$minor,'credited_minor'=>0,'credit_balance_minor'=>0]];
-    StaffInvoiceLedgerGateway::$ledger=[[...$who,'currency'=>$invoice->currency_code,'allocation_key'=>'stripe:dispute:dp_share','state'=>'lost','amount_minor'=>$minor]];
+    StaffInvoiceReversalGateway::$ledger=[[...$who,'currency'=>$invoice->currency_code,'allocation_key'=>'stripe:dispute:dp_share','state'=>'lost','amount_minor'=>$minor]];
 };
 $own=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->fresh()->total);
 $returned=static function()use($op):array{$facts=RequestFacts::for($op->fresh());return [$facts['refund']??null,(string)($facts['refund_sub']??'')];};
@@ -112,6 +106,6 @@ expect(str_contains($sub,'already returned $'.number_format($own/100,2).' '),'A 
 // Tests that build on this file start from the held request with its single line.
 DB::table('invoice_items')->where('id',$other->id)->delete();$op->update($open);DB::table('domains_obligation_alerts')->where('id',$accountHold)->delete();
 InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id]);
-StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[];StaffInvoiceLedgerGateway::$ledger=[];
+StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[];StaffInvoiceReversalGateway::$ledger=[];
 echo "Request invoice name and reversal passed.\n";
 $nativeSuccessful=true;

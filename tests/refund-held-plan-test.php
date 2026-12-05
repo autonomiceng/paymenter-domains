@@ -14,27 +14,15 @@ class HeldPlanGateway extends MoneyReceiptGateway
 {
     public static array $observations = [];
     public static ?int $unreadableInvoice = null;
-    public function receiptLedger(Invoice $invoice): array { return self::ledger($invoice, 'HeldPlan'); }
-    public static function ledger(Invoice $invoice, string $extension): array
+    public function receiptLedger(Invoice $invoice): array
     {
         if(self::$unreadableInvoice===$invoice->id){throw new RuntimeException('Synthetic unreadable held ledger');}
-        return array_values(array_filter(self::$observations[$invoice->id] ?? [], static fn($o) =>
-            InvoiceTransaction::where('invoice_id',$invoice->id)->where('transaction_id',$o['payment_intent_id'])
-                ->first()?->gateway?->extension === $extension));
+        return [...parent::receiptLedger($invoice),...(self::$observations[$invoice->id]??[])];
     }
 }
-class HeldPlanCreditGateway extends \App\Classes\Extension\Gateway
-{
-    public function pay(Invoice $invoice, $total) { return ''; }
-    public function receiptLedgerProjection(Invoice $invoice):array {return $this->receiptLedger($invoice);}
-    public function receiptLedger(Invoice $invoice): array { return HeldPlanGateway::ledger($invoice, 'HeldPlanCredit'); }
-    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
-    public function receiptReversals(Invoice $invoice, string $receipt): array { return []; }
-}
-class_alias(HeldPlanGateway::class, 'Paymenter\\Extensions\\Gateways\\HeldPlan\\HeldPlan');
-class_alias(HeldPlanCreditGateway::class, 'Paymenter\\Extensions\\Gateways\\HeldPlanCredit\\HeldPlanCredit');
-$card = Gateway::create(['extension'=>'HeldPlan','name'=>'Offline card','type'=>'gateway','enabled'=>true]);
-$creditOnly = Gateway::create(['extension'=>'HeldPlanCredit','name'=>'Offline credit','type'=>'gateway','enabled'=>true]);
+class_alias(HeldPlanGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$card = Gateway::create(['extension'=>'AeStripe','name'=>'Offline card','type'=>'gateway','enabled'=>true]);
+$creditOnly = Gateway::create(['extension'=>'Manual','name'=>'Offline credit','type'=>'gateway','enabled'=>true]);
 $staff = commerceUser();
 $role = Role::create(['name'=>'Refund plans','permissions'=>['admin.domains.manage','admin.domains.view','admin.invoices.update',StaffOperationReview::permission('release')]]);
 $staff->update(['role_id'=>$role->id]);
@@ -70,7 +58,7 @@ $observe = static function($invoice, string $receipt, string $state, int $minor)
 $releaseHold=static fn($invoice)=>AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_'.$invoice->id))->value('id'));
 
 // Both destinations must leave zero availability retryable without a plan, a credit or a gateway request.
-foreach ([[$card,'open'],[$creditOnly,'lost']] as [$gateway,$state]) {
+foreach ([[$card,'open'],[$card,'lost']] as [$gateway,$state]) {
     [$op,$invoice] = $held('held-plan-'.$state.'-placeholder.com'); $minor = PricingRule::minor($op->amount);
     $pay($invoice,$gateway,$minor,'synthetic_'.$state); $observe($invoice,'synthetic_'.$state,$state,$minor);
     $before = $balance(); $sends = MoneyReceiptGateway::$sends; $writes = $creditWrites;
@@ -120,7 +108,7 @@ $equal(null,Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::ref
 
 // Credit-only fallback retains held shares after a partial loss, rather than gross receipts.
 [$op,$invoice]=$held('held-plan-credit-only-placeholder.com');$gross=PricingRule::minor($op->amount);
-$first=$pay($invoice,$creditOnly,200,'synthetic_credit_first');
+$first=$pay($invoice,$card,200,'synthetic_credit_first');
 $second=$pay($invoice,$creditOnly,$gross-200,'synthetic_credit_second');
 $observe($invoice,'synthetic_credit_first','lost',100);$before=$balance();$writes=$creditWrites;$sends=MoneyReceiptGateway::$sends;
 $equal(null,$refunds->refundHeld($staff,$op->id,'customer_cancelled'),'First loss holds the residual');$equal($before,$balance(),'No credit while the loss hold is open');$releaseHold($invoice);
@@ -164,7 +152,7 @@ $op=$new('held-plan-closed-partial-placeholder.com',false);
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'cancelled']);
 DB::table('services')->where('id',$op->service_id)->update(['status'=>'cancelled']);
 $retirement->retire($op->domain_id);$op->refresh();$invoice=Invoice::findOrFail($op->invoice_id);
-$receipt=$pay($invoice,$creditOnly,300,'synthetic_closed_credit');$account=Account::where('server_id',$op->server_id)->sole();
+$receipt=$pay($invoice,$card,300,'synthetic_closed_credit');$account=Account::where('server_id',$op->server_id)->sole();
 $observe($invoice,'synthetic_closed_credit','lost',100);$before=$balance();
 $refunds->creditRetired($account);$equal($before,$balance(),'Closed cursor waits while the account is held');$releaseHold($invoice);
 $refunds->creditRetired($account);

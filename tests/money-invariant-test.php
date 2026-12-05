@@ -9,7 +9,7 @@ use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingDeparture, HoldingLocks, InvoiceMoney, PricingRule, Refunds};
 
-// Both gateway ports use only process-local observations. The native runner disables network I/O.
+// The AE owner uses process-local observations. The native runner disables network I/O.
 class InvariantReceiptGateway extends MoneyReceiptGateway
 {
     public static array $observations = [];
@@ -25,18 +25,17 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
         self::$requests[$key] = ['receipt'=>$receipt, 'amount'=>$minor];
         return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor, $prepared);
     }
-    public function receiptLedger(Invoice $invoice, string $extension = 'InvariantReceipt'): array
-    { self::$ledgerLocks++;expect(DB::transactionLevel() > 0, 'Ledger reads require the caller transaction');return $this->receiptLedgerProjection($invoice,$extension); }
-    public function receiptLedgerProjection(Invoice $invoice,string $extension='InvariantReceipt'):array
+    public function receiptLedger(Invoice $invoice): array
+    { self::$ledgerLocks++;expect(DB::transactionLevel() > 0, 'Ledger reads require the caller transaction');return $this->receiptLedgerProjection($invoice); }
+    public function receiptLedgerProjection(Invoice $invoice):array
     {
         if(self::$conflicts>0){self::$conflicts--; $e=new PDOException('Synthetic contention');$e->errorInfo=['40001',1213,'Synthetic'];throw $e;}
         if (self::$unreadable) { throw new RuntimeException('Synthetic unreadable ledger'); }
-        $ledger = self::$ledger;
-        if ($extension==='InvariantReceipt') { $ledger=[...$ledger,...parent::receiptLedger($invoice)]; }
+        $ledger = [...array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id),...parent::receiptLedger($invoice)];
         foreach (self::$observations as $receipt=>$observations) {
             foreach ($observations as $o) {
                 if ($o['invoice_id'] === (int)$invoice->id && InvoiceTransaction::where('invoice_id',$invoice->id)
-                    ->where('transaction_id',$receipt)->first()?->gateway?->extension === $extension) {
+                    ->where('transaction_id',$receipt)->first()?->gateway?->extension === 'AeStripe') {
                     $ledger[] = [...$o, 'allocation_key'=>'stripe:'.$o['kind'].':'.$o['id'], 'state'=>$o['status']];
                 }
             }
@@ -46,30 +45,16 @@ class InvariantReceiptGateway extends MoneyReceiptGateway
     public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(Invoice $invoice, string $receipt): array
     {
-        return self::$observations[$receipt] ?? [];
+        return array_values(array_filter(self::$observations[$receipt]??[],fn($o)=>$o['invoice_id']===(int)$invoice->id));
     }
 }
-class InvariantCreditGateway extends \App\Classes\Extension\Gateway
+class InvariantCreditGateway extends MoneyReceiptGateway
 {
-    public function pay(Invoice $invoice, $total) { return ''; }
-    public function receiptLedger(Invoice $invoice): array { return (new InvariantReceiptGateway)->receiptLedger($invoice, 'InvariantCredit'); }
-    public function receiptLedgerProjection(Invoice $invoice):array {return (new InvariantReceiptGateway)->receiptLedgerProjection($invoice,'InvariantCredit');}
-    public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
-    public function receiptReversals(Invoice $invoice, string $receipt): array
-    {
-        return InvariantReceiptGateway::$observations[$receipt] ?? [];
-    }
+    public function receiptLedger(Invoice $invoice):array {throw new LogicException('Native credit gateway must not be read as AE');}
 }
-class InvariantLegacyGateway extends \App\Classes\Extension\Gateway
-{
-    public function pay(Invoice $invoice, $total) { return ''; }
-    public function allocateReceiptReturn(Invoice $invoice, string $receipt, string $key, int $minor): array { return []; }
-    public function receiptReturnStatus(Invoice $invoice, string $receipt, string $key): ?array { return null; }
-}
-class_alias(InvariantLegacyGateway::class, 'Paymenter\\Extensions\\Gateways\\InvariantLegacy\\InvariantLegacy');
-class_alias(InvariantReceiptGateway::class, 'Paymenter\\Extensions\\Gateways\\InvariantReceipt\\InvariantReceipt');
+class_alias(InvariantReceiptGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 class_alias(InvariantCreditGateway::class, 'Paymenter\\Extensions\\Gateways\\InvariantCredit\\InvariantCredit');
-$receiptGateway = Gateway::create(['extension'=>'InvariantReceipt', 'name'=>'Offline receipt', 'type'=>'gateway', 'enabled'=>true]);
+$receiptGateway = Gateway::create(['extension'=>'AeStripe', 'name'=>'Offline receipt', 'type'=>'gateway', 'enabled'=>true]);
 $creditGateway = Gateway::create(['extension'=>'InvariantCredit', 'name'=>'Offline credit', 'type'=>'gateway', 'enabled'=>true]);
 $staff = commerceUser();
 $role = Role::create(['name'=>'Invariant refunds', 'permissions'=>['admin.domains.manage', 'admin.invoices.update']]);
@@ -140,11 +125,14 @@ $run = static function (int $seed, string $mode, array $actions) use (
             if ($kind === 'payment' || $kind === 'late_payment') {
                 [, $label, $minor, $destination] = $action;
                 $minor = $minor === 'full' ? $gross : ($minor === 'half' ? intdiv($gross, 2) : ($minor === 'rest' ? $gross-intdiv($gross, 2) : $minor));
-                $gateway = $destination === 'refund' ? $receiptGateway : $creditGateway;
+                $observed=in_array($label,array_column(array_filter($actions,fn($a)=>in_array($a[0],['open','lost','won','external_refund'],true)),1),true);
+                $gateway = $destination === 'refund' || $observed ? $receiptGateway : $creditGateway;
                 $receipt = 'synthetic_receipt_'.$cases.'_'.$label;
                 InvoiceTransaction::create(['invoice_id'=>$invoice->id, 'amount'=>PricingRule::decimal($minor),
                     'fee'=>'0.00', 'status'=>'succeeded', 'gateway_id'=>$gateway->id, 'transaction_id'=>$receipt]);
                 $receipts[$label] = ['receipt'=>$receipt, 'amount'=>$minor, 'dispute'=>null, 'lost'=>0];
+                if($observed&&$destination==='credit'){InvariantReceiptGateway::$observations[$receipt]=[['kind'=>'refund','id'=>'synthetic_failed_'.$label,'status'=>'failed',
+                    'invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'payment_intent_id'=>$receipt,'currency'=>'usd','amount_minor'=>$minor,'credited_minor'=>0]];}
             } elseif (in_array($kind, ['open', 'lost', 'won', 'external_refund'], true)) {
                 [, $label, $minor] = $action; $r = &$receipts[$label];
                 $minor = $minor === 'full' ? $r['amount'] : $minor;
@@ -398,13 +386,12 @@ foreach ([
 // Load uses the caller's HoldingLocks, reads owner holds and treats an old gateway as credit-only.
 $clock->instant = $now; activeCommerceFacts($now, $now->modify('+30 days'), $ports);
 $probe = $new('money-record-load-placeholder.com', false);
-$oldGateway = Gateway::create(['extension'=>'InvariantLegacy','name'=>'Legacy offline receipt','type'=>'gateway','enabled'=>true]);
-InvoiceTransaction::create(['invoice_id'=>$probe->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$oldGateway->id,'transaction_id'=>'synthetic_legacy']);
+InvoiceTransaction::create(['invoice_id'=>$probe->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$creditGateway->id,'transaction_id'=>'synthetic_native']);
 InvoiceTransaction::create(['invoice_id'=>$probe->invoice_id,'amount'=>'1.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$receiptGateway->id,'transaction_id'=>'synthetic_readable']);
 DB::transaction(static function() use ($probe): void {
     $l = HoldingLocks::take($probe->domain); $money = InvoiceMoney::load($l, (int)$probe->invoice_id);
     same(250, $money['held'], 'Legacy gateway retains credit availability without ledger reads');
-    same(false, reset($money['receipts'])['cardOk'], 'No receiptLedger means no card capability');
+    same(false, reset($money['receipts'])['cardOk'], 'A foreign gateway with the full contract is still native credit');
     DB::table('domains_obligation_alerts')->insert(['alert_key'=>hash('sha256','synthetic_hold'),'domain_id'=>$probe->domain_id,
         'generation'=>1,'code'=>'account_money_hold','operation_id'=>$probe->id,'first_seen'=>1,'last_seen'=>1]);
     $held = InvoiceMoney::load($l, (int)$probe->invoice_id);
@@ -421,19 +408,11 @@ DB::transaction(static function() use ($probe): void {
 });
 DB::table('domains_obligation_alerts')->where('alert_key',hash('sha256','synthetic_hold'))->update(['resolved_at'=>$clock->now()->getTimestamp()]);
 // AE's invoice ledger can contain a captured receipt with no native posting, even after disabling the gateway.
-class DiscoveryRecoveryGateway extends InvariantReceiptGateway {
-    public static array $ledger = [];
-    public function receiptLedgerProjection(Invoice $invoice,string $extension='InvariantReceipt'):array {
-        if(self::$unreadable){throw new RuntimeException('Synthetic unreadable ledger');}
-        return array_values(array_filter(self::$ledger,fn($entry)=>$entry['invoice_id']===(int)$invoice->id));
-    }
-}
-class_alias(DiscoveryRecoveryGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 [$unpostedOp, , , $unpostedInvoice] = $makeRenewal('money-unposted-placeholder.com', false);
 $cycles->retireUnpaid($unpostedOp->id);
-$discoveryGateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic discovery','type'=>'gateway','enabled'=>false]);
+$discoveryGateway=$receiptGateway;$discoveryGateway->update(['enabled'=>false]);
 same(true,InvoiceMoney::project($unpostedInvoice)['settled'],'A readable empty ledger leaves unpaid closure settled');
-DiscoveryRecoveryGateway::$ledger = [['invoice_id'=>(int)$unpostedInvoice->id,'user_id'=>(int)$unpostedInvoice->user_id,
+InvariantReceiptGateway::$ledger = [['invoice_id'=>(int)$unpostedInvoice->id,'user_id'=>(int)$unpostedInvoice->user_id,
     'currency'=>'USD','payment_intent_id'=>'synthetic_unposted','allocation_key'=>'excess','state'=>'pending','amount_minor'=>1000]];
 $before=$balance();$sends=MoneyReceiptGateway::$sends;
 $projected=InvoiceMoney::projectBatch([$unpostedInvoice],[],[$unpostedOp->fresh()]);
@@ -449,10 +428,10 @@ expect($refused,'The writer refuses the unmatched all-unposted receipt');
 same([$before,$sends,[]],[$balance(),MoneyReceiptGateway::$sends,$unpostedOp->fresh()->funding['late_credits']??[]],'Unknown money permits no returns or credit');
 expect(DB::table('domains_obligation_alerts')->where('operation_id',$unpostedOp->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),
     'The unposted receipt retains repair evidence');
-DiscoveryRecoveryGateway::$ledger=[];
-DiscoveryRecoveryGateway::$unreadable=true;
+InvariantReceiptGateway::$ledger=[];
+InvariantReceiptGateway::$unreadable=true;
 same(null,InvoiceMoney::projectBatch([$unpostedInvoice],[],[$unpostedOp->fresh()])[$unpostedInvoice->id],'An unreadable gateway is not settled');
-DiscoveryRecoveryGateway::$unreadable=false;
+InvariantReceiptGateway::$unreadable=false;
 // A closed-invoice gateway row can commit before the native receipt. Refuse the whole
 // payout until both identities are present; skipping it could conceal a return or loss.
 [$orphanOp, , , $orphanInvoice] = $makeRenewal('money-orphan-ledger-placeholder.com', false);
@@ -515,9 +494,9 @@ app()->instance(Reminders::class,new Reminders($clock,$bindings));
 \Illuminate\Support\Facades\Mail::fake();config(['settings.mail_disable'=>false]);
 $staff->role->update(['permissions'=>['admin.domains.view','admin.domains.manage',StaffOperationReview::permission('release'),'admin.invoices.update']]);
 $recovery=new DisputeRecoveries($clock);$clock->instant=$now;activeCommerceFacts($now,$now->modify('+30 days'),$ports);
-$loss=static function($op,int $lost,string $id)use($creditGateway):array {
+$loss=static function($op,int $lost,string $id)use($receiptGateway):array {
     $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>','0')->sole();
-    DB::table('invoice_transactions')->where('id',$payment->id)->update(['gateway_id'=>$creditGateway->id,'transaction_id'=>'synthetic_recovery_'.$id]);$payment->refresh();
+    DB::table('invoice_transactions')->where('id',$payment->id)->update(['gateway_id'=>$receiptGateway->id,'transaction_id'=>'synthetic_recovery_'.$id]);$payment->refresh();
     $entry=['invoice_id'=>(int)$op->invoice_id,'user_id'=>(int)$op->domain->user_id,'currency'=>'USD','payment_intent_id'=>$payment->transaction_id,
         'allocation_key'=>'stripe:dispute:'.$id,'state'=>'lost','amount_minor'=>$lost,'updated_at'=>1];
     InvariantReceiptGateway::$ledger=[$entry];InvariantReceiptGateway::$observations=[];
@@ -577,7 +556,7 @@ foreach([false,true] as $gatewayOwned){
     $op=$new('recovery-reservation-'.(int)$gatewayOwned.'-placeholder.com');$entry=$loss($op,300,'synthetic_reserved_'.(int)$gatewayOwned);
     // The loss takes the whole receipt, so nothing undisputed is left for the reservation.
     $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'3.00']);
-    $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$creditGateway->id,'receipt'=>$payment->transaction_id,'key'=>'synthetic_reserved_'.(int)$gatewayOwned,'amount_minor'=>300];
+    $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$payment->transaction_id,'key'=>'synthetic_reserved_'.(int)$gatewayOwned,'amount_minor'=>300];
     $op->update(['funding'=>['refund'=>['to'=>'original_payment','amount'=>'3.00','bridge_minor'=>0,'allocations'=>[$a],'payments'=>[['id'=>(int)$payment->id,'amount_minor'=>300]]]]]);
     if($gatewayOwned){InvariantReceiptGateway::$ledger[]=[...$entry,'allocation_key'=>$a['key'],'state'=>'reserved'];}
     $before=$balance();$recovery->recover($entry);
@@ -655,7 +634,7 @@ $discoveryGateway->update(['enabled'=>true]);
 $otherOut=$new('recovery-other-invoice-placeholder.com');$otherOut->update(['state'=>'held','safe_code'=>'staff_review']);
 $op=$new('recovery-history-placeholder.com');$entry=$loss($op,300,'synthetic_historical');$entry['updated_at']=2;
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$discoveryGateway->id]);
-DiscoveryRecoveryGateway::$ledger=[$entry];InvariantReceiptGateway::$lostRows=[$entry];
+InvariantReceiptGateway::$ledger=[$entry];InvariantReceiptGateway::$lostRows=[$entry];
 DB::table('settings')->where('key','domains_dispute_scan')->update(['value'=>'{"at":0,"key":""}']);
 InvariantReceiptGateway::$unreadable=true;$recovery->sweep();InvariantReceiptGateway::$unreadable=false;
 $retry=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','dispute_recovery')->sole();
@@ -666,7 +645,7 @@ $state=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->ge
 same($state,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->get()->toJson(),'Replaying discovery makes no evidence changes');
 $cursor=\App\Models\Setting::where('key','domains_dispute_scan')->value('value');
 $failCursor=true;\App\Models\Setting::saving(static function($setting)use(&$failCursor):void{if($failCursor&&$setting->key==='domains_dispute_scan'){throw new RuntimeException('Synthetic cursor failure');}});
-$bad=[...$entry,'allocation_key'=>'stripe:dispute:synthetic_atomic_failure'];DiscoveryRecoveryGateway::$ledger=[$bad];
+$bad=[...$entry,'allocation_key'=>'stripe:dispute:synthetic_atomic_failure'];InvariantReceiptGateway::$ledger=[$bad];
 try{$recovery->recover($bad,['at'=>3,'key'=>'synthetic_failed_cursor']);throw new LogicException('Expected failed evidence transaction');}catch(RuntimeException $e){same('Synthetic cursor failure',$e->getMessage(),'Evidence transaction failure is surfaced');}
 $failCursor=false;
 same($cursor,\App\Models\Setting::where('key','domains_dispute_scan')->value('value'),'A failed evidence transaction never advances discovery');
@@ -674,7 +653,7 @@ same(0,DB::table('domains_obligation_alerts')->whereIn('alert_key',[DisputeRecov
 
 $before=$balance();$refunds->refundHeld($staff,(int)$otherOut->id,'customer_cancelled');
 same($before,$balance(),'The customer hold blocks money out on another Domains invoice');
-DiscoveryRecoveryGateway::$ledger=[$entry];
+InvariantReceiptGateway::$ledger=[$entry];
 AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_historical'))->value('id'));
 $refunds->creditRejected((int)$otherOut->id);
 same($before+PricingRule::minor($otherOut->amount),$balance(),'Releasing the hold permits money out on other invoices');

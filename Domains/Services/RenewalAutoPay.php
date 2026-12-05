@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use App\Helpers\{ExtensionHelper, NotificationHelper};
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation, User};
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -30,9 +31,7 @@ final readonly class RenewalAutoPay
         try {
             $gateways = Gateway::where('enabled', true)->get();
             foreach ($gateways as $gateway) {
-                $class = '\\Paymenter\\Extensions\\Gateways\\'.$gateway->extension.'\\'.$gateway->extension;
-                if (class_exists($class) && method_exists($class, 'autoPayDefault')
-                    && ExtensionHelper::getExtension('gateway', $gateway->extension, $gateway->settings)->autoPayDefault($user)) { return true; }
+                if (StripeGateway::known($gateway) && StripeGateway::checked($gateway)->consent($user)) { return true; }
             }
             return $user->services()->whereNull('subscription_id')->where('status', 'active')->where('price', '>', 0)
                 ->whereDoesntHave('cancellation')->whereHas('plan', fn ($q) => $q->where('type', 'recurring'))

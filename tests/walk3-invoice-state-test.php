@@ -1,7 +1,6 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 require __DIR__.'/Support/staff-request-invoice-cases.php';
-require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $nativeSuccessful=false;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
@@ -23,7 +22,6 @@ same('Refunded',RequestFacts::for($op->fresh())['invoice_state'],'The staff requ
 $assertRefundedInvoice($op);
 
 $op=$held('request-invoice-return-placeholder.com');
-$gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Receipt fixture','type'=>'gateway','enabled'=>true]);
 App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-receipt']);
 MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';
 Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id])

@@ -18,11 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPa
 // payment history, then runs the real staff departure decision or refund sweep against it.
 $nativeSuccessful=false;
 staffPanel();
-class DepartureReleaseGateway extends MoneyReceiptGateway {
-    public static array $ledger=[];
-    public function receiptLedger(\App\Models\Invoice $invoice):array {return self::$ledger;}
-}
-class_alias(DepartureReleaseGateway::class,'Paymenter\\Extensions\\Gateways\\DepartureRelease\\DepartureRelease');
+class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $renewal=$d->operations()->where('action','renew')->where('invoice_id',$invoice->id)->sole();
 $cash=static fn(int $owner)=>PricingRule::minor((string)(Credit::where('user_id',$owner)->where('currency_code','USD')->value('amount')??'0.00'));
 $owner=(int)$d->user_id;$amount=PricingRule::minor((string)$renewal->amount);
@@ -39,12 +35,12 @@ $fixed=compact('d','invoice','renewal','cash','owner','amount','confirm','clock'
 // A card-funded paid unsent renewal closes as the old owner's account credit inside the departure decision.
 $cases['card-credit']=static function()use($fixed):void {extract($fixed);
     $pin();
-    Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
+    Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
     // Another customer's credit must not move.
     $stranger=User::create(['first_name'=>'Other','last_name'=>'Customer','email'=>'other-customer@example.test','password'=>'synthetic-password']);Credit::create(['user_id'=>$stranger->id,'currency_code'=>'USD','amount'=>'3.00']);
     $before=$cash($owner);
     // The renewal is paid in full while the holding is under review, so it is never sent.
-    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'MoneyReceipt',$renewal->amount,'0.00','departure-paid-unsent');
+    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-paid-unsent');
     $receipt=$invoice->transactions()->where('transaction_id','departure-paid-unsent')->sole();
     same($amount,InvoiceMoney::heldFor(InvoiceMoney::project((int)$invoice->id),(int)$receipt->id)['card'],'The paid share is return-capable card money');
     same(['paid',true],[$invoice->fresh()->status,RenewalCycles::registrarVirgin($renewal->fresh())],'The renewal is paid and never sent');
@@ -66,9 +62,9 @@ $cases['card-credit']=static function()use($fixed):void {extract($fixed);
 // Departure never converts a card return: any reservation at the gateway blocks it.
 $cases['card-reservation']=static function()use($fixed):void {extract($fixed);
     $pin();
-    Gateway::create(['extension'=>'DepartureRelease','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
-    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'DepartureRelease',$renewal->amount,'0.00','departure-local-return');
-    MoneyReceiptGateway::$outcome='pending';MoneyReceiptGateway::$lost=false;$gateway=new DepartureReleaseGateway;$prepared=['departure-local-return'=>$gateway->prepareReceiptReturn($invoice->fresh(),'departure-local-return')];
+    Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
+    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-local-return');
+    MoneyReceiptGateway::$outcome='pending';MoneyReceiptGateway::$lost=false;$gateway=new MoneyReceiptGateway;$prepared=['departure-local-return'=>$gateway->prepareReceiptReturn($invoice->fresh(),'departure-local-return')];
     $closed=MoneyDecisions::run(new MoneyRequest($d->fresh()),function(array $l)use($renewal,$clock,$prepared):bool{
         $op=$l['operations']->firstWhere('id',$renewal->id);
         FundsWaits::closeRenewal($op,$l,$clock->now(),$l['transactions']->where('invoice_id',$op->invoice_id)->pluck('id')->all());
@@ -108,7 +104,7 @@ $cases['closed-credit']=static function()use($fixed):void {extract($fixed);
 // A late card receipt on a departed holding credits the old owner and never touches the new holding.
 $cases['late-card']=static function()use($fixed):void {extract($fixed);
     $pin();
-    Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
+    Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
     $result=$confirm();
     same([MoneyOutcome::Applied,'cancelled'],[$result->outcome,$invoice->fresh()->status],'The departure closes the unpaid renewal invoice');
     $departed=$d->fresh()->getAttributes();
@@ -122,7 +118,7 @@ $cases['late-card']=static function()use($fixed):void {extract($fixed);
     $newRow=(array)DB::table('domains_domains')->where('id',$newId)->first();
     $before=$cash($owner);
     // A stale pay form pays the old cancelled renewal invoice after the departure.
-    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'MoneyReceipt',$renewal->amount,'0.00','departed-late-receipt');
+    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departed-late-receipt');
     same(1,InvoiceTransaction::where('invoice_id',$invoice->id)->where('transaction_id','departed-late-receipt')->count(),'The late receipt is kept on the old invoice');
     $refunds=new Refunds($clock);$refunds->creditRejected((int)$renewal->id);$refunds->creditRejected((int)$renewal->id);
     same($before+$amount,$cash($owner),'The late receipt returns once as the old owner\'s account credit');

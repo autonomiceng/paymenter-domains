@@ -3,12 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use App\Enums\InvoiceTransactionStatus;
-use App\Helpers\ExtensionHelper;
-use App\Models\{Credit,Gateway,Invoice,InvoiceTransaction};
+use App\Models\{Credit,Invoice,InvoiceTransaction};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, NativeDomainGuard, OperationClaims, PricingRule, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, Native\InvoiceScope};
-/** Optional gateway receipt-allocation port, dispatched by native Paymenter. Gateway owns all remote I/O. */
+use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, StripeGateway, Native\InvoiceScope};
+/** Retained return plans; the receipt owner handles gateway I/O. */
 final class ReceiptReturns
 {
     private const CLOSED_ALLOCATION = 'excess'; // Gateway-owned closed-invoice return; never allocate it here.
@@ -16,11 +15,6 @@ final class ReceiptReturns
     public const REVIEW=['Refund needs a check','Our team is checking the payment return. Contact support with the invoice number.'];
     /** Staff words for a recorded return with no card share and no credit; customers read it as under review. */
     public const ZERO=['No credit added','Nothing was left on the payment to return.'];
-    public static function capable(?Gateway $gateway): bool
-    {
-        return $gateway!==null&&!array_filter(['prepareReceiptReturn','withReceiptScope','allocateReceiptReturn','receiptReturnStatus','receiptLedger'],
-            fn($method)=>!ExtensionHelper::hasFunction($gateway,$method));
-    }
     /** One money decision that may reserve a card return. A share needing preparation rolls back the first locked decision.
      * Prepare receipts outside the locks and retry inside the gateway's scope, so the key and local result commit together.
      * A receipt first seen on that retry rolls back and retries once more. Failed preparation stays with the share that needs it.
@@ -33,12 +27,11 @@ final class ReceiptReturns
             catch(\Throwable $e){return new MoneyResult(MoneyOutcome::Failed,error:$e);} // The caller records refund repair, as for a failed decision.
             $prepared=[];$gateway=null;
             foreach($rows as $row){
-                if(PricingRule::minor($row->amount)<=0||!self::capable($row->gateway)||!is_string($row->transaction_id)||$row->transaction_id===''){continue;}
-                $gateway??=$row->gateway;
-                try{$prepared[$row->transaction_id]=ExtensionHelper::call($row->gateway,'prepareReceiptReturn',[$invoice,$row->transaction_id]);}
+                if(PricingRule::minor($row->amount)<=0||!StripeGateway::known($row->gateway)||!is_string($row->transaction_id)||$row->transaction_id===''){continue;}
+                try{$owner=StripeGateway::checked($row->gateway);$gateway??=$owner;$prepared[$row->transaction_id]=$owner->prepare($invoice,$row->transaction_id);}
                 catch(\Throwable $e){$prepared[$row->transaction_id]=$e;}
             }
-            $scope=$gateway?static fn(\Closure $work):mixed=>ExtensionHelper::call($gateway,'withReceiptScope',[(int)$invoice->user_id,$work]):null;
+            $scope=$gateway?static fn(\Closure $work):mixed=>$gateway->scope((int)$invoice->user_id,$work):null;
             $result=MoneyDecisions::run($request,static fn(array $l):mixed=>$decide($l,$prepared),$scope);
             if($round>=2||!$result->error instanceof ReceiptUnprepared){return $result;}
         }
@@ -53,7 +46,7 @@ final class ReceiptReturns
         if($evidence instanceof \Throwable){throw new \DomainException('Original receipt could not be checked. Try again.',0,$evidence);}
         if($evidence!==null&&[$evidence['invoice_id']??null,$evidence['user_id']??null,$evidence['payment_intent_id']??null,$evidence['received_minor']??null]
             !==[(int)$invoice->id,(int)$invoice->user_id,$row->transaction_id,PricingRule::minor($row->amount)]){throw new ReceiptUnprepared('Original receipt changed. Try again.');}
-        return [$a,ExtensionHelper::call($row->gateway,'allocateReceiptReturn',[$invoice,$row->transaction_id,$a['key'],$minor,$evidence])];
+        return [$a,StripeGateway::checked($row->gateway)->allocate($invoice,$row->transaction_id,$a['key'],$minor,$evidence)];
     }
     /** Caller runs inside close() with the owner/invoice/operation locks. The plan, its gateway keys and their results commit together. */
     public static function reserve(Operation $op,array $l,array $payment,array $money,\DateTimeImmutable $now,array $prepared): bool
@@ -85,7 +78,7 @@ final class ReceiptReturns
     {
         $money=InvoiceMoney::load($l,(int)$op->invoice_id);$done=RefundPayment::lateCredited($op);$allocations=$reserved=$payments=[];$minor=0;
         foreach($l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->sortBy('id') as $row){
-            if(PricingRule::minor($row->amount)<=0||!self::capable($row->gateway)){continue;}
+            if(PricingRule::minor($row->amount)<=0||!StripeGateway::known($row->gateway)){continue;}
             $entry = InvoiceMoney::ledgerAllocation($money,
                 ['gateway_id'=>(int)$row->gateway_id, 'receipt'=>$row->transaction_id], self::CLOSED_ALLOCATION);
             if($existingOnly&&!$entry){continue;}
@@ -368,7 +361,7 @@ final class ReceiptReturns
     {
         if (!$row || $row->invoice_id !== $op->invoice_id || (int) $row->gateway_id !== $allocation['gateway_id']
             || $row->transaction_id !== $allocation['receipt'] || $row->status !== InvoiceTransactionStatus::Succeeded
-            || !self::capable($row->gateway)) {
+            || !StripeGateway::known($row->gateway)) {
             throw new \DomainException('Original receipt identity changed.');
         }
         if (!$invoice || (int) $invoice->user_id !== (int) $domain->user_id || $invoice->currency_code !== $op->currency) {
@@ -415,7 +408,7 @@ final class ReceiptReturns
                         if(in_array($op->funding['receipt_return_results'][$a['key']]['state']??null,['credited','released'],true)){return true;}
                         $row=$l['transactions']->firstWhere('id',$a['transaction_id']);$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
                         self::requireReceipt($op,$l['domain'],$row,$invoice,$a);
-                        $result=ExtensionHelper::call($row->gateway,'receiptReturnStatus',[$invoice,$a['receipt'],$a['gateway_key']??$a['key']]);
+                        $result=StripeGateway::checked($row->gateway)->status($invoice,$a['receipt'],$a['gateway_key']??$a['key']);
                         $result??=[...($op->funding['receipt_return_results'][$a['key']]??[]),'state'=>'review','amount_minor'=>$a['amount_minor'],'reason'=>isset($a['gateway_key'])
                             ?'Automatic closed-invoice return is missing. Review the gateway payment.':'Retained gateway return is missing. Review the original payment.'];
                         $result=self::outcome($a,$result);

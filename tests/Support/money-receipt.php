@@ -90,4 +90,3 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
         self::$returns[$key]['state']='refunded';
     }
 }
-class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\MoneyReceipt\\MoneyReceipt');
