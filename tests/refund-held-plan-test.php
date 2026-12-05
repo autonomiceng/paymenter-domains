@@ -22,7 +22,9 @@ class HeldPlanGateway extends MoneyReceiptGateway
 }
 class_alias(HeldPlanGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $card = Gateway::create(['extension'=>'AeStripe','name'=>'Offline card','type'=>'gateway','enabled'=>true]);
-$creditOnly = Gateway::create(['extension'=>'Manual','name'=>'Offline credit','type'=>'gateway','enabled'=>true]);
+class HeldPlanCreditGateway extends \App\Classes\Extension\Gateway { public function pay(Invoice $invoice,$total){return '';} }
+class_alias(HeldPlanCreditGateway::class,'Paymenter\\Extensions\\Gateways\\HeldPlanCredit\\HeldPlanCredit');
+$creditOnly = Gateway::create(['extension'=>'HeldPlanCredit','name'=>'Offline credit','type'=>'gateway','enabled'=>true]);
 $staff = commerceUser();
 $role = Role::create(['name'=>'Refund plans','permissions'=>['admin.domains.manage','admin.domains.view','admin.invoices.update',StaffOperationReview::permission('release')]]);
 $staff->update(['role_id'=>$role->id]);

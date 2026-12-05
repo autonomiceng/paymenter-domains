@@ -12,10 +12,9 @@ final readonly class StripeGateway
     public static function discover(bool $deleted=true): array
     { return Gateway::query()->when($deleted,fn($q)=>$q->withTrashed())->where('extension','AeStripe')->orderBy('id')->with('settings')->limit(1)->get()->all(); }
     private static function resolve(Gateway $row): object
-    { return ExtensionHelper::getExtension('gateway',$row->extension,$row->settings); }
+    { return self::known($row)?ExtensionHelper::getExtension('gateway',$row->extension,$row->settings):throw new \DomainException('Unknown receipt owner.'); }
     public static function checked(Gateway $row): self
     {
-        if(!self::known($row)){throw new \DomainException('Unknown receipt owner.');}
         $gateway=self::resolve($row);
         foreach(['autoPayDefault','prepareReceiptReturn','withReceiptScope','allocateReceiptReturn','receiptReturnStatus',
             'receiptLedger','receiptLedgerProjection','receiptReversalProjection','lostDisputes'] as $method){
