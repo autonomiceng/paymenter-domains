@@ -73,10 +73,13 @@ $a=DB::transaction(fn()=>Audit::append($profile->id,'dns_profile_saved',['after_
 $entry=['key'=>'synthetic','phase'=>'completed','action'=>'catalogue_feed','at'=>gmdate(DATE_ATOM,$now)];
 $key=hash('sha256','synthetic-catalogue-retention');
 $event=DB::transaction(fn()=>Audit::append($server->id,'catalogue_sync',$entry,$key));
+$ownerEvent=DB::transaction(fn()=>Audit::append(123,'owner_auto_renew',['actor_id'=>(int)$owner->id,'before_revision'=>'off',
+    'after_revision'=>'on','data'=>['enabled'=>true],'at'=>gmdate(DATE_ATOM,$now)],null,'domain',(int)$owner->id));
 $at=Carbon\CarbonImmutable::createFromTimestampUTC($now)->addMonthsNoOverflow(13)->getTimestamp()+1;
 EventRetention::tick($at);
 same('cold:dns_profile_saved',DB::table(Audit::TABLE)->find($a)->kind,'Ordinary audit leaves active history after thirteen months');
 same('cold:catalogue_sync',DB::table(Audit::TABLE)->find($event)->kind,'Explicitly dated completed audit event moves cold');
+same('cold:owner_auto_renew',DB::table(Audit::TABLE)->find($ownerEvent)->kind,'Completed owner auto-renew leaves current history at 13 months');
 $row=['subject_type'=>'server','subject_id'=>$server->id,'kind'=>'catalogue_sync','occurred_at'=>gmdate('Y-m-d H:i:s',$now),'details'=>Crypt::encryptString(json_encode($entry))];
 $bad=DB::table(Audit::TABLE)->insertGetId([...$row,'details'=>'damaged encrypted event','notice_key'=>hash('sha256','synthetic-bad')]);
 $badDate=DB::table(Audit::TABLE)->insertGetId([...$row,'occurred_at'=>'2020-03-02 00:00:00','notice_key'=>hash('sha256','synthetic-bad-date'),'details'=>Crypt::encryptString(json_encode([...$entry,'at'=>'2020-02-31T00:00:00+00:00']))]);
@@ -86,6 +89,7 @@ EventRetention::tick($at);EventRetention::tick($at);EventRetention::tick($late);
 same(array_fill(0,3,'catalogue_sync'),DB::table(Audit::TABLE)->whereIn('id',$partial)->orderBy('id')->pluck('kind')->all(),'Missing or malformed identities never move cold or expire');
 same('catalogue_sync',DB::table(Audit::TABLE)->find($badDate)->kind,'Impossible dates remain active instead of normalized');
 same('catalogue_sync',DB::table(Audit::TABLE)->find($bad)->kind,'Unreadable event remains active');
+expect(!DB::table(Audit::TABLE)->where('id',$ownerEvent)->exists(),'Unkeyed completed owner history expires after three years');
 };
 
 // A later native deletion failure keeps the deletion fence and the retry finishes deletion.
