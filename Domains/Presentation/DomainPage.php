@@ -60,7 +60,7 @@ final class DomainPage
             $d->setupPending => self::ours('We’re confirming this domain. Changes and renewals start after that. If it expires soon, let us know.', $contact),
             $order === 'unpaid' => ['tone' => 'warn', 'text' => 'This order isn’t paid yet. Pay the invoice to start the '.$word.'.', 'action' => ['label' => 'Pay invoice', 'url' => $d->order['invoice'], 'button' => true]],
             $order === 'cancelled' && isset($d->order['return']) => ['tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['return'], 'action' => $contact],
-            $order === 'cancelled' && isset($d->order['credit']) => ['tone' => 'warn', 'text' => 'This order was cancelled. We added what you paid to account credit. You can apply it on an invoice.', 'action' => null],
+            $order === 'cancelled' && isset($d->order['credit']) => ['tone' => 'warn', 'text' => 'This order was cancelled. '.$d->order['credit'].' You can apply it on an invoice.', 'action' => null],
             $order === 'cancelled' && ($d->order['unpaid'] ?? false) => ['tone' => 'info', 'text' => 'This order was cancelled. Nothing was charged.', 'action' => null],
             $order === 'cancelled' => ['tone' => 'warn', 'text' => 'This order was cancelled. Ask us to start it again.', 'action' => $contact],
             $order === 'failed' => ['tone' => 'bad', 'text' => 'This '.$word.' did not finish. Ask us to start it again.', 'action' => $contact],
@@ -123,7 +123,7 @@ final class DomainPage
             if (self::rejected($d)) {
                 $transfer = $d->rejectedAcquisition === 'transfer' || $d->statusReason === DomainStatus::STATES['transfer_rejected'][1];
                 return ['missing' => false, 'tone' => null, 'value' => $transfer ? 'Not transferred' : 'Not registered',
-                    'note' => trim(($transfer ? 'The domain stays at your current registrar. ' : '').(($d->order['returned'] ?? false) ? ($d->order['return'] ?? '') : (self::REFUND[$d->refundTo ?? ''] ?? '')))];
+                    'note' => trim(($transfer ? 'The domain stays at your current registrar. ' : '').(($d->order['returned'] ?? false) ? ($d->order['return'] ?? '') : ($d->order['credit'] ?? '')))];
             }
             $said = str_starts_with(self::notice($d, $support, $s)['text'] ?? '', 'Complimentary. ');
             if ($order = DomainListRow::orderExpires($d->order, $support, funding: !$said)) { return $order; }
@@ -155,10 +155,6 @@ final class DomainPage
     public const EARLIER_AFTER = 'Other changes open once we finish checking an earlier request.';
     public const SWITCH_OFF_AFTER = 'DNS, nameservers and contacts are Off. Contact us to turn them on.';
     public const INVOICE = ['paid' => 'Paid', 'review' => 'Under review', 'cancelled' => 'Invoice cancelled', 'closed' => 'Renewal did not finish', 'returned' => 'Renewal cancelled'];
-    /** What happens to the money once the registrar rejected the order, by OwnedDomain::$refundTo. */
-    public const REFUND = ['original' => 'Any refund goes back to your original payment method.', 'credit' => 'Any refund goes to your account credit.',
-        'split' => 'Any refund goes back to your original payment method where it can, and to your account credit otherwise.',
-        'credited' => 'We added what you paid to account credit.', 'returned' => 'We are returning what you paid to your original payment method.'];
     /** The registrar rejected the registration or transfer, so no expiry will ever fill in. */
     private static function rejected(OwnedDomain $d): bool
     { return in_array($d->rejectedAcquisition, ['register', 'transfer'], true) || in_array($d->statusReason, [DomainStatus::STATES['registration_rejected'][1], DomainStatus::STATES['transfer_rejected'][1]], true); }

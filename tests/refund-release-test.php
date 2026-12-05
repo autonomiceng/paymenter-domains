@@ -7,7 +7,7 @@ require __DIR__.'/Support/money-receipt.php';
 require __DIR__.'/Support/reminder-mail.php';
 use App\Models\{Credit,Gateway,Invoice,InvoiceTransaction,Role,Service};
 use Illuminate\Support\Facades\{Auth,DB,Mail};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts};
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -92,7 +92,6 @@ foreach(['full','split','bridge','invalid','zero'] as $mode){$case('released cre
     if($mode==='split'){
         $pending=$op->fresh();
         $equal(true,$offers($pending),'A readable unfinished return offers Retry refund');
-        $equal('split',OwnedDomains::refundTo($pending->domain,$pending,[]),'An unfinished remaining allocation keeps its planned card return beside released credit');
         $refunds->creditRejected($op->id);
     }
     $saved=$op->fresh();$d=$saved->domain;
@@ -103,8 +102,6 @@ foreach(['full','split','bridge','invalid','zero'] as $mode){$case('released cre
         DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>\Illuminate\Support\Facades\Crypt::encryptString(json_encode($funding,JSON_THROW_ON_ERROR))]);
         $saved=$op->fresh();
     }
-    $expected=in_array($mode,['invalid','zero'],true)?null:($mode==='split'?'split':'credited');
-    $equal($expected,OwnedDomains::refundTo($d,$saved,[]),'Refund destination follows released credit: '.$mode);
     $planned=$notice($saved);
     $equal(in_array($mode,['invalid','zero'],true)?null:'$'.PricingRule::decimal(match($mode){'split'=>$minor-100,'bridge'=>100,default=>$minor}),$planned['data']['amount']??null,'Credit notice reports its separate committed credit: '.$mode);
     if($mode==='invalid'){
@@ -145,8 +142,7 @@ foreach(['released','whole'] as $mode){foreach(['credited','refunded'] as $outco
     }
     $refunds->creditRejected($op->id);$saved=$op->fresh();
     $equal(0,ReceiptReturns::outstanding($saved),'Destination is checked after every remaining allocation completes');
-    $expected=$outcome==='credited'?'credited':($mode==='released'?'split':'returned');
-    $equal($expected,OwnedDomains::refundTo($saved->domain,$saved,[]),'Refund destination follows completed allocations and released credit: '.$mode.' '.$outcome);
+    $equal($outcome==='credited'?'Credit added':($mode==='released'?'Money returned':'Refunded'),ReceiptReturns::summary($saved)[0]??null,'The recorded outcome follows completed allocations and released credit: '.$mode.' '.$outcome);
 });}}
 $mails=static fn(Operation $op)=>Mail::queued(DomainNotice::class)->filter(fn($mail)=>$mail->data['domain']===$op->domain->domain)->map(fn($mail)=>$mail->data['amount'])->values()->all();
 foreach(['delivered','retained'] as $mode){$case('release after bridge '.$mode,function()use($mode,$makeTen,$reserve,$observe,$refunds,$equal,$balance,$clock,$bindings,$mails):void{
@@ -256,11 +252,12 @@ $case('open hold and later win',function()use($make,$reserve,$observe,$refunds,$
     $presenter=(new ReflectionClass(NativePresenter::class))->newInstanceWithoutConstructor();
     $equal(['credit','$'.PricingRule::decimal($a['amount_minor'])],(new ReflectionMethod(NativePresenter::class,'outcomeMoney'))->invoke($presenter,[$op->fresh()],Invoice::findOrFail($op->invoice_id)),'Native outcome reports a fully released credit');
 });
-$case('lost receipt releases without a credit notice',function()use($make,$reserve,$observe,$refunds,$equal,$balance):void{
+$case('lost receipt releases without a credit notice',function()use($make,$reserve,$observe,$refunds,$equal,$balance,$viewer):void{
     $op=$make('fully-lost');$a=$reserve($op);$before=$balance();$observe($op,'lost',$a['amount_minor']);
     $equal(null,$refunds->creditRejected($op->id),'Zero released credit produces no money-return notification');
     $equal('released',$op->fresh()->funding['receipt_return_results'][$a['key']]['state'],'Fully lost receipt releases its reservation');
-    $equal(null,ReceiptReturns::summary($op->fresh()),'A release without credit never claims account credit was added');
+    $saved=$op->fresh();Auth::setUser($viewer);$history=array_column(\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::entries($saved->domain),'event','__key');
+    $equal(['No credit added','No credit added'],[RequestFacts::for($saved)['refund']??null,$history['refund-'.$saved->id]??null],'A release without credit reads as no credit for staff');Auth::forgetUser();
     $equal($before,$balance(),'Fully lost receipt pays no credit');
 });
 $case('owner hold waits',function()use($make,$reserve,$refunds,$equal,$balance):void{

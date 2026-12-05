@@ -57,7 +57,7 @@ $creditMinor=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($
 $credited->update(['state'=>'rejected','safe_code'=>'refund_approved','funding'=>['refund'=>['to'=>'account_credit','amount'=>$credited->amount,'currency'=>'USD',
     'payments'=>[['id'=>(int)$creditPayment->id,'amount_minor'=>$creditMinor]]]]]);
 $creditOrder=static fn()=>OwnedDomains::order($credited->domain->fresh(),$credited->fresh(),Invoice::find($credited->invoice_id));
-same([true,'cancelled'],[$creditOrder()['credit']??false,OwnedDomains::orderStatus(['registration_rejected',null],$credited->domain,$creditOrder())[0]],'Safe account credit stays an ordinary cancellation');
+same([true,'cancelled'],[isset($creditOrder()['credit']),OwnedDomains::orderStatus(['registration_rejected',null],$credited->domain,$creditOrder())[0]],'Safe account credit stays an ordinary cancellation');
 $safeFunding=$credited->fresh()->funding;$storedFunding=$credited->fresh()->getAttributes()['funding'];
 $credited->update(['funding'=>[...$safeFunding,'dispute_holds'=>[['dispute_id'=>'synthetic_credit_removed','increment'=>0,'payment_id'=>(int)$creditPayment->id,
     'lost_minor'=>$creditMinor,'owed_minor'=>$creditMinor,'removed_minor'=>$creditMinor,'remainder_minor'=>0,'credit_id'=>null,'at'=>$clock->now()->format(DATE_ATOM)]]]]);

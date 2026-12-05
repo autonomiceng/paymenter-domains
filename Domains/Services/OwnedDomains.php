@@ -42,28 +42,33 @@ final readonly class OwnedDomains
     }
     public static function acquisition($operations, Domain $d): ?Operation
     { return $operations->filter(fn($op)=>in_array($op->action,['register','transfer'],true)&&$op->authority_generation===$d->authority_generation&&$op->account_fingerprint===$d->account_fingerprint)->sortByDesc('id')->first(); }
-    /** Where a pending order stands for its owner: unpaid with the invoice link, paid, cancelled ('credit' once the money is credited), or failed. Empty otherwise. Paid says what's still the owner's in next: setup_required, awaiting_code, or null for nothing.
+    /** Where a pending order stands for its owner: unpaid with the invoice link, paid, cancelled ('credit' says the recorded account credit), or failed. Empty otherwise. Paid says what's still the owner's in next: setup_required, awaiting_code, or null for nothing.
      * $closed: the service is cancelled, so payment can no longer start an order that hasn't been sent (InvoiceFunding::requireInitialFacts). */
     public static function order(Domain $d, ?Operation $op, ?Invoice $invoice, bool $closed=false, ?array $paying=null): array
     {
         if (!$op) { return []; }
         $kind=$op->action==='transfer'?'transfer':'registration';
         if($op->state==='rejected'){
-            try{$return=ReceiptReturns::summary($op);$returned=$return&&$return!==ReceiptReturns::REVIEW&&!ReceiptReturns::malformed($op)&&ReceiptReturns::outstanding($op)===0
+            try{$return=ReceiptReturns::customerSummary($op);$returned=$return&&$return!==ReceiptReturns::REVIEW&&!ReceiptReturns::malformed($op)&&ReceiptReturns::outstanding($op)===0
                 &&!InvoiceMoney::returnBlocked(InvoiceMoney::project((int)$op->invoice_id));}
             catch(\Throwable){$return=ReceiptReturns::REVIEW;$returned=false;}
             if($return){return ['state'=>'cancelled','kind'=>$kind,'return'=>$return[1],'returned'=>$returned];}
         }
         $approved=$op->state==='rejected'&&($op->safe_code==='refund_approved'||isset($op->funding['refund'])&&in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,TransferRejections::CODE],true))&&in_array($d->status,['registration_pending','transfer_pending',$kind.'_rejected'],true);
         $late=$op->safe_code===UnpaidAcquisitionProof::CODE&&isset($op->funding['late_credits']);
-        // Account credit has no return summary. Unreadable or blocked invoice money still keeps it in review.
-        if(($approved&&isset($op->funding['refund'])||$late)&&self::creditUnsafe($op)){return ['state'=>'cancelled','kind'=>$kind,'return'=>ReceiptReturns::REVIEW[1],'returned'=>false];}
+        // Account credit has no return summary, so the page says its recorded amount. Unreadable or blocked invoice money still keeps it in review.
+        $credit=null;
+        if($approved&&isset($op->funding['refund'])||$late){
+            try{$credit=self::creditUnsafe($op)?null:array_sum(array_map(fn($p)=>PricingRule::minor($p['amount']),ReceiptReturns::effective($op)));}catch(\Throwable){}
+            if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'return'=>ReceiptReturns::REVIEW[1],'returned'=>false];}
+        }
+        $added=$credit?['credit'=>ReceiptReturns::credited($credit)]:[];
         // Applying the credit closes the domain row too. The order still reads Cancelled, as its request does. Approval alone adds no money: the credit can fail and retry.
         if ($approved) {
             $pending=($op->policy['held_order_refund']??false)===true&&$op->funding_basis==='paid_invoice'&&!isset($op->funding['refund']);
-            return ['state'=>'cancelled','kind'=>$kind,...(isset($op->funding['refund'])?['credit'=>true]:[]),...($pending?['refund_pending'=>true]:[])];
+            return ['state'=>'cancelled','kind'=>$kind,...$added,...($pending?['refund_pending'=>true]:[])];
         }
-        if ($late) { return ['state'=>'cancelled','kind'=>$kind,'credit'=>true]; }
+        if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }
         if (!in_array($d->status,['registration_pending','transfer_pending'],true)) { return []; }
         if ($op->state==='rejected') { return RequestStatus::closed($op->state,$op->safe_code)?[]:['state'=>'failed','kind'=>$kind]; }
         if ($closed && in_array($op->state,['awaiting_payment','awaiting_code','queued'],true)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
@@ -80,8 +85,7 @@ final readonly class OwnedDomains
     }
     private static function creditUnsafe(Operation $op): bool
     {
-        // A credit recorded without an invoice has no invoice money to check. Its plan shape is not checked here either:
-        // the ordinary account credit stays Cancelled.
+        // A credit recorded without an invoice has no invoice money to check; order() reads its recorded amount.
         // Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal.
         try{return DisputeRecoveries::creditRemoved($op)||$op->invoice_id!==null&&InvoiceMoney::returnBlocked(InvoiceMoney::project((int)$op->invoice_id));}
         catch(\Throwable){return true;}
@@ -96,27 +100,6 @@ final readonly class OwnedDomains
         $id=$op->invoice_id===null?null:(int)$op->invoice_id;
         $moving=$id!==null&&($paying===null?InvoiceMoney::moving($id):in_array($id,$paying,true));
         return $moving ? [] : ['unpaid'=>true];
-    }
-    /** Where a rejected registration or transfer's money goes, for the customer page: see OwnedDomain::$refundTo. */
-    public static function refundTo(Domain $d, ?Operation $op, array $order): ?string
-    {
-        if (!$op || $op->state !== 'rejected' || !(in_array($d->status, ['registration_rejected', 'transfer_rejected'], true) || ($order['state'] ?? null) === 'failed')) { return null; }
-        if (isset($op->funding['refund'])) {
-            try{if(InvoiceMoney::project((int)$op->invoice_id)['overdrawn']){return null;}}catch(\Throwable){return null;}
-            if (ReceiptReturns::malformed($op)) { return null; } // An unreadable return names no destination.
-            try{$refund=ReceiptReturns::effective(ReceiptReturns::originalRefund($op))[0];}catch(\DomainException){return null;}
-            if(($refund['to']??null)==='account_credit'){return 'credited';}
-            if(($refund['to']??null)!=='original_payment'||($bridge=ReceiptReturns::bridge($refund))===null){return null;}
-            $credit=$bridge>0;$card=false;
-            foreach($refund['allocations'] as $a){
-                // Completed outcomes decide; an unfinished allocation still names its planned card return.
-                $state=$op->funding['receipt_return_results'][$a['key']]['state']??'reserved';
-                if(!in_array($state,['reserved','sending','pending','refunded','credited'],true)){return null;}
-                $credit=$credit||$state==='credited';$card=$card||$state!=='credited';
-            }
-            return $card?($credit?'split':'returned'):($credit?'credited':null);
-        }
-        return ReceiptReturns::destination(\App\Models\InvoiceTransaction::where('invoice_id', $op->invoice_id)->with('gateway')->get());
     }
     /** The service is gone, or a cancellation or native intent stops it. */
     public static function closed(?string $serviceStatus, bool $stopped): bool
@@ -383,7 +366,7 @@ final readonly class OwnedDomains
             renewalSchedule:$schedule, autoPayMethod:$policy!==null&&RenewalAutoPay::ready($service)?$service->billingAgreement->name:null, order:$order, autoPay:$policy!==null&&RenewalAutoPay::ready($service), autoPayAccount:$policy!==null&&$service!==null&&RenewalAutoPay::account($service->user), renewNow:$policy===null?[]:$renewNow,
             renewalOff:$renewal==='Off'?RenewalStop::offReason($renewalState):null,
             autoRenew:$forms&&OwnerAutoRenew::available($renewalState)?['url'=>route('domains.domains.auto-renew',$d->id),'enabled'=>!RenewalStop::ownerOff($renewalState)]:[],
-            dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], refundTo:self::refundTo($d,$op,$order), rejectedAcquisition:$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null, earlyRenewal:$earlyRenewal, demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
+            dnsCorrection:$dnsCorrection, statusReason:$pill['reason'], rejectedAcquisition:$op?->state==='rejected'&&in_array($d->status,['registration_rejected','transfer_rejected'],true)?$op->action:null, earlyRenewal:$earlyRenewal, demo:DemoData::is($d), syncPaused:DemoData::syncPaused($d), owner:self::owner($contacts??[]),
             departureSuspected:DepartureChecks::suspected($d), dnsNotice:DepartureChecks::dnsNote($d), daysLeft:$state->daysLeft);
         return \Paymenter\Extensions\Servers\Domains\Presentation\DsState::owner($page,$d,$forms&&$caps!==null);
     }

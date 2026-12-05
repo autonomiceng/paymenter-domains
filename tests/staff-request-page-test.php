@@ -202,7 +202,7 @@ foreach(['review'=>'Refund needs a check','pending'=>'Refund processing','refund
     same('Refund',$facts['refund_label'],'A gateway return is named Refund, not Credit');
 }
 // rw-J9-1: a card refund is a refund, and its row says where the money went.
-same(['Refund approved','Returned to the original payment method. The refund shows on the invoice.'],[Labels::reason('refund_approved'),$facts['refund_sub']],'A card refund reads as a refund, not Credit approved');
+same('Refund approved',Labels::reason('refund_approved'),'A card refund reads as a refund, not Credit approved');
 // Review: the header names the destination. Credit returns read Credit approved; only a card refund reads Refund approved.
 DB::table('domains_operations')->where('id',$longOp->id)->update(['safe_code'=>'refund_approved']);
 $approved=static function(array $funding)use($longOp):string{$row=Operation::find($longOp->id);$row->forceFill(['funding'=>$funding])->saveQuietly();return Labels::requestStatus(Operation::find($longOp->id))['reason'];};

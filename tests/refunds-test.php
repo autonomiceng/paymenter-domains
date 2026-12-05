@@ -47,7 +47,7 @@ $sees=static function(Operation $op)use($owner):array{$d=$owner->present($op->fr
 same(['Under review','This order was cancelled. Ask us to start it again.','Contact support',true,'Order cancelled','Contact support'],$sees($retry),'No credit yet: the customer is not told it was added and can reach us');
 same(1,$refunds->retryPending(),'Retry completes exactly one'); same(0,$refunds->retryPending(),'Retry idempotent');
 same($before+PricingRule::minor($retry->amount),$credit(),'Retry exact credit');
-same(['Cancelled','This order was cancelled. We added what you paid to account credit. You can apply it on an invoice.',null,false,null,null],$sees($retry),'Credit landed: one clear state');
+$seen=$sees($retry);same(['Cancelled',true,null,false,null,null],[$seen[0],str_contains($seen[1],'$'.PricingRule::decimal(PricingRule::minor($retry->amount))),...array_slice($seen,2)],'Credit landed: one clear state with the recorded amount');
 // Failure writing the refund marker rolls the credit back in the same transaction.
 $marker=$held('refund-marker-failure-placeholder.com'); $before=$credit(); $failMarker=true;
 Operation::updating(static function($row)use($marker,&$failMarker){
