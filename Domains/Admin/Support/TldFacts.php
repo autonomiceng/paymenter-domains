@@ -323,7 +323,7 @@ final class TldFacts
     private static function reminderHistory(int $serverId): ?array
     {
         try{
-            $audit=\Paymenter\Extensions\Servers\Domains\Services\AuditEvents::recent($serverId,'reminders',100);
+            $audit=\Paymenter\Extensions\Servers\Domains\Audit\Audit::recent($serverId,'reminders',100);
         }catch(\Throwable){return null;}
         $names=Staff::can('admin.users.view')?\App\Models\User::whereIn('id',array_column($audit,'actor_id'))->get(['id','first_name','last_name','email'])->mapWithKeys(fn($u)=>[$u->id=>trim($u->first_name.' '.$u->last_name)?:$u->email])->all():[];
         $days=static fn($json)=>implode(', ',(array)(\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::storedDays($json)??[]))?:'none';

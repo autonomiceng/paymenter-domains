@@ -7,7 +7,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource\Pages\{EditConfiguration,ListConfiguration,ViewConfiguration};
-use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate, DomainAudit};
+use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 use Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites as Writes;
 $make=fn(string $name)=>DB::transaction(fn()=>DnsTemplate::create(['name'=>$name,'enabled'=>true,
@@ -39,22 +39,22 @@ $check('Turn off and delete an unused On template',function()use($make,$write,$m
     same(true,$row->fresh()->enabled,'Turn on persists in the same page');
     expect(str_contains($page->html(),'aria-checked="true"'),'The rendered switch updates without reload');
     $stale=$row->fresh();$write($stale,'disable');
-    $before=DomainAudit::count();
+    $before=DB::table('domains_events')->count();
     try{$write($stale,'delete');throw new RuntimeException('Stale deletion was accepted');}
     catch(DomainException $e){expect(str_contains($e->getMessage(),'changed'),'Stale deletion says to reload');}
-    same($before,DomainAudit::count(),'Stale deletion has no audit');
+    same($before,DB::table('domains_events')->count(),'Stale deletion has no audit');
     $write($row->fresh(),'enable');
     Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id])->callAction('delete')->assertNotified('DNS template deleted');
     same(null,DnsTemplate::find($row->id),'Unused On template deleted');
-    same(1,DomainAudit::where('subject_id',$row->id)->where('event','dns_profile_deleted')->count(),'Deletion retains one audit');
+    same(1,DB::table('domains_events')->where('subject_id',$row->id)->where('kind','dns_profile_deleted')->count(),'Deletion retains one audit');
 });
 $check('Dependencies refuse turn off and delete with a reason',function()use($profile,$make,$write,$manager):void{
     $row=$make('New domains template');siteDnsFixture($row->id);
     foreach(['disable','delete']as$action){
-        $before=DomainAudit::count();$error=null;
+        $before=DB::table('domains_events')->count();$error=null;
         try{$write($row,$action);}catch(DomainException $e){$error=$e->getMessage();}
         expect($error!==null && str_contains($error,'new domains'),'Default refuses '.$action.' with the reason');
-        same($before,DomainAudit::count(),'Default refusal rolls back audit');
+        same($before,DB::table('domains_events')->count(),'Default refusal rolls back audit');
         same(true,$row->fresh()->enabled,'Default stays on');
     }
     $page=Livewire::actingAs($manager)->test(ViewConfiguration::class,['record'=>$row->id]);
@@ -107,11 +107,11 @@ $check('Default template saves require both default permissions',function()use($
     $input=fn(DnsTemplate $row)=>['name'=>$row->name,'nameservers'=>"ns1.changed.test\nns2.changed.test"];
     // Each default right is required independently, even with all template editing rights.
     foreach([[],['admin.domains.manage-policy'],[SiteDnsDefault::MANAGE]]as$extra){
-        $editor=staffUser([...$rights,...$extra]);$before=[$default->fresh()->getRawOriginal(),DomainAudit::count(),DB::table('domains_dns_template_claims')->count()];$status=null;
+        $editor=staffUser([...$rights,...$extra]);$before=[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()];$status=null;
         try{(new Writes())->run($editor,(int)$default->id,'save',Writes::ticket((int)$editor->id,(int)$default->id,(int)$default->revision,'save'),'DNS template saved',$input($default));}
         catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$status=$e->getStatusCode();}
         same(403,$status,'Default template save needs both default permissions');
-        same($before,[$default->fresh()->getRawOriginal(),DomainAudit::count(),DB::table('domains_dns_template_claims')->count()],'Permission refusal preserves the template, audit and claim');
+        same($before,[$default->fresh()->getRawOriginal(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()],'Permission refusal preserves the template, audit and claim');
         Livewire::actingAs($editor)->test(ViewConfiguration::class,['record'=>$default->id])->assertActionHidden('save');
     }
     $editor=staffUser($rights);
@@ -120,12 +120,12 @@ $check('Default template saves require both default permissions',function()use($
     same(['ns1.changed.test','ns2.changed.test'],$ordinary->fresh()->nameservers,'Template-only staff can edit an ordinary template');
     $mounted=Livewire::actingAs($editor)->test(EditConfiguration::class,['record'=>$ordinary->id])->set('data.nameservers',$input($ordinary)['nameservers']);
     $ticket=Writes::ticket((int)$editor->id,(int)$ordinary->id,(int)$ordinary->fresh()->revision,'save');
-    SiteDnsDefault::save($full,$ordinary->id);$before=[$ordinary->fresh()->getRawOriginal(),DomainAudit::count(),DB::table('domains_dns_template_claims')->count()];
+    SiteDnsDefault::save($full,$ordinary->id);$before=[$ordinary->fresh()->getRawOriginal(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()];
     $mounted->call('save')->assertForbidden();
     $status=null;try{(new Writes())->run($editor,(int)$ordinary->id,'save',$ticket,'DNS template saved',$input($ordinary));}
     catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$status=$e->getStatusCode();}
     same(403,$status,'A ticket issued before the template became default is refused at the writer');
-    same($before,[$ordinary->fresh()->getRawOriginal(),DomainAudit::count(),DB::table('domains_dns_template_claims')->count()],'A template selected after the editor opened cannot be saved by template-only staff');
+    same($before,[$ordinary->fresh()->getRawOriginal(),DB::table('domains_events')->count(),DB::table('domains_dns_template_claims')->count()],'A template selected after the editor opened cannot be saved by template-only staff');
     Livewire::actingAs($full)->test(EditConfiguration::class,['record'=>$ordinary->id])
         ->set('data.nameservers',"ns1.authorized.test\nns2.authorized.test")->call('save')->assertHasNoErrors();
     same(['ns1.authorized.test','ns2.authorized.test'],$ordinary->fresh()->nameservers,'Fully authorized staff can edit the default template');

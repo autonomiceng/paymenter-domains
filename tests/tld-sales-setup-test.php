@@ -92,7 +92,7 @@ commerceReject(fn () => $setup->save($id, $names, $custom, $key, $reason));
 $clock->instant = $now;
 same($before, $state(), 'Stale or substituted review saves no row');
 $retained = $other->fresh()->catalogue_retained_annual_retail;
-$keysBefore = DB::table('domains_audit_archives')->count();
+$keysBefore = DB::table('domains_events')->count();
 DB::statement("CREATE TRIGGER reject_last_price BEFORE UPDATE ON domains_prices WHEN OLD.tld='net' BEGIN SELECT RAISE(ABORT,'fixture publication failure'); END");
 try {
     $setup->save($id, $names, $custom, $key, $reason);
@@ -102,7 +102,7 @@ try {
 }
 DB::statement('DROP TRIGGER reject_last_price');
 same($before, $state(), 'Earlier native, price and policy mutations roll back');
-same($keysBefore,DB::table('domains_audit_archives')->count(),'Failed batch releases its review key');
+same($keysBefore,DB::table('domains_events')->count(),'Failed batch releases its review key');
 $result = $setup->save($id, $names, $custom, $key, $reason);
 same(['com','net'], $result['rows'], 'Committed subset is exact');
 $expectedRefusals = ['co.test', ...$missing];

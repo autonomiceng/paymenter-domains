@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
@@ -59,10 +60,10 @@ final class DnsTemplate extends Model
             $row->validateRecord();
         });
         static::saved(static function (self $row): void {
-            DomainAudit::create(['subject_type' => 'dns_profile', 'subject_id' => $row->id, 'actor_id' => $row->edited_by,
-                'event' => 'dns_profile_saved', 'reason' => $row->reason, 'before_revision' => (string) ($row->revision - 1),
+            Audit::append($row->id,'dns_profile_saved',['actor_id' => $row->edited_by,
+                 'reason' => $row->reason, 'before_revision' => (string) ($row->revision - 1),
                 'after_revision' => (string) $row->revision, 'data' => ['nameservers' => $row->nameservers,
-                    'enabled' => $row->enabled], 'created_at' => now()]);
+                    'enabled' => $row->enabled], 'at' => now()],null,'dns_profile');
         });
     }
 }

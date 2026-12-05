@@ -13,7 +13,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\RenewalRequest;
-use Paymenter\Extensions\Servers\Domains\Services\{AuditArchives,FundsWaits,MoneyWorkSchema,NativeIntentSchema,PricingRule,Refunds,RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits,MoneyWorkSchema,NativeIntentSchema,PricingRule,Refunds,RenewalAuthority};
 $root=(string)getenv('REFUND_BARRIERS');expect(is_dir($root),'Private barriers required');$role=getenv('REFUND_ROLE');
 $signal=static fn(string $step)=>file_put_contents($root.'/'.$step,'ready');
 $wait=static function(string $step)use($root):void {
@@ -77,7 +77,7 @@ $order=static function(string $name)use($product,$clock,$person):Operation {
 $credits=static fn(Operation $op):array=>DB::table('credits')->where('user_id',Domain::findOrFail($op->domain_id)->user_id)->get()->map(fn($r)=>(array)$r)->all();
 $state=static fn(Operation $op):array=>['credits'=>$credits($op),'operation'=>(array)DB::table('domains_operations')->where('id',$op->id)->first(),
     'alerts'=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->get()->map(fn($r)=>(array)$r)->all(),
-    'audit'=>DB::table(AuditArchives::TABLE)->count()];
+    'audit'=>DB::table(Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->count()];
 $balance=static fn(Operation $op):int=>PricingRule::minor((string)(DB::table('credits')->where('user_id',Domain::findOrFail($op->domain_id)->user_id)->value('amount')??'0.00'));
 $armed=null;$attempts=0;$snapshot=null;
 // The staff decision commits first; everything after it must roll back when the credit is deferred.

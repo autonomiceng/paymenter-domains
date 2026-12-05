@@ -2,6 +2,7 @@
 // Offsets adapted from Enom 444f31c Services/Reminders.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -56,7 +57,7 @@ final class ReminderSchedules
             $next=['enabled'=>$enabled,'before_days'=>json_encode($b),'after_days'=>json_encode($a)];
             $entry=['actor_id'=>(int)$u->id,'reason'=>$reason,'at'=>now()->utc()->format(DATE_ATOM),'revision'=>$revision+1,
                 'before'=>['enabled'=>(bool)$old->enabled,'before_days'=>$old->before_days,'after_days'=>$old->after_days],'after'=>$next];
-            AuditEvents::append((int)$s->id,'reminders',$entry);
+            Audit::append((int)$s->id,'reminders',$entry);
             $q->update([...$next,'revision'=>$revision+1]);
         });
     }

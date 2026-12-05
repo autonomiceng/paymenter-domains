@@ -2,12 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Records;
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Services\{BusinessSetting, SiteDnsDefault, StaffReason};
 use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-use Paymenter\Extensions\Servers\Domains\Models\{DomainAudit,DnsTemplate};
+use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate};
 /** Revision-checked DNS template edits and replay protection. */
 final class DnsTemplateWrites
 {
@@ -43,9 +44,9 @@ final class DnsTemplateWrites
                 if($reasonBlocked=SiteDnsDefault::usesRefusal((int)$row->id,true)){throw new \DomainException($reasonBlocked);}
                 if($action==='delete'){
                     // Delete only an unreferenced template here; the audit remains append-only.
-                    DomainAudit::create(['subject_type'=>'dns_profile','subject_id'=>$row->id,'actor_id'=>$actor->id,
-                        'event'=>'dns_profile_deleted','reason'=>$reason,'before_revision'=>(string)$before,
-                        'after_revision'=>(string)($before+1),'data'=>['name'=>$row->name],'created_at'=>now()]);
+                    Audit::append($row->id,'dns_profile_deleted',['actor_id'=>$actor->id,
+                        'reason'=>$reason,'before_revision'=>(string)$before,
+                        'after_revision'=>(string)($before+1),'data'=>['name'=>$row->name],'at'=>now()],null,'dns_profile');
                     $row->newQuery()->whereKey($row->id)->delete();self::authorize($actor);return;
                 }
                 if(!$row->enabled){throw new \DomainException('The saved details changed. Reload and try again.');}

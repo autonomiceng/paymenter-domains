@@ -29,7 +29,7 @@ foreach(["Synthetic\u{200B} defaults","Synthetic defaults\u{200B}","Synthe\u{00A
 Writes::requireUniqueName('Synthetic defaults',(int)$profile->id);
 expect(true,'A template keeps its own name on edit');
 // Refusals belong under the relevant field and keep every typed value and saved row unchanged.
-$before=[DnsTemplate::count(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count(),$profile->fresh()->getRawOriginal()];
+$before=[DnsTemplate::count(),DB::table('domains_events')->count(),$profile->fresh()->getRawOriginal()];
 $hosts=implode("\n",array_map(fn($i)=>'ns'.$i.'.new.test',range(1,14)));
 foreach([['nameservers',''],['nameservers','   '],['nameservers',$hosts],['nameservers',implode("\n",array_fill(0,101,'ns1.new.test'))],
     ] as [$field,$value]){
@@ -37,13 +37,13 @@ foreach([['nameservers',''],['nameservers','   '],['nameservers',$hosts],['names
     $data=['name'=>'Valid new template','nameservers'=>'ns1.new.test',$field=>$value];
     $page->setActionData($data)->callMountedAction()->assertHasActionErrors([$field])->assertActionMounted('save');
     same($value,$page->get('mountedActions.0.data.'.$field),'Refused list input stays in its field');
-    same($before,[DnsTemplate::count(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count(),$profile->fresh()->getRawOriginal()],'Refused lists change no profile or audit');
+    same($before,[DnsTemplate::count(),DB::table('domains_events')->count(),$profile->fresh()->getRawOriginal()],'Refused lists change no profile or audit');
 }
 // The save independently refuses a duplicate with a current, valid review ticket.
 $writes=new Writes();$ticket=Writes::ticket($manager->id,0,0,'save');
 $refused=false;try{$writes->run($manager,0,'save',$ticket,'Synthetic duplicate refusal',['name'=>$profile->name,'nameservers'=>'ns1.new.test']);}catch(DomainException){$refused=true;}
 expect($refused,'The write refuses a duplicate name');
-same($before,[DnsTemplate::count(),\Paymenter\Extensions\Servers\Domains\Models\DomainAudit::count(),$profile->fresh()->getRawOriginal()],'Duplicate write changes no profile or audit');
+same($before,[DnsTemplate::count(),DB::table('domains_events')->count(),$profile->fresh()->getRawOriginal()],'Duplicate write changes no profile or audit');
 $other=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Other template','nameservers'=>['ns1.other.test'],'edited_by'=>$manager->id,'reason'=>'Synthetic other']));
 $refused=false;try{Writes::requireUniqueName($other->name,(int)$profile->id);}catch(DomainException){$refused=true;}
 expect($refused,'Editing to another template name is refused while excluding the current ID');

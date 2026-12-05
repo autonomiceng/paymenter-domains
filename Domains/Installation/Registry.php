@@ -3,15 +3,15 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Installation;
 
+use Paymenter\Extensions\Servers\Domains\Audit\EventSchema;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema;
 use Paymenter\Extensions\Servers\Domains\Management\Records\{DnsTemplateClaimsSchema, DnsTemplatesSchema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceAlertSchema,BalanceSchema,
-    DomainAuditSchema,
     EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
-    ReminderSchema,RetentionSchema,RuntimeSchema,StaffAlertSchema,StaffAuditSchema,
+    ReminderSchema,RetentionSchema,RuntimeSchema,StaffAlertSchema,
     UserDeletionSchema};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicQuotaSchema;
 
@@ -28,13 +28,12 @@ final class Registry
         ObservationSchema::class,
         ReminderSchema::class,
         RuntimeSchema::class,
-        DomainAuditSchema::class,
+        EventSchema::class,
         DnsTemplatesSchema::class,
         NativeIntentSchema::class,
         BalanceSchema::class,
         PublicQuotaSchema::class,
         DnsTemplateClaimsSchema::class,
-        StaffAuditSchema::class,
         UserDeletionSchema::class,
         EnomLiveCallSchema::class,
         StaffAlertSchema::class,

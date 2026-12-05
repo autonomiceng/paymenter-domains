@@ -2,14 +2,14 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Holding\Retention;
-use App\Models\{Server,User};
+use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
-use Paymenter\Extensions\Servers\Domains\Services\{AuditEvents, OperationClaims, RetentionSchema};
+use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims, RetentionSchema};
 /** Each cursor claim commits before row work. A crash skips only until the next pass; each move is atomic. */
 final class HistoryRetention
 {
-    public const TABLES=['domain_audit'=>'domains_audit','audit_events'=>'domains_audit_archives','reminders'=>'domains_reminder_deliveries'];
+    public const TABLES=['reminders'=>'domains_reminder_deliveries'];
     public static function cutoff(int $now,int $months): int
     {return \Carbon\CarbonImmutable::createFromTimestampUTC($now)->subMonthsNoOverflow($months)->getTimestamp();}
     public static function replayed(string $family,string $key): bool
@@ -37,17 +37,11 @@ final class HistoryRetention
         $rows=self::claim($family,DB::table($table),$limit);
         foreach($rows as $hint){DB::transaction(static function()use($family,$table,$hint,$now):void {
             // No lock on progress survives into owner locks. Never lock two owners in one row transaction.
-            if($family==='audit_events'){
-                if(!Server::whereKey($hint->server_id)->lockForUpdate()->exists()){self::issue($family,$hint->id,'missing_server');return;}
-            }else{
-                $owner=$hint->user_id??($family==='reminders'?Domain::find($hint->domain_id)?->user_id:null);
-                if($family==='reminders'&&$owner===null){self::issue($family,$hint->id,'missing_domain');return;}
-                if($owner!==null&&!User::whereKey($owner)->lockForUpdate()->exists()){self::issue($family,$hint->id,'missing_owner');return;}
-                if($family==='reminders'){
-                    $domain=Domain::whereKey($hint->domain_id)->lockForUpdate()->first();
-                    if(!$domain||(int)$domain->user_id!==(int)$owner){self::issue($family,$hint->id,'changed_owner');return;}
-                }
-            }
+            $owner=Domain::find($hint->domain_id)?->user_id;
+            if($owner===null){self::issue($family,$hint->id,'missing_domain');return;}
+            if(!User::whereKey($owner)->lockForUpdate()->exists()){self::issue($family,$hint->id,'missing_owner');return;}
+            $domain=Domain::whereKey($hint->domain_id)->lockForUpdate()->first();
+            if(!$domain||(int)$domain->user_id!==(int)$owner){self::issue($family,$hint->id,'changed_owner');return;}
             $query=DB::table($table)->where('id',$hint->id);$row=(clone $query)->lockForUpdate()->first();if(!$row){return;}
             // Current owner changes are not classified from an earlier hint.
             foreach(['user_id','server_id','domain_id'] as $key){if(isset($hint->$key)&&($row->$key??null)!==$hint->$key){return;}}
@@ -56,11 +50,7 @@ final class HistoryRetention
             if($at===null){return;} // Current authority or unresolved work.
             DB::table(RetentionSchema::MARKS)->where('family',$family)->where('source_id',$row->id)->update(['reason'=>null]);
             if($at>=self::cutoff($now,13)){return;}
-            if($family==='reminders'){self::remember('reminder',$row->delivery_key);}
-            if($family==='audit_events'){
-                self::remember('audit_event',$row->event_key);
-                self::remember('audit_event_data',AuditEvents::retentionDigest($row->event_key,(int)$row->server_id,$row->family,json_decode(Crypt::decryptString($row->payload),true,32,JSON_THROW_ON_ERROR)));
-            }
+            self::remember('reminder',$row->delivery_key);
             DB::table(RetentionSchema::COLD)->insert(['family'=>$family,'source_id'=>$row->id,'user_id'=>$row->user_id??null,'occurred_at'=>$at,
                 'delete_after'=>\Carbon\CarbonImmutable::createFromTimestampUTC($at)->addYearsNoOverflow(3)->getTimestamp(),
                 'payload'=>Crypt::encryptString(json_encode(['row'=>$row],JSON_THROW_ON_ERROR))]);
