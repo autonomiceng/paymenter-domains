@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ObservationWork,Refunds,RenewalReplacements,StaffOperationReview,StaffOperations};
 $all[]=Staff::COSTS;$staff->role->update(['permissions'=>$all]);
-\Paymenter\Extensions\Servers\Domains\Services\StaffAlertSchema::install();
+\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 $alertFailure=$held('staff-alert-failure-placeholder.com');$creditBefore=$credit();$recipientFailed=false;
 DB::listen(static function($query)use(&$recipientFailed):void {
     if(!$recipientFailed&&str_contains($query->sql,'from "users"')&&str_contains($query->sql,'limit 100')){

@@ -118,7 +118,7 @@ $before=count($GLOBALS['enomWire']['forms']);Livewire::actingAs($staff)->test(Pa
     ->callAction('checkBalance')->assertNotified('Balance updated');
 same($before+1,count($GLOBALS['enomWire']['forms']),'Staff Refresh now makes one counted balance read');
 same('GetBalance',$GLOBALS['enomWire']['forms'][array_key_last($GLOBALS['enomWire']['forms'])]['Command'],'Existing staff Refresh now reads the opted-in TEST balance');
-$manualBalance=DB::table(Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::TABLE)->where('server_id',$server->id)->where('account_fingerprint',$binding->fingerprint)->first();
+$manualBalance=fixtureBalance((int) $server->id);
 same(['manual','USD',null],[$manualBalance->source,$manualBalance->currency,$manualBalance->last_error_code],'Staff balance action records fresh USD evidence');
 config(['domains.enom_writes.renewal'=>true]);
 $write('processing',['enabled'=>true,'confirmed'=>true]);$write('publish',[],$tld->id);

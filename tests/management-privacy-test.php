@@ -31,7 +31,7 @@ same('awaiting_payment',$management->run($op->id,$driver)->state,'Unpaid invoice
 commerceReject(fn()=>$invoice->items()->create(['price'=>'1.00','quantity'=>1,'description'=>'foreign']));commerceReject(fn()=>$item->update(['price'=>'0.00']));commerceReject(fn()=>$invoice->update(['user_id'=>commerceUser()->id]));
 $pay($op);$state->cost='8.00';$state->balance='100';
 same('succeeded',$management->run($op->id,$driver)->state,'Paid privacy confirms full year and captured order');same('7001',$op->fresh()->attempt['management_ack']['order_id'],'Write order retained separately from domain acquisition');same(true,ManagementEvidence::resolved($op->fresh(),$d),'Privacy completion proof accepted');same(null,$d->service->fresh()->expires_at,'Privacy never annualizes native service');
-$balanceRow=DB::table('domains_registrar_balances')->where('server_id',$op->server_id)->where('account_fingerprint',$op->account_fingerprint)->sole();
+$balanceRow=fixtureBalance((int) $op->server_id);
 same(['100.00','USD',null,'preflight'],[$balanceRow->amount,$balanceRow->currency,$balanceRow->last_error_code,$balanceRow->source],'Successful privacy preflight retains exact balance without failure');
 same(1,count(array_filter($state->calls,fn($call)=>$call[0]==='GetBalance')),'Privacy preparation makes exactly one balance exchange');
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>'2031-01-01']);same($item->description,$item->fresh()->description,'Domain expiry change never rewrites independent privacy cover');DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>'2027-10-18']);
@@ -53,7 +53,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action) {
         same('held',$result->state,'Unrepresentable balance never permits paid privacy');
         same(0,count(array_filter($state->calls,fn($v)=>in_array($v[0],['PurchaseServices','RenewServices'],true))),'Invalid balance sends no privacy write');
     }
-    $row=DB::table('domains_registrar_balances')->where('server_id',$op->server_id)->sole();
+    $row=fixtureBalance((int) $op->server_id);
     same('read_failed',$row->last_error_code,'Recording and spending agree on unknown balance');
 }
 $state->balance='100.00';

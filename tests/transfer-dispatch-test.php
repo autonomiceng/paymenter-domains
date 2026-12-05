@@ -21,7 +21,7 @@ expect($interleaved,'Auth-code save interleaves before dispatch pacing is writte
 same($clock->now()->getTimestamp()+60,(int)\Illuminate\Support\Facades\DB::table('domains_runtime_operations')->where('operation_id',$waiting->id)->value('due_at'),'Saved code retains ready-work pacing rather than missing-code backoff');
 $assertTransferGuards(0);
 $assertTransferDispatch(0);
-$balanceRow=Illuminate\Support\Facades\DB::table('domains_registrar_balances')->where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->sole();
+$balanceRow=fixtureBalance((int) $binding->serverId);
 same(['100.00','USD',null,'preflight'],[$balanceRow->amount,$balanceRow->currency,$balanceRow->last_error_code,$balanceRow->source],'Successful transfer preflight retains exact account balance');
 same(2,$state->reads,'Transfer performs exactly two fresh preflight reader acquisitions');
 foreach(array_slice($state->readers,-2) as $reader){same(1,count(array_filter($reader->calls,fn($call)=>$call==='balance')),'Each transfer observation reads balance exactly once');}

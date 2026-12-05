@@ -41,13 +41,22 @@ final class Audit
     }
     public static function closeNotice(int $id,string $kind,int $now): bool
     {
-        if(!in_array($kind,['notice_accepted','notice_suppressed','notice_reviewed'],true)){throw new \InvalidArgumentException('Invalid notice outcome.');}
+        if(!in_array($kind,['notice_accepted','notice_suppressed','notice_reviewed','balance_recovered'],true)){throw new \InvalidArgumentException('Invalid notice outcome.');}
         return DB::transaction(static function()use($id,$kind,$now):bool {
-            $q=DB::table(self::TABLE)->where('id',$id)->where('kind','notice_open');$r=(clone $q)->lockForUpdate()->first();
+            $q=DB::table(self::TABLE)->where('id',$id);
+            if($kind==='balance_recovered'){$q->where('subject_type','account')->whereIn('kind',['notice_open','notice_accepted']);}else{$q->where('kind','notice_open');}
+            $r=(clone $q)->lockForUpdate()->first();
             if(!$r){return false;}
             $entry=self::details($r);$entry['at']=gmdate(DATE_ATOM,$now);
             return $q->update(['kind'=>$kind,'occurred_at'=>gmdate('Y-m-d H:i:s',$now),'details'=>Crypt::encryptString(json_encode($entry,JSON_THROW_ON_ERROR))])===1;
         });
+    }
+    public static function deferNotice(object $row,int $now): void
+    {
+        $entry=self::details($row);$attempts=min(6,(int)($entry['attempts']??0));
+        $entry['attempts']=$attempts+1;$entry['retry_at']=$now+min(3600,60*(2**$attempts));
+        DB::table(self::TABLE)->where('id',$row->id)->where('kind','notice_open')
+            ->update(['details'=>Crypt::encryptString(json_encode($entry,JSON_THROW_ON_ERROR))]);
     }
     public static function openNotices(int $domain,int $owner): \Illuminate\Database\Query\Builder
     {return DB::table(self::TABLE)->where('subject_type','domain')->where('subject_id',$domain)->where('owner_id',$owner)->where('kind','notice_open');}

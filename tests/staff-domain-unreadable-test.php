@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementForms;
 $pages=[\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::class,\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,\Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarBalances::class,\Paymenter\Extensions\Servers\Domains\Admin\Pages\ActivationStatus::class];
 $panel=\Filament\Facades\Filament::getCurrentPanel();$panel->pages($pages);
 \Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel,$pages){foreach($pages as $page){$page::registerRoutes($panel);}});app('router')->getRoutes()->refreshNameLookups();
-\Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::install();\Paymenter\Extensions\Servers\Domains\Services\BalanceAlertSchema::install();ObservationSchema::install();
+ObservationSchema::install();
 $hot=storage_path('framework/domains-assets-hot');file_put_contents($hot,'http://assets.example.test');app(\Illuminate\Foundation\Vite::class)->useHotFile($hot);
 $unreadable=[];$check=static function(string $label,\Closure $run)use(&$unreadable):void{try{$run();}catch(\Throwable $e){$unreadable[$label]=$e::class.': '.$e->getMessage();fwrite(STDERR,$label.': '.$unreadable[$label]."\n");}};
 $stored=$d->fresh()->getRawOriginal('renewal_policy');DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>'batch6-explicit-unreadable-fixture']);

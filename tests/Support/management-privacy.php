@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/management.php';
 require __DIR__.'/staff-panel.php';
-\Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::install();
+
 use App\Models\{Invoice,InvoiceItem,InvoiceTransaction,Role};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence,Refunds};

@@ -57,6 +57,7 @@ final class FoundationSchema extends TableSchema
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
                 $t->json('catalogue_defaults')->nullable();
+                $t->json('balance_observation')->nullable();
                 $t->unique(['server_id']);
             },
         ];

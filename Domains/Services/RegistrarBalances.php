@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,StaffAlert};
+use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Contracts\ReadLimiter, Money\MoneyDisplay};
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
@@ -15,7 +16,7 @@ final readonly class RegistrarBalances
     {
         Staff::requireView();OperationClaims::outside();
         $a=Account::where('server_id',$serverId)->sole();
-        if(!$this->claim($a,'manual_due_at',60)){return 'rate_limited';}
+        if(!AccountReadBudget::claimBalance($a,'manual_due_at',$this->clock->now()->getTimestamp(),60)){return 'rate_limited';}
         // Recheck current permission after the durable claim, immediately before any provider read.
         Staff::requireView();return $this->read($a,'manual',RequestOrigin::Interactive);
     }
@@ -25,36 +26,11 @@ final readonly class RegistrarBalances
         $binding=AccountBindings::binding($account);
         // TEST remains manual-only. Live reads need the reviewed account/site deployment, not a write opt-in.
         if(TestCatalogue::testDeployment($binding)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
-        if(!Schema::hasTable(BalanceSchema::TABLE)){return;}
-        $claimedUntil=$this->claim($account,'daily_due_at',86400);
-        if($claimedUntil!==null){
-            if($this->read($account,'daily',RequestOrigin::Background)==='rate_limited'){
-                // No provider request was made. Retry a later turn without burning a full day.
-                $this->retryDaily($account,$claimedUntil);return;
-            }
-            $this->armAlert($account);
+        $claimedUntil=AccountReadBudget::claimBalance($account,'daily_due_at',$this->clock->now()->getTimestamp(),86400);
+        if($claimedUntil!==null&&$this->read($account,'daily',RequestOrigin::Background)==='rate_limited'){
+            AccountReadBudget::retryBalance($account,$claimedUntil,$this->clock->now()->getTimestamp());return;
         }
-        $this->alert($account);
-    }
-    private function retryDaily(Account $account,int $claimedUntil): void
-    {
-        DB::table(BalanceSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-            ->where('daily_due_at',$claimedUntil)->update(['daily_due_at'=>$this->clock->now()->getTimestamp()+60]);
-    }
-    private function claim(Account $account,string $field,int $seconds): ?int
-    {
-        return DB::transaction(function()use($account,$field,$seconds):?int {
-            $a=Account::where('server_id',$account->server_id)->lockForUpdate()->sole();
-            AccountBindings::binding($account)->requireMatch(AccountBindings::binding($a));
-            $q=DB::table(BalanceSchema::TABLE)->where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint);
-            $row=(clone $q)->lockForUpdate()->first();$now=$this->clock->now()->getTimestamp();
-            $live=$a->registrar_key==='enom'&&$a->environment==='live';
-            // A scheduled Live read and repeated manual checks share one durable one-minute claim.
-            if($row&&((int)$row->$field>$now||$live&&(int)$row->manual_due_at>$now)){return null;}
-            $values=[$field=>$now+$seconds]+($live?['manual_due_at'=>$now+60]:[]);
-            if($row){$q->update($values);}else{DB::table(BalanceSchema::TABLE)->insert(['server_id'=>$a->server_id,'account_fingerprint'=>$a->account_fingerprint,...$values]);}
-            return $now+$seconds;
-        });
+        self::alert($account,$this->clock->now());
     }
     private function read(Account $account,string $source,RequestOrigin $origin): string
     {
@@ -77,7 +53,7 @@ final readonly class RegistrarBalances
     }
     public static function facts(Account $a,\DateTimeImmutable $now): array
     {
-        $row=DB::table(BalanceSchema::TABLE)->where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)->first();
+        $saved=Account::whereKey($a->id)->value('balance_observation');$row=$saved===null?null:(object)$saved;
         // A native credential edit is not account verification. Retain the cache, but never
         // display its amount while the current server configuration cannot prove this binding.
         $available=app(AccountBindings::class)->configurationAvailable((int)$a->server_id);
@@ -96,67 +72,37 @@ final readonly class RegistrarBalances
      * check that ran and failed (or can't be shown) reads Couldn't read. */
     private static function missing(?object $row): \Paymenter\Extensions\Servers\Domains\Presentation\State
     { return $row===null||((int)$row->attempted_at===0&&!$row->read_at)?\Paymenter\Extensions\Servers\Domains\Presentation\State::NotReadYet:\Paymenter\Extensions\Servers\Domains\Presentation\State::CouldntRead; }
-    private function armAlert(Account $account): void
+    /** The verified read, not a later delivery retry, owns the episode boundary. Called with the account locked. */
+    public static function observe(Account $a,string $amount,\DateTimeImmutable $at): void
     {
-        if(!Schema::hasTable(BalanceAlertSchema::TABLE)){return;}
-        DB::transaction(function()use($account):void {
-            $current=Account::where('server_id',$account->server_id)->lockForUpdate()->sole();
-            AccountBindings::binding($account)->requireMatch(AccountBindings::binding($current));
-            $balance=DB::table(BalanceSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->lockForUpdate()->firstOrFail();
-            $q=DB::table(BalanceAlertSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint);
-            $row=(clone$q)->lockForUpdate()->first();$day=$this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
-            if($balance->notified_on===$day){if($row){$q->update(['pending_day'=>null,'claim'=>null]);}return;}
-            if($row&&$row->pending_day===$day){return;}
-            $values=['pending_day'=>$day,'retry_at'=>0,'attempts'=>0,'claim'=>null];
-            if($row){$q->update($values);}else{DB::table(BalanceAlertSchema::TABLE)->insert($values+['server_id'=>$account->server_id,'account_fingerprint'=>$account->account_fingerprint]);}
-        });
+        if(!Schema::hasTable(Audit::TABLE)||TestCatalogue::testDeployment(AccountBindings::binding($a))
+            ||!app(AccountBindings::class)->configurationAvailable((int)$a->server_id)){return;}
+        $forecast=BalanceForecast::for($a,$at);
+        $episode=Audit::rows('account',$a->id,null,1,true)->first();
+        $active=$episode&&in_array($episode->kind,['notice_open','notice_accepted'],true);
+        if(BalanceForecast::compare($amount,$forecast['total'])<0){
+            if(!$active){Audit::append($a->id,'notice_open',['at'=>$at],bin2hex(random_bytes(32)),'account');}
+            DB::afterCommit(static fn()=>self::alert($a,$at));
+        }elseif($active&&$forecast['unknown']===0){Audit::closeNotice($episode->id,'balance_recovered',$at->getTimestamp());}
     }
-    private static function balanceStamp(object $row): array
-    {return [$row->amount,$row->currency,$row->read_at,$row->attempted_at,$row->last_error_code];}
-    private function alert(Account $account): void
+    private static function alert(Account $account,\DateTimeImmutable $at): void
     {
-        if(!Schema::hasTable(BalanceAlertSchema::TABLE)){return;}
-        if(!DB::table(BalanceAlertSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-            ->whereNotNull('pending_day')->where('retry_at','<=',$this->clock->now()->getTimestamp())->exists()){return;}
-        $pending=DB::transaction(function()use($account):?array {
-            $current=Account::where('server_id',$account->server_id)->lockForUpdate()->sole();
-            AccountBindings::binding($account)->requireMatch(AccountBindings::binding($current));
-            $balance=DB::table(BalanceSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->lockForUpdate()->first();
-            $q=DB::table(BalanceAlertSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint);
-            $row=(clone$q)->lockForUpdate()->first();$now=$this->clock->now()->getTimestamp();
-            if(!$balance||!$row||$row->pending_day===null||(int)$row->retry_at>$now){return null;}
-            if($balance->notified_on===$row->pending_day){$q->update(['pending_day'=>null,'claim'=>null]);return null;}
-            $attempts=max(0,min((int)$row->attempts,6));$token=bin2hex(random_bytes(16));
-            $q->update(['attempts'=>$attempts+1,'retry_at'=>$now+min(3600,60*(2**$attempts)),'claim'=>$token]);
-            return ['day'=>$row->pending_day,'token'=>$token,'attempts'=>$attempts+1,'stamp'=>self::balanceStamp($balance)];
-        });
-        if($pending===null){return;}
         try{
-            $current=Account::where('server_id',$account->server_id)->sole();
-            AccountBindings::binding($account)->requireMatch(AccountBindings::binding($current));
-            if(!self::facts($current,$this->clock->now())['low']||$this->notify($current,$pending)){
-                DB::table(BalanceAlertSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)
-                    ->where('pending_day',$pending['day'])->where('claim',$pending['token'])->update(['pending_day'=>null,'claim'=>null]);
-            }
-        }catch(\Throwable){
-            if($pending['attempts']===1){try{\Illuminate\Support\Facades\Log::warning('Registrar balance alert will be retried.');}catch(\Throwable){}}
-        }
-    }
-    private function notify(Account $account,array $pending): bool
-    {
-        return DB::transaction(function()use($account,$pending):bool {
-            $current=Account::where('server_id',$account->server_id)->lockForUpdate()->sole();
-            AccountBindings::binding($account)->requireMatch(AccountBindings::binding($current));
-            $q=DB::table(BalanceSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint);
-            $r=(clone$q)->lockForUpdate()->firstOrFail();$day=$this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d');
-            $alert=DB::table(BalanceAlertSchema::TABLE)->where('server_id',$account->server_id)->where('account_fingerprint',$account->account_fingerprint)->lockForUpdate()->first();
-            if(!$alert||$alert->pending_day!==$pending['day']||$alert->claim!==$pending['token']||self::balanceStamp($r)!==$pending['stamp']){return false;}
-            if($r->notified_on===$day){return true;}
-            $name=\App\Models\Server::whereKey($account->server_id)->value('name')?:'Registrar account';
-            if(StaffAlert::send('Low balance',$name.' balance is below renewals due in 30 days.','filament.admin.pages.registrars',Staff::VIEW,'balance:'.$account->server_id.':'.$account->account_fingerprint.':'.$day)){
-                $q->update(['notified_on'=>$day]);return true;
-            }
-            return false;
-        });
+            if(!Schema::hasTable(Audit::TABLE)||!Audit::rows('account',$account->id,'notice_open',1)->first()){return;}
+            DB::transaction(static function()use($account,$at):void {
+                $a=Account::whereKey($account->id)->lockForUpdate()->sole();
+                AccountBindings::binding($account)->requireMatch(AccountBindings::binding($a));
+                if(TestCatalogue::testDeployment(AccountBindings::binding($a))||!app(AccountBindings::class)->configurationAvailable((int)$a->server_id)){return;}
+                $row=Audit::rows('account',$a->id,'notice_open',1,true)->first();$now=$at->getTimestamp();
+                if(!$row||($now<(Audit::details($row)['retry_at']??0))){return;}
+                Audit::deferNotice($row,$now);
+                $name=\App\Models\Server::whereKey($a->server_id)->value('name')?:'Registrar account';
+                try{
+                    if(StaffAlert::send('Low balance',$name.' balance is below renewals due in 30 days.','filament.admin.pages.registrars',Staff::VIEW,'balance:'.$row->notice_key)){
+                        Audit::closeNotice($row->id,'notice_accepted',$now);
+                    }
+                }catch(\Throwable){\Illuminate\Support\Facades\Log::warning('Registrar balance alert will be retried.');}
+            });
+        }catch(\Throwable){\Illuminate\Support\Facades\Log::warning('Registrar balance alert will be retried.');}
     }
 }

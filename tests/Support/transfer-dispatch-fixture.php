@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/acquisition-evidence-fixture.php';
 require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/transfer-fixture.php';
-\Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::install();
+
 use Paymenter\Extensions\Servers\Domains\Services\RefundProof;
 $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$makeTransfer,&$engine,$refunds,$user,&$bridge,&$binding,$clock): void {
     foreach (['ok','301','302','lost','malformed'] as $mode) {

@@ -12,22 +12,22 @@ use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime,RuntimeP
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 // Start through the authentic current fresh initializer before exercising retained lifecycle.
 $entry=new Domains([]);$entry->installed(); // The native entry performs fresh initialization and verifies every schema.
-$receipts=\Paymenter\Extensions\Servers\Domains\Services\StaffAlertSchema::TABLE;
-DB::table($receipts)->insert(['delivery_key'=>str_repeat('a',64),'user_id'=>1,'notification_id'=>2]);
+$receipts=\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE;
+DB::table($receipts)->insert(['notice_key'=>str_repeat('a',64),'subject_type'=>'inbox','subject_id'=>1,'kind'=>'inbox_notice']);
 // Each retained receipt refusal uses its own restored fixture.
-$receiptSchema=\Paymenter\Extensions\Servers\Domains\Services\StaffAlertSchema::class;
+$receiptSchema=\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::class;
 $receiptRecord=DB::table('migrations')->where('migration',Installation::BASELINE)->sole();
 DB::table('migrations')->where('id',$receiptRecord->id)->delete();
 $receiptRefused=false;
 try{$entry->installed();}catch(DomainException $e){$receiptRefused=true;}
 expect($receiptRefused,'Receipt storage without migration history refuses installation');
 DB::table('migrations')->insert((array)$receiptRecord);
-Schema::table($receipts,fn($b)=>$b->dropColumn('notification_id'));
+Schema::table($receipts,fn($b)=>$b->dropColumn('details'));
 $receiptRefused=false;
 try{$entry->installed();}catch(RuntimeException $e){same('Retained Domains schema mismatch: '.$receipts,$e->getMessage(),'Receipt schema refusal is specific');$receiptRefused=true;}
 expect($receiptRefused,'Recorded receipt storage with a missing column refuses installation');
 Schema::drop($receipts);$receiptSchema::install();
-DB::table($receipts)->insert(['delivery_key'=>str_repeat('a',64),'user_id'=>1,'notification_id'=>2]);
+DB::table($receipts)->insert(['notice_key'=>str_repeat('a',64),'subject_type'=>'inbox','subject_id'=>1,'kind'=>'inbox_notice']);
 $retainedReceipt = (array) DB::table($receipts)->sole();
 $entry->upgraded('0.0.1');$entry->uninstalled();$entry->installed();
 $rollbackRefused = false;

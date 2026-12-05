@@ -10,6 +10,6 @@ $nativeSuccessful=false;
 DB::flushQueryLog();DB::enableQueryLog();
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful();
 $queries=DB::getQueryLog();DB::disableQueryLog();
-$balanceReads=count(array_filter($queries,static fn(array $q):bool=>str_contains($q['query'],'from "domains_registrar_balances"')));
+$balanceReads=count(array_filter($queries,static fn(array $q):bool=>str_contains($q['query'],'select "balance_observation" from "domains_accounts"')));
 same(1,$balanceReads,'One balance and forecast per account page render');
 $nativeSuccessful=true;

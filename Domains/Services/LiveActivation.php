@@ -25,7 +25,7 @@ final class LiveActivation
             $balance?$this->balance($a):null,$balance?$this->workerReady():null],JSON_THROW_ON_ERROR));
     }
     public function balance(Account $a): ?object
-    {return Schema::hasTable(BalanceSchema::TABLE)?DB::table(BalanceSchema::TABLE)->where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)->select(['amount','currency','read_at','last_error_code'])->first():null;}
+    {return ($saved=Account::whereKey($a->id)->value('balance_observation'))===null?null:(object)$saved;}
     private function workerReady(): bool
     {
         if(!Schema::hasTable('domains_runtime_turns')){return false;}

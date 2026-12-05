@@ -6,14 +6,13 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RegistrarFacts;
-use Paymenter\Extensions\Servers\Domains\Services\BalanceSchema;
 
 $registrarsPart='list';require __DIR__.'/Support/registrar-pages.php';
 $nativeSuccessful=false;
 // A worker using old credentials and a failed balance check are separate problems staff must see.
 $server=Server::findOrFail($enom->server_id);
 same(1,DB::table('domains_runtime_turns')->where('server_id',$server->id)->update(['account_fingerprint'=>str_repeat('0',64),'finished_at'=>$clock->now()->getTimestamp()]),'Account enrollment supplies the runtime turn');
-DB::table(BalanceSchema::TABLE)->where('server_id',$server->id)->where('account_fingerprint',$enom->account_fingerprint)->update(['last_error_code'=>'read_failed']);
+fixtureBalance((int) $server->id,['last_error_code'=>'read_failed']);
 expect($bindings->configurationAvailable((int)$server->id),'Saved credentials still match while the worker turn is stale');
 $reason=RegistrarFacts::status($server,$enom)['reason'];$cause=RegistrarFacts::balance($enom)['cause'];
 expect($reason!==null&&$cause!==null,'The stale turn and failed balance each have a cause');

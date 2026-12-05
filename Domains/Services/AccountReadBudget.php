@@ -59,6 +59,25 @@ final class AccountReadBudget implements ReadLimiter
         if ($token===null) { throw new ReadDeferred('Account read budget unavailable.'); }
         return $token;
     }
+    public static function claimBalance(Account $account,string $field,int $now,int $seconds): ?int
+    {
+        return DB::transaction(static function()use($account,$field,$now,$seconds):?int {
+            $a=Account::whereKey($account->id)->lockForUpdate()->sole();
+            AccountBindings::binding($account)->requireMatch(AccountBindings::binding($a));
+            $q=DB::table('domains_read_budgets')->where('server_id',$a->server_id);
+            $row=(clone $q)->lockForUpdate()->first();
+            $shared=$a->registrar_key==='enom'&&$a->environment==='live';
+            if($row&&($row->account_fingerprint!==$a->account_fingerprint||$row->$field>$now||$shared&&$row->manual_due_at>$now)){return null;}
+            $values=[$field=>$now+$seconds]+($shared?['manual_due_at'=>$now+60]:[]);
+            if($row){$q->update($values);}else{DB::table('domains_read_budgets')->insert($values+['server_id'=>$a->server_id,'account_fingerprint'=>$a->account_fingerprint,'window_at'=>$now*1000000,'leases'=>'[]']);}
+            return $now+$seconds;
+        });
+    }
+    public static function retryBalance(Account $a,int $claimedUntil,int $now): void
+    {
+        DB::table('domains_read_budgets')->where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
+            ->where('daily_due_at',$claimedUntil)->update(['daily_due_at'=>$now+60]);
+    }
     /** Lease key of a waiting Enom search. It never counts as a lease of its own. */
     public const WAITING='search_waiting';
     /** Longer than one search admission pause, shorter than a background retry. */

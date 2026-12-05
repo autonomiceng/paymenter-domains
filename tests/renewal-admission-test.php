@@ -2,7 +2,7 @@
 // Enom 444f31c renewal-admission/observation-integration scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/reconciliation-fixture.php';
-\Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::install();
+
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities, CostUnit, DateEvidence, Disposition, DomainSnapshot, DriverResult, Environment, Evidence, ExpiryPrecision, Money, Query, QuoteEvidence, RenewalCode, RenewalRequest, RenewalStatus, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -63,7 +63,7 @@ $decision = $check(); same(RenewalCode::Admitted, $decision->code, 'Ordinary kno
 same(RenewalStatus::Ordinary, $decision->status, 'Ordinary state retained'); same('8.9500', $decision->cost->amount, 'Exact cost retained');
 $admissionReads = [ReadCommand::Info, ReadCommand::RenewalInfo, ReadCommand::Check, ReadCommand::Info, ReadCommand::Renewal, ReadCommand::Balance];
 same($admissionReads, $state->calls, 'Ordinary renewal uses exactly six fresh reads');
-$balanceRow=DB::table('domains_registrar_balances')->where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->sole();
+$balanceRow=fixtureBalance((int) $binding->serverId);
 same(['100.00','USD',null,'renewal'],[$balanceRow->amount,$balanceRow->currency,$balanceRow->last_error_code,$balanceRow->source],'Successful renewal retains exact balance');
 same(1,count(array_filter($state->calls,fn($call)=>$call===ReadCommand::Balance)),'Renewal admission has one balance exchange');
 

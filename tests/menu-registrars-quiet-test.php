@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 staffPanel();staffData();Auth::setUser(staffUser([Staff::VIEW]));
-\Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::install();
+
 $reads=[];DB::listen(function($query)use(&$reads):void{$reads[]=$query->sql;});
 same(null,RegistrarSetup::getNavigationBadge(),'No Registrars chip without a cheap saved answer');
 same([], $reads, 'Registrars does not load balances, accounts or a renewal forecast in the menu');

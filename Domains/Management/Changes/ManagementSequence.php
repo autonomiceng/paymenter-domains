@@ -117,7 +117,7 @@ final class ManagementSequence
     public static function configuration(array $l): string
     {
         return hash('sha256',json_encode([$l['domain']->user_id,$l['domain']->authority_generation,
-            $l['server']->getRawOriginal(),$l['account']->getRawOriginal(),
+            $l['server']->getRawOriginal(),$l['account']->authorityStampAttributes(),
             $l['settings']->map(fn($s)=>$s->getRawOriginal())->all()],JSON_THROW_ON_ERROR));
     }
     public static function currentConfiguration(\Paymenter\Extensions\Servers\Domains\Models\Domain $d): string

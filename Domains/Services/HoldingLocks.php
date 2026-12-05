@@ -62,8 +62,12 @@ final class HoldingLocks
             ->pluck('id')->map(static fn ($id) => (int) $id)->values()->all();
         $stampForHeldRows = static function () use ($rows, $identity_source, $invoiceId, $attemptIds): string {
             return hash('sha256', json_encode([
-                array_map(static fn ($row) => $row instanceof Operation ? RenewalProof::stampRow($row)
-                    : (method_exists($row, 'getRawOriginal') ? $row->getRawOriginal() : (array) $row), $rows),
+                array_map(static fn ($row) => match (true) {
+                    $row instanceof Account => $row->authorityStampAttributes(),
+                    $row instanceof Operation => RenewalProof::stampRow($row),
+                    method_exists($row, 'getRawOriginal') => $row->getRawOriginal(),
+                    default => (array) $row,
+                }, $rows),
                 $identity_source,
                 ...($invoiceId !== null ? [['invoice_scope' => $invoiceId]] : []),
                 ...($attemptIds ? [OperationAttempts::stamp($attemptIds)] : []),

@@ -20,6 +20,8 @@ final class ObservationSchema extends TableSchema
                 $t->unsignedInteger('used')->default(0);
                 $t->unsignedBigInteger('next_api_at')->default(0);
                 $t->text('leases');
+                $t->unsignedBigInteger('daily_due_at')->default(0);
+                $t->unsignedBigInteger('manual_due_at')->default(0);
             },
             'domains_observation_queues' => static function (Blueprint $t): void {
                 $t->id();

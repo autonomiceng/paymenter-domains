@@ -13,8 +13,12 @@ class Account extends Model
 
     protected $table = 'domains_accounts';
     protected $guarded = [];
-    protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults'];
-    protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean'];
+    protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults', 'balance_observation'];
+    protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean', 'balance_observation' => 'array'];
+
+    public function authorityStampAttributes(): array
+    { return array_diff_key($this->getRawOriginal(), ['balance_observation'=>true, 'updated_at'=>true]); }
+
     /** @internal AccountBindings only, after provider verification, explicit OTE enrollment or site/processing guards.
      * This narrow synchronous scope is not exposed through native forms or mass assignment.
      */
