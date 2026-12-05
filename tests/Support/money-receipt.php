@@ -13,7 +13,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
         foreach(self::$returns as $key=>$result){
             $excess=str_ends_with($key,':excess');
             $receipt=$excess?substr($key,0,-7):$result['receipt'];
-            if(($result['invoice_id']??(int)$invoice->id)!==(int)$invoice->id||!$invoice->transactions()->where('transaction_id',$receipt)->where('amount','>',0)->exists()){continue;}
+            if(isset($result['invoice_id'])?$result['invoice_id']!==(int)$invoice->id:!$invoice->transactions()->where('transaction_id',$receipt)->where('amount','>',0)->exists()){continue;}
             $ledger[]=[...$result,'invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'currency'=>$invoice->currency_code,
                 'payment_intent_id'=>$receipt,'allocation_key'=>$excess?'excess':$key,'return_key'=>$result['key']];
         }

@@ -65,10 +65,10 @@ foreach(['topup','return','unknown'] as $case){
     require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');MoneyReceiptGateway::$lost=false;
     $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
     InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.75','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_funds_closed']);
-    $refunds->creditRejected($op->id);$refunds->creditRejected($op->id);
+    $plan=static fn()=>array_map(fn($a)=>[$a['receipt'],$a['amount_minor']],\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::plans($op->fresh())[0]['allocations']??[]);$refunds->creditRejected($op->id);
+    same([[['receipt_funds_closed',75]],1,$before+50],[$plan(),MoneyReceiptGateway::$sends,$credit()],'The first attempt retains and sends the exact late receipt return');$refunds->creditRejected($op->id);
     $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$invoice->id);$own=array_values(array_filter($money['ledger'],fn($r)=>$r['payment_intent_id']==='receipt_funds_closed'));
-    same([true,[[75,'refunded']]],[$money['settled'],array_map(fn($r)=>[$r['amount_minor'],$r['state']],$own)],'The closed receipt has its own completed allocation');
-    same([['receipt_funds_closed',75]],array_map(fn($a)=>[$a['receipt'],$a['amount_minor']],\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::plans($op->fresh())[0]['allocations']),'The retained plan covers the exact late receipt');
+    same([true,[[75,'refunded']],[['receipt_funds_closed',75]]],[$money['settled'],array_map(fn($r)=>[$r['amount_minor'],$r['state']],$own),$plan()],'The closed receipt completes its own allocation; the repeat keeps the exact plan');
     same([1,$before+50],[MoneyReceiptGateway::$sends,$credit()],'Only the original payment returned this late receipt, with no second account credit');
     expect(!DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'The own return leaves no repair alert');
 
