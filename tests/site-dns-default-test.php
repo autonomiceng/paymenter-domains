@@ -33,6 +33,12 @@ $replacement=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Explicit replac
     'edited_by'=>$manager->id,'reason'=>'Synthetic site change']));
 SiteDnsDefault::save($manager,$replacement->id);
 SiteDnsDefault::save($manager,$default->id);
+fixtureBusinessChoice(SiteDnsDefault::KEY,'0'.$default->id,'string');
+same([$default->id,true,true],[SiteDnsDefault::profile()?->id,isset(SiteDnsDefault::marks()[$default->id]),SiteDnsDefault::uses($default->id)],'Saved reference selects, marks and protects the same template');
+DB::table('domains_dns_templates')->where('id',$default->id)->update(['enabled'=>false]);
+same([null,SiteDnsDefault::RETAINED],[SiteDnsDefault::profile(),SiteDnsDefault::usesRefusal($default->id)],'Unusable saved reference remains protected');
+SiteDnsDefault::save($manager,$replacement->id);same((string)$default->id,\Paymenter\Extensions\Servers\Domains\Audit\Audit::details(DB::table('domains_events')->where('kind','site_dns_default_changed')->latest('id')->first())['before_revision'],'Audit retains the prior unusable reference');
+DB::table('domains_dns_templates')->where('id',$default->id)->update(['enabled'=>true]);SiteDnsDefault::save($manager,$default->id);
 // Mount the actual pages to verify Missing and the one site-level writer with permission checks. The default is set
 staffPanel();
 $templates=\Paymenter\Extensions\Servers\Domains\Admin\Resources\RoutingProfileResource::class;
