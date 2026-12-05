@@ -54,7 +54,7 @@ final class SiteDnsDefault
             return DB::transaction(static function():bool {
                 Setting::where('settingable_type',(new \App\Models\Server)->getMorphClass())->where('key','domains_new_domain_dns_template')
                     ->whereIn('settingable_id',\App\Models\Server::where('extension','Domains')->select('id'))->delete();
-                BusinessSetting::singleton(true);
+                BusinessSetting::lock();
                 if(self::row(true)!==null){return false;} // Deployment changes never move a saved choice.
                 $names=config('domains.site_dns_default.nameservers');
                 if(!is_array($names) || !$names){return false;}
@@ -80,7 +80,7 @@ final class SiteDnsDefault
         self::authorize($actor);
         Cache::lock('domains-site-dns-default',30)->block(5,static function()use($actor,$id):void {
             DB::transaction(static function()use($actor,$id):void {
-                self::authorize($actor);BusinessSetting::singleton(true);
+                self::authorize($actor);BusinessSetting::lock();
                 $p=DnsTemplate::whereKey($id)->lockForUpdate()->first();
                 if(!($p?->enabled && $p->readProfile() !== null)){throw new \DomainException('Choose an enabled DNS template.');}
                 self::validateRegistrars($p->nameservers);

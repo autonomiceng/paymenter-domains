@@ -37,7 +37,7 @@ def exercise(command, php_args, env, scratch):
         proof = json.loads(result.stdout.decode().splitlines()[-1])
         if not proof['complete'] or (proof['case'], proof['action']) != (case, action):
             raise AssertionError('Wrong template lock proof for '+name)
-        expected_table = 'domains_business_settings' if case == 'late' else 'domains_dns_templates'
+        expected_table = 'settings' if case == 'late' else 'domains_dns_templates'
         if read_barrier(barriers/(name+'-lock-wait')) != expected_table:
             raise AssertionError('Registration settings lock wait was not observed for '+name)
         proofs.append(proof)
