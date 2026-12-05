@@ -2,17 +2,18 @@
 // Synthetic Enom 444f31c claim/seal regressions; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 $fixtureEnding = 'example.com';
-require __DIR__.'/Support/operation-fixture.php';
+require __DIR__.'/Support/reconciliation-fixture.php';
+require __DIR__.'/Support/WireLimit.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, OperationPreflight};
+use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, OperationPreflight, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AdmittedOperation, Capabilities, Capability, DispatchReadiness, Disposition, DriverResult, Evidence, Money, RequestContext, ResultReason, SendState, Support};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptToken, OperationAttempts, OperationWriter, Transition, WireOutcome};
-use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, DomainOperations, InvoiceBinding, OperationClaims};
+use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligibility, DomainOperations, EnomTestCallLimit, InvoiceBinding, OperationClaims, Runtime};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 // Recovery needs the real claim/seal/financial wiring, but checkout is identical in every row.
@@ -152,14 +153,29 @@ foreach ([44, 46] as $wait) {
     $clock->instant = $entry; $preflight->during = null;
 }
 // Late same-worker facts survive expiry or another worker's stale classification without reopening authority.
-foreach (['expired', 'swept'] as $late) {
+foreach (['expired', 'swept', 'read cap'] as $late) {
     $op = $recover(); $before = $writer->calls;
-    $writer->during = static function ($saved) use ($clock, $engine, $late): void {
+    $writer->during = static function ($saved) use ($clock, $engine, $late, $claims, $reconcile): void {
         $clock->instant = $clock->instant->modify('+361 seconds');
         if ($late !== 'expired') {
-            same('uncertain', $engine->execute($saved->id)->state, 'Concurrent worker quarantines stale claim');
+            if ($late === 'read cap') {
+                app()->instance(Runtime::class, new stdClass);
+                $limiter = new WireLimit(1);
+                $limiter->onAcquire = static function (): void { throw new EnomTestCallLimit('over_limit'); };
+                app()->instance(ReadLimiter::class, $limiter);
+                try {
+                    $checked = $reconcile->run($saved->id);
+                    same(['uncertain', 'enom_test_reconciliation_call_cap'], [$checked->state, $checked->safe_code], 'Read cap changes diagnostic after expiry');
+                } finally {
+                    app()->offsetUnset(Runtime::class); app()->offsetUnset(ReadLimiter::class);
+                }
+            } else {
+                same('uncertain', $engine->execute($saved->id)->state, 'Concurrent worker quarantines stale claim');
+            }
             $token = $saved->acquisitionAttemptFacts()->token;
             $stale = new AttemptToken($token->operationId, $token->stepId, $token->attemptId, $token->ordinal, str_repeat('e', 32));
+            $foreign = clone $saved; $foreign->acquisitionWorker = $stale;
+            $claims->finish($foreign);
             DB::transaction(static function () use ($saved, $clock, $stale): void {
                 Operation::whereKey($saved->id)->lockForUpdate()->firstOrFail();
                 same(Transition::Stale, OperationWriter::at($clock->now())->recordReply($stale, WireOutcome::unknown()), 'Foreign worker cannot record a late reply');
@@ -168,8 +184,9 @@ foreach (['expired', 'swept'] as $late) {
         }
     };
     $result = $engine->execute($op->id); same($before + 1, $writer->calls, 'Late response never resends');
-    same('uncertain', $result->state, 'Late response remains uncertain'); same('stale_claim', $result->safe_code, 'Late facts preserve quarantine');
-    same('unknown', $result->acquisitionAttempt()?->reply()['evidence']['execution']['disposition'], 'The matching late worker retains its normalized result');
+    same('uncertain', $result->state, 'Late response remains uncertain');
+    same('unknown', $result->acquisitionAttempt()?->reply()['evidence']['execution']['disposition'] ?? null, 'The matching late worker retains its normalized result');
+    same($late === 'read cap' ? 'enom_test_reconciliation_call_cap' : 'stale_claim', $result->safe_code, 'Late facts preserve quarantine');
     $clock->instant = $clock->instant->modify('-361 seconds'); $writer->during = null; $assertNoSend($result, 'uncertain');
 }
 foreach (['consume', 'binding'] as $failure) {
