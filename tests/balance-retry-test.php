@@ -183,8 +183,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 $delivery = \Paymenter\Extensions\Servers\Domains\Services\TransferPolling::schedule($op->fresh(),$clock->now()->getTimestamp())['next_read_at'];
                 $expectedDelay = \Paymenter\Extensions\Servers\Domains\Services\TransferPolling::delay(1);
             } else {
-                $dispatch->enqueue($op->id);
-                $delivery = DB::table('domains_runtime_operations')->where('operation_id',$op->id)->value('due_at');
+                $delivery = $op->fresh()->policy['status_check']['next_at'] ?? $clock->now()->getTimestamp();
                 $expectedDelay = 300;
             }
             $wait=$delivery-$clock->now()->getTimestamp();

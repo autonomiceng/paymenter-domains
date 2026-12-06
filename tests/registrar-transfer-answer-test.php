@@ -147,10 +147,9 @@ foreach ([true, false] as $checkFirst) {
     $closed = $charged->fresh();
     expect(TransferRejections::proved($closed, $closed->domain), 'The final answer settles the charged transfer and its refund');
     if (!$checkFirst) {
-        $schedule = DB::table('domains_runtime_operations')->where('operation_id', $closed->id);
-        $before = [$closed->policy['status_check'], $schedule->value('due_at')];
+        $before = $closed->policy['status_check'];
         $finished = $check->finish($closed, $read);
-        same($before, [$finished->policy['status_check'], $schedule->value('due_at')],
+        same($before, $finished->policy['status_check'],
             'A check finishing after the rejected transfer writes no status or schedule');
     }
 }
@@ -159,8 +158,7 @@ $late = $rejected('support-late-ownership', true);
 $step = new StepKey('transfer', 1);
 $sealed = OperationAttempts::sealed((int) $late->id, $step);
 $credit = static fn () => App\Models\Credit::where('user_id', $user->id)->sum('amount');
-$schedule = DB::table('domains_runtime_operations')->where('operation_id', $late->id);
-$snapshot = static fn ($op) => [$op->state, $op->policy, $op->funding, (array) $schedule->first(), $credit()];
+$snapshot = static fn ($op) => [$op->state, $op->policy, $op->funding, $credit()];
 $clock->instant = new DateTimeImmutable('@'.TransferPolling::schedule($late, $clock->now()->getTimestamp())['next_read_at']);
 $observe->fault = 'rejectowned';
 $observe->calls = [];
@@ -414,5 +412,20 @@ $replacement = PurchaseFinalAnswer::latest(OperationAttempts::sealed($finished->
 same([$final->id, $after->revision], [$replacement->replaces, $replacement->revision], 'A case explaining the status can replace the stale answer');
 expect(TransferRejections::proved($finished->fresh(), $finished->domain), 'The replacement restores reviewed rejection authority');
 same($cashBefore, [$credit(), MoneyReceiptGateway::$sends, InterruptedTransferReceiptGateway::$attempts], 'Recording the replacement does not move funds');
+
+$role->update(['permissions'=>[...$permissions,'admin.domains.fund']]);
+\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($user->id,$staff,true,'Complimentary closure',$clock);
+$comp = $rejected('complimentary-deferred',true);
+same('complimentary',$comp->funding_basis,'Zero receipt transfer fixture');
+$busy = 2;
+App\Models\Service::updating(static function($service) use ($comp,&$busy): void {
+    if($service->id===$comp->service_id && $service->status==='cancelled' && $busy>0){$busy--;throw new \Illuminate\Database\DeadlockException('Synthetic contention');}
+});
+$before = $credit();
+$settings->run($review($comp), [...$answer($comp),'charge'=>'7.00','registrar_refund'=>'1.05'], $clock->now());
+same(['rejected',0],[$comp->fresh()->state,$busy],'The answer commits before deferred closure');
+expect($comp->domain->service->fresh()->status!=='cancelled','Contention rolls back the native closure');
+$refunds->retryPending($comp->id-1,1);
+same(['cancelled',$before],[$comp->domain->service->fresh()->status,$credit()],'Next refund scan closes the complimentary transfer without moving customer money');
 
 echo "Registrar transfer support closure preserves sent attempts and returns one customer payment.\n";$nativeSuccessful=true;

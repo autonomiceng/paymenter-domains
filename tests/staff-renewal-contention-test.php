@@ -8,10 +8,9 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{MoneyDecisions, MoneyWorkSchema, RegistrarCheck};
+use Paymenter\Extensions\Servers\Domains\Services\{MoneyDecisions,  RegistrarCheck};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion;
 
-MoneyWorkSchema::install();
 $target = null; $failures = 0; $attempts = 0; $failCapture = false;
 Operation::updated(static function (Operation $op) use (&$target, &$failCapture, &$failures): void {
     $audit = $op->policy['staff_actions'] ?? [];
@@ -45,7 +44,6 @@ foreach (['capture', 'record'] as $phase) {
     $history = $op->fresh()->policy['staff_actions'];
     same(['read_requested', 'read_failed'], array_column($history, 'phase'), 'A deferred staff read is never audited as finished');
     same($before, [renewalRecord($op), $op->fresh()->funding, $op->fresh()->policy['renewal_polls']], 'The failed decision preserves send, money and read-count evidence');
-    same(0, DB::table(MoneyWorkSchema::TABLE)->count(), 'Interactive contention queues no automatic work');
     $page->assertNotified(Notification::make()->danger()->persistent()->title(OperationActions::FAILED)->body(MoneyDecisions::BUSY))
         ->assertNotNotified(RegistrarCheck::for($op->fresh())['title']);
     same($phase === 'record', count($state->calls) > $reads, 'Only contention after capture performs a provider read');

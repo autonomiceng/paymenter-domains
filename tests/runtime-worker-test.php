@@ -140,7 +140,6 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances
 try{app(RuntimeWork::class)->tick();same(2,count(array_unique($balanceOrder)),'A failed first balance does not block the next account');}
 finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,$balances);}
 $turns=DB::table('domains_runtime_turns')->orderBy('turn')->get();same(2,$turns->count(),'Every account enrolled');Queue::assertPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class);expect($turns[0]->turn>0&&$turns[1]->turn>0,'Independent durable turns');
-$queued=Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count();foreach(Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class) as $job){app(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class)->enqueue($job->operationId);}same($queued,Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(),'Durable operation backoff suppresses repeated dispatch');
 $before=$turns->pluck('turn')->all();app(RuntimeWork::class)->tick();same($before,DB::table('domains_runtime_turns')->orderBy('turn')->pluck('turn')->all(),'No early repeated account turn');
 $clock->instant=$now->modify('+61 seconds');app(RuntimeWork::class)->tick();expect(DB::table('domains_runtime_turns')->min('turn')>max($before),'Interrupted/due turns continue rotation');
 // Event-suppressed maintenance has no deleted event; the existing durable cursor detects its orphan.

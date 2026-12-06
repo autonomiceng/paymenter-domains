@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\StaffTime};
@@ -97,12 +97,12 @@ final class RegistrarCheck
             $transferNext = $op->policy['reconciliation']['next_at'] ?? null;
             if ($watch && !$this->adoptionRefused && TransferPolling::expired($op, $now)) {
                 $next = TransferPolling::schedule($op, $now)['next_read_at'];
-            } elseif (Schema::hasTable('domains_runtime_operations') && !$stopped && $op->state !== 'succeeded' && ($outcome === 'deferred' || $outcome === 'checked')) {
+            } elseif (!$stopped && $op->state !== 'succeeded' && ($outcome === 'deferred' || $outcome === 'checked')) {
                 if ($watch) { $next = max($now + 60, (int) $transferNext); }
                 else {
                     $continued = $this->continued && $outcome === 'checked';
-                    $next = $continued ? $now + 60 : max($now + 300, $this->historyDue ?? 0, (int) DB::table('domains_runtime_operations')->where('operation_id', $op->id)->value('due_at'));
-                    DB::table('domains_runtime_operations')->updateOrInsert(['operation_id' => $op->id], ['due_at' => $next, ...($continued ? ['attempts' => 0] : [])]);
+                    $polls = $op->action === 'renew' ? ($op->policy['renewal_polls'] ?? 0) : ($op->policy['reconciliation']['polls'] ?? 0);
+                    $next = $continued ? $now + 60 : max($now + min(21600, 300 * 2 ** min(7, max(0, $polls - 1))), $this->historyDue ?? 0);
                 }
             }
             self::saveResult($op, ['outcome' => $outcome, 'at' => $now, 'started' => $this->started, 'order' => $this->order,
@@ -115,9 +115,6 @@ final class RegistrarCheck
     /** Called under the existing review locks; a resume resets scheduling, never the sealed attempt. */
     public static function resumed(Operation $op, int $now): void
     {
-        if (Schema::hasTable('domains_runtime_operations')) {
-            DB::table('domains_runtime_operations')->updateOrInsert(['operation_id' => $op->id], ['due_at' => $now]);
-        }
         // An earlier read of this same attempt still counts, so staff can record the registrar's answer after a resume.
         $kept=self::attempted($op)?['attempt_identity'=>$op->policy['status_check']['attempt_identity'],'read_attempted'=>true]:[];
         $order=self::nextOrder($op);

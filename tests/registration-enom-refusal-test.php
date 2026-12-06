@@ -9,7 +9,7 @@ require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{MoneyWorkSchema, ObservationCandidates, ObservationSchema, RefundProof, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationCandidates, ObservationSchema, RefundProof, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
@@ -136,7 +136,6 @@ same(null,\Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInv
 $refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
 $account = Account::where('server_id', $result->server_id)->sole();
 ObservationSchema::install();
-MoneyWorkSchema::install();
 DB::table('domains_observation_queues')->insertOrIgnore(['server_id'=>$account->server_id,'account_fingerprint'=>$account->account_fingerprint]);
 $restoreRefusal = nativeFixtureCheckpoint();
 $observe = ObservationCandidates::next('refund')[$account->server_id] ?? [];
@@ -144,11 +143,9 @@ $retry = $refunds->retryPending($result->id - 1, 1);
 $restoreRefusal();
 $direct = $refunds->creditRejected($result->id);
 $restoreRefusal();
-DB::table(MoneyWorkSchema::TABLE)->insert(['server_id'=>$account->server_id,'account_fingerprint'=>$account->account_fingerprint,
-    'kind'=>'refund_rejected','subject_id'=>$result->id,'revision'=>1,'turn'=>1]);
 $deferred = $refunds->creditRetired($account);
 same([false, 0, null, [], true], [in_array($result->id, $observe, true), $retry, $direct, $deferred, $money === $nativeMoney()],
-    'Observation selection, refund retry, direct recovery and queued work leave a sent refusal for staff');
+    'Observation selection, refund retry, direct recovery and closed-order scan leave a sent refusal for staff');
 $staff = commerceUser();
 $role = App\Models\Role::create(['name'=>'Return refused purchases','permissions'=>['admin.domains.view','admin.domains.manage','admin.domains.operations.credit','admin.invoices.update']]);
 $staff->update(['role_id'=>$role->id]);

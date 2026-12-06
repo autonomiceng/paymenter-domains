@@ -82,8 +82,6 @@ final readonly class AcquisitionDispatch
                 return null;
             }
             $this->persistSeal($op, $claimed, $ready, min($dispatchUntil, $op->lease_expires_at), $paid, $window);
-            // A status notification starts its own delivery backoff once the purchase is sealed.
-            DB::table('domains_runtime_operations')->where('operation_id', $op->id)->update(['due_at' => 0, 'attempts' => 0]);
             return $op;
         });
     }

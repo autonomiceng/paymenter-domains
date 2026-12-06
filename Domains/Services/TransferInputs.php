@@ -170,10 +170,6 @@ final class TransferInputs
                     'policy' => [...($op->policy ?? []), 'code_saved_at' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM)],
                     // Saving input does not send a transfer or release a staff hold. Paid work waits for its worker.
                     ...($op->state === 'awaiting_code' ? ['state' => 'queued', 'safe_code' => null] : [])]));
-                // Missing-code scans back off for fifteen minutes. New paid input is ready for the next turn.
-                if ($op->state === 'queued' && isset($op->policy['paid_at']) && \Illuminate\Support\Facades\Schema::hasTable('domains_runtime_operations')) {
-                    DB::table('domains_runtime_operations')->where('operation_id', $id)->update(['due_at' => 0]);
-                }
             });
         } catch (\Throwable) { throw new \DomainException('Transfer code could not be saved.'); }
     }

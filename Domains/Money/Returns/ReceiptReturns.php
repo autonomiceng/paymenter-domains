@@ -354,8 +354,8 @@ final class ReceiptReturns
 
     /** The one Domains step after Close: credit a voided allocation's remaining share once. AE Stripe owns every other return
      * state, so pending or review is no repair here. Each posting is one money decision on the order's invoice. Contention
-     * retries it once; a second defers it under the caller's work kind, without a new repair for contention, and release stops there: the queued
-     * work runs release again. $deferred tells the caller that a phase was queued, so a staff caller can say to try again.
+     * retries it once; a second defers it without a new repair for contention. Its refund scan runs release again.
+     * $deferred tells staff callers to try again.
      * Returns only the new local credit. */
     public static function release(int $id,\DateTimeImmutable $now,string $kind,?bool &$deferred=null): ?array
     {
@@ -365,7 +365,7 @@ final class ReceiptReturns
         if(self::malformed($seen)){RefundRepairs::failed($id,$now->getTimestamp());return null;}
         $phase=static function(\Closure $decide)use($seen,$kind):MoneyResult {
             $d=$seen->domain()->firstOrFail();
-            $r=MoneyDecisions::run(new MoneyRequest($d,$kind,(int)$seen->id,released:$d->reservation_name===null,scope:MoneyScope::Invoice,invoiceId:(int)$seen->invoice_id),
+            $r=MoneyDecisions::run(new MoneyRequest($d,released:$d->reservation_name===null,scope:MoneyScope::Invoice,invoiceId:(int)$seen->invoice_id,retryRecord:$kind),
                 static function(array $l)use($seen,$decide):mixed {
                     $op=$l['operations']->firstWhere('id',$seen->id)??throw new \DomainException('Missing receipt allocation.');
                     InvoiceScope::cover($l,(int)$op->invoice_id);return $decide($op,$l);

@@ -106,7 +106,7 @@ HistoryAcceptances::save(new HistoryAcceptance($b2,'America/Los_Angeles',0,25920
 Cache::flush(); $first=$recover->run($stuck->id)->fresh();
 same(['uncertain',1,5,21],[$first->state,$first->policy['renewal_polls'],$first->policy['history_resumption']['prior_polls'],count($dense->forms)],'The new contract resumes the exhausted reads once; the first turn reads both pages and 19 orders and counts');
 same(['resolved'=>19,'complete'=>false],array_intersect_key($first->policy['history_scan']['state'],['resolved'=>1,'complete'=>1]),'Scan progress is saved in the operation policy');
-same($clock->now()->getTimestamp()+60,(int)\Illuminate\Support\Facades\DB::table('domains_runtime_operations')->where('operation_id',$stuck->id)->value('due_at'),'The scan continues on the next turn');
+same($clock->now()->getTimestamp()+60,$stuck->fresh()->policy['status_check']['next_at'],'The scan continues on the next turn');
 $first->update(['policy'=>[...$first->policy,'renewal_polls'=>5]]); $dense->forms=[]; Cache::flush();
 $again=$recover->run($stuck->id)->fresh();
 same($first->policy['history_resumption'],$again->policy['history_resumption'],'The same contract never resumes the same attempt twice');

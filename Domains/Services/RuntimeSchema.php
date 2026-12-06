@@ -25,12 +25,6 @@ final class RuntimeSchema extends TableSchema
                 $t->unsignedBigInteger('reminder_cursor')->default(0);
                 $t->unsignedBigInteger('reminder_due_at')->default(0);
             },
-            'domains_runtime_operations' => static function (Blueprint $t): void {
-                $t->id();
-                $t->unsignedBigInteger('operation_id')->unique();
-                $t->unsignedBigInteger('due_at')->default(0);
-                $t->unsignedInteger('attempts')->default(0);
-            },
         ];
     }
 }

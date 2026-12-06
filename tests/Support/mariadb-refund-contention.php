@@ -13,7 +13,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Data\RenewalRequest;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits,MoneyWorkSchema,NativeIntentSchema,PricingRule,Refunds,RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits,NativeIntentSchema,PricingRule,Refunds,RenewalAuthority};
 $root=(string)getenv('REFUND_BARRIERS');expect(is_dir($root),'Private barriers required');$role=getenv('REFUND_ROLE');
 $signal=static fn(string $step)=>file_put_contents($root.'/'.$step,'ready');
 $wait=static function(string $step)use($root):void {
@@ -55,7 +55,7 @@ expect($role==='victim','Known role');
 require __DIR__.'/mariadb-commerce.php';
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
 // The base revision reaches its first defect instead of a missing class.
-$runner=is_file(dirname(__DIR__,2).'/Domains/Services/MoneyWorkSchema.php');NativeIntentSchema::install();if($runner){MoneyWorkSchema::install();}
+NativeIntentSchema::install();
 DB::statement('SET SESSION innodb_lock_wait_timeout=1');
 $refunds=new Refunds($clock);app()->instance(Refunds::class,$refunds);
 // This database already has customers from other scenarios, some deleted.
@@ -120,12 +120,12 @@ foreach($cases as $case=>$rounds){
     file_put_contents($root.'/'.$case.'-customer',(string)Domain::findOrFail($op->domain_id)->user_id);
     if($case==='busy'){
         // The lock wait comes before any anchor check, so a held order's anchor is enough.
-        $signal('busy-ready');$wait('busy-locked-1');$before=[$state($op),DB::table(MoneyWorkSchema::TABLE)->count()];$d=Domain::findOrFail($op->domain_id);
+        $signal('busy-ready');$wait('busy-locked-1');$before=$state($op);$d=Domain::findOrFail($op->domain_id);
         try{app(RenewalAuthority::class)->capture(new RenewalRequest((int)$d->id,max(1,(int)$d->authority_generation),max(1,(int)$d->confirmed_revision),'2030-01-01',null));$thrown=null;}
         catch(Throwable $error){$thrown=$error;}
         $signal('busy-done');
         same(['Paymenter\\Extensions\\Servers\\Domains\\Services\\RenewalBusy',1205],[$thrown===null?null:$thrown::class,(int)($thrown?->getPrevious()?->errorInfo[1]??0)],'busy: a lock wait timeout in the authority read is the named retryable error');
-        same($before,[$state($op),DB::table(MoneyWorkSchema::TABLE)->count()],'busy: nothing changed and nothing queued');
+        same($before,$state($op),'busy: nothing changed');
         $proofs[]=$case;continue;
     }
     if($case==='funds'){
@@ -135,30 +135,28 @@ foreach($cases as $case=>$rounds){
         FundsWaits::sweep($account,$clock->now());$armed=null;
         $reviews=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','funds_wait_review')->count();
         same(2,$attempts,'funds: contention is retried once, then deferred');
-        same(['held',0,1],[$op->fresh()->state,$reviews,(int)DB::table(MoneyWorkSchema::TABLE)->where('subject_id',$op->id)->where('kind','funds_wait')->value('revision')],'funds: nothing closes, no staff review, the closure is queued');
+        same(['held',0],[$op->fresh()->state,$reviews],'funds: nothing closes and no staff review');
         FundsWaits::sweep($account,$clock->now());
-        same(['rejected',0],[$op->fresh()->state,DB::table(MoneyWorkSchema::TABLE)->where('subject_id',$op->id)->count()],'funds: the next sweep closes it and finishes the work');
+        same('rejected',$op->fresh()->state,'funds: the next scan closes it');
         $proofs[]=$case;continue;
     }
     $armed=['case'=>$case,'rounds'=>$rounds,'op'=>$op];$attempts=0;$snapshot=null;$signal($case.'-ready');
     $result=$refunds->refundHeld($staff,$op->id,'customer_cancelled');$armed=null;
     $repairs=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->count();
-    $queued=!$runner?null:DB::table(MoneyWorkSchema::TABLE)->where('subject_id',$op->id)->where('kind','refund_rejected')->value('revision');
     if(str_ends_with($case,'retry')){
         same(2,$attempts,'retry: one deadlock is retried once');
         same(['amount'=>$op->amount,'currency'=>'USD'],$result,'retry: the fresh retry credits');
         same(PricingRule::minor($op->amount),$balance($op),'retry: the credit is exact, once');
-        same([0,null],[$repairs,$queued],'retry: no repair and nothing queued');
+        same(0,$repairs,'retry: no repair');
     }else{
         same(2,$attempts,$case.': contention is retried once, then deferred');
         same(null,$result,$case.': a deferred refund reports nothing credited');
         same($snapshot,$state($op),$case.': no credit, funding, operation or audit change after the staff decision');
-        same([0,1],[$repairs,(int)$queued],$case.': deferred work is queued with no repair');
+        same(0,$repairs,$case.': deferred refund needs no repair');
         if($case==='timeout'){$signal('timeout-done');}
-        $refunds->creditRetired($account);
+        $refunds->retryPending($op->id-1,1);
         same(PricingRule::minor($op->amount),$balance($op),$case.': the next sweep credits exactly once');
         same(0,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->count(),$case.': the sweep records no repair');
-        same(0,DB::table(MoneyWorkSchema::TABLE)->where('subject_id',$op->id)->count(),$case.': the sweep finishes the work');
     }
     $proofs[]=$case;
 }

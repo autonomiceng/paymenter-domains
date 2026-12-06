@@ -3,9 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, MoneyScopeChanged, MoneyWorkSchema, MoneyWorkUnqueued};
+use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, MoneyScopeChanged};
 use Illuminate\Database\DeadlockException;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 /** One outer transaction under HoldingLocks per money decision. Contention rolls the whole transaction back and retries
  * once with fresh rows, then defers. The closure leaves provider calls and notifications to after commit and lets
  * database errors through: a caught one would let later statements commit without the locks the database released. */
@@ -29,7 +29,6 @@ final class MoneyDecisions
                 if (!self::contention($e)) { return new MoneyResult(MoneyOutcome::Failed, error: $e); }
             }
         }
-        if ($request->kind !== null) { self::enqueue($request); }
         return new MoneyResult(MoneyOutcome::Deferred);
     }
     private static function caused(\Throwable $error, string $class): bool
@@ -47,25 +46,5 @@ final class MoneyDecisions
         }
         return false;
     }
-    /** Every deferral takes the account's next turn, so an item goes behind all work deferred before it. The revision only
-     * guards acknowledgement. Two deferrals racing for one turn share it and fall back to id order. */
-    private static function enqueue(MoneyRequest $r): void
-    {
-        try {
-            $turn = (int) DB::table(MoneyWorkSchema::TABLE)->where('server_id', $r->seed->server_id)->max('turn') + 1;
-            DB::table(MoneyWorkSchema::TABLE)->upsert([['server_id' => $r->seed->server_id, 'account_fingerprint' => $r->seed->account_fingerprint,
-                'kind' => $r->kind, 'subject_id' => $r->subject, 'revision' => 1, 'turn' => $turn]], ['server_id', 'kind', 'subject_id'],
-                ['account_fingerprint', 'turn', 'revision' => DB::raw('revision + 1')]);
-        } catch (\Throwable $e) { throw new MoneyWorkUnqueued('A deferred money decision could not be queued.', 0, $e); }
-    }
-    /** Deferred work of the caller's kinds for one account, longest waiting since its last deferral first. Other kinds stay
-     * queued for their own sweep. Read without locks; nothing is held across a decision. */
-    public static function queued(int $serverId, int $limit, array $kinds): array
-    {
-        if (!Schema::hasTable(MoneyWorkSchema::TABLE)) { return []; }
-        return DB::table(MoneyWorkSchema::TABLE)->where('server_id', $serverId)->whereIn('kind', $kinds)->orderBy('turn')->orderBy('id')->limit($limit)->get()->all();
-    }
-    /** Only the revision that was run is removed; a deferral since then keeps the item queued. True when this call removed it. */
-    public static function done(object $work): bool
-    { return DB::table(MoneyWorkSchema::TABLE)->where('id', $work->id)->where('revision', $work->revision)->delete() > 0; }
+
 }

@@ -64,7 +64,7 @@ trait CreditsRejectedRequests
         // A departed holding released its name: its late money is credited on the released row, never a new holding.
         if ($seen->domain?->status === 'departed') { return $this->creditDeparted($seen, $review); }
         if (ReceiptReturns::plans($seen)) {
-            // Consume the bound staff review before gateway recovery. Deferred work stays queued as automatic work, and staff
+            // Consume the bound staff review before gateway recovery. Deferred work stays eligible for the refund scan, and staff
             // are told to try again.
             $review?->local(static fn()=>null);$review=null;
             $returned = ReceiptReturns::release($id, $this->clock->now(), self::REJECTED, $deferred);
@@ -73,8 +73,7 @@ trait CreditsRejectedRequests
             $seen->refresh();
             if (ReceiptReturns::malformed($seen) || ReceiptReturns::outstanding($seen)>0 || (!RefundProof::retired($seen, $seen->domain)&&!FundsWaits::closedRenewal($seen,$seen->domain))) { return $returned; }
         }
-        // A staff review is answered now on the full scope and never queued; every other caller is automatic, locks only
-        // the order's invoice and queues a deferral.
+        // A staff review is answered now on the full scope; automatic work locks only the order's invoice.
         $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
             function (array $l, array $prepared) use ($id, $review): ?array {
                 $release=false;$overdrawn=null;$value=$this->creditRejectedLocked($l,$id,$review,$prepared,$release,$overdrawn);

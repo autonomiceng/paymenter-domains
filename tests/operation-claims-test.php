@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Cache, Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition, Money};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionResult, OperationAttempts, OperationSchema, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, MoneyWorkSchema, PricingRule, RefundProof, Refunds, WriteAcceptance, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, PricingRule, RefundProof, Refunds, WriteAcceptance, WriteHeld};
 // Claim, seal, funds cutoff and send outcome cases share the one prepared claim fixture and clock. Each makes
 // its own paid native checkout; the reset restores rows, payments, attempts, listeners, cache and fakes after it.
 $cases['claims'] = static function () use ($new, $engine, $writer, $assertNoSend): void {
@@ -156,8 +156,7 @@ $cases['funds-cutoff'] = static function () use ($new, $engine, $preflight, $clo
     $credit=fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$credit();
     app()->instance(Refunds::class,new Refunds($clock));
     $account=Account::where('server_id',$op->server_id)->sole();
-    // Two deadlocks roll the whole closure back and queue it with no staff review; the next sweep runs it first.
-    $runner=is_file(dirname(__DIR__).'/Domains/Services/MoneyWorkSchema.php');if($runner){MoneyWorkSchema::install();}
+    // Two deadlocks roll the whole closure back with no staff review; the next scan finds it again.
     $fails=2;Operation::updating(static function(Operation $row)use(&$fails):void {
         if($fails<1||$row->state!=='rejected'||!$row->isDirty('state')){return;}
         $fails--;same(1,DB::transactionLevel(),'The funds closure runs in one outer transaction');
@@ -166,10 +165,8 @@ $cases['funds-cutoff'] = static function () use ($new, $engine, $preflight, $clo
     });
     FundsWaits::sweep($account,$clock->now());
     same([0,'held',0],[$fails,$op->fresh()->state,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','funds_wait_review')->count()],'Contention twice changes nothing and asks no staff review');
-    same([['kind'=>'funds_wait','subject_id'=>$op->id]],!$runner?[]:DB::table('domains_money_work')->get(['kind','subject_id'])->map(fn($r)=>(array)$r)->all(),'The deferred closure is queued');
-    Cache::forever('domains.funds-wait-cursor.'.$op->server_id,$op->id); // Only the queue can reach it.
     FundsWaits::sweep($account,$clock->now());
-    same(['rejected',0],[$op->fresh()->state,DB::table('domains_money_work')->count()],'The next sweep closes the queued claim and finishes the work');
+    same('rejected',$op->fresh()->state,'The next funds scan closes the deferred claim');
     FundsWaits::sweep($account,$clock->now());
     same($before+PricingRule::minor($op->amount),$credit(),'Elapsed claim returns its payment once without staff repair');
 };

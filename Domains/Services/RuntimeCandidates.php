@@ -27,6 +27,24 @@ final class RuntimeCandidates
                     ->whereColumn('runtime_op.authority_generation','domains_domains.authority_generation')->whereIn('runtime_op.funding_basis',['paid_invoice','complimentary']);
             }));
     }
+    public static function ready(Operation $op,int $now): bool
+    {
+        if(!self::inputsReady($op)){return false;}
+        if(TransferPolling::applies($op)){return TransferPolling::due($op,$now);}
+        if(in_array($op->state,['pending','uncertain','running'],true)){
+            if(isset($op->policy['management'])&&ManagementReadRecovery::exhausted($op->attempt)){
+                return (ManagementReadRecovery::last($op->attempt)?->getTimestamp()??0)+21600<=$now;
+            }
+            return (int)($op->policy['status_check']['next_at']??0)<=$now;
+        }
+        return in_array($op->state,['queued','awaiting_payment','awaiting_code','held'],true)
+            ||$op->state==='succeeded'&&$op->safe_code==='registration_correction_required';
+    }
+    public static function inputsReady(Operation $op): bool
+    {
+        return !($op->state==='awaiting_payment'&&InvoiceMoney::status($op->invoice_id)!=='paid')
+            && !($op->action==='transfer'&&in_array($op->state,['awaiting_payment','awaiting_code','queued'],true)&&!TransferInputs::validCode($op->payload['epp']??null));
+    }
     public static function transferReason(Operation $op): ?RuntimeReason
     {
         if($op->funding_basis==='offline_demo'){return RuntimeReason::OfflineProvenance;}

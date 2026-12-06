@@ -29,8 +29,6 @@ same('reconciliation_required',$reconcileCapOp->fresh()->policy['reconciliation'
 config(['domains.enom_test_sends_per_day'=>enomTestSendCount()+8]);Cache::flush();
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
 if($runtimeTurn){DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);}
-DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$reconcileCapOp->id]);
-DB::table('domains_runtime_operations')->where('operation_id',$reconcileCapOp->id)->update(['due_at'=>0]);
 $before=count($GLOBALS['enomWire']['forms']);Cache::flush();Queue::fake();(new RuntimeWork($clock,new RuntimePorts))->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$reconcileCapOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Runtime scheduler queues paused reconciliation without provider traffic');

@@ -15,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Complimentar
 final class RenewalExecution
 {
     /** Renewal steps deferred by database contention. The runtime turn hands them back to the operation queue. */
-    public const KIND = 'renewal';
     /** Live grants, one per sealed request object, minted only by the seal transition. */
     private \WeakMap $grants;
     private readonly RenewalStanding $standing;
@@ -192,7 +191,7 @@ final class RenewalExecution
     /** One locked step through the money runner. Contention twice changes nothing and queues the renewal; other errors throw. */
     private function decide($seed, int $id, \Closure $step): mixed
     {
-        $decision = MoneyDecisions::run(new MoneyRequest($seed, self::KIND, $id), $step);
+        $decision = MoneyDecisions::run(new MoneyRequest($seed), $step);
         if ($decision->error) { throw $decision->error; }
         return $decision->value;
     }

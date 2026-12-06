@@ -6,7 +6,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, MoneyWorkSchema, PricingRule, RegistrarAnswers, StaffOperationReview, StaffOperations, StaffReviewRefused, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,  PricingRule, RegistrarAnswers, StaffOperationReview, StaffOperations, StaffReviewRefused, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class, $clock);
 $staff = commerceUser();
@@ -91,7 +91,6 @@ same([true, OperationReconciliation::POLL_LIMIT, true, false, true], [count($sta
     isset(renewalRead($fresh)['token']), $record($op)],
     'The next check takes over the expired claim and counts its poll; the lost check stays unresolved and Not processed refused');
 // Only the locked projection fails. The clean read must release its claim even though Check status reports a refusal.
-MoneyWorkSchema::install();
 [$op, $d, $b] = $makeRenewal(placeholderComFixtureName('check-claim-busy-placeholder.com'));
 [$engine, $writer, $completion] = $compose($b);
 same('pending', $engine->run($op->id, $writer)->state, 'The renewal was sent once');

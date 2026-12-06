@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema;
 use Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema;
 use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplatesSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveCallSchema,FoundationSchema,MoneyWorkSchema,NativeIntentSchema,ObservationSchema,
+use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveCallSchema,FoundationSchema,NativeIntentSchema,ObservationSchema,
     ReminderSchema,RuntimeSchema,
     UserDeletionSchema};
 use Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicQuotaSchema;
@@ -33,7 +33,6 @@ final class Registry
         PublicQuotaSchema::class,
         UserDeletionSchema::class,
         EnomLiveCallSchema::class,
-        MoneyWorkSchema::class,
     ];
 
     /** Domains tables present on the connection, without the connection prefix. */

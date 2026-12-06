@@ -151,7 +151,6 @@ same(1, count(array_filter($projected, static fn ($row) => $row['kind'] === Mana
 \Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
 $queued=\Illuminate\Support\Facades\Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count();
 (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock))->enqueue($op->id,true);
-same($clock->now()->getTimestamp()+21600,(int)DB::table('domains_runtime_operations')->where('operation_id',$op->id)->value('due_at'),'Normal scheduler waits until six hours after the staff read');
 same($queued,\Illuminate\Support\Facades\Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(),'Cooldown does not enqueue another read');
 $clock->instant=$clock->now()->modify('+6 hours -1 second');$before=count($state->calls);
 $management->reconcile($op->id,$driver);same($before,count($state->calls),'Automatic recovery waits six hours after any reserved read');

@@ -72,10 +72,9 @@ final class RuntimePorts
         $ports=$this->composition($a);$op=CorrectionWork::produce($domain,$ports['management'],$ports['management_protocol']);
         if($op){app(RuntimeDispatch::class)->enqueue((int)$op->id);}
     }
-    public function operation(Operation $op, bool $skipUnavailable = false): void
+    public function operation(Operation $op, bool $skipUnavailable = false, bool $classified = false): void
     {
-        if($op->state==='awaiting_payment'&&InvoiceMoney::status($op->invoice_id)!=='paid'){return;}
-        if($op->action==='transfer'&&in_array($op->state,['awaiting_payment','awaiting_code','queued'],true)&&!TransferInputs::validCode($op->payload['epp']??null)){return;}
+        if(!$classified&&!RuntimeCandidates::inputsReady($op)){return;}
         $a=Account::where('server_id',$op->server_id)->firstOrFail();$d=Domain::findOrFail($op->domain_id);
         if($a->account_fingerprint!==$op->account_fingerprint||$d->authority_generation!==$op->authority_generation){throw new \DomainException('Runtime authority changed.');}
         try { $ports = $this->composition($a); }

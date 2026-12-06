@@ -47,7 +47,6 @@ $releaseTicket=Paymenter\Extensions\Servers\Domains\Services\StaffOperationRevie
 app(Paymenter\Extensions\Servers\Domains\Services\StaffOperations::class)->run($staff,(int)$capDomain->id,(int)$capOp->id,'release',$releaseTicket,'Registry availability will be rechecked after a delayed safe readmission');
 $used=enomTestSendCount();config(['domains.enom_test_sends_per_day'=>$used+5]);
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();if($runtimeTurn){DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);}
-DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$capOp->id]);DB::table('domains_runtime_operations')->where('operation_id',$capOp->id)->update(['due_at'=>0]);
 // Facts refreshes are covered separately; the synthetic fixture costs cannot rebuild renewal terms, so keep them not due here.
 $offerQueue=DB::table('domains_observation_queues')->where('server_id',$server->id);$work=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($offerQueue->value('offer_work'));
 foreach(array_keys($work['facts']??[]) as $ending){$work['facts'][$ending]['due_at']=$clock->now()->getTimestamp()+86400;}$offerQueue->update(['offer_work'=>json_encode($work,JSON_THROW_ON_ERROR)]);

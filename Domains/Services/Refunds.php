@@ -57,7 +57,10 @@ final readonly class Refunds
     public function closeRefused(Account $account): void
     {
         OperationClaims::outside(); FundsWaits::sweep($account, $this->clock->now());
-        foreach (Operation::where('server_id', $account->server_id)->where('action', 'register')->where('state', 'held')->whereIn('safe_code', WriteHeld::FINAL_REFUSALS)->orderBy('id')->limit(25)->pluck('id') as $id) {
+        $key = 'domains.refused-cursor.'.$account->server_id;
+        $ids = Operation::where('server_id', $account->server_id)->where('id', '>', (int) Cache::get($key, 0))->where('action', 'register')->where('state', 'held')->whereIn('safe_code', WriteHeld::FINAL_REFUSALS)->orderBy('id')->limit(25)->pluck('id');
+        Cache::forever($key, $ids->count() === 25 ? $ids->last() : 0);
+        foreach ($ids as $id) {
             try { OperationTerminalProof::encode(app(OperationClaims::class), (int) $id); $this->creditRejected((int) $id); }
             catch (\DomainException $e) { logger()->warning('Domains refused order stays with staff.', ['operation_id' => (int) $id, 'exception_class' => $e::class]); }
         }
@@ -65,52 +68,32 @@ final readonly class Refunds
     /** A stale pay form can pay an order we closed. Return its funds only with the retained no-send proof.
      * One order takes the held invoice pool, with every peer return counted under the invoice locks.
      * Funding is encrypted, so SQL cannot skip settled orders. The cursor gives every order a turn and moves past an order
-     * only once its outcome is durable: credited, unchanged, queued after contention or with staff. Losing it restarts the pass.
-     * Deferred refund work runs first within its own budget, so new orders keep theirs.
+     * even when a decision defers or needs staff. Losing it restarts the pass.
      * @return list<int> Domains that got credit, for the caller's notice. */
     public function creditRetired(Account $account): array
     {
         OperationClaims::outside(); $credited = []; $inspect = []; $cursor = 'domains.closed-credit-cursor.'.$account->server_id;
-        $failure = null; $from = (int) Cache::get($cursor, 0); $reached = $from; $complete = $kept = false;
+        $failure = null; $from = (int) Cache::get($cursor, 0); $reached = $from;
         try {
-            foreach (MoneyDecisions::queued((int) $account->server_id, 25, [self::CLOSED, self::REJECTED]) as $work) {
-                $op = Operation::find($work->subject_id);
-                try {
-                    if ($op && $work->kind === self::CLOSED) {
-                        if (!ReceiptReturns::plans($op) && ReceiptReturns::malformed($op)) { throw new \DomainException('Retained return plan needs review.'); }
-                        if ($this->creditClosed($op) !== null) { $credited[] = (int) $op->domain_id; }
-                        $inspect[(int) $op->domain_id] = true;
-                    } elseif ($op && $work->kind === self::REJECTED && $this->creditRejected((int) $op->id) !== null) {
-                        $credited[] = (int) $op->domain_id; $inspect[(int) $op->domain_id] = true;
-                    }
-                } catch (MoneyWorkUnqueued $e) { throw $e; }
-                catch (\Throwable $e) {
-                    try { RefundRepairs::failed((int) $work->subject_id, $this->clock->now()->getTimestamp()); }
-                    catch (\Throwable $repair) { $failure ??= $repair; continue; } // Kept queued without its repair.
-                }
-                MoneyDecisions::done($work);
-            }
             $ids = Operation::where('server_id', $account->server_id)->where('state', 'rejected')->where('safe_code', UnpaidAcquisitionProof::CODE)->where('id', '>', $from)
                 ->whereIn('invoice_id', InvoiceTransaction::select('invoice_id')->where('status', InvoiceTransactionStatus::Succeeded))
                 ->selectRaw('min(id) as id')->groupBy('invoice_id')->orderBy('id')->limit(100)->pluck('id');
             foreach (Operation::whereIn('id', $ids)->orderBy('id')->get() as $op) {
                 try {
                     if (!ReceiptReturns::plans($op) && ReceiptReturns::malformed($op)) { throw new \DomainException('Retained return plan needs review.'); }
-                    if ($this->creditClosed($op) !== null) { $credited[] = (int) $op->domain_id; $reached = $kept ? $reached : (int) $op->id; continue; }
+                    if ($this->creditClosed($op) !== null) { $credited[] = (int) $op->domain_id; $reached = (int) $op->id; continue; }
                 }
-                catch (MoneyWorkUnqueued $e) { throw $e; }
                 catch (\Throwable $e) {
                     try { RefundRepairs::failed((int)$op->id, $this->clock->now()->getTimestamp()); }
-                    catch (\Throwable $repair) { $failure ??= $repair; $kept = true; } // Later orders still run; the cursor stays here.
+                    catch (\Throwable $repair) { $failure ??= $repair; }
                     try { logger()->warning('Domains late payment stays with staff.', ['operation_id' => (int) $op->id, 'exception_class' => $e::class]); }
                     catch (\Throwable $logging) { $failure ??= $logging; }
                 }
-                $inspect[(int)$op->domain_id] = true; $reached = $kept ? $reached : (int) $op->id;
+                $inspect[(int)$op->domain_id] = true; $reached = (int) $op->id;
             }
-            $complete = true;
         } catch (\Throwable $e) { $failure ??= $e; }
         finally {
-            Cache::forever($cursor, $complete && !$kept ? ($ids->count() === 100 ? $ids->last() : 0) : $reached);
+            Cache::forever($cursor, isset($ids) && $ids->count() < 100 ? 0 : $reached);
             // Inspect final evidence once per domain, even if a later invoice or its diagnostics failed.
             if($inspect){try{app(AcquisitionRetirement::class)->inspectMany(array_keys($inspect));}
                 catch(\Throwable $e){$failure??=$e;}}
@@ -287,8 +270,8 @@ final readonly class Refunds
         $scoped = $kind !== null && $seen->invoice_id !== null;
         // Reuse a domain the caller already read; the locks check this seed against the locked row.
         $seed = $seen->relationLoaded('domain') && $seen->domain !== null ? $seen->domain : $seen->domain()->firstOrFail();
-        return new MoneyRequest($seed, $kind, (int) $seen->id, $staffId, $released,
-            $scoped ? MoneyScope::Invoice : MoneyScope::Full, $scoped ? (int) $seen->invoice_id : null);
+        return new MoneyRequest($seed, $staffId, $released,
+            $scoped ? MoneyScope::Invoice : MoneyScope::Full, $scoped ? (int) $seen->invoice_id : null, retryRecord: $kind);
     }
     /** Bounded caller-selected retry batch; scheduler/fair cursors remain31/39. */
     public function retryPending(int $afterId = 0, int $limit = 100): int

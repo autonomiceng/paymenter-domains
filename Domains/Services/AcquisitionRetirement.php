@@ -62,12 +62,14 @@ final readonly class AcquisitionRetirement
         foreach($this->reviewBatch($a) as $d){$this->askStaff($d,false);}
         $cut=\DateTimeImmutable::createFromInterface($this->clock->now())->modify('-'.UnpaidHoldSetting::minutes((int)$a->server_id).' minutes')
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
-        $invoices=Operation::where('server_id',$a->server_id)->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
+        $key='domains.unpaid-retirement-cursor.'.$a->server_id;
+        $invoices=Operation::where('server_id',$a->server_id)->where('id','>',(int)\Illuminate\Support\Facades\Cache::get($key,0))->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
             ->where('created_at','<',$cut)
             ->whereIn('invoice_id',Invoice::select('id')->where('status','pending')->whereDoesntHave('transactions',fn($t)=>$t->whereIn('status',InvoiceMoney::MOVING)))
             ->whereNotIn('domain_id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'))
-            ->orderBy('id')->limit(25)->pluck('invoice_id')->unique();
-        foreach($invoices as $id){
+            ->orderBy('id')->limit(25)->get(['id','invoice_id']);
+        \Illuminate\Support\Facades\Cache::forever($key,$invoices->count()===25?$invoices->last()->id:0);
+        foreach($invoices->pluck('invoice_id')->unique() as $id){
             $this->closeUnpaid((int)$id,PayCheck::notice('expired'));
         }
     }

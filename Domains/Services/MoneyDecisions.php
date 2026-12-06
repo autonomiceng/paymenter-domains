@@ -16,6 +16,5 @@ final class MoneyDecisions
     }
 
     public static function contention(\Throwable $error): bool { return NativeDecisions::contention($error); }
-    public static function queued(int $serverId, int $limit, array $kinds): array { return NativeDecisions::queued($serverId, $limit, $kinds); }
-    public static function done(object $work): bool { return NativeDecisions::done($work); }
+
 }

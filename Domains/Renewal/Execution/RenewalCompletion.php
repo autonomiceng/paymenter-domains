@@ -139,7 +139,7 @@ final readonly class RenewalCompletion
     /** Contention queues automatic work; interactive checks refuse so staff never see an unsaved read as finished. */
     private function decide($seed, int $id, \Closure $step, bool $staff): mixed
     {
-        $decision = MoneyDecisions::run(new MoneyRequest($seed, $staff ? null : RenewalExecution::KIND, $id), $step);
+        $decision = MoneyDecisions::run(new MoneyRequest($seed), $step);
         if ($decision->error) { throw $decision->error; }
         if ($staff && $decision->outcome === MoneyOutcome::Deferred) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
         return $decision->value;
