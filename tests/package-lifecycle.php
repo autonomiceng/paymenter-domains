@@ -24,7 +24,7 @@ if(getenv('PACKAGE_TIMINGS')==='1'){
     });
 }
 use Illuminate\Support\Facades\{Artisan,DB,Event,Schema};
-use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime,AccountBindings,NativeCatalogue,PriceCatalogue,SellerPolicies};
+use Paymenter\Extensions\Servers\Domains\Services\{Installation,Runtime,AccountBindings,NativeCatalogue,PriceCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 $phase=(string)getenv('PACKAGE_PHASE');$receipt=(string)getenv('PACKAGE_RETAINED');
 const TEMPLATE_UPGRADE_AT='2026-10-23 12:00:00';
@@ -252,7 +252,7 @@ if($phase==='server-delete'){
     require __DIR__.'/Support/installed-fresh.php';extract(installedFreshCommerceFixture());
     $clock=new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);
     app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-    foreach([AccountBindings::class=>$bindings,NativeCatalogue::class=>$native,PriceCatalogue::class=>$prices,SellerPolicies::class=>$sellers] as $type=>$instance){app()->instance($type,$instance);}
+    foreach([AccountBindings::class=>$bindings,NativeCatalogue::class=>$native,PriceCatalogue::class=>$prices] as $type=>$instance){app()->instance($type,$instance);}
     $entry->boot();$entry->boot();
     $user=commerceUser();$cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[0],'register'),'retained-package-placeholder.com');
     commerceCheckout($user,$cart)->assertHasNoErrors();

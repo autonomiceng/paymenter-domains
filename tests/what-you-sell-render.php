@@ -18,7 +18,7 @@ App\Models\Server::whereKey($first->server_id)->update(['name'=>'Enom account'])
 App\Models\Server::whereKey($second->server_id)->update(['name'=>'NameSilo account']);
 fixtureBusinessChoice('domains_pricing_default_rule',['mode'=>'markup_fee_percent','markup'=>'5','round_up'=>'ending_99']);
 activeFixtureRepublish($prices,$first);
-storefrontFixtureEdit($second,rule:storefrontFixtureRule('7.80','8.10','9.10'));
+storefrontFixtureEdit($fixturePorts,$second,rule:storefrontFixtureRule('7.80','8.10','9.10'));
 DB::table('domains_prices')->where(['server_id'=>$second->server_id,'action'=>'renew','term'=>1])->update(['retail'=>'8.10']);
 // Rows the demo has none of: a saved price below cost, a term with no saved price, a TLD left out and one the registrar no longer lists. They show the red loss, Missing, the amber line and the blocked row.
 DB::table('domains_prices')->where(['server_id'=>$first->server_id,'action'=>'register','term'=>1])->update(['retail'=>'5.00']);

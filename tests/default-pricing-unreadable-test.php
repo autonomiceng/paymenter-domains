@@ -90,5 +90,5 @@ $cases['fee']=static function()use($fixed):void{extract($fixed);$pin();
     same($before,$savedPrices(),'Malformed own fee rule retains saved prices and revisions');
     same(0,$reads->calls,'Opening and saving use no registrar I/O');
 };
-nativeFixtureCases($cases, compact('clock','reads','staff','broken','tlds','prices','native','sellers','bindings','ports','offers'));
+nativeFixtureCases($cases, compact('clock','reads','staff','broken','tlds','prices','native','bindings','ports','offers'));
 echo "Default pricing preserves unreadable own rules and exact native rows.\n";$nativeSuccessful=true;

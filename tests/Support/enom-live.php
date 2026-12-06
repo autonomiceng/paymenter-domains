@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,DispatchSeal,Environment,ExecutionRecord,HistoryAcceptance,Query,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLive, EnomLiveCalls, EnomTestManagement, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, EnomLive, EnomLiveCalls, EnomTestManagement, EnomTestCalls, EnomTestCallLimit, EnomTestRegistration, Installation, NativeCatalogue, ObservationWork, Runtime, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 $clock=new class implements Clock {
     public DateTimeImmutable $at;
@@ -185,7 +186,7 @@ $activeSelection=$front->offer('com','register',1)['selection'];
 $notSelling=commerceCart($user);commerceAdd($notSelling,$product,placeholderComFixtureName('live-unselected-placeholder.com'));
 $write('activate',['registration'=>false,'renewal'=>true,'management'=>true,'transfer'=>false,'confirmed'=>true]);
 same([],$front->endings(),'Registrations unchecked removes even warm public offers');
-try{DB::transaction(fn()=>app(Paymenter\Extensions\Servers\Domains\Services\SellerPolicies::class)->admit([$activeSelection],$clock->now()));throw new LogicException('Locked registration admission must refuse');}
+try{DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$activeSelection]));throw new LogicException('Locked registration admission must refuse');}
 catch(DomainException $e){same('No current offer price.',$e->getMessage(),'Active locked admission refuses the withdrawn offer');}
 $debtBefore=[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()];
 $refusedCheckout=commerceCheckout($user,$notSelling);
@@ -202,7 +203,7 @@ foreach(['before_activate','evidence_removed'] as $missing){
     $blockedCheckout->assertDispatched('notify',fn($event,$params)=>$params[0]['type']==='error');
     try{$front->offer('com','register',1);throw new LogicException('Direct offer must refuse');}catch(DomainException){}
     same('held',$front->check(placeholderComFixtureName('search-'.str_replace('_','-',$missing).'-placeholder.com'))['status'],$missing.' search has no buy action');
-    try{DB::transaction(fn()=>app(Paymenter\Extensions\Servers\Domains\Services\SellerPolicies::class)->admit([$activeSelection],$clock->now()));throw new LogicException('Locked admission must refuse');}catch(DomainException){}
+    try{DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$activeSelection]));throw new LogicException('Locked admission must refuse');}catch(DomainException){}
     if($missing==='before_activate'){$receiptRow->exists=false;$receiptRow->save();}else{config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);}
 }
 $preview=commerceCart($user);commerceAdd($preview,$product,placeholderComFixtureName('live-preview-placeholder.com'));$orders=App\Models\Order::count();$invoices=App\Models\Invoice::count();config(['domains.enom_live.registration'=>false]);

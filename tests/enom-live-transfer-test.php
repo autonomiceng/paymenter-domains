@@ -4,7 +4,8 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\SaleSelection;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomLive,EnomTestTransfer as Policy,TransferPrecheck};
+use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, EnomLive,EnomTestTransfer as Policy,TransferPrecheck};
 
 $transferEnvironment='live';
 require __DIR__.'/Support/enom-transfer-setup.php';
@@ -59,12 +60,12 @@ $deny(fn()=>TransferPrecheck::rules($selection));
 $server->settings()->where('key','domains_transfer_endings')->delete();
 foreach(['feature_off','evidence_removed'] as $missing){
     $blockedCart=commerceCart($user);commerceAdd($blockedCart,$transferProduct,placeholderComFixtureName('live-transfer-'.str_replace('_','-',$missing).'-placeholder.com'));
-    $sale=app(\Paymenter\Extensions\Servers\Domains\Services\SellerPolicies::class)->selection('com','transfer',1,$clock->now());
+    $sale=CallerRouting::resolve(AcquisitionOffers::class)->selection('com','transfer',1);
     if($missing==='feature_off'){$write('live_transfer',['accept'=>false]);}else{config(['domains.enom_live.accounts.live-uid.evidence'=>null]);}
     $debts=[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()];
     commerceCheckout($user,$blockedCart)->assertDispatched('notify',fn($event,$params)=>$params[0]['type']==='error');
     same($debts,[App\Models\Order::count(),App\Models\Invoice::count(),Operation::count()],$missing.' transfer has no payable debt');
-    try{DB::transaction(fn()=>app(\Paymenter\Extensions\Servers\Domains\Services\SellerPolicies::class)->admit([$sale],$clock->now()));throw new LogicException('Locked transfer admission must refuse');}catch(DomainException){}
+    try{DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$sale]));throw new LogicException('Locked transfer admission must refuse');}catch(DomainException){}
     config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence]);if($missing==='feature_off'){$write('live_transfer',['accept'=>true]);}
 }
 $cart=commerceCart($user);commerceAdd($cart,$transferProduct,placeholderComFixtureName('live-transfer-placeholder.com'));commerceCheckout($user,$cart)->assertHasNoErrors();

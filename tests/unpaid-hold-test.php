@@ -126,9 +126,9 @@ same([$before,$sent,1],[$cash(),$mails(),$alerts($stale)],'An invoice already Pa
 // Real checkout across two accounts: both sweeps see the one payment, which credits once.
 $other=$tlds[1];$binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$other->server_id)->sole());$kept=fixtureOfferFacts($binding);
 $net=Tld::create(tldColumns(['server_id'=>$other->server_id,'registrar_key'=>$other->registrar_key,'account_fingerprint'=>$other->account_fingerprint,'tld'=>'net','catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:1,transfers:true)),'enabled'=>true,'min_years'=>1,'max_years'=>1]));
-$accepted=fixtureObserveOfferFacts($binding,$kept->endings+['net'=>['register'=>[1],'renew'=>[1],'transfer'=>[1],'registry'=>true,'renewal_safe'=>true]]);
+$accepted=fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$kept->endings+['net'=>['register'=>[1],'renew'=>[1],'transfer'=>[1],'registry'=>true,'renewal_safe'=>true]]);
 $rates=array_map(fn($a)=>new CatalogueRate($a,1,'6.00','synthetic',$clock->now(),$clock->now()->modify('+1 day')),['register','renew','transfer']);
-fixtureObserveOfferEntry(new CatalogueEntry($binding,'net',$rates,[1],true,true));
+fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new CatalogueEntry($binding,'net',$rates,[1],true,true));
 activeFixtureRepublish($native,$net->id,$clock->now());
 // A newly added ending has no previous seller row: select it through the current writer.
 $netPorts=activeFixturePorts($sellers);$netQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['net'],'register');

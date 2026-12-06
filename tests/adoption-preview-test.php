@@ -254,7 +254,7 @@ same($before, [DB::table('invoices')->get()->toJson(), DB::table('invoice_items'
 DB::table('invoices')->where('id', $invoice->id)->update(['user_id' => $other->id]);
 same('unresolved_debt', $run()->code, 'Foreign owner invoice cannot become history'); DB::table('invoices')->where('id', $invoice->id)->update(['user_id' => $owner->id]);
 $rate = \Paymenter\Extensions\Servers\Domains\Models\Price::where('server_id', $tld->server_id)->where('action', 'renew')->sole();
-$offerPorts=activeFixturePorts($native);$offerQuery=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
+$offerPorts=$fixturePorts;$offerQuery=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'renew');
 $offerRevision=fn()=>$offerPorts->readOffers($offerQuery,Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision;
 $retained=$tld->fresh()->catalogue_retained_annual_retail;
 $offerPorts->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::retainRenewal($binding,'com','1.00'),$offerRevision());

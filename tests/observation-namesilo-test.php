@@ -10,7 +10,7 @@ $first=$work->tick(1);same([$enom],array_keys($first),'Broken account bounded to
 $calls=count($observe->calls);
 $second=$work->tick(1);same([$ns],array_keys($second),'Next turn belongs to the other account');same('idle',$second[$ns]['holding'],'Transfer status is owned by financial reconciliation');
 same(0,DB::table('domains_observation_work')->where('domain_id',$d->id)->count(),'No duplicate transfer observation work');
-(observationFixtureScheduler($observer,$clock,activeFixturePorts($bindings)))->tick(2);
+(observationFixtureScheduler($observer,$clock,$fixturePorts))->tick(2);
 same($calls,count($observe->calls),'Restart does not add another transfer poller');
 same($before,$original->fresh()->getAttributes(),'Observation scheduler does not change the original transfer');
 // Optional manual observation still reads facts without completing the financial operation.

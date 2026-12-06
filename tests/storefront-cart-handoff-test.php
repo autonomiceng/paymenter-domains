@@ -26,11 +26,11 @@ $registry->register('enom', ['token'], new class implements AccountVerifier {
 }, static fn ($binding, $credentials) => new Driver(new ReadAdapter($binding, $credentials['token'], 'synthetic'), ['com']));
 $bindings = new AccountBindings($registry); app()->instance(Clock::class, $clock);
 // The physical reader changes; the same explicit active offer authority still owns this checkout.
-activeFixturePorts($bindings,$ports,$clock);activeFixtureOffers($bindings,$offers);
-$eligibility = activeFixtureEligibility($bindings, $clock);
-$store = activeFixtureStorefront($sellers, $prices, $native, $bindings, $eligibility, $clock);
+activeFixturePorts($bindings,$ports,$clock);
+$eligibility = activeFixtureEligibility($bindings, $clock, $offers);
+$store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store); storefrontViews();
-(activeFixtureAdmission($native, $sellers, $eligibility))->boot();
+(activeFixtureAdmission($native, $offers, $eligibility))->boot();
  config(['domains.enom_test_sends_per_day' => 200, 'domains.enom_test_sends_per_minute' => 100000]);
 $logger = new class extends Psr\Log\AbstractLogger {
     public array $warnings = [];

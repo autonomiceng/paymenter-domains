@@ -52,8 +52,8 @@ function offerCommerceFixture(): array
     $invoiceBinding = new InvoiceBinding($admission, $native, $clock); app()->instance(InvoiceBinding::class,$invoiceBinding); $invoiceBinding->boot();
     $storefront = new class($native, $bindings, $eligibility, $clock) extends Storefront { use OfferCommerceRoute; };
     $storefront->fixtureOffers = $offers;
-    return compact('bindings', 'prices', 'sellers', 'native', 'now', 'tlds', 'reads', 'clock', 'ports', 'binding',
-        'offers', 'eligibility', 'admission', 'invoiceBinding', 'storefront');
+    return compact('bindings', 'prices', 'native', 'now', 'tlds', 'reads', 'clock', 'ports', 'binding',
+        'offers', 'fixturePorts', 'fixtureClock', 'eligibility', 'admission', 'invoiceBinding', 'storefront');
 }
 
 /** A second selected Enom account avoids pretending NameSilo enrollment was accepted. */

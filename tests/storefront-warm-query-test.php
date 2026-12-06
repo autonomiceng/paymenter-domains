@@ -7,8 +7,8 @@ require __DIR__.'/Support/native-commerce.php';require __DIR__.'/Support/storefr
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{Rdap,TransferPrecheck};
 extract(commerceFixture(true));
-$eligibility=activeFixtureEligibility($bindings,$clock,new TransferPrecheck(new Rdap(static fn()=>['status'=>503,'body'=>''])));
-$store=activeFixtureStorefront($sellers,$prices,$native,$bindings,$eligibility,$clock);$store->endings();
+$eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck(new Rdap(static fn()=>['status'=>503,'body'=>''])));
+$store=activeFixtureStorefront($offers, $native,$bindings,$eligibility,$clock);$store->endings();
 DB::enableQueryLog();DB::flushQueryLog();$store->endings();$queries=DB::getQueryLog();DB::disableQueryLog();
 echo 'Warm storefront SQL: '.json_encode(array_column($queries,'query'))."\n";
 // The catalogue cache fence (77e182036) reads four tables on every warm request, then the gate is read once.

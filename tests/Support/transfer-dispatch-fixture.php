@@ -26,7 +26,7 @@ $assertTransferDispatch = static function (int $i) use ($state,$newTransfer,$mak
 };
 
 // Paired native authority refusals: real funding/reservation rows and synthetic provider reads.
-$assertTransferGuards=static function(int $i)use($state,$newTransfer,$makeTransfer,&$engine,$sellers,$clock):void {
+$assertTransferGuards=static function(int $i)use($state,$newTransfer,$makeTransfer,&$engine,$offers):void {
     // Reuse one native paid fixture; each refusal starts from the same unsent operation.
     // Funding reversal is last and remains retained, as native financial evidence requires.
     $op=$newTransfer(placeholderComFixtureName('guard-'.$i.'-placeholder.com'),$i);
@@ -37,7 +37,7 @@ $assertTransferGuards=static function(int $i)use($state,$newTransfer,$makeTransf
         if($fault==='deployment'){
             $policy=\Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld','com')->first();
             \Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('id',$policy->id)->update(['transfer_enabled'=>false]);
-            try{commerceReject(fn()=>$sellers->selection('com','transfer',1,$clock->now()));}
+            try{commerceReject(fn()=>$offers->selection('com','transfer',1));}
             finally{\Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('id',$policy->id)->update(['transfer_enabled'=>$policy->transfer_enabled]);}
         }
         $makeTransfer($i,$fault==='deployment'?new \Paymenter\Extensions\Servers\Domains\Services\WriteFeatures:null);

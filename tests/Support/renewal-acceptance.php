@@ -3,11 +3,11 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 
-return static function ($binding, Closure $check, Closure $refresh, Closure $calls, Closure $during): void {
+return static function ($fixturePorts, $fixtureClock, $binding, Closure $check, Closure $refresh, Closure $calls, Closure $during): void {
     $accepted = fixtureOfferFacts($binding);
     $original = $accepted->endings;
-    $save = static function (array $endings) use ($binding): void {
-        fixtureObserveOfferFacts($binding,$endings);
+    $save = static function (array $endings) use ($binding, $fixturePorts, $fixtureClock): void {
+        fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$endings);
     };
     same(RenewalCode::Admitted, $check()->code, 'Current ending acceptance admits holder');
     foreach (['renewal_safe' => false, 'renew' => [], 'absent' => null] as $flag => $value) {

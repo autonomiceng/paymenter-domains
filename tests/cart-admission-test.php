@@ -19,7 +19,7 @@ Illuminate\Support\Facades\Event::listen(App\Events\Order\Creating::class, stati
     if ($diverge) { App\Classes\Cart::get()->items->first()->plan->prices->first()->price = '1.00'; }
 });
 $transfers = new TransferPrecheck(new Rdap(static fn () => throw new RuntimeException('Synthetic offline lookup')));
-$adapter = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock, $transfers)); $adapter->boot(); $adapter->boot();
+$adapter = activeFixtureAdmission($native, $offers, activeFixtureEligibility($bindings, $clock, $offers, $transfers)); $adapter->boot(); $adapter->boot();
 $invoiceBinding=new \Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding($adapter,$native,$clock);$invoiceBinding->boot();app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class,$invoiceBinding);
 $user = commerceUser(); $cart = commerceCart($user); $product = $native->product($tlds[0], 'register');
 // Every case starts from the same booted admission adapter, invoice binding, customer and empty cart. The reset
@@ -27,7 +27,7 @@ $user = commerceUser(); $cart = commerceCart($user); $product = $native->product
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
 $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$mutable,$immutable]=$pinned;Carbon\Carbon::setTestNow($mutable);Carbon\CarbonImmutable::setTestNow($immutable);nativeCaseUlids('CS');};
-$fixed=compact('native','sellers','bindings','prices','now','tlds','reads','clock','ports','adapter','invoiceBinding','user','cart','product','pin');
+$fixed=compact('native','sellers','bindings','prices','now','tlds','reads','clock','ports','offers','fixturePorts','fixtureClock','adapter','invoiceBinding','user','cart','product','pin');
 
 $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pin();
     same('domain', $adapter->fields($product)[0]['name'], 'Neutral native domain checkout field');
@@ -63,10 +63,10 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
     same(3, Order::count(), 'Expired eligibility refreshes without sending the customer back');
     same($beforeReads + 1, $reads->calls, 'Expired check costs one unlocked registrar read');
     same($stock - 1, $hosting->fresh()->stock, 'Mixed checkout continues normally');
-    $refreshed = (activeFixtureEligibility($bindings, $clock))->refresh($line->checkout_config['domains_check'], $line->checkout_config['domain'], $sellers->selection('com', 'register', 1, $clock->now()), [(int)$cart->id, (int)$line->product_id, (int)$line->plan_id]);
+    $refreshed = (activeFixtureEligibility($bindings, $clock, $offers))->refresh($line->checkout_config['domains_check'], $line->checkout_config['domain'], $offers->selection('com', 'register', 1), [(int)$cart->id, (int)$line->product_id, (int)$line->plan_id]);
     // Two requests can still hold the expired token. Both must join the already refreshed read.
-    foreach ([activeFixtureEligibility($bindings, $clock), activeFixtureEligibility($bindings, $clock)] as $otherTab) {
-        same($refreshed, $otherTab->refresh($line->checkout_config['domains_check'], $line->checkout_config['domain'], $sellers->selection('com', 'register', 1, $clock->now()), [(int)$cart->id, (int)$line->product_id, (int)$line->plan_id]), 'Stale tabs coalesce on the same receipt');
+    foreach ([activeFixtureEligibility($bindings, $clock, $offers), activeFixtureEligibility($bindings, $clock, $offers)] as $otherTab) {
+        same($refreshed, $otherTab->refresh($line->checkout_config['domains_check'], $line->checkout_config['domain'], $offers->selection('com', 'register', 1), [(int)$cart->id, (int)$line->product_id, (int)$line->plan_id]), 'Stale tabs coalesce on the same receipt');
     }
     same($beforeReads + 1, $reads->calls, 'Repeated requests cost no extra registrar reads');
 
@@ -140,7 +140,7 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
         foreach ([['register',1],['register',3],['renew',1],['transfer',1]] as [$action,$term]) {
             $rates[] = new Paymenter\Extensions\Servers\Domains\Data\CatalogueRate($action,$term,$cost,'synthetic',$now,$now->modify('+1 day'));
         }
-        fixtureObserveOfferEntry(new Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry($binding,'com',$rates,[1,3],true,true));
+        fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry($binding,'com',$rates,[1,3],true,true));
         Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
         same($ordersBefore,Order::count(),'A retained cart cannot charge an unseen synced price');
         same($history,[DB::table('invoices')->orderBy('id')->get()->toJson(),DB::table('invoice_items')->orderBy('id')->get()->toJson()],'Sync and refused checkout preserve issued invoices');
@@ -154,7 +154,7 @@ $cases['pricing']=static function()use($fixed):void{extract($fixed);$pin();
     }
     // A new active offer revision refreshes evidence once even when the visible retail is unchanged.
     $beforeReads = $reads->calls;
-    fixtureObserveOfferEntry(new Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry($binding,'com',$rates,[1,3],true,true));
+    fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry($binding,'com',$rates,[1,3],true,true));
     Illuminate\Support\Once::flush(); $checkout->call('checkout',['contact'=>commerceOrderContact($user),'save_account'=>false]);
     same($ordersBefore+1,Order::count(),'A refreshed cart sells at the synced price');
     same($beforeReads+1, $reads->calls, 'Current active revision receives one refreshed provider check');
@@ -254,5 +254,5 @@ $cases['contact']=static function()use($fixed):void{extract($fixed);$pin();
     same($before[0]+2,Order::count(),'Partial-account commerce fixtures still submit a complete order contact');
     same(1,$partialUser->properties()->count(),'Generated fixture contacts do not save missing account details');
 };
-nativeFixtureCases($cases, compact('clock','reads','adapter','invoiceBinding','user','cart','product','sellers','native','prices','bindings','ports','offers','tlds'));
+nativeFixtureCases($cases, compact('clock','reads','adapter','invoiceBinding','user','cart','product','sellers','native','prices','bindings','ports','offers','fixturePorts','fixtureClock','tlds'));
 $nativeSuccessful = true; echo "Native cart batch admission, mixed invoices, stale selections and eligibility refusals passed.\n";

@@ -43,5 +43,5 @@ $cases['fixed']=static fn()=>$switched($fixedRule(),false);
 $cases['fee']=static fn()=>$switched(PricingRule::validate(['mode'=>'markup_fee_percent','markup'=>'5','round_up'=>'none','card_fee'=>CardFee::NONE]),false);
 // Default price fanout leaves a target that switched to custom pricing alone even with missing costs.
 $cases['missing-cost']=static fn()=>$switched($fixedRule(),true);
-nativeFixtureCases($cases, compact('clock','target','sibling','actor','native','prices','sellers','bindings','tlds','reads'));
+nativeFixtureCases($cases, compact('clock','target','sibling','actor','native','prices','bindings','tlds','reads'));
 $nativeSuccessful=true;echo "Default price fanout leaves a target that switched its own pricing alone.\n";

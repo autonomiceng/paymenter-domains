@@ -59,7 +59,6 @@ $offers = new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($
 $sellers = new SellerPolicies($prices, $bindings, $offers);
 foreach ([$sellers, $bindings] as $owner) {
     activeFixturePorts($owner, $ports);
-    activeFixtureOffers($owner, $offers);
 }
 activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true, $clock->now());
 $limiter = new AccountReadBudget($clock);
@@ -68,7 +67,7 @@ $expireDuringAdmission = false;
 Event::listen(App\Events\Order\Creating::class, static function () use (&$expireDuringAdmission, $clock): void {
     if ($expireDuringAdmission) { $clock->advance(301); }
 });
-$adapter = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock)); $adapter->boot();
+$adapter = activeFixtureAdmission($native, $offers, activeFixtureEligibility($bindings, $clock, $offers)); $adapter->boot();
 // Native identity guards require the same admitted lines to reach services and invoice items.
 $invoiceBinding = new \Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding($adapter, $native, $clock);
 $invoiceBinding->boot(); app()->instance(\Paymenter\Extensions\Servers\Domains\Services\InvoiceBinding::class, $invoiceBinding);

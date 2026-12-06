@@ -5,7 +5,7 @@ $fixtureTransferRegistrars=['enom'];require __DIR__.'/Support/owned.php';
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\CartEditController;
 use Paymenter\Extensions\Servers\Domains\Services\{HolderPricing,NativePresenter,Storefront};
-app()->instance(Storefront::class,activeFixtureStorefront($sellers,$prices,$native,$bindings,activeFixtureEligibility($bindings,$clock),$clock));
+app()->instance(Storefront::class,activeFixtureStorefront($offers, $native,$bindings,activeFixtureEligibility($bindings,$clock, $offers),$clock));
 $cart=commerceCart($user);$item=commerceAdd($cart,$native->product($tlds[0],'register'),'picker-placeholder.com',3);
 app('request')->cookies->set('cart',$cart->ulid);Illuminate\Support\Once::flush();
 $request=Request::create('/domains/cart/'.$item->id,'GET');$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('request')->session());
@@ -35,7 +35,7 @@ $case('explicit replacement',static function()use($render,$controller,$request,$
     same(1,(int)$item->fresh()->plan->billing_period,'Explicit healthy replacement succeeds');
     same(array_slice($before,2),[App\Models\Order::count(),App\Models\Invoice::count(),$GLOBALS['state']->calls],'Cart edit never orders, invoices or sends');
 });
-$eligibility=activeFixtureEligibility($bindings,$clock);
+$eligibility=activeFixtureEligibility($bindings,$clock, $offers);
 $broken=new class($native,$bindings,$eligibility,$clock) extends Storefront{
     public bool $broken=true;public bool $saved=false;public Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $offers;
     protected function catalogue():?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers{if($this->saved){return parent::catalogue();}if($this->broken){throw new RuntimeException('Synthetic private read failure');}return $this->offers;}

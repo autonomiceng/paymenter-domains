@@ -21,11 +21,9 @@ $transferCheck = new \Paymenter\Extensions\Servers\Domains\Services\TransferPrec
 if (!$restoredOperation) {
     App\Models\Server::find($tlds[0]->server_id)->settings()->create(['key' => 'domains_transfer_endings', 'value' => $fixtureEnding ?? 'com']);
 }
-if(isset($offers)){
-    require_once __DIR__.'/offer-commerce.php';
-    $eligibility=new class($bindings,$clock,$transferCheck) extends CheckoutEligibility {use OfferCommerceRoute;};$eligibility->fixtureOffers=$offers;
-    $admission=new class($native,$eligibility) extends CartAdmission {use OfferCommerceRoute;};$admission->fixtureOffers=$offers;
-}else{$admission = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock, $transferCheck));}
+require_once __DIR__.'/offer-commerce.php';
+$eligibility=activeFixtureEligibility($bindings,$clock,$offers,$transferCheck);
+$admission=activeFixtureAdmission($native,$offers,$eligibility);
 $admission->boot();
 $invoiceBinding = new InvoiceBinding($admission, $native, $clock); $invoiceBinding->boot();
 app()->instance(InvoiceBinding::class,$invoiceBinding);

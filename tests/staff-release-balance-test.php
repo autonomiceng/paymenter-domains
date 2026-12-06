@@ -440,7 +440,7 @@ $cases = [
         same($expectedCredit,\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$credit()),'Retrying the exhausted order refund never credits twice');
         $lowEngine->execute($capped->id);same($before,$writer->calls,'Automatic tries, staff Release and cancellation at a high price never send');
     },
-    'pre-claim refund' => static function ($writer, $lowEngine) use ($new, $claims, $advance, $binding, $staff, $credit): void {
+    'pre-claim refund' => static function ($writer, $lowEngine) use ($new, $claims, $advance, $binding, $staff, $credit, $fixturePorts, $fixtureClock): void {
         // A stored check can close after an acceptance gate fails before the purchase claim.
         config(['domains.enom_writes.registration'=>true]);$legacy=$new(placeholderComFixtureName('retry-preclaim-refund-placeholder.com'));
         config(['domains.enom_writes.registration'=>false]);$legacy=$claims->holdUnclaimed($legacy->id,'usd_balance_required');
@@ -449,7 +449,7 @@ $cases = [
         // This is the real pre-claim deployment gate, not a synthetic terminal row.
         config(['domains.enom_writes.registration'=>true]);
         $current=fixtureOfferFacts($binding);$endings=$current->endings;$endings['com']['register']=[3];
-        fixtureObserveOfferFacts($binding,$endings);
+        fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$endings);
         expect($claims->readmitBalance((int)$legacy->id),'Due pre-claim check enters preflight');
         $legacy=$lowEngine->execute((int)$legacy->id);
         same(['held','write_acceptance_required',null,[]],[$legacy->state,$legacy->safe_code,$legacy->started_at,$legacy->acquisitionAttempt()?->attempt()??[]],'Acceptance gate stops before a claim');
@@ -468,6 +468,6 @@ $cases = [
     },
 ];
 nativeFixtureCases(array_map(static fn (Closure $case) => static fn () => $runCase($case), $cases),
-    compact('clock', 'observation', 'account', 'staff'));
+    compact('clock', 'observation', 'account', 'staff', 'fixturePorts', 'fixtureClock'));
 echo "Automatic balance recovery, manual acceptance recovery and shared reconciliation windows passed.\n";
 $nativeSuccessful=true;

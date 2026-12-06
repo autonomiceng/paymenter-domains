@@ -12,8 +12,8 @@ $rdap=new Rdap(static function($url)use(&$calls,&$status,&$created,&$statuses,&$
         ?['services'=>[[['com'],['https://rdap.example.com/']]]]
         :['objectClassName'=>'domain','ldhName'=>'example.com','status'=>$statuses,'events'=>[
             ['eventAction'=>'registration','eventDate'=>$created],...($expiry?[['eventAction'=>'expiration','eventDate'=>$expiry]]:[]),...($transferred?[['eventAction'=>'transfer','eventDate'=>$transferred]]:[])]])];});
-$eligibility=activeFixtureEligibility($bindings,$clock,new TransferPrecheck($rdap));
-$s=$sellers->selection('com','transfer',1,$now);$server=App\Models\Server::find($s->serverId);
+$eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck($rdap));
+$s=$offers->selection('com','transfer',1);$server=App\Models\Server::find($s->serverId);
 commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));same(0,$calls,'No lookup without explicit allowlist');
 $server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);
 // Worker preflight builds an internal selection without a public cart receipt.

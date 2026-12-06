@@ -32,11 +32,9 @@ $rdap = new Rdap(static function ($url) use ($state): array {
             ['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']]])];
 });
 $checkoutTransfer=new TransferPrecheck(new Rdap(fn()=>throw new RuntimeException('Synthetic checkout lookup')));
-if(isset($offers)){
-    require_once __DIR__.'/offer-commerce.php';
-    $eligibility=new class($bindings,$clock,$checkoutTransfer) extends CheckoutEligibility {use OfferCommerceRoute;};$eligibility->fixtureOffers=$offers;
-    $admission=new class($native,$eligibility) extends CartAdmission {use OfferCommerceRoute;};$admission->fixtureOffers=$offers;
-}else{$admission = activeFixtureAdmission($native,$sellers,activeFixtureEligibility($bindings,$clock,$checkoutTransfer));}
+require_once __DIR__.'/offer-commerce.php';
+$eligibility=activeFixtureEligibility($bindings,$clock,$offers,$checkoutTransfer);
+$admission=activeFixtureAdmission($native,$offers,$eligibility);
 $invoiceBinding = new InvoiceBinding($admission,$native,$clock);
 app()->instance(InvoiceBinding::class,$invoiceBinding);
 $admission->boot(); $invoiceBinding->boot();

@@ -26,14 +26,14 @@ $registry->register('enom', ['token'], new class implements AccountVerifier {
 }, static fn ($binding, $credentials) => new Driver(new ReadAdapter($binding, $credentials['token'], 'synthetic'), ['com']));
 $bindings = new AccountBindings($registry); app()->instance(Clock::class, $clock);
 // The physical reader changes; the same explicit active offer authority still owns this checkout.
-activeFixturePorts($bindings,$ports,$clock);activeFixtureOffers($bindings,$offers);
-$eligibility = activeFixtureEligibility($bindings, $clock);
-$store = activeFixtureStorefront($sellers, $prices, $native, $bindings, $eligibility, $clock);
+activeFixturePorts($bindings,$ports,$clock);
+$eligibility = activeFixtureEligibility($bindings, $clock, $offers);
+$store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store); storefrontViews();
-(activeFixtureAdmission($native, $sellers, $eligibility))->boot();
+(activeFixtureAdmission($native, $offers, $eligibility))->boot();
  config(['domains.enom_test_sends_per_day' => 200, 'domains.enom_test_sends_per_minute' => 100000]);
 $user=commerceUser();$identity=['user_id'=>$user->id];$name='cached-refusal-placeholder.com';
-$selection=$sellers->selection('com','register',1,$clock->now());
+$selection=$offers->selection('com','register',1);
 resetWire(['reply'=>static fn()=>'<interface-response><Command>Check</Command><ErrCount>1</ErrCount><Done>true</Done><errors><Err1>Private synthetic detail</Err1></errors><RRPCode>115</RRPCode></interface-response>']);
 $errors=[];$contexts=[];for($i=0;$i<2;$i++){try{$eligibility->observe($name,$selection,$identity);$errors[]='Read unexpectedly accepted';}
  catch(DomainException $e){foreach(['search','cart_handoff','checkout_check']as$phase){$contexts[$i][$phase]=CartHandoffFailure::context($e,$phase);}if(!$e instanceof \Paymenter\Extensions\Servers\Domains\Services\EligibilityUnconfirmed||$e->registrarCode!=='115'){$errors[]='Cached refusal loses validated registrar code';}}}

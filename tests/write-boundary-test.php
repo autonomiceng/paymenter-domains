@@ -15,13 +15,13 @@ $pin = static function () use ($clock, $pinned): void { [$clock->instant, $nativ
 $boundaryCases = ['funding', 'seal-reference', 'owner', 'generation', 'reservation', 'pause', 'peer', 'acceptance', 'lease',
     'context', 'budget', 'reference', 'charge', 'cost', 'policy', 'candidates', 'refund'];
 foreach ($boundaryCases as $change) {
-    $cases[$change] = static function () use ($change, $new, $pin, $build, $enomBinding, $dispatch, $transport, $bindings, $clock, &$engine): void {
+    $cases[$change] = static function () use ($change, $new, $pin, $build, $enomBinding, $dispatch, $transport, $bindings, $clock, $fixturePorts, $fixtureClock, &$engine): void {
         $pin();
         $op = $new(placeholderComFixtureName('boundary-'.$change.'-placeholder.com'));
         $beforeClock = $clock->instant;
         $build($enomBinding, $op);
         $changedSeal = false;
-        $dispatch->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock, &$changedSeal) {
+        $dispatch->before = static function ($admitted, $context) use ($change, $op, $bindings, $enomBinding, $clock, $fixturePorts, $fixtureClock, &$changedSeal) {
             $domain = $op->domain;
             match ($change) {
                 'funding' => InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => '-0.01', 'fee' => '0.00', 'status' => 'succeeded']),
@@ -39,7 +39,7 @@ foreach ($boundaryCases as $change) {
                 'pause' => $bindings->setProcessing($op->server_id, false),
                 'peer' => DB::table('domains_operations')->insert(['operation_key' => 'peer-'.$op->id, 'domain_id' => $domain->id, 'service_id' => $op->service_id,
                     'server_id' => $op->server_id, 'registrar_key' => 'enom', 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1, 'action' => 'contacts', 'state' => 'uncertain']),
-                'acceptance' => fixtureObserveOfferFacts($enomBinding, []),
+                'acceptance' => fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$enomBinding, []),
                 'lease' => $clock->instant = $op->fresh()->lease_expires_at->toDateTimeImmutable(),
                 'reference', 'charge', 'candidates' => (static function () use ($change, $op) {
                     $current = $op->fresh(); $key = ['reference' => 'provider_reference', 'charge' => 'charge', 'candidates' => 'order_candidates'][$change];
@@ -71,9 +71,9 @@ foreach ($boundaryCases as $change) {
             same('definitely_unsent', $reply['execution']['send_state'] ?? null, 'The reply records the local unsent proof');
         }
         if ($change === 'pause') { $bindings->setProcessing($op->server_id, true, syntheticActivation()); }
-        if ($change === 'acceptance') { fixtureObserveOfferFacts($enomBinding, ['com' => ['register' => [1, 3], 'renew' => [1], 'transfer' => [1], 'registry' => true, 'renewal_safe' => true]]); }
+        if ($change === 'acceptance') { fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$enomBinding, ['com' => ['register' => [1, 3], 'renew' => [1], 'transfer' => [1], 'registry' => true, 'renewal_safe' => true]]); }
         if ($change === 'lease') { $clock->instant = $beforeClock; }
     };
 }
-nativeFixtureCases($cases, compact('clock', 'dispatch', 'transport', 'preflight', 'writer', 'claims', 'bindings', 'user', 'enomBinding'));
+nativeFixtureCases($cases, compact('clock', 'dispatch', 'transport', 'preflight', 'writer', 'claims', 'bindings', 'user', 'enomBinding', 'fixturePorts', 'fixtureClock'));
 $nativeSuccessful = true; echo "Sealed bridge current authority, evidence, cost, policy and outcome checks passed.\n";

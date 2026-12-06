@@ -25,13 +25,13 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
     extract($fixture);
     extract(storefrontCatalogueFixture($fixture, ['qnet', 'qorg', 'qxyz'], range(1, 10)));
     foreach (array_values($catalogueTlds) as $index => $tld) {
-        storefrontFixtureEdit($tld,rule:storefrontFixtureRule((string)(20+10*$index),(string)(21+$index),(string)(22+$index)));
+        storefrontFixtureEdit($fixturePorts,$tld,rule:storefrontFixtureRule((string)(20+10*$index),(string)(21+$index),(string)(22+$index)));
     }
     $before = $reads->calls;
-    foreach($catalogueTlds as $tld){storefrontFixtureEdit($tld,['longest'=>1]);}
+    foreach($catalogueTlds as $tld){storefrontFixtureEdit($fixturePorts,$tld,['longest'=>1]);}
     [$one, $oneQueries] = storefrontMeasure(static fn () => storefrontFreshEndings($store));
     [$oneCheck, $oneCheckQueries] = storefrontMeasure(static fn () => $store->check('example.qnet'));
-    foreach($catalogueTlds as $tld){storefrontFixtureEdit($tld,['longest'=>10]);}
+    foreach($catalogueTlds as $tld){storefrontFixtureEdit($fixturePorts,$tld,['longest'=>10]);}
     [$ten, $tenQueries] = storefrontMeasure(static fn () => storefrontFreshEndings($store));
     [$tenCheck, $tenCheckQueries] = storefrontMeasure(static fn () => $store->check('example.qnet'));
     same($before + 2, $reads->calls, 'Cold catalogue has no provider I/O; each explicit check has one availability read');
@@ -161,7 +161,7 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
     same([], array_column($store->endings(), null, 'tld')['qnet']['terms'], 'Current seller revision and action flags are read');
     activeFixtureSeller($sellers,'qnet', $policy->revision + 1, $server->id, true, true, $now);
     expect($store->offer('qnet', 'register', 1)['selection']->policyRevision > $old->policyRevision, 'Switch-back never reuses old seller revision');
-    $freshSelection = activeFixtureOffers($sellers)->display(['qnet'])['qnet']['register:1']['selection'];
+    $freshSelection = $offers->display(['qnet'])['qnet']['register:1']['selection'];
     same($old->policyRevision + 2, $freshSelection->policyRevision, 'Display selection carries current seller revision');
     same($binding->fingerprint, $freshSelection->fingerprint, 'Display selection carries the selected account');
     foreach (['account_fingerprint' => str_repeat('b', 64), 'registrar_key' => 'namesilo'] as $field => $value) {

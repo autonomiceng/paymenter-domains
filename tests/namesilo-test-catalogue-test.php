@@ -18,7 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PricingRule, Refunds, Runtime, RuntimeDispatch, RuntimePorts, RuntimeWork, SellerPolicies, StaffOperationReview, StaffOperations, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, PricingRule, Refunds, Runtime, RuntimeDispatch, RuntimePorts, RuntimeWork, StaffOperationReview, StaffOperations, Storefront};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
@@ -162,15 +162,15 @@ config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$withdrawn
 $refuses(fn()=>TestCatalogueFacts::read($binding,$evidence['credential_revision'],'com',$clock));
 $capabilityRefuses('Withdrawn TEST evidence');
 $saleRefuses(fn()=>$storefront->offer('com','register',1),'Withdrawn TLD evidence must refuse public offers');
-$saleRefuses(fn()=>DB::transaction(fn()=>app(SellerPolicies::class)->admit([$offer['selection']],$clock->now())),
+$saleRefuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])),
     'Withdrawn TLD evidence must refuse locked admission');
 same($before,count($GLOBALS['nsCatalogueCalls']),'Withdrawn TLD evidence refusal never sends');
 same($saved,Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts,
     'Withdrawing evidence preserves the original cached observation');
 config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$evidence]]);
 $before=count($GLOBALS['nsCatalogueCalls']);
-$locked=DB::transaction(fn()=>app(SellerPolicies::class)->admit([$offer['selection']],$now));
-same('13.00',$locked[0]->retail,'Locked seller admission uses the same exact annual retail');
+$locked=DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']]));
+same('13.00',$locked[0]['snapshot']->retail,'Locked seller admission uses the same exact annual retail');
 same($before,count($GLOBALS['nsCatalogueCalls']),'Local readiness and locked sale admission never send');
 $checklist=\Paymenter\Extensions\Servers\Domains\Admin\Support\AccountChecklist::setup($account->fresh(),['label'=>'Connected','reason'=>null]);
 $rows=array_column($checklist,null,'label');
@@ -302,7 +302,7 @@ same('$13.00',$storefront->offer('com','register',1)['price'],'A usable row rest
 same('12.0000',$capabilities->cost($binding,'com')->total,'A usable row restores the holder cost estimate');
 $before=count($GLOBALS['nsCatalogueCalls']);auth()->login($staff);
 config(['domains.namesilo_test.registration'=>false]);
-$refuses(fn()=>DB::transaction(fn()=>app(SellerPolicies::class)->admit([$offer['selection']],$now)));
+$refuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])));
 config(['domains.namesilo_test.registration'=>true]);
 $refuses(fn()=>$storefront->offer('com','register',2));$refuses(fn()=>$storefront->offer('net','register',1));
 $saved=Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts;
@@ -315,7 +315,7 @@ same($before,count($GLOBALS['nsCatalogueCalls']),'Withdrawal, unsupported terms 
 $clock->instant=$now;
 $writes->run($review('configure'),['registrar'=>'namesilo','environment'=>'test','credentials'=>['api_key'=>'synthetic-next-key']]);
 $refuses(fn()=>TestCatalogueFacts::read($binding,$evidence['credential_revision'],'com',$clock));
-$refuses(fn()=>DB::transaction(fn()=>app(SellerPolicies::class)->admit([$offer['selection']],$now)));
+$refuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$offer['selection']])));
 same($before,count($GLOBALS['nsCatalogueCalls']),'Rotated-key sale refusal performs no provider work');
 $next=['fingerprint'=>$binding->fingerprint,'credential_revision'=>$bindings->credentialRevision($binding),'facts'=>[]];
 config(['domains.namesilo_test.accounts'=>[$account->stable_identity=>$next]]);
@@ -326,7 +326,7 @@ $rotatedSelection=$offer['selection'];
 $saleRefuses(static function()use($storefront,&$rotatedSelection):void {
     $rotatedSelection=$storefront->offer('com','register',1)['selection'];
 },'Replacement credential header without TLD facts must refuse public offers');
-$saleRefuses(fn()=>DB::transaction(fn()=>app(SellerPolicies::class)->admit([$rotatedSelection],$clock->now())),
+$saleRefuses(fn()=>DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$rotatedSelection])),
     'Replacement credential header without TLD facts must refuse locked admission');
 same($before,count($GLOBALS['nsCatalogueCalls']),'Replacement evidence refusal performs no provider work');
 same($saved,Tld::where('server_id',$binding->serverId)->where('tld','com')->sole()->catalogue_facts,

@@ -33,11 +33,10 @@ function installedFreshCommerceFixture(): array
     $bindings=new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
     $prices=new Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue(new Paymenter\Extensions\Servers\Domains\Services\PricingRules);
     $native=new Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue($prices);
-    $sellers=new Paymenter\Extensions\Servers\Domains\Services\SellerPolicies($prices,$bindings);
     $now=installedFreshTime();
     app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now));
     foreach([Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class=>$bindings,Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::class=>$native,
-        Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class=>$prices,Paymenter\Extensions\Servers\Domains\Services\SellerPolicies::class=>$sellers]as$type=>$instance){app()->instance($type,$instance);}
+        Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue::class=>$prices]as$type=>$instance){app()->instance($type,$instance);}
     // Active routing composes the installed scheduler as well as checkout readers.
     Paymenter\Extensions\Servers\Domains\Services\Runtime::register();
     $server=App\Models\Server::create(['name'=>'Synthetic active Enom','type'=>'server','extension'=>'Domains','enabled'=>true]);
@@ -55,7 +54,7 @@ function installedFreshCommerceFixture(): array
     $revision=$ports->apply(Edit::override($binding,'com',new Intent(sell:true)),$revision);
     $ports->apply(Edit::seller($binding,'com',['register']),$revision);
     $tlds=[Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$server->id)->sole()];
-    return compact('bindings','prices','sellers','native','now','tlds','reads');
+    return compact('bindings','prices','native','now','tlds','reads');
 }
 
 require_once __DIR__.'/FakeRegistrar.php';

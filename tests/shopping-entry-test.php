@@ -7,7 +7,7 @@ require __DIR__.'/Support/web-visit.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,Route};
 use Paymenter\Extensions\Servers\Domains\Services\Storefront;
-$store=activeFixtureStorefront($sellers,$prices,$native,$bindings,activeFixtureEligibility($bindings,$clock),$clock);
+$store=activeFixtureStorefront($offers, $native,$bindings,activeFixtureEligibility($bindings,$clock, $offers),$clock);
 app()->instance(Storefront::class,$store);storefrontViews();
 $route=Route::getRoutes()->getByName('domains.domains.transfer');
 expect($route!==null,'A real transfer entry is registered');

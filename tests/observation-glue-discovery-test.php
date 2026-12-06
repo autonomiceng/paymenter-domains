@@ -117,7 +117,7 @@ $state->calls=[];$ctx=new RequestContext($b,RequestOrigin::Background,$clock->no
 expect(in_array(['CheckNSStatus',['CheckNSName'=>'ns14.discovery-placeholder.com']],$state->calls,true),'Next turn rotates to previously unchecked child host');
 // Scheduled holding reads refresh records as well as core facts under the shared budget.
 require_once __DIR__.'/Support/observation-work.php';
-$work=observationFixtureScheduler($observer,$clock,activeFixturePorts($bindings));$work->enroll($d->server_id);
+$work=observationFixtureScheduler($observer,$clock,$fixturePorts);$work->enroll($d->server_id);
 $before=$d->fresh()->observation['records'];$io=count($state->calls);$domainIo=count($observation->calls);
 $clock->instant=$clock->now()->modify('+1 day');$work->tick(2);
 expect(count($state->calls)>$io,'Daily holding work refreshes registrar records');
