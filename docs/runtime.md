@@ -21,8 +21,8 @@ bounds and unique jobs. Worker execution retains payment, processing,
 accepted composition, identity and physical-send checks. It does not enroll or
 run domain observations, domain/price scans, billing, missing-code
 expiry, reminder sweeps, public checks or registrar balance reads. It does close
-unpaid orders past the hold, credit register orders the registrar finally
-refused, and credit money that reaches a closed order whose invoice stayed
+unpaid orders past the hold, recover rejected returns through the same bounded
+refund scan, and credit money that reaches a closed order whose invoice stayed
 cancelled: all are local, send nothing to the registrar, and a customer must
 not wait on the full runtime for them. Operation
 completion and its required notices still run through the ordinary worker path.

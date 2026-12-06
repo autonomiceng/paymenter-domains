@@ -83,7 +83,10 @@ same(false, $repaired($op), 'Exhausted contention is not a repair');
 $failing(2, $busy('40001', 0, true));
 $refunds->retryPending($op->id - 1, 1); $inject = null;
 same([$money,$funding,false],[$nativeMoney(),$op->fresh()->funding,$repaired($op)],'A repeated scan deferral changes nothing');
-same(1,$refunds->retryPending($op->id - 1,1),'The refund scan picks the real debt again');
+// Operations-only mode uses the same scan without requiring observation enrollment.
+DB::table('domains_observation_queues')->where('server_id',$account->server_id)->delete();
+(new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->tickOperations();
+same(0,$refunds->retryPending($op->id - 1,1),'The next refund scan cannot credit recovered debt twice');
 same($before + PricingRule::minor($op->amount), $balance(), 'The next sweep credits the deferred refund exactly once');
 
 // A staff retry that meets contention says to try again without a repair.

@@ -93,7 +93,7 @@ for ($cycle=0;$cycle<2;$cycle++) {
             ($before['outcome']??null)==='awaiting_answer',$saved['outcome'],$saved['reason'],($after['outcome']??null)==='awaiting_answer',
         ],'Accepted history lag defers renewal and neither status read asks for a registrar answer');
         expect($saved['next_at'] >= $ready,'Renewal next read is scheduled after the accepted history lag');
-        same(false,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::ready($early,$clock->now()->getTimestamp()),'Read is not due before saved history delay');
+        same(null,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($early,$clock->now(),true),'Read is not due before saved history delay');
         same([$calls,0],[$wire->calls,$early->policy['renewal_polls']??0],'History lag consumes neither a provider read nor a poll');
         $clock->instant=$clock->now()->setTimestamp($saved['next_at']);
         require __DIR__.'/Support/namesilo-renewal-readback.php';

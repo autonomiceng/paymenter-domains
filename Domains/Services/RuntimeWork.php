@@ -29,9 +29,9 @@ final readonly class RuntimeWork
         try {
             $route=app(RuntimeDispatch::class)->route($op,true,$this->ports);
             if($route===null){return;}
-            [$op]=$route;
-            if($op->state==='succeeded'&&$op->safe_code==='registration_correction_required'){$this->ports->corrections($op->domain);return;}
-            $this->ports->operation($op, skipUnavailable: true, classified: true);
+            [$op,,$handler]=$route;
+            if($handler==='correction'){$this->ports->corrections($op->domain);return;}
+            $this->ports->operation($op, skipUnavailable: true, handler: $handler);
         } finally { $this->notice((int) $op->domain_id); }
     }
     /** The deployment's registration switch, independent of the account's Orders pause. */

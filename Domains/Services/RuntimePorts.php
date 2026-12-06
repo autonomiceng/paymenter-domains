@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReco
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol, ObservationReader};
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RegistrarFactories, RenewalWriter};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalCompletion, RenewalExecution};
@@ -72,31 +71,27 @@ final class RuntimePorts
         $ports=$this->composition($a);$op=CorrectionWork::produce($domain,$ports['management'],$ports['management_protocol']);
         if($op){app(RuntimeDispatch::class)->enqueue((int)$op->id);}
     }
-    public function operation(Operation $op, bool $skipUnavailable = false, bool $classified = false): void
+    public function operation(Operation $op, bool $skipUnavailable = false, ?string $handler = null): void
     {
-        if(!$classified&&!RuntimeCandidates::inputsReady($op)){return;}
         $a=Account::where('server_id',$op->server_id)->firstOrFail();$d=Domain::findOrFail($op->domain_id);
         if($a->account_fingerprint!==$op->account_fingerprint||$d->authority_generation!==$op->authority_generation){throw new \DomainException('Runtime authority changed.');}
+        $handler??=RuntimeCandidates::handler($op,app(Clock::class)->now(),$a->processing_enabled);
+        if($handler===null){return;}
         try { $ports = $this->composition($a); }
         catch (\Throwable $error) {
             if ($skipUnavailable) { return; }
             throw $error;
         }
-        if(isset($op->policy['management'])){
-            if(in_array($op->state,['queued','awaiting_payment'],true)||ManagementEvidence::recoverable($op)){$ports['management']->run((int)$op->id,$ports['management_protocol'],\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);}
-            elseif(in_array($op->state,['pending','uncertain','running'],true)){$ports['management']->reconcile((int)$op->id,$ports['management_protocol']);}
-        }elseif($op->action==='renew'){
-            if(in_array($op->state,['queued','awaiting_payment'],true)){$ports['renewal']->run((int)$op->id,$ports['renewal_writer']);}
-            elseif(in_array($op->state,['pending','uncertain','running'],true)){$ports['renewal_completion']->run((int)$op->id);}
-        }elseif(in_array($op->action,['register','transfer'],true)){
-            $now = app(Clock::class)->now();
-            if(in_array($op->state,['queued','awaiting_payment','awaiting_code'],true)
-                ||AcquisitionRetryProof::expiredClaim($op,$now)
-                ||$a->processing_enabled&&(AcquisitionRetryProof::localRecovery($op,$now)||ContactProfileHold::forReadmission($op,$now))){
-                if($missing=NativePaidHooks::serviceMissing()){HookDiagnostics::deferred((int)$op->id,$missing);return;}
-                $ports['acquisition']->execute((int)$op->id);
-            }
-            elseif(in_array($op->state,['pending','uncertain','running'],true)||TransferPolling::applies($op)){$ports['reconciliation']->run((int)$op->id);}
+        $id=(int)$op->id;
+        switch($handler){
+            case 'management': $ports['management']->run($id,$ports['management_protocol'],\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background); break;
+            case 'management_read': $ports['management']->reconcile($id,$ports['management_protocol']); break;
+            case 'renewal': $ports['renewal']->run($id,$ports['renewal_writer']); break;
+            case 'renewal_completion': $ports['renewal_completion']->run($id); break;
+            case 'acquisition':
+                if($missing=NativePaidHooks::serviceMissing()){HookDiagnostics::deferred($id,$missing);return;}
+                $ports['acquisition']->execute($id); break;
+            case 'reconciliation': $ports['reconciliation']->run($id); break;
         }
     }
     /** The sole named attachment point for initial managed-record work; registration itself grants no account authority. */

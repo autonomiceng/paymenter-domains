@@ -3,12 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionLane,AcquisitionResult,AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-/** Durable poll backoff survives queue restarts; unique jobs bound worker backlog. */
+/** Current operation facts govern each wake; unique jobs bound worker backlog. */
 final readonly class RuntimeDispatch
 {
     public function __construct(private Clock $clock) {}
@@ -48,7 +47,8 @@ final readonly class RuntimeDispatch
             if($delivered&&$retry){$op=RenewalRetries::recover((int)$op->id,$this->clock);}
             $route=[$op,null];
         }
-        return RuntimeCandidates::ready($op,$this->clock->now()->getTimestamp())?$route:null;
+        $handler=RuntimeCandidates::handler($op,$this->clock->now(),$account->processing_enabled,!$delivered);
+        return $handler===null?null:[...$route,$handler];
     }
 
     /**

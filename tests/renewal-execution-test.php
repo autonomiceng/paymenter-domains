@@ -31,7 +31,7 @@ DB::listen(static function ($query) use (&$fails): void {
     throw new Illuminate\Database\QueryException('sqlite', $query->sql, [], $cause);
 });
 same([$stateBefore, 0, 0], [$engine->run($op->id, $writer)->state, $fails, $state->writes], 'Contention twice in capture changes nothing');
-expect(\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::ready($op->fresh(),$clock->now()->getTimestamp()),'The renewal remains runnable');
+expect(\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now(),true)!==null,'The renewal remains runnable');
 same('pending', $engine->run($op->id, $writer)->state, 'Late paid obligation survives preferences, seller, sales flags and stale retail');
 same(1, $state->writes, 'One renewal write'); same(12, count($state->calls), 'Initial and final full read sequences, single reservation');
 same('2027-10-18', $d->fresh()->provider_expires_at->format('Y-m-d'), 'Acknowledgement cannot advance expiry');
