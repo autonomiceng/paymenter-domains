@@ -4,29 +4,38 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits,InvoiceMoney,ObligationAlerts};
 /** Retained repair alerts for refunds that need review. */
 final class RefundRepairs
 {
-    public static function failed(int $id,int $now): void
+    public static function failed(int $id,int $now,bool $receipt=false): void
     {
-        $op=Operation::find($id);if(!$op||$op->state!=='rejected'){return;}
-        DB::transaction(function()use($op,$now):void {
+        $op=Operation::find($id);if(!$op){return;}
+        DB::transaction(function()use($op,$now,$receipt):void {
             $d=Domain::whereKey($op->domain_id)->lockForUpdate()->firstOrFail();
-            self::recordLocked($op, $d, $now);
+            self::recordLocked(Operation::whereKey($op->id)->lockForUpdate()->firstOrFail(), $d, $now, $receipt);
         });
     }
-    public static function recordLocked(Operation $op, Domain $domain, int $now): void
+    private static function recordLocked(Operation $op, Domain $domain, int $now, bool $receipt): void
     {
-        if ($op->state === 'rejected' && Schema::hasTable('domains_obligation_alerts')) {
+        if (($receipt || $op->state === 'rejected') && Schema::hasTable('domains_obligation_alerts')) {
             ObligationAlerts::record($domain, 'refund_repair', $now, (int) $op->id);
         }
     }
-    public static function resolved(int $id,int $now): void
+    /** Finish with current money evidence, before releasing the last decision's locks.
+     * A release alone cannot settle the repair for a return that still needs the closed-order decision.
+     * Returns true for bad money evidence, not for a pending gateway return or a separate dispute hold. */
+    public static function finishLocked(?Operation $op,array $l,int $now,bool $release=false,bool $receipt=false): bool
     {
-        if(!Schema::hasTable('domains_obligation_alerts')){return;}
-        $op=Operation::find($id);
-        if($op?->state!=='rejected'||RefundCandidates::waitsForStaff($op)){return;}
-        DB::table('domains_obligation_alerts')->where('operation_id',$id)->whereIn('code',['refund_repair','funds_wait_review'])->whereNull('resolved_at')->update(['resolved_at'=>$now]);
+        if(!$op||(!$receipt&&$op->state!=='rejected')){return false;}
+        if(ReceiptReturns::malformed($op)||(ReceiptReturns::plans($op)&&InvoiceMoney::load($l,(int)$op->invoice_id)['overdrawn'])){
+            self::recordLocked($op,$l['domain'],$now,$receipt);return true;
+        }
+        if($release&&($l['domain']->status==='departed'||in_array($op->safe_code,[UnpaidAcquisitionProof::CODE,'renewal_cancelled_unpaid',FundsWaits::RENEWAL_CLOSED],true))){return false;}
+        if(!Schema::hasTable('domains_obligation_alerts')||(!$receipt&&RefundCandidates::waitsForStaff($op))){return false;}
+        DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->whereIn('code',$receipt?['refund_repair']:['refund_repair','funds_wait_review'])
+            ->whereNull('resolved_at')->update(['resolved_at'=>$now]);
+        return false;
     }
 }

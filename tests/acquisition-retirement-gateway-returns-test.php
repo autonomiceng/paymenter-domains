@@ -37,7 +37,7 @@ same($money[0],$rows('credits'),'A malformed closed-order plan adds no credit');
 same($money[1],$rows('invoice_transactions'),'A malformed closed-order plan writes no payment row');
 same($sends,MoneyReceiptGateway::$sends,'A malformed closed-order plan sends no gateway return');
 // An account-credit return with unreadable coverage is checked before the sweep reads what it credited: staff repair, no error.
-Paymenter\Extensions\Servers\Domains\Money\Returns\RefundRepairs::resolved((int)$automatic->id,$clock->now()->getTimestamp());$creditOnly=$automatic->fresh()->funding;
+DB::table('domains_obligation_alerts')->where('operation_id',$automatic->id)->where('code','refund_repair')->update(['resolved_at'=>$clock->now()->getTimestamp()]);$creditOnly=$automatic->fresh()->funding;
 $creditOnly['late_credits']=[['payments'=>[['id'=>(int)App\Models\InvoiceTransaction::where('transaction_id','receipt_closed_auto')->value('id'),'amount_minor'=>[100]]],
     'amount'=>'1.00','currency'=>'USD','to'=>'account_credit','credit_id'=>null,'at'=>$clock->now()->format(DATE_ATOM)]];
 DB::table('domains_operations')->where('id',$automatic->id)->update(['funding'=>Illuminate\Support\Facades\Crypt::encryptString(json_encode($creditOnly))]);
@@ -52,7 +52,7 @@ $conflict = $new(placeholderComFixtureName('closed-foreign-terminal-placeholder.
 $cancel($conflict);
 $retirement->inspect($conflict->domain_id);
 expect(UnpaidAcquisitionProof::terminal($conflict->fresh(), $conflict->domain->fresh()), 'The fixture recorded an unpaid closure');
-DB::table('domains_operation_evidence')->where('operation_id', $conflict->id)->where('kind', 'terminal')->update(['source' => 'reply']);
+$terminal=DB::table('domains_operation_evidence')->where('operation_id', $conflict->id)->where('kind', 'terminal');$source=$terminal->value('source');$terminal->update(['source' => 'reply']);
 App\Models\InvoiceTransaction::withoutEvents(fn () => App\Models\InvoiceTransaction::create([
     'invoice_id' => $conflict->invoice_id, 'amount' => '1.00', 'fee' => '0.00', 'status' => 'succeeded',
 ]));
@@ -60,4 +60,11 @@ $before = [$rows('credits'), $rows('invoice_transactions'), MoneyReceiptGateway:
 expect(!in_array($conflict->domain_id, $returns->creditRetired($account), true), 'A conflicting terminal audit cannot credit a late payment');
 same($before, [$rows('credits'), $rows('invoice_transactions'), MoneyReceiptGateway::$sends], 'A conflicting terminal audit moves no money');
 same([], $conflict->fresh()->funding['late_credits'] ?? [], 'The sweep does not open a return for a conflicting terminal audit');
+$repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$conflict->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
+expect($repair(),'Failed terminal proof records repair');
+$terminal->update(['source'=>$source]);
+$balance=fn()=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)(App\Models\Credit::where('user_id',$conflict->domain->user_id)->where('currency_code','USD')->value('amount')??'0.00'));
+$prior=$balance();$returns->creditRetired($account);$returns->creditRetired($account);
+$recovered=[$repair(),$balance(),MoneyReceiptGateway::$sends,count($conflict->fresh()->funding['late_credits']??[])];
+same([false,$prior+100,$before[2],1],$recovered,'A proved credit-only retry clears its repair and credits once: '.json_encode($recovered));
 $nativeSuccessful=true;

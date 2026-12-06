@@ -7,9 +7,9 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit, InvoiceTransaction};
-use Illuminate\Support\Facades\{Cache, DB, Schema};
+use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{CreditsRejectedRequests, ReceiptReturns, RefundCandidates, RefundPayment, RefundRepairs};
@@ -186,11 +186,7 @@ final readonly class Refunds
             $late = ['payments' => $payments, 'amount' => PricingRule::decimal($minor), 'currency' => 'USD', 'to' => 'account_credit',
                 'credit_id' => (int) $credit->id, 'at' => $this->clock->now()->format(DATE_ATOM)];
             $op->update(['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
-            // A failed earlier attempt raised the money-return check; this credit settles it.
-            if (Schema::hasTable('domains_obligation_alerts')) {
-                DB::table('domains_obligation_alerts')->where('operation_id', $op->id)->where('code', 'refund_repair')->whereNull('resolved_at')
-                    ->update(['resolved_at' => $this->clock->now()->getTimestamp()]);
-            }
+            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true);
             return ['amount' => $late['amount'], 'currency' => 'USD'];
         });
     }
@@ -212,7 +208,7 @@ final readonly class Refunds
             try { if ($this->creditCancelledRenewal((int) $row->id) !== null) { $credited[] = (int) $row->domain_id; } }
             catch (\Throwable $e) {
                 // The payment stays recorded; staff see the existing money-return check, and later sweeps keep trying.
-                try { $this->receiptNeedsStaff((int) $row->id); }
+                try { RefundRepairs::failed((int)$row->id,$this->clock->now()->getTimestamp(),receipt:true); }
                 catch (\Throwable) { /* An alert that cannot be written cannot stop the remaining receipts. */ }
                 try { logger()->warning('Domains renewal receipt credit stays with staff.', ['operation_id' => (int) $row->id, 'exception_class' => $e::class]); }
                 catch (\Throwable) { /* Logging cannot stop the remaining renewals. */ }
@@ -221,18 +217,11 @@ final readonly class Refunds
         Cache::forever($cursor, $rows->count() === 100 ? (int) $rows->last()->id : 0);
         return $credited;
     }
-    private function receiptNeedsStaff(int $id): void
-    {
-        if (!Schema::hasTable('domains_obligation_alerts')) { return; }
-        DB::transaction(function () use ($id): void {
-            $op = Operation::findOrFail($id); $d = Domain::whereKey($op->domain_id)->lockForUpdate()->firstOrFail();
-            ObligationAlerts::record($d, 'refund_repair', $this->clock->now()->getTimestamp(), $id);
-        });
-    }
     private function creditClosed(Operation $seen): ?array
     {
-        $returned=ReceiptReturns::plans($seen)?ReceiptReturns::release((int)$seen->id, $this->clock->now(), self::CLOSED):null;
-        $fresh=$seen->fresh();
+        $returned=ReceiptReturns::plans($seen)?ReceiptReturns::release((int)$seen->id, $this->clock->now(), self::CLOSED,$deferred):null;
+        if($deferred??false){return $returned;}
+        $fresh=isset($deferred)?$seen->fresh():$seen;
         // An unreadable return stays with staff before any allocation arithmetic; release() records a plan's repair itself.
         if (ReceiptReturns::malformed($fresh)) { RefundRepairs::failed((int)$seen->id, $this->clock->now()->getTimestamp()); return null; }
         if (ReceiptReturns::outstanding($fresh)>0) { return null; }
@@ -243,7 +232,8 @@ final readonly class Refunds
             // A scope without this invoice reruns on the full scope; it never reads as an invoice that is not cancelled.
             InvoiceScope::cover($l, (int) $op->invoice_id);
             if ($l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled') { return null; }
-            return $this->creditLate($op, $l, null, prepared: $prepared);
+            $value=$this->creditLate($op,$l,null,prepared:$prepared);
+            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp());return $value;
         });
         if ($decision->outcome === MoneyOutcome::Deferred) { return $returned; }
         if ($decision->error) { throw $decision->error; }
@@ -265,17 +255,17 @@ final readonly class Refunds
             }
             $returned = ReceiptReturns::release((int) $seen->id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred && $staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
+            if ($deferred) { return $returned; }
             $fresh = $seen->fresh();
             if (ReceiptReturns::malformed($fresh) || ReceiptReturns::outstanding($fresh) > 0) { return $returned; }
         }
         $decision = MoneyDecisions::run(self::request($seen, $review ? null : self::REJECTED, $review?->actorId, true), function (array $l) use ($seen, $review): ?array {
             $review?->check($l); $op = self::departedOperation($l, (int) $seen->id);
-            return $this->creditLate($op, $l, $review, departure: true);
+            $value=$this->creditLate($op,$l,$review,departure:true);
+            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp());return $value;
         });
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
-        if ($decision->error) { RefundRepairs::failed((int) $seen->id, $this->clock->now()->getTimestamp()); throw $decision->error; }
-        // AE Stripe owns the new return; a later void is released by the next sweep.
-        RefundRepairs::resolved((int) $seen->id, $this->clock->now()->getTimestamp());
+        if ($decision->error) { if(!$decision->error instanceof StaffReviewRefused){RefundRepairs::failed((int)$seen->id,$this->clock->now()->getTimestamp());} throw $decision->error; }
         return $decision->value ?? $returned ?? null;
     }
     private static function departedOperation(array $l, int $id): Operation

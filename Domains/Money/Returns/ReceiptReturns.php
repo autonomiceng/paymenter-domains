@@ -354,7 +354,7 @@ final class ReceiptReturns
 
     /** The one Domains step after Close: credit a voided allocation's remaining share once. AE Stripe owns every other return
      * state, so pending or review is no repair here. Each posting is one money decision on the order's invoice. Contention
-     * retries it once; a second defers it under the caller's work kind, with no repair, and release stops there: the queued
+     * retries it once; a second defers it under the caller's work kind, without a new repair for contention, and release stops there: the queued
      * work runs release again. $deferred tells the caller that a phase was queued, so a staff caller can say to try again.
      * Returns only the new local credit. */
     public static function release(int $id,\DateTimeImmutable $now,string $kind,?bool &$deferred=null): ?array
@@ -391,18 +391,18 @@ final class ReceiptReturns
                         $op->update(['funding'=>[...$op->funding,'released'=>[...($op->funding['released']??[]),$a['key']=>['credit_minor'=>$minor,'credit_id'=>$credit->id,'at'=>$now->format(DATE_ATOM)]]]]);
                         return $minor;
                     });
-                    if($r->outcome===MoneyOutcome::Deferred){$deferred=true;return null;}
+                    if($r->outcome===MoneyOutcome::Deferred){$deferred=true;break;}
                     $minor+=$r->value;
                 }catch(\Throwable $error){
                     // Release other voided allocations even when this receipt needs review.
                     $failure??=$error;
                 }
             }
+            if($deferred){if($failure!==null){RefundRepairs::failed($id,$now->getTimestamp());}return null;}
             if ($failure !== null) { throw $failure; }
-            $checked=$phase(fn(Operation $op,array $l):bool=>InvoiceMoney::load($l,(int)$op->invoice_id)['overdrawn']);
+            $checked=$phase(fn(Operation $op,array $l):bool=>RefundRepairs::finishLocked($op,$l,$now->getTimestamp(),release:true));
             if($checked->outcome===MoneyOutcome::Deferred){$deferred=true;return null;}
-            if($checked->value){RefundRepairs::failed($id,$now->getTimestamp());return null;}
-            RefundRepairs::resolved($id,$now->getTimestamp());
+            if($checked->value){return null;}
             return $minor>0?['amount'=>PricingRule::decimal($minor),'currency'=>'USD']:null;
         }catch(\Throwable $e){RefundRepairs::failed($id,$now->getTimestamp());throw $e;}
     }
