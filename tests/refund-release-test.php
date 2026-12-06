@@ -117,39 +117,33 @@ Operation::updating(static function($row)use(&$busy):void{
 $invoiceReads=['on'=>false,'ids'=>[]];
 \Illuminate\Support\Facades\Event::listen('eloquent.retrieved: '.Invoice::class,static function($invoice)use(&$invoiceReads):void{if($invoiceReads['on']){$invoiceReads['ids'][(int)$invoice->id]=true;}});
 foreach([1,2] as $fails){$case('release contention '.$fails,function()use($fails,$make,$pending,$void,$refunds,$equal,$repaired,&$busy,&$invoiceReads):void{
-    \Paymenter\Extensions\Servers\Domains\Services\MoneyWorkSchema::install();
     $op=$make('release-busy-'.$fails);$a=$pending($op);$void($a);$sends=MoneyReceiptGateway::$sends;
-    $work=static fn()=>DB::table('domains_money_work')->where('subject_id',$op->id)->get(['kind','revision'])->map(fn($r)=>(array)$r)->all();
     $released=static fn()=>isset($op->fresh()->funding['released'][$a['key']]);
     $busy=['armed'=>$op->id,'fails'=>$fails,'tries'=>0];$invoiceReads=['on'=>$fails===1,'ids'=>[]];
     try{$refunds->creditRejected($op->id);}finally{$busy['armed']=null;$invoiceReads['on']=false;}
     $equal(2,$busy['tries'],'The release save is retried once after contention: '.$fails);
     if($fails===1){
-        $equal([true,$sends,[],false],[$released(),MoneyReceiptGateway::$sends,$work(),$repaired($op)],'One contention: the retry releases and queues nothing');
+        $equal([true,$sends,false],[$released(),MoneyReceiptGateway::$sends,$repaired($op)],'One contention: the retry releases without a repair');
         $equal([(int)$op->invoice_id],array_keys($invoiceReads['ids']),'Release reads only the order invoice, not the owner\'s other invoices');
         return;
     }
-    $equal([false,$sends,[['kind'=>'refund_rejected','revision'=>1]],false],[$released(),MoneyReceiptGateway::$sends,$work(),$repaired($op)],
-        'Two contentions: nothing is released, the order is queued under its kind and needs no repair');
-    $refunds->creditRejected($op->id);
-    $equal([true,$sends,false],[$released(),MoneyReceiptGateway::$sends,$repaired($op)],'The queued release posts on its next run');
-    DB::table('domains_money_work')->where('subject_id',$op->id)->delete();
+    $equal([false,$sends,false],[$released(),MoneyReceiptGateway::$sends,$repaired($op)],
+        'Two contentions: nothing is released, the order needs no repair');
+    $refunds->retryPending($op->id-1,1);
+    $equal([true,$sends,false],[$released(),MoneyReceiptGateway::$sends,$repaired($op)],'The refund scan posts the deferred release');
 });}
-// A staff credit that defers in release uses up its review, stays queued as automatic work and tells staff to try again.
+// A staff credit that defers in release uses up its review, remains eligible for the refund scan and tells staff to try again.
 $case('staff credit release contention',function()use($make,$pending,$void,$refunds,$equal,$clock,&$busy):void{
-    \Paymenter\Extensions\Servers\Domains\Services\MoneyWorkSchema::install();
     $op=$make('release-busy-staff');$a=$pending($op);$void($a);$sends=MoneyReceiptGateway::$sends;
     $retry=commerceUser();$retry->update(['role_id'=>Role::create(['name'=>'Release staff retry','permissions'=>['admin.domains.view','admin.domains.manage','admin.invoices.update',StaffOperationReview::permission('credit')]])->id]);
     $review=new StaffOperationReview((int)$retry->id,$op->domain_id,$op->id,'credit',StaffOperationReview::ticket((int)$retry->id,$op->domain_id,$op->id,'credit',
         StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock),'Reviewed current evidence',$clock);
     $busy=['armed'=>$op->id,'fails'=>2,'tries'=>0];$refused=null;
     try{$refunds->creditRejected($op->id,$review);}catch(StaffReviewRefused $e){$refused=$e->getMessage();}finally{$busy['armed']=null;}
-    $work=DB::table('domains_money_work')->where('subject_id',$op->id)->pluck('kind')->all();
-    $equal([MoneyDecisions::BUSY,false,$sends,['refund_rejected']],[$refused,isset($op->fresh()->funding['released']),MoneyReceiptGateway::$sends,$work],
-        'Two contentions on a staff credit: staff are told to try again, nothing is released and the order stays queued');
-    $refunds->creditRejected($op->id);
-    $equal([true,$sends],[isset($op->fresh()->funding['released'][$a['key']]),MoneyReceiptGateway::$sends],'The queued release posts on its next run');
-    DB::table('domains_money_work')->where('subject_id',$op->id)->delete();
+    $equal([MoneyDecisions::BUSY,false,$sends],[$refused,isset($op->fresh()->funding['released']),MoneyReceiptGateway::$sends],
+        'Two contentions on a staff credit: staff are told to try again, nothing is released');
+    $refunds->retryPending($op->id-1,1);
+    $equal([true,$sends],[isset($op->fresh()->funding['released'][$a['key']]),MoneyReceiptGateway::$sends],'The refund scan posts the deferred release');
 });
 $poll=static fn(Operation $op)=>ReceiptReturns::release((int)$op->id,$clock->now(),'refund_rejected');
 $releaseHold=static fn(Operation $op)=>AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_'.$op->id))->value('id'));

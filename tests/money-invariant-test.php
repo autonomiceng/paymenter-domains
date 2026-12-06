@@ -487,10 +487,10 @@ expect($unexpected === [] && $missing === [], 'Caller violation baseline changed
 expect($projectionFailures === [], 'Projection checks failed: '.count($projectionFailures));
 
 // Recovery oracle: native Credit deltas and immutable peer shares, independently of the recovery calculation.
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,MoneyWorkSchema,ReminderSchema,ReminderSchedules,ReminderTemplates,Reminders,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,ReminderSchema,ReminderSchedules,ReminderTemplates,Reminders,StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 require __DIR__.'/Support/reminder-mail.php';
-ReminderSchema::install();MoneyWorkSchema::install();ReminderTemplates::ensure();
+ReminderSchema::install();ReminderTemplates::ensure();
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(Reminders::class,new Reminders($clock,$bindings));
 \Illuminate\Support\Facades\Mail::fake();config(['settings.mail_disable'=>false]);
@@ -545,7 +545,6 @@ $op->update(['state'=>'succeeded']);InvariantReceiptGateway::$conflicts=2;
 $recovery->recover($entry,['at'=>1,'key'=>'synthetic_cursor']);
 $retry=DB::table('domains_obligation_alerts')->where('code','dispute_recovery')->where('operation_id',$op->id)->sole();
 expect($retry->resolved_at===null,'Exhausted recovery commits its retry evidence');
-same(0,DB::table('domains_money_work')->count(),'Dispute retry never uses an operation queue key');
 (new ReflectionMethod(Refunds::class,'retryPending'))->invoke($refunds,$op->id-1,1);
 expect(DB::table('domains_obligation_alerts')->where('id',$retry->id)->value('resolved_at')===null,'Refund retries preserve dispute evidence');
 $recovery->recover($entry);

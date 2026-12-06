@@ -120,7 +120,7 @@ $original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($origi
 $op=\Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d,$management,$driver);
 same('auto_renew_off',$op->action,'Automatic correction uses the frozen authorization');
 $state->fault='GetRenew';$management->run($op->id,$driver);
-for($i=1;$i<20;$i++){$management->reconcile($op->id,$driver);}
+for($i=1;$i<20;$i++){ $delay=$i===1?60:min(21600,300*2**min(7,$i-2)); same([null,null,'management_read'],array_map(fn($s)=>\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now()->modify('+'.$s.' seconds'),true,true),[0,$delay-1,$delay]),'Management read reservation paces wakes');$management->reconcile($op->id,$driver);}
 $sealed=$op->fresh()->attempt;$funding=$op->fresh()->funding;$payload=$op->fresh()->payload;
 $clock->instant=$clock->now()->modify('+6 hours');$before=count($state->calls);
 $state->fault = '';
@@ -151,7 +151,6 @@ same(1, count(array_filter($projected, static fn ($row) => $row['kind'] === Mana
 \Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
 $queued=\Illuminate\Support\Facades\Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count();
 (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock))->enqueue($op->id,true);
-same($clock->now()->getTimestamp()+21600,(int)DB::table('domains_runtime_operations')->where('operation_id',$op->id)->value('due_at'),'Normal scheduler waits until six hours after the staff read');
 same($queued,\Illuminate\Support\Facades\Queue::pushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(),'Cooldown does not enqueue another read');
 $clock->instant=$clock->now()->modify('+6 hours -1 second');$before=count($state->calls);
 $management->reconcile($op->id,$driver);same($before,count($state->calls),'Automatic recovery waits six hours after any reserved read');

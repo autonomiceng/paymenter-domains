@@ -319,18 +319,22 @@ same(true, RenewalAutoPay::account($user), 'An account default with no linked se
 DomainRenewalGateway::$default = null;
 same(false, RenewalAutoPay::account(null), 'No owner: account Off');
 // Deferred invoice issuance remains distinct from collection; there is no charge work queue.
-\Paymenter\Extensions\Servers\Domains\Services\MoneyWorkSchema::install(); DomainRenewalGateway::$mode = 'paid';
-// Exhausted issue contention leaves no debt or collection and is retried from durable work.
+DomainRenewalGateway::$mode = 'paid';
+// Exhausted issue contention leaves no debt or collection and is retried by the billing pass.
 $deferredIssue = $holder('issue-busy'); $issueDomain = $deferredIssue->id; $issueAttempts = 0; $issueFailures = 2;
 $issueCounts = [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)];
 same(null, $billing->invoice($deferredIssue->id), 'Exhausted issue contention creates no invoice');
-same([2, $issueCounts, [['kind'=>'renewal_issue', 'subject_id'=>$deferredIssue->id]]], [$issueAttempts, [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)],
-    DB::table('domains_money_work')->get(['kind', 'subject_id'])->map(fn($r)=>(array)$r)->all()], 'A deferred issue queues its domain with no debt or gateway call');
-$issueFailures = 2; $billing->sweep(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $deferredIssue->server_id)->sole());
-same([2, $issueCounts], [(int)DB::table('domains_money_work')->sole()->revision, [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)]], 'A second deferral keeps newer work queued with no effects');
-$billing->sweep(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $deferredIssue->server_id)->sole());
-same([$issueCounts[0] + 1, $issueCounts[1] + 1, $issueCounts[2] + 1, 0], [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls), DB::table('domains_money_work')->count()], 'The next sweep issues one debt and charges once');
-$billing->sweep(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $deferredIssue->server_id)->sole());
+same([2,$issueCounts],[$issueAttempts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)]],'A deferred issue creates no debt or gateway call');
+$scan = static function($domain)use($billing,$clock):void{
+    app()->instance(DomainBilling::class,$billing);
+    DB::table('domains_runtime_turns')->updateOrInsert(['server_id'=>$domain->server_id],['account_fingerprint'=>$domain->account_fingerprint,'domain_cursor'=>$domain->id-1,'operation_cursor'=>Operation::max('id'),'due_at'=>0]);
+    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,app(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class)))->tick();
+};
+$issueFailures = 2; $scan($deferredIssue);
+same($issueCounts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)],'A second deferral creates no effects');
+$scan($deferredIssue);
+same([$issueCounts[0] + 1, $issueCounts[1] + 1, $issueCounts[2] + 1], [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)], 'The next sweep issues one debt and charges once');
+$scan($deferredIssue);
 $billing->invoice($deferredIssue->id);
 same($issueCounts[2] + 1, count(DomainRenewalGateway::$calls), 'Finished issue work and repeated billing never charge again');
 // Finished refusals leave the retry budget for other domains; the ordinary billing cursor revisits these later.
@@ -338,11 +342,10 @@ foreach (['outside_calendar', 'billing_off'] as $refusal) {
     $stoppedIssue = $holder('issue-'.str_replace('_', '-', $refusal)); $issueDomain = $stoppedIssue->id; $issueFailures = 2;
     $issueCounts = [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)];
     same(null, $billing->invoice($stoppedIssue->id), 'The contended issue starts with no debt');
-    same(1, DB::table('domains_money_work')->count(), 'The issue waits in durable work');
     if ($refusal === 'outside_calendar') { $clock->instant = new DateTimeImmutable('2027-06-01T12:00:00Z'); }
     else { $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'], ['value'=>false, 'type'=>'boolean']); }
-    $billing->sweep(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $stoppedIssue->server_id)->sole());
-    same([0, $issueCounts], [DB::table('domains_money_work')->count(), [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)]], 'A finished issue refusal clears its old work without debt or collection');
+    $scan($stoppedIssue);
+    same($issueCounts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)],'A later issue refusal creates no debt or collection');
     $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'], ['value'=>true, 'type'=>'boolean']);
 }
 echo "Scheduled renewal Auto Pay: consent, credits, gateway collection and native funding passed.\n";

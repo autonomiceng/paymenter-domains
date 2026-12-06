@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Database\Eloquent\Builder;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 /** Advisory selection only. Never apply these filters to reconciliation, retirement or refunds. */
 final class RuntimeCandidates
 {
@@ -26,6 +27,39 @@ final class RuntimeCandidates
                     ->whereColumn('runtime_op.domain_id','domains_domains.id')->whereColumn('runtime_op.invoice_id','runtime_invoice.id')
                     ->whereColumn('runtime_op.authority_generation','domains_domains.authority_generation')->whereIn('runtime_op.funding_basis',['paid_invoice','complimentary']);
             }));
+    }
+    /** Select from current inputs and continuation; saved purchase read time paces wakes, not delivery. */
+    public static function handler(Operation $op,\DateTimeImmutable $now,bool $processing,bool $dispatch=false): ?string
+    {
+        if(!self::inputsReady($op)){return null;}
+        $queued=in_array($op->state,['queued','awaiting_payment'],true);
+        if(isset($op->policy['management'])){
+            if($queued||ManagementEvidence::recoverable($op)){return 'management';}
+            $handler='management_read';
+        }elseif($op->action==='renew'){
+            if($queued||$dispatch&&RenewalRetries::candidate($op)){return 'renewal';}
+            $handler='renewal_completion';
+        }elseif(in_array($op->action,['register','transfer'],true)){
+            if($op->state==='succeeded'&&$op->safe_code==='registration_correction_required'){return 'correction';}
+            if($queued||$op->state==='awaiting_code'||AcquisitionRetryProof::expiredClaim($op,$now)
+                ||$processing&&(AcquisitionRetryProof::localRecovery($op,$now)||ContactProfileHold::forReadmission($op,$now))
+                ||$dispatch&&BalanceRetries::pending($op)){return 'acquisition';}
+            if(TransferPolling::applies($op)){return TransferPolling::due($op,$now->getTimestamp())?'reconciliation':null;}
+            $handler='reconciliation';
+        }else{return null;}
+        if(!in_array($op->state,['pending','uncertain','running'],true)){return null;}
+        if($handler==='management_read'){
+            $attempt=$op->attempt;$n=$attempt['management_observation_attempts']??0;
+            $last=ManagementReadRecovery::last($attempt)?->getTimestamp()??0;
+            if(ManagementReadRecovery::exhausted($attempt)){return $last+21600<=$now->getTimestamp()?$handler:null;}
+            return $n>=1&&(!$dispatch||$last+($n===1?60:min(21600,300*2**min(7,$n-2)))<=$now->getTimestamp())?$handler:null;
+        }
+        return (!$dispatch||RegistrarCheck::due($op,$now))?$handler:null;
+    }
+    public static function inputsReady(Operation $op): bool
+    {
+        return !($op->state==='awaiting_payment'&&InvoiceMoney::status($op->invoice_id)!=='paid')
+            && !($op->action==='transfer'&&in_array($op->state,['awaiting_payment','awaiting_code','queued'],true)&&!TransferInputs::validCode($op->payload['epp']??null));
     }
     public static function transferReason(Operation $op): ?RuntimeReason
     {

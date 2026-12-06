@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport,TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, HistoryAcceptances, MoneyWorkSchema, ObservationCandidates, ObservationSchema, ReconciliationEvidence, RefundProof, Refunds, RegistrarCheck, ReminderSchema, RenewalAuthority, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, HistoryAcceptances, ObservationCandidates, ObservationSchema, ReconciliationEvidence, RefundProof, Refunds, RegistrarCheck, ReminderSchema, RenewalAuthority, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Purchase answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
@@ -219,7 +219,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
                 same('Refund permission required.', $refusal, 'Corrected answer still requires refund permission');
                 expect(!EnomAnswerAction::make($op,Review::stamp($op->server_id,null))->isVisible(),'Correction with no permitted outcome is hidden');
             } finally { $row->update(['purchase_evidence'=>$saved]); $role->update(['permissions'=>$permissions]); $op->refresh(); Auth::setUser($viewer); }
-            ObservationSchema::install(); MoneyWorkSchema::install(); ReminderSchema::install();
+            ObservationSchema::install(); ReminderSchema::install();
             $account = Account::where('server_id', $op->server_id)->sole();
             DB::table('domains_observation_queues')->insertOrIgnore(['server_id'=>$account->server_id,'account_fingerprint'=>$account->account_fingerprint]);
             $invoice = DB::table('invoices')->where('id', $op->invoice_id);
@@ -240,11 +240,9 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
             $automatic->retryPending($op->id - 1, 1);
             $watchRetry = false;
             $openAfterRetry = $open();
-            DB::table(MoneyWorkSchema::TABLE)->insert(['server_id'=>$account->server_id,'account_fingerprint'=>$account->account_fingerprint,
-                'kind'=>'refund_rejected','subject_id'=>$op->id,'revision'=>1,'turn'=>1]);
             $automatic->creditRetired($account);
             same([false, false, true, true, null], [in_array($op->id, $selected, true), $locked, $openAfterRetry, $open(), $op->fresh()->receiptFunding()['refund'] ?? null],
-                'Both sweeps skip the answered purchase and deferred work leaves its repair alert open');
+                'Both sweeps skip the answered purchase and closed-order sweep leaves its repair alert open');
         }
         $staffCredit($op);
         if (isset($open) && $scenario === 'not_processed') { expect(!$open(), 'Successful Staff Credit resolves the repair alert'); }
@@ -501,4 +499,19 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
 $chargeRows = nativeCaseRows();
 nativeFixtureCases($chargeCases, compact('clock', 'registration', 'wireState'));
 same($chargeRows, nativeCaseRows(), 'Late-charge cases restore the paid attempt, holding and all native money rows');
+// An approved complimentary registration retains its decision when native closure defers.
+$role->update(['permissions'=>[...$role->permissions,'admin.domains.fund']]);
+\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($user->id,$staff,true,'Complimentary closure',$clock);
+$clock->instant=new DateTimeImmutable('2026-10-18T12:00:00Z');$makeEngine($binding,$exchange);$registration->mode='unknown';
+$name=placeholderComFixtureName('support-comp-approved-placeholder.com');$cart=commerceCart($user);commerceAdd($cart,$nsProduct,$name);commerceCheckout($user,$cart);
+$comp=$runRegistration(\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$name)->sole()->operations()->sole());
+same('complimentary',$comp->funding_basis,'Approved registration has zero receipt');
+$clock->instant=$clock->now()->modify('+25 hours');$wireState->name=$name;$wireState->fault='unowned';$wireState->orders=[];
+App\Models\Server::find($comp->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_register')->delete();
+$reconcile->run($comp->id);$comp->refresh();$busy=2;
+App\Models\Service::updating(static function($service)use($comp,&$busy):void{if($service->id===$comp->service_id&&$service->status==='cancelled'&&$busy>0){$busy--;throw new \Illuminate\Database\DeadlockException('Synthetic contention');}});
+$settings->run($review($comp),$input($comp,'not_processed'),$clock->now());
+same(['refund_approved',0],[$comp->fresh()->safe_code,$busy],'Final answer survives deferred native closure');
+app(Refunds::class)->retryPending($comp->id-1,1);
+same('cancelled',$comp->domain->service->fresh()->status,'Refund scan closes the approved complimentary registration');
 echo "NameSilo support answers retain account, attempt, exact order/time and original financial evidence.\n";$nativeSuccessful=true;

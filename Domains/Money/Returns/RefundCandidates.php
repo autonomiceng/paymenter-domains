@@ -21,8 +21,9 @@ final class RefundCandidates
     public static function query(Builder $q): Builder
     {
         return $q->where('state','rejected')->where(fn($q)=>$q->where('funding_basis','paid_invoice')
-            ->orWhere(fn($q)=>$q->where('funding_basis','complimentary')->where('action','register')
-                ->where('safe_code',RegistrationRefusals::CODE)
+            ->orWhere(fn($q)=>$q->where('funding_basis','complimentary')->where(fn($q)=>$q
+                ->where(fn($register)=>$register->where('action','register')->whereIn('safe_code',[RegistrationRefusals::CODE,'refund_approved']))
+                ->orWhere(fn($transfer)=>$transfer->where('action','transfer')->where('safe_code',TransferRejections::CODE)))
                 ->whereExists(fn($services)=>$services->selectRaw('1')->from('services')
                     ->whereColumn('services.id','domains_operations.service_id')
                     ->where(fn($open)=>$open->where('services.status','!=','cancelled')->orWhereNotNull('services.expires_at')))))
@@ -69,8 +70,8 @@ final class RefundCandidates
     }
     public static function matches(Operation $op, array $funding): bool
     {
-        return $op->state==='rejected' && ($op->funding_basis==='paid_invoice'||($op->funding_basis==='complimentary'&&$op->action==='register'&&$op->safe_code===RegistrationRefusals::CODE
-                &&\App\Models\Service::whereKey($op->service_id)->where(fn($q)=>$q->where('status','!=','cancelled')->orWhereNotNull('expires_at'))->exists())) && in_array($op->action,self::ACTIONS,true)
+        return $op->state==='rejected' && ($op->funding_basis==='paid_invoice'||($op->funding_basis==='complimentary'&&(($op->action==='register'&&in_array($op->safe_code,[RegistrationRefusals::CODE,'refund_approved'],true))
+                ||($op->action==='transfer'&&$op->safe_code===TransferRejections::CODE)) &&\App\Models\Service::whereKey($op->service_id)->where(fn($q)=>$q->where('status','!=','cancelled')->orWhereNotNull('expires_at'))->exists())) && in_array($op->action,self::ACTIONS,true)
             && !in_array($op->safe_code,self::SKIPPED,true) && !array_key_exists('refund',$funding);
     }
 }

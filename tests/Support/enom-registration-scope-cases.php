@@ -49,7 +49,6 @@ same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['
 $limiter->release($binding,RequestOrigin::Background,$heldRead);Cache::flush();
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
 DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);
-DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$sealedLimitOp->id]);DB::table('domains_runtime_operations')->where('operation_id',$sealedLimitOp->id)->update(['due_at'=>0]);
 Queue::fake();app(RuntimeWork::class)->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$sealedLimitOp->id);
 $before=count($GLOBALS['enomWire']['forms']);
@@ -80,7 +79,6 @@ same('queued',$sealedLimitOp->fresh()->state,'Staff can release the post-seal un
 same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'Release preserves capacity deferrals alongside refusal history');
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
 DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);
-DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$sealedLimitOp->id]);DB::table('domains_runtime_operations')->where('operation_id',$sealedLimitOp->id)->update(['due_at'=>0]);
 Cache::flush();Queue::fake();$before=count($GLOBALS['enomWire']['forms']);app(RuntimeWork::class)->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$sealedLimitOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Runtime scheduler queues released TEST write without provider traffic');

@@ -14,8 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, Complimentar
 /** One sealed attempt. A durable row, request or admission decision is never a live grant. */
 final class RenewalExecution
 {
-    /** Renewal steps deferred by database contention. The runtime turn hands them back to the operation queue. */
-    public const KIND = 'renewal';
     /** Live grants, one per sealed request object, minted only by the seal transition. */
     private \WeakMap $grants;
     private readonly RenewalStanding $standing;
@@ -34,7 +32,7 @@ final class RenewalExecution
     private function runEntered(int $id, RenewalWriter $writer, \DateTimeImmutable $finishCap): Operation
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        $capture = $this->decide($seed, $id, fn (MoneyLockContext $locks) => $this->admit($locks, $id));
+        $capture = $this->decide($seed, fn (MoneyLockContext $locks) => $this->admit($locks, $id));
         if (!$capture) { return Operation::findOrFail($id); }
         [$capture, $admissionClaim] = $capture;
         // The account slot is reserved once. The second complete assessment refreshes every provider fact.
@@ -60,7 +58,7 @@ final class RenewalExecution
             return $descriptor?$this->dispatch($seed,$id,$descriptor,$reservedContext,$writer):Operation::findOrFail($id);
             }));
         } catch (\Throwable $error) {
-            $this->decide($seed, $id, fn (MoneyLockContext $locks) => $this->refuse($locks, $id, $admissionClaim, $error, $refusals, $first, $ready));
+            $this->decide($seed, fn (MoneyLockContext $locks) => $this->refuse($locks, $id, $admissionClaim, $error, $refusals, $first, $ready));
         }
         return Operation::findOrFail($id);
     }
@@ -174,7 +172,7 @@ final class RenewalExecution
         }
         finally { unset($this->grants[$descriptor]); }
         // A deferred reply record leaves the claim running; its lease ends and completion reads the registrar.
-        return $this->decide($seed, $id, function (MoneyLockContext $locks) use ($id, $descriptor, $token, $result, $failure, $context) {
+        return $this->decide($seed, function (MoneyLockContext $locks) use ($id, $descriptor, $token, $result, $failure, $context) {
             $op = $locks->operation($id);
             if (!$token instanceof AttemptToken || $op->state === 'succeeded') { return $op; }
             try { $result?->binding->requireMatch($descriptor->binding); } catch (\Throwable) { $result = null; }
@@ -189,10 +187,10 @@ final class RenewalExecution
                 'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => $unsent ? 'renewal_definitely_unsent' : 'awaiting_unique_charge', 'refundable_later' => $unsent && $this->hasPayment($op, $locks->facts())]]]); return $op;
         }) ?? Operation::findOrFail($id);
     }
-    /** One locked step through the money runner. Contention twice changes nothing and queues the renewal; other errors throw. */
-    private function decide($seed, int $id, \Closure $step): mixed
+    /** One locked step through the money runner. Contention twice changes nothing; the renewal remains a runtime candidate. Other errors throw. */
+    private function decide($seed, \Closure $step): mixed
     {
-        $decision = MoneyDecisions::run(new MoneyRequest($seed, self::KIND, $id), $step);
+        $decision = MoneyDecisions::run(new MoneyRequest($seed), $step);
         if ($decision->error) { throw $decision->error; }
         return $decision->value;
     }

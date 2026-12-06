@@ -15,7 +15,7 @@ try {
         $original = $op->getRawOriginal();
         $runtime = new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
         $runtime->enqueue($op->id);
-        same(1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Durable rate retry waits for its 60-second interval');
+        same(1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Initial work is queued');
         $engine->execute($op->id); $result = $op->fresh();
         same($state, $result->state, 'Preclaim rate refusal retains resumable state');
         foreach (['safe_code', 'started_at', 'lease_expires_at', 'request_fingerprint', 'attempt', 'funding'] as $field) {
@@ -26,11 +26,14 @@ try {
         same($money, $nativeMoney(), 'Rate refusal leaves native funding intact');
         (new Illuminate\Bus\UniqueLock(Illuminate\Support\Facades\Cache::store()))->release(new Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id));
         $clock->instant = $entry->modify('+59 seconds'); $runtime->enqueue($op->id);
-        same(1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Durable rate retry waits for its 60-second interval');
+        // A repeated wake must still wait for the account's rate slot, even if a job is delivered.
+        same($original, $engine->execute($op->id)->getRawOriginal(), 'Early rate retry preserves unclaimed work');
+        same([$reads, $before, $money], [$preflight->calls, $writer->calls, $nativeMoney()], 'Rate retry before 60 seconds does no preflight, send or money work');
         $clock->instant = $entry->modify('+60 seconds');
         (new Illuminate\Bus\UniqueLock(Illuminate\Support\Facades\Cache::store()))->release(new Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id));
+        $queued = Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count();
         $runtime->enqueue($op->id);
-        same(2, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Durable rate retry queues when the interval expires');
+        same($queued + 1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Retry is queued when the rate interval expires');
         same('uncertain', $engine->execute($op->id)->state, 'Expired rate slot allows ordinary dispatch');
         expect($op->fresh()->started_at !== null, 'Retry claims after the rate interval');
         $engine->execute($op->id);

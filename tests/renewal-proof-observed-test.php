@@ -5,7 +5,7 @@ require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, MoneyWorkSchema, PricingRule, RegistrarAnswers, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, PricingRule, RegistrarAnswers, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class, $clock);
 $staff = commerceUser();
@@ -52,20 +52,21 @@ $state->after = '2027-10-18'; $state->fail = ReadCommand::Order; $clock->instant
 for ($i = 1; $i < OperationReconciliation::POLL_LIMIT; $i++) { $check($op, $completion); }
 $before = $credit(); $priorState = $op->fresh()->state; $writes = $state->writes; $identity = RegistrarAnswers::identity($op->fresh());
 
-// Deferral: the fifth check's Expiry reply shows the renewal. Its locked save then meets contention twice and defers to the queue.
+// Deferral: the fifth check's Expiry reply shows the renewal. Its locked save then meets contention twice and defers until the next scan.
 $state->after = '2028-10-18'; $state->duringCommand = ReadCommand::Order; $atReply = null;
 $state->during = static function () use ($op, &$contend, &$atReply): void { $atReply = renewalObservation($op->fresh())['identity'] ?? null; $contend = 2; };
 Cache::flush(); $completion->run($op->id); $fresh = $op->fresh();
-$deferred = [$atReply, $contend, DB::table(MoneyWorkSchema::TABLE)->where('subject_id', $op->id)->count(), renewalRead($fresh) !== null,
+$deferred = [$atReply, $contend, renewalRead($fresh) !== null,
     $polls($op), renewalObservation($fresh)['identity'] ?? null];
 
 // The deferred check ended its claim once its read and proof were saved. The next check (a lagging read) counts the last poll.
 $state->after = '2027-10-18'; $state->duringCommand = null; $clock->instant = $clock->now()->modify('+1 hour');
+same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true),'The next operation scan selects the deferred check');
 $calls = count($state->calls); $check($op, $completion); $fresh = $op->fresh();
 $takeover = [count($state->calls) > $calls, $polls($op), renewalRead($fresh) !== null];
 $taken = [$record($op), $credit() - $before, $op->fresh()->state, $state->writes - $writes];
 same([true, 0, $priorState, 0], $taken, 'After deferral and a later check, lagging reads cannot record Not processed: '.json_encode($taken));
-same([$identity, 0, 1, false, OperationReconciliation::POLL_LIMIT - 1, $identity], $deferred,
+same([$identity, 0, false, OperationReconciliation::POLL_LIMIT - 1, $identity], $deferred,
     'Proof is saved as the reply returns, and stays when the locked save defers: '.json_encode($deferred));
 same([true, OperationReconciliation::POLL_LIMIT, false], $takeover, 'The next check runs and counts the last poll');
 

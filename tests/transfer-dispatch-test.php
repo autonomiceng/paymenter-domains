@@ -4,21 +4,14 @@ declare(strict_types=1);
 $fixtureRetainedTransfer = true;
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
-// Simulate an auth-code commit between the dispatch snapshot and its locked runtime-row read.
-\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+// An unpaid-input sweep cannot suppress the wake after the customer saves the code.
 \Illuminate\Support\Facades\Queue::fake();
 $waiting=$newTransfer(placeholderComFixtureName('dispatch-code-race-placeholder.com'),0,true,false);
-$interleaved=false;
-\Illuminate\Support\Facades\DB::listen(static function($query)use($waiting,&$interleaved):void {
-    if($interleaved||!str_starts_with($query->sql,'select')||!str_contains($query->sql,'"domains_runtime_operations"')){return;}
-    $interleaved=true;
-    $current=$waiting->fresh();$current->payload=[...$current->payload,'epp'=>'SyntheticOnly'];
-    \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$waiting->id)->update(['state'=>'queued','payload'=>$current->getAttributes()['payload']]);
-    \Illuminate\Support\Facades\DB::table('domains_runtime_operations')->where('operation_id',$waiting->id)->update(['due_at'=>0]);
-});
-(new \Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock))->enqueue($waiting->id);
-expect($interleaved,'Auth-code save interleaves before dispatch pacing is written');
-same($clock->now()->getTimestamp()+60,(int)\Illuminate\Support\Facades\DB::table('domains_runtime_operations')->where('operation_id',$waiting->id)->value('due_at'),'Saved code retains ready-work pacing rather than missing-code backoff');
+$dispatch=new \Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
+$job=\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class;
+$dispatch->enqueue($waiting->id);\Illuminate\Support\Facades\Queue::assertNotPushed($job);
+$inputs->submitCode(Illuminate\Http\Request::create('/','POST',['transfer_code'=>'SyntheticOnly'])->setUserResolver(fn()=>$user),$waiting->id);
+$dispatch->enqueue($waiting->id);\Illuminate\Support\Facades\Queue::assertPushed($job,fn($wake)=>$wake->operationId===$waiting->id);
 $assertTransferGuards(0);
 $assertTransferDispatch(0);
 $balanceRow=fixtureBalance((int) $binding->serverId);

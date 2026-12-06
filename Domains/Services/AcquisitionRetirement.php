@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice,InvoiceTransaction,Server,Service,ServiceCancellation,User};
 use App\Enums\InvoiceTransactionStatus as PaymentStatus;
-use Illuminate\Support\Facades\{Crypt,DB,Log,Schema};
+use Illuminate\Support\Facades\{Cache,Crypt,DB,Log,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -59,16 +59,19 @@ final readonly class AcquisitionRetirement
     /** Frees names held by orders nobody paid for. The proof is the last guard: it refuses money, registrar evidence and other requests. */
     public function expireUnpaid(Account $a): void
     {
-        foreach($this->reviewBatch($a) as $d){$this->askStaff($d,false);}
+        $diagnostics=new RuntimeDiagnostics($this->clock);
+        foreach($this->reviewBatch($a) as $d){$diagnostics->attempt('acquisition_retirement',fn()=>$this->askStaff($d,false),(int)$d->id);}
         $cut=\DateTimeImmutable::createFromInterface($this->clock->now())->modify('-'.UnpaidHoldSetting::minutes((int)$a->server_id).' minutes')
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
-        $invoices=Operation::where('server_id',$a->server_id)->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
+        $key='domains.unpaid-retirement-cursor.'.$a->server_id;
+        $invoices=Operation::where('server_id',$a->server_id)->where('id','>',(int)Cache::get($key,0))->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
             ->where('created_at','<',$cut)
             ->whereIn('invoice_id',Invoice::select('id')->where('status','pending')->whereDoesntHave('transactions',fn($t)=>$t->whereIn('status',InvoiceMoney::MOVING)))
             ->whereNotIn('domain_id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'))
-            ->orderBy('id')->limit(25)->pluck('invoice_id')->unique();
-        foreach($invoices as $id){
-            $this->closeUnpaid((int)$id,PayCheck::notice('expired'));
+            ->orderBy('id')->limit(25)->get(['id','invoice_id']);
+        Cache::forever($key,$invoices->count()===25?$invoices->last()->id:0);
+        foreach($invoices->pluck('invoice_id')->unique() as $id){
+            $diagnostics->attempt('acquisition_retirement',fn()=>$this->closeUnpaid((int)$id,PayCheck::notice('expired')),(int)$id);
         }
     }
     /** Persist progress in native server settings, independent of the cache driver. Release the cursor lock before holding locks. */

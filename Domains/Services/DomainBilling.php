@@ -6,14 +6,13 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{Invoice, User};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock, Renewal\Cycle\AutoPayAuthorization, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 
 /** Native renewal debts and collection. Late debt requires fresh reads; only execution can dispatch. */
 final class DomainBilling
 {
-    public const KIND = 'renewal_issue';
     public function __construct(private readonly AccountBindings $bindings, private readonly NativeDomainGuard $native, private readonly Clock $clock, private readonly ?\Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities $catalogue = null) {}
 
     /** A null actor selects scheduled billing, skipped on native cancellation; manual billing requires the current owner. */
@@ -101,7 +100,7 @@ final class DomainBilling
             });
         };
         if ($actor !== null) { return PaymentClearance::manual((int) $seed->user_id, fn () => $issue(HoldingLocks::take($seed, catalogue: $this->catalogue))); }
-        $decision = MoneyDecisions::run(new MoneyRequest($seed, self::KIND, $domainId), function (array $l) use ($issue): ?Invoice {
+        $decision = MoneyDecisions::run(new MoneyRequest($seed), function (array $l) use ($issue): ?Invoice {
             // An explicit composition reads the same already locked catalogue rows as the native entry point.
             if ($this->catalogue !== null) { $l['offer'] = $this->catalogue->holding(AccountBindings::binding($l['account']), $l['tld'], $l['prices']); }
             return $issue($l);
@@ -111,21 +110,7 @@ final class DomainBilling
         return $decision->value;
     }
 
-    /** Retry scheduled issues before the billing cursor, acknowledging only the revision that was attempted. */
-    public function sweep(Account $account): void
-    {
-        OperationClaims::outside();
-        foreach (MoneyDecisions::queued((int)$account->server_id, 25, [self::KIND]) as $work) {
-            (new RuntimeDiagnostics($this->clock))->attempt('billing', function () use ($work): void {
-                if (Domain::whereKey($work->subject_id)->exists()) { $this->invoice((int)$work->subject_id); }
-            }, (int)$work->subject_id);
-            // Finished refusals leave the regular cursor to revisit the domain; a newer deferral keeps its revision.
-            MoneyDecisions::done($work);
-        }
-    }
-
-
-    /** Fetch late evidence outside invoice locks. A deferred capture stops issuance until its queued retry. */
+    /** Fetch late evidence outside invoice locks. A deferred capture stops issuance until the billing scan revisits it. */
     private function lateQuote(Domain $d,bool $manual,?int $years): array|MoneyOutcome|null
     {
         if(!DomainBilling::expired($d,$this->clock->now())){return null;}
@@ -141,7 +126,7 @@ final class DomainBilling
         };
         if($manual){$captured=FreshTransaction::run(fn()=>$capture(HoldingLocks::take($d,catalogue:$this->catalogue)));}
         else{
-            $decision=MoneyDecisions::run(new MoneyRequest($d,self::KIND,(int)$d->id),function(array $l)use($capture):?array{
+            $decision=MoneyDecisions::run(new MoneyRequest($d),function(array $l)use($capture):?array{
                 if($this->catalogue!==null){$l['offer']=$this->catalogue->holding(AccountBindings::binding($l['account']),$l['tld'],$l['prices']);}
                 return $capture($l);
             });

@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, EnomTestRegistration, DomainObservation, ObservationSchema, ObservationWork, ReconciliationEvidence, RegistrarAnswers, RegistrarCheck, Refunds, RenewalReplacements, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSyncReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, EnomTestRegistration, DomainObservation, ObservationSchema, ObservationWork, ReconciliationEvidence, RegistrarAnswers, RegistrarCheck, RuntimeCandidates, Refunds, RenewalReplacements, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSyncReview};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalCompletion};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,OperationSchema,OperationWriter,PurchaseFinalAnswer,ReadToken,StepKey};
@@ -89,7 +89,7 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$transportFailu
 [$lastPoll]=$prepare(placeholderComFixtureName('staff-last-read-placeholder.com'),'captured');
 $policy=$lastPoll->policy;$policy['reconciliation']['polls']=4;$lastPoll->update(['policy'=>$policy]);$observation->fault='wrong-charge';
 $reconcile->run($lastPoll->id);
-same(null,$lastPoll->fresh()->policy['status_check']['next_at'],'Exhausted reads promise no automatic retry');
+same([null,null],[$lastPoll->fresh()->policy['status_check']['next_at'],RuntimeCandidates::handler($lastPoll->fresh(),$clock->now(),true,true)],'Exhausted reads have no automatic wake');
 
 // Proven completion with retained execution/seal closes every operation-scoped action.
 expect((($check->fresh()->acquisitionAttempt()?->attempt() ?? [])['execution']??null)!==null,'Completed fixture retains a known send response');
@@ -184,7 +184,7 @@ same($resume->getRawOriginal(),$resume->fresh()->getRawOriginal(),'Deciding on c
 $p=$resume->policy;$p['reconciliation']=['polls'=>5];$resume->update(['policy'=>$p]);$original=$resume->fresh()->acquisitionAttempt()?->attempt();
 $resumedPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$resume->id])->callAction('resume_reads')->assertNotified('Status checks restarted')
     ->assertSee('Status checks restarted')->assertActionHidden('resume_reads')->assertActionVisible('recheck');
-same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),(int)DB::table('domains_runtime_operations')->where('operation_id',$resume->id)->value('due_at'),'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
+same('scheduled',$resume->fresh()->policy['status_check']['outcome'],'Resume clears stale status');same($clock->now()->getTimestamp(),$resume->fresh()->policy['status_check']['next_at'],'Resume is due immediately');same(0,$resume->fresh()->policy['reconciliation']['polls'],'Bounded read budget reset');same($original,$resume->fresh()->acquisitionAttempt()?->attempt(),'Read resume cannot reset attempt');
 // Registration confirmation makes record sync eligible and queues its initial work.
 $resumedPage->callAction('recheck')->assertNotified('Registrar checked');$resume=$resume->fresh();
 $jobKey=['domain_id'=>$resume->domain_id,'generation'=>$resume->authority_generation,'phase'=>\Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::phase($resume->domain->fresh())];

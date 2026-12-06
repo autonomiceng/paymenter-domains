@@ -106,7 +106,6 @@ $token=$narrow->acquire($binding,RequestOrigin::Background);$narrow->release($bi
 try{$narrow->acquire($binding,RequestOrigin::Background);expect(false,'Configured lower guard must win');}catch(ReadDeferred){}
 // A transfer that missed all checks still gets the same deadline and recovery route.
 DB::table('domains_read_budgets')->delete();$op=$prepare('missed-window');$clock->instant=$now->modify('+7 days');
-DB::table('domains_runtime_operations')->updateOrInsert(['operation_id'=>$op->id],['attempts'=>20,'due_at'=>$clock->now()->getTimestamp()+21600]);
 Queue::fake();app(RuntimeDispatch::class)->enqueue($op->id);
 expect(Queue::pushed(RunOperation::class)->contains(fn($job)=>$job->operationId===$op->id),'Deadline notice does not wait behind an old runtime backoff');
 $r=$reconcile->run($op->id);same(true,OperationActions::readLimit($r),'Deadline has a recovery action even before five polls');

@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionLane,AcquisitionResult,AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-/** Durable poll backoff survives queue restarts; unique jobs bound worker backlog. */
+/** Current operation facts govern each wake; unique jobs bound worker backlog. */
 final readonly class RuntimeDispatch
 {
     public function __construct(private Clock $clock) {}
@@ -24,42 +24,25 @@ final readonly class RuntimeDispatch
         if (self::matchesHolding($op, $d, $a)) { return true; }
         if($d){ObligationAlerts::record($d,'operation_review',$this->clock->now()->getTimestamp(),(int)$op->id);}return false;
     }
-    public function enqueue(int $id,bool $force=false): void
+    public function enqueue(int $id): void
     {
-        $op=Operation::findOrFail($id);
-        if (AcquisitionAttempt::key($op->action) !== null) {
-            $account = Account::where('server_id', $op->server_id)->first();
-            $route = $account ? $this->acquisition($op, $account, false) : null;
-            if ($route === null) { return; }
-            [$op, $revision] = $route;
-            if ($revision !== null) {
-                // The job owns the revision's unique lock until the queue finishes handling it.
-                DB::afterCommit(static fn () => RunOperation::dispatch($id, $revision));
-                return;
-            }
-        } elseif (!$this->current($op) || ($op->state === 'held'
-            && !ManagementEvidence::recoverable($op) && !RenewalRetries::candidate($op))) { return; }
-        $now=$this->clock->now()->getTimestamp();
-        if(!TransferPolling::due($op,$now)){return;}
-        $due=DB::transaction(function()use($id,$op,$now,$force):bool {
-            DB::table('domains_runtime_operations')->insertOrIgnore(['operation_id'=>$id]);
-            $q=DB::table('domains_runtime_operations')->where('operation_id',$id);$row=(clone $q)->lockForUpdate()->first();
-            // Input may have committed while dispatch waited for the runtime row. Read without taking another lock.
-            $op=$op->fresh();
-            if(!TransferPolling::due($op,$now)){return false;}
-            if(!$force&&!TransferPolling::applies($op)&&(int)$row->due_at>$now){return false;}
-            $slowManagement=isset($op->policy['management'])&&in_array($op->state,['uncertain','running'],true)&&ManagementReadRecovery::exhausted($op->attempt);
-            if($slowManagement){
-                $ready=ManagementReadRecovery::last($op->attempt)?->getTimestamp();
-                if($ready!==null&&$ready+21600>$now){$q->update(['due_at'=>$ready+21600]);return false;}
-            }
-            $poll=in_array($op->state,['pending','uncertain','running'],true)||TransferPolling::applies($op);$attempts=$poll?(int)$row->attempts+1:0;
-            $waiting=$op->state==='held'||$op->state==='awaiting_payment'&&InvoiceMoney::status($op->invoice_id)!=='paid'||$op->state==='awaiting_code'&&!TransferInputs::validCode($op->payload['epp']??null);
-            $delay=$slowManagement?21600:($poll?min(21600,300*(2**min(7,$attempts-1))):($waiting?900:60));
-            if(TransferPolling::applies($op)){$delay=60;}
-            $q->update(['attempts'=>$attempts,'due_at'=>$now+$delay]);return true;
-        });
-        if($due){RunOperation::dispatch($id)->afterCommit();}
+        if($route=$this->route(Operation::findOrFail($id),false)){DB::afterCommit(static fn()=>RunOperation::dispatch($id,$route[1]));}
+    }
+
+    /** Both wakes and deliveries classify current authority and inputs; only delivery readmits a renewal. */
+    public function route(Operation $op,bool $delivered,?RuntimePorts $ports=null): ?array
+    {
+        if(!($account=Account::where('server_id',$op->server_id)->first())){return null;}
+        if(AcquisitionAttempt::key($op->action)!==null){
+            if(!($route=$this->acquisition($op,$account,$delivered,$ports))){return null;}
+        }else{
+            $retry=RenewalRetries::candidate($op);
+            if(!$this->current($op,$account)||$op->state==='held'&&!ManagementEvidence::recoverable($op)&&!$retry
+                ||!$account->processing_enabled&&!self::statusWork($op)){return null;}
+            $route=[$delivered&&$retry?RenewalRetries::recover((int)$op->id,$this->clock):$op,null];
+        }
+        $handler=RuntimeCandidates::handler($route[0],$this->clock->now(),$account->processing_enabled,!$delivered);
+        return $handler===null?null:[...$route,$handler];
     }
 
     /**

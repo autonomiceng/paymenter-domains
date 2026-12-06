@@ -278,8 +278,6 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
             $setTime($deadline->modify('-90 seconds'));
             $wire($case === 'balance-resume-funded');
             if ($case === 'balance-resume-funded') {
-                DB::table('domains_runtime_operations')->updateOrInsert(['operation_id' => $order->id],
-                    ['due_at' => $deadline->modify('+30 minutes')->getTimestamp()]);
                 Queue::fake([RunOperation::class]);
                 app(RuntimeDispatch::class)->enqueue($order->id);
                 $wakes = Queue::pushed(RunOperation::class, static fn (RunOperation $job) => $job->operationId === $order->id);

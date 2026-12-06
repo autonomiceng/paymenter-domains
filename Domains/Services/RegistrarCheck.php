@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\StaffTime};
@@ -28,21 +28,16 @@ final class RegistrarCheck
     public function __construct(private readonly Clock $clock) {}
     private ?int $historyDue = null;
     private ?string $identity = null;
-    private ?array $seen = null;
-    private int $started = 0;
     private int $order = 0;
     private array $facts = [];
     /** Called under the check's first lock, after its eligibility check and before any other early return, so every result names its attempt.
      * The saved order number ranks checks, resumes and answers even when they start in the same second. */
     public function capture(Operation $op): void
     {
-        $this->identity=RegistrarAnswers::identity($op);$this->seen=$op->policy['status_check']??null;$this->started=$this->clock->now()->getTimestamp();
+        $this->identity=RegistrarAnswers::identity($op);
         $this->order=self::nextOrder($op);$op->update(['policy'=>[...($op->policy ?? []),'status_check_order'=>$this->order]]);
     }
     private static function nextOrder(Operation $op): int { return max(0,(int)($op->policy['status_check_order']??0))+1; }
-    /** A saved result is newer when it was ranked after this check, or, before order numbers existed, started no earlier. */
-    private function newer(?array $stored): bool
-    { return isset($stored['order'])?(int)$stored['order']>$this->order:(int)($stored['started']??$stored['at']??0)>=$this->started; }
     /** Observations do not grant completion, payment return or another send. */
     public function observe(AttemptEvidence $attempt, Evidence $facts, bool $chargeConfirmed): void
     {
@@ -70,15 +65,12 @@ final class RegistrarCheck
             if ($read) {
                 $writer = new OperationWriter($this->clock);
                 $live = $writer->ownsRead($read);
-                $interrupted = !$live || $this->context?->failedExchanges();
-                $writer->closeRead($read, $interrupted ? PurchaseReadOutcome::Interrupted : $this->readOutcome);
+                $writer->closeRead($read, !$live || $this->context?->failedExchanges() ? PurchaseReadOutcome::Interrupted : $this->readOutcome);
                 if (!$live || $this->clock->now() >= $read->until) { return $op; }
             }
             if ($op->state === 'rejected' && $op->action === 'transfer' && $op->safe_code === TransferRejections::CODE) { return $op; }
             if ($this->identity===null || !hash_equals($this->identity,RegistrarAnswers::identity($op))) { return $op; }
-            // A check, resume or answer saved after this check began is newer. This result must not replace it.
-            $stored=$op->policy['status_check']??null;
-            if ($stored!==$this->seen && $this->newer($stored)) { return $op; }
+            if ((int)($op->policy['status_check_order']??0)!==$this->order) { return $op; }
             $now = $this->clock->now()->getTimestamp();
             if ($op->state==='succeeded') { $this->answer=null; }
             $outcome = $this->answer !== null ? 'awaiting_answer' : ($this->deferred !== null ? 'deferred' : (($this->context?->completedReads() ?? 0) > 0 ? 'checked' : 'unavailable'));
@@ -91,38 +83,47 @@ final class RegistrarCheck
             }
             $next = null;
             $watch = TransferPolling::applies($op);
-            $stopped = $op->action === 'renew' ? RenewalCompletion::capturedChargeHeld($op) || ($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT
-                : ($op->policy['reconciliation']['polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT && (!$watch || !TransferPolling::expected($op));
-
-            $transferNext = $op->policy['reconciliation']['next_at'] ?? null;
+            $stopped = self::exhausted($op) && (!$watch || !TransferPolling::expected($op))
+                || $op->action === 'renew' && RenewalCompletion::capturedChargeHeld($op);
             if ($watch && !$this->adoptionRefused && TransferPolling::expired($op, $now)) {
                 $next = TransferPolling::schedule($op, $now)['next_read_at'];
-            } elseif (Schema::hasTable('domains_runtime_operations') && !$stopped && $op->state !== 'succeeded' && ($outcome === 'deferred' || $outcome === 'checked')) {
-                if ($watch) { $next = max($now + 60, (int) $transferNext); }
-                else {
-                    $continued = $this->continued && $outcome === 'checked';
-                    $next = $continued ? $now + 60 : max($now + 300, $this->historyDue ?? 0, (int) DB::table('domains_runtime_operations')->where('operation_id', $op->id)->value('due_at'));
-                    DB::table('domains_runtime_operations')->updateOrInsert(['operation_id' => $op->id], ['due_at' => $next, ...($continued ? ['attempts' => 0] : [])]);
+            } elseif (!$stopped && $op->state !== 'succeeded') {
+                if ($watch && in_array($outcome, ['deferred', 'checked'], true)) { $next = max($now + 60, (int) ($op->policy['reconciliation']['next_at'] ?? 0)); }
+                elseif (!$watch && !$this->adoptionRefused && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) {
+                    $last = ($op->policy['status_check']['attempt_identity'] ?? null) === $this->identity ? $op->policy['status_check'] : [];
+                    $d = (int) ($last['next_at'] ?? 0); $wait = $d - (int) ($last['at'] ?? $d);
+                    $next = $this->continued && $outcome === 'checked' ? $now + 60 : max($d, $this->historyDue ?? 0, $now + min(21600, max(300, ($now < $d ? 1 : 2) * $wait)));
                 }
             }
-            self::saveResult($op, ['outcome' => $outcome, 'at' => $now, 'started' => $this->started, 'order' => $this->order,
+            self::saveResult($op, ['outcome' => $outcome, 'at' => $now,
                 'next_at' => $next, 'reason' => $this->adoptionRefused ? self::ADOPTION_REFUSED : $this->deferred, 'attempt_identity' => $this->identity,
                 'read_attempted' => ($this->context?->exchanges() ?? 0) > 0 || self::attempted($op), 'facts' => $this->facts,
                 ...($this->answer ?? [])]);
             return $op;
         });
     }
+    private static function exhausted(Operation $op): bool
+    { return ($op->action === 'renew' ? ($op->policy['renewal_polls'] ?? 0) : ($op->policy['reconciliation']['polls'] ?? 0)) >= OperationReconciliation::POLL_LIMIT; }
+    /** A stopped check can wake only when current history facts permit a useful read. */
+    public static function due(Operation $op, \DateTimeImmutable $now): bool
+    {
+        if ($op->action === 'renew' && RenewalCompletion::capturedChargeHeld($op)) { return false; }
+        $check = $op->policy['status_check'] ?? null;
+        if ($check === null || ($check['attempt_identity'] ?? null) !== RegistrarAnswers::identity($op)) { return true; }
+        if (isset($check['next_at'])) { return $check['next_at'] <= $now->getTimestamp(); }
+        try {
+            $attempt = ReconciliationEvidence::attempt($op, $op->domain, AccountBindings::binding(Account::where('server_id', $op->server_id)->firstOrFail()));
+            return HistoryResumption::policy($op, $attempt, $now) !== null
+                || $attempt->binding->registrarKey === 'namesilo' && !self::exhausted($op) && !self::unreadable($op, $attempt, $now);
+        } catch (\Throwable) { return false; }
+    }
     /** Called under the existing review locks; a resume resets scheduling, never the sealed attempt. */
     public static function resumed(Operation $op, int $now): void
     {
-        if (Schema::hasTable('domains_runtime_operations')) {
-            DB::table('domains_runtime_operations')->updateOrInsert(['operation_id' => $op->id], ['due_at' => $now]);
-        }
         // An earlier read of this same attempt still counts, so staff can record the registrar's answer after a resume.
         $kept=self::attempted($op)?['attempt_identity'=>$op->policy['status_check']['attempt_identity'],'read_attempted'=>true]:[];
-        $order=self::nextOrder($op);
-        self::saveResult($op, ['outcome' => 'scheduled', 'at' => $now, 'order' => $order, 'next_at' => $now, 'reason' => null, ...$kept],
-            ['status_check_order' => $order]);
+        self::saveResult($op, ['outcome' => 'scheduled', 'at' => $now, 'next_at' => $now, 'reason' => null, ...$kept],
+            ['status_check_order' => self::nextOrder($op)]);
     }
 
     private static function saveResult(Operation $op, array $result, array $changes = []): void
@@ -155,7 +156,6 @@ final class RegistrarCheck
         $check=$op->policy['status_check']??[];
         return ($check['read_attempted']??false)===true&&is_string($check['attempt_identity']??null)&&hash_equals(RegistrarAnswers::identity($op),$check['attempt_identity']);
     }
-
     private static function answerAttempt(Operation $op): bool
     {
         $attempt = $op->acquisitionAttemptFacts();

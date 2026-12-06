@@ -12,7 +12,11 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
 // Lost Paid listener: native siblings continue; fair scheduler recovers only retained work.
 Event::forget(App\Events\Invoice\Paid::class);expect(str_contains(NativePaidHooks::notices()['Start after payment'],'Paused'),'Missing exact Paid listener is visible');
 $lost=$new(placeholderComFixtureName('paid-lost-event-placeholder.com'),paid:false);$queue=Queue::getFacadeRoot();Queue::fake();$paid($lost);same('awaiting_payment',$lost->fresh()->state,'Missing event leaves recoverable operation');
-Queue::assertNotPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class);Queue::swap($queue);$work->tick();$clock->instant=$clock->now()->modify('+61 seconds');Illuminate\Support\Facades\Cache::flush();$work->operation($lost->id);same('uncertain',$lost->fresh()->state,'Scheduler recovers lost Paid wake');
+$jobClass=Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class;
+Queue::assertNotPushed($jobClass);$work->tick();$job=Queue::pushed($jobClass,fn($job)=>$job->operationId===$lost->id)->sole();Queue::swap($queue);
+$sent=$writer->calls;$job->handle($work);$job->handle($work);same([$sent+1,'uncertain'],[$writer->calls,$lost->fresh()->state],'Scheduler recovers lost Paid wake; repeated delivery sends once');
+$waiting=$new(placeholderComFixtureName('paid-after-unpaid-scan-placeholder.com'),paid:false);Queue::fake();$clock->instant=$clock->now()->modify('+61 seconds');$work->tick();Queue::fake();$paid($waiting);
+Queue::assertNotPushed($jobClass);$clock->instant=$clock->now()->modify('+61 seconds');$work->tick();expect(Queue::pushed($jobClass,fn($job)=>$job->operationId===$waiting->id)->isNotEmpty(),'The sweep finds newly paid debt even after an unpaid scan');Queue::swap($queue);
 Event::listen(App\Events\Invoice\Paid::class,[NativePaidHooks::class,'paid']);
 // Multi-day transfer reconciliation cannot turn into a second acquisition send.
 $transfer=$new(placeholderComFixtureName('paid-long-transfer-placeholder.com'),paid:false,action:'transfer');$paid($transfer);expect(in_array($transfer->fresh()->state,['pending','uncertain'],true),'Transfer entered processing on first sync job: '.$transfer->fresh()->state.' / '.$transfer->fresh()->safe_code);$sent=$writer->calls;

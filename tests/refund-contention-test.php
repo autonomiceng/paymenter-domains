@@ -1,13 +1,13 @@
 <?php
-// Refund credit decisions under database contention: one fresh retry, then durable deferred work. MIT, Copyright (c) 2026 Autonomic Engineering.
+// Refund credit decisions under database contention: one fresh retry, then the next scan. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction, Role};
 use Illuminate\Database\{DeadlockException, QueryException};
-use Illuminate\Support\Facades\{Cache, DB, Schema};
+use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, MoneyScopeChanged, MoneyWorkSchema, MoneyWorkUnqueued, NativeIntentSchema, PricingRule, Refunds, StaffOperationReview, StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, MoneyScopeChanged, NativeIntentSchema, PricingRule, Refunds, StaffOperationReview, StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 
 require __DIR__.'/Support/money-receipt.php';
@@ -29,12 +29,10 @@ $staff = commerceUser();
 $staff->update(['role_id'=>Role::create(['name'=>'Refund retry', 'permissions'=>['admin.domains.view','admin.domains.manage','admin.invoices.update',
     StaffOperationReview::permission('credit')]])->id]);
 $refunds = new Refunds($clock); app()->instance(Refunds::class, $refunds);
-NativeIntentSchema::install(); $runner = is_file(dirname(__DIR__).'/Domains/Services/MoneyDecisions.php'); // The base revision reaches its first defect instead of a missing class.
-if ($runner) { MoneyWorkSchema::install(); }
+NativeIntentSchema::install();
 $retirement = new AcquisitionRetirement($clock); app()->instance(AcquisitionRetirement::class, $retirement);
 $account = Account::where('server_id', $tlds[0]->server_id)->sole(); $cursor = 'domains.closed-credit-cursor.'.$account->server_id;
 $balance = static fn(): int => PricingRule::minor((string)(Credit::where('user_id',$user->id)->value('amount') ?? '0.00'));
-$work = static fn(): array => !$runner ? [] : DB::table(MoneyWorkSchema::TABLE)->orderBy('id')->get(['kind','subject_id','revision'])->map(fn($r)=>(array)$r)->all();
 $repaired = static fn(Operation $op): bool => DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
 $busy = static function(string $state, int $driver, bool $wrapped = false): Throwable {
     $cause = new PDOException('Synthetic database error', $state === '40001' ? 40001 : 0); $cause->errorInfo = [$state, $driver, 'Synthetic'];
@@ -67,34 +65,36 @@ $closed = static function(string $name) use ($new, $gateway, $retirement): Opera
     return $op->fresh();
 };
 
-// One deadlock: the whole transaction rolls back and the fresh retry credits exactly once, with no repair or queued work.
+// One deadlock: the whole transaction rolls back and the fresh retry credits exactly once, with no repair.
 $op = $rejected('contention-once-placeholder.com'); $before = $balance();
 $failing(1, $busy('HY000', 1213));
 $refunds->retryPending($op->id - 1, 1); $inject = null;
 same(2, $attempts, 'A deadlock is retried once');
 same($before + PricingRule::minor($op->amount), $balance(), 'The retry credits exactly once');
-same(false, $repaired($op), 'Contention is not a repair'); same([], $work(), 'A retried success queues nothing');
+same(false, $repaired($op), 'Contention is not a repair');
 
-// Two lock wait timeouts: nothing commits and the decision is queued. The next sweep finishes it.
+// Two lock wait timeouts: nothing commits and the debt remains. The next sweep finishes it.
 $op = $rejected('contention-twice-placeholder.com'); $before = $balance(); $money = $nativeMoney(); $funding = $op->fresh()->funding;
 $failing(2, $busy('HY000', 1205));
 same(0, $refunds->retryPending($op->id - 1, 1), 'A deferred refund reports nothing credited'); $inject = null;
 same([$money, $funding], [$nativeMoney(), $op->fresh()->funding], 'A deferred refund commits no money or funding');
 same(false, $repaired($op), 'Exhausted contention is not a repair');
-same([['kind'=>'refund_rejected','subject_id'=>$op->id,'revision'=>1]], $work(), 'Exhausted contention queues the decision');
-// Deferred again during the sweep: the newer revision stays queued.
+// Deferred again during the real refund scan: no money or repair changes.
 $failing(2, $busy('40001', 0, true));
-$refunds->creditRetired($account); $inject = null;
-same([['kind'=>'refund_rejected','subject_id'=>$op->id,'revision'=>2]], $work(), 'A repeat deferral keeps its newer revision queued');
-// A full retry budget of newer deferrals cannot push it out of the next sweep.
-$newer = array_map(fn(int $i) => MoneyDecisions::run(new MoneyRequest($op->domain, 'refund_rejected', 900000 + $i), fn() => throw $busy('HY000', 1213))->outcome, range(1, 25));
-same(array_fill(0, 25, MoneyOutcome::Deferred), $newer, 'Newer contention defers 25 decisions');
-same([(int)$op->domain_id], $refunds->creditRetired($account), 'The sweep reports the credited queued refund for its notice');
-same($before + PricingRule::minor($op->amount), $balance(), 'The next sweep credits the older deferral exactly once');
-same([[900025], false], [array_column($work(), 'subject_id'), $repaired($op)], 'Completed work leaves the queue with no repair; the newest waits its turn');
-DB::table(MoneyWorkSchema::TABLE)->delete();
+$refunds->retryPending($op->id - 1, 1); $inject = null;
+same([$money,$funding,false],[$nativeMoney(),$op->fresh()->funding,$repaired($op)],'A repeated scan deferral changes nothing');
+// Operations-only mode uses the same scan without requiring observation enrollment.
+$enrollment=DB::table('domains_observation_queues')->where('server_id',$account->server_id)->first();
+DB::table('domains_observation_queues')->where('server_id',$account->server_id)->delete();
+DB::table('domains_runtime_turns')->updateOrInsert(['server_id'=>$account->server_id],['account_fingerprint'=>$account->account_fingerprint,'due_at'=>0]);
+$selected=\Paymenter\Extensions\Servers\Domains\Services\ObservationCandidates::next('refund',only:$account)[$account->server_id]??[];
+expect(in_array($op->id,$selected,true),'Shared refund scan selects the deferred rejected order without observation enrollment');
+(new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->tickOperations();
+if($enrollment){DB::table('domains_observation_queues')->insert((array)$enrollment);}
+same($before+PricingRule::minor($op->amount),$balance(),'Operations-only scan credits the deferred debt');
+same([0,$before+PricingRule::minor($op->amount)],[$refunds->retryPending($op->id-1,1),$balance()],'The next refund scan cannot credit recovered debt twice');
 
-// A staff retry that meets contention says to try again and leaves nothing queued.
+// A staff retry that meets contention says to try again without a repair.
 $op = $rejected('contention-staff-placeholder.com'); $before = $balance();
 $review = new StaffOperationReview((int)$staff->id, $op->domain_id, $op->id, 'credit',
     StaffOperationReview::ticket((int)$staff->id, $op->domain_id, $op->id, 'credit', StaffOperationReview::stamp($op->fresh(), $op->domain->fresh()), $clock), 'Reviewed current evidence', $clock);
@@ -102,32 +102,19 @@ $failing(2, $busy('HY000', 1213));
 try { $refunds->creditRejected($op->id, $review); throw new LogicException('Expected a try-again refusal'); }
 catch (StaffReviewRefused $e) { same(MoneyDecisions::BUSY, $e->getMessage(), 'Staff are told to try again'); }
 $inject = null;
-same([$before, [], false], [$balance(), $work(), $repaired($op)], 'A busy staff retry changes nothing');
+same([$before, false], [$balance(), $repaired($op)], 'A busy staff retry changes nothing');
 
 // A real failure records the repair, today's staff path.
 $failing(1, $busy('23000', 1062));
 $refunds->retryPending($op->id - 1, 1); $inject = null;
-same([1, true, []], [$attempts, $repaired($op), $work()], 'A permanent error is not retried and records a repair');
+same([1, true], [$attempts, $repaired($op)], 'A permanent error is not retried and records a repair');
 
-// The closed-order sweep cannot queue a deferral: it stops before that order and keeps its cursor.
+// The closed receipt remains in its own bounded scan after contention.
 $op = $closed('contention-closed-placeholder.com'); $before = $balance(); Cache::forever($cursor, $op->id - 1);
-Schema::rename(MoneyWorkSchema::TABLE, 'domains_money_work_away');
-$failing(2, $busy('HY000', 1213));
-try { $refunds->creditRetired($account); throw new LogicException('Expected an unqueued deferral'); } catch (MoneyWorkUnqueued) {}
-$inject = null; Schema::rename('domains_money_work_away', MoneyWorkSchema::TABLE);
-same([$op->id - 1, $before, false], [(int)Cache::get($cursor), $balance(), $repaired($op)], 'An unqueued deferral keeps the cursor and records no repair');
-// Queued, the cursor moves on and the queue finishes the order.
-$failing(2, $busy('HY000', 1213));
-$refunds->creditRetired($account); $inject = null;
-same([['kind'=>'refund_closed','subject_id'=>$op->id,'revision'=>1]], $work(), 'The closed order is queued before the cursor passes it');
-same([$before, false], [$balance(), $repaired($op)], 'A queued closed order has no credit or repair yet');
-same([$op->domain_id], $refunds->creditRetired($account), 'The queued closed order is credited and reported');
-same([$before + 300, []], [$balance(), $work()], 'Closed order credit is exact and its work is done');
-// The refund sweep runs and removes only refund work; another kind stays queued for its own sweep.
-DB::table(MoneyWorkSchema::TABLE)->insert(['server_id'=>$account->server_id, 'account_fingerprint'=>$account->account_fingerprint, 'kind'=>'renewal_issue', 'subject_id'=>$op->id, 'revision'=>1, 'turn'=>1]);
-$refunds->creditRetired($account);
-same([['kind'=>'renewal_issue','subject_id'=>$op->id,'revision'=>1]], $work(), 'Work of another kind stays queued after the refund sweep');
-DB::table(MoneyWorkSchema::TABLE)->delete();
+$failing(2, $busy('HY000', 1213)); $refunds->creditRetired($account); $inject = null;
+same([$before,false],[$balance(),$repaired($op)],'Deferred closed receipt makes no credit or repair');
+$refunds->creditRetired($account); $refunds->creditRetired($account);
+same($before + 300,$balance(),'Closed-receipt scan credits the deferred payment once');
 
 // The runner opens the only transaction.
 $ran = false; $nested = static function() use (&$ran) { $ran = true; };
@@ -153,7 +140,7 @@ same([MoneyOutcome::Failed, 0], [$thrown->outcome, DB::transactionLevel()], 'A f
 
 // Invoice scope: native receipt invoice-first order, with only the request's invoice, its items and payments. Reuses the closed order above.
 $other = Operation::where('invoice_id', '!=', $op->invoice_id)->whereNotNull('invoice_id')->orderBy('id')->firstOrFail();
-$scoped = static fn(int $invoice) => new MoneyRequest($op->domain, 'refund_closed', $op->id, released: true, scope: MoneyScope::Invoice, invoiceId: $invoice);
+$scoped = static fn(int $invoice) => new MoneyRequest($op->domain, released: true, scope: MoneyScope::Invoice, invoiceId: $invoice, retryRecord: 'refund_closed');
 $tables = []; $tracing = false; $attempts = [];
 DB::listen(static function($q) use (&$tables, &$tracing, &$attempts): void {
     if ($tracing && preg_match('/^select .*? from "([a-z_]+)"/', $q->sql, $m)) { $tables[] = $m[1]; if ($attempts !== []) { $attempts[array_key_last($attempts)][] = $m[1]; } }
@@ -199,9 +186,9 @@ same([MoneyOutcome::Applied, [null]], [$result->outcome, $scopes], 'A changed in
 $miss = $closed('contention-scope-miss-placeholder.com'); $before = $balance();
 $stale = Operation::findOrFail($miss->id); $stale->invoice_id = (int) Invoice::where('user_id', $miss->domain->user_id)->where('id', '!=', $miss->invoice_id)->orderBy('id')->value('id');
 (new ReflectionMethod(Refunds::class, 'creditClosed'))->invoke($refunds, $stale);
-same([$before + 300, [], false], [$balance(), $work(), $repaired($miss)], 'A closed order outside its scope is credited on the full scope, not skipped');
+same([$before + 300, false], [$balance(), $repaired($miss)], 'A closed order outside its scope is credited on the full scope, not skipped');
 $declared = new MoneyRequest($op->domain, scope: MoneyScope::Invoice, invoiceId: (int)$op->invoice_id, retryRecord: 'dispute_recovery');
-same([null, 'dispute_recovery'], [$declared->kind, $declared->retryRecord], 'An invoice decision may declare its separately durable retry record');
+same('dispute_recovery',$declared->retryRecord,'An invoice decision names its existing retry scan');
 foreach ([fn() => new MoneyRequest($op->domain, retryRecord: '', scope: MoneyScope::Invoice, invoiceId: (int)$op->invoice_id),
     fn() => new MoneyRequest($op->domain, staffId: (int)$staff->id, retryRecord: 'dispute_recovery', scope: MoneyScope::Invoice, invoiceId: (int)$op->invoice_id),
     fn() => new MoneyRequest($op->domain, scope: MoneyScope::Invoice), fn() => new MoneyRequest($op->domain, staffId: (int)$staff->id, scope: MoneyScope::Invoice, invoiceId: (int)$op->invoice_id),
@@ -209,5 +196,5 @@ foreach ([fn() => new MoneyRequest($op->domain, retryRecord: '', scope: MoneySco
     try { $refused(); throw new RuntimeException('Expected a refused scope'); } catch (LogicException $e) { same(false, $e instanceof MoneyScopeChanged, 'A malformed scope request is refused'); }
 }
 same(0, DB::transactionLevel(), 'No transaction is left open');
-echo "Refund contention retries once, then queues the decision for the next sweep.\n";
+echo "Refund contention retries once, then leaves the debt for the next sweep.\n";
 $nativeSuccessful = true;

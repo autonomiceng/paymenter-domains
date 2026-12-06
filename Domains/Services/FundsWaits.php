@@ -13,7 +13,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\{PaymentClearance,PaymentCleara
 final class FundsWaits
 {
     public const RENEWAL_CLOSED = 'renewal_funds_expired';
-    private const KIND = 'funds_wait';
     /** Days a new order waits for registrar funds before its money returns as account credit. */
     public const WAIT_DAYS = 3;
     public static function closedRenewal(Operation $op,\Paymenter\Extensions\Servers\Domains\Models\Domain $d): bool
@@ -74,13 +73,6 @@ final class FundsWaits
         if($alerts){DB::table('domains_obligation_alerts')->where('code','renewal_funds')->whereNull('resolved_at')
             ->whereIn('operation_id',Operation::select('id')->where('server_id',$a->server_id)->where('action','renew')->whereIn('state',['running','pending','uncertain','succeeded','rejected','disposed']))
             ->update(['resolved_at'=>$now->getTimestamp()]);}
-        // Deferred closures run first within their own budget. A deferral that cannot be queued puts the cursor back
-        // before its operation. Losing the cursor only restarts the pass.
-        foreach(MoneyDecisions::queued((int)$a->server_id,25,[self::KIND]) as $work){
-            $op=Operation::find($work->subject_id);
-            try{if($op){self::close($op,$now,$alerts);}}catch(MoneyWorkUnqueued $e){throw $e;}catch(\Throwable){continue;} // Kept queued without its review.
-            MoneyDecisions::done($work);
-        }
         $key='domains.funds-wait-cursor.'.$a->server_id;$reached=(int)Cache::get($key,0);
         $ops=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
             ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','awaiting_payment']))
@@ -88,7 +80,8 @@ final class FundsWaits
                     ->whereNotNull('confirmed_shortfall_at')))
             ->where('id','>',$reached)->orderBy('id')->limit(100)->get();
         Cache::forever($key,$ops->count()===100?$ops->last()->id:0);
-        foreach($ops as $op){
+        $failure=null;
+        foreach($ops as $op){try {
             if($op->action==='renew'){
                 if($alerts&&$op->safe_code==='registrar_balance_insufficient_or_unknown'){
                     DB::transaction(function()use($op,$now):void {
@@ -99,19 +92,19 @@ final class FundsWaits
                     });
                 }
             }
-            try{self::close($op,$now,$alerts);}catch(MoneyWorkUnqueued $e){Cache::forever($key,$reached);throw $e;}
-            $reached=(int)$op->id;
-        }
+            self::close($op,$now,$alerts);
+        }catch(\Throwable $error){$failure??=$error;}}
+        if($failure!==null){throw $failure;}
     }
-    /** One elapsed wait through the money runner. Contention twice leaves it queued with no review; a real failure keeps
-     * today's funds_wait_review. A review that cannot be written throws, so the caller keeps the operation for later. */
+    /** One elapsed wait through the money runner. Contention twice leaves it due with no review; a real failure keeps
+     * today's funds_wait_review. A review that cannot be written throws, so the next scan can revisit the operation. */
     private static function close(Operation $op,\DateTimeImmutable $now,bool $alerts): void
     {
         try{
             if(!self::due($op,$now)){return;}
             $seed=$op->domain()->firstOrFail();
             $transaction=$op->action==='renew'&&$op->funding_basis==='paid_invoice'?PaymentClearance::transaction((int)$seed->user_id):null;
-            $decision=MoneyDecisions::run(new MoneyRequest($seed,self::KIND,(int)$op->id),function(array $l)use($op,$now):?bool {
+            $decision=MoneyDecisions::run(new MoneyRequest($seed),function(array $l)use($op,$now):?bool {
                 $current=$l['operations']->firstWhere('id',$op->id);
                 if(!$current||!self::due($current,$now,true)){return null;}
                 if($current->action==='renew'){
@@ -135,8 +128,7 @@ final class FundsWaits
             // A complimentary receipt has no customer payment to return.
             if($op->funding_basis!=='complimentary'){app(Refunds::class)->creditRejected((int)$op->id);}
             if($alerts){DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','funds_wait_review')->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);}
-        }catch(MoneyWorkUnqueued $e){throw $e;}
-        catch(\Throwable){
+        }catch(\Throwable){
             if($alerts){DB::transaction(function()use($op,$now):void {
                 $d=$op->domain()->lockForUpdate()->firstOrFail();ObligationAlerts::record($d,'funds_wait_review',$now->getTimestamp(),(int)$op->id);
             });}

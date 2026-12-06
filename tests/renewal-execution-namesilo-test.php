@@ -82,18 +82,18 @@ for ($cycle=0;$cycle<2;$cycle++) {
     same('pending',$sentRenewal->state,'No-ID renewal acknowledged after all required reads recover without staff release');
     same(8,count($wire->commands),'Full status, margin, flags and balance repeated before send');
     same($year.'-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement is not expiry');
-    $observeCompletedRenewal($year,(string)(902+$cycle));
+    if($cycle===0){$calls=$wire->calls;$unreadable=$completion->run($renewal->id);same([$calls,null],[$wire->calls,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($unreadable,$clock->now(),true,true)],'No history means no wire or automatic wake');}$observeCompletedRenewal($year,(string)(902+$cycle));
     if($cycle===0){
         HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',900,86400,'namesilo_renewal_v1'));
         $ready=RenewalAttempt::of($renewal->fresh())->windowEnd()->getTimestamp()+900;
-        $before=RegistrarCheck::status($renewal->fresh());
+        same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($renewal->fresh(),$clock->now(),true,true),'New history makes the attempt due');$before=RegistrarCheck::status($renewal->fresh());
         $calls=$wire->calls;$early=$completion->run($renewal->id);
         $saved=$early->policy['status_check'];$after=RegistrarCheck::status($early);
         same([false,'deferred','scheduled',false],[
             ($before['outcome']??null)==='awaiting_answer',$saved['outcome'],$saved['reason'],($after['outcome']??null)==='awaiting_answer',
         ],'Accepted history lag defers renewal and neither status read asks for a registrar answer');
         expect($saved['next_at'] >= $ready,'Renewal next read is scheduled after the accepted history lag');
-        same($saved['next_at'],(int)DB::table('domains_runtime_operations')->where('operation_id',$renewal->id)->value('due_at'),'Saved next check matches runtime work');
+        same(null,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($early,$clock->now(),true,true),'Read is not due before saved history delay');
         same([$calls,0],[$wire->calls,$early->policy['renewal_polls']??0],'History lag consumes neither a provider read nor a poll');
         $clock->instant=$clock->now()->setTimestamp($saved['next_at']);
         require __DIR__.'/Support/namesilo-renewal-readback.php';
