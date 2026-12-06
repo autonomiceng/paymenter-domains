@@ -76,6 +76,21 @@ $partDom=new DOMDocument;@$partDom->loadHTML('<?xml encoding="utf-8"?>'.Livewire
 $partHold=(new DOMXPath($partDom))->query('//*[@id="'.Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR.'"]');
 expect($partHold->length===1&&str_contains($partHold->item(0)->textContent,'$4.00'),'The one account hold shows the amount still to repay');
 expect(!str_contains($partDom->saveHTML(),'synthetic_partial'),'The recovery amounts carry no dispute id');
+// A second open hold on the same domain: each hold shows what is still to repay beside its own Release hold, and staff release each one.
+$partOp->update(['funding'=>[...$partOp->funding,'dispute_holds'=>[...$partOp->funding['dispute_holds'],['dispute_id'=>'synthetic_second','increment'=>0,'payment_id'=>'synthetic_second_receipt',
+    'lost_minor'=>500,'owed_minor'=>300,'removed_minor'=>50,'remainder_minor'=>250,'credit_id'=>null,'at'=>gmdate(DATE_ATOM,2)]]]]);
+$firstHold=(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_partial'))->value('id');
+$secondHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_second'),'domain_id'=>$partOp->domain_id,
+    'operation_id'=>$partOp->id,'generation'=>$partOp->authority_generation,'code'=>'account_money_hold','first_seen'=>2,'last_seen'=>2]);
+$twoPage=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$partOp->domain_id])->assertSuccessful();
+$twoDom=new DOMDocument;@$twoDom->loadHTML('<?xml encoding="utf-8"?>'.$twoPage->html());$release=fn(int $id)=>"mountAction('release_money_hold_".$id."'";
+foreach([[$firstHold,$secondHold,'$4.00'],[$secondHold,$firstHold,'$2.50']] as [$id,$other,$owed]){
+    // The hold's own entry: the outermost element around its Release hold that draws no other hold's.
+    $entry=current(array_filter(iterator_to_array((new DOMXPath($twoDom))->query('//*[@id]')),fn($e)=>str_contains($html=$twoDom->saveHTML($e),$release($id))&&!str_contains($html,$release($other))));
+    expect($entry!==false&&str_contains($entry->textContent,$owed),'Each open hold shows what is still to repay beside its own Release hold');
+    $twoPage->callAction('release_money_hold_'.$id)->assertHasNoActionErrors();
+}
+same([],DB::table('domains_obligation_alerts')->whereIn('id',[$firstHold,$secondHold])->whereNull('resolved_at')->pluck('id')->all(),'Staff release each open hold from the domain page');
 // The request's Payment row asks staff to look while the dispute's account hold is open, and settles once staff release it.
 $lostAct=static function()use($pendingOp,$staff):bool {
     Illuminate\Support\Facades\Auth::setUser($staff);
