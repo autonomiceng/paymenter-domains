@@ -65,8 +65,7 @@ final class RegistrarCheck
             if ($read) {
                 $writer = new OperationWriter($this->clock);
                 $live = $writer->ownsRead($read);
-                $interrupted = !$live || $this->context?->failedExchanges();
-                $writer->closeRead($read, $interrupted ? PurchaseReadOutcome::Interrupted : $this->readOutcome);
+                $writer->closeRead($read, !$live || $this->context?->failedExchanges() ? PurchaseReadOutcome::Interrupted : $this->readOutcome);
                 if (!$live || $this->clock->now() >= $read->until) { return $op; }
             }
             if ($op->state === 'rejected' && $op->action === 'transfer' && $op->safe_code === TransferRejections::CODE) { return $op; }
@@ -86,13 +85,14 @@ final class RegistrarCheck
             $watch = TransferPolling::applies($op);
             $stopped = self::exhausted($op) && (!$watch || !TransferPolling::expected($op))
                 || $op->action === 'renew' && RenewalCompletion::capturedChargeHeld($op);
-
             if ($watch && !$this->adoptionRefused && TransferPolling::expired($op, $now)) {
                 $next = TransferPolling::schedule($op, $now)['next_read_at'];
             } elseif (!$stopped && $op->state !== 'succeeded') {
                 if ($watch && in_array($outcome, ['deferred', 'checked'], true)) { $next = max($now + 60, (int) ($op->policy['reconciliation']['next_at'] ?? 0)); }
                 elseif (!$watch && !$this->adoptionRefused && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) {
-                    $next = $this->continued && $outcome === 'checked' ? $now + 60 : max($now + min(21600, 300 * 2 ** min(7, $this->order - 1)), $this->historyDue ?? 0);
+                    $last = ($op->policy['status_check']['attempt_identity'] ?? null) === $this->identity ? $op->policy['status_check'] : [];
+                    $d = (int) ($last['next_at'] ?? 0); $wait = $d - (int) ($last['at'] ?? $d);
+                    $next = $this->continued && $outcome === 'checked' ? $now + 60 : max($d, $this->historyDue ?? 0, $now + min(21600, max(300, ($now < $d ? 1 : 2) * $wait)));
                 }
             }
             self::saveResult($op, ['outcome' => $outcome, 'at' => $now,
