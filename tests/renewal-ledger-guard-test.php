@@ -95,7 +95,7 @@ $beforeLocks=RetiredLossGateway::$locks;
 same([false,$beforeLocks],[\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::outdated((object)['code'=>'operation_review'],$op->fresh(),$d->operations()->get(),$d->fresh()),RetiredLossGateway::$locks],'An unsettled terminal renewal keeps its review alert without locking its receipt ledger');
 foreach([false,true] as $advisory){
     $read=fn()=>RefundPayment::retiredSettled($op->fresh(),HoldingLocks::take($d->fresh(),advisory:$advisory));
-    same(true,$advisory?$read():DB::transaction($read),'Dispute remainder does not block its retired renewal cycle');
+    same(false,$advisory?$read():DB::transaction($read),'Dispute remainder blocks its retired renewal cycle');
 }
 // The Auto Pay equality still refuses an extra receipt, regardless of the dispute deficit.
 InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.01','fee'=>'0.00','status'=>'succeeded']);

@@ -53,12 +53,8 @@ final class RefundPayment
             $net=$l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->sum(fn($row)=>PricingRule::minor($row->amount));
             // Owner choices read the plain ledger; billing rechecks it under locks.
             $money=($l['advisory'] ?? false) ? InvoiceMoney::project((int)$op->invoice_id) : InvoiceMoney::load($l, (int)$op->invoice_id);
-            return (RenewalCycles::closedEarly($op)||$net+ReceiptReturns::completedMinor($op,$money)===PricingRule::minor($op->amount))&&self::retiredPool($money);
+            return (RenewalCycles::closedEarly($op)||$net+ReceiptReturns::completedMinor($op,$money)===PricingRule::minor($op->amount))&&InvoiceMoney::settledWithoutHold($money);
         } catch (\PDOException $e) { throw $e; } catch (\Throwable) { return false; }
-    }
-    private static function retiredPool(array $record): bool
-    {
-        return $record['pool']<=0&&!$record['pending']&&!array_filter($record['receipts'],fn($r)=>$r['reserved']>0||$r['hold']);
     }
     /** A closed new order shares its invoice's payments with other orders, maybe on another account, so it reads what any of them credited.
      * @return array<int,int> Payment id => minor amount already credited from a closed order. */

@@ -106,7 +106,7 @@ final readonly class RenewalCycles
             throw new \DomainException('Early renewal invoice has another obligation.');
         }
         $money = $advisory ? InvoiceMoney::project($invoice, $rows, $peers) : InvoiceMoney::lockedRecord($l, $invoice->id, $peers);
-        if ($money['ownerHold'] || !InvoiceMoney::settled($money) || array_filter($money['receipts'], fn ($r) => $r['net'] !== 0)) {
+        if (!InvoiceMoney::settledWithoutHold($money) || array_filter($money['receipts'], fn ($r) => $r['net'] !== 0)) {
             throw new \DomainException('Early renewal receipts must be fully returned.');
         }
         ReceiptReturns::requireClosedHistory($op, $invoice, $money, $l['credit'] ?? null);

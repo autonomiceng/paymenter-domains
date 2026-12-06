@@ -279,6 +279,7 @@ final class InvoiceMoney
         return ['card'=>0, 'credit'=>0];
     }
     public static function settled(array $record): bool { return $record['settled']; }
+    public static function settledWithoutHold(array $record): bool { return self::settled($record) && !$record['ownerHold']; }
     public static function returnBlocked(array $record): bool
     { return $record['overdrawn'] || (bool)array_filter($record['receipts'],fn($r)=>$r['hold']); }
 }
