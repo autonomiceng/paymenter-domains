@@ -11,7 +11,8 @@ $u=staffUser([Staff::VIEW,Staff::COSTS]);Auth::setUser($u);
 // The detail table shares page facts for prices, sellers and holders as accounts grow.
 $detailRead=static function($grants)use($enom):array{
     DB::flushQueryLog();DB::enableQueryLog();$html=TldFacts::accounts($enom,$grants);$queries=DB::getQueryLog();DB::disableQueryLog();
-    $counts=[];foreach(['domains_prices','domains_domains','domains_sales_policies','domains_accounts'] as $table){$counts[$table]=count(array_filter($queries,fn($q)=>($table==='domains_accounts'?str_starts_with($q['query'],'select * from "domains_accounts" '):str_contains($q['query'],'from "'.$table.'"'))));}
+    $counts=[];foreach(['domains_prices','domains_domains','domains_sales_policies','domains_accounts'] as $table){$counts[$table]=count(array_filter($queries,fn($q)=>($table==='domains_accounts'?(str_contains($q['query'],'from "domains_accounts" ')&&(str_starts_with($q['query'],'select * ')||str_contains($q['query'],'"catalogue_defaults"'))):str_contains($q['query'],'from "'.$table.'"'))));}
+    $counts['full_accounts']=count(array_filter($queries,fn($q)=>str_starts_with($q['query'],'select * from "domains_accounts" ')));
     return [$html,$counts];
 };
 $grants=Staff::requireView();[, $twoAccounts]=$detailRead($grants);
@@ -23,10 +24,9 @@ foreach([1,2] as $i){
 }
 [$detail,$fourAccounts]=$detailRead($grants);
 echo 'Native TLD account query counts: '.json_encode(['two'=>$twoAccounts,'four'=>$fourAccounts]).".\n";
-// Current account batches and NameSilo credential fences stay fixed as rows grow.
-same(5,$twoAccounts['domains_accounts'],'Two accounts use the current credential-fenced batch');
-same(5,$fourAccounts['domains_accounts'],'Four accounts keep the same credential-fenced batch');
-unset($twoAccounts['domains_accounts'],$fourAccounts['domains_accounts']);
+same([5,1],[$twoAccounts['domains_accounts'],$twoAccounts['full_accounts']],'Two accounts use five materializations, one full checkpoint');
+same([5,1],[$fourAccounts['domains_accounts'],$fourAccounts['full_accounts']],'Four accounts retain the same bounded reads');
+unset($twoAccounts['domains_accounts'],$fourAccounts['domains_accounts'],$twoAccounts['full_accounts'],$fourAccounts['full_accounts']);
 same($twoAccounts,$fourAccounts,'Price, holder and seller reads stay fixed across detail accounts');
 same(['domains_prices'=>1,'domains_domains'=>1,'domains_sales_policies'=>2],$fourAccounts,'Current snapshot policy batches remain bounded');
 expect(in_array('<Extra & 1>',array_column($detail,'name'),true),'Account names are kept as they are');

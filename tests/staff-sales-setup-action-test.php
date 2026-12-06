@@ -189,7 +189,7 @@ $checking->set('draft', [...$checking->get('draft'), ...$custom, 'server' => $ta
     ->call('reviewChanges')->assertHasNoErrors();
 same(State::Checking, SalesSetupReview::saleState($checking->get('review.rows.com')), 'Unread terms hold the planned sale');
 $receiptReason = 'Save transfer pricing pending registrar terms.';
-$checking->set('confirmation', ['reason' => $receiptReason]);
+$checking->set('confirmation', ['reason' => $receiptReason]); DB::table('domains_accounts')->where('server_id',$target->server_id)->update(['offer_work'=>'{}']);
 $log = Log::getFacadeRoot();
 $diagnostics = Mockery::mock(Psr\Log\LoggerInterface::class);
 $hintWarning = static fn ($message, $context) => ($context['tld'] ?? null) === 'com'

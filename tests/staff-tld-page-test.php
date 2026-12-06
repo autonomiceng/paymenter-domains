@@ -125,7 +125,8 @@ same(['label'=>'For sale','tone'=>'success','reason'=>null],TldFacts::salesState
 // The detail table shares page facts for prices, sellers and holders as accounts grow.
 $detailRead=static function($grants)use($enom):array{
     DB::flushQueryLog();DB::enableQueryLog();$html=TldFacts::accounts($enom,$grants);$queries=DB::getQueryLog();DB::disableQueryLog();
-    $counts=[];foreach(['domains_prices','domains_domains','domains_sales_policies','domains_accounts'] as $table){$counts[$table]=count(array_filter($queries,fn($q)=>($table==='domains_accounts'?str_starts_with($q['query'],'select * from "domains_accounts" '):str_contains($q['query'],'from "'.$table.'"'))));}
+    $counts=[];foreach(['domains_prices','domains_domains','domains_sales_policies','domains_accounts'] as $table){$counts[$table]=count(array_filter($queries,fn($q)=>($table==='domains_accounts'?(str_contains($q['query'],'from "domains_accounts" ')&&(str_starts_with($q['query'],'select * ')||str_contains($q['query'],'"catalogue_defaults"'))):str_contains($q['query'],'from "'.$table.'"'))));}
+    $counts['full_accounts']=count(array_filter($queries,fn($q)=>str_starts_with($q['query'],'select * from "domains_accounts" ')));
     return [$html,$counts];
 };
 $grants=Staff::requireView();[, $twoAccounts]=$detailRead($grants);
@@ -138,10 +139,9 @@ foreach([1,2] as $i){
     foreach(Price::where('server_id',$enom->server_id)->get() as $price){$saved=$price->getRawOriginal();unset($saved['id']);$detailPrices[]=DB::table('domains_prices')->insertGetId([...$saved,...$binding]);}
 }
 [$detail,$fourAccounts]=$detailRead($grants);
-// Active snapshots use two account batches and three credential-fenced NameSilo fact reads.
-// Rendering more account rows must add no account, policy, holder or price queries.
+// Five account materializations, only one with the full checkpoint; no query growth.
 same($twoAccounts,$fourAccounts,'All detail query counts stay fixed as accounts grow');
-same(['domains_prices'=>1,'domains_domains'=>1,'domains_sales_policies'=>2,'domains_accounts'=>5],$fourAccounts,'Only the active batch and credential-fence reads remain');
+same(['domains_prices'=>1,'domains_domains'=>1,'domains_sales_policies'=>2,'domains_accounts'=>5,'full_accounts'=>1],$fourAccounts,'Only the active batch and credential-fence reads remain');
 expect(in_array('<Extra & 1>',array_column($detail,'name'),true),'Account names are kept as they are');
 $all=Paymenter\Extensions\Servers\Domains\Models\Tld::where('tld','com')->orderBy('server_id')->get();same($all->count(),count($detail),'One entry per bound account');
 foreach($all as $i=>$row){
