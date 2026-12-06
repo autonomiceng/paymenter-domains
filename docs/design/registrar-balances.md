@@ -18,14 +18,10 @@ The existing registration, transfer, renewal-admission and Enom management balan
 and staff connection checks also record their result. They make no additional provider requests and keep their existing
 spending checks. Only the existing balance commands are used.
 
-`domains_registrar_balances` is extension-owned and retained on rollback. Its unique key
-is `(server_id, account_fingerprint)`. Amounts are exact decimal strings with up to six
-fractional digits; unknown amounts are null. Successful reads save amount, currency,
-`read_at`, source and attempt time. Failed reads preserve the last known amount and read
-time, set a safe error category and show **Unknown**. Sources are `daily`, `preflight`,
-`renewal` and `manual`. The row also stores independent daily/manual cooldowns and the UTC
-date of its last shortfall notification. Installation verifies the table even when its
-migration has already run. Older read completions cannot overwrite newer attempts.
+The bound account stores exact decimal balance observations with currency, read time,
+source, attempt time and safe read-error category. Failed reads retain the last verified
+amount and time but hide them from staff. Older completions cannot replace newer
+attempts. Daily and manual claims live with the account read budget.
 
 ## Renewal forecast
 
@@ -56,6 +52,7 @@ in the status. Exact decimal addition and comparison do not use floating point.
 A balance equal to the known total is **OK**; a lower balance is **Low for upcoming renewals**.
 The forecast is advisory and grants no permission to invoice or spend.
 
-After a successful daily read finds a shortfall, staff with the Domains permission receive
-one native Paymenter notification per account per UTC day when its notification model and
-required columns are available. Otherwise the card shows the status. No email is sent.
+A verified low balance opens a durable event before native inbox delivery. A failed
+recipient listing or save retries that episode; the inbox save and recipient event
+key commit together. Only a verified sufficient balance against a complete forecast
+ends the episode. No email is sent.

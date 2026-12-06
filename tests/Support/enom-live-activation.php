@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Data\Action;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceSchema,EnomLiveActivation,EnomTestRenewal,EnomTestManagement,EnomTestTransfer,HistoryAcceptances,RenewalBillingSettings,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomLiveActivation,EnomTestRenewal,EnomTestManagement,EnomTestTransfer,HistoryAcceptances,RenewalBillingSettings,StaffSettingsReview as Review};
 $activation=['registration'=>true,'renewal'=>true,'management'=>true,'transfer'=>false,'confirmed'=>true];
 $beforeWire=count($GLOBALS['enomWire']['forms']);
 // Staff saves are independent of automatic catalogue publication.
@@ -121,8 +121,8 @@ config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);$write('act
 // Withdrawal keeps retained features untouched and Orders paused despite missing readiness/evidence.
 $write('processing',['enabled'=>false,'confirmed'=>true]);
 $activationReceipt=json_decode($server->settings()->where('key',EnomLiveActivation::KEY)->sole()->value,true,8,JSON_THROW_ON_ERROR);
-$activationBalance=DB::table(BalanceSchema::TABLE)->where('server_id',$server->id)->sole();
-DB::table(BalanceSchema::TABLE)->where('server_id',$server->id)->update(['read_at'=>$clock->now()->getTimestamp()-86401]);
+$activationBalance=fixtureBalance((int) $server->id);
+fixtureBalance((int) $server->id,['read_at'=>$clock->now()->getTimestamp()-86401]);
 config(['domains.support_url'=>null,'domains.enom_live.accounts.live-uid.evidence'=>null]);$withdraw=$review();
 DB::table('domains_runtime_turns')->update(['finished_at'=>$clock->now()->getTimestamp()-901]);$historyBefore=$staffHistoryCount();
 $settings->run($withdraw,[...$activation,'registration'=>false]);
@@ -134,7 +134,7 @@ $write('activate',['registration'=>false,'renewal'=>false,'management'=>false,'t
 expect(!EnomTestRenewal::on($binding)&&!EnomTestManagement::stored($binding)&&!Account::where('server_id',$server->id)->sole()->processing_enabled,'All Off clears retained permissions and billing without resuming Orders');
 $deny(fn()=>$write('activate',$activation));
 config(['domains.support_url'=>'https://support.example.com','domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
-DB::table(BalanceSchema::TABLE)->where('server_id',$server->id)->update(['read_at'=>$activationBalance->read_at]);
+fixtureBalance((int) $server->id,['read_at'=>$activationBalance->read_at]);
 $deny(fn()=>$write('activate',$activation)); // Worker readiness is still checked under the review mutex.
 DB::table('domains_runtime_turns')->update(['finished_at'=>$clock->now()->getTimestamp()]);$write('publish',[],$tld->id);$write('activate',$activation);
 // The preceding all-Off/Activate cycle enabled Orders and invalidated the old publication.

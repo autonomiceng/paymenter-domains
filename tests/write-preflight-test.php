@@ -2,7 +2,7 @@
 // Fresh evidence regressions adapted from Enom 444f31c; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/write-fixture.php';
-\Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::install();
+
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CostUnit, Disposition, DriverResult, Environment, Evidence, Money, Query, QuoteEvidence, RejectionBasis, RequestBudget, RequestContext, RequestOrigin, ResultReason, SendState};
@@ -59,7 +59,7 @@ $op = $original; $state->cost = '6.00';
 same($moneyBefore, $nativeMoney(), 'Price refusal does not change the invoice, payments or jobs');
 $context = $ctx(); $ready = $fresh->inspect($op, $op->domain, $context);
 same('6.00', $ready->cost->amount, 'Equal frozen cost ceiling is accepted'); same(1, $context->budget->remaining(), 'Three bounded preflight reads');
-$balanceRow=DB::table('domains_registrar_balances')->where('server_id',$op->server_id)->where('account_fingerprint',$op->account_fingerprint)->sole();
+$balanceRow=fixtureBalance((int) $op->server_id);
 same(['100.00','USD',null,'preflight'],[$balanceRow->amount,$balanceRow->currency,$balanceRow->last_error_code,$balanceRow->source],'Successful registration preflight retains exact balance');
 same(['availability','quote','balance'],end($state->readers)->calls,'Successful preflight performs exactly one balance read');
 $before = $state->calls;

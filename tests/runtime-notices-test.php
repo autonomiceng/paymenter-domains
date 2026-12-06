@@ -60,11 +60,10 @@ $alerts::record($op->domain,'reminder_failed',$now->getTimestamp());$alerts::rec
 $alerts::finish($op->domain->fresh(),[],$now->getTimestamp());same([0,1],[$open('reminder_failed'),$open('template_failed')],'Clean pass closes the failed reminder only');
 $boundary=$reviewedAt->modify('+13 months')->getTimestamp();
 $deliveries=DB::table(Audit::TABLE)->where('id',$id);
-EventRetention::tick($boundary);
-same('notice_reviewed',$deliveries->value('kind'),'Reviewed receipt stays active through its review horizon');
-EventRetention::tick($boundary+1); // The cursor reaches the end of the previous pass.
-EventRetention::tick($boundary+1);
-EventRetention::tick($boundary+1);same('cold:notice_reviewed',$deliveries->value('kind'),'Reviewed receipt archives after thirteen months from staff review');same($deliveryKey,$deliveries->value('notice_key'),'Archiving preserves the reviewed delivery replay key');
+// Each sweep starts just before the receipt, so it judges that row and no other.
+$sweep=static function(int $at)use($id):void{DB::table('settings')->updateOrInsert(EventRetention::CURSOR,['value'=>(string)($id-1),'type'=>'string']);EventRetention::tick($at,1);};
+$sweep($boundary);same('notice_reviewed',$deliveries->value('kind'),'Reviewed receipt stays active through its review horizon');
+$sweep($boundary+1);same('cold:notice_reviewed',$deliveries->value('kind'),'Reviewed receipt archives after thirteen months from staff review');same($deliveryKey,$deliveries->value('notice_key'),'Archiving preserves the reviewed delivery replay key');
 expect(!$reminders->remind($op->domain_id),'The native worker cannot resend the archived delivery');
 same($before,Mail::queued(DomainNotice::class)->count(),'Review and archival enqueue no duplicate mail');
 echo "Paired mandatory notices, optional reminder suppression,100-edit audit rotation and no-resend disposition passed.\n";$nativeSuccessful=true;

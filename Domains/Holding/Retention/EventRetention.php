@@ -66,6 +66,10 @@ final class EventRetention
             }
         }elseif($r->subject_type==='domain'&&in_array($kind,['notice_accepted','notice_suppressed','notice_reviewed'],true)){
             if(!$r->owner_id||$r->notice_key===null||!is_string($entry['template']??null)||!is_int($entry['claimed_at']??null)){return null;}
+        }elseif($r->subject_type==='domain'&&$kind==='owner_auto_renew'){
+            $enabled=$entry['data']['enabled']??null;
+            if(!$r->owner_id||(int)$r->actor_id!==(int)$r->owner_id||!is_bool($enabled)
+                ||($entry['before_revision']??null)!==($enabled?'off':'on')||($entry['after_revision']??null)!==($enabled?'on':'off')){return null;}
         }else{
             $known=['dns_profile'=>['dns_profile_saved','dns_profile_deleted','deployment_dns_default'],'site_dns'=>['site_dns_default_changed']];
             if(!in_array($kind,$known[$r->subject_type]??[],true)||!is_array($entry['data']??null)||!is_string($entry['after_revision']??null)){return null;}

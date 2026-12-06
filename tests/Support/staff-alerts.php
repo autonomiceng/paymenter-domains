@@ -12,7 +12,7 @@ function staffAlertFixture(): void
     foreach(Schema::getColumns('notifications') as $column){
         if(in_array($column['name'],['user_id','title','body'],true)){expect(!$column['nullable'],'Native required alert fields');}
     }
-    \Paymenter\Extensions\Servers\Domains\Services\StaffAlertSchema::install();
+    \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
     Queue::fake();
 }
 // Null title/body expectations select by URL and leave notification wording unconstrained.

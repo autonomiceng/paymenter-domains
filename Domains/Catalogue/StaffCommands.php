@@ -32,10 +32,12 @@ final class StaffCommands
         $staff=static fn($q)=>array_map(static fn(array $r)=>array_diff_key($r,self::BACKGROUND),$raw($q));
         $names=Tld::when($server!==Review::ALL_ACCOUNTS,fn($q)=>$q->where('server_id',$server))->when($tld,fn($q)=>$q->whereKey($tld))->pluck('tld');
         $ids=Server::where('extension','Domains')->orderBy('id')->pluck('id');
-        return 'offer:'.hash('sha256',OfferState::json([CatalogueActivation::generation(),
-            $raw(DB::table((new Server)->getTable())->whereIn('id',$ids)->orderBy('id')),
-            $raw(DB::table('domains_accounts')->whereIn('server_id',$ids)->orderBy('server_id')),
-            Account::whereIn('server_id',$ids)->orderBy('server_id')->get()->map(\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::forAccount(...))->all(),
+        $servers=$raw(DB::table((new Server)->getTable())->whereIn('id',$ids)->orderBy('id'));
+        $accounts=Account::whereIn('server_id',$ids)->orderBy('server_id')
+            ->when(DB::transactionLevel()>0,fn($q)=>$q->lockForUpdate())->get();
+        return 'offer:'.hash('sha256',OfferState::json([CatalogueActivation::generation(),$servers,
+            $accounts->map(fn(Account $account)=>$account->authorityStampAttributes())->all(),
+            $accounts->map(\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::forAccount(...))->all(),
             $raw(DB::table('settings')->where('settingable_type',(new Server)->getMorphClass())->whereIn('settingable_id',$ids)
                 ->whereRaw("`key` NOT LIKE ? ESCAPE '!'",[str_replace('_','!_',Review::KEY).'%'])->orderBy('id')),
             $staff(DB::table('domains_tlds')->when($ending,fn($q)=>$q->where('tld',$ending),fn($q)=>$q->when($server!==Review::ALL_ACCOUNTS,fn($q)=>$q->where('server_id',$server)))->orderBy('id')),

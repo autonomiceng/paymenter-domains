@@ -37,18 +37,18 @@ final class BalanceReads
     {
         // Standalone protocol tests and pre-upgrade fixtures have no extension storage.
         try {
-            if (!class_exists(DB::class) || !app()->bound('db') || !Schema::hasTable(BalanceSchema::TABLE)) { return; }
+            if (!class_exists(DB::class) || !app()->bound('db') || !Schema::hasColumn('domains_accounts','balance_observation')) { return; }
             if (!in_array($source,['daily','preflight','renewal','manual'],true)) { throw new \LogicException('Invalid balance source.'); }
             DB::transaction(function()use($binding,$money,$at,$source,$error):void {
                 $a=Account::where('server_id',$binding->serverId)->lockForUpdate()->firstOrFail();
                 $binding->requireMatch(AccountBindings::binding($a));
-                $q=DB::table(BalanceSchema::TABLE)->where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint);
-                $row=(clone $q)->lockForUpdate()->first();
-                if ($row && (int)$row->attempted_at>$at->getTimestamp()) { return; }
+                $row=$a->balance_observation??['amount'=>null,'currency'=>null,'read_at'=>null];
+                if (($row['attempted_at']??0)>$at->getTimestamp()) { return; }
                 $values=['source'=>$source,'attempted_at'=>$at->getTimestamp(),
                     'last_error_code'=>$money?null:(in_array($error,['read_failed','rate_limited','configuration_unavailable'],true)?$error:'read_failed')];
                 if ($money) { $values += ['amount'=>$money->amount,'currency'=>$money->currency,'read_at'=>$at->getTimestamp()]; }
-                if($row){$q->update($values);}else{DB::table(BalanceSchema::TABLE)->insert($values+['server_id'=>$binding->serverId,'account_fingerprint'=>$binding->fingerprint]);}
+                $a->updateQuietly(['balance_observation'=>$values+$row]);
+                if($money?->currency==='USD'){RegistrarBalances::observe($a,$money->amount,$at);}
             });
         } catch (\Throwable $e) { Log::warning('Registrar balance could not be recorded.',['exception_class'=>$e::class]); }
     }

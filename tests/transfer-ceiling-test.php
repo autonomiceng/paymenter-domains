@@ -4,7 +4,7 @@ declare(strict_types=1);
 $fixtureRetainedTransfer = true;
 // Native paid dispatch is needed to prove the hold, absent seal and unchanged invoice, not just an exception.
 require __DIR__.'/Support/transfer-fixture.php';
-\Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::install();
+
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Services\WriteHeld;
 

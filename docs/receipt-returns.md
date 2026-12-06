@@ -38,7 +38,7 @@ of the deterministic negative succeeded transaction the gateway commits with com
 fallback and that reversal must commit together. `refund_id` and a safe `reason` may also be returned. AE
 Stripe already returns this key. Domains retains it to distinguish completed returns from unrelated reversals
 when a second failed line shares the invoice. The gateway also owns customer notices for its returns.
-A void certifies that the gateway never sent that key and a recorded reversal blocks it, not that all other reversals are known.
+A void must include `key`, equal to the `return_key` that `receiptLedger` shows for the allocation. It certifies that the gateway never sent that key and a recorded reversal blocks it, not that all other reversals are known.
 After the account and receipt holds clear, Domains credits at most the remaining undisputed share once, retaining the exact
 void and actual credit as released (possibly zero). Each recorded loss requires the existing staff hold release.
 

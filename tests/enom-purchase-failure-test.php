@@ -11,11 +11,11 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, BalanceSchema, EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestSendLimit, EnomTestTransfer, OperationClaims, Rdap, RenewalAcceptance, Runtime, StaffOperationReview, StaffOperations, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, BalanceReads, EnomTestCallLimit, EnomTestCalls, EnomTestRegistration, EnomTestSendLimit, EnomTestTransfer, OperationClaims, Rdap, RenewalAcceptance, Runtime, StaffOperationReview, StaffOperations, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 app()->instance(Clock::class,$clock);app()->instance(Runtime::class,new Runtime);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new AccountReadBudget($clock));
-BalanceSchema::install();\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
+\Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
 $binding=$bindingFor(0);
 BalanceReads::record($binding,new Money('100.00','USD'),$clock->now(),'manual');
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.registration'=>true,'domains.enom_writes.transfer'=>true,

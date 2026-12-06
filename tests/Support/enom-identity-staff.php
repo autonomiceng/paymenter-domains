@@ -42,14 +42,14 @@ foreach($server->settings()->whereIn('key',['domains_credentials','domains_verif
 if (in_array($identityStaffGroup,['all','balance'],true)) {
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->assertSee('API user')->assertSee('secret-uid')->assertSee('Test')->assertSee('Orders paused')->assertDontSee('secret-token');
 $calls=count($GLOBALS['identityCalls']);$page->mountAction($action('probe'))->setActionData(['reason'=>'Read synthetic account balance'])->callMountedAction()->assertNotified('Balance updated');same($calls+1,count($GLOBALS['identityCalls']),'Separate balance probe exactly one call');
-same('9876.54',DB::table('domains_registrar_balances')->where('server_id',$server->id)->value('amount'),'Balance read works before catalogue acceptance');
+same('9876.54',fixtureBalance((int) $server->id)->amount,'Balance read works before catalogue acceptance');
 $GLOBALS['identityMode']='html';$calls=count($GLOBALS['identityCalls']);
 $configure([],false,'Enom did not confirm this account. Nothing was saved. Try again later.');
 same($calls+1,count($GLOBALS['identityCalls']),'Unavailable identity makes one attempt');
 $page=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$server->id])->mountAction($action('probe'))->setActionData(['reason'=>'Check unavailable balance response'])->callMountedAction()
     ->assertNotified(Filament\Notifications\Notification::make()->danger()->title("Couldn't save")->body('Enom did not confirm the balance. The last saved balance stays.'));
 same($calls+2,count($GLOBALS['identityCalls']),'Unavailable probe makes one attempt');
-same('9876.54',DB::table('domains_registrar_balances')->where('server_id',$server->id)->value('amount'),'Failed probe retains last amount');
+same('9876.54',fixtureBalance((int) $server->id)->amount,'Failed probe retains last amount');
 $GLOBALS['identityMode']='credentials';
 }
 if (in_array($identityStaffGroup,['all','rotation'],true)) {

@@ -27,7 +27,7 @@ same('queued',$paused->fresh()->state,'Paid TEST order held before claim can be 
 // Runtime route evidence is compiled; cross-environment and interval refusal remains in enom-protocol-test.php.
 $op=$new(placeholderComFixtureName('paid-test-placeholder.com'));$before=count($GLOBALS['enomWire']['forms']);$usedBeforePurchasePath=enomTestSendCount();$GLOBALS['advanceDuringPreflight']=true;$worker->operation($op->id);
 $purchaseCommands=array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command');
-same(['Check','PE_GetProductPrice','GetBalance','Purchase'],$purchaseCommands,'Three preflights then one sealed Purchase; no reconciliation read before completion proof: '.json_encode([$purchaseCommands,$op->fresh()->state,$op->fresh()->safe_code,DB::table(Paymenter\Extensions\Servers\Domains\Services\BalanceSchema::TABLE)->where('server_id',$server->id)->first()]));same('pending',$op->fresh()->state,'ACK remains Processing');
+same(['Check','PE_GetProductPrice','GetBalance','Purchase'],$purchaseCommands,'Three preflights then one sealed Purchase; no reconciliation read before completion proof: '.json_encode([$purchaseCommands,$op->fresh()->state,$op->fresh()->safe_code,fixtureBalance((int) $server->id)]));same('pending',$op->fresh()->state,'ACK remains Processing');
 same($usedBeforePurchasePath+4,enomTestSendCount(),'Only preflight and Purchase reserve four call units before completion proof');
 $before=count($GLOBALS['enomWire']['forms']);$GLOBALS['testRegisteredName']=$op->domain->domain;
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();

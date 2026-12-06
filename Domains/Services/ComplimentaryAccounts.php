@@ -61,6 +61,6 @@ final class ComplimentaryAccounts
     public static function require(array $a,int $user):void
     {
         if(($a['user_id']??null)!==$user||($a['enabled']??null)!==true||($a['revision']??0)<1||($a['actor']??0)<1
-            ||empty($a['reason'])||empty($a['at'])){throw new \DomainException('Complimentary account authorization changed.');}
+            ||!is_string($a['reason']??null)||trim($a['reason'])===''||empty($a['at'])){throw new \DomainException('Complimentary account authorization changed.');}
     }
 }

@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{SettingsActions,Staff};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceSchema, IdentityRefused, NameSiloSandbox, ObservationSchema, RegistrarBalances, RuntimePorts, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, IdentityRefused, NameSiloSandbox, ObservationSchema, RegistrarBalances, RuntimePorts, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarFactories;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 require_once __DIR__.'/staff-tlds.php';
@@ -104,7 +104,7 @@ same('Checks the key with one balance read, then saves it. Orders stay paused. T
 $configurePage->setActionData(['registrar'=>'enom']);same(Paymenter\Extensions\Servers\Domains\Admin\Support\SettingsActions::description('configure'),$configurePage->instance()->getMountedAction()->getModalDescription(),'Changing registrar updates description');
 unset($configurePage);gc_collect_cycles();
 // A separate read works without processing or acceptance. It is not ownership proof.
-BalanceSchema::install();ObservationSchema::install();Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
+ObservationSchema::install();Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
 $GLOBALS['enrollmentExpectedTimeout']=10000;
 $n=$GLOBALS['enrollmentCalls'];$probePage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->mountAction($action('probe',$s));
 $probePage->assertActionEnabled($action('probe',$s))->setActionData(['reason'=>'Check sandbox balance'])->callMountedAction()
@@ -127,10 +127,10 @@ DB::table('domains_observation_queues')->updateOrInsert(['server_id'=>$s->id],['
 $n=$GLOBALS['enrollmentCalls'];app(Paymenter\Extensions\Servers\Domains\Services\RuntimeWork::class)->tick();same($n+1,$GLOBALS['enrollmentCalls'],'First runtime tick sends one scheduled OTE balance read');
 same('/apibatch/getAccountBalance',$GLOBALS['enrollmentLastRead']['path']??null,'Scheduled runtime read uses the OTE batch balance route');
 $n=$GLOBALS['enrollmentCalls'];app(Paymenter\Extensions\Servers\Domains\Services\RuntimeWork::class)->tick();same($n,$GLOBALS['enrollmentCalls'],'Following runtime tick does not repeat the daily balance read');
-$balanceRow=DB::table(BalanceSchema::TABLE)->where('server_id',$s->id)->sole();same('daily',$balanceRow->source,'Scheduled read records its source');same(null,$balanceRow->last_error_code,'Scheduled OTE read stays healthy');
+$balanceRow=fixtureBalance((int) $s->id);same('daily',$balanceRow->source,'Scheduled read records its source');same(null,$balanceRow->last_error_code,'Scheduled OTE read stays healthy');
 $GLOBALS['enrollmentExpectedContext']='api';
 $balanceClock->instant=$balanceClock->now()->modify('+2 seconds');$n=$GLOBALS['enrollmentCalls'];same('refreshed',$balanceService->refresh($s->id),'Manual refresh uses the enrolled OTE balance composition');
-same($n+1,$GLOBALS['enrollmentCalls'],'Manual refresh makes one OTE read');same('manual',DB::table(BalanceSchema::TABLE)->where('server_id',$s->id)->value('source'),'Manual read records its source');
+same($n+1,$GLOBALS['enrollmentCalls'],'Manual refresh makes one OTE read');same('manual',fixtureBalance((int) $s->id)->source,'Manual read records its source');
 same(null,RegistrarBalances::facts($a,$balanceClock->now())['cause'],'Successful scheduler and refresh keep balance status healthy');
 $GLOBALS['enrollmentExpectedContext']='api';
 Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$s->id])->assertSee('Add funds')->assertSeeHtml('https://ote.namesilo.com/cart/add-funds')->assertDontSee('www.namesilo.com');
@@ -205,17 +205,16 @@ $s=$fresh();foreach(['ok','html','wrong_operation','missing_balance','bad_balanc
     same(0,$s->settings()->whereIn('key',[NameSiloSandbox::KEY,'domains_credentials','domains_verified_credentials'])->count(),'Failed check saves no secrets/facts');
 }
 // A fresh binding must not inherit orphaned ledger/catalogue rows or saved acceptance.
-$retained=$fresh();foreach(['domains_domains','domains_tlds','domains_prices','domains_operations','domains_registrar_balances','domains_runtime_turns'] as $table){
+$retained=$fresh();foreach(['domains_domains','domains_tlds','domains_prices','domains_operations','domains_runtime_turns'] as $table){
     $row=['server_id'=>$retained->id,'registrar_key'=>'namesilo','account_fingerprint'=>str_repeat('a',64)];
     $row+=match($table){
         'domains_domains'=>['service_id'=>9000+$retained->id,'user_id'=>1,'domain'=>'retained.example.test','sld'=>'retained','tld'=>'example.test','status'=>'active'],
         'domains_tlds'=>['tld'=>'example.test'],
         'domains_prices'=>['tld'=>'example.test','action'=>'register','term'=>1,'currency'=>'USD','unit'=>'year','source'=>'synthetic','observed_at'=>'2026-01-01 00:00:00'],
         'domains_operations'=>['domain_id'=>9000,'service_id'=>9000,'operation_key'=>'orphan-'.$retained->id,'action'=>'register','state'=>'held','currency'=>'USD'],
-        'domains_registrar_balances'=>[],
         'domains_runtime_turns'=>[],
     };
-    if(in_array($table,['domains_registrar_balances','domains_runtime_turns'],true)){unset($row['registrar_key']);}
+    if(in_array($table,['domains_runtime_turns'],true)){unset($row['registrar_key']);}
     DB::table($table)->insert($row);$n=$GLOBALS['enrollmentCalls'];$refuse(fn()=>$attempt([],$retained),'Retained '.$table);same($n,$GLOBALS['enrollmentCalls'],'Retained data refuses before read');DB::table($table)->where('server_id',$retained->id)->delete();
 }
 $retained=$fresh();$retained->settings()->create(['key'=>'domains_catalogue_acceptance','value'=>'retained acceptance','encrypted'=>true,'type'=>'string']);
@@ -224,7 +223,7 @@ same('This registrar account already has saved settings, records or domains. Use
     SettingsActions::refusal($error,'enroll_sandbox',[],$retained->id),'Staff learn a new registrar account is needed');
 $s=$enrolledServer;$GLOBALS['enrollmentMode']='ok';
 // Model and service guards independently refuse rotation, relabeling, synthetic rebinding and promotion.
-$n=$GLOBALS['enrollmentCalls'];$before=$a->getRawOriginal();
+$n=$GLOBALS['enrollmentCalls'];$before=$a->fresh()->getRawOriginal();
 $refuse(fn()=>$attempt(['label'=>'another label','api_key'=>'rotated-key'],$s),'New enrollment required for rotation');
 foreach(['test','live'] as $environment){
     $refuse(fn()=>$bindings->configure($s->id,'namesilo',Environment::from($environment),['api_key'=>'rotated-key'],$review($s,'configure')),'No enrollment rebind','Sandbox enrollment is immutable.');

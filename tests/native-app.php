@@ -4,6 +4,7 @@ declare(strict_types=1);
 if (class_exists(FixtureSetup::class, false)) { $nativeSetup = new FixtureSetup; }
 require_once __DIR__.'/bootstrap.php';
 require_once __DIR__.'/Support/business-choices.php';
+require_once __DIR__.'/Support/accounts.php';
 // Laravel may render an uncaught exception with status zero; require explicit suite completion.
 $nativeSuccessful = false;
 register_shutdown_function(static function () use (&$nativeSuccessful): void { if (!$nativeSuccessful) { exit(1); } });

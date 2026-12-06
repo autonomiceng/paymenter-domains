@@ -373,11 +373,13 @@ final class AcquisitionOffers
     public function cacheFence(): string
     {
         $ids = SalesPolicy::distinct()->pluck('server_id')->filter()->all();
-        $rows = []; $servers = (new \App\Models\Server)->getTable();
-        foreach (['domains_accounts', $servers, 'settings'] as $table) {
+        $accounts = Account::whereIn('server_id', $ids)->orderBy('id')->get()
+            ->map(static fn (Account $account) => $account->authorityStampAttributes())->all();
+        $rows = [$accounts]; $servers = (new \App\Models\Server)->getTable();
+        foreach ([$servers, 'settings'] as $table) {
             $query = DB::table($table);
             if ($table === 'settings') { $query->where('settingable_type', (new \App\Models\Server)->getMorphClass())->whereIn('settingable_id', $ids); }
-            else { $query->whereIn($table === $servers ? 'id' : 'server_id', $ids); }
+            else { $query->whereIn('id', $ids); }
             $rows[] = $query->orderBy('id')->get()->map(static fn ($r) => (array)$r)->all();
         }
         return hash('sha256', OfferState::json([CatalogueActivation::generation(), $rows]));

@@ -8,14 +8,14 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Contract\StatusRead;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AttemptEvidence,Disposition,DriverResult,Evidence,Money,Query,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceReads, BalanceSchema, EnomTestCallLimit, FoundationSchema, ReadDeferred};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceReads, EnomTestCallLimit, FoundationSchema, ReadDeferred};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
-FoundationSchema::install();BalanceSchema::install();
+FoundationSchema::install();
 fixtureAccount(1,'enom','synthetic-recording-a');fixtureAccount(2,'enom','synthetic-recording-b');
 $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',1)->sole());
 $other=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',2)->sole());
 $clock=new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z'));
-$row=static fn($b)=>(array)DB::table(BalanceSchema::TABLE)->where('server_id',$b->serverId)->where('account_fingerprint',$b->fingerprint)->sole();
+$row=static fn($b)=>(array)fixtureBalance((int) $b->serverId);
 $context=static fn($b)=>new RequestContext($b,RequestOrigin::Interactive,$clock->now()->modify('+25 seconds'),new RequestBudget(1),$clock);
 BalanceReads::record($other,new Money('77.00','USD'),$clock->now(),'manual');$otherBefore=$row($other);
 foreach([

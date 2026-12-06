@@ -14,11 +14,11 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, Cos
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionLane,AcquisitionResult};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, BalanceSchema, OperationClaims, Rdap, RenewalAcceptance, RuntimeComposition, RuntimeDispatch, RuntimePorts, RuntimeSchema, RuntimeWork, StaffAlertSchema, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, OperationClaims, Rdap, RenewalAcceptance, RuntimeComposition, RuntimeDispatch, RuntimePorts, RuntimeSchema, RuntimeWork, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Management,Registration,Transfer};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
-RuntimeSchema::install();BalanceSchema::install();StaffAlertSchema::install();Queue::fake();
+RuntimeSchema::install();\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();Queue::fake();
 $staff=staffUser(['admin.domains.view']);
 $notices=static fn()=>App\Models\Notification::where('user_id',$staff->id)->count();
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);

@@ -26,7 +26,7 @@ final class StaffHoldingReview
             $row['policy']=$policy;return $row;
         })->values()->all();
         return hash('sha256',json_encode([$l['domain']->getRawOriginal(),$service->getRawOriginal(),$l['server']->getRawOriginal(),
-            $l['account']->getRawOriginal(),$l['tld']->getRawOriginal(),$raw($l['prices']),$operations,
+            $l['account']->authorityStampAttributes(),$l['tld']->getRawOriginal(),$raw($l['prices']),$operations,
             $raw($l['cancel']->where('service_id',$service->id)),$raw($l['invoices']->whereIn('id',$ids)),
             $raw($l['items']->whereIn('id',$itemIds)),$raw($l['transactions']->whereIn('invoice_id',$ids)),
             is_int($l['tax'])?$l['tax']:$l['tax']->getRawOriginal(),config('settings.tax_enabled'),config('settings.tax_type')],JSON_THROW_ON_ERROR));

@@ -136,7 +136,8 @@ final class AdoptionMapping
         }
         $stamps['role'] = self::stamp($l['staff']?->role?->getRawOriginal());
         $stamps['owner_properties'] = self::stamp($l['user']->properties->map(fn ($p) => $p->getRawOriginal())->all());
-        foreach (['account' => $account, 'tld' => $tld, 'domain' => $domain, 'price' => $lock ? $extension['prices']->firstWhere('id', $retail->id) : \Paymenter\Extensions\Servers\Domains\Models\Price::find($retail->id),
+        $stamps['account'] = self::stamp($account->authorityStampAttributes());
+        foreach (['tld' => $tld, 'domain' => $domain, 'price' => $lock ? $extension['prices']->firstWhere('id', $retail->id) : \Paymenter\Extensions\Servers\Domains\Models\Price::find($retail->id),
             'server' => $extension['server'] ?? \App\Models\Server::find($binding->serverId)] as $key => $model) { $stamps[$key] = self::stamp($model?->getRawOriginal()); }
         foreach (['settings' => $settings, 'operations' => $ops, 'items' => $items, 'invoices' => $invoices] as $key => $rows) {
             $stamps[$key] = self::stamp($rows->map(fn ($r) => $r->getRawOriginal())->all());
