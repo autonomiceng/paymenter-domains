@@ -241,7 +241,7 @@ provider reads; current write refusal alone deliberately does not avoid the read
 ## Seller policy and checkout locks (slice 09)
 
 One retained domains_sales_policies row per canonical TLD names a default account or none,
-independent acquisition flags and monotonic revision. SellerPolicies is its ordinary writer;
+independent acquisition flags and monotonic revision. Catalogue publication is its ordinary writer;
 raw SQL/quiet/bulk writes and internal PHP scopes are privileged maintenance bypasses.
 Initialization's absent-row unique race aborts. Changes require expected revision, a configured
 processing target, accepted TLD flags, fresh annual renewal and an eligible acquisition term.
@@ -251,9 +251,9 @@ old orders or holders. Switching away from disabled/paused old sellers needs no 
 Slice 14 must publish only accepted capability/registry/action/renewal flags. No network here.
 
 Paymenter 1.5.9 Cart::checkout already owns the native transaction. Slice 16/17 gathers ALL
-Domain selections and calls SellerPolicies::admit once, AFTER native user/coupon/product locks,
+Domain selections and calls AcquisitionOffers::admit once, AFTER native user/coupon/product locks,
 BEFORE domain/operation writes. admit requires that outer transaction, adds no nested transaction
-or callback, and returns immutable price snapshots in input order. All native service/invoice/
+or callback, and returns admitted rows (selection, snapshot, renewal) in input order. All native service/invoice/
 item/reservation/operation writes commit together in that SAME transaction. Any stale line,
 duplicate, deadlock or timeout escapes to the native rollback; never catch-and-continue or retry.
 The reservation must derive account identity from its admitted snapshot, never independent input.
@@ -386,8 +386,8 @@ premium=false and available=true. Rendering fields makes no provider request. Ca
 performs that read outside transactions; checkout performs no provider read. Transfer checkout
 gates and owner code/cutoff/timeout rules are specified in [transfers.md](transfers.md); codes follow checkout.
 Native Order Creating uses the same cached item batch as vanilla checkout, after all native
-user/coupon/product locks and before invoice/service inserts. It calls SellerPolicies::admit once for
-ALL domain selections. A receipt or DTO cannot replace that call. Native list row equals the admitted
+user/coupon/product locks and before invoice/service inserts. It calls AcquisitionOffers::admit once for
+ALL domain selections, returning selection, snapshot and renewal rows. A receipt or DTO cannot replace that call. Native list row equals the admitted
 retail; discounted final unit total already includes coupons. Subtract native original tax once to
 require positive net, independently of margin. Each domain line has quantity one and no config options.
 The admitted batch exists only for this transaction and clears on outer commit/rollback. Slice 17

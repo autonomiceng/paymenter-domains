@@ -21,7 +21,7 @@ $fact=$c->page(collect([$t->fresh()]))[$t->id];$check($fact['refresh']['selected
 foreach([null,'not-a-date']as$undated){DB::table('domains_sales_policies')->where('id',$p['id'])->update(['updated_at'=>$undated]);
  $fact=$c->page(collect([$t->fresh()]))[$t->id];$fact['prices']=[];$fact['selected']=true;
  $check(!str_contains(TldFacts::priceState($fact)['cause']??'',"Not in the registrar's price feed"),'Undated selection does not accept historical feed success');}
-activeFixtureSeller($sellers, $t->tld, (int) $p['revision'], (int) $t->server_id, true, true, $now);
+activeFixtureSeller($fixturePorts, $t->tld, (int) $p['revision'], (int) $t->server_id, true, true);
 $checkpoint=strtotime((string)DB::table('domains_sales_policies')->where('id',$p['id'])->value('updated_at'));
 $check($checkpoint===$now->getTimestamp(),'A seller selection establishes the feed checkpoint');
 DB::table('domains_accounts')->where('server_id',$t->server_id)->update(['offer_feed_succeeded_at'=>$now->getTimestamp()+1]);

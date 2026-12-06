@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionOffers, CartAdmission, CheckoutEligibility, HoldingObservationWork, NativeCatalogue, PayCheck,
-    PriceCatalogue, Runtime, RuntimePorts, SellerPolicies, StaffSettingsWrites, Storefront};
+    PriceCatalogue, Runtime, RuntimePorts, StaffSettingsWrites, Storefront};
 
 /** One construction point. A private inspection never grants execution or caches future services. */
 final class CallerRouting
@@ -96,7 +96,7 @@ final class CallerRouting
             foreach ([CartAdmission::class => AcquisitionOffers::class, CheckoutEligibility::class => AcquisitionOffers::class,
                 Storefront::class => AcquisitionOffers::class, PayCheck::class => AcquisitionOffers::class,
                 NativeCatalogue::class => StaffCommands::class, StaffSettingsWrites::class => StaffCommands::class,
-                SellerPolicies::class => AcquisitionOffers::class, PriceCatalogue::class => CallerPorts::class] as $type => $adapter) {
+                PriceCatalogue::class => CallerPorts::class] as $type => $adapter) {
                 $object = app($type);
                 $method = new \ReflectionMethod($object, 'catalogue');
                 if ($method->invoke($object) !== self::$probe[$adapter]) { throw new \DomainException('Incomplete installed catalogue adapter: '.$type); }

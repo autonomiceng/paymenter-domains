@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Capabilities,CostUnit,Disposition,DriverResult,Environment,Evidence,Money,QuoteEvidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionPort, AcquisitionPorts, CartAdmission, CheckoutEligibility, InvoiceBinding, NativeCatalogue, OperationClaims, PriceCatalogue, Rdap, Refunds, RenewalAcceptance, RuntimeComposition, RuntimePorts, RuntimeWork, SellerPolicies, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionPort, AcquisitionPorts, CartAdmission, CheckoutEligibility, InvoiceBinding, NativeCatalogue, OperationClaims, PriceCatalogue, Rdap, Refunds, RenewalAcceptance, RuntimeComposition, RuntimePorts, RuntimeWork, TransferInputs, TransferPrecheck, WriteAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Registration,Transfer,Management};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
@@ -25,7 +25,7 @@ app()->instance(Clock::class,$clock);
 require_once __DIR__.'/installed-module-routing.php';
 $offline=static fn()=>throw new LogicException('No exchange supplied to this fixture');
 $checkoutCheck=new TransferPrecheck(new Rdap($offline));
-[$prices,$native,$sellers]=installedModuleRouting($bindings,$clock,$ports,activeFixtureClock($sellers),$checkoutCheck);
+[$prices,$native]=installedModuleRouting($bindings,$checkoutCheck);
 Queue::fake();
 $user=commerceUser();$user->update(['email'=>'acquisition-owner@example.com']);
 foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}

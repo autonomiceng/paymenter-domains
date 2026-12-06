@@ -52,7 +52,7 @@ $key = FormKeys::issue($req(), 'search');
 $check = static fn ($name) => $controller->check($req(['domain' => $name, '_request_key' => $key]));
 same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller ending is published');
 // A TLD that sorts before .com must not take the default, and a forged tld is never searched.
-(static function () use ($controller, $store, $req, $bindings, $sellers, $prices, $native, $now, $fixturePorts, $fixtureClock): void {
+(static function () use ($controller, $store, $req, $bindings, $prices, $native, $now, $fixturePorts, $fixtureClock): void {
     $policies = Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::class;
     storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['ai'], [1]);
     Illuminate\Support\Facades\Cache::flush();
@@ -83,7 +83,7 @@ same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller endi
     Illuminate\Support\Facades\Cache::flush();
     same('ai', $controller->search($req([], 'GET'))->getData()['preferred'], 'Without .com the first TLD A to Z stays the default');
     $policies::where('tld', 'com')->update(['register_enabled' => true]);
-    activeFixtureSeller($sellers,'ai', $policies::where('tld', 'ai')->value('revision'), null, false, false, $now);
+    activeFixtureSeller($fixturePorts,'ai', $policies::where('tld', 'ai')->value('revision'), null, false, false);
     Illuminate\Support\Facades\Cache::flush();
 })();
 same(true, $store->endings()[0]['testEnvironment'], 'D7 public catalogue carries only a test boolean');
@@ -98,14 +98,14 @@ $before = $reads->calls; $bindings->setProcessing($tlds[0]->server_id, false);
 same([], $store->endings(), 'Processing pause invalidates cached catalogue');
 same('held', $store->check('paused-placeholder.com')['status'], 'Engine processing guard already protects selection');
 same($before, $reads->calls, 'Paused seller never reads availability'); $bindings->setProcessing($tlds[0]->server_id, true, syntheticActivation());
-$product = $native->product($tlds[0], 'register');activeFixtureStops($sellers,$tlds[0],['register']);
+$product = $native->product($tlds[0], 'register');activeFixtureStops($fixturePorts,$tlds[0],['register']);
 same(null, $store->endings()[0]['register'], 'Owned withdrawal invalidates cached registration');
-activeFixtureStops($sellers,$tlds[0],[]);
+activeFixtureStops($fixturePorts,$tlds[0],[]);
 same('$7.80', $store->endings()[0]['register'], 'Owned publication restoration is visible');
 storefrontFixtureEdit($fixturePorts,$tlds[1],rule:storefrontFixtureRule('9.00','11.00','10.00'));
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $now);
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 same('$9.00', $store->endings()[0]['register'], 'Switched selected seller table');
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true, $now);
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true);
 $result = $check('EXAMPLE.COM.')->getData(true);
 same(1, storefrontDom($result['html'])->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'Checked test result carries its Test tag');
 same('available', $result['status'], 'Canonical ordinary explicit false premium gets offer');
@@ -240,7 +240,7 @@ expect(isset($guestCart->items()->sole()->checkout_config['domains_check']), 'Gu
 $savedEndings = $store->endings(); $before = $reads->calls;
 $clock->instant = Price::where('action', 'renew')->firstOrFail()->fresh_until->toDateTimeImmutable();
 same([], $store->endings(), 'Expired costs and facts close new acquisition after display TTL');
-$holder=activeFixturePorts($bindings)->readOffers(new Paymenter\Extensions\Servers\Domains\Catalogue\Query(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole()),['com'],'renew'),Paymenter\Extensions\Servers\Domains\Catalogue\Context::Holder)[0];
+$holder=$fixturePorts->readOffers(new Paymenter\Extensions\Servers\Domains\Catalogue\Query(Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole()),['com'],'renew'),Paymenter\Extensions\Servers\Domains\Catalogue\Context::Holder)[0];
 same('10.40',$holder->retail,'Expired acquisition evidence preserves contractual holder renewal retail');
 same($before, $reads->calls, 'Older display prices do not trigger provider reads'); $clock->instant = $now;
 foreach($tlds as $tld){storefrontCorruptCost($tld->server_id,'com',['register','transfer'],['total'=>'999.0000']);}

@@ -78,7 +78,7 @@ $ports->apply(new FactsObserved($nsBinding, 'com', $facts), offerCommerceAsStaff
 require_once __DIR__.'/Support/installed-module-routing.php';
 installedFixtureRenewalReviews();
 $policy = SalesPolicy::where('tld', 'com')->sole();
-offerCommerceAsStaff(fn () => activeFixtureSeller($bindings, 'com', $policy->revision, $nameSilo->server_id, true, false, $now));
+offerCommerceAsStaff(fn () => activeFixtureSeller($fixturePorts, 'com', $policy->revision, $nameSilo->server_id, true, false));
 CallerRouting::reset();
 $public = app(Storefront::class);
 $listed = fn () => array_column($public->endings(), null, 'tld')['com'] ?? null;

@@ -14,11 +14,11 @@ Event::listen(App\Events\Order\Created::class, static function () use (&$checkou
     if ($checkoutSwitch) { $hook = $checkoutSwitch; $checkoutSwitch = null; $hook(); }
 });
 foreach ([0, 1] as $i) {
-    scenarioSwitch($sellers, $clock, $tlds[$i]->server_id);
+    scenarioSwitch($fixturePorts, $tlds[$i]->server_id);
     $guarded = false;
-    $checkoutSwitch = static function () use ($sellers, $clock, $tlds, $i, &$guarded): void {
+    $checkoutSwitch = static function () use ($fixturePorts, $tlds, $i, &$guarded): void {
         expect(DB::transactionLevel() > 0, 'Native checkout holds its transaction after admission');
-        try { scenarioSwitch($sellers, $clock, $tlds[1 - $i]->server_id); }
+        try { scenarioSwitch($fixturePorts, $tlds[1 - $i]->server_id); }
         catch (LogicException $error) { same('Offer writer owns its native-first transaction.', $error->getMessage(), 'Exact policy guard refuses nested switch'); $guarded = true; throw $error; }
     };
     $cart = commerceCart($user); $name = placeholderComFixtureName('inside-checkout-'.$i.'-placeholder.com'); commerceAdd($cart, $native->product($tlds[$i], 'register'), $name);

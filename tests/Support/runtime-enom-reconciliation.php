@@ -14,7 +14,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
 require_once __DIR__.'/staff-panel.php';
 // These shapes repeat the existing synthetic history/holding fixtures. They do
 // not establish a provider history contract or enable acceptance in a real app.
-(static function()use($clock,$binding,$verify,$auth,$new,$worker,$reply,$factory,$account,$sellers,$tlds):void {
+(static function()use($clock,$binding,$verify,$auth,$new,$worker,$reply,$factory,$account,$fixturePorts, $fixtureClock,$tlds):void {
     // A TEST deployment carries the built-in 30-day Enom history contract for registrations and renewals.
     same([true,true],[HistoryAcceptances::builtIn($binding,Action::Register),HistoryAcceptances::builtIn($binding,Action::Renew)],'Installed TEST registration and renewal history use the built-in contract');
     same(null,HistoryAcceptances::load($binding,Action::Transfer),'Transfer history stays independently closed');
@@ -45,8 +45,8 @@ require_once __DIR__.'/staff-panel.php';
     $registry=new RegistrarRegistry;$registry->register('enom',['uid','token'],$verify,fn($b,$c)=>new Driver(new ReadAdapter($b,$c['uid'],$c['token'],$wire),['com']));
     $reads=new AccountBindings($registry);
     $rebuild=fn()=>new OperationReconciliation(new OperationClaims($reads,$clock),$reads,$clock);
-    $prepare=static function(string $name,bool $captured=false)use($clock,$auth,$binding,$new,$worker,$reply,$s,$sellers,$tlds){
-        $auth->setProcessing($binding->serverId,true,static fn()=>null);activeFixtureRepublish($sellers,$tlds[0]);$clock->at=$clock->at->modify('+61 seconds');Cache::flush();
+    $prepare=static function(string $name,bool $captured=false)use($clock,$auth,$binding,$new,$worker,$reply,$s,$fixturePorts, $fixtureClock,$tlds){
+        $auth->setProcessing($binding->serverId,true,static fn()=>null);activeFixtureRepublish($fixturePorts,$fixtureClock,$tlds[0]);$clock->at=$clock->at->modify('+61 seconds');Cache::flush();
         $op=$new($name);resetWire($captured?['reply'=>$reply]:['timeout'=>true]);$worker->operation($op->id);$op->refresh();
         same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn($form)=>($form['Command']??null)==='Purchase')),'Recovery begins with exactly one monetary send');
         same($captured?'pending':'uncertain',$op->state,'Only acknowledgement or uncertainty retained after send');

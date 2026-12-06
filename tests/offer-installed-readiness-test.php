@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Rdap,TransferPrecheck};
 extract(commerceFixture(true,static fn()=>null));
 $staff=staffUser(array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()));Auth::setUser($staff);
-[$prices,$native,$sellers]=installedModuleRouting($bindings,$clock,$ports,$clock,new TransferPrecheck(new Rdap(static fn()=>throw new LogicException('No provider reads.'))));
+[$prices,$native]=installedModuleRouting($bindings,new TransferPrecheck(new Rdap(static fn()=>throw new LogicException('No provider reads.'))));
 $account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);
 $bindings->setProcessing($binding->serverId,false);
 $ready=OfferReadiness::routed();$features=['registration'=>true,'renewal'=>false,'transfer'=>false];

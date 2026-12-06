@@ -13,9 +13,9 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPrefl
 
 
 
-$scenarioNew = static function (int $i, string $action, string $name, bool $paid = true) use ($newTransfer, $user, $native, $tlds, $sellers, $clock, $state) {
+$scenarioNew = static function (int $i, string $action, string $name, bool $paid = true) use ($newTransfer, $user, $native, $tlds, $fixturePorts, $state) {
     if ($action === 'transfer') { return $newTransfer($name, $i, $paid); }
-    scenarioSwitch($sellers, $clock, $tlds[$i]->server_id);
+    scenarioSwitch($fixturePorts, $tlds[$i]->server_id);
     $cart = commerceCart($user); commerceAdd($cart, $native->product($tlds[$i], 'register'), $name);
     commerceCheckout($user, $cart);
     $op = Domain::where('domain', strtolower(rtrim($name, '.')))->sole()->operations()->sole();

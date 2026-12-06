@@ -25,8 +25,6 @@ $registry->register('enom', ['token'], new class implements AccountVerifier {
     public function verify(Environment $environment, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
 }, static fn ($binding, $credentials) => new Driver(new ReadAdapter($binding, $credentials['token'], 'synthetic'), ['com']));
 $bindings = new AccountBindings($registry); app()->instance(Clock::class, $clock);
-// The physical reader changes; the same explicit active offer authority still owns this checkout.
-activeFixturePorts($bindings,$ports,$clock);
 $eligibility = activeFixtureEligibility($bindings, $clock, $offers);
 $store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store); storefrontViews();

@@ -14,10 +14,10 @@ $refreshPrices = static function () use ($clock): void {
 };
 $staff = commerceUser(); $role = Role::create(['name' => 'Cycle funding', 'permissions' => ['admin.domains.manage', 'admin.domains.fund']]); $staff->update(['role_id' => $role->id]);
 foreach (['paid', 'cap-over', 'cap-exact'] as $case) {
-    $clock->instant = $now; $refreshPrices(); scenarioSwitch($sellers, $clock, $tlds[0]->server_id);
+    $clock->instant = $now; $refreshPrices(); scenarioSwitch($fixturePorts, $tlds[0]->server_id);
     [$op, $d, $binding, $bill] = $makeRenewal(placeholderComFixtureName('non-selling-'.$case.'-placeholder.com'), $case === 'paid', 1, false,
-        static function ($domain) use ($refreshPrices, $sellers, $clock, $tlds): void {
-            $refreshPrices(); scenarioRetained($domain, static fn () => scenarioSwitch($sellers, $clock, $tlds[1]->server_id));
+        static function ($domain) use ($refreshPrices, $fixturePorts, $tlds): void {
+            $refreshPrices(); scenarioRetained($domain, static fn () => scenarioSwitch($fixturePorts, $tlds[1]->server_id));
         });
     same($tlds[1]->server_id, SalesPolicy::where('tld', 'com')->sole()->server_id, 'Renewal is issued while another registrar sells');
     same($tlds[0]->server_id, $op->server_id, 'Renewal keeps original holder');
@@ -29,7 +29,7 @@ foreach (['paid', 'cap-over', 'cap-exact'] as $case) {
     }
     $refreshPrices(); $money = scenarioMoney(); $writes = $state->writes;
     foreach ([0, null, 1] as $seller) {
-        scenarioRetained($d, static fn () => scenarioSwitch($sellers, $clock, $seller === null ? null : $tlds[$seller]->server_id));
+        scenarioRetained($d, static fn () => scenarioSwitch($fixturePorts, $seller === null ? null : $tlds[$seller]->server_id));
     }
     [$engine, $writer, $completion] = $compose($binding);
     $result = $engine->run($op->id, $writer); $held = $case === 'cap-over';
@@ -38,8 +38,8 @@ foreach (['paid', 'cap-over', 'cap-exact'] as $case) {
     same($money, scenarioMoney(), 'Switches and renewal dispatch add no supplemental debt or credit');
     $calls = $state->calls;
     foreach ([0, 1, null, 1] as $seller) {
-        scenarioRetained($d, static function () use ($sellers, $clock, $tlds, $seller, $engine, $writer, $op): void {
-            scenarioSwitch($sellers, $clock, $seller === null ? null : $tlds[$seller]->server_id); $engine->run($op->id, $writer);
+        scenarioRetained($d, static function () use ($fixturePorts, $tlds, $seller, $engine, $writer, $op): void {
+            scenarioSwitch($fixturePorts, $seller === null ? null : $tlds[$seller]->server_id); $engine->run($op->id, $writer);
         });
     }
     same($calls, $state->calls, 'Pending renewal cannot re-read or replay after repeated switches');

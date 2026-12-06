@@ -10,7 +10,7 @@ $off = new WriteFeatures;
 foreach ([Action::Register, Action::Transfer, Action::Renew] as $action) { commerceReject(fn () => $off->requireEnabled($action)); }
 commerceReject(fn () => $off->requireManagement());
 // NameSilo profile proof is unavailable by default even with explicit catalogue acceptance.
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $clock->now());
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 $product = $native->product($tlds[1], 'register');
 $nsNew = static function ($name) use ($product, $user) {
     $cart = commerceCart($user); commerceAdd($cart, $product, $name); commerceCheckout($user, $cart);

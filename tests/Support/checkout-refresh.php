@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock, Read
 use Paymenter\Extensions\Servers\Domains\Data\{Environment, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client, Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport, RegistrarRequest, TransportResponse};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, CartAdmission, CheckoutEligibility, ObservationSchema, ReadDeferred, Runtime, SellerPolicies};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, CartAdmission, CheckoutEligibility, ObservationSchema, ReadDeferred, Runtime};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 extract(commerceFixture(true,registrars:['namesilo'])); ObservationSchema::install();
 $clock = new class($now) implements Clock {
@@ -56,11 +56,7 @@ $ports = new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(
     new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native), $clock, $bindings,
     static fn () => null, static fn () => true);
 $offers = new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($ports, $bindings, $native);
-$sellers = new SellerPolicies($prices, $bindings, $offers);
-foreach ([$sellers, $bindings] as $owner) {
-    activeFixturePorts($owner, $ports);
-}
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true, $clock->now());
+activeFixtureSeller($ports,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true);
 $limiter = new AccountReadBudget($clock);
 app()->instance(Runtime::class, new Runtime); app()->instance(ReadLimiter::class, $limiter);
 $expireDuringAdmission = false;

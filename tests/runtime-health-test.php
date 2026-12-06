@@ -31,7 +31,7 @@ foreach([RequestOrigin::Interactive,RequestOrigin::Background] as $index=>$origi
 $badAccount = \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id', $tlds[0]->server_id)->sole();
 $retainedIdentity=$badAccount->getRawOriginal('stable_identity');
 // Fresh synthetic observations belong to this worker's clock.
-activeFixtureClock($bindings)->instant=$clock->now();
+$fixtureClock->instant=$clock->now();
 activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$ports);
 activeCommerceCostObservations($clock->now(),$clock->now()->modify('+1 day'),$ports);
 app()->instance(Clock::class,$clock);

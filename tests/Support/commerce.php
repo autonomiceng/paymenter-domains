@@ -9,7 +9,7 @@ use App\Models\{Category, Currency, Server};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Capabilities, CatalogueEntry, CatalogueRate, Disposition, DriverResult, Environment, Evidence, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, FoundationSchema, NativeCatalogue, PriceCatalogue, PricingRules, SellerPolicies};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, NativeCatalogue, PriceCatalogue, PricingRules};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 
@@ -17,27 +17,17 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
 {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     if(!app()->bound(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)){app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z')));}
-    $catalogue = null;
-    if ($active) {
-        $standard = $freshOperation && $eligible && $activation === null && $environment === Environment::Test
-            && $ending === 'com' && $authorize === null && $registrars === ['enom', 'namesilo'] && $nameSiloLocal && $identities === [];
-        $installed ??= InstalledCommerceFixture::prepare($standard ? ($fundedRegistration ? 'FUNDED' : 'OPERATION') : null);
-        $installed->consume();
-        $catalogue = $installed->catalogue;
-        app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);
-        // Fresh empty ports keep the installed catalogue contract, without retaining provider factories.
-        $runtimePorts=new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
-        $runtimePorts->registerInitialManagedRecordObservations(\Paymenter\Extensions\Servers\Domains\Services\Runtime::initialManagedRecordObservations(...));
-        app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$runtimePorts);
-    }
-    // Active fixtures already ran every schema and verification through the native installer.
-    if (!$active) {
-        FoundationSchema::install(); \Paymenter\Extensions\Servers\Domains\Catalogue\Publication\OfferSchema::install(); \Paymenter\Extensions\Servers\Domains\Catalogue\Pricing\PriceSchema::install();
-        if (class_exists(\Paymenter\Extensions\Servers\Domains\Services\UserDeletionSchema::class)) { \Paymenter\Extensions\Servers\Domains\Services\UserDeletionSchema::install(); }
-        // Historical installed ZIPs predate this schema; current partial fixtures need it explicitly.
-        if (class_exists(\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::class)) { \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install(); }
-        \Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
-    }
+    if (!$active) { throw new LogicException('Final package fixtures require active commerce.'); }
+    $standard = $freshOperation && $eligible && $activation === null && $environment === Environment::Test
+        && $ending === 'com' && $authorize === null && $registrars === ['enom', 'namesilo'] && $nameSiloLocal && $identities === [];
+    $installed ??= InstalledCommerceFixture::prepare($standard ? ($fundedRegistration ? 'FUNDED' : 'OPERATION') : null);
+    $installed->consume();
+    $catalogue = $installed->catalogue;
+    app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class);
+    // Fresh empty ports keep the installed catalogue contract, without retaining provider factories.
+    $runtimePorts=new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
+    $runtimePorts->registerInitialManagedRecordObservations(\Paymenter\Extensions\Servers\Domains\Services\Runtime::initialManagedRecordObservations(...));
+    app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$runtimePorts);
     if ($catalogue === null) {
         Currency::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'format' => '1,000.00', 'prefix' => '$', 'suffix' => '']);
         Category::create(['name' => 'Domains', 'slug' => 'domains', 'description' => 'Domains']);
@@ -58,30 +48,23 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
         }:null);
     }
     $bindings = new AccountBindings($registry); $prices = new PriceCatalogue(new PricingRules);
-    $sellers = new SellerPolicies($prices, $bindings); $native = new NativeCatalogue($prices);
+    $native = new NativeCatalogue($prices);
     $now = new DateTimeImmutable('2026-10-18T12:00:00Z');
-    if($active){
-        $clock=new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);
-        // Callers that test permissions pass the installed staff rule; staff arranging below then needs a staff actor.
-        $ports=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,$bindings,$authorize??static fn()=>null,static fn()=>true);
-        $caps=new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($ports,$clock,static fn()=>null);
-        $prices=new PriceCatalogue(new PricingRules,$caps,$ports);$native=new NativeCatalogue($prices);
-        $offers=new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($ports,$bindings,$native);
-        $sellers=new SellerPolicies($prices,$bindings,$offers);
-        app()->instance(AccountBindings::class,$bindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
-    }
+    $clock=new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock($now);
+    // Callers that test permissions pass the installed staff rule; staff arranging below then needs a staff actor.
+    $ports=new \Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,$bindings,$authorize??static fn()=>null,static fn()=>true);
+    $caps=new \Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities($ports,$clock,static fn()=>null);
+    $prices=new PriceCatalogue(new PricingRules,$caps,$ports);$native=new NativeCatalogue($prices);
+    $offers=new \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($ports,$bindings,$native);
+    app()->instance(AccountBindings::class,$bindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
     if ($catalogue === null) {
-        $tlds = seedCommerceCatalogue($bindings, $ports ?? null, $now, $environment, $ending, $activation, $registrars, $identities);
+        $tlds = seedCommerceCatalogue($bindings, $ports, $now, $environment, $ending, $activation, $registrars, $identities);
     } else {
         config($catalogue['config']);
         $reads->calls = $catalogue['reads'];
         $tlds = array_map(static fn (array $row) => (new Tld)->newFromBuilder($row), $catalogue['tlds']);
     }
-    if($active){
-        foreach([$prices,$sellers,$native,$bindings] as $owner){activeFixturePorts($owner,$ports,$clock);}
-        return ['restoredOperation' => $catalogue !== null, 'restoredRegistration' => $catalogue['funded'] ?? false, ...compact('bindings','prices','sellers','native','now','tlds','reads','clock','ports','caps','offers'), 'fixturePorts' => $ports, 'fixtureClock' => $clock];
-    }
-    return ['restoredOperation' => false, 'restoredRegistration' => false, ...compact('bindings', 'prices', 'sellers', 'native', 'now', 'tlds', 'reads')];
+    return ['restoredOperation' => $catalogue !== null, 'restoredRegistration' => $catalogue['funded'] ?? false, ...compact('bindings','prices','native','now','tlds','reads','clock','ports','caps','offers'), 'fixturePorts' => $ports, 'fixtureClock' => $clock];
 }
 
 function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts $ports,
