@@ -217,9 +217,8 @@ foreach ([true,false] as $autoRenew) {
     else{same(null,$billing->invoice($lastDay->id),'Owner Off still skips scheduled billing');}
     same(1,Operation::where('domain_id',$lastDay->id)->where('action','renew')->count(),'One late cycle invoice');
     $clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$before=$ledger();
-    same(['status'=>'cancelled'],$owners->present($lastDay->fresh())->renewNow,'Expiry hides retained payment link before cancellation');
+    same(['status'=>'review'],$owners->present($lastDay->fresh())->renewNow,'Expiry hides the payment link and shows review until the debt closes');
     $html=$page($lastDay);expect(!str_contains($html,route('invoices.show',$lastInvoice))&&!str_contains($html,'Pay invoice'),'Expiry page has no invoice link');
-    expect(str_contains($html,'Invoice cancelled'),'Expiry page shows retained cancelled status');
     same('pending',$lastInvoice->fresh()->status,'Owner page leaves pending debt unchanged');
     $refused($lastDay,['years'=>'2'],'This domain is too close to its expiry date to renew online. Contact support to renew it.');
     same($before,$ledger(),'Expired duplicate and page are read-only');

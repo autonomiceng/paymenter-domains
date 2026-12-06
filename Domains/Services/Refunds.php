@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\{Cache, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{CreditsRejectedRequests, ReceiptReturns, RefundCandidates, RefundPayment, RefundRepairs};
 /** Proved no-send returns. Commit credit or a receipt plan atomically, then let the gateway return its receipts. */
 final readonly class Refunds
@@ -142,7 +142,7 @@ final readonly class Refunds
         if ($seen->action !== 'renew') { return null; }
         if (in_array($seen->state, self::OPEN, true)) {
             $seed = $seen->domain()->firstOrFail();
-            FreshTransaction::run(function () use ($seed, $id): void {
+            try { PaymentClearance::run((int) $seed->user_id, function () use ($seed, $id): void {
                 $l = HoldingLocks::take($seed); $op = $l['operations']->firstWhere('id', $id);
                 $receipts = $l['transactions']->where('invoice_id', $op?->invoice_id)->filter(static fn ($row) => $row->status !== InvoiceTransactionStatus::Failed);
                 if (!$op || !in_array($op->state, self::OPEN, true) || $l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled' || $receipts->isEmpty()) { return; }
@@ -157,7 +157,10 @@ final readonly class Refunds
                         'issue' => $op->policy['calendar']['issue'], 'at' => $now->format(DATE_ATOM),
                     ]]]);
                 }
-            });
+            }); } catch (PaymentClearanceFailure $e) {
+                if ($e->openInvoices !== null) { return null; }
+                throw $e;
+            }
         }
         // Only a renewal closed with its receipts is credited here; one closed before any payment keeps the native late path.
         $seen->refresh();

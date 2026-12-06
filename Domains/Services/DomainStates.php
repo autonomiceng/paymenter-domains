@@ -85,9 +85,8 @@ final class DomainStates
         $l = $in->ledger($d, collect([$cycle]));
         try { $invoice = DomainBilling::existingInvoice($cycle, $l, allowCancelled: true); } catch (\Throwable) { return ['current' => $review]; }
         $due = $invoice->due_at?->format('Y-m-d');
-        if ($invoice->status === 'pending' && RenewalCycles::expiredInvoice($cycle, $now)) {
-            return ['current' => ['status' => RenewalCycles::canRetireUnpaid($cycle, $l) ? 'cancelled' : 'review'], 'due' => $due];
-        }
+        // Still pending after its deadline: under review until the writer, once AE has cleared its payments, closes it.
+        if ($invoice->status === 'pending' && RenewalCycles::expiredInvoice($cycle, $now)) { return ['current' => ['status' => 'review'], 'due' => $due]; }
         $current = match (self::issuedState($cycle, $invoice, $d, $l)) {
             // A failed charge (Auto Pay or a card) leaves the invoice open: the page says so instead of only "Invoice ready".
             'pending' => ['invoice' => route('invoices.show', $invoice), ...($in->paymentDeclined($cycle, $invoice) ? ['declined' => true] : [])],

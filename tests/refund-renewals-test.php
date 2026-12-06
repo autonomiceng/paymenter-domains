@@ -300,6 +300,30 @@ $replacement=$billing->invoice($returnedDomain->id,$user);
 expect($replacement->id!==$returned->invoice_id,'Exact full returned credit releases ordinary replacement');
 same(null,$returned->fresh()->policy['renewal_replacement']['actor_id'],'System replacement audit has no invented staff actor');
 same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Repeated invoice recovery cannot duplicate debt');
+// A Confirm started on a pending invoice can still be open after a full bank receipt and its credit return.
+$role->update(['permissions'=>[...$role->permissions,'admin.domains.fund']]);
+foreach(['owner','gift'] as $kind){
+    [$returned,$returnedDomain,,$returnedInvoice]=$makeRenewal(placeholderComFixtureName('renew-open-return-'.$kind.'-placeholder.com'),false);
+    MoneyReceiptGateway::$openPayments[$returnedInvoice->id]='kept';
+    \App\Helpers\ExtensionHelper::addPayment($returnedInvoice,null,$returned->amount,'0.00','offline-full-'.$kind);
+    $clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->refresh()->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
+    $refunds->refundHeld($staff,$returned->id,'service_cancelled');
+    same('paid',$returnedInvoice->fresh()->status,'The offline receipt paid the old invoice');
+    \Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::recoverDomain($returnedDomain,$clock);
+    expect($billing->requestOptions($returnedDomain)['terms']!==[],'Native full-return proof permits the replacement preview');
+    $issue=fn()=>$kind==='owner'?$billing->invoice($returnedDomain->id,$user):$cycles->complimentary($returnedDomain->id,$staff,1,new \Paymenter\Extensions\Servers\Domains\Data\Money('8.00','USD'),'staff_reviewed');
+    commerceReject($issue);
+    same(1,$returnedDomain->operations()->where('action','renew')->count(),'Open payment blocks '.$kind.' replacement');
+    MoneyReceiptGateway::$openPayments[$returnedInvoice->id]='cancellable';$issue();
+    same(2,$returnedDomain->operations()->where('action','renew')->count(),'Clearance permits one '.$kind.' replacement');
+}
+// Even cleared retired debt may not be replaced if staff have made its old invoice payable again.
+$earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
+[$retired,$retiredDomain,,$retiredInvoice]=$makeRenewal(placeholderComFixtureName('renew-reopened-retired-placeholder.com'),false,1,false,static function()use($clock,$earlyTime):void{$clock->instant=$earlyTime;});
+$clock->instant=$earlyTime;$retiredInvoice->update(['status'=>'cancelled']);$cycles->closeEarlyUnpaid($retiredDomain->id);
+$reopened=$retiredInvoice->fresh();$reopened->update(['status'=>'pending']);
+commerceReject(fn()=>$billing->invoice($retiredDomain->id,$user));
+same(['pending',1],[$reopened->fresh()->status,$retiredDomain->operations()->where('action','renew')->count()],'A payable predecessor cannot be replaced');
 // An exact original-method return releases the same cycle only after its matched reversal settles.
 $replacementGateway=$gateway;
 [$returned,$returnedDomain,,$returnedInvoice]=$makeRenewal(placeholderComFixtureName('renew-card-replace-placeholder.com'),false);

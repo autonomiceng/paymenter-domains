@@ -6,6 +6,8 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     public static array $returns=[];public static bool $lost=true;public static int $sends=0;public static ?\Closure $onAllocated=null;
     public static string $outcome='refunded';public static int $ledgerCalls=0,$projectionCalls=0;
     public static array $claimed=[];private static ?int $scope=null;
+    /** Payments AE holds with no native row yet, by invoice: 'cancellable' clears on request, 'kept' stays open. */
+    public static array $openPayments=[],$cancelledInvoices=[],$openChecks=[];public static ?\Closure $afterCancel=null;
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
     public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {self::$projectionCalls++;return $this->receiptLedger($invoice);}
     public function receiptLedger(\App\Models\Invoice $invoice):array {
@@ -33,6 +35,20 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
             DB::afterCommit(function()use($before){if(self::$lost&&self::$sends>$before[2]){self::$lost=false;throw new RuntimeException('Synthetic reply lost after acceptance');}});
             return $value;
         });}catch(\Throwable $e){if(!$committed){[self::$returns,self::$claimed,self::$sends,self::$lost]=$before;}throw $e;}
+    }
+    /** Mirrors AE Stripe: cancelling may call Stripe, so it runs outside transactions, and only a cleared invoice returns true. */
+    public function cancelInvoicePayments($invoice,bool $forCredit=false,?string $expectedAttemptKey=null,?array $scan=null,bool $automated=false):bool {
+        same(0,DB::transactionLevel(),'Payment cancellation runs outside every transaction');
+        $id=(int)$invoice->id;self::$cancelledInvoices[]=$id;
+        if((self::$openPayments[$id]??null)==='cancellable'){unset(self::$openPayments[$id]);}
+        $cleared=!isset(self::$openPayments[$id]);$next=self::$afterCancel;self::$afterCancel=null;$next?->__invoke($id);
+        return $cleared;
+    }
+    /** Inside a transaction only under the owner's scope, as AE Stripe requires. */
+    public function invoicePaymentOpen(\App\Models\Invoice $invoice):bool {
+        abort_unless(DB::transactionLevel()===0||self::$scope===(int)$invoice->user_id,409);
+        self::$openChecks[]=[(int)$invoice->id,DB::transactionLevel(),self::$scope];
+        return isset(self::$openPayments[(int)$invoice->id]);
     }
     /** The native receipt stands in for the provider payment; a claimed receipt needs no preparation. */
     public function prepareReceiptReturn(\App\Models\Invoice $invoice,string $receipt):?array {

@@ -7,7 +7,7 @@ use App\Models\{Invoice,InvoiceTransaction,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Presentation\StaffTime};
-use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 /** Staff confirm a suspected departure once. One full money decision closes unpaid renewals, returns paid unsent renewals
@@ -47,6 +47,7 @@ final class HoldingDeparture
     public function confirm(User $actor,int $domainId,string $ticket,string $reason,string $note): MoneyResult
     {
         OperationClaims::outside();$seed=Domain::findOrFail($domainId);$claim=null;
+        $blocked=fn(int $line)=>new DepartureBlocked(['line'=>$line,'invoice'=>null,'operation'=>null,'hold_domain'=>null]);
         $result=MoneyDecisions::run(new MoneyRequest($seed,staffId:(int)$actor->id,scope:MoneyScope::Full),function(array $l)use($actor,$ticket,$reason,$note,&$claim):array{
             $claim=null; // A retried attempt reserves again; the rolled-back reservation is gone.
             $d=$l['domain'];$staff=$l['staff'];
@@ -66,6 +67,7 @@ final class HoldingDeparture
             };
             $a=self::assess($l,$money,$now->getTimestamp(),InvoiceMoney::ownerHeld((int)$l['user']->id,true));
             if($a['block']!==null){throw new DepartureBlocked($a['block']);}
+            PaymentClearance::requireClear($l,array_map(fn($op)=>$op->invoice_id,[...$a['close'],...$a['credit']]));
             $dns=DepartureChecks::dnsCase($d);$absence=self::absenceAt($d);$outcomes=[];
             foreach($a['close'] as $op){
                 RenewalCycles::retireDeparted($op,$l,self::REASONS[$reason],$this->clock);
@@ -106,7 +108,10 @@ final class HoldingDeparture
             // sync has nothing to resume. Money, dispute, delivery and loss alerts stay open.
             DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->whereIn('code',[RenewalOwnership::REVIEW,'observation_review'])->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);
             return $record;
-        });
+        },PaymentClearance::transaction((int)$seed->user_id));
+        if($result->error instanceof PaymentClearanceFailure){
+            return new MoneyResult(MoneyOutcome::Failed,error:$blocked($result->error->openInvoices===null?self::UNREADABLE:self::PAYMENT_PROCESSING));
+        }
         if($result->outcome===MoneyOutcome::Applied){
             $at=$this->clock->now()->getTimestamp();
             if($claim&&!self::followUp($domainId,'email',fn()=>ReminderDelivery::handoff($claim,$at))){self::alert($domainId,'delivery_uncertain',$at);}

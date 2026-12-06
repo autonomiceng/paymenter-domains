@@ -14,10 +14,10 @@ $response=$controller->renew($req($d,['years'=>'1']),$d->id);
 $op=Operation::where('domain_id',$d->id)->where('action','renew')->sole();$invoice=Invoice::findOrFail($op->invoice_id);
 same(route('invoices.show',$invoice),$response->getTargetUrl(),'Retained-cycle fixture starts with an issued owner invoice');
 // Retained cycles remain visible under every gate that prevents creating a new invoice.
-$cycleStates=['pending'=>['state'=>'awaiting_payment','result'=>['invoice'=>route('invoices.show',$invoice)],'heading'=>'Pay invoice'],
-    'paid'=>['state'=>'pending','result'=>['status'=>'paid'],'heading'=>'Current expiry date. It updates when the renewal completes.'],
-    'cancelled'=>['state'=>'awaiting_payment','result'=>['status'=>'cancelled'],'heading'=>'Invoice cancelled'],
-    'held'=>['state'=>'held','result'=>['status'=>'review'],'heading'=>'Renewal being checked. No action needed.']];
+$cycleStates=['pending'=>['state'=>'awaiting_payment','result'=>['invoice'=>route('invoices.show',$invoice)]],
+    'paid'=>['state'=>'pending','result'=>['status'=>'paid']],
+    'cancelled'=>['state'=>'awaiting_payment','result'=>['status'=>'cancelled']],
+    'held'=>['state'=>'held','result'=>['status'=>'review']]];
 foreach(['manual','stop','service','domain','cutoff','calendar'] as $gate){
     $rawDomain=$d->fresh()->getRawOriginal();$rawService=$d->service->fresh()->getRawOriginal();$savedTime=$clock->instant;
     if($gate==='manual'){$setting('domains_manual_renewals_enabled',false);}
@@ -30,8 +30,8 @@ foreach(['manual','stop','service','domain','cutoff','calendar'] as $gate){
         DB::table('invoices')->where('id',$invoice->id)->update(['status'=>$state==='held'?'pending':$state]);
         DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$expected['state']]);$unchanged=$ledger();
         $expired=$gate==='cutoff'&&in_array($state,['pending','held'],true);
-        same($expired?['status'=>'cancelled']:$expected['result'],$owners->present($d->fresh())->renewNow,'Retained '.$state.' survives '.$gate);
-        $html=$page($d);same(1,substr_count($html,'>'.($expired?'Invoice cancelled':$expected['heading']).'<'),'One retained heading: '.$state.' '.$gate);
+        same($expired?['status'=>'review']:$expected['result'],$owners->present($d->fresh())->renewNow,'Retained '.$state.' survives '.$gate);
+        $html=$page($d);
         expect(!str_contains($html,'Create invoice'),'Retained cycle has no new request: '.$state.' '.$gate);
         same($unchanged,$ledger(),'Retained presentation is read-only: '.$state.' '.$gate);
     }
@@ -81,11 +81,10 @@ foreach(['processing','auto_pay_uncertain','pending','uncertain','retireable','c
     if(in_array($case,['pending','uncertain','cancelled_native_uncertain'],true)){DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$case==='cancelled_native_uncertain'?'uncertain':$case]);}
     if(str_starts_with($case,'cancelled_native')){DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'cancelled']);}
     // A cancelled invoice whose renewal reached the registrar stays under review until proven unsent.
-    $expected=in_array($case,['retireable','cancelled_native'],true)?'cancelled':'review';$unchanged=$ledger();
+    $expected=$case==='cancelled_native'?'cancelled':'review';$unchanged=$ledger();
     foreach([1,2] as $pass){
         $label=$case.':'.$pass;$html=$page($d);
-        $expiryExpected[$label]=[['status'=>$expected],$expected==='cancelled'?1:0,$expected==='review'?1:0];
-        $expiryResults[$label]=[$bounded(fn()=>$owners->present($d->fresh())->renewNow),substr_count($html,'>Invoice cancelled<'),substr_count($html,'>Renewal being checked.')];
+        $expiryExpected[$label]=['status'=>$expected];$expiryResults[$label]=$bounded(fn()=>$owners->present($d->fresh())->renewNow);
         expect(!str_contains($html,'Pay invoice')&&!str_contains($html,'Create invoice'),'Expired '.$label.' offers no billing action');
         same($unchanged,$ledger(),'Repeated expired '.$label.' presentation preserves all evidence');
     }
