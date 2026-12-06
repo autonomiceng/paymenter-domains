@@ -232,17 +232,8 @@ final readonly class Refunds
     private function creditDeparted(Operation $seen, ?StaffOperationReview $review): ?array
     {
         $staff = $review !== null;
-        if (ReceiptReturns::plans($seen)) {
-            if ($review) {
-                $checked = MoneyDecisions::run(self::request($seen, null, $review->actorId, true), static function (array $l) use ($seen, $review): void {
-                    $review->check($l); self::departedOperation($l, (int) $seen->id); $review->record($l);
-                });
-                if ($checked->outcome === MoneyOutcome::Deferred) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
-                if ($checked->error) { throw $checked->error; }
-                $review = null;
-            }
+        if (!$review && ReceiptReturns::plans($seen)) {
             $returned = ReceiptReturns::release((int) $seen->id, $this->clock->now(), self::REJECTED, $deferred);
-            if ($deferred && $staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
             if ($deferred) { return $returned; }
             $fresh = $seen->fresh();
             if (ReceiptReturns::malformed($fresh) || ReceiptReturns::outstanding($fresh) > 0) { return $returned; }

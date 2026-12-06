@@ -63,12 +63,8 @@ trait CreditsRejectedRequests
         $seen = Operation::findOrFail($id); $staff = $review !== null;
         // A departed holding released its name: its late money is credited on the released row, never a new holding.
         if ($seen->domain?->status === 'departed') { return $this->creditDeparted($seen, $review); }
-        if (ReceiptReturns::plans($seen)) {
-            // Consume the bound staff review before gateway recovery. Deferred work stays eligible for the refund scan, and staff
-            // are told to try again.
-            $review?->local(static fn()=>null);$review=null;
+        if (!$review && ReceiptReturns::plans($seen)) {
             $returned = ReceiptReturns::release($id, $this->clock->now(), self::REJECTED, $deferred);
-            if ($deferred && $staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
             if ($deferred) { return $returned; }
             $seen->refresh();
             if (ReceiptReturns::malformed($seen) || ReceiptReturns::outstanding($seen)>0 || (!RefundProof::retired($seen, $seen->domain)&&!FundsWaits::closedRenewal($seen,$seen->domain))) { return $returned; }

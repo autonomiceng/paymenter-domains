@@ -25,18 +25,12 @@ MoneyReceiptGateway::complete($invoice->fresh(),'departed-staff-receipt:excess')
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.credit','admin.invoices.update']);
 $ticket=static fn($actor)=>StaffOperationReview::ticket((int)$actor->id,(int)$d->id,(int)$renewal->id,'credit',StaffOperationReview::stamp($renewal->fresh(),$d->fresh()),$clock);
 $run=static fn($actor,$ticket)=>(new StaffOperations($clock))->run($actor,(int)$d->id,(int)$renewal->id,'credit',$ticket,'Checked the original payment return.');
-$denied=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.credit']);
-$refused=false;try{$run($denied,$ticket($denied));}catch(StaffReviewRefused){$refused=true;}
-same(true,$refused,'Departed refund retry still requires invoice permission');
-$refused=false;try{$run($staff,$ticket($denied));}catch(StaffReviewRefused){$refused=true;}
-same(true,$refused,'Departed refund retry still binds its ticket to the actor');
-$review=$ticket($staff);$run($staff,$review);
-same(0,ReceiptReturns::outstanding($renewal->fresh()),'Staff retry recovers the original departed card return');
-$history=$renewal->fresh()->policy['staff_actions']??[];
-same([1,'credit','completed',(int)$staff->id],[count($history),$history[0]['action']??null,$history[0]['phase']??null,$history[0]['actor_id']??null],'The released full decision records the staff refund retry');
-same([1,$before],[MoneyReceiptGateway::$sends,$cash($owner)],'Staff recovery neither sends another return nor adds duplicate credit');
+$review=$ticket($staff);$refused=false;try{$run($staff,$review);}catch(StaffReviewRefused){$refused=true;}
+same(true,$refused,'A valid staff review cannot retry the departed plan');
+$refunds->retryPending($renewal->id-1,1);
+same(0,ReceiptReturns::outstanding($renewal->fresh()),'Automatic recovery observes the completed departed card return');
+same([], $renewal->fresh()->policy['staff_actions']??[],'Recovery adds no staff review');
+same([1,$before],[MoneyReceiptGateway::$sends,$cash($owner)],'Automatic recovery neither sends another return nor adds duplicate credit');
 same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'The departed invoice is settled after recovery');
-$refused=false;try{$run($staff,$review);}catch(StaffReviewRefused){$refused=true;}
-same(true,$refused,'The consumed staff review cannot be replayed');
-echo "Staff refund retry consumes a released full review and recovers the original card return.\n";
+echo "The departed card return recovers without staff retry.\n";
 $nativeSuccessful=true;

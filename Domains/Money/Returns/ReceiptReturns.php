@@ -355,7 +355,6 @@ final class ReceiptReturns
     /** The one Domains step after Close: credit a voided allocation's remaining share once. AE Stripe owns every other return
      * state, so pending or review is no repair here. Each posting is one money decision on the order's invoice. Contention
      * retries it once; a second defers it without a new repair for contention. Its refund scan runs release again.
-     * $deferred tells staff callers to try again.
      * Returns only the new local credit. */
     public static function release(int $id,\DateTimeImmutable $now,string $retryRecord,?bool &$deferred=null): ?array
     {

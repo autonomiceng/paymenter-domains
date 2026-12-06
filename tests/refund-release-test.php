@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingLocks,InvoiceMoney,MoneyDecisions,NativePresenter,OwnedDomains,PricingRule,Refunds,ReminderSchedules,Reminders,StaffOperationReview,StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingLocks,InvoiceMoney,NativePresenter,OwnedDomains,PricingRule,Refunds,ReminderSchedules,Reminders,StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries,ReceiptReturns,ReceiptReversals,RefundPayment};
 
 class ReleaseGateway extends MoneyReceiptGateway
@@ -132,19 +132,6 @@ foreach([1,2] as $fails){$case('release contention '.$fails,function()use($fails
     $refunds->retryPending($op->id-1,1);
     $equal([true,$sends,false],[$released(),MoneyReceiptGateway::$sends,$repaired($op)],'The refund scan posts the deferred release');
 });}
-// A staff credit that defers in release uses up its review, remains eligible for the refund scan and tells staff to try again.
-$case('staff credit release contention',function()use($make,$pending,$void,$refunds,$equal,$clock,&$busy):void{
-    $op=$make('release-busy-staff');$a=$pending($op);$void($a);$sends=MoneyReceiptGateway::$sends;
-    $retry=commerceUser();$retry->update(['role_id'=>Role::create(['name'=>'Release staff retry','permissions'=>['admin.domains.view','admin.domains.manage','admin.invoices.update',StaffOperationReview::permission('credit')]])->id]);
-    $review=new StaffOperationReview((int)$retry->id,$op->domain_id,$op->id,'credit',StaffOperationReview::ticket((int)$retry->id,$op->domain_id,$op->id,'credit',
-        StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock),'Reviewed current evidence',$clock);
-    $busy=['armed'=>$op->id,'fails'=>2,'tries'=>0];$refused=null;
-    try{$refunds->creditRejected($op->id,$review);}catch(StaffReviewRefused $e){$refused=$e->getMessage();}finally{$busy['armed']=null;}
-    $equal([MoneyDecisions::BUSY,false,$sends],[$refused,isset($op->fresh()->funding['released']),MoneyReceiptGateway::$sends],
-        'Two contentions on a staff credit: staff are told to try again, nothing is released');
-    $refunds->retryPending($op->id-1,1);
-    $equal([true,$sends],[isset($op->fresh()->funding['released'][$a['key']]),MoneyReceiptGateway::$sends],'The refund scan posts the deferred release');
-});
 $poll=static fn(Operation $op)=>ReceiptReturns::release((int)$op->id,$clock->now(),'refund_rejected');
 $releaseHold=static fn(Operation $op)=>AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_'.$op->id))->value('id'));
 $viewer=commerceUser();$viewer->update(['role_id'=>Role::create(['name'=>'Release viewer','permissions'=>['admin.domains.view']])->id]);
@@ -188,7 +175,7 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
     if($mode==='removed'){$observe($op,'lost',100,$second->transaction_id);$void($first);$poll($op);$equal($before,$balance(),'Bridge removal precedes the released credit');$releaseHold($op);$equal(true,$reminders->remind($op->domain_id),'Recovery notice precedes surviving refund notice');}
     foreach($allocations as $i=>$a){$void($a);$poll($op);
         $equal($a['amount_minor'],$op->fresh()->funding['released'][$a['key']]['credit_minor']??null,'Each release commits its own credit');
-        if($sequential&&$i===0){$equal(true,$offers($op->fresh()),'Readable unfinished return offers retry');}
+        if($sequential&&$i===0){$equal(false,$offers($op->fresh()),'An unfinished return does not offer staff retry');}
         if($mode==='released-removed'&&$i===0){$observe($op,'lost',200,$a['receipt']);DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain,released:$op->domain->reservation_name===null),$op->invoice_id));$releaseHold($op);
             $equal(true,$reminders->remind($op->domain_id),'Removed release has a recovery notice');$equal(false,$reminders->remind($op->domain_id),'Removed release has no credit notice');continue;}
         $equal(true,$reminders->remind($op->domain_id),'Each released allocation gets a separate notice');
