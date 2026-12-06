@@ -3,17 +3,17 @@
 Domains returns proved unsent failed orders through `Money/StripeGateway.php`, its only AE Stripe caller.
 The configured native AE Stripe gateway owns its receipt ledger and returns. Its
 [Caller contract](https://github.com/autonomiceng/paymenter-stripe/blob/main/docs/receipt-returns.md#caller-contract)
-defines the service methods; Domains checks the nine methods it currently calls before using money evidence.
+defines the service methods; Domains checks the eight methods it currently calls before using money evidence.
 Native payments from other gateways return as atomic account credit. A known AE Stripe gateway with an incomplete
 or unreadable contract refuses money authority instead of falling back to credit. Even then, Domains attempts the
 lost-dispute read separately, holding the account and retaining recovery when a loss can be read.
 
 If a locked Close needs a card share, Domains rolls it back, prepares receipts outside the locks, then retries
 inside the gateway scope, checking the exact receipt, owner and amount under the locks. The allocation and local
-result commit together. The gateway sends after commit. Each
-operation/receipt return has one stable namespaced key. A retry reads status by that key under the invoice locks.
+plan commit together, and the plan must match the owner's ledger before commit. The gateway sends after commit. Each
+operation/receipt return has one stable namespaced key.
 For closed-invoice receipts, the receipt owner exposes the gateway's automatic full return under `excess`. Domains adopts each exact
-positive receipt and polls that automatic allocation; it never calls allocate for it or issues local credit. A closed
+positive receipt and reads that automatic allocation from the ledger; it never calls allocate for it or issues local credit. A closed
 receipt without `excess` gets its own reserved key.
 A missing automatic result needs durable repair, not a second entitlement. Adoption also works when the
 positive receipt and completed negative row arrive before Domains sees either. Incremental native non-AE gateway
@@ -22,20 +22,20 @@ activity; unrelated adjustments still raise review.
 The gateway must serialize allocations against that receipt, including excess payments and other callers,
 perform refund I/O idempotently, reconcile unknown results, and recover interrupted returns automatically.
 
-Results contain integer `amount_minor` and `state`: `reserved`, `pending`, `review`, `refunded`, `credited`, or `void`.
-Refunded and credited allocations are complete. A later bank failure may move `refunded` to `review` or `credited`
-under the same amount, refund ID and native adjustment key. Domains keeps polling refunded allocations,
-never reallocates an existing return, and leaves fallback money and notices with the gateway. Completed results must include `key`, the unique native transaction identity
-of the deterministic negative succeeded transaction the gateway commits with completion. A gateway credit
-fallback and that reversal must commit together. `refund_id` and a safe `reason` may also be returned. AE
-Stripe already returns this key. Domains retains it to distinguish completed returns from unrelated reversals
-when a second failed line shares the invoice. The gateway also owns customer notices for its returns.
-A void must include `key`, equal to the `return_key` that `receiptLedger` shows for the allocation. It certifies that the gateway never sent that key and a recorded reversal blocks it, not that all other reversals are known.
-After the account and receipt holds clear, Domains credits at most the remaining undisputed share once, retaining the exact
-void and actual credit as released (possibly zero). Each recorded loss requires the existing staff hold release.
+Domains keeps no copy of return state. Every reader takes the owner's ledger row (`reserved`, `pending`, `review`,
+`refunded`, `credited` or `void`) joined with native postings through `InvoiceMoney::record()`. A plan allocation
+missing from the ledger, or with another amount, is unreadable: never complete and never available funds. Refunded
+and credited rows are complete only with exactly one negative succeeded native transaction whose identity is the
+row's `return_key`; that pair tells completed returns from unrelated reversals on a shared invoice. A later bank
+failure or a replacement refund may change the state or refund ID. Domains reads the change, never reallocates an
+existing return, and leaves fallback money and customer notices with the gateway.
+A void shows no send, refund ID or recheck. It certifies that the gateway never sent that key and a recorded reversal blocks it, not that all other reversals are known.
+After the account and receipt holds clear, the refund sweep credits at most the remaining undisputed share once. The
+credit and its write-once `funding.released[key]` marker (`credit_minor`, `credit_id`, `at`; possibly zero) commit
+under the same locks. Each recorded loss requires the existing staff hold release.
 
 Local credit, receipt plans and append-only return markers commit under owner/invoice/operation locks. On a
-failed proof or gateway uncertainty, `refund_repair` is retained in the domain obligation alerts. Review the
+failed proof or an unreadable owner ledger, `refund_repair` is retained in the domain obligation alerts. Review the
 request and native invoice owner, issued line and signed adjustments; restore authoritative records through
 their supported repair workflow, then the ordinary refund sweep retries. Never clear a plan or issue an
 independent refund/credit to work around it. A positive amount returned by the worker is an observation, not

@@ -31,7 +31,6 @@ same('original_payment',$op->fresh()->funding['refund']['to']??null,'Cancel and 
 same('Paid',RequestFacts::for($op->fresh())['invoice_state'],'An unfinished original payment return stays Paid');
 $key=array_key_last(MoneyReceiptGateway::$returns);
 MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$key);
-$run($op->fresh(),'credit');
 same(true,ReceiptReturns::settled($op->fresh()),'The original payment return settled');
 same('Refunded',RequestFacts::for($op->fresh())['invoice_state'],'The staff request reports a full Cancel and refund return');
 $assertRefundedInvoice($op);
@@ -48,11 +47,9 @@ Illuminate\Support\Facades\DB::transaction(function()use($op,$clock):void {
     $domain=$op->domain->fresh();$l=Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($domain,released:$domain->reservation_name===null);
     expect(ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$op->id),$l,$clock->now()),'The later payment has its own retained return');
 });
-ReceiptReturns::resume($op->id,$clock->now(),'refund_rejected');
-same(['credited','Refunded'],[array_values($op->fresh()->funding['receipt_return_results'])[1]['state'],RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit preserves the full original payment refund');
+same([['refunded','credited'],'Refunded'],[array_column(array_column(ReceiptReturns::allocations($op->fresh()),1),'state'),RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit preserves the full original payment refund');
 MoneyReceiptGateway::credit(App\Models\Invoice::findOrFail($op->invoice_id),$key);
-ReceiptReturns::resume($op->id,$clock->now(),'refund_rejected');
-same('credited',$op->fresh()->funding['receipt_return_results'][$key]['state'],'A failed original payment refund becomes account credit');
+same(['credited','credited'],array_column(array_column(ReceiptReturns::allocations($op->fresh()),1),'state'),'A failed original payment refund becomes account credit');
 same(true,ReceiptReturns::settled($op->fresh()),'The account credit return settled');
 same('Paid',RequestFacts::for($op->fresh())['invoice_state'],'A return credited to the account stays Paid');
 // Request money follow-ups report every failing case before stopping.
@@ -70,8 +67,8 @@ $returnSetup=static function(string $name,\Closure $funding)use($held,$gateway):
 $allocation=static fn($row,string $key,int $minor)=>['transaction_id'=>(int)$row->id,'gateway_id'=>(int)$row->gateway_id,'receipt'=>$row->transaction_id,'key'=>$key,'amount_minor'=>$minor];
 [$op,$a,$b,$gross]=$returnSetup('request-invoice-half-placeholder.com',static fn($op,$a,$b,$gross)=>[
     'refund'=>['amount'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($gross-500),'currency'=>'USD','payments'=>[['id'=>(int)$b->id,'amount_minor'=>$gross-500]],
-        'to'=>'original_payment','allocations'=>[$allocation($b,'half-b',$gross-500)],'bridge_minor'=>0,'credit_id'=>null,'at'=>'2026-11-01T00:00:00+00:00'],
-    'receipt_return_results'=>['half-b'=>['state'=>'refunded','amount_minor'=>$gross-500,'refund_id'=>'synthetic-half-return','key'=>'fixture-return:half-b']]]);
+        'to'=>'original_payment','allocations'=>[$allocation($b,'half-b',$gross-500)],'bridge_minor'=>0,'credit_id'=>null,'at'=>'2026-11-01T00:00:00+00:00']]);
+MoneyReceiptGateway::$returns['half-b']=['state'=>'refunded','amount_minor'=>$gross-500,'refund_id'=>'synthetic-half-return','key'=>'fixture-return:half-b','receipt'=>$b->transaction_id,'invoice_id'=>(int)$op->invoice_id];
 App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(500-$gross),'fee'=>'0.00','status'=>'succeeded','transaction_id'=>'fixture-return:half-b']);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-5.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-half-chargeback']);
 $facts=$staffFacts($op);$limit=RequestFacts::refundLimit($op->fresh(),false);

@@ -196,7 +196,7 @@ $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money rec
 [$card,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('retired-card-partial-placeholder.com'),false);$cycles->retireUnpaid($card->id);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_partial']);
 same('pending',$presenter->invoiceOutcome($user,(int)$bill->id)->money,'A capable receipt is not promised account credit before the sweep');
-$before=$credit();same(['amount'=>'1.00','currency'=>'USD'],$refunds->creditRejected($card->id),'A closed receipt without an automatic return gets its own reserved return');
+$before=$credit();$refunds->creditRejected($card->id);same('Refunded',\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($card->fresh())[0]??null,'A closed receipt without an automatic return gets its own reserved return');
 same([1,$before],[MoneyReceiptGateway::$sends,$credit()],'Its own return goes to the original payment and mints no credit');
 same(null,$refunds->creditRejected($card->id),'Observed own return is once-only');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['returned','$1.00'],[$outcome->money,$outcome->amount],'Observed original-method completion is not reported as credit');
@@ -234,7 +234,7 @@ same([],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Return
 // Completion can precede Domains observing the positive receipt and its matching negative native row.
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_later']);
 MoneyReceiptGateway::automatic($bill,'receipt_later',50);
-same(['amount'=>'0.50','currency'=>'USD'],$refunds->creditRejected($card->id),'Already-completed automatic return is adopted even with zero net funding');
+$refunds->creditRejected($card->id);same(2,count(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::allocations($card->fresh())),'Already-completed automatic return is adopted even with zero net funding');
 same(null,$refunds->creditRejected($card->id),'Later automatic return is once-only');
 same($before,$credit(),'Gateway returns cannot also mint account credit');same(2,MoneyReceiptGateway::$sends,'Only the gateway produces two automatic returns');
 // Mixed late money cannot credit the capable receipt while its automatic handoff is pending.
@@ -364,7 +364,7 @@ expect(str_contains($facts['refund_sub'],'$1.00')&&str_contains($facts['refund_s
 same($before,$nativeMoney(),'Reading a reversal never debits or returns money');same($services,\App\Models\Service::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all(),'Reading a reversal never changes native service state');same($operations,Operation::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all(),'Reading a reversal never rewrites Domains obligations');
 // Native gateway dispatch and the rendered permission boundary need the existing SQLite/Filament fixture.
 $reversed->refresh()->forceFill(['funding'=>[...$reversed->funding,'refund'=>['amount'=>'1.00','to'=>'original_payment','bridge_minor'=>0,
-    'payments'=>[['id'=>$receipt->id,'amount_minor'=>100]],'allocations'=>[['key'=>'review']]],'receipt_return_results'=>['review'=>['state'=>'review']]]])->saveQuietly();
+    'payments'=>[['id'=>$receipt->id,'amount_minor'=>100]],'allocations'=>[['key'=>'review']]]]])->saveQuietly();
 require_once __DIR__.'/Support/staff-panel.php';staffPanel();ReplacementReceiptGateway::$fail=true;
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$reversed->id])
     ->assertSee('Do not return it again.')->assertSee('Missing.');

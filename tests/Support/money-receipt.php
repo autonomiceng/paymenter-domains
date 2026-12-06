@@ -4,7 +4,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     public static array $returns=[];public static bool $lost=true;public static int $sends=0;public static ?\Closure $onAllocated=null;
-    public static string $outcome='refunded';public static ?\Closure $onStatus=null;public static int $statusCalls=0,$ledgerCalls=0,$projectionCalls=0;
+    public static string $outcome='refunded';public static int $ledgerCalls=0,$projectionCalls=0;
     public static array $claimed=[];private static ?int $scope=null;
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
     public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {self::$projectionCalls++;return $this->receiptLedger($invoice);}
@@ -23,11 +23,6 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     public function lostDisputes(int $afterAt,string $afterKey,int $limit):array {return [];}
     public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(\App\Models\Invoice $invoice,string $receipt):array {return [];}
-    public function receiptReturnStatus(\App\Models\Invoice $invoice,string $receipt,string $key):?array {
-        self::$statusCalls++;$result=self::$returns[$key==='excess'?$receipt.':excess':$key]??null;
-        if($result&&(($result['invoice_id']??(int)$invoice->id)!==(int)$invoice->id||($result['receipt']??$receipt)!==$receipt)){return null;}
-        $next=self::$onStatus;self::$onStatus=null;$next?->__invoke();return $result;
-    }
     /** Mirrors AE Stripe: the scope opens the outer transaction and a rollback leaves no reservation behind. */
     public function withReceiptScope(int $owner,callable $callback):mixed {
         abort_unless(DB::transactionLevel()===0,409);$before=[self::$returns,self::$claimed,self::$sends,self::$lost];$committed=false;

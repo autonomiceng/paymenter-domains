@@ -72,7 +72,7 @@ final class RegistrarAnswers
             $attempt?->readUnresolved, $attempt?->readToken, $attempt?->readUntil?->format(DATE_ATOM), $prior?->id], JSON_THROW_ON_ERROR));
     }
 
-    public static function correction(Operation $op, ?AttemptFacts $attempt = null, ?PurchaseFinalAnswer $prior = null): bool
+    public static function correction(Operation $op, ?AttemptFacts $attempt = null, ?PurchaseFinalAnswer $prior = null, ?array $money = null): bool
     {
         if ($op->state !== 'rejected' || $op->safe_code !== match ($op->action) {
             'register' => 'refund_approved', 'transfer' => TransferRejections::CODE, default => null,
@@ -82,7 +82,7 @@ final class RegistrarAnswers
             $funding = $op->receiptFunding();
             if (array_key_exists('refund', $funding)
                 && (($funding['refund']['to'] ?? null) !== 'original_payment' || ReceiptReturns::malformed($op)
-                    || ReceiptReturns::outstanding(ReceiptReturns::originalRefund($op)) === 0)) { return false; }
+                    || ReceiptReturns::outstanding(ReceiptReturns::originalRefund($op), $money) === 0)) { return false; }
             $attempt ??= PurchaseFinalAnswer::attempt($op, $lock);
             $prior ??= $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null;
         } catch (DecryptException|\JsonException|\DomainException) { return false; }
@@ -100,13 +100,13 @@ final class RegistrarAnswers
             && ($reply['execution']['disposition'] ?? null) === 'unknown' && ($reply['execution']['send_state'] ?? null) === 'sent'
             && is_string($id) && preg_match('/^[1-9][0-9]{0,19}$/D', $id) ? $id : null;
     }
-    public static function eligible(Operation $op, \DateTimeImmutable $now): bool
+    public static function eligible(Operation $op, \DateTimeImmutable $now, ?array $money = null): bool
     {
         if (!in_array($op->registrar_key, ['enom', 'namesilo'], true)) { return false; }
         try {
-            if ($op->action === 'transfer') { return TransferRejections::eligible($op); }
+            if ($op->action === 'transfer') { return TransferRejections::eligible($op, $money); }
             if ($op->action === 'register') {
-                if (self::correction($op)) { return true; }
+                if (self::correction($op, money: $money)) { return true; }
                 $facts = PurchaseFinalAnswer::attempt($op, DB::transactionLevel() > 0);
                 $attempt = $op->acquisitionAttempt();
                 if (!$facts || !$attempt || $attempt->facts->token != $facts->token) { return false; }
@@ -258,6 +258,8 @@ final class RegistrarAnswers
             ||$op->authority_generation!==$d->authority_generation){throw new \DomainException(StaffOperationReview::CHANGED);}
         app(AccountBindings::class)->requireReadableLocked($l['server'],$l['account']);
         $op->setRelation('domain', $d);
+        // Correction reads the locked ledger; unreadable return evidence refuses the answer.
+        $money = array_key_exists('refund', $op->receiptFunding()) ? InvoiceMoney::load($l, (int) $op->invoice_id) : null;
         $outcome = $input['outcome'] ?? null;
         $purchase = $op->action !== 'renew';
         $facts = $purchase ? PurchaseFinalAnswer::attempt($op, true) : null;
@@ -265,7 +267,7 @@ final class RegistrarAnswers
         catch (DecryptException|\JsonException) { throw new \DomainException(StaffOperationReview::CHANGED); }
         $now = $purchase ? app(Clock::class)->now() : $now;
         $identity = $purchase ? self::purchaseReviewIdentity($op, $facts, $prior) : self::identity($op);
-        if (($purchase && !$facts) || !self::eligible($op, $now) || ($input['attempt_hash'] ?? null) !== $identity
+        if (($purchase && !$facts) || !self::eligible($op, $now, $money) || ($input['attempt_hash'] ?? null) !== $identity
             || ($purchase && $op->state === 'rejected' && $prior && ($prior->answer['outcome'] ?? null) !== $outcome)) {
             throw new \DomainException(StaffOperationReview::CHANGED);
         }
@@ -298,7 +300,7 @@ final class RegistrarAnswers
                 $answer['processed_at']=$date->value;
             }
         }
-        if($transfer){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input)];}
+        if($transfer){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input,$money)];}
         if($outcome==='not_processed'){
             if(!self::canRecordNotProcessed($l['staff'])){throw new \DomainException('Refund permission required.');}
             if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l);}

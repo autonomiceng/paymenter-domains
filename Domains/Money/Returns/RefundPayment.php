@@ -51,14 +51,10 @@ final class RefundPayment
             self::requireLine($op, $l);
             // Incremental returns do not grant replacement authority or resolve an unseen Auto Pay attempt.
             $net=$l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->sum(fn($row)=>PricingRule::minor($row->amount));
-            if(!RenewalCycles::closedEarly($op)&&$net+ReceiptReturns::completedMinor($op,$l)!==PricingRule::minor($op->amount)){return false;}
             // Owner choices read the plain ledger; billing rechecks it under locks.
-            return self::retiredPool(($l['advisory'] ?? false) ? InvoiceMoney::project((int)$op->invoice_id) : InvoiceMoney::load($l, (int)$op->invoice_id));
+            $money=($l['advisory'] ?? false) ? InvoiceMoney::project((int)$op->invoice_id) : InvoiceMoney::load($l, (int)$op->invoice_id);
+            return (RenewalCycles::closedEarly($op)||$net+ReceiptReturns::completedMinor($op,$money)===PricingRule::minor($op->amount))&&InvoiceMoney::settledWithoutHold($money);
         } catch (\PDOException $e) { throw $e; } catch (\Throwable) { return false; }
-    }
-    private static function retiredPool(array $record): bool
-    {
-        return $record['pool']<=0&&!$record['pending']&&!array_filter($record['receipts'],fn($r)=>$r['reserved']>0||$r['hold']);
     }
     /** A closed new order shares its invoice's payments with other orders, maybe on another account, so it reads what any of them credited.
      * @return array<int,int> Payment id => minor amount already credited from a closed order. */
@@ -105,8 +101,10 @@ final class RefundPayment
                 $payments[] = ['id' => (int) $row->id, 'amount_minor' => $minor];
             }
         }
-        $returned=0;
-        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!($l['advisory']??false),fn($q)=>$q->lockForUpdate())->get() as $peer){$returned+=ReceiptReturns::completedMinor($peer,$l);}
+        // Only a peer's original-payment plan reads the owner ledger (locked for writers); others are shape-checked, so an unreadable ledger never undoes an approval.
+        $advisory=$l['advisory']??false;$money=null;$returned=0;
+        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get() as $peer){if(!ReceiptReturns::plans($peer)){ReceiptReturns::effective($peer);continue;}
+            $money??=$advisory?InvoiceMoney::project((int)$invoice->id):InvoiceMoney::load($l,(int)$invoice->id);$returned+=ReceiptReturns::completedMinor($peer,$money);}
         if ($total <= 0 || $net <= 0 || $net+$returned < $total) { throw new \DomainException('Full net succeeded native funding required.'); }
         return ['invoice_id' => (int) $invoice->id, 'invoice_item_id' => (int) $item->id, 'amount' => $op->amount, 'currency' => 'USD',
             'invoice_total_minor' => $total, 'succeeded_net_minor' => $net, 'payments' => $payments];

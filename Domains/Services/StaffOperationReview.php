@@ -56,7 +56,9 @@ final class StaffOperationReview
         if($op?->state==='succeeded' && ($this->action!=='resume_observation' || !ObservationRecords::stopped($d))){
             throw new StaffReviewRefused($this->action==='resume_observation' ? 'Sync is already running.' : 'This request is already completed.');
         }
-        if($this->action==='credit'&&$op&&ReceiptReturns::settled($op)){throw new StaffReviewRefused('This payment has already been returned.');}
+        // Credit eligibility reads the locked ledger.
+        if($this->action==='credit'&&$op&&isset($op->funding['refund'])&&!ReceiptReturns::malformed($op)&&ReceiptReturns::settled($op,InvoiceMoney::load($l,(int)$op->invoice_id))){
+            throw new StaffReviewRefused('This payment has already been returned.');}
         StaffReason::require($this->reason);
         if($op){$this->requireIdle($op);}
         $t=$this->decode();

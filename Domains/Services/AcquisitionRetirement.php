@@ -318,10 +318,10 @@ final readonly class AcquisitionRetirement
             if(!$money||InvoiceMoney::returnBlocked($money)||$money['pending']){return true;}
             $closure=$op->policy['native_acquisition_closure']??null;
             if(is_array($closure)){
-                $activity=ReceiptReturns::activityTransactions($op,$transactions);
+                $activity=ReceiptReturns::activityTransactions($op,$transactions,$money);
                 return AcquisitionClosure::payments($activity)!==$closure['payments']||($invoice==='paid'&&$closure['invoice_status']!=='paid');
             }
-            if((isset($op->funding['refund'])||isset($op->funding['late_credits']))&&!ReceiptReturns::malformed($op)&&ReceiptReturns::outstanding($op)===0){
+            if((isset($op->funding['refund'])||isset($op->funding['late_credits']))&&!ReceiptReturns::malformed($op)&&ReceiptReturns::outstanding($op,$money)===0){
                 $credited=RefundPayment::lateCredited($op,$observedPeers);
                 // Kept peers retain their original receipt share. A new receipt still needs inspection, and so does a
                 // receipt that grew past its credit on a fully retired order, which returns every receipt in full.

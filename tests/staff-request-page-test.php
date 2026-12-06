@@ -201,8 +201,8 @@ $returnPayment=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$re
 foreach(['review'=>'Refund needs a check','pending'=>'Refund processing','refunded'=>'Refunded'] as $result=>$title){
     if($result==='refunded'){DB::table('invoice_transactions')->insert(['invoice_id'=>$returnInvoice->id,'amount'=>'-1.00','fee'=>'0.00','status'=>'succeeded','transaction_id'=>'synthetic_staff_reversal']);}
     $row=Operation::find($longOp->id);$row->forceFill(['invoice_id'=>$returnInvoice->id,'funding'=>[
-        'refund'=>['amount'=>'1.00','to'=>'original_payment','bridge_minor'=>0,'payments'=>[['id'=>$returnPayment,'amount_minor'=>100]],'allocations'=>[['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']]],
-        'receipt_return_results'=>['staff-return'=>['state'=>$result,'key'=>'synthetic_staff_reversal','amount_minor'=>100]]]])->saveQuietly();
+        'refund'=>['amount'=>'1.00','to'=>'original_payment','bridge_minor'=>0,'payments'=>[['id'=>$returnPayment,'amount_minor'=>100]],'allocations'=>[['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']]]]])->saveQuietly();
+    MoneyReceiptGateway::$returns['staff-return']=['state'=>$result,...['key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>null,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id]];
     $facts=RequestFacts::for($row);same($title,$facts['refund'],'Staff keeps the gateway return title');
     expect(!str_contains($facts['refund_sub'],'Contact support')&&!str_contains($facts['refund_sub'],'We are returning'),'Staff guidance does not address the customer');
     same('Refund',$facts['refund_label'],'A gateway return is named Refund, not Credit');
@@ -213,8 +213,8 @@ same('Refund approved',Labels::reason('refund_approved'),'A card refund reads as
 // Review: the header names the destination. Credit returns read Credit approved; only a card refund reads Refund approved.
 DB::table('domains_operations')->where('id',$longOp->id)->update(['safe_code'=>'refund_approved']);
 $approved=static function(array $funding)use($longOp):string{$row=Operation::find($longOp->id);$row->forceFill(['funding'=>$funding])->saveQuietly();return Labels::requestStatus(Operation::find($longOp->id))['reason'];};
-$cardReturn=static fn(string $state)=>['refund'=>['amount'=>'1.00','to'=>'original_payment','bridge_minor'=>0,'payments'=>[['id'=>$returnPayment,'amount_minor'=>100]],'allocations'=>[['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']]],
-    'receipt_return_results'=>['staff-return'=>['state'=>$state,'key'=>'synthetic_staff_reversal','amount_minor'=>100]]];
+$cardReturn=static function(string $state)use($returnPayment,$returnGateway,$returnInvoice):array{MoneyReceiptGateway::$returns['staff-return']=['state'=>$state,...['key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>null,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id]];
+    return ['refund'=>['amount'=>'1.00','to'=>'original_payment','bridge_minor'=>0,'payments'=>[['id'=>$returnPayment,'amount_minor'=>100]],'allocations'=>[['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']]]];};
 same(['Credit approved','Credit approved','Refund approved','Refund approved'],
     [$approved(['refund'=>['to'=>'account_credit']]),$approved($cardReturn('credited')),$approved($cardReturn('refunded')),$approved($cardReturn('pending'))],
     'Credit returns read Credit approved; card refunds, done or processing, read Refund approved');

@@ -67,7 +67,7 @@ final readonly class RenewalCycles
         $at = is_string($early['at'] ?? null) ? \DateTimeImmutable::createFromFormat(DATE_ATOM, $early['at']) : false;
         $issue = $calendar['issue'] ?? null;
         $date = is_string($issue) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $issue) : false;
-        $funding = ($op->funding ?? []) + ['late_credits' => [], 'receipt_return_results' => [], 'dispute_holds' => []];
+        $funding = ($op->funding ?? []) + ['late_credits' => [], 'released' => [], 'dispute_holds' => []];
         $renewal = RenewalAttempt::of($op);
         $ids = $renewal->terminal()['evidence']['transactions'] ?? null;
         if (!self::receiptRetired($op) || !FundsWaits::closedRenewal($op, $d)
@@ -80,8 +80,8 @@ final readonly class RenewalCycles
             || !RenewalAutoPay::unattempted($op)
             || (array_key_exists('auto_pay', $funding) && ($funding['auto_pay']['invoice_id'] ?? null) !== $op->invoice_id)
             || (array_key_exists('auto_pay_result', $funding) && !is_array($funding['auto_pay_result']))
-            || array_diff(array_keys($funding), ['auto_pay', 'auto_pay_result', 'late_credits', 'receipt_return_results', 'dispute_holds'])
-            || !is_array($funding['late_credits']) || !is_array($funding['receipt_return_results'])
+            || array_diff(array_keys($funding), ['auto_pay', 'auto_pay_result', 'late_credits', 'released', 'dispute_holds'])
+            || !is_array($funding['late_credits']) || !is_array($funding['released'])
             || !is_array($funding['dispute_holds']) || !array_is_list($funding['dispute_holds'])
             || !is_array($ids) || !array_is_list($ids) || !$ids || count($ids) !== count(array_unique($ids, SORT_REGULAR))
             || !$renewal->closedOnlyWith(['operation_key' => $op->operation_key, 'generation' => $op->authority_generation,
@@ -106,7 +106,7 @@ final readonly class RenewalCycles
             throw new \DomainException('Early renewal invoice has another obligation.');
         }
         $money = $advisory ? InvoiceMoney::project($invoice, $rows, $peers) : InvoiceMoney::lockedRecord($l, $invoice->id, $peers);
-        if ($money['ownerHold'] || !InvoiceMoney::settled($money) || array_filter($money['receipts'], fn ($r) => $r['net'] !== 0)) {
+        if (!InvoiceMoney::settledWithoutHold($money) || array_filter($money['receipts'], fn ($r) => $r['net'] !== 0)) {
             throw new \DomainException('Early renewal receipts must be fully returned.');
         }
         ReceiptReturns::requireClosedHistory($op, $invoice, $money, $l['credit'] ?? null);

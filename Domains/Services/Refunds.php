@@ -228,9 +228,9 @@ final readonly class Refunds
     }
     private function creditClosed(Operation $seen): ?array
     {
-        $returned=ReceiptReturns::plans($seen)?ReceiptReturns::resume((int)$seen->id, $this->clock->now(), self::CLOSED):null;
+        $returned=ReceiptReturns::plans($seen)?ReceiptReturns::release((int)$seen->id, $this->clock->now(), self::CLOSED):null;
         $fresh=$seen->fresh();
-        // An unreadable return stays with staff before any allocation arithmetic; resume() records a plan's repair itself.
+        // An unreadable return stays with staff before any allocation arithmetic; release() records a plan's repair itself.
         if (ReceiptReturns::malformed($fresh)) { RefundRepairs::failed((int)$seen->id, $this->clock->now()->getTimestamp()); return null; }
         if (ReceiptReturns::outstanding($fresh)>0) { return null; }
         $decision = ReceiptReturns::close($seen, self::request($seen, self::CLOSED, released: true), function (array $l, array $prepared) use ($seen): ?array {
@@ -244,12 +244,10 @@ final readonly class Refunds
         });
         if ($decision->outcome === MoneyOutcome::Deferred) { return $returned; }
         if ($decision->error) { throw $decision->error; }
-        $result = $decision->value;
-        if (ReceiptReturns::plans($seen->fresh())) { return ReceiptReturns::resume((int)$seen->id, $this->clock->now(), self::CLOSED) ?? $result ?? $returned; }
-        return $result;
+        return $decision->value ?? $returned;
     }
     /** Late money on a departed holding's closed renewal returns to its old owner as account credit. Existing return plans
-     * resume first on their own released decisions; this decision reuses the released row's locks only. */
+     * release first on their own released decisions; this decision reuses the released row's locks only. */
     private function creditDeparted(Operation $seen, ?StaffOperationReview $review): ?array
     {
         $staff = $review !== null;
@@ -262,7 +260,7 @@ final readonly class Refunds
                 if ($checked->error) { throw $checked->error; }
                 $review = null;
             }
-            $returned = ReceiptReturns::resume((int) $seen->id, $this->clock->now(), self::REJECTED, $deferred);
+            $returned = ReceiptReturns::release((int) $seen->id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred && $staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
             $fresh = $seen->fresh();
             if (ReceiptReturns::malformed($fresh) || ReceiptReturns::outstanding($fresh) > 0) { return $returned; }
@@ -272,15 +270,10 @@ final readonly class Refunds
             return $this->creditLate($op, $l, $review, departure: true);
         });
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
-        try {
-            if ($decision->error) { throw $decision->error; }
-            $result = $decision->value;
-            if (!ReceiptReturns::plans(Operation::findOrFail($seen->id))) { RefundRepairs::resolved((int) $seen->id, $this->clock->now()->getTimestamp()); return $result; }
-            $resumed = ReceiptReturns::resume((int) $seen->id, $this->clock->now(), self::REJECTED, $deferred);
-        } catch (\Throwable $e) { RefundRepairs::failed((int) $seen->id, $this->clock->now()->getTimestamp()); throw $e; }
-        // Contention leaves durable retry work, rather than a failed refund.
-        if ($deferred && $staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
-        return $resumed ?? $result ?? ($returned ?? null);
+        if ($decision->error) { RefundRepairs::failed((int) $seen->id, $this->clock->now()->getTimestamp()); throw $decision->error; }
+        // AE Stripe owns the new return; a later void is released by the next sweep.
+        RefundRepairs::resolved((int) $seen->id, $this->clock->now()->getTimestamp());
+        return $decision->value ?? $returned ?? null;
     }
     private static function departedOperation(array $l, int $id): Operation
     {

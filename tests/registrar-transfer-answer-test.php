@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{OrderEvidence, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\PurchaseReadFact;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarAnswers,MoneyWorkSchema,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,RegistrarAnswers,PricingRule,ReconciliationEvidence,RefundProof,RegistrarCheck,RuntimeSchema,StaffOperationReview,StaffOperations,StaffSettingsReview as Review,StaffSettingsWrites,TransferPolling,TransferRejections};
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=App\Models\Role::create(['name'=>'Registrar answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
@@ -330,8 +330,8 @@ foreach ([false, true] as $gatewayAccepted) {
     $funding = $interrupted->fresh()->funding;
     $index = $gatewayAccepted ? 1 : 0;
     $allocation = $funding['refund']['allocations'][$index] ?? null;
-    $sending = $funding['receipt_return_results'][$allocation['key'] ?? ''] ?? null;
-    same($gatewayAccepted ? 'reserved' : null, $sending['state'] ?? null, 'An accepted close keeps its reservation; an interrupted close keeps nothing');
+    $state = static fn () => isset($interrupted->fresh()->funding['refund']) ? \Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::allocations($interrupted->fresh())[$index][1]['state'] : null;
+    same($gatewayAccepted ? 'pending' : null, $state(), 'An accepted close keeps its owner return; an interrupted close keeps nothing');
     $revision = OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision;
     same(Transition::Applied, $writer->mergePurchaseEvidence($read, $originalAttempt,
         PurchaseReadFact::transfer(TransferStatus::Pending, $originalAttempt->transferReference), $clock->now()), 'Retain the late scoped registrar reply');
@@ -339,44 +339,15 @@ foreach ([false, true] as $gatewayAccepted) {
     $attempts = InterruptedTransferReceiptGateway::$attempts;
     if ($gatewayAccepted) {
         MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($interrupted->invoice_id), $allocation['key']);
-        MoneyReceiptGateway::$onStatus = static function (): never { throw new RuntimeException('Synthetic first receipt status unavailable'); };
     }
     $refunds->retryPending($interrupted->id - 1, 1);
     $funding = $interrupted->fresh()->funding;
     same($attempts, InterruptedTransferReceiptGateway::$attempts, 'Stale purchase authority cannot make a fresh gateway call');
     same($allocation, $funding['refund']['allocations'][$index] ?? null, 'Recovery retains the original receipt allocation');
-    same($gatewayAccepted ? 'refunded' : null, $funding['receipt_return_results'][$allocation['key'] ?? '']['state'] ?? null,
-        'Recovery records the finished sibling despite the first status failure; an interrupted close stays unplanned');
+    same($gatewayAccepted ? 'refunded' : null, $state(), 'Recovery reads the finished sibling from the owner; an interrupted close stays unplanned');
     $repair = DB::table('domains_obligation_alerts')->where('operation_id', $interrupted->id)->where('code', 'refund_repair')->whereNull('resolved_at');
-    expect($repair->exists(), 'An unresolved receipt needs staff review');
-    if ($gatewayAccepted) {
-        MoneyWorkSchema::install();
-        // Retry with contention saving the second result.
-        $funding['receipt_return_results'][$allocation['key']] = $sending;
-        // Rewind the synthetic local save while the fake gateway still has the finished return.
-        $interrupted->funding = $funding;
-        DB::table($interrupted->getTable())->where('id', $interrupted->id)
-            ->update(['funding' => $interrupted->getAttributes()['funding']]);
-        $deferredWrites = 0;
-        $injectContention = true;
-        $interrupted::saving(static function ($op) use ($interrupted, $allocation, &$injectContention, &$deferredWrites): void {
-            if (!$injectContention || $op->id !== $interrupted->id
-                || ($op->funding['receipt_return_results'][$allocation['key']]['state'] ?? null) !== 'refunded') { return; }
-            ++$deferredWrites;
-            $cause = new PDOException('Synthetic lock wait');
-            $cause->errorInfo = ['HY000', 1205, 'Synthetic'];
-            throw new \Illuminate\Database\QueryException('sqlite', 'synthetic result save', [], $cause);
-        });
-        $refunds->retryPending($interrupted->id - 1, 1);
-        $injectContention = false;
-        same(2, $deferredWrites, 'Saving the accepted receipt exhausted the retry');
-        $funding = $interrupted->fresh()->funding;
-        same([$allocation, $sending, $attempts], [$funding['refund']['allocations'][$index],
-            $funding['receipt_return_results'][$allocation['key']], InterruptedTransferReceiptGateway::$attempts],
-            'Contention retained the reserved allocation without a new gateway call');
-        expect(DB::table(MoneyWorkSchema::TABLE)->where('kind', 'refund_rejected')->where('subject_id', $interrupted->id)->exists(),
-            'Contention queued the exact refund to resume');
-    } else {
+    same(!$gatewayAccepted, $repair->exists(), 'An unplanned return needs staff review; AE owns the accepted pending one');
+    if (!$gatewayAccepted) {
         $correction = $answer($interrupted->fresh());
         $correction['case_reference'] = 'synthetic-final-transfer-review';
         $correction['evidence'] = 'Registrar reconciled the late pending status for this attempt and all related orders. The transfer is finally rejected. The charge and refund are settled.';
@@ -387,7 +358,7 @@ foreach ([false, true] as $gatewayAccepted) {
         $funding = $interrupted->fresh()->funding;
         $allocation = $funding['refund']['allocations'][0];
         same(['synthetic-unaccepted-transfer-receipt', PricingRule::minor($interrupted->amount)], [$allocation['receipt'], $allocation['amount_minor']], 'Staff reauthorizes the same receipt and amount');
-        same('refunded', $funding['receipt_return_results'][$allocation['key']]['state'], 'The reviewed correction returns the original payment');
+        same('refunded', $state(), 'The reviewed correction returns the original payment');
         same($attempts + 1, InterruptedTransferReceiptGateway::$attempts, 'The corrected close calls the gateway once');
         expect(!$repair->exists(), 'The exact return resolves the repair');
     }

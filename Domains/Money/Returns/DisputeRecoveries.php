@@ -157,7 +157,7 @@ final readonly class DisputeRecoveries
                     $split[$a['transaction_id']]=($split[$a['transaction_id']]??0)-$a['amount_minor'];
                     if($a['transaction_id']!==$receiptId){continue;}
                     $e = InvoiceMoney::ledgerAllocation($money, $a, $a['gateway_key'] ?? $a['key']);
-                    $state=$e['state']??$f['receipt_return_results'][$a['key']]['state']??'reserved';
+                    $state=$e['state']??null; // record() already refused a plan allocation missing from the ledger.
                     if(in_array($state,['refunded','credited'],true)){$share+=$a['amount_minor'];}
                 }
                 $minor=($plan['to']??null)==='original_payment'?ReceiptReturns::bridge($plan):PricingRule::minor($plan['amount']);

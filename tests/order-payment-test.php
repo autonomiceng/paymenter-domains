@@ -47,8 +47,8 @@ foreach(['refunded','credited','pending','reserved','review'] as $result){
     $minor=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($financial->amount);
     if(in_array($result,['refunded','credited'],true)){Illuminate\Support\Facades\DB::table('invoice_transactions')->insert(['invoice_id'=>$financial->invoice_id,'amount'=>'-'.$financial->amount,'fee'=>'0.00','status'=>'succeeded','transaction_id'=>'synthetic_reversal_'.$result,'created_at'=>now(),'updated_at'=>now()]);}
     $financial->forceFill(['state'=>'rejected','safe_code'=>'refund_approved','funding'=>[
-        'refund'=>['amount'=>$financial->amount,'to'=>'original_payment','bridge_minor'=>0,'payments'=>[['id'=>$payment->id,'amount_minor'=>$minor]],'allocations'=>[['key'=>'return-key','amount_minor'=>$minor,'transaction_id'=>$payment->id,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_display_'.$result]]],
-        'receipt_return_results'=>['return-key'=>['state'=>$result,'key'=>'synthetic_reversal_'.$result,'amount_minor'=>$minor]]]])->saveQuietly();
+        'refund'=>['amount'=>$financial->amount,'to'=>'original_payment','bridge_minor'=>0,'payments'=>[['id'=>$payment->id,'amount_minor'=>$minor]],'allocations'=>[['key'=>'return-'.$result,'amount_minor'=>$minor,'transaction_id'=>$payment->id,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_display_'.$result]]]]])->saveQuietly();
+    MoneyReceiptGateway::$returns['return-'.$result]=['state'=>$result,'key'=>'synthetic_reversal_'.$result,'amount_minor'=>$minor,'refund_id'=>null,'receipt'=>'synthetic_display_'.$result,'invoice_id'=>(int)$financial->invoice_id];
     $returned=OwnedDomains::order($financial->domain,$financial,Invoice::find($financial->invoice_id));
     same(in_array($result,['refunded','credited'],true)?'Cancelled':'Under review',$pill($returned)['label'],'Gateway return pill agrees with '.$result);
     expect(!isset($returned['credit']),'A gateway return does not set the account credit marker');

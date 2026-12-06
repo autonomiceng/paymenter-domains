@@ -93,15 +93,15 @@ final readonly class NativePresenter
         return in_array($op->action,['register','transfer'],true) && $op->safe_code===UnpaidAcquisitionProof::CODE
             && OperationTerminalProof::acquisitionAuditMatches($op, 'unpaid_closed', UnpaidAcquisitionProof::terminalEvidence($op)) === true;
     }
-    /** Read only retained local results. A capable gateway's unobserved return stays pending, never assumed credit. */
+    /** Return states come from the owner's plain ledger, read once per invoice. A missing row stays pending, never assumed credit. */
     private function outcomeMoney(array $ops,Invoice $invoice): array
     {
-        $minor=0;$states=[];$covered=[];
+        $minor=0;$states=[];$covered=[];$money=null;
         // An unreadable return is under review: pending with no total, before any amount or coverage is read.
         foreach($ops as $op){if(ReceiptReturns::malformed($op)){return ['pending',null];}}
         foreach($ops as $op){
-            // An unreadable released credit is under review too.
-            try{$plans=ReceiptReturns::effective($op);}catch(\DomainException){return ['pending',null];}
+            // An unreadable released credit or ledger is under review too.
+            try{$plans=ReceiptReturns::effective($op);$allocations=ReceiptReturns::allocations($op,$money);}catch(\DomainException){return ['pending',null];}
             foreach($plans as $p){
                 $minor+=ReceiptReturns::amount($p);
                 foreach($p['payments']??[] as $payment){$covered[$payment['id']]=($covered[$payment['id']]??0)+max(0,$payment['amount_minor']);}
@@ -109,8 +109,8 @@ final readonly class NativePresenter
                 $bridge=ReceiptReturns::bridge($p);
                 if($bridge===null){$states[]='pending';continue;} // An unbalanced plan is under review, never a finished return.
                 if($bridge>0){$states[]='credit';}
-                foreach($p['allocations']??[] as $a){$states[]=match($op->funding['receipt_return_results'][$a['key']]['state']??null){'refunded'=>'returned','credited'=>'credit',default=>'pending'};}
             }
+            foreach($allocations as [,$e]){$states[]=match($e['state']){'refunded'=>'returned','credited'=>'credit',default=>'pending'};}
         }
         foreach($invoice->transactions()->where('status',\App\Enums\InvoiceTransactionStatus::Succeeded)->get() as $row){
             if(PricingRule::minor($row->amount)>($covered[$row->id]??0)){$states[]='pending';}

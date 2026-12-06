@@ -67,6 +67,13 @@ final class InstalledReplayGateway extends MoneyReceiptGateway
 {
     public static bool $readOnly = false;
     public static int $handoffs = 0;
+    public static ?\Closure $onLedger = null;
+
+    public function receiptLedger(App\Models\Invoice $invoice): array
+    {
+        $next = self::$onLedger; self::$onLedger = null; $next?->__invoke();
+        return parent::receiptLedger($invoice);
+    }
 
     public function allocateReceiptReturn(App\Models\Invoice $invoice, string $receipt, string $key, int $minor, ?array $prepared = null): array
     {
@@ -150,12 +157,11 @@ function assertInstalledPartialReturn(Operation $op): void
 {
     $plan = $op->funding['refund'];
     same(100, $plan['bridge_minor'], 'The non-gateway receipt becomes account credit');
-    [$settled, $pending] = $plan['allocations'];
-    $results = $op->funding['receipt_return_results'];
-    same(['refunded','pending'], [$results[$settled['key']]['state'], $results[$pending['key']]['state']], 'One gateway share reversed and one still outstanding');
+    $money = null; [[, $settled], [, $pending]] = ReceiptReturns::allocations($op, $money);
+    same(['refunded','pending'], [$settled['state'], $pending['state']], 'One gateway share reversed and one still outstanding');
     same(PricingRule::minor($op->amount)-300, ReceiptReturns::outstanding($op), 'The exact pending share remains reserved');
-    $receipts = App\Models\InvoiceTransaction::where('invoice_id', $op->invoice_id)->get();
-    same([$results[$settled['key']]['key']=>200], ReceiptReturns::reversals($op, $receipts), 'One exact signed native reversal backs the retained gateway result');
+    $reversal = App\Models\InvoiceTransaction::where('invoice_id', $op->invoice_id)->where('transaction_id', $settled['return_key'])->sole();
+    same([200, -200], [ReceiptReturns::completedMinor($op, $money), PricingRule::minor((string) $reversal->amount)], 'One exact signed native reversal backs the gateway result');
 }
 
 function verifyInstalledFreshRetention(string $receipt): void
@@ -179,14 +185,15 @@ function verifyInstalledFreshRetention(string $receipt): void
     same($before, retained(), 'Contact and acquisition reads change no retained rows');
 
     $op = Operation::where('state', 'rejected')->sole();
-    assertInstalledPartialReturn($op);
     InstalledReplayGateway::$returns = json_decode(file_get_contents($receipt.'.gateway'), true, 512, JSON_THROW_ON_ERROR);
+    assertInstalledPartialReturn($op);
     InstalledReplayGateway::$readOnly = true;
     $refunds = new Refunds($clock);
-    // Polls hold the money locks. Run the competing reconciliation after the first commit, before its next poll.
-    InstalledReplayGateway::$onStatus = static fn () => \Illuminate\Support\Facades\DB::afterCommit(static fn () => $refunds->creditRejected($op->id));
+    // Ledger reads hold the money locks. Run the competing reconciliation after the first commit, before its next read.
+    $competing = 0; InstalledReplayGateway::$onLedger = static function () use ($refunds, $op, &$competing): void {
+        \Illuminate\Support\Facades\DB::afterCommit(static function () use ($refunds, $op, &$competing): void { $competing++; $refunds->creditRejected($op->id); }); };
     $refunds->creditRejected($op->id);
-    same(4, InstalledReplayGateway::$statusCalls, 'Both reconciliations read both allocations');
+    same(1, $competing, 'The competing reconciliation ran between the first one\'s locked reads');
     same(0, InstalledReplayGateway::$handoffs, 'A competing reconciliation sends no gateway return');
     $after = retained();
     foreach (['credits','invoice_transactions'] as $table) {

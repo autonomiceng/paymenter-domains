@@ -76,5 +76,46 @@ if ($blocked) {
     same($replacement->id, $billing->invoice($pendingDomain->id, $user)->id, 'Completed return permits only one replacement');
     same($sends, MoneyReceiptGateway::$sends, 'Settlement checks never send another gateway return');
 }
+// An early closure may accept a late payment and return it as credit. A subsequent loss can
+// leave an unpaid remainder after that credit has been used elsewhere.
+[$lost, $lostDomain, , $lostInvoice] = $makeRenewal('retired-loss-replacement-placeholder.com', false, beforeBill: static function () use ($clock): void {
+    $clock->instant = new DateTimeImmutable('2027-09-20T12:00:00Z');
+});
+$clock->instant = new DateTimeImmutable('2027-09-21T12:00:00Z');
+$lostInvoice->update(['status'=>'cancelled']);
+$cycles->closeEarlyUnpaid($lostDomain->id);
+expect(RenewalCycles::closedEarly($lost->fresh()), 'This is an early unpaid closure');
+$clock->instant = new DateTimeImmutable('2027-10-17T12:00:00Z');
+$receipt = 'synthetic_late_lost';
+$minor = PricingRule::minor($lost->amount);
+InvoiceTransaction::create(['invoice_id'=>$lostInvoice->id, 'amount'=>$lost->amount, 'fee'=>'0.00', 'status'=>'succeeded',
+    'gateway_id'=>$gateway->id, 'transaction_id'=>$receipt]);
+MoneyReceiptGateway::automatic($lostInvoice, $receipt, $minor);
+MoneyReceiptGateway::credit($lostInvoice, $receipt.':excess');
+$refunds->creditRejected($lost->id);
+expect(RefundPayment::retiredSettled($lost->fresh(), HoldingLocks::take($lostDomain->fresh(), advisory:true)),
+    'The fully credited early closure is settled before the loss');
+Credit::where('user_id',$user->id)->where('currency_code','USD')->update(['amount'=>'0.00']);
+MoneyReceiptGateway::$returns['stripe:dispute:synthetic_late_lost'] = ['receipt'=>$receipt, 'invoice_id'=>(int)$lostInvoice->id,
+    'state'=>'lost', 'amount_minor'=>$minor, 'key'=>null];
+$money = InvoiceMoney::project((int)$lostInvoice->id);
+same([-$minor,false], [$money['pool'],$money['ownerHold']], 'The loss creates a negative pool before discovery sets the owner hold');
+$check(!RefundPayment::retiredSettled($lost->fresh(), HoldingLocks::take($lostDomain->fresh(), advisory:true)),
+    'Negative pool alone blocks retired settlement');
+DB::transaction(function() use ($lost, $lostDomain, $lostInvoice, $minor, $check): void {
+    $l = HoldingLocks::take($lostDomain->fresh());
+    $money = InvoiceMoney::load($l, (int)$lostInvoice->id);
+    same([-$minor,true], [$money['pool'],$money['ownerHold']], 'Locked discovery records the loss and holds the owner');
+    $check(!RefundPayment::retiredSettled($lost->fresh(), $l), 'Negative pool blocks locked retired settlement');
+});
+same($minor, $lost->fresh()->funding['dispute_holds'][0]['remainder_minor'], 'Spent credit leaves the full loss owed');
+
+// The same owner's separate, exactly settled receipt must also refuse retirement while the hold is open.
+$money = InvoiceMoney::project((int)$creditedInvoice->id);
+same([0,true,true], [$money['pool'],$money['settled'],$money['ownerHold']], 'The separate receipt is exactly settled but its owner is held');
+foreach ([true,false] as $advisory) {
+    $read = fn()=>RefundPayment::retiredSettled($credited->fresh(), HoldingLocks::take($creditedDomain->fresh(), advisory:$advisory));
+    $check(!($advisory ? $read() : DB::transaction($read)), 'Owner hold alone blocks retired settlement (advisory: '.(int)$advisory.')');
+}
 same([], $failures, 'Retired renewal choices and replacement billing respect completed settlement');
 $nativeSuccessful = true;
