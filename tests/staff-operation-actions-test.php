@@ -137,18 +137,16 @@ foreach(['uncertain','pending','held','rejected'] as $stateName){
 // Read actions leave ten audit entries available for financial/disposition recovery.
 $headroom=$held('staff-audit-headroom-placeholder.com');$history=array_fill(0,90,['key'=>'synthetic-prior']);$headroom->update(['policy'=>[...$headroom->policy,'staff_actions'=>$history]]);
 commerceReject(fn()=>$run($headroom->fresh(),'recheck'));$run($headroom->fresh(),'release');same(91,count($headroom->fresh()->policy['staff_actions']),'Read cap preserves local recovery headroom');
-// A saved gateway return still consumes current staff permission and a one-use review ticket before polling.
+// A saved gateway return offers no staff retry, even with a valid review.
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';
 $gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
 $returning=$held('staff-gateway-return-placeholder.com');
 DB::table('invoice_transactions')->where('invoice_id',$returning->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'receipt_staff_synthetic']);
 $run($returning,'refund');$key=$ticket($returning->fresh(),'credit');
-$staff->role->update(['permissions'=>array_values(array_diff($all,[StaffOperationReview::permission('credit')]))]);
+Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$returning->id])->assertActionHidden('credit');
 commerceReject(fn()=>$run($returning->fresh(),'credit',$key));
-$staff->role->update(['permissions'=>$all]);$run($returning->fresh(),'credit',$key);
-commerceReject(fn()=>$run($returning->fresh(),'credit',$key));
-same(1,MoneyReceiptGateway::$sends,'Reviewed recovery does not reserve a second return');
-same(2,count($returning->fresh()->policy['staff_actions']),'Refund and authorized poll each retain one audit entry');
+same(1,MoneyReceiptGateway::$sends,'Refused staff retry does not reserve a second return');
+same(1,count($returning->fresh()->policy['staff_actions']),'Only the original refund decision is audited');
 // Secondary refund feedback reads must not replace the original safe failure notification with an exception.
 $feedback=$held('staff-refund-feedback-placeholder.com');
 $storedFunding=$feedback->getRawOriginal('funding');$primaryFailures=0;$secondaryReads=0;$readFailure=false;

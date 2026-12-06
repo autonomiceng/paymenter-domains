@@ -59,6 +59,7 @@ final class StaffOperationReview
         // Credit eligibility reads the locked ledger.
         if($this->action==='credit'&&$op&&isset($op->funding['refund'])&&!ReceiptReturns::malformed($op)&&ReceiptReturns::settled($op,InvoiceMoney::load($l,(int)$op->invoice_id))){
             throw new StaffReviewRefused('This payment has already been returned.');}
+        if($this->action==='credit'&&$op&&ReceiptReturns::plans($op)){throw new StaffReviewRefused(self::CHANGED);}
         StaffReason::require($this->reason);
         if($op){$this->requireIdle($op);}
         $t=$this->decode();
