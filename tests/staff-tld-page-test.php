@@ -125,7 +125,8 @@ same(['label'=>'For sale','tone'=>'success','reason'=>null],TldFacts::salesState
 // The detail table shares page facts for prices, sellers and holders as accounts grow.
 $detailRead=static function($grants)use($enom):array{
     DB::flushQueryLog();DB::enableQueryLog();$html=TldFacts::accounts($enom,$grants);$queries=DB::getQueryLog();DB::disableQueryLog();
-    $counts=[];foreach(['domains_prices','domains_domains','domains_sales_policies','domains_accounts'] as $table){$counts[$table]=count(array_filter($queries,fn($q)=>($table==='domains_accounts'?str_starts_with($q['query'],'select * from "domains_accounts" '):str_contains($q['query'],'from "'.$table.'"'))));}
+    $counts=[];foreach(['domains_prices','domains_domains','domains_sales_policies','domains_accounts'] as $table){$counts[$table]=count(array_filter($queries,fn($q)=>($table==='domains_accounts'?preg_match('/^select [^()]+ from "domains_accounts" /',$q['query']):str_contains($q['query'],'from "'.$table.'"'))));}
+    $counts['full_accounts']=count(array_filter($queries,fn($q)=>str_starts_with($q['query'],'select * from "domains_accounts" ')));
     return [$html,$counts];
 };
 $grants=Staff::requireView();[, $twoAccounts]=$detailRead($grants);
@@ -138,10 +139,9 @@ foreach([1,2] as $i){
     foreach(Price::where('server_id',$enom->server_id)->get() as $price){$saved=$price->getRawOriginal();unset($saved['id']);$detailPrices[]=DB::table('domains_prices')->insertGetId([...$saved,...$binding]);}
 }
 [$detail,$fourAccounts]=$detailRead($grants);
-// Active snapshots use two account batches and three credential-fenced NameSilo fact reads.
-// Rendering more account rows must add no account, policy, holder or price queries.
+// Five account materializations, only one with the full checkpoint; no query growth.
 same($twoAccounts,$fourAccounts,'All detail query counts stay fixed as accounts grow');
-same(['domains_prices'=>1,'domains_domains'=>1,'domains_sales_policies'=>2,'domains_accounts'=>5],$fourAccounts,'Only the active batch and credential-fence reads remain');
+same(['domains_prices'=>1,'domains_domains'=>1,'domains_sales_policies'=>2,'domains_accounts'=>5,'full_accounts'=>1],$fourAccounts,'Only the active batch and credential-fence reads remain');
 expect(in_array('<Extra & 1>',array_column($detail,'name'),true),'Account names are kept as they are');
 $all=Paymenter\Extensions\Servers\Domains\Models\Tld::where('tld','com')->orderBy('server_id')->get();same($all->count(),count($detail),'One entry per bound account');
 foreach($all as $i=>$row){
@@ -174,9 +174,8 @@ DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>$e
 Auth::setUser($u);
 
 // Sync failed: the stored cause is shown as words, with the last good prices kept.
-DB::table('domains_observation_queues')->insert(['server_id'=>$enom->server_id,'account_fingerprint'=>$enom->account_fingerprint]);
 $syncFailureFixture=static function(?string $code,?string $at)use($enom,$now):void {
-    DB::table('domains_observation_queues')->where('server_id',$enom->server_id)->update([
+    DB::table('domains_accounts')->where('server_id',$enom->server_id)->update([
         'offer_work'=>json_encode(['catalogue_generation'=>\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation(),'feed_due'=>$now->modify('+1 day')->getTimestamp()]),
         'offer_feed_succeeded_at'=>$now->getTimestamp(),'offer_feed_failure'=>$code,
         'offer_feed_failed_at'=>$at===null?null:(new DateTimeImmutable($at))->getTimestamp()]);
@@ -199,7 +198,7 @@ $syncFailureFixture(null,null);
 same(null,TldFacts::syncFailure($enom->server_id),'Prices synced after the failure clear it');
 $syncFailureFixture('read_deadline','2026-10-18T12:30:00+00:00');
 same(['cause'=>"Registrar didn't answer in time",'timestamp'=>(new DateTimeImmutable('2026-10-18T12:30:00Z'))->getTimestamp(),'at'=>'Oct 18, 2026, 12:30 PM UTC'],TldFacts::syncFailure($enom->server_id),'A failure after the latest prices still shows');
-DB::table('domains_observation_queues')->where('server_id',$enom->server_id)->delete();
+DB::table('domains_accounts')->where('server_id',$enom->server_id)->update(['offer_work'=>null,'offer_feed_failure'=>null,'offer_feed_failed_at'=>null,'offer_feed_succeeded_at'=>null]);
 
 // No registrar for new orders.
 DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>null]);

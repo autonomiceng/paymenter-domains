@@ -33,7 +33,7 @@ $old=new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,false,fals
 $ports->apply(new FactsObserved($b,'com',$old),$revision());
 $ports->apply(Edit::seller($b,'com',['register']),$revision());
 // Reproduce the retained month-long queue entry from the demo, not a new cold facts request.
-$queue=DB::table('domains_observation_queues')->where('server_id',$server->id);
+$queue=DB::table('domains_accounts')->where('server_id',$server->id);
 $work=OfferState::decode((clone $queue)->value('offer_work'));
 $work['facts']['com']=['sold_only'=>true,'due_at'=>$old->freshUntil->getTimestamp(),'succeeded_at'=>$old->observedAt->getTimestamp(),'tries'=>0];
 $queue->update(['offer_work'=>OfferState::json($work)]);

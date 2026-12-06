@@ -75,7 +75,7 @@ final class OfferPublication
         $ids = array_values(array_unique(array_map(static fn ($s) => (int) $s->server_id, $seeds))); sort($ids, SORT_NUMERIC);
         $servers = $accounts = [];
         foreach ($ids as $id) { $servers[$id] = Server::whereKey($id)->lockForUpdate()->firstOrFail(); }
-        foreach ($ids as $id) { $accounts[$id] = Account::where('server_id', $id)->lockForUpdate()->sole(); }
+        foreach ($ids as $id) { $accounts[$id] = Account::where('server_id', $id)->lockForUpdate()->sole(Account::AUTHORITY_COLUMNS); }
         if (!isset($accounts[$binding->serverId])) { throw new \DomainException('Seller offer missing.'); }
         if ($seller && $command->actions !== [] && !$servers[$binding->serverId]->enabled) {
             throw new \DomainException('Seller account off.');

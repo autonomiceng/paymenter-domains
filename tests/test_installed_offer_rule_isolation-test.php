@@ -85,7 +85,7 @@ echo "Unreadable custom pricing is isolated across local publication, feed, sold
 
 // An overdue queued hint must not promise a check time that is already past.
 DB::table('domains_tlds')->where('id',$com->id)->update(['catalogue_facts'=>null]);
-$queue=DB::table('domains_observation_queues')->where('server_id',$binding->serverId);
+$queue=DB::table('domains_accounts')->where('server_id',$binding->serverId);
 $queued=OfferState::decode($queue->value('offer_work'));
 $queued['facts']['com']['due_at']=$now->getTimestamp()-60;$queue->update(['offer_work'=>OfferState::json($queued)]);
 [$sales,$row]=$table('com');same('Checking',$sales->status($row)['label'],'An overdue check shows the real queue state');

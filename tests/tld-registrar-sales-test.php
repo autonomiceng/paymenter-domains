@@ -14,7 +14,7 @@ $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $revision=static fn()=>$ports->readOffers(new Query($binding,['com'],'register'),Context::Staff)[0]->revision;
 $ports->apply(Edit::override($binding,'com',new Intent(sell:false,stops:['register','transfer'])),$revision());
 $ports->apply(Edit::seller($binding,'com',[]),$revision());
-$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings,static fn()=>null);
+$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
 $r=new Review($actor->id,$t->server_id,$t->id,'seller',Review::ticket($actor->id,$t->server_id,$t->id,'seller',StaffCommands::stamp($t->server_id,$t->id)),'Resume sales on this registrar');
 $commands->run($r,['seller'=>$t->server_id,'register'=>true,'transfer'=>true]);
 foreach(['register','transfer'] as $action){

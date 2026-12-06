@@ -23,8 +23,9 @@ final class FeedTurn
 
     public function run(int $server): string
     {
-        $account = Account::where('server_id', $server)->sole(); $b = AccountBindings::binding($account);
-        $credential = $this->credentials ? ($this->credentials)($b) : null;
+        $account = Account::where('server_id', $server)->sole(Account::AUTHORITY_COLUMNS); $b = AccountBindings::binding($account);
+        try { $credential = $this->credentials ? ($this->credentials)($b) : null; }
+        catch (ReadDeferred) { return 'read_deferred'; }
         $job = $this->claim($b);
         if (!$job) { return 'busy'; }
         $job->credentialRevision = $credential;
@@ -53,9 +54,9 @@ final class FeedTurn
         $job = null;
         $this->queue->edit($b, function ($q, $row) use (&$job): void {
             if ((int) $row->offer_lease > $this->at()) { return; }
-            $job = $row; $job->offer_claim = bin2hex(random_bytes(16)); $job->offer_feed_run++;
+            $job = $row; $job->offer_claim = bin2hex(random_bytes(16));
             $job->factsRead = OfferState::decode($row->offer_work)['facts'] ?? [];
-            $q->update(['offer_claim' => $job->offer_claim, 'offer_lease' => $this->at() + self::LEASE, 'offer_feed_run' => $job->offer_feed_run]);
+            $q->update(['offer_claim' => $job->offer_claim, 'offer_lease' => $this->at() + self::LEASE]);
         });
         return $job;
     }
@@ -70,7 +71,7 @@ final class FeedTurn
         }
         $this->republish($writer, $b, $work, $guard, $touched);
         // Republication can wake retained facts when reviewed authority changes.
-        $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_observation_queues')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
+        $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_accounts')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
         $this->checkFactsEvidence($b, $credential, $work);
         $t = $this->nextFacts($work);
         if (!empty($work['pending'])) {
@@ -97,9 +98,9 @@ final class FeedTurn
         try {
             $this->queue->save($b, $job, ['offer_work' => OfferState::json($work), 'offer_claim' => null, 'offer_lease' => 0]);
         } catch (\Throwable) {
-            // Superseded work releases only the claim/run it owns; no buffer or success changes.
-            DB::table('domains_observation_queues')->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
-                ->where('offer_claim', $job->offer_claim)->where('offer_feed_run', $job->offer_feed_run)
+            // Superseded work releases only the claim it owns; no buffer or success changes.
+            DB::table('domains_accounts')->where('server_id', $b->serverId)->where('account_fingerprint', $b->fingerprint)
+                ->where('offer_claim', $job->offer_claim)
                 ->update(['offer_claim' => null, 'offer_lease' => 0]);
         }
     }

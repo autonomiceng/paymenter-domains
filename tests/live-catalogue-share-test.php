@@ -95,7 +95,7 @@ foreach(['enom','namesilo'] as $provider){
     $attempts=0;config(['domains.provider_send_guard'=>static function()use(&$attempts):never{$attempts++;throw new RuntimeException('No send.');}]);
     $writer=new Writer(new Projection(new NativeCatalogue(new PriceCatalogue(new PricingRules))),$clock,static function():void{},static fn()=>false);
     foreach([RequestOrigin::Background,RequestOrigin::Interactive] as $origin){
-        $worker=$ports->worker($writer);$worker->sync($binding,$origin);$worker->tick(1);
+        $worker=$ports->worker($writer);$worker->sync($binding,$origin);$worker->accountTurn($binding->serverId);
         same(null,$worker->status($binding)['tried_at'],'Minute exhaustion defers '.$provider.' catalogue '.$origin->value.' before a feed attempt');
     }
     same(0,$attempts,'Minute exhaustion never reaches a physical send');config(['domains.provider_send_guard'=>null]);

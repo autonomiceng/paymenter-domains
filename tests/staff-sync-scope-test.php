@@ -15,29 +15,19 @@ same('Sync prices',SettingsActions::syncAll($server)->getModalHeading(),'The acc
 // The toast points at where the result shows; the worker sends no result notice, so it never promises one.
 same('You can keep working. Last updated on this page changes when it finishes.',SettingsActions::syncQueued((string)$t->tld),'The TLD page toast says where the result shows');
 same('You can keep working. Check sync progress on What you sell.',SettingsActions::syncQueued(null),'Elsewhere the toast points to What you sell');
-// The installed catalogue uses a valid review and refuses a changed retained queue binding.
 $livewire=new class {public array $mountedActions=['sync'];};
-expect(Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue::routed()!==null,'The routed refusal uses an installed catalogue');
-$queue=Illuminate\Support\Facades\DB::table('domains_observation_queues')->where('server_id',$server);
-$savedFingerprint=(clone $queue)->value('account_fingerprint');
-$queue->update(['account_fingerprint'=>hash('sha256','synthetic-stale-queue')]);
-$queueReads=0;$measureQueue=false;
-Illuminate\Support\Facades\DB::connection()->beforeExecuting(static function($query)use(&$queueReads,&$measureQueue):void {
-    if($measureQueue&&str_starts_with($query,'select')&&str_contains($query,'"domains_observation_queues"')){++$queueReads;}
-});
+Illuminate\Support\Facades\DB::statement("CREATE TRIGGER reject_sync BEFORE UPDATE OF offer_work ON domains_accounts BEGIN SELECT RAISE(ABORT, 'synthetic sync refusal'); END");
 try {
     foreach([(string)$t->tld,null] as $scope){
         $key=Review::ticket((int)Auth::id(),$server,null,'import',Review::stamp($server,null));
-        session()->forget('filament.notifications');$livewire->mountedActions=['sync'];$queueReads=0;$measureQueue=true;
+        session()->forget('filament.notifications');$livewire->mountedActions=['sync'];
         (SettingsActions::syncAll($server,tld:$scope)->getActionFunction())(['review_key'=>$key],$livewire);
         $notifications=session('filament.notifications',[]);same(1,count($notifications),'A routed refusal emits one notice');$notice=reset($notifications);
         same(["Couldn't sync prices",'danger'],[$notice['title'],$notice['status']],'A routed refusal emits danger without success');
-        $measureQueue=false;
-        same('Check this page, then try again. If it fails again, open System checks on the registrar account.',$notice['body'],'A routed queue refusal uses safe staff guidance');
-        expect($queueReads>0,'The valid review reaches retained observation work before its refusal');
+        same('Check this page, then try again. If it fails again, open System checks on the registrar account.',$notice['body'],'A routed sync refusal uses safe staff guidance');
         $history=Review::historyRows(App\Models\Server::findOrFail($server));$last=end($history);
-        same(['Sync TLD prices','completed'],[$last['action'],$last['phase']],'The review completed before the retained queue refused sync');
+        same(['Sync TLD prices','completed'],[$last['action'],$last['phase']],'The review completed before the account checkpoint refused sync');
         same([],$livewire->mountedActions,'A routed refusal clears mounted actions');
     }
-} finally {$measureQueue=false;$queue->update(['account_fingerprint'=>$savedFingerprint]);}
+} finally {Illuminate\Support\Facades\DB::statement('DROP TRIGGER reject_sync');}
 $nativeSuccessful=true;echo "Staff sync scope passed\n";

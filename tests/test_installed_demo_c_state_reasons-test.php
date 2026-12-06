@@ -37,7 +37,7 @@ $case('D01 complete selected terms count',function()use($t,$actor,$tlds){
 $case('D05 D06 feed absence and no seller',function()use($t,$actor,$now){
     $missing=Tld::where('tld','statefjj')->sole();
     DB::table('domains_sales_policies')->where('tld',$missing->tld)->update(['updated_at'=>$now->modify('-1 hour')]);
-    DB::table('domains_observation_queues')->updateOrInsert(['server_id'=>$t->server_id,'account_fingerprint'=>$t->account_fingerprint],['offer_feed_succeeded_at'=>$now->getTimestamp()+1]);
+    DB::table('domains_accounts')->where('server_id',$t->server_id)->update(['offer_feed_succeeded_at'=>$now->getTimestamp()+1]);
     $list=Livewire::actingAs($actor)->test(ListTlds::class)->searchTable($missing->tld)->instance();$col=$list->getTable()->getColumn('renewal')->record($list->getTableRecords()->first());
     $html=html_entity_decode((string)$col->formatState($col->getState()),ENT_QUOTES);
     expect(str_contains($html,'Not in the registrar\'s price feed; not for sale'),'Feed gap says why: '.strip_tags($html));
@@ -50,7 +50,8 @@ $case('D05 D06 feed absence and no seller',function()use($t,$actor,$now){
     expect(str_contains((string)$list->getTable()->getColumn('note')->record($rec)->getState(),TldFacts::NO_SELLER.'. '.TldFacts::FIXES[TldFacts::NO_SELLER]),'Note says it once with the next step');
 });
 $case('D02 automatic refresh times',function()use($t,$actor,$now){
-    DB::table('domains_observation_queues')->updateOrInsert(['server_id'=>$t->server_id,'account_fingerprint'=>$t->account_fingerprint],['offer_work'=>OfferState::json(['feed_due'=>$now->getTimestamp()+86400]),'offer_feed_succeeded_at'=>$now->getTimestamp(),'turn'=>0]);
+    DB::table('domains_accounts')->where('server_id',$t->server_id)->update(['offer_work'=>OfferState::json(['feed_due'=>$now->getTimestamp()+86400]),'offer_feed_succeeded_at'=>$now->getTimestamp()]);
+    DB::table('domains_observation_queues')->where('server_id',$t->server_id)->update(['turn'=>0]);
     $page=Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id]);$html=$page->html();expect(str_contains($html,'Last updated')&&str_contains($html,'Next update')&&!str_contains($html,'Sync prices to resume'),'Refresh facts and scheduled due time visible');expect(str_contains($html,'datetime="'.gmdate('c',$now->getTimestamp()).'"')&&str_contains($html,Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($now->getTimestamp()+86400)),'Account refresh times are exact, even when this ending has no separate read');
 });
 $case('D03 legacy TEST blocker',function()use($t){

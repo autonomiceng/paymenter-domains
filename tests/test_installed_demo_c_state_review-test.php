@@ -27,15 +27,15 @@ $case('unread feed retains real account cause',function()use($t,$now){
     DB::table('domains_sales_policies')->where('tld',$t->tld)->update(['updated_at'=>$now->modify('-1 hour'),'created_at'=>$now->modify('-1 hour')]);
     $queue=['server_id'=>$t->server_id,'account_fingerprint'=>$t->account_fingerprint];
     foreach(['read_deadline','catalogue_call_capacity','account_unavailable'] as $failure){
-        DB::table('domains_observation_queues')->updateOrInsert($queue,['offer_work'=>OfferState::json(['feed_due'=>$now->getTimestamp()+3600]),'offer_feed_succeeded_at'=>null,'offer_feed_failure'=>$failure]);
+        DB::table('domains_accounts')->where($queue)->update(['offer_work'=>OfferState::json(['feed_due'=>$now->getTimestamp()+3600]),'offer_feed_succeeded_at'=>null,'offer_feed_failure'=>$failure]);
         $fact=TldFacts::snapshot($t->fresh());$state=TldFacts::priceState($fact);
         expect(str_contains($state['cause'],'Price feed not read yet: '.TldFacts::syncCause($failure)),'Unread feed names '.$failure.': '.$state['cause']);
         same('danger',$state['tone'],'Selected unread cost stays red');
         same('Check registrar account',$fact['sales']['reason'],'Account blocker is not overridden');
     }
-    DB::table('domains_observation_queues')->where($queue)->update(['offer_feed_succeeded_at'=>$now->getTimestamp()-7200]);
+    DB::table('domains_accounts')->where($queue)->update(['offer_feed_succeeded_at'=>$now->getTimestamp()-7200]);
     $fact=TldFacts::snapshot($t->fresh());expect(!str_contains(TldFacts::priceState($fact)['cause'],"Not in the registrar's price feed"),'Success before selection is not proof of absence');
-    DB::table('domains_observation_queues')->where($queue)->update(['offer_feed_succeeded_at'=>$now->getTimestamp(),'offer_feed_failure'=>null]);
+    DB::table('domains_accounts')->where($queue)->update(['offer_feed_succeeded_at'=>$now->getTimestamp(),'offer_feed_failure'=>null]);
     $fact=TldFacts::snapshot($t->fresh());expect(str_contains(TldFacts::priceState($fact)['cause'],"Not in the registrar's price feed; not for sale"),'Success after selection proves a feed gap');
     DB::table('domains_sales_policies')->where('tld',$t->tld)->update(['updated_at'=>null,'created_at'=>null]);
     $fact=TldFacts::snapshot($t->fresh());expect(str_starts_with(TldFacts::priceState($fact)['cause'],'Price feed not read yet: Check registrar account.'),'A missing legacy selection timestamp cannot prove a feed gap');expect(!str_contains($fact['sales']['reason']??'',"Not in the registrar's price feed"),'Legacy sales status does not claim an unproved feed gap');

@@ -58,6 +58,13 @@ final class FoundationSchema extends TableSchema
                 $t->timestamp('updated_at')->nullable();
                 $t->json('catalogue_defaults')->nullable();
                 $t->json('balance_observation')->nullable();
+                $t->unsignedBigInteger('offer_feed_tried_at')->nullable();
+                $t->unsignedBigInteger('offer_feed_succeeded_at')->nullable();
+                $t->unsignedBigInteger('offer_feed_failed_at')->nullable();
+                $t->string('offer_feed_failure', 64)->nullable();
+                $t->json('offer_work')->nullable();
+                $t->string('offer_claim', 64)->nullable();
+                $t->unsignedBigInteger('offer_lease')->default(0);
                 $t->unique(['server_id']);
             },
         ];

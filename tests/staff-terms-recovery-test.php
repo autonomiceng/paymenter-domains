@@ -26,7 +26,7 @@ $feedFactories=0;
 $work=new OfferWork($ports->writer(),$clock,new AccountReadBudget($clock,25,25),static function()use($feed,&$feedFactories):PricedFeed{++$feedFactories;return $feed;},static fn()=>25);
 $active[StaffCatalogue::class]=new StaffCatalogue($ports,$clock,$work,static fn()=>true);$routing->setValue(null,$active);
 try {
-$facts=$t->catalogue_facts;$queue=DB::table('domains_observation_queues')->where('server_id',$binding->serverId);
+$facts=$t->catalogue_facts;$queue=DB::table('domains_accounts')->where('server_id',$binding->serverId);
 $state=['failed_at'=>$now->getTimestamp()-120,'failure'=>'read_failed','due_at'=>$now->getTimestamp()+120];
 $save=static function(array $state)use($queue):void{$queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>$state]])]);};
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);$save($state);

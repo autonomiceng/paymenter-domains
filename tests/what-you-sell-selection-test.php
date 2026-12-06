@@ -21,7 +21,7 @@ class SelectionSellPage extends WhatYouSell
     public function binding():?AccountBinding{return $this->account?\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$this->account)->sole()):null;}
 }
 Livewire::component('selection-sell-page',SelectionSellPage::class);
-$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings,static fn()=>null);
+$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
 Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed();
 $writes=new class($native,$sellers,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;app()->instance(StaffSettingsWrites::class,$writes);
 foreach(['net','org','info'] as $ending){$copy=$tlds[0]->fresh()->replicate();$copy->tld=$ending;$copy->catalogue_intent=null;$copy->save();}

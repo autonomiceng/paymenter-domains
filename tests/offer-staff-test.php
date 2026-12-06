@@ -17,7 +17,7 @@ require __DIR__.'/Support/offer-commerce.php';
 $fixture=offerCommerceFixture();extract($fixture);tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
-$staff=new StaffCommands($writer,$bindings,static function($b):void {expect(DB::transactionLevel()===0,'Local wake happens after commit');});
+$staff=new StaffCommands($writer,$bindings);
 $id=(int)$tlds[0]->id;
 $review=static function(string $action,?int $tld=null,?string $ticket=null)use($actor,$binding):Review {
     return new Review((int)$actor->id,$binding->serverId,$tld,$action,$ticket??Review::ticket((int)$actor->id,$binding->serverId,$tld,$action,StaffCommands::stamp($binding->serverId,$tld)),'Synthetic staff review');

@@ -77,9 +77,9 @@ final readonly class RuntimeWork
         OperationClaims::outside();if(!Schema::hasTable('domains_runtime_turns')){return;}
         // Producer enrollment can be absent after an operations-only deployment.
         if(!$operationsOnly){
-            foreach(Account::where(fn($q)=>$q->whereNotIn('server_id',ReminderSchedules::settings()->select('settingable_id'))
-                ->orWhereNotIn('server_id',DB::table('domains_observation_queues')->select('server_id')))->orderBy('server_id')->limit(8)->get() as $a){
-                $this->attempt('enrollment',function()use($a):void {ReminderSchedules::enroll((int)$a->server_id);Runtime::observations()->enroll((int)$a->server_id);},(int)$a->server_id);
+            $this->attempt('enrollment',fn()=>Account::enrollObservationTurns());
+            foreach(Account::whereNotIn('server_id',ReminderSchedules::settings()->select('settingable_id'))->orderBy('server_id')->limit(8)->get() as $a){
+                $this->attempt('enrollment',fn()=>ReminderSchedules::enroll((int)$a->server_id),(int)$a->server_id);
             }
         }
         foreach(Account::whereNotIn('server_id',DB::table('domains_runtime_turns')->select('server_id'))->orderBy('server_id')->limit(8)->get() as $a){
@@ -121,11 +121,6 @@ final readonly class RuntimeWork
             }
             $domains=Domain::where('server_id',$a->server_id)->where('id','>',$row->domain_cursor)->orderBy('id')->limit(25)->get();
             foreach($domains as $d){$this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id),(int)$d->id);$this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);$this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);}
-            $this->attempt('publication',function()use($a):void {
-                $scheduler=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed()
-                    ?? throw new \DomainException(FreshInstallation::MESSAGE);
-                $scheduler->wake(AccountBindings::binding($a));
-            },(int)$a->server_id);
             DB::table('domains_runtime_turns')->where('id',$row->id)->update(['operation_cursor'=>$ops->count()===25?$ops->last()->id:0,'domain_cursor'=>$domains->count()===25?$domains->last()->id:0,'finished_at'=>$this->clock->now()->getTimestamp()]);
         }
         if($operationsOnly){return;}

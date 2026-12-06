@@ -86,7 +86,7 @@ $writer = new Writer(new Projection(new NativeCatalogue(new PriceCatalogue(new P
     static function (): void {}, static fn () => false);
 $worker = $ports->worker($writer);
 foreach ([RequestOrigin::Background, RequestOrigin::Interactive] as $origin) {
-    $worker->sync($binding, $origin); $worker->tick(1);
+    $worker->sync($binding, $origin); $worker->accountTurn($binding->serverId);
     same(25, (int) DB::table('domains_read_budgets')->where('server_id', $binding->serverId)->value('used'), 'Catalogue '.$origin->value.' cannot reserve beyond our 25-read account minute ceiling');
     same(null, $worker->status($binding)['tried_at'], 'Exhausted catalogue minute defers before any feed attempt');
 }

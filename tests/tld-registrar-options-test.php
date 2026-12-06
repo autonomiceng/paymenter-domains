@@ -28,9 +28,7 @@ $renameSilo('abc','net');
 DB::table('domains_tlds')->where('id',$enom->id)->update(['catalogue_facts'=>OfferState::encodeFacts(
     new Facts(['register'=>[1],'renew'=>[1],'transfer'=>[1]],[],true,true,false,'synthetic',$now,$now->modify('+1 day')))]);
 $feed=static function(array $work=[],array $result=[])use($silo,$now):void {
-    DB::table('domains_observation_queues')->updateOrInsert(['server_id'=>$silo->server_id],[
-        'account_fingerprint'=>$silo->account_fingerprint,
-        'offer_work'=>OfferState::json(['catalogue_generation'=>CatalogueActivation::generation(),'feed_due'=>$now->modify('+1 day')->getTimestamp(),...$work]),
+    DB::table('domains_accounts')->where(['server_id'=>$silo->server_id])->update(['offer_work'=>OfferState::json(['catalogue_generation'=>CatalogueActivation::generation(),'feed_due'=>$now->modify('+1 day')->getTimestamp(),...$work]),
         'offer_feed_succeeded_at'=>null,'offer_feed_failed_at'=>null,'offer_feed_failure'=>null,...$result]);
 };
 $feed();
@@ -87,7 +85,7 @@ $open(staffUser([Staff::VIEW,Staff::POLICY,Review::permission('seller')]))->asse
 
 // A stale or forged selection reaches the command guard, not ModelNotFoundException or a generic toast.
 $commands=new Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands(
-    new Paymenter\Extensions\Servers\Domains\Catalogue\Writer(new Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings,static fn()=>null);
+    new Paymenter\Extensions\Servers\Domains\Catalogue\Writer(new Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
 $reviewClass=Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::class;
 $r=new $reviewClass($actor->id,$enom->server_id,$enom->id,'seller',$reviewClass::ticket($actor->id,$enom->server_id,$enom->id,'seller',
     Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::stamp($enom->server_id,$enom->id)),'Choose another registrar');

@@ -14,7 +14,7 @@ $source=new StaffCatalogue($ports,$clock);
 $broken=$tlds[0]->fresh()->replicate();$intent=OfferState::decode($broken->catalogue_intent);$intent['pricing_rule']=['mode'=>'fixed','round_up'=>'none'];
 $broken->fill(['tld'=>'invalid','catalogue_intent'=>OfferState::json($intent)])->save();
 $before=$broken->fresh()->getRawOriginal();$failures=[];
-$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings,static fn()=>null);
+$commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
 $review=static fn()=>new Review($actor->id,Review::ALL_ACCOUNTS,null,'default_pricing',Review::ticket($actor->id,Review::ALL_ACCOUNTS,null,'default_pricing',StaffCommands::stamp(Review::ALL_ACCOUNTS)), 'Change the default while retaining unreadable own pricing');
 try{
     $result=$commands->run($review(),['mode'=>'markup_amount','markup'=>'20.00','round_up'=>'none','fee_percent'=>'2.9','fee_fixed'=>'0.3']);

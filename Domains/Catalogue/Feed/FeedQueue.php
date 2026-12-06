@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 
-/** The account's row in the retained queue: locked edits, the claimed turn's fence and its saves. */
+/** The account checkpoint: locked edits, the claimed turn's fence and its saves. */
 final class FeedQueue
 {
     public function __construct(private readonly Clock $clock, private readonly ?\Closure $credentials = null,
@@ -29,40 +29,33 @@ final class FeedQueue
         self::outside();
         DB::transaction(function () use ($b, $edit): void {
             Server::whereKey($b->serverId)->lockForUpdate()->firstOrFail();
-            Account::where('server_id', $b->serverId)->lockForUpdate()->sole(); $this->fence($b); $this->account($b);
-            DB::table('domains_observation_queues')->insertOrIgnore(['server_id' => $b->serverId, 'account_fingerprint' => $b->fingerprint]);
-            $q = DB::table('domains_observation_queues')->where('server_id', $b->serverId);
-            $row = (clone $q)->lockForUpdate()->firstOrFail();
-            if ($row->account_fingerprint !== $b->fingerprint) { throw new \DomainException('Offer queue binding changed.'); }
-            if ($row->offer_work === null) { $row->offer_work = '{}'; $q->update(['offer_work' => '{}']); }
-            $edit($q, $row);
+            $account = Account::where('server_id', $b->serverId)->lockForUpdate()->sole(); $this->fence($b);
+            $b->requireMatch(AccountBindings::binding($account));
+            $edit(DB::table('domains_accounts')->where('server_id', $b->serverId), (object) $account->getRawOriginal());
         });
     }
     public function current(AccountBinding $b, object $job): void
     {
-        $this->fence($b); $this->account($b);
+        $this->fence($b);
+        $row = Account::where('server_id', $b->serverId)->lockForUpdate()->sole([...Account::AUTHORITY_COLUMNS, 'offer_claim', 'offer_lease']);
+        $b->requireMatch(AccountBindings::binding($row));
         if ($this->credentials && !hash_equals($job->credentialRevision, ($this->credentials)($b))) {
             throw new \DomainException('Offer work credentials changed.');
         }
-        $row = DB::table('domains_observation_queues')->where('server_id', $b->serverId)->lockForUpdate()->firstOrFail();
-        if ($row->account_fingerprint !== $b->fingerprint || $row->offer_claim !== $job->offer_claim
-            || (int) $row->offer_feed_run !== (int) $job->offer_feed_run || (int) $row->offer_lease <= $this->at()) {
+        if ($row->offer_claim !== $job->offer_claim || (int) $row->offer_lease <= $this->at()) {
             throw new \DomainException('Offer work superseded or expired.');
         }
     }
     public function save(AccountBinding $b, object $job, array $values): void
     {
-        $this->edit($b, function ($q) use ($b, $job, $values): void {
+        $this->edit($b, function ($q, $row) use ($b, $job, $values): void {
             $this->current($b, $job);
             if (isset($values['offer_work'])) {
                 // Hints may arrive outside locks while the provider read is in flight.
-                $stored = OfferState::decode((clone $q)->value('offer_work')); $next = OfferState::decode($values['offer_work']);
+                $stored = OfferState::decode($row->offer_work); $next = OfferState::decode($values['offer_work']);
                 $copied = $job->factsRead;
-                foreach ($next['facts'] ?? [] as $tld => $state) {
-                    // Keep hints promoted since the turn last read the facts unless it processed the entry.
-                    if (isset($stored['facts'][$tld], $copied[$tld]) && $state === $copied[$tld]) {
-                        $next['facts'][$tld] = $stored['facts'][$tld];
-                    }
+                foreach ($stored['facts'] ?? [] as $tld => $state) {
+                    if ($state !== ($copied[$tld] ?? null)) { $next['facts'][$tld] = $state; }
                 }
                 $next['facts'] = [...array_diff_key($stored['facts'] ?? [], array_flip($next['facts_removed'] ?? [])), ...($next['facts'] ?? [])];
                 unset($next['facts_removed']);
@@ -75,9 +68,9 @@ final class FeedQueue
             $q->update($values);
         });
     }
-    public function account(AccountBinding $b): Account
+    public function account(AccountBinding $b, bool $checkpoint = false): Account
     {
-        $a = Account::where('server_id', $b->serverId)->sole(); $b->requireMatch(AccountBindings::binding($a)); return $a;
+        $a = Account::where('server_id', $b->serverId)->sole($checkpoint ? ['*'] : Account::AUTHORITY_COLUMNS); $b->requireMatch(AccountBindings::binding($a)); return $a;
     }
     public function offerBinding(AccountBinding $b, Tld $t): void
     {

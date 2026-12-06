@@ -189,7 +189,7 @@ $checking->set('draft', [...$checking->get('draft'), ...$custom, 'server' => $ta
     ->call('reviewChanges')->assertHasNoErrors();
 same(State::Checking, SalesSetupReview::saleState($checking->get('review.rows.com')), 'Unread terms hold the planned sale');
 $receiptReason = 'Save transfer pricing pending registrar terms.';
-$checking->set('confirmation', ['reason' => $receiptReason]);
+$checking->set('confirmation', ['reason' => $receiptReason]); DB::table('domains_accounts')->where('server_id',$target->server_id)->update(['offer_work'=>'{}']);
 $log = Log::getFacadeRoot();
 $diagnostics = Mockery::mock(Psr\Log\LoggerInterface::class);
 $hintWarning = static fn ($message, $context) => ($context['tld'] ?? null) === 'com'
@@ -197,7 +197,7 @@ $hintWarning = static fn ($message, $context) => ($context['tld'] ?? null) === '
 $diagnostics->shouldReceive('warning')->byDefault();
 $diagnostics->shouldReceive('warning')->withArgs($hintWarning)->once()
     ->andThrow(new RuntimeException('Synthetic warning logger failure.'));
-DB::statement("CREATE TRIGGER reject_sales_terms_hint BEFORE INSERT ON domains_observation_queues
+DB::statement("CREATE TRIGGER reject_sales_terms_hint BEFORE UPDATE OF offer_work ON domains_accounts
     BEGIN SELECT RAISE(ABORT, 'fixture facts queue unavailable'); END");
 Log::swap($diagnostics);
 try {

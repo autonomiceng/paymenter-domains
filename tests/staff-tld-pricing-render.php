@@ -38,12 +38,12 @@ $render(SetUpSales::class, [], 'setup-review', $selection, static function ($tes
         ->set('draft.markup', '1.20')->set('draft.round_up', 'half')->call('reviewChanges')->assertHasNoErrors();
     same(['com', 'net'], array_keys($test->get('review.rows')), 'The capture includes the reviewed and refused TLDs');
 });
-DB::table('domains_observation_queues')->insert(['server_id'=>$enom->server_id,'account_fingerprint'=>$enom->account_fingerprint,
+DB::table('domains_accounts')->where('server_id',$enom->server_id)->update([
     'offer_work'=>json_encode(['catalogue_generation'=>\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation(),'feed_due'=>$now->modify('+1 day')->getTimestamp()]),
     'offer_feed_succeeded_at'=>$now->getTimestamp(),'offer_feed_failure'=>'catalogue_reader_unavailable',
     'offer_feed_failed_at'=>(new DateTimeImmutable('2026-10-18T13:05:00+00:00'))->getTimestamp()]);
 $render(WhatYouSell::class,['allTlds'=>true],'list-sync-failed');$render(ViewTld::class,['record'=>$enom->id],'tld-sync-failed');
-DB::table('domains_observation_queues')->where('server_id',$enom->server_id)->delete();
+DB::table('domains_accounts')->where('server_id',$enom->server_id)->update(['offer_work'=>null,'offer_feed_failure'=>null,'offer_feed_failed_at'=>null,'offer_feed_succeeded_at'=>null]);
 DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>null]);
 $render(WhatYouSell::class,['allTlds'=>true],'list-no-registrar');$render(ViewTld::class,['record'=>$enom->id],'tld-no-registrar');
 echo "TLDs & pricing catalogue, TLD detail and setup review captures rendered.\n";$nativeSuccessful=true;

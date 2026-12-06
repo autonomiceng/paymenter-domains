@@ -165,7 +165,7 @@ final class AccountBindings
     public function credentialRevision(AccountBinding $expected): string
     {
         try {
-            $account = Account::where('server_id', $expected->serverId)->sole();
+            $account = Account::where('server_id', $expected->serverId)->sole(Account::AUTHORITY_COLUMNS);
             $expected->requireMatch($this->binding($account));
             $credentials = $this->configuration($account, true);
             return $this->localEnrollmentRevision($account, $credentials);
@@ -343,7 +343,7 @@ final class AccountBindings
         $locked = DB::transactionLevel() > 0;
         $server = $this->server($expected->serverId, $locked);
         $query = Account::where('server_id', $expected->serverId);
-        $account = ($locked ? $query->lockForUpdate() : $query)->sole();
+        $account = ($locked ? $query->lockForUpdate() : $query)->sole(Account::AUTHORITY_COLUMNS);
         $expected->requireMatch($this->binding($account));
         $localRevision = $expected->registrarKey === 'namesilo' && (!$holding || LocalAccountEnrollment::enrolled($account)
             || $server->settings()->where('key', LocalAccountEnrollment::KEY)->exists());
@@ -351,6 +351,9 @@ final class AccountBindings
         if ($localRevision && $holding && !$locked) { return $this->offerCredentialRevision($expected); }
         $credentials = $this->configuration($account, true, $server);
         if ($localRevision) {
+            if (!$this->registry->localEnrollment($expected->registrarKey) && !LocalAccountEnrollment::enrolled($account)) {
+                throw new ReadDeferred('Local offer enrollment unavailable.');
+            }
             // #387 owns local enrollment and its opaque, persisted revision. No inferred fallback.
             if (!method_exists($this, 'credentialRevision')) { throw new \DomainException('Offer credential revision dependency unavailable.'); }
             $revision = $this->credentialRevision($expected);
@@ -368,7 +371,7 @@ final class AccountBindings
     public function offerCredentials(AccountBinding $expected, #[\SensitiveParameter] string $revision): array
     {
         if (!hash_equals($revision, $this->offerCredentialRevision($expected))) { throw new \DomainException('Offer credentials changed.'); }
-        $account = Account::where('server_id', $expected->serverId)->sole();
+        $account = Account::where('server_id', $expected->serverId)->sole(Account::AUTHORITY_COLUMNS);
         $expected->requireMatch($this->binding($account));
         $credentials = $this->configuration($account, true);
         // A rotation between the two local reads must not bind new credentials to an old feed.

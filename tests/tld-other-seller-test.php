@@ -41,15 +41,13 @@ expect($firstName !== '' && !str_contains($heading($first), $firstName), 'The ot
 expect(str_contains($heading(Tld::where('server_id', $second->serverId)->where('tld', 'com')->sole()), 'Synthetic second account'), 'The selling account row names its account');
 // The other account row's failed price read is not why it doesn't sell: another account takes new orders.
 DB::table('domains_prices')->where('server_id', $binding->serverId)->delete();
-DB::table('domains_observation_queues')->updateOrInsert(['server_id' => $binding->serverId, 'account_fingerprint' => $first->account_fingerprint],
-    ['offer_work' => OfferState::json(['feed_due' => $now->getTimestamp() + 3600]), 'offer_feed_succeeded_at' => null, 'offer_feed_failure' => 'account_unavailable']);
+DB::table('domains_accounts')->where(['server_id' => $binding->serverId, 'account_fingerprint' => $first->account_fingerprint])->update(['offer_work' => OfferState::json(['feed_due' => $now->getTimestamp() + 3600]), 'offer_feed_succeeded_at' => null, 'offer_feed_failure' => 'account_unavailable']);
 same('New orders go to Synthetic second account', $sales($first)['reason'], 'A failed read on the other account row still names the account that takes new orders');
 // A failed terms read on the selling account says it failed.
 $row = Tld::where('server_id', $second->serverId)->where('tld', 'com')->sole();
 DB::table('domains_tlds')->where('id', $row->id)->update(['catalogue_facts' => null]);
 same('Set to sell; checking registrar terms', $sales($row)['reason'], 'Terms not read yet are being checked');
-DB::table('domains_observation_queues')->updateOrInsert(['server_id' => $second->serverId, 'account_fingerprint' => $second->fingerprint],
-    ['offer_work' => OfferState::json(['facts' => ['com' => ['sold_only' => true, 'due_at' => $now->getTimestamp() + 3600, 'tried_at' => $now->getTimestamp(),
+DB::table('domains_accounts')->where(['server_id' => $second->serverId, 'account_fingerprint' => $second->fingerprint])->update(['offer_work' => OfferState::json(['facts' => ['com' => ['sold_only' => true, 'due_at' => $now->getTimestamp() + 3600, 'tried_at' => $now->getTimestamp(),
         'tries' => 1, 'failed_at' => $now->getTimestamp(), 'failure' => 'read_exception']]])]);
 same(TldFacts::TERMS_FAILED, $sales($row)['reason'], 'A failed terms read says it failed');
 $nativeSuccessful = true;

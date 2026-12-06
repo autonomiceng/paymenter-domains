@@ -26,7 +26,7 @@ $factAuthority=hash('sha256',OfferState::json(\Paymenter\Extensions\Servers\Doma
 $priceRows=DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->get();
 $policy=(array)DB::table('domains_sales_policies')->where('tld','com')->first();
 $defaults=DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults');
-$queue=DB::table('domains_observation_queues')->where('server_id',$binding->serverId);
+$queue=DB::table('domains_accounts')->where('server_id',$binding->serverId);
 $reset=static function()use($t,$original,$priceRows,$queue,$policy,$defaults,$binding,&$readable):void {
     $readable=true;\App\Models\Server::whereKey($binding->serverId)->update(['enabled'=>true]);
     DB::table('domains_sales_policies')->where('tld','com')->update($policy);
@@ -62,9 +62,9 @@ same('Checking',$cell['text'],'Missing facts queue their own read rather than as
 same('gray',$cell['tone'],'Automatic work is a waiting state');
 same($nextCheck($now->getTimestamp()),$html($cell['next']),'Waiting shows when the queued check is due');
 same('queued',$work->status($binding,'com')['state'],'The existing lazy-facts queue receives the hint');
-$queued=DB::table('domains_observation_queues')->where('server_id',$binding->serverId)->value('offer_work');
+$queued=DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('offer_work');
 [$again,$row]=nextTable();$again->cell($row,'register','cost');$again->cell($row,'register','price');$again->status($row);
-same($queued,DB::table('domains_observation_queues')->where('server_id',$binding->serverId)->value('offer_work'),'Repeated page and cell reads coalesce into one queue entry');
+same($queued,DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('offer_work'),'Repeated page and cell reads coalesce into one queue entry');
 same(0,$calls,'Staff rendering never resolves a provider or sends a request');
 // Existing retry dates survive repeated hints, so staff do not bypass the read budget/backoff.
 $retry=$now->getTimestamp()+120;
@@ -197,7 +197,7 @@ same($now->getTimestamp(),$work->status($binding)['due_at'],'Missing retained re
 
 } catch (Throwable $error) {$failures[]='Case 16: '.$error->getMessage();}
 // One table build shares the account price read across its actions: Register and Renew hints queue one sync.
-$syncs=0;$countSyncs=false;DB::listen(static function($q)use(&$syncs,&$countSyncs):void {if($countSyncs&&preg_match('/^update [`"]domains_observation_queues[`"]/i',$q->sql)){$syncs++;}});
+$syncs=0;$countSyncs=false;DB::listen(static function($q)use(&$syncs,&$countSyncs):void {if($countSyncs&&preg_match('/^update [`"]domains_accounts[`"]/i',$q->sql)){$syncs++;}});
 try {
 $reset();$clearPrice();DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_retained_annual_retail'=>null]);
 [$table,$row]=nextTable();$countSyncs=true;
@@ -381,7 +381,7 @@ $page=$source->page(collect([$nt]));
 same('ready',$source->nextSteps(collect([$nt]),[$key=>$page[$nt->id]],'register',1)[$key]['state'],'Current NameSilo TEST facts remain usable');
 $originalAccounts=$accounts=config('domains.namesilo_test.accounts');$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$ns->serverId)->sole();
 unset($accounts[$account->stable_identity]['facts'][$nt->tld]);config(['domains.namesilo_test.accounts'=>$accounts]);
-$nsQueue=DB::table('domains_observation_queues')->where('server_id',$ns->serverId);
+$nsQueue=DB::table('domains_accounts')->where('server_id',$ns->serverId);
 foreach([false,true] as $alreadyQueued){
     $nsQueue->update(['offer_work'=>OfferState::json($alreadyQueued?['facts'=>[$nt->tld=>['sold_only'=>true,'due_at'=>$now->getTimestamp()+86400]]]:[])]);
     $page=[];$table=new SellTable([$ns->serverId=>$ns],1,true,static function()use(&$page){return $page;},false,$source);
