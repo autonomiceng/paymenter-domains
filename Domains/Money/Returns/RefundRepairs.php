@@ -30,12 +30,13 @@ final class RefundRepairs
      * after a close has changed it. Returns true for bad money evidence, not pending gateway returns or dispute holds. */
     public static function finishLocked(?Operation $op,array $l,int $now,bool $release=false,bool $receipt=false,?bool $overdrawn=null): bool
     {
-        if(!$op||(!$receipt&&$op->state!=='rejected')){return false;}
+        if(!$op||(!$receipt&&$op->state!=='rejected'&&!$release)){return false;}
         if(ReceiptReturns::malformed($op)){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
         if(ReceiptReturns::plans($op)){
             $overdrawn=$release?InvoiceMoney::load($l,(int)$op->invoice_id)['overdrawn']:self::overdrawnLocked($op,$l);
         }
         if($overdrawn){self::recordLocked($op,$l['domain'],$now,$receipt);return true;}
+        if(!$receipt&&$op->state!=='rejected'){return false;}
         if($release&&($l['domain']->status==='departed'||in_array($op->safe_code,[UnpaidAcquisitionProof::CODE,'renewal_cancelled_unpaid',FundsWaits::RENEWAL_CLOSED],true))){return false;}
         if(($overdrawn===null&&!Schema::hasTable('domains_obligation_alerts'))||(!$receipt&&RefundCandidates::waitsForStaff($op))){return false;}
         $alerts=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)
