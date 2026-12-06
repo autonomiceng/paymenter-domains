@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/adoption-confirm.php';
+require_once __DIR__.'/Support/observation-work.php';
 use Livewire\Livewire;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\AdoptDomain;
@@ -9,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Adoption\RefusalCode;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain};
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionEnrollment, AdoptionReader, AdoptionRefused};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation};
+use Paymenter\Extensions\Servers\Domains\Holding\Adoption\{AdoptionCommit, AdoptionReader, AdoptionRefused};
 extract(adoptionCommitFixture()); staffPanel();
 app()->instance(AdoptionReader::class, $reader); app()->instance(AdoptionCommit::class, $commit); app()->instance(Clock::class, $clock);
 $viewOnly = staffUser([Staff::VIEW]); Livewire::actingAs($viewOnly)->test(AdoptDomain::class)->assertForbidden();
@@ -149,46 +151,16 @@ $page->callAction('readback', data: ['reason' => 'Rechecked after diagnostic fai
 
 $calls = count($wire->calls); $money = scenarioMoney();
 $page->mountAction('confirm'); expect(str_contains((string) $page->instance()->getMountedAction()->getModalDescription(), $expiry), 'Confirm modal reads the expiry instant in the named staff zone');
-// The own-class container seam injects a postcommit enrollment failure without changing native services.
-$enrollment = new class {
-    public array $ids = [];
-    public ?int $transactionLevel = null;
-    public ?string $state = null;
-    public function repair(int $id): void
-    {
-        $this->ids[] = $id;
-        $this->transactionLevel = DB::transactionLevel();
-        $this->state = Domain::findOrFail($id)->provenance;
-        throw new RuntimeException('private-enrollment-failure');
-    }
-};
-$clockSeen = null;
-app()->bind(AdoptionEnrollment::class, static function ($app, array $parameters) use (&$clockSeen, $enrollment) {
-    $clockSeen = $parameters['clock']; return $enrollment;
-});
-$handler = new class extends \Monolog\Handler\AbstractHandler {
-    public array $warnings = [];
-    public function handle(\Monolog\LogRecord $record): bool
-    {
-        if ($record->message !== 'Adoption enrollment deferred.') { return false; }
-        $this->warnings[] = $record->context;
-        throw new RuntimeException('private-logger-failure');
-    }
-};
-$logger = logger()->getLogger(); $logger->pushHandler($handler);
-try {
-    $page->setActionData(['verified' => true])->callMountedAction()->assertHasNoActionErrors()->assertSee('Imported')->assertSee('Renewal off')->assertSee('Expires Oct 20, 2027')
-        ->assertDontSee('Import not finished')->assertDontSee("can't tell if the import finished")->assertDontSee('private-enrollment-failure')->assertDontSee('private-logger-failure');
-} finally { $logger->popHandler(); app()->offsetUnset(AdoptionEnrollment::class); }
-same([Domain::sole()->id], $enrollment->ids, 'Failing enrollment was invoked for the committed holding');
-same(0, $enrollment->transactionLevel, 'Enrollment runs after the adoption transaction');
-same('adopted', $enrollment->state, 'Adoption is durable before enrollment fails');
-same($clock, $clockSeen, 'Container enrollment retains the confirmer clock');
-same([['domain_id' => Domain::sole()->id, 'exception_class' => RuntimeException::class]], $handler->warnings, 'Failed warning contains only safe identifiers');
-same('adopted', Domain::sole()->provenance, 'Double failure retains committed adoption');
-same(Domain::sole()->id, $page->get('adoptedId'), 'Page receives the committed domain despite double failure');
-same(null, $page->get('refusal'), 'Double failure is the adopted outcome, never a refusal');
+$page->setActionData(['verified' => true])->callMountedAction()->assertHasNoActionErrors()->assertSee('Imported')->assertSee('Renewal off')->assertSee('Expires Oct 20, 2027')
+    ->assertDontSee('Import not finished')->assertDontSee("can't tell if the import finished");
+$d=Domain::sole();
+same('adopted', $d->provenance, 'Wizard commits adoption');
+same($d->id, $page->get('adoptedId'), 'Page receives the committed domain');
+same(null, $page->get('refusal'), 'Adoption succeeds without refusal');
 same(1, Domain::count(), 'Wizard uses real confirmer'); same($calls+4, count($wire->calls), 'Confirmation checks registrar again'); same($money, scenarioMoney(), 'Wizard no financial fabrication');
+$observer=new DomainObservation($bindings,$clock,new AccountReadBudget($clock));
+observationFixtureScheduler($observer,$clock,activeFixturePorts($native))->tick(2);
+same([$d->domain,true],[$d->fresh()->observation['facts']['name']??null,$d->fresh()->observation['facts']['owned']??null],'Ordinary discovery reads the holding imported by staff');
 $page->assertActionHidden('confirm'); same(1, Domain::count(), 'Completed UI has no second confirm action');
 DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode([Staff::VIEW])]); $page->call('$refresh')->assertForbidden();
 $nativeSuccessful = true; echo "Native adoption wizard, stale refusal, safe browser state and permission rechecks passed\n";

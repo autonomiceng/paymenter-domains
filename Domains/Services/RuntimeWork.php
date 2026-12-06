@@ -5,7 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionEnrollment;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionLane,AcquisitionRetryProof};
@@ -131,7 +130,7 @@ final readonly class RuntimeWork
             }
             $this->attempt('producer',fn()=>app(DomainBilling::class)->sweep($a),(int)$a->server_id);
             $domains=Domain::where('server_id',$a->server_id)->where('id','>',$row->domain_cursor)->orderBy('id')->limit(25)->get();
-            foreach($domains as $d){if($d->provenance==='adopted'){$this->attempt('adoption_enrollment',fn()=>app(AdoptionEnrollment::class)->repair((int)$d->id),(int)$d->id);}$this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id),(int)$d->id);$this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);$this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);}
+            foreach($domains as $d){$this->attempt('acquisition_retirement',fn()=>app(AcquisitionRetirement::class)->inspect((int)$d->id),(int)$d->id);$this->attempt('native_identity',fn()=>NativeIdentityDiscrepancies::inspect($d,$this->clock->now()->getTimestamp()),(int)$d->id);$this->bill($d);$this->attempt('corrections',fn()=>$this->ports->corrections($d),(int)$d->id);}
             $this->attempt('publication',function()use($a):void {
                 $scheduler=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed()
                     ?? throw new \DomainException(FreshInstallation::MESSAGE);
