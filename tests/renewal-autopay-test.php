@@ -46,7 +46,6 @@ class DomainRenewalGateway extends MoneyReceiptGateway
         if (self::$mode === 'throws') { self::$openPayments[$invoice->id]='kept'; throw new RuntimeException('Synthetic lost response; private gateway details'); }
         if (self::$mode === 'false') {
             ExtensionHelper::addFailedPayment($invoice, 'AeStripe', $amount);
-            \App\Helpers\NotificationHelper::invoicePaymentFailedNotification($invoice->user, $invoice);
             return false;
         }
         if (self::$mode === 'pending') { self::$openPayments[$invoice->id]='kept'; }
@@ -107,6 +106,7 @@ foreach (['reserve','confirm'] as $stage) {
     $epochResults[$stage] = [$invoice->fresh()->status, count(DomainRenewalGateway::$calls)-$count];
 }
 same(['reserve'=>['pending',0],'confirm'=>['pending',0]], $epochResults, 'Off then On with the same card must not revive an issued debit');
+same([4,null,null],[DomainRenewalGateway::$generation,$beforeCharge,DomainRenewalGateway::$beforeConfirm],'Both revocations ran at their intended boundary');
 $d = $holder('once');
 $issueAttempts = 0; $issueFailures = 1; $issueDomain = $d->id;
 Operation::created(static function(Operation $row) use (&$issueAttempts, &$issueFailures, &$issueDomain): void {
@@ -176,7 +176,6 @@ same('pending', $failInvoice->fresh()->status, 'Failed charge leaves invoice pen
 same($notifications, Notification::count(), 'Unknown collection sends no payment-failed notification');
 expect($warnings && !str_contains(serialize($warnings),'private gateway details'),'Warning does not retain exception details');
 same('Not paid',RequestFacts::for($failOp,$grants)['invoice_state'],'Unresolved payment remains unpaid to staff');
-commerceReject(fn () => $cycles->retireUnpaid($failOp->id));
 commerceReject(fn () => $cycles->retireUnpaid($failOp->id));
 same('pending', $failInvoice->fresh()->status, 'Unknown charge cannot retire unpaid debt');
 ExtensionHelper::addPayment($failInvoice, null, $failOp->amount, transactionId:'late-unknown');
@@ -250,7 +249,7 @@ commerceReject(fn () => $cycles->retireUnpaid($submittedOp->id));
 ExtensionHelper::addProcessingPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Processing remains pending');
 ExtensionHelper::addFailedPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
-same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Later failure is never labelled charged');
+same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Failed native transaction is not settlement');
 commerceReject(fn () => $cycles->retireUnpaid($submittedOp->id));
 $si->refresh()->update(['status'=>'cancelled']);
 same('Cancelled', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Cancelled invoice state is current');
@@ -287,7 +286,7 @@ foreach (['no_agreement','foreign_agreement','gateway_disabled','gateway_missing
             };
         };
     }
-    $invoice = $billing->invoice($held->id); $row = $operation($invoice);
+    $billing->invoice($held->id);
     same($count, count(DomainRenewalGateway::$calls), 'Refusal makes no charge: '.$reason);
     $gateway->restore(); $gateway->update(['enabled'=>true]); $agreement->restore();
 }
