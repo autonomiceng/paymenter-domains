@@ -24,7 +24,8 @@ final class FeedTurn
     public function run(int $server): string
     {
         $account = Account::where('server_id', $server)->sole(Account::AUTHORITY_COLUMNS); $b = AccountBindings::binding($account);
-        $credential = $this->credentials ? ($this->credentials)($b) : null;
+        try { $credential = $this->credentials ? ($this->credentials)($b) : null; }
+        catch (ReadDeferred) { return 'read_deferred'; }
         $job = $this->claim($b);
         if (!$job) { return 'busy'; }
         $job->credentialRevision = $credential;

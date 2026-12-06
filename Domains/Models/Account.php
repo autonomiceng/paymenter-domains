@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class Account extends Model
 {
@@ -20,6 +21,16 @@ class Account extends Model
         'offer_feed_failed_at', 'offer_feed_failure'];
     protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults', 'balance_observation', ...self::CHECKPOINT];
     protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean', 'balance_observation' => 'array'];
+
+    /** Repair rotation metadata from retained membership, without admitting reads. */
+    public static function enrollObservationTurns(?int $server = null): void
+    {
+        $queue = DB::table('domains_observation_queues');
+        $missing = DB::table('domains_accounts')->whereNotIn('server_id', (clone $queue)->select('server_id'));
+        if ($server !== null) { $missing->where('server_id', $server); }
+        $rows = $missing->orderBy('server_id')->limit(8)->get(['server_id', 'account_fingerprint']);
+        $queue->insertOrIgnore($rows->map(static fn ($row): array => (array) $row)->all());
+    }
 
     public function authorityStampAttributes(): array
     { return array_diff_key($this->getRawOriginal(), array_fill_keys([...self::CHECKPOINT, 'balance_observation', 'updated_at'], true)); }

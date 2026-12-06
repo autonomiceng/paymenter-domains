@@ -17,16 +17,7 @@ final class OfferScheduler
         private readonly Clock $clock, private readonly \Closure $current) {}
     public static function routed(): ?self { return CallerRouting::resolve(self::class); }
     public function enroll(int $server): void
-    {
-        OperationClaims::outside();
-        DB::transaction(function () use ($server): void {
-            \App\Models\Server::whereKey($server)->lockForUpdate()->firstOrFail();
-            $a = Account::where('server_id', $server)->lockForUpdate()->sole(Account::AUTHORITY_COLUMNS);
-            ($this->current)($server);
-            // Enrollment only schedules the retained account; both turns validate its binding before work.
-            DB::table('domains_observation_queues')->insertOrIgnore(['server_id' => $server, 'account_fingerprint' => $a->account_fingerprint]);
-        });
-    }
+    { OperationClaims::outside(); Account::enrollObservationTurns($server); }
     public function sync(AccountBinding $b, RequestOrigin $origin = RequestOrigin::Interactive, ?int $expectedGeneration = null): void { $this->offers->sync($b, $origin, $expectedGeneration); }
     public function requestFacts(AccountBinding $b, string $tld): void { $this->offers->requestSoldFacts($b, $tld); }
     public function status(AccountBinding $b, ?string $tld = null): array { return $this->offers->status($b, $tld); }
@@ -36,11 +27,7 @@ final class OfferScheduler
     {
         OperationClaims::outside(); ($this->current)();
         if ($accounts < 1 || $accounts > 32) { throw new \InvalidArgumentException('Invalid account batch.'); }
-        // Discover missing holding enrollments.
-        foreach (Account::whereNotIn('server_id', DB::table('domains_observation_queues')->select('server_id'))
-            ->whereIn('server_id', \App\Models\Server::select('id'))->orderBy('server_id')->limit(8)->get(Account::AUTHORITY_COLUMNS) as $account) {
-            (new RuntimeDiagnostics($this->clock))->attempt('enrollment', fn () => $this->enroll((int)$account->server_id), (int)$account->server_id);
-        }
+        (new RuntimeDiagnostics($this->clock))->attempt('enrollment', fn () => Account::enrollObservationTurns());
         $rows = DB::transaction(function () use ($accounts): array {
             \App\Models\Server::where('extension', 'Domains')->orderBy('id')->lockForUpdate()->get();
             Account::orderBy('server_id')->lockForUpdate()->get(Account::AUTHORITY_COLUMNS);

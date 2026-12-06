@@ -351,6 +351,9 @@ final class AccountBindings
         if ($localRevision && $holding && !$locked) { return $this->offerCredentialRevision($expected); }
         $credentials = $this->configuration($account, true, $server);
         if ($localRevision) {
+            if (!$this->registry->localEnrollment($expected->registrarKey) && !LocalAccountEnrollment::enrolled($account)) {
+                throw new ReadDeferred('Local offer enrollment unavailable.');
+            }
             // #387 owns local enrollment and its opaque, persisted revision. No inferred fallback.
             if (!method_exists($this, 'credentialRevision')) { throw new \DomainException('Offer credential revision dependency unavailable.'); }
             $revision = $this->credentialRevision($expected);
