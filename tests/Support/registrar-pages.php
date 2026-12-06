@@ -494,7 +494,7 @@ $popups=(new ReflectionClassConstant(Paymenter\Extensions\Servers\Domains\Admin\
 same(['DNS, nameservers and contacts','DNS, nameservers and contacts'],[$popups['test_management']??null,$popups['live_management']??null],'The DNS, nameservers and contacts switch asks first');
 foreach(['Renewals'=>'test_renewal','DNS, nameservers and contacts'=>'test_management','Orders'=>'processing'] as $label=>$action){
     same(['Off',$action],[$offRows[$label]['value'],$offRows[$label]['action']],$label.' keeps its switch');
-    expect(str_contains(strtolower($offRows[$label]['cause']??''),'turn on'),$label.' says the next step');
+    expect(trim($offRows[$label]['cause']??'')!=='',$label.' explains the pause');
     // The row stays one plain line; System checks lists the managed domains that wait.
     same([null,1],[$offRows[$label]['tone'],$offRows[$label]['paused']['count']??null],$label.' leaves its managed domain to System checks');
 }

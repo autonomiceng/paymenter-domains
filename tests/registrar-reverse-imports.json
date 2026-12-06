@@ -22,7 +22,6 @@
   "Services\\NameSiloSandbox"
  ],
  "Admin/Support/RequestFacts.php": [
-  "Services\\EnomTestManagement",
   "Services\\EnomTestRegistration"
  ],
  "Admin/Support/SettingsActions.php": [
