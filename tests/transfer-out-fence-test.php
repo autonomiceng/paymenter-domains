@@ -7,25 +7,19 @@ use App\Helpers\ExtensionHelper;
 use App\Models\{BillingAgreement, Gateway, Invoice};
 use Illuminate\Support\Facades\{DB, Mail, Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, DomainBilling, DomainObservation, HoldingLocks, HolderPricing, NativeDomainGuard, ObligationAlerts, ObservationSchema, ReminderSchema, RenewalAutoPay};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, DomainBilling, DomainObservation, HoldingLocks, HolderPricing, NativeDomainGuard, ObligationAlerts, ObservationSchema, ReminderSchema};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
-class TransferFenceGateway
-{
-    public static int $calls=0;
-    public function __construct(array $settings) {}
-    public function charge(Invoice $invoice, $amount, BillingAgreement $agreement): bool
-    { same(0,DB::transactionLevel(),'Payment transport runs outside locks'); self::$calls++; return false; }
-}
-class_alias(TransferFenceGateway::class,'Paymenter\\Extensions\\Gateways\\TransferFenceDouble\\TransferFenceDouble');
+require __DIR__.'/Support/money-receipt.php';
+class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Queue::fake(); Mail::fake(); ObservationSchema::install(); ReminderSchema::install();
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 app()->instance(AccountBindings::class,$bindings);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $guard=new NativeDomainGuard(new HolderPricing($prices),$clock); $guard->boot();
-$billing=new DomainBilling($bindings,$guard,$clock,$caps??null); $auto=new RenewalAutoPay($clock);
+$billing=new DomainBilling($bindings,$guard,$clock,$caps??null); $auto=new \Paymenter\Extensions\Servers\Domains\Renewal\AutoPayAuthorization($clock);
 $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock));
-$gateway=Gateway::create(['name'=>'Synthetic','extension'=>'TransferFenceDouble','type'=>'gateway','enabled'=>true]);
+$gateway=Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
 $agreement=BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$gateway->id,'name'=>'Synthetic','external_reference'=>'synthetic']);
 foreach(['domains_billing_enabled','domains_manual_renewals_enabled'] as $key){$product->server->settings()->updateOrCreate(['key'=>$key],['value'=>true,'type'=>'boolean']);}
 $holder=static function(string $suffix)use($prepare,$reconcile,$agreement,$clock):Domain{
@@ -47,10 +41,10 @@ $alerts=static fn(Domain $d)=>DB::table('domains_obligation_alerts')->where('dom
 // The adapter's explicit foreign account answer proves owned=false, without any live provider call.
 $gone=$holder('gone'); $read($gone,'owner');
 same(false,$gone->fresh()->observation['facts']['owned'],'Definite not-in-account read saved');
-$money=$nativeMoney(); $count=TransferFenceGateway::$calls;
+$money=$nativeMoney(); $count=count(MoneyReceiptGateway::$renewalDispatches);
 foreach([null,$user] as $actor){$check(true,$refused(fn()=>$billing->invoice($gone->id,$actor)),'Proved absence refuses '.($actor?'manual':'scheduled').' new debt');}
 $check($money,$nativeMoney(),'Absent holding creates no invoice, credit settlement or payment');
-$check($count,TransferFenceGateway::$calls,'Absent holding schedules no gateway call');
+$check($count,count(MoneyReceiptGateway::$renewalDispatches),'Absent holding schedules no gateway call');
 $check(1,$alerts($gone)->count(),'Absence immediately alerts staff');
 $read($gone,'owner'); $check(1,$alerts($gone)->count(),'Repeated absence deduplicates staff review');
 // A complete sweep must retain this alert even without observation work rows.
@@ -82,17 +76,7 @@ $check(null,$auto->renewalAutoPayContext($invoice->id),'Absence withdraws an exi
 $check(false,DB::transaction(fn()=>$auto->renewalAutoPayStillAllowed($invoice->id,$context)),'Payment-time recheck refuses a previously frozen context');
 $clock->instant=$clock->now()->modify('-61 seconds'); $read($timeout); $check($context,$auto->renewalAutoPayContext($invoice->id),'Positive read restores the original unpaid obligation authority');
 
-// Model the invoice writer just before issued(): a valid debt exists, but Auto Pay has not been scheduled.
-$schedule=$holder('schedule'); $issued=$billing->invoice($schedule->id,$user);
-$op=Operation::where('invoice_id',$issued->id)->sole();
-$funding=$op->funding; unset($funding['auto_pay']);
-DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>encrypt(json_encode($funding),false)]);
-$read($schedule,'owner'); $count=TransferFenceGateway::$calls;
-DB::transaction(function()use($schedule,$op,$issued,$auto):void{
-    $l=HoldingLocks::take($schedule); $auto->issued($op->fresh(),$issued->fresh(),$l,true);
-});
-$check('skipped',$op->fresh()->funding['auto_pay']['status'],'Absence prevents scheduling Auto Pay on an already created debt');
-$check($count,TransferFenceGateway::$calls,'Schedule refusal makes no payment call');
+$schedule=$holder('schedule'); $read($schedule,'owner');
 
 // Keep paid invoice, item, payment and original operation bytes; absence never cancels or refunds them.
 $paid=$holder('paid'); $paidInvoice=$billing->invoice($paid->id,$user);
@@ -109,11 +93,8 @@ $evidence['record_failure']['identity']['generation']++;
 $evidence['facts']['generation']++;
 if(isset($evidence['renewal_ownership'])){$evidence['renewal_ownership']['identity']['generation']++;}
 $schedule->fresh()->update(['observation'=>$evidence]);
-DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>encrypt(json_encode($funding),false)]);
-DB::transaction(function()use($schedule,$op,$issued,$auto):void{
-    $l=HoldingLocks::take($schedule->fresh()); $auto->issued($op->fresh(),$issued->fresh(),$l,true);
-});
-$check('uncertain',$op->fresh()->funding['auto_pay']['status'],'A different generation negative proof does not block scheduling');
+$issued=$billing->invoice($schedule->id);
+$check(true,is_array($auto->renewalAutoPayContext($issued->id)),'A different generation negative proof does not block issued debt authority');
 
 // A pending acquisition is not expected in the account and keeps its original payment and request state.
 [$pending]=$prepare(placeholderComFixtureName('transfer-fence-pending-placeholder.com')); $pendingDomain=$pending->domain()->firstOrFail();

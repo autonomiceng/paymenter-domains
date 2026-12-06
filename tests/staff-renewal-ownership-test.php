@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts,RenewalAutoP
 $nativeSuccessful=false;
 staffPanel();$viewer=staffUser([Staff::VIEW]);Illuminate\Support\Facades\Auth::setUser($viewer);
 $money=$nativeMoney();$policy=$d->fresh()->renewal_policy;
-same(true,RenewalAutoPay::ready($d->fresh()->service),'The fenced domain retains its saved Auto Pay method');
+same(false,RenewalAutoPay::ready($d->fresh()->service),'Unsupported agreement cannot collect domain debt');
 $facts=DomainFacts::for($d->fresh());
 same(['Renewal','warning'],DomainFacts::ALERTS[RenewalOwnership::REVIEW]??null,'Departure review has its registered billing row and tone');
 same(true,$facts['Renewal']['alert']??false,'The fenced holding presents a registered Renewal alert');

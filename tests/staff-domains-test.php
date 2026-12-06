@@ -347,9 +347,6 @@ $excluded=[
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by What you sell.
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.
 ];
-// Auto Pay uses its own explicit labels in this class.
-preg_match_all("/'([a-z][a-z0-9_]*)'\\s*=>/",explode('public static function statuses()', $labelsSource, 2)[0],$autoPay);
-$excluded['RenewalAutoPay.php']=$autoPay[1];
 foreach(['Services','Holding','Renewal','Registrars/Dispatch','Management','Money'] as $folder){foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__).'/Domains/'.$folder)) as $file){
     if($file->getExtension()!=='php'){continue;}
     foreach(array_diff($inventory(file_get_contents($file->getPathname())),$excluded[$file->getBasename()]??[]) as $code){$emitted[$code][]=$file->getBasename();}

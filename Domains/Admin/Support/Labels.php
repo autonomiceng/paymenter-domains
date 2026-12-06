@@ -10,21 +10,6 @@ final class Labels
     /** The renewal check's catch-all: registrar facts moved during the check (a date boundary, a read, a rotation). It retries by itself, so it is not an account change. */
     public const RENEWAL_RECHECK='Not sent yet: registrar details changed during the check. It will retry automatically.';
     public const LEGACY_BALANCE_RECHECK='Not sent: checking this order again';
-    /** The Invoice sub-line on the request page. */
-    public static function autoPay(mixed $evidence): string
-    {
-        return match (is_array($evidence) ? ($evidence['status'] ?? null) : null) {
-            'submitted' => 'Auto Pay: submitted',
-            'charged' => 'Auto Pay: charged',
-            'declined' => 'Auto Pay: declined',
-            'skipped' => 'Auto Pay skipped'.(($skip = ['late_renewal_closed'=>'late renewal closed', 'manual_renewal'=>'manual renewal', 'currency'=>'not in USD',
-                'service_inactive'=>'service not active', 'renewal_off'=>'auto-renew off', 'owner_auto_renew_off'=>'auto-renew off', 'authority_changed'=>'account changed',
-                'invoice_settled'=>'already paid', 'no_agreement'=>'no saved payment method', 'foreign_agreement'=>'payment method belongs to another customer',
-                'gateway_missing'=>'gateway missing', 'gateway_disabled'=>'gateway off', 'agreement_changed'=>'payment method changed'][$evidence['reason'] ?? ''] ?? null) ? ': '.$skip : ''),
-            // Auto Pay never retries an unknown charge, so staff check the gateway before any other payment.
-            default => 'Auto Pay: result missing. Check your payment gateway for this charge before taking payment again.',
-        };
-    }
     /** Saved request status and cause. RequestFacts::reason adds what is true now. $ordersOff: Orders are off for this request's account. */
     public static function requestStatus(\Paymenter\Extensions\Servers\Domains\Models\Operation $op, bool $ordersOff=false, ?StaffGrants $grants=null): array
     {

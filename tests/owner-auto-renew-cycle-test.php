@@ -18,7 +18,6 @@ $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 // The independent catalogue facts must still be fresh when the paid renewal executes.
 activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),activeFixturePorts($bindings));$observeRenewalCost($binding);
 $invoice=$billing->invoice($d->id,$user);$op=Operation::where('invoice_id',$invoice->id)->sole();
-same('manual_renewal',$op->funding['auto_pay']['reason'],'Manual invoice never collects Auto Pay');
 same($invoice->id,$billing->invoice($d->id,$user)->id,'Duplicate request reuses manual debt');
 ExtensionHelper::addPayment($invoice,null,$op->amount);same('paid',$invoice->fresh()->status,'Owner payment funds invoice');
 $state->name=$d->domain;$state->price='8.00';$state->charge='8.00';

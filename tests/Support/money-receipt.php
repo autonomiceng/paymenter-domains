@@ -21,6 +21,9 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
         }
         return $ledger;
     }
+    public static array $renewalDispatches=[];
+    public function autoPayGeneration(\App\Models\User $user,bool $lock=false):int {return 0;}
+    public function chargeDomainsRenewal(\App\Models\Invoice $invoice):bool {self::$renewalDispatches[]=(int)$invoice->id;return false;}
     public function autoPayDefault(\App\Models\User $user,bool $lock=false):?array {return null;}
     public function lostDisputes(int $afterAt,string $afterKey,int $limit):array {return [];}
     public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}

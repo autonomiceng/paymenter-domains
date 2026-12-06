@@ -90,7 +90,7 @@ final class DomainStateInputs
     { $invoice = $this->invoices->get($id); return $invoice && (int) $invoice->user_id === (int) $d->user_id ? $invoice : null; }
     /** The newest payment attempt, from the same transaction batch as the renewal ledger. */
     public function paymentDeclined(Operation $cycle, Invoice $invoice): bool
-    { return ($cycle->funding['auto_pay_result']['status']??null)==='declined'||($this->latestAttempts[$invoice->id]??null)===\App\Enums\InvoiceTransactionStatus::Failed; }
+    { return ($this->latestAttempts[$invoice->id]??null)===\App\Enums\InvoiceTransactionStatus::Failed; }
     /** Invoice ids with a payment that succeeded or is processing, for OwnedDomains::order. */
     public function paying(): array { return $this->paying; }
     public function service(Domain $d): ?\App\Models\Service { return $this->services[$d->service_id] ?? null; }
