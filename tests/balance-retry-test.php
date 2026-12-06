@@ -183,12 +183,12 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 $delivery = \Paymenter\Extensions\Servers\Domains\Services\TransferPolling::schedule($op->fresh(),$clock->now()->getTimestamp())['next_read_at'];
                 $expectedDelay = \Paymenter\Extensions\Servers\Domains\Services\TransferPolling::delay(1);
             } else {
-                $delivery = $op->fresh()->policy['status_check']['next_at'] ?? $clock->now()->getTimestamp();
+                $check=$op->fresh()->policy['status_check']??null; $delivery=$check===null?$clock->now()->getTimestamp():$check['next_at'];
                 $expectedDelay = 300;
             }
             $wait=$delivery-$clock->now()->getTimestamp();
             same('reconciliation',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now()->setTimestamp((int)$delivery),true,true),'Sent work is selected for status recovery when due');
-            same([true,true],[in_array($sent,['pending','uncertain','running'],true),$wait<=$expectedDelay],$case.': the status check waits '.$wait.'s on its own pacing');
+            same([true,true],[in_array($sent,['pending','uncertain','running'],true),$delivery!==null&&$wait<=$expectedDelay],$case.': the status check waits '.$wait.'s on its own pacing');
             if($case==='sent_cap'){
                 same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'A refusal after sending retains the seal');
                 expect(!Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::candidate($op->fresh()),'Possibly sent work cannot retry for balance');

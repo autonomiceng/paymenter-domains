@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, RegistrarCheck, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, RegistrarCheck, RuntimeCandidates, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class, $clock); app()->instance(AccountBindings::class, $bindings);
 $settings = new StaffSettingsWrites($native, $sellers, $bindings);
@@ -67,7 +67,7 @@ $readUntilStopped = static function ($op, $completion, string $shape) use ($stat
         $completion->run($op->id); $clock->instant = $clock->now()->modify('+10 minutes');
         same($i, $op->fresh()->policy['renewal_polls'] ?? 0, "{$shape}: every completed check counts toward the limit");
     }
-    expect(!RegistrarCheck::scheduled($op->fresh()) && RegistrarCheck::stopped($op->fresh()), "{$shape}: checks stop at the limit");
+    expect(!RegistrarCheck::scheduled($op->fresh()) && RegistrarCheck::stopped($op->fresh()) && RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true)===null, "{$shape}: checks stop at the limit");
     same(State::NeedsReview, RequestFacts::state(RequestFacts::status($op->fresh())), "{$shape}: once checks stop the request no longer reads as checking");
     expect(RegistrarAnswers::ready($op->fresh(), $clock->now()), "{$shape}: once checks stop, Record answer appears");
     $calls = count($state->calls); $completion->run($op->id);

@@ -82,11 +82,11 @@ for ($cycle=0;$cycle<2;$cycle++) {
     same('pending',$sentRenewal->state,'No-ID renewal acknowledged after all required reads recover without staff release');
     same(8,count($wire->commands),'Full status, margin, flags and balance repeated before send');
     same($year.'-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement is not expiry');
-    $observeCompletedRenewal($year,(string)(902+$cycle));
+    if($cycle===0){$calls=$wire->calls;$unreadable=$completion->run($renewal->id);same([$calls,null],[$wire->calls,\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($unreadable,$clock->now(),true,true)],'No history means no wire or automatic wake');}$observeCompletedRenewal($year,(string)(902+$cycle));
     if($cycle===0){
         HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',900,86400,'namesilo_renewal_v1'));
         $ready=RenewalAttempt::of($renewal->fresh())->windowEnd()->getTimestamp()+900;
-        $before=RegistrarCheck::status($renewal->fresh());
+        same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($renewal->fresh(),$clock->now(),true,true),'New history makes the attempt due');$before=RegistrarCheck::status($renewal->fresh());
         $calls=$wire->calls;$early=$completion->run($renewal->id);
         $saved=$early->policy['status_check'];$after=RegistrarCheck::status($early);
         same([false,'deferred','scheduled',false],[

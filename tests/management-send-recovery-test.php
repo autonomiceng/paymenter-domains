@@ -120,7 +120,7 @@ $original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($origi
 $op=\Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d,$management,$driver);
 same('auto_renew_off',$op->action,'Automatic correction uses the frozen authorization');
 $state->fault='GetRenew';$management->run($op->id,$driver);
-for($i=1;$i<20;$i++){$management->reconcile($op->id,$driver);}
+for($i=1;$i<20;$i++){ $delay=$i===1?60:min(21600,300*2**min(7,$i-2)); same([null,null,'management_read'],array_map(fn($s)=>\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now()->modify('+'.$s.' seconds'),true,true),[0,$delay-1,$delay]),'Management read reservation paces wakes');$management->reconcile($op->id,$driver);}
 $sealed=$op->fresh()->attempt;$funding=$op->fresh()->funding;$payload=$op->fresh()->payload;
 $clock->instant=$clock->now()->modify('+6 hours');$before=count($state->calls);
 $state->fault = '';

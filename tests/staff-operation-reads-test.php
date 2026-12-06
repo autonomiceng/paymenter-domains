@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\CataloguePreview;
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, EnomTestRegistration, DomainObservation, ObservationSchema, ObservationWork, ReconciliationEvidence, RegistrarAnswers, RegistrarCheck, Refunds, RenewalReplacements, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSyncReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, EnomTestRegistration, DomainObservation, ObservationSchema, ObservationWork, ReconciliationEvidence, RegistrarAnswers, RegistrarCheck, RuntimeCandidates, Refunds, RenewalReplacements, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSyncReview};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt,RenewalCompletion};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,OperationSchema,OperationWriter,PurchaseFinalAnswer,ReadToken,StepKey};
@@ -89,7 +89,7 @@ Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$transportFailu
 [$lastPoll]=$prepare(placeholderComFixtureName('staff-last-read-placeholder.com'),'captured');
 $policy=$lastPoll->policy;$policy['reconciliation']['polls']=4;$lastPoll->update(['policy'=>$policy]);$observation->fault='wrong-charge';
 $reconcile->run($lastPoll->id);
-same(null,$lastPoll->fresh()->policy['status_check']['next_at'],'Exhausted reads promise no automatic retry');
+same([null,null],[$lastPoll->fresh()->policy['status_check']['next_at'],RuntimeCandidates::handler($lastPoll->fresh(),$clock->now(),true,true)],'Exhausted reads have no automatic wake');
 
 // Proven completion with retained execution/seal closes every operation-scoped action.
 expect((($check->fresh()->acquisitionAttempt()?->attempt() ?? [])['execution']??null)!==null,'Completed fixture retains a known send response');

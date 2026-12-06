@@ -21,7 +21,7 @@ same(3,count($GLOBALS['enomWire']['forms'])-$before,'Mid-reconciliation cap perm
 same('Registrar has not confirmed the result',Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::reason('enom_test_reconciliation_call_cap'),'Staff wording reflects cap recovery and possible sent Purchase');
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($reconcileCapOp->id);same($before,count($GLOBALS['enomWire']['forms']),'Duplicate reconciliation cannot resend Purchase or exceed cap');same('pending',$reconcileCapOp->fresh()->state,'Duplicate remains Processing');
 config(['domains.enom_test_sends_per_day'=>enomTestSendCount()+7]);
-$clock->at=$clock->at->setTimestamp(max($clock->now()->getTimestamp()+61,(int)($reconcileCapOp->fresh()->policy['status_check']['next_at']??0)));Cache::flush();
+$capCheck=$reconcileCapOp->fresh()->policy['status_check'];$clock->at=$clock->at->setTimestamp(max($clock->now()->getTimestamp()+61,(int)$capCheck['next_at']));Cache::flush();
 $GLOBALS['enomWire']['execFail']=true;$before=count($GLOBALS['enomWire']['forms']);$worker->operation($reconcileCapOp->id);$GLOBALS['enomWire']['execFail']=false;
 expect(count($GLOBALS['enomWire']['forms'])>$before,'Unrelated reconciliation failure consumes its reserved reads');
 same('reconciliation_required',$reconcileCapOp->fresh()->safe_code,'A later non-cap read failure clears the stale cap safe code');
@@ -29,7 +29,7 @@ same('reconciliation_required',$reconcileCapOp->fresh()->policy['reconciliation'
 config(['domains.enom_test_sends_per_day'=>enomTestSendCount()+8]);Cache::flush();
 $runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
 if($runtimeTurn){DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);}
-$clock->at=$clock->at->setTimestamp(max($clock->now()->getTimestamp(),(int)($reconcileCapOp->fresh()->policy['status_check']['next_at']??0)));
+$failedCheck=$reconcileCapOp->fresh()->policy['status_check'];expect($failedCheck['next_at']-$clock->now()->getTimestamp()>$capCheck['next_at']-$capCheck['at'],'Unavailable read increases the saved wait');$clock->at=$clock->at->setTimestamp($failedCheck['next_at']);
 $before=count($GLOBALS['enomWire']['forms']);Cache::flush();Queue::fake();(new RuntimeWork($clock,new RuntimePorts))->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$reconcileCapOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Runtime scheduler queues paused reconciliation without provider traffic');
