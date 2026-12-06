@@ -26,6 +26,7 @@ final class RegistrarCheck
     /** Set when an order history scan resolved more orders and has more to read: the next turn comes soon. */
     public bool $continued = false;
     public function __construct(private readonly Clock $clock) {}
+    private ?int $historyDue = null;
     private ?string $identity = null;
     private ?array $seen = null;
     private int $started = 0;
@@ -100,7 +101,7 @@ final class RegistrarCheck
                 if ($watch) { $next = max($now + 60, (int) $transferNext); }
                 else {
                     $continued = $this->continued && $outcome === 'checked';
-                    $next = $continued ? $now + 60 : max($now + 300, (int) DB::table('domains_runtime_operations')->where('operation_id', $op->id)->value('due_at'));
+                    $next = $continued ? $now + 60 : max($now + 300, $this->historyDue ?? 0, (int) DB::table('domains_runtime_operations')->where('operation_id', $op->id)->value('due_at'));
                     DB::table('domains_runtime_operations')->updateOrInsert(['operation_id' => $op->id], ['due_at' => $next, ...($continued ? ['attempts' => 0] : [])]);
                 }
             }
@@ -128,15 +129,22 @@ final class RegistrarCheck
     {
         $op->update(['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => $result]]);
     }
-    /** A lost reply that no accepted order history covers. Only the registrar's answer can settle it. */
+    /** A lost reply that no accepted order history covers or will cover after the listing delay. */
     public static function lostReply(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): bool
-    { return $op->action!=='transfer'&&$attempt->replyLost()&&!$attempt->historyAcceptance?->covers($attempt,$now); }
-    /** A NameSilo send with no order number, or no reply at all, before the order history can list the order. */
-    public static function historyPending(AttemptEvidence $attempt, \DateTimeImmutable $now): bool
+    { return $op->action!=='transfer'&&$attempt->replyLost()&&self::historyPendingUntil($op,$attempt,$now)===null&&!$attempt->historyAcceptance?->covers($attempt,$now); }
+    /** A NameSilo lost reply before the accepted order history can list the order. */
+    private static function historyPendingUntil(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): ?int
     {
         $history=$attempt->historyAcceptance;
-        return $attempt->binding->registrarKey==='namesilo'&&$history!==null
-            &&$now->getTimestamp()<$attempt->windowEnd->getTimestamp()+$history->lagSeconds;
+        if ($op->action==='transfer'||!$attempt->replyLost()||$attempt->binding->registrarKey!=='namesilo'||$history===null) { return null; }
+        $due=$attempt->windowEnd->getTimestamp()+$history->lagSeconds;
+        return $now->getTimestamp()<$due ? $due : null;
+    }
+    public function deferHistory(Operation $op, AttemptEvidence $attempt): bool
+    {
+        $this->historyDue=self::historyPendingUntil($op,$attempt,$this->clock->now());
+        if ($this->historyDue===null) { return false; }
+        $this->deferred='scheduled';return true;
     }
     /** Enom still reads the domain on a lost reply; a NameSilo lost reply has nothing to read. */
     public static function unreadable(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): bool
@@ -250,6 +258,9 @@ final class RegistrarCheck
             if ($op->account_fingerprint !== $account->account_fingerprint || $op->account_fingerprint !== $domain->account_fingerprint
                 || $op->authority_generation !== $domain->authority_generation) { return $check; }
             $attempt = ReconciliationEvidence::attempt($op, $domain, AccountBindings::binding($account), $known['server'] ?? null, $renewal);
+            if (self::historyPendingUntil($op,$attempt,$now)!==null) {
+                return ($check['outcome'] ?? null)==='awaiting_answer' ? ['outcome'=>'not_checked'] : ($check ?? ['outcome'=>'not_checked']);
+            }
             if (self::lostReply($op, $attempt, $now)) {
                 if (self::readBeforeAnswer($op->registrar_key) && !self::attempted($op)) { return ['outcome' => 'not_checked']; }
                 return [...($check ?? []), ...self::answerFacts($attempt, $renewal->sentAt())];

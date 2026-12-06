@@ -1,10 +1,12 @@
 <?php
 // NameSilo ordinary no-ID renewals and repeated final margin; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\WriteFeatures;
+use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, RegistrarCheck, WriteFeatures};
 
 require __DIR__.'/Support/namesilo-renewal-fixture.php';
 // Management for the holding's automatic corrections, over a registrar whose auto-renew starts on.
@@ -81,7 +83,21 @@ for ($cycle=0;$cycle<2;$cycle++) {
     same(8,count($wire->commands),'Full status, margin, flags and balance repeated before send');
     same($year.'-10-18',$holding->fresh()->provider_expires_at->format('Y-m-d'),'Acknowledgement is not expiry');
     $observeCompletedRenewal($year,(string)(902+$cycle));
-    if($cycle===0){ require __DIR__.'/Support/namesilo-renewal-readback.php'; }
+    if($cycle===0){
+        HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',900,86400,'namesilo_renewal_v1'));
+        $ready=RenewalAttempt::of($renewal->fresh())->windowEnd()->getTimestamp()+900;
+        $before=RegistrarCheck::status($renewal->fresh());
+        $calls=$wire->calls;$early=$completion->run($renewal->id);
+        $saved=$early->policy['status_check'];$after=RegistrarCheck::status($early);
+        same([false,'deferred','scheduled',false],[
+            ($before['outcome']??null)==='awaiting_answer',$saved['outcome'],$saved['reason'],($after['outcome']??null)==='awaiting_answer',
+        ],'Accepted history lag defers renewal and neither status read asks for a registrar answer');
+        expect($saved['next_at'] >= $ready,'Renewal next read is scheduled after the accepted history lag');
+        same($saved['next_at'],(int)DB::table('domains_runtime_operations')->where('operation_id',$renewal->id)->value('due_at'),'Saved next check matches runtime work');
+        same([$calls,0],[$wire->calls,$early->policy['renewal_polls']??0],'History lag consumes neither a provider read nor a poll');
+        $clock->instant=$clock->now()->setTimestamp($saved['next_at']);
+        require __DIR__.'/Support/namesilo-renewal-readback.php';
+    }
     $completeRenewal($renewal);
 }
 same(2,$writes,'Repeated cycles send once each');

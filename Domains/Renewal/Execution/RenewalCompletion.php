@@ -36,6 +36,7 @@ final readonly class RenewalCompletion
                 $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true);
                 $attempt = ReconciliationEvidence::attempt($op, $l['domain'], AccountBindings::binding($l['account']));
                 HistoryResumption::apply($op, $attempt, $this->clock->now());
+                if ($check->deferHistory($op, $attempt)) { return null; }
                 if (RegistrarCheck::lostReply($op, $attempt, $this->clock->now())) {
                     $check->answer = RegistrarCheck::answerFacts($attempt, $attempt->windowStart);
                     // No read can find a captured charge that history no longer covers: the audited read is used up as unavailable.

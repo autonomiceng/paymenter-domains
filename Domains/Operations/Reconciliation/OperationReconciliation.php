@@ -52,9 +52,8 @@ final class OperationReconciliation
                 $binding = $this->authority($op, $domain, $all, $funding, $server, $account, $followup);
                 $attempt = ReconciliationEvidence::attempt($op, $domain, $binding);
                 if (HistoryResumption::apply($op, $attempt, $this->clock->now())) { $op->refresh(); }
+                if ($check->deferHistory($op, $attempt)) { return null; }
                 if (RegistrarCheck::lostReply($op, $attempt, $this->clock->now())) {
-                    // NameSilo's order history does not list the order yet. Wait for it; nobody needs to ask NameSilo.
-                    if (RegistrarCheck::historyPending($attempt, $this->clock->now())) { $check->deferred = 'scheduled'; return null; }
                     $check->answer = RegistrarCheck::answerFacts($attempt, $sealed->facts->sealedAt);
                     // Enom can still read the domain before staff ask for a case; NameSilo waits for its answer.
                     if (!RegistrarCheck::readBeforeAnswer($attempt->binding->registrarKey)) { return null; }
