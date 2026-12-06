@@ -200,7 +200,7 @@ final class RegistrarFacts
     /** When the registrar's prices were last read, as a timestamp. */
     public static function lastSync(int $server): ?int
     {
-        $account=Account::where('server_id',$server)->first();if(!$account){return null;}
+        $account=Account::where('server_id',$server)->first(['account_fingerprint','offer_feed_succeeded_at']);if(!$account){return null;}
         $key=['server_id'=>$server,'account_fingerprint'=>$account->account_fingerprint];
         // Worker turns also run when there is no registrar read. Only completed price reads belong here.
         $at=Price::where($key)->max('observed_at');$price=$at?\Carbon\CarbonImmutable::parse($at)->getTimestamp():0;

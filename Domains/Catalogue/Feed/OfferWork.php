@@ -83,7 +83,7 @@ final class OfferWork
     public function status(AccountBinding $binding, ?string $tld = null): array
     {
         $this->queue->fence($binding); $row = $this->queue->account($binding, true);
-        $work = OfferState::decode($row?->offer_work);
+        $work = OfferState::decode($row->offer_work);
         if ($this->generation !== null && ($work['catalogue_generation'] ?? null) !== $this->generation) { return ['state' => 'queued']; }
         $failure = empty($work['local_failure']) ? [] : ['state' => 'retrying', 'failure' => $work['local_failure'],
             'local_failure' => true, 'failed_at' => $work['local_failed_at'], 'due_at' => null];
@@ -102,7 +102,7 @@ final class OfferWork
             return [...$state, 'state' => $status,
                 'due_at' => $state['due_at'] ?? null];
         }
-        if (!$row || $row->offer_work === null) { return ['state' => 'idle']; }
+        if ($row->offer_work === null) { return ['state' => 'idle']; }
         return ['state' => (int) $row->offer_lease > $this->at() ? 'running' : (!empty($work['pending']) || ($work['feed_due'] ?? PHP_INT_MAX) <= $this->at() ? 'queued' : (!empty($row->offer_feed_failure) ? 'retrying' : 'ready')),
             'tried_at' => $row->offer_feed_tried_at, 'succeeded_at' => $row->offer_feed_succeeded_at,
             'failed_at' => $row->offer_feed_failed_at, 'failure' => $row->offer_feed_failure,

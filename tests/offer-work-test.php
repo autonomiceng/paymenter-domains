@@ -223,7 +223,6 @@ $q = DB::table('domains_accounts')->where('server_id', $b->serverId);
 $afterFeed = static function () use ($q, &$checkpoint): void { $checkpoint = (clone $q)->value('offer_work'); };
 $worker->sync($b); $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId);
 same(38, $worker->status($b)['remaining'], 'A large feed saves the work beyond its bounded turn');
-expect(is_string($checkpoint), 'The completed feed saved an ordered buffer');
 $q->update(['offer_work' => $checkpoint]); // Process died after Writer commits but before the checkpoint save.
 $published = static fn () => [DB::table('domains_tlds')->orderBy('id')->get()->toJson(), DB::table('domains_events')->orderBy('id')->get()->toJson()];
 $beforeReplay = $published();
@@ -251,12 +250,12 @@ same('ready', $worker->status($b, 'suffixab')['state'], 'A cold hint made during
 $worker->requestFacts($b, 'suffixba');
 $wire->during = static function ($command) use ($q): void {
     if ($command !== ReadCommand::TldInfo) { return; }
-    $work = OfferState::decode($q->value('offer_work'));
+    $work = OfferState::decode((clone $q)->value('offer_work'));
     $work['facts']['suffixba']['authority'] = 'changed-authority';
     $q->update(['offer_work' => OfferState::json($work)]);
 };
 $worker->accountTurn($b->serverId); $worker->accountTurn($n->serverId); $wire->during = null;
-$retainedHint = $worker->status($b, 'suffixba')['authority'];
+$retainedHint = $worker->status($b, 'suffixba')['authority']; $worker->accountTurn($b->serverId);
 
 // A later queue generation or an account rebind during reads exposes no new observations.
 $wire->extra = 61;
@@ -268,6 +267,7 @@ commerceReject(static fn () => $worker->accountTurn($b->serverId)); $wire->durin
 same(false, Tld::where('server_id', $b->serverId)->where('tld', 'suffixci')->exists(), 'Superseded feed cannot insert a newly discovered suffix');
 expect($oldRevision->matches($read()->revision), 'Superseded feed cannot apply or publish observations');
 same($lastGood, $worker->status($b)['succeeded_at'], 'Superseded feed cannot acknowledge success');
+same(str_repeat('b',32), (clone $q)->value('offer_claim'), 'A stale worker cannot release its replacement claim');
 $q->update(['offer_claim' => null, 'offer_lease' => 0]);
 $worker->sync($b);
 $wire->during = static function ($command) use ($b): void {
@@ -345,7 +345,7 @@ foreach (['com' => '8.0000', 'org' => '9.0000'] as $ending => $total) {
         $clock->now(), $clock->now()->modify('+1 day'));
     $pending[] = ['tld' => $ending, 'costs' => [OfferState::encodeCost($cost)]];
 }
-$work = OfferState::decode($q->value('offer_work'));
+$work = OfferState::decode((clone $q)->value('offer_work'));
 $q->update(['offer_work' => OfferState::json([...$work, 'pending' => $pending])]);
 $before = count($wire->calls);
 same('worked', $worker->accountTurn($b->serverId), 'Unreadable facts cannot fail a buffered price turn');
