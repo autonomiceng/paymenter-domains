@@ -125,7 +125,7 @@ same(['label'=>'For sale','tone'=>'success','reason'=>null],TldFacts::salesState
 // The detail table shares page facts for prices, sellers and holders as accounts grow.
 $detailRead=static function($grants)use($enom):array{
     DB::flushQueryLog();DB::enableQueryLog();$html=TldFacts::accounts($enom,$grants);$queries=DB::getQueryLog();DB::disableQueryLog();
-    $counts=[];foreach(['domains_prices','domains_domains','domains_sales_policies','domains_accounts'] as $table){$counts[$table]=count(array_filter($queries,fn($q)=>($table==='domains_accounts'?(str_contains($q['query'],'from "domains_accounts" ')&&(str_starts_with($q['query'],'select * ')||str_contains($q['query'],'"catalogue_defaults"'))):str_contains($q['query'],'from "'.$table.'"'))));}
+    $counts=[];foreach(['domains_prices','domains_domains','domains_sales_policies','domains_accounts'] as $table){$counts[$table]=count(array_filter($queries,fn($q)=>($table==='domains_accounts'?preg_match('/^select [^()]+ from "domains_accounts" /',$q['query']):str_contains($q['query'],'from "'.$table.'"'))));}
     $counts['full_accounts']=count(array_filter($queries,fn($q)=>str_starts_with($q['query'],'select * from "domains_accounts" ')));
     return [$html,$counts];
 };
