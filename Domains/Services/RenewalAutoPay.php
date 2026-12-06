@@ -3,11 +3,11 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use App\Models\{BillingAgreement, Gateway, Service, User};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use App\Models\{BillingAgreement, Gateway, Service, User};
 
 /** Read-only consent display. */
-final class RenewalAutoPay
+final readonly class RenewalAutoPay
 {
     /** Whether the service has an owned, supported and enabled saved payment method. */
     public static function ready(?Service $service): bool
@@ -22,13 +22,13 @@ final class RenewalAutoPay
     {
         if (!$user) { return false; }
         try {
-            $gateways = Gateway::where('enabled', true)->get()->filter(StripeGateway::known(...));
+            $gateways = Gateway::where('enabled', true)->get();
             foreach ($gateways as $gateway) {
-                if (StripeGateway::checked($gateway)->consent($user)) { return true; }
+                if (StripeGateway::known($gateway) && StripeGateway::checked($gateway)->consent($user)) { return true; }
             }
             return $user->services()->whereNull('subscription_id')->where('status', 'active')->where('price', '>', 0)
                 ->whereDoesntHave('cancellation')->whereHas('plan', fn ($q) => $q->where('type', 'recurring'))
-                ->whereIn('billing_agreement_id', BillingAgreement::where('user_id', $user->id)->whereIn('gateway_id', $gateways->pluck('id'))->select('id'))
+                ->whereIn('billing_agreement_id', BillingAgreement::where('user_id', $user->id)->whereIn('gateway_id', $gateways->filter(StripeGateway::known(...))->pluck('id'))->select('id'))
                 ->exists();
         } catch (\Throwable) { return false; }
     }

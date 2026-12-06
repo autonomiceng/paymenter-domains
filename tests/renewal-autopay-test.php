@@ -20,6 +20,7 @@ class DomainRenewalGateway extends MoneyReceiptGateway
     public static $during = null, $beforeConfirm = null;
     public static int $generation = 0;
     public function autoPayGeneration(\App\Models\User $user, bool $lock = false): int { return self::$generation; }
+    // The same test can run against the pre-cut revision without a production compatibility path.
     public static function authority(): object {
         $published = \Paymenter\Extensions\Servers\Domains\Renewal\AutoPayAuthorization::class;
         return app(is_file(__DIR__.'/../Domains/Renewal/AutoPayAuthorization.php') ? $published : RenewalAutoPay::class);
@@ -36,6 +37,7 @@ class DomainRenewalGateway extends MoneyReceiptGateway
     public function charge(Invoice $invoice, $amount, BillingAgreement $agreement): bool
     {
         same(0, DB::transactionLevel(), 'Gateway is outside all financial locks');
+        if (self::$mode === 'missed') { throw new RuntimeException('Synthetic missed reservation'); }
         $op = Operation::where('invoice_id', $invoice->id)->sole();
         $authority = self::authority(); $context = $authority->renewalAutoPayContext($invoice->id);
         if (!$context) { return false; }
@@ -82,6 +84,10 @@ $paidProof = static function (Operation $op): RenewalReservation {
 };
 $credit = Credit::create(['user_id'=>$user->id, 'currency_code'=>'USD', 'amount'=>'0.00']);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
+// Native failure notification is exercised with its real helper and an enabled synthetic app template.
+NotificationTemplate::updateOrCreate(['key'=>'invoice_payment_failed'], ['enabled'=>true,
+    'subject'=>'Synthetic failure', 'body'=>'Synthetic failure', 'in_app_title'=>'Synthetic payment failed',
+    'in_app_body'=>'Pay invoice manually', 'mail_enabled'=>'never', 'in_app_enabled'=>'force']);
 // The same saved agreement can be selected again after consent is withdrawn. Only its epoch changes.
 $beforeCharge = null;
 Operation::created(static function (Operation $row) use (&$beforeCharge): void {
@@ -105,8 +111,29 @@ foreach (['reserve','confirm'] as $stage) {
     $count = count(DomainRenewalGateway::$calls); $invoice = $billing->invoice($revoked->id);
     $epochResults[$stage] = [$invoice->fresh()->status, count(DomainRenewalGateway::$calls)-$count];
 }
-same(['reserve'=>['pending',0],'confirm'=>['pending',0]], $epochResults, 'Off then On with the same card must not revive an issued debit');
+// A missed dispatch before AE reserves leaves the invoice payable, still sends the finalized notice,
+// and never turns a later billing pass into a delayed first debit.
+$missed = $holder('missed'); DomainRenewalGateway::$mode='missed'; $count=count(DomainRenewalGateway::$calls);
+$finalized=[]; Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Finalized::class,function($e)use(&$finalized){$finalized[]=(int)$e->invoice->id;});
+$missedInvoice=$billing->invoice($missed->id); DomainRenewalGateway::$mode='paid'; $billing->invoice($missed->id);
+$epochResults['missed']=[$missedInvoice->fresh()->status,$missedInvoice->transactions()->count(),count(DomainRenewalGateway::$calls)-$count,$finalized===[(int)$missedInvoice->id]];
+$declined = $holder('declined'); DomainRenewalGateway::$mode = 'false';
+$count = count(DomainRenewalGateway::$calls); $notifications = Notification::count();
+$finalized = [];
+$di = $billing->invoice($declined->id); $declinedOp = $operation($di);
+$billing->invoice($declined->id); $billing->invoice($declined->id);
+$epochResults['refusal']=[$di->fresh()->status,count(DomainRenewalGateway::$calls)-$count,Notification::count()-$notifications,$finalized===[(int)$di->id]];
+DomainRenewalGateway::$mode='paid'; $count=count(DomainRenewalGateway::$calls);
+$unsupported=$holder('unsupported'); $otherGateway=Gateway::create(['name'=>'Other','extension'=>'OtherSaved','type'=>'gateway','enabled'=>true]);
+class_alias(DomainRenewalGateway::class,'Paymenter\\Extensions\\Gateways\\OtherSaved\\OtherSaved');
+$otherCard=BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$otherGateway->id,'name'=>'Other','external_reference'=>'synthetic']);
+$unsupported->service->update(['billing_agreement_id'=>$otherCard->id]); $ui=$billing->invoice($unsupported->id);
+$epochResults['unsupported']=[$ui->fresh()->status,count(DomainRenewalGateway::$calls)-$count,DomainRenewalGateway::authority()->renewalAutoPayContext($ui->id)];
+same(['reserve'=>['pending',0],'confirm'=>['pending',0],'missed'=>['pending',0,0,true],
+    'refusal'=>['pending',1,1,true],'unsupported'=>['pending',0,null]],$epochResults,
+    'Consent, missed dispatch, one refusal notice and unsupported debt: '.json_encode($epochResults));
 same([4,null,null],[DomainRenewalGateway::$generation,$beforeCharge,DomainRenewalGateway::$beforeConfirm],'Both revocations ran at their intended boundary');
+DomainRenewalGateway::$calls=[];
 $d = $holder('once');
 $issueAttempts = 0; $issueFailures = 1; $issueDomain = $d->id;
 Operation::created(static function(Operation $row) use (&$issueAttempts, &$issueFailures, &$issueDomain): void {
@@ -162,10 +189,6 @@ same('8.40', DomainRenewalGateway::$calls[2][1], 'Native charge uses current inv
 same('paid', $ri->fresh()->status, 'Remainder payment fully funds invoice');
 same($ri->id, $paidProof($operation($ri))->invoiceId, 'Partial credit plus charge uses unchanged funding path');
 
-// Native failure notification is exercised with its real helper and an enabled synthetic app template.
-NotificationTemplate::updateOrCreate(['key'=>'invoice_payment_failed'], ['enabled'=>true,
-    'subject'=>'Synthetic failure', 'body'=>'Synthetic failure', 'in_app_title'=>'Synthetic payment failed',
-    'in_app_body'=>'Pay invoice manually', 'mail_enabled'=>'never', 'in_app_enabled'=>'force']);
 $warnings = [];
 Log::listen(static function ($event) use (&$warnings): void { if ($event->level === 'warning') { $warnings[] = [$event->message, $event->context]; } });
 $cycles = new RenewalCycles($bindings, $clock);
@@ -212,32 +235,18 @@ $ctxDomain->service->update(['billing_agreement_id'=>null]);same(null,$autopay->
 $contextTime=$clock->instant;$clock->instant=(new DateTimeImmutable('@'.$context['cutoff']));same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Cutoff equality refuses collection');$clock->instant=$contextTime;
 ExtensionHelper::addPayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');
 
-// A missed dispatch before AE reserves leaves the invoice payable, still sends the finalized notice,
-// and never turns a later billing pass into a delayed first debit.
-$missed = $holder('missed'); DomainRenewalGateway::$mode='missed'; $count=count(DomainRenewalGateway::$calls);
-$finalized=[]; Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Finalized::class,function($e)use(&$finalized){$finalized[]=(int)$e->invoice->id;});
-$missedInvoice=$billing->invoice($missed->id); DomainRenewalGateway::$mode='paid'; $billing->invoice($missed->id);
-same(['pending',0,$count,[(int)$missedInvoice->id]],[$missedInvoice->fresh()->status,$missedInvoice->transactions()->count(),count(DomainRenewalGateway::$calls),$finalized],'Missed dispatch leaves a payable, notified invoice without a debit');
 $cycles->retireUnpaid($operation($missedInvoice)->id);
 same('cancelled',$missedInvoice->fresh()->status,'No AE reservation permits unpaid retirement');
 
-$declined = $holder('declined'); DomainRenewalGateway::$mode = 'false';
-$count = count(DomainRenewalGateway::$calls); $notifications = Notification::count();
-$finalized = [];
-$di = $billing->invoice($declined->id); $declinedOp = $operation($di);
-same([(int) $di->id], $finalized, 'An open renewal invoice sends the new invoice mail and bell row once');
+$count=count(DomainRenewalGateway::$calls);
 $current = Paymenter\Extensions\Servers\Domains\Services\DomainStates::cycle($declined->fresh(), Paymenter\Extensions\Servers\Domains\Services\DomainStateInputs::one($declined->fresh()), $clock->now())['current'];
 same(true, $current['declined'] ?? false, 'The owner page says the Auto Pay charge failed');
-same($notifications+1, Notification::count(), 'Decline requests the native payment-failed notification');
-same('pending', $di->fresh()->status, 'Declined invoice stays pending');
-$billing->invoice($declined->id); $billing->invoice($declined->id);
-same([$count+1,$notifications+1], [count(DomainRenewalGateway::$calls),Notification::count()], 'Refusal requests exactly one notice, existing debt is not dispatched again');
 expect(RenewalCycles::virgin($declinedOp), 'Definite decline permits unpaid retirement');
 $cycles->retireUnpaid($declinedOp->id);
 $replacement = $billing->invoice($declined->id, $user);
 expect($replacement->id !== $di->id, 'Definite decline allows a distinct replacement debt');
 same($replacement->id, $billing->invoice($declined->id)->id, 'Replacement reused without collection');
-same($count+1, count(DomainRenewalGateway::$calls), 'Interactive replacement makes no second charge');
+same($count, count(DomainRenewalGateway::$calls), 'Interactive replacement makes no second charge');
 
 $submitted = $holder('submitted'); DomainRenewalGateway::$mode = 'pending';
 $si = $billing->invoice($submitted->id); $submittedOp = $operation($si);
@@ -294,11 +303,6 @@ $cancelled = $holder('cancellation'); $count = count(DomainRenewalGateway::$call
 $beforeCharge = static fn ($op) => ServiceCancellation::create(['service_id'=>$op->service_id,'type'=>'end_of_period','reason'=>'Synthetic cancellation']);
 $ci = $billing->invoice($cancelled->id);
 same($count, count(DomainRenewalGateway::$calls), 'Cancellation never charges');
-$unsupported=$holder('unsupported'); $otherGateway=Gateway::create(['name'=>'Other','extension'=>'OtherSaved','type'=>'gateway','enabled'=>true]);
-class_alias(DomainRenewalGateway::class,'Paymenter\\Extensions\\Gateways\\OtherSaved\\OtherSaved');
-$otherCard=BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$otherGateway->id,'name'=>'Other','external_reference'=>'synthetic']);
-$unsupported->service->update(['billing_agreement_id'=>$otherCard->id]); $ui=$billing->invoice($unsupported->id);
-same(['pending',$count,null],[$ui->fresh()->status,count(DomainRenewalGateway::$calls),$autopay->renewalAutoPayContext($ui->id)],'Unsupported saved method leaves debt payable without a debit');
 $off = $holder('off'); $off->update(['renewal_policy'=>[...$off->renewal_policy,'renewals_stopped'=>true]]);
 same(null, $billing->invoice($off->id), 'Renewal Off creates no invoice or charge');
 same($count, count(DomainRenewalGateway::$calls), 'Renewal Off makes no gateway call');
