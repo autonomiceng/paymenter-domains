@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, Transition};
-use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport, Renewal\BillingCalendar, Renewal\PaymentClearance};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
@@ -29,12 +29,20 @@ final readonly class RenewalCycles
             &&$op->account_fingerprint===$d->account_fingerprint&&$d->provider_expires_at!==null
             &&$op->base_expires_at?->format('Y-m-d')===$d->provider_expires_at->format('Y-m-d'))->sortBy('id');
     }
-    public static function next(array $l): string
+    private static function cycle(array $l): \Illuminate\Support\Collection
     {
-        $key = self::key($l['domain']); $cycle = $l['operations']->filter(fn ($op) => $op->action === 'renew'
+        return $l['operations']->filter(fn ($op) => $op->action === 'renew'
             && $op->authority_generation === $l['domain']->authority_generation && $op->base_expires_at == $l['domain']->provider_expires_at);
+    }
+    public static function next(array $l): string { return self::proveNext($l, self::cycle($l)); }
+    private static function proveNext(array $l, \Illuminate\Support\Collection $cycle): string
+    {
+        $key = self::key($l['domain']);
         if(($l['advisory']??true)&&$cycle->isNotEmpty()){$l['invoice_peers']??=InvoiceMoney::peers($cycle->pluck('invoice_id')->filter()->unique()->all());}
         foreach ($cycle as $op) {
+            if ($op->funding_basis === 'paid_invoice' && $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'pending') {
+                throw new \DomainException('A renewal obligation already owns this cycle.');
+            }
             if(RenewalRetries::resolved($op,$l['domain'])){FinancialAdjustments::requireHistory($op,$l);continue;}
             if (RenewalReplacements::reviewed($op,$l['domain'])) { RenewalReplacements::requireSettled($op,$l); continue; }
             if (self::receiptRetired($op)) { self::requireSettledReceiptRetirement($op, $l); continue; }
@@ -47,12 +55,12 @@ final readonly class RenewalCycles
         }
         return $cycle->isEmpty() ? $key : $key.':replacement:'.$cycle->count();
     }
-    /** Invoices a replacement leaves behind: every request on this expiry once the latest is closed. */
-    public static function replaced(Domain $d, \Illuminate\Support\Collection $operations): array
+    /** All new debt and complimentary authority pass the same proved cycle before creating anything. */
+    public static function issue(array $l, \Closure $create): mixed
     {
-        if (!$d->provider_expires_at) { return []; }
-        $key = self::key($d); $cycle = $operations->filter(fn ($op) => $op->operation_key === $key || str_starts_with($op->operation_key, $key.':replacement:'))->sortBy('id');
-        return $cycle->isNotEmpty() && self::replacementCandidate($cycle->last(), $d) ? $cycle->pluck('invoice_id')->filter()->all() : [];
+        $cycle = self::cycle($l); $key = self::proveNext($l, $cycle);
+        PaymentClearance::requireClear($l, $cycle->where('funding_basis', 'paid_invoice')->pluck('invoice_id'));
+        return $create($key);
     }
     /** A retained retirement can reach cycle selection; its current money proof is checked there. */
     public static function replacementCandidate(Operation $op, Domain $d): bool
@@ -130,18 +138,21 @@ final readonly class RenewalCycles
         return $this->retirePicked($seed, static fn (Operation $op): bool => (int) $op->id === $id, 'Unpaid renewal cancelled')[0]
             ?? throw new \DomainException('Unpaid terminal proof unavailable.');
     }
-    /** Retires the unpaid renewals $pick selects once AE has no payment open on them. An advisory read names the invoices
-     * to clear; the locked pass retires only renewals still eligible and still clear, so an open payment defers its renewal.
+    /** Retire the full eligible set; one open invoice defers it until the next decision.
      * @return list<Operation> */
     private function retirePicked(Domain $seed, \Closure $pick, string $reason): array
     {
-        $eligible = static fn (array $l) => $l['operations']->filter(static fn ($op) => $pick($op, $l) && self::canRetireUnpaid($op, $l))->values();
-        $clearance = PaymentClearance::clear((int) $seed->user_id, $eligible(HoldingLocks::take($seed, advisory: true))->pluck('invoice_id'));
-        return $clearance === null ? [] : ($clearance->transaction())(function () use ($seed, $eligible, $clearance, $reason): array {
-            $l = HoldingLocks::take($seed);
-            return $eligible($l)->filter(fn ($op) => $clearance->allows($l, [$op->invoice_id]))
-                ->map(fn ($op) => self::retireLocked($op, $l, $reason, $this->clock))->values()->all();
-        });
+        try {
+            return PaymentClearance::run((int) $seed->user_id, function () use ($seed, $pick, $reason): array {
+                $l = HoldingLocks::take($seed);
+                $eligible = $l['operations']->filter(fn ($op) => $pick($op, $l) && self::canRetireUnpaid($op, $l));
+                PaymentClearance::requireClear($l, $eligible->pluck('invoice_id'));
+                return $eligible->map(fn ($op) => self::retireLocked($op, $l, $reason, $this->clock))->values()->all();
+            });
+        } catch (PaymentClearanceFailure $e) {
+            if ($e->openInvoices !== null) { return []; }
+            throw new \DomainException($e->getMessage(), 0, $e);
+        }
     }
     /** Local expiry cleanup, independent of renewal preferences and billing switches. */
     public function expireUnpaid(int $domainId): void
@@ -216,6 +227,7 @@ final readonly class RenewalCycles
     }
     private static function retireLocked(Operation $op, array $l, string $reason, Clock $clock): Operation
     {
+        PaymentClearance::requireClear($l, [$op->invoice_id]);
         $invoice = $l['invoices']->firstWhere('id', $op->invoice_id);
         // Retain the same local financial audit shape as unpaid acquisition retirement.
         $audit = ['actor_id' => null, 'reason' => $reason, 'at' => $clock->now()->format(DATE_ATOM),
@@ -234,7 +246,7 @@ final readonly class RenewalCycles
     public function complimentary(int $domainId, User $actor, int $years, Money $cap, string $reason): Operation
     {
         OperationClaims::outside(); $seed = Domain::findOrFail($domainId);
-        return FreshTransaction::run(function () use ($seed, $actor, $years, $cap, $reason): Operation {
+        return PaymentClearance::manual((int) $seed->user_id, function () use ($seed, $actor, $years, $cap, $reason): Operation {
             $l = HoldingLocks::take($seed, (int) $actor->id); $staff = $l['staff'];
             if (!$staff || !$staff->hasPermission('admin.domains.manage') || !$staff->hasPermission('admin.domains.fund')
                 || !preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $reason) || $cap->currency !== 'USD' || WriteMoney::compare($cap->amount, '0.00') <= 0) {
@@ -259,20 +271,21 @@ final readonly class RenewalCycles
                 TermSupport::cap($terms, $years); $term = $terms[$years]['rule'];
                 if (WriteMoney::compare($cap->amount, $term['cost']['amount']) < 0) { throw new \DomainException('Complimentary cap is below the registrar cost.'); }
             }
-            $key = self::next($l);
             if ($l['operations']->contains(fn ($op) => RenewalAuthority::blocksRenewal($op, $l))) { throw new \DomainException('Prior renewal outcome unavailable.'); }
             $authorization = ['actor' => (int) $staff->id, 'reason' => $reason, 'generation' => $d->authority_generation,
                 'expiry' => $d->provider_expires_at->format('Y-m-d'), 'years' => $years, 'cap' => ['amount' => $cap->amount, 'currency' => 'USD'], 'at' => $this->clock->now()->format(DATE_ATOM)];
-            $d->update(['renewal_policy' => [...$d->renewal_policy, 'complimentary' => $authorization]]);
-            return Operation::create(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
-                'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'operation_key' => $key,
-                'action' => 'renew', 'term' => $years, 'funding_basis' => 'complimentary', 'state' => 'queued', 'amount' => '0.00', 'currency' => 'USD',
-                'authorized_by' => $staff->id, 'funding_reason' => $reason, 'base_expires_at' => $d->provider_expires_at,
-                'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years), 'payload' => [],
-                'policy' => ['complimentary' => $authorization, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
-                    'provider_domain_id' => $d->provider_domain_id, 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
-                    'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id, 'cost_cap' => $authorization['cap'],
-                    ...($term !== null ? ['term_rule' => $term] : [])]]]);
+            return self::issue($l, function (string $key) use ($d, $s, $staff, $years, $reason, $authorization, $term): Operation {
+                $d->update(['renewal_policy' => [...$d->renewal_policy, 'complimentary' => $authorization]]);
+                return Operation::create(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
+                    'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'operation_key' => $key,
+                    'action' => 'renew', 'term' => $years, 'funding_basis' => 'complimentary', 'state' => 'queued', 'amount' => '0.00', 'currency' => 'USD',
+                    'authorized_by' => $staff->id, 'funding_reason' => $reason, 'base_expires_at' => $d->provider_expires_at,
+                    'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years), 'payload' => [],
+                    'policy' => ['complimentary' => $authorization, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
+                        'provider_domain_id' => $d->provider_domain_id, 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,
+                        'user_id' => (int) $s->user_id, 'order_id' => (int) $s->order_id, 'cost_cap' => $authorization['cap'],
+                        ...($term !== null ? ['term_rule' => $term] : [])]]]);
+            });
         });
     }
     /** Staff complimentary form: the owner's renewal years, each with its new expiry and the exact registrar cost we cover. */

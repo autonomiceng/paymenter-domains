@@ -5,49 +5,97 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
-use Paymenter\Extensions\Servers\Domains\Services\FreshTransaction;
-/** AE Stripe can hold a payment on an invoice before any native payment row exists. Renewal debt closes or gets a
- * replacement only after the configured owner cancelled every payment on it, rechecked under the owner scope before
- * the write. With no AE Stripe row at all, the native payment proofs decide alone. */
-final readonly class PaymentClearance
+use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyDecisions};
+
+/** The debt writers demand clearance under the configured payment owner's scope. Only a rolled-back demand can
+ * authorize cancellation; the next decision repeats all native proofs, with no retained clearance for any invoice. */
+final class PaymentClearance
 {
-    private function __construct(private ?StripeGateway $owner, private ?int $row, private int $user, private array $invoices) {}
-    /** Outside every transaction, because cancelling may call Stripe. Null defers: a payment is still open. A configured
-     * owner that cannot be read, even a disabled or deleted one, throws and never counts as cleared. */
-    public static function clear(int $user, iterable $invoiceIds): ?self
+    private static ?self $active = null;
+    private function __construct(private readonly int $user, private readonly ?int $row, private readonly ?StripeGateway $owner) {}
+
+    private static function configured(int $user): self
+    {
+        try {
+            $row = StripeGateway::discover()[0] ?? null;
+            return new self($user, $row === null ? null : (int) $row->id, $row ? StripeGateway::clearing($row) : null);
+        } catch (\Throwable $e) { self::unavailable($e); }
+    }
+
+    private static function unavailable(\Throwable $e): never
+    {
+        if (MoneyDecisions::contention($e)) { throw $e; }
+        throw new PaymentClearanceFailure(previous: $e);
+    }
+
+    private function decide(\Closure $work): mixed
+    {
+        $entered = false;
+        $decision = function () use ($work, &$entered): mixed {
+            $entered = true; self::$active = $this;
+            try { return $work(); } finally { self::$active = null; }
+        };
+        try { return $this->owner ? $this->owner->scope($this->user, $decision) : FreshTransaction::run($decision); }
+        catch (\Throwable $e) {
+            if (!$entered && $this->owner) { self::unavailable($e); }
+            throw $e;
+        }
+    }
+
+    /** MoneyDecisions opens a new scope on each contention retry. Only a payment-open refusal is replayed here. */
+    public static function transaction(int $user): \Closure
+    { return static fn (\Closure $work): mixed => self::run($user, $work); }
+
+    public static function manual(int $user, \Closure $work): mixed
+    {
+        try { return self::run($user, $work); }
+        catch (PaymentClearanceFailure $e) { throw new \DomainException($e->getMessage(), 0, $e); }
+    }
+
+    public static function run(int $user, \Closure $work): mixed
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Renewal payments clear outside transactions.'); }
-        if (($ids = self::ids($invoiceIds)) === []) { return new self(null, null, $user, []); }
-        $row = StripeGateway::discover()[0] ?? null; $owner = $row ? StripeGateway::clearing($row) : null;
-        if ($owner) {
-            $invoices = Invoice::whereIn('id', $ids)->orderBy('id')->get();
-            if ($invoices->count() !== count($ids) || $invoices->contains(fn ($invoice) => (int) $invoice->user_id !== $user)) {
-                throw new \DomainException('Renewal invoice owner changed.');
+        $scope = self::configured($user);
+        try { return $scope->decide($work); }
+        catch (PaymentClearanceFailure $e) {
+            if ($e->openInvoices === null || DB::transactionLevel() !== 0) { throw $e; }
+            $invoices = Invoice::whereIn('id', $e->openInvoices)->orderBy('id')->get();
+            if ($invoices->count() !== count($e->openInvoices) || $invoices->contains(fn ($i) => (int) $i->user_id !== $user)) {
+                throw new PaymentClearanceFailure;
             }
-            foreach ($invoices as $invoice) { if (!$owner->cancel($invoice)) { return null; } }
+            $clear = true;
+            foreach ($invoices as $invoice) {
+                $fresh = self::configured($user);
+                if (!$fresh->owner || $fresh->row !== $scope->row) { throw new PaymentClearanceFailure; }
+                try { if (!$fresh->owner->cancel($invoice)) { $clear = false; } }
+                catch (\Throwable $error) { self::unavailable($error); }
+            }
+            if (!$clear) { throw $e; }
+            $fresh = self::configured($user);
+            if (!$fresh->owner || $fresh->row !== $scope->row) { throw new PaymentClearanceFailure; }
+            return $fresh->decide($work);
         }
-        return new self($owner, $row === null ? null : (int) $row->id, $user, $ids);
     }
-    /** The outer transaction: the owner scope when invoices were cleared, else a Domains transaction. HoldingLocks go inside. */
-    public function transaction(): \Closure
+
+    /** Exact distinct paid invoice ids, selected by the locked native decision. No HTTP here. */
+    public static function requireClear(array $l, iterable $invoiceIds): void
     {
-        [$owner, $user] = [$this->owner, $this->user];
-        return $owner && $this->invoices ? static fn (\Closure $work): mixed => $owner->scope($user, $work) : FreshTransaction::run(...);
-    }
-    /** Inside transaction() after HoldingLocks, before the terminal write or replacement issue. Callers check inside the
-     * decision, so every contention retry checks again: same owner row, cleared invoices only, and no payment open. */
-    public function allows(array $l, iterable $invoiceIds): bool
-    {
-        $ids = self::ids($invoiceIds);
-        if ($ids === [] || array_diff($ids, $this->invoices)) { return $ids === []; }
-        $row = StripeGateway::discover()[0] ?? null;
-        if (($row === null ? null : (int) $row->id) !== $this->row) { return false; }
+        $ids = collect($invoiceIds)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+        if (!$ids) { return; }
+        if (DB::transactionLevel() !== 1 || ($l['advisory'] ?? true)) { throw new \LogicException('Renewal clearance requires writer locks.'); }
+        $user = (int) $l['domain']->user_id;
+        $current = self::configured($user);
+        if (self::$active && (self::$active->row !== $current->row || self::$active->user !== $user)) {
+            throw new PaymentClearanceFailure;
+        }
+        $open = [];
         foreach ($ids as $id) {
             $invoice = $l['invoices']->firstWhere('id', $id);
-            if (!$invoice || (int) $invoice->user_id !== $this->user || $this->owner?->open($invoice)) { return false; }
+            if (!$invoice || (int) $invoice->user_id !== $user) { throw new PaymentClearanceFailure; }
+            // AE refuses this read if the owner scope was not opened before HoldingLocks.
+            try { if ($current->owner?->open($invoice)) { $open[] = $id; } }
+            catch (\Throwable $e) { self::unavailable($e); }
         }
-        return true;
+        if ($open) { throw new PaymentClearanceFailure($open); }
     }
-    private static function ids(iterable $ids): array
-    { return collect($ids)->filter()->map(fn ($id) => (int) $id)->unique()->sort()->values()->all(); }
 }

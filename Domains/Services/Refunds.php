@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\{Cache, DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance};
+use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{CreditsRejectedRequests, ReceiptReturns, RefundCandidates, RefundPayment, RefundRepairs};
 /** Proved no-send returns. Commit credit or a receipt plan atomically, then let the gateway return its receipts. */
 final readonly class Refunds
@@ -140,16 +140,12 @@ final readonly class Refunds
         // Complimentary registrations, transfers and renewals all take payments on their zero paid receipt.
         if ($seen->funding_basis === 'complimentary') { return $this->creditComplimentary($seen); }
         if ($seen->action !== 'renew') { return null; }
-        // Only a cancelled invoice with receipts closes here, and only once AE has no payment open on it; the sweep retries.
-        if (in_array($seen->state, self::OPEN, true) && \App\Models\Invoice::whereKey($seen->invoice_id)->value('status') === 'cancelled'
-            && InvoiceTransaction::where('invoice_id', $seen->invoice_id)->where('status', '!=', InvoiceTransactionStatus::Failed)->exists()) {
+        if (in_array($seen->state, self::OPEN, true)) {
             $seed = $seen->domain()->firstOrFail();
-            if (!$clearance = PaymentClearance::clear((int) $seed->user_id, [$seen->invoice_id])) { return null; }
-            ($clearance->transaction())(function () use ($seed, $id, $clearance): void {
+            try { PaymentClearance::run((int) $seed->user_id, function () use ($seed, $id): void {
                 $l = HoldingLocks::take($seed); $op = $l['operations']->firstWhere('id', $id);
                 $receipts = $l['transactions']->where('invoice_id', $op?->invoice_id)->filter(static fn ($row) => $row->status !== InvoiceTransactionStatus::Failed);
-                if (!$op || !in_array($op->state, self::OPEN, true) || $l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled' || $receipts->isEmpty()
-                    || !$clearance->allows($l, [$op->invoice_id])) { return; }
+                if (!$op || !in_array($op->state, self::OPEN, true) || $l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled' || $receipts->isEmpty()) { return; }
                 $now = $this->clock->now();
                 $early = RenewalCycles::early($op, $now) !== null && !isset($op->policy['renewal']['late']);
                 try { FundsWaits::closeRenewal($op, $l, $now, $receipts->pluck('id')->values()->all()); }
@@ -161,7 +157,10 @@ final readonly class Refunds
                         'issue' => $op->policy['calendar']['issue'], 'at' => $now->format(DATE_ATOM),
                     ]]]);
                 }
-            });
+            }); } catch (PaymentClearanceFailure $e) {
+                if ($e->openInvoices !== null) { return null; }
+                throw $e;
+            }
         }
         // Only a renewal closed with its receipts is credited here; one closed before any payment keeps the native late path.
         $seen->refresh();

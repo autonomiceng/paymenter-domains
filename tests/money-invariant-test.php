@@ -151,7 +151,7 @@ $run = static function (int $seed, string $mode, array $actions) use (
                     $promised=0;
                 }
             } elseif ($kind === 'close_renewal') {
-                DB::transaction(static function() use ($op, $clock): void {
+                \Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearance::run((int)$op->domain->user_id,static function() use ($op, $clock): void {
                     $l = HoldingLocks::take($op->domain);
                     FundsWaits::closeRenewal($l['operations']->firstWhere('id', $op->id), $l, $clock->now());
                 });

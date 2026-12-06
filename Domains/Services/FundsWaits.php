@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Cache,DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-use Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearance;
+use Paymenter\Extensions\Servers\Domains\Renewal\{PaymentClearance,PaymentClearanceFailure};
 /** Acquisition funds deadline and the existing provider-safe renewal boundary. No provider I/O. */
 final class FundsWaits
 {
@@ -55,7 +55,10 @@ final class FundsWaits
             // The cutoff closes collection, even when settled receipts could not fund a renewal.
             $receipts=$rows->pluck('id')->all();
         }
-        if(!$complimentary){if($receipts===null){RefundPayment::requireCurrent($op,$l);}else{RefundPayment::requireLine($op,$l);}}
+        if(!$complimentary){
+            if($receipts===null){RefundPayment::requireCurrent($op,$l);}else{RefundPayment::requireLine($op,$l);}
+            PaymentClearance::requireClear($l,[$op->invoice_id]);
+        }
         // The closure proof is the terminal row alone.
         $terminal=['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'invoice_id'=>$op->invoice_id];
         // These are retained receipt identities, never the empty zero-money retirement proof.
@@ -106,12 +109,11 @@ final class FundsWaits
     {
         try{
             if(!self::due($op,$now)){return;}
-            // A paid renewal closes only once AE has no payment open on it; an open one stays due for the next sweep.
-            $seed=$op->domain()->firstOrFail();$paid=fn(Operation $op)=>$op->action==='renew'&&$op->funding_basis==='paid_invoice'?[$op->invoice_id]:[];
-            if(!$clearance=PaymentClearance::clear((int)$seed->user_id,$paid($op))){return;}
-            $decision=MoneyDecisions::run(new MoneyRequest($seed,self::KIND,(int)$op->id),function(array $l)use($op,$now,$clearance,$paid):?bool {
+            $seed=$op->domain()->firstOrFail();
+            $transaction=$op->action==='renew'&&$op->funding_basis==='paid_invoice'?PaymentClearance::transaction((int)$seed->user_id):null;
+            $decision=MoneyDecisions::run(new MoneyRequest($seed,self::KIND,(int)$op->id),function(array $l)use($op,$now):?bool {
                 $current=$l['operations']->firstWhere('id',$op->id);
-                if(!$current||!self::due($current,$now,true)||!$clearance->allows($l,$paid($current))){return null;}
+                if(!$current||!self::due($current,$now,true)){return null;}
                 if($current->action==='renew'){
                     self::closeRenewal($current,$l,$now);
                     return true;
@@ -126,8 +128,8 @@ final class FundsWaits
                 $l['domain']->update(['status'=>$current->action==='transfer'?'transfer_rejected':'registration_rejected']);
                 if($current->funding_basis==='complimentary'){NativeDomainGuard::terminal($l,$current);}
                 return true;
-            },$clearance->transaction());
-            if($decision->outcome===MoneyOutcome::Deferred){return;}
+            },$transaction);
+            if($decision->outcome===MoneyOutcome::Deferred||($decision->error instanceof PaymentClearanceFailure&&$decision->error->openInvoices!==null)){return;}
             if($decision->error){throw $decision->error;}
             if($decision->value!==true){return;}
             // A complimentary receipt has no customer payment to return.

@@ -228,13 +228,25 @@ ExtensionHelper::addPayment($original,null,'1.00','0.00','clearance-race');$swee
 same(['awaiting_payment',$before],[$early->fresh()->state,$cash()],'An open AE payment keeps the receipt close waiting');
 MoneyReceiptGateway::$openPayments[$original->id]='cancellable';$sweep->creditRetired($account);
 same(['rejected',$before+100],[$early->fresh()->state,$cash()],'Once AE cancels it the receipt closes and returns once');
-// A payment AE starts right after the cancel is caught by the recheck under the owner scope, never beside a replacement.
+// A still-payable renewal can start another payment between cancellation and the locked replay.
+[$race,$raceDomain,,$raceInvoice]=$makeRenewal(placeholderComFixtureName('clearance-pending-race-placeholder.com'),false);
+$closing[]=(int)$raceInvoice->id;MoneyReceiptGateway::$openPayments[$raceInvoice->id]='cancellable';
 MoneyReceiptGateway::$afterCancel=static function(int $id):void{MoneyReceiptGateway::$openPayments[$id]='kept';};$checks=count(MoneyReceiptGateway::$openChecks);
-commerceReject(fn()=>$billing->invoice($holding->id,$user));
-same([[(int)$original->id,1,(int)$user->id]],array_slice(MoneyReceiptGateway::$openChecks,$checks),'The replacement rechecks the old invoice under the owner scope');
-same(1,$holding->operations()->where('action','renew')->count(),'No replacement beside an open payment');
-unset(MoneyReceiptGateway::$openPayments[$original->id]);$billing->invoice($holding->id,$user);
+commerceReject(fn()=>$cycles->retireUnpaid($race->id));
+same(['pending','awaiting_payment'],[$raceInvoice->fresh()->status,$race->fresh()->state],'A new open payment prevents retirement on replay');
+expect(in_array([(int)$raceInvoice->id,1,(int)$user->id],array_slice(MoneyReceiptGateway::$openChecks,$checks),true),'The retirement rechecks the invoice under the owner scope');
+unset(MoneyReceiptGateway::$openPayments[$raceInvoice->id]);$cycles->retireUnpaid($race->id);
+$clock->instant=$earlyTime;$billing->invoice($holding->id,$user);
 same(2,$holding->operations()->where('action','renew')->count(),'The cleared debt gets one replacement');
+// A long operation history must not impose the advisory page limit on the actual writer.
+[$long,$longDomain,,$longInvoice]=$makeRenewal(placeholderComFixtureName('clearance-history-placeholder.com'),false);
+$row=$long->getRawOriginal();unset($row['id']);
+for($i=0;$i<101;$i++){
+    DB::table('domains_operations')->insert([...$row,'operation_key'=>'fixture-history:'.$long->id.':'.$i,
+        'invoice_id'=>null,'invoice_item_id'=>null,'action'=>'contacts','state'=>'succeeded']);
+}
+$cycles->retireUnpaid($long->id);
+same(['cancelled','rejected'],[$longInvoice->fresh()->status,$long->fresh()->state],'Retirement reads the full history and needs no cancellation when nothing is open');
 [$payable,,,$payableInvoice]=$makeRenewal(placeholderComFixtureName('clearance-payable-placeholder.com'),false);
 ExtensionHelper::addPayment($payableInvoice,null,$payable->amount,'0.00','clearance-payable');
 same($closing,array_values(array_unique(MoneyReceiptGateway::$cancelledInvoices)),'AE cancels payments only on debt being closed or replaced');
