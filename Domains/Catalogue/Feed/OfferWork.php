@@ -114,7 +114,7 @@ final class OfferWork
      * separately verify the retained publication and fence their initiating identity. */
     public function settled(AccountBinding $binding, \DateTimeImmutable $after, array $endings): bool
     {
-        $this->queue->fence($binding); $row = $this->queue->account($binding, true);
+        $row = $this->queue->account($binding, true);
         $work = OfferState::decode($row->offer_work); $now = $this->clock->now();
         if ($row->offer_claim !== null || (int) $row->offer_lease > $this->at()
             || (int) $row->offer_feed_succeeded_at <= $after->getTimestamp()
