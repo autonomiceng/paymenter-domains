@@ -71,17 +71,17 @@ final class OperationReconciliation
                 $until = new \DateTimeImmutable('@'.$deadline);
                 if ($deadline <= $now || $sealed->facts->reading($this->clock->now())) { return null; }
                 if ($watch) { TransferPolling::reserve($op, $now); $op->refresh(); }
-                $stamp = AcquisitionRead::stamp($op, $domain);
                 $contract = self::contract($attempt);
                 $mode = $followup ? StatusRead::Overdue
                     : ($watch && TransferPolling::light($op, $now) ? StatusRead::Poll : StatusRead::Full);
                 $read = $this->attempts->openRead($sealed->facts->token, $until);
                 if (!$read instanceof ReadToken) { $check->discard(); return null; }
-                return new AcquisitionRead($attempt, $stamp, $contract, $requestedNameservers, $watch, $mode, $until, $read);
             } catch (\Throwable) {
                 if($watch){$p=$op->policy;$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';if(TransferPolling::expired($op,$now)){$p['reconciliation']['final_check']='done';}$op->update(['policy'=>$p]);}
                 return null;
             }
+            if (!$watch) { $check->book($op); $op->refresh(); }
+            return new AcquisitionRead($attempt, AcquisitionRead::stamp($op, $domain), $contract, $requestedNameservers, $watch, $mode, $until, $read);
         });
     }
 

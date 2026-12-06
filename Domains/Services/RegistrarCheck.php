@@ -30,11 +30,13 @@ final class RegistrarCheck
     private ?string $identity = null;
     private int $order = 0;
     private array $facts = [];
+    private array $prior = [];
     /** Called under the check's first lock, after its eligibility check and before any other early return, so every result names its attempt.
      * The saved order number ranks checks, resumes and answers even when they start in the same second. */
     public function capture(Operation $op): void
     {
         $this->identity=RegistrarAnswers::identity($op);
+        $this->prior = ($op->policy['status_check']['attempt_identity'] ?? null) === $this->identity ? $op->policy['status_check'] : [];
         $this->order=self::nextOrder($op);$op->update(['policy'=>[...($op->policy ?? []),'status_check_order'=>$this->order]]);
     }
     private static function nextOrder(Operation $op): int { return max(0,(int)($op->policy['status_check_order']??0))+1; }
@@ -57,6 +59,17 @@ final class RegistrarCheck
 
     public static function readBeforeAnswer(?string $registrar): bool { return $registrar === 'enom'; }
 
+    public function book(Operation $op): void
+    {
+        $now = $this->clock->now()->getTimestamp(); $attempted = self::attempted($op);
+        self::saveResult($op, ['outcome' => 'deferred', 'reason' => 'scheduled', 'at' => $now, 'next_at' => $this->next($now),
+            'attempt_identity' => $this->identity, 'read_attempted' => $attempted, 'facts' => [], ...($attempted && $this->answer !== null ? [...$this->answer, 'reason' => null] : [])]);
+    }
+    private function next(int $now): int
+    {
+        $d = (int) ($this->prior['next_at'] ?? 0); $wait = $d - (int) ($this->prior['at'] ?? $d);
+        return max($d, $this->historyDue ?? 0, $now + min(21600, max(300, ($now < $d ? 1 : 2) * $wait)));
+    }
     public function finish(Operation $result, ?ReadToken $read = null): Operation
     {
         return DB::transaction(function () use ($result, $read): Operation {
@@ -89,11 +102,7 @@ final class RegistrarCheck
                 $next = TransferPolling::schedule($op, $now)['next_read_at'];
             } elseif (!$stopped && $op->state !== 'succeeded') {
                 if ($watch && in_array($outcome, ['deferred', 'checked'], true)) { $next = max($now + 60, (int) ($op->policy['reconciliation']['next_at'] ?? 0)); }
-                elseif (!$watch && !$this->adoptionRefused && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) {
-                    $last = ($op->policy['status_check']['attempt_identity'] ?? null) === $this->identity ? $op->policy['status_check'] : [];
-                    $d = (int) ($last['next_at'] ?? 0); $wait = $d - (int) ($last['at'] ?? $d);
-                    $next = $this->continued && $outcome === 'checked' ? $now + 60 : max($d, $this->historyDue ?? 0, $now + min(21600, max(300, ($now < $d ? 1 : 2) * $wait)));
-                }
+                elseif (!$watch && !$this->adoptionRefused && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) { $next = $this->continued && $outcome === 'checked' ? $now + 60 : $this->next($now); }
             }
             self::saveResult($op, ['outcome' => $outcome, 'at' => $now,
                 'next_at' => $next, 'reason' => $this->adoptionRefused ? self::ADOPTION_REFUSED : $this->deferred, 'attempt_identity' => $this->identity,
