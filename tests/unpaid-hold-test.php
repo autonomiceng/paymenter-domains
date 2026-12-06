@@ -129,9 +129,9 @@ $net=Tld::create(tldColumns(['server_id'=>$other->server_id,'registrar_key'=>$ot
 $accepted=fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$kept->endings+['net'=>['register'=>[1],'renew'=>[1],'transfer'=>[1],'registry'=>true,'renewal_safe'=>true]]);
 $rates=array_map(fn($a)=>new CatalogueRate($a,1,'6.00','synthetic',$clock->now(),$clock->now()->modify('+1 day')),['register','renew','transfer']);
 fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new CatalogueEntry($binding,'net',$rates,[1],true,true));
-activeFixtureRepublish($native,$net->id,$clock->now());
+activeFixtureRepublish($fixturePorts,$fixtureClock,$net->id,$clock->now());
 // A newly added ending has no previous seller row: select it through the current writer.
-$netPorts=activeFixturePorts($sellers);$netQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['net'],'register');
+$netPorts=$fixturePorts;$netQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['net'],'register');
 $netPorts->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::seller($binding,'net',['register','transfer']),
     $netPorts->readOffers($netQuery,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('late-accounts-placeholder.com'));commerceAdd($cart,$native->product($net->fresh(),'register'),reservedFixtureName('example.net'));commerceCheckout($user,$cart);

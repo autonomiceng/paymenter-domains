@@ -9,14 +9,14 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, SalesPolicy}
 use Paymenter\Extensions\Servers\Domains\Services\{DomainReservations, RefundProof};
 
 // Deterministic schedules; concurrent database locking needs separate InnoDB acceptance.
-$sellerLifecycle = static function (int $i, string $action) use ($sellers, $clock, $tlds, $user, $native,
+$sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, $tlds, $user, $native,
     $scenarioNew, $scenarioCompose, $state, $scenarioSends, $inputs, &$engine): void {
-    scenarioSwitch($sellers, $clock, $tlds[$i]->server_id);
+    scenarioSwitch($fixturePorts, $tlds[$i]->server_id);
     $cart = commerceCart($user); commerceAdd($cart, $native->product($tlds[$i], $action), placeholderComFixtureName('stale-'.$i.'-'.$action.'-placeholder.com'));
     $checkout = Livewire\Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class)->set('use_credits', false);
     $money = scenarioMoney(); $orders = Order::count(); $services = Service::count();
     foreach ([1 - $i, $i] as $seller) {
-        scenarioSwitch($sellers, $clock, $tlds[$seller]->server_id);
+        scenarioSwitch($fixturePorts, $tlds[$seller]->server_id);
         $checkout->instance()->checkout();
         same($money, scenarioMoney(), 'Old receipt stays stale even after switching back');
         same($orders, Order::count(), 'Stale checkout creates no order'); same($services, Service::count(), 'Stale checkout creates no service');
@@ -33,7 +33,7 @@ $sellerLifecycle = static function (int $i, string $action) use ($sellers, $cloc
     $op = $scenarioNew($i, $action, placeholderComFixtureName('unpaid-switch-'.$i.'-'.$action.'-placeholder.com'), false);
     $scenarioCompose($i, $action); $state->calls = [];
     $debt = Invoice::findOrFail($op->invoice_id)->getRawOriginal();
-    scenarioRetained($op->domain, static fn () => scenarioSwitch($sellers, $clock, $tlds[1 - $i]->server_id));
+    scenarioRetained($op->domain, static fn () => scenarioSwitch($fixturePorts, $tlds[1 - $i]->server_id));
     (new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts)->operation($op->fresh());
     same('awaiting_payment', $op->fresh()->state, 'Native runtime leaves unpaid obligation dispatchable after future payment');
     same([], $scenarioSends(), 'Unpaid original obligation never dispatches');
@@ -48,9 +48,9 @@ $sellerLifecycle = static function (int $i, string $action) use ($sellers, $cloc
     foreach (['first-read', $action === 'register' ? 'before-send' : 'second-read', 'sealed-unknown'] as $phase) {
         $op = $scenarioNew($i, $action, placeholderComFixtureName($phase.'-'.$i.'-'.$action.'-placeholder.com'));
         $scenarioCompose($i, $action); $state->calls = []; $state->reads = 0; $switched = 0;
-        $switch = static function () use ($sellers, $clock, $tlds, $i, &$switched): void {
+        $switch = static function () use ($fixturePorts, $tlds, $i, &$switched): void {
             same(0, DB::transactionLevel(), 'Competing seller schedule runs outside financial locks');
-            scenarioSwitch($sellers, $clock, $tlds[1 - $i]->server_id); $switched++;
+            scenarioSwitch($fixturePorts, $tlds[1 - $i]->server_id); $switched++;
         };
         $state->during = in_array($phase, ['sealed-unknown', 'before-send'], true) ? null : static function ($read) use ($phase, $switch): void {
             if ($read === ($phase === 'first-read' ? 1 : 2)) { $switch(); }
@@ -78,8 +78,8 @@ $sellerLifecycle = static function (int $i, string $action) use ($sellers, $cloc
         same($phase === 'sealed-unknown' || $action === 'transfer' ? 'uncertain' : 'pending', $result->state, 'Conservative lifecycle result');
         $calls = $state->calls;
         foreach ([null, $i, 1 - $i, $i] as $seller) {
-            scenarioRetained($result->domain, static function () use ($sellers, $clock, $tlds, $seller, $engine, $op): void {
-                scenarioSwitch($sellers, $clock, $seller === null ? null : $tlds[$seller]->server_id); $engine->execute($op->id);
+            scenarioRetained($result->domain, static function () use ($fixturePorts, $tlds, $seller, $engine, $op): void {
+                scenarioSwitch($fixturePorts, $seller === null ? null : $tlds[$seller]->server_id); $engine->execute($op->id);
             });
         }
         same($calls, $state->calls, 'Repeated workers cannot replay after seller changes');

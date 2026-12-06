@@ -48,7 +48,7 @@ $registry=static function(?array $schema)use($ports,$tlds,$clock):void {
 foreach([null,[['name'=>'unaccepted']]]as$schema){$registry($schema);commerceReject(fn()=>$eligibility->observe('example.com',$offers->selection('com','transfer',1),[1]));}$registry([]);$s=$offers->selection('com','transfer',1);
 foreach(['example.net','sub.example.com','xn--abc.com']as$name){commerceReject(fn()=>$eligibility->observe($name,$s,[1]));}
 $ns=App\Models\Server::find($tlds[1]->server_id);
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$ns->id,true,true,$now);$nsSelection=$offers->selection('com','transfer',1);
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$ns->id,true,true);$nsSelection=$offers->selection('com','transfer',1);
 same([60,60],TransferPrecheck::rules($nsSelection),'NameSilo seller offer needs no Enom-only fallback acceptance');
 $nsEndings=$ns->settings()->create(['key'=>'domains_transfer_endings','value'=>'net']);
 commerceReject(fn()=>TransferPrecheck::rules($nsSelection));

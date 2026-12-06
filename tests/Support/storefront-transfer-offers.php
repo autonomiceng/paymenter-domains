@@ -11,10 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Services\Storefront;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 extract(commerceFixture(true));
-$offerPorts=$ports;
 require __DIR__.'/owner-pages.php';
 require_once __DIR__.'/installed-module-routing.php';
-[$prices,$native,$sellers]=installedModuleRouting($bindings,$clock,$offerPorts,$clock,new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn()=>throw new LogicException('No transfer precheck on display.'))));
+[$prices,$native]=installedModuleRouting($bindings,new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap(static fn()=>throw new LogicException('No transfer precheck on display.'))));
 // Finish installed route construction before measuring cold display reads.
 Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
 $store = app(Storefront::class); $actor = commerceUser();
@@ -83,9 +82,9 @@ DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['catalogue_intent'=
 same(false, $store->hasTransferOffers(), 'Transaction sees its own disabled TLD');
 DB::rollBack(); same(true, $store->hasTransferOffers(), 'Rollback retains committed display');
 foreach (['enabled', 'renew_enabled', 'transfer_enabled'] as $flag) {
-    activeFixtureStops($sellers,$tlds[0],$flag==='enabled'?['register','renew','transfer']:[str_replace('_enabled','',$flag)]);
+    activeFixtureStops($fixturePorts,$tlds[0],$flag==='enabled'?['register','renew','transfer']:[str_replace('_enabled','',$flag)]);
     $parity(false, 'Disabled TLD '.$flag);
-    activeFixtureStops($sellers,$tlds[0],[]);
+    activeFixtureStops($fixturePorts,$tlds[0],[]);
 }
 DB::table('domains_sales_policies')->where('tld', 'com')->update(['transfer_enabled' => false]);
 $parity(false, 'Registration-only policy');

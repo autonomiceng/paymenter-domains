@@ -20,7 +20,7 @@ $controller=new OwnedDomainController($owners);$search=new StorefrontController(
 $request=Request::create('/domains','GET');$request->setUserResolver(fn()=>$user);$request->setLaravelSession(app('request')->session());
 $newTransfer('entry-placeholder.com',0,false,false);storefrontViews();
 foreach([false,true,false] as $enabled){
-    $ports=activeFixturePorts($native);$query=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register');
+    $ports=$fixturePorts;$query=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register');
     $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($binding,'com',new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:3,transfers:$enabled)),
         $ports->readOffers($query,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
     $rows=$store->endings();same($enabled,$rows[0]['transfer']!==null,'Displayed transfer offer follows publication');
@@ -38,7 +38,7 @@ foreach([[],[['transfer'=>null]], [['transfer'=>null],['transfer'=>'$0.00']]] as
     same($expected,$empty->query('//a[@href="'.route('domains.domains.transfer').'"]')->length,'Empty list has only its offered transfer entry');
 }
 // A TLD in a transfer link matches regardless of case; unsold and non-string endings stay refused.
-$ports=activeFixturePorts($native);$query=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register');
+$ports=$fixturePorts;$query=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register');
 $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($binding,'com',new \Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:3,transfers:true)),
     $ports->readOffers($query,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 $transfer=function(array $query)use($store){$r=Request::create('/domains/transfer','GET',$query);$r->setLaravelSession(app('request')->session());

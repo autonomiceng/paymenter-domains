@@ -19,7 +19,7 @@ app()->instance(RuntimePorts::class, new RuntimePorts); Runtime::register();
 same(true, is_callable([CallerRouting::class, 'contract']), 'Installed routing must expose its compiled construction-only contract');
 $before = DB::table('domains_tlds')->orderBy('id')->get()->toJson(); $calls = $reads->calls;
 $contract = CallerRouting::contract();
-same(15, count($contract['routes']), 'Contract covers every installed caller family and initial-record producer');
+same(14, count($contract['routes']), 'Contract covers every installed caller family and initial-record producer');
 expect(preg_match('/^[a-f0-9]{64}$/D', $contract['id']) === 1, 'Contract identifier is digest-only');
 expect(Capabilities::routed() instanceof Capabilities,'Actual fresh lifecycle retains active capabilities outside construction probe');
 expect(OfferScheduler::routed() instanceof OfferScheduler,'Fresh lifecycle selects shared scheduler');

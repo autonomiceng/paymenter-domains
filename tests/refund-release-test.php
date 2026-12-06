@@ -69,14 +69,14 @@ $pending=static function(Operation $op)use($reserve):array{MoneyReceiptGateway::
 $void=static function(array $a):void{MoneyReceiptGateway::$returns[$a['key']]=[...MoneyReceiptGateway::$returns[$a['key']],'state'=>'void','refund_id'=>null,'sent_at'=>null];};
 $repaired=static fn(Operation $op)=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
 
-$makeTen=static function(string $suffix)use($make,$tlds,$prices):Operation{
+$makeTen=static function(string $suffix)use($make,$tlds,$fixturePorts,$fixtureClock):Operation{
     $tld=$tlds[0]->fresh();$saved=$tld->catalogue_intent;
     $intent=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($saved);
     try{
         $rule=PricingRule::validate(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>['register'=>'10.00','renew'=>'10.00','transfer'=>'10.00']]);
         $tld->update(['catalogue_intent'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json([...$intent,'pricing_rule'=>$rule])]);
-        activeFixtureRepublish($prices,$tld->fresh());return $make($suffix);
-    }finally{$tld->update(['catalogue_intent'=>$saved]);activeFixtureRepublish($prices,$tld->fresh());}
+        activeFixtureRepublish($fixturePorts,$fixtureClock,$tld->fresh());return $make($suffix);
+    }finally{$tld->update(['catalogue_intent'=>$saved]);activeFixtureRepublish($fixturePorts,$fixtureClock,$tld->fresh());}
 };
 foreach(['credited','refunded'] as $outcome){$case('refund destination '.$outcome,function()use($outcome,$makeTen,$reserve,$refunds,$equal):void{
     $op=$makeTen('destination-'.$outcome);$a=$reserve($op);

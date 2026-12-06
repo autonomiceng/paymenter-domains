@@ -48,7 +48,7 @@ $observe->status='Transfer Completed';$observe->fault='';$runtime->operation($op
 same('succeeded',$op->fresh()->state,'Runtime completes held transfer while writes remain paused');
 $bindings->setProcessing($binding->serverId,true,syntheticActivation());
 // Subsequent independent checkout scenarios restart at the fixture instant. Resume invalidates the offer revision; restore publication through the real local writer before arranging their debt.
-$clock->instant=$now;activeFixtureRepublish($bindings,$tlds[1]);
+$clock->instant=$now;activeFixtureRepublish($fixturePorts,$fixtureClock,$tlds[1]);
 // No customer or staff event extends the original window, and a deadline is never negative proof.
 DB::table('domains_read_budgets')->delete();
 $op=$prepare('deadline');HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,8*86400,'namesilo_transfer_v1'));

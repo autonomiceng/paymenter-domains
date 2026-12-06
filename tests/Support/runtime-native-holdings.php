@@ -6,7 +6,7 @@ $presenter=app(\Paymenter\Extensions\Servers\Domains\Services\NativePresenter::c
 $user=commerceUser();$user->update(['email'=>'native-owner@example.com']);
 foreach(['address'=>'1 Synthetic Street','city'=>'Seattle','state'=>'WA','zip'=>'98101','country'=>'US','phone'=>'(206) 555-0100'] as $key=>$value){$user->properties()->create(['key'=>$key,'name'=>$key,'value'=>$value]);}
 foreach($tlds as $i=>$t){
-    if($i){$policy=\Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld','com')->sole();activeFixtureSeller($sellers,'com',$policy->revision,$t->server_id,true,true,$now);}
+    if($i){$policy=\Illuminate\Support\Facades\DB::table('domains_sales_policies')->where('tld','com')->sole();activeFixtureSeller($fixturePorts,'com',$policy->revision,$t->server_id,true,true);}
     $cart=commerceCart($user);
     commerceAdd($cart,$native->product($t,'register'),placeholderComFixtureName(str_repeat('a',46).'x-placeholder-'.$i.'.com'));
     commerceCheckout($user,$cart)->assertHasNoErrors();

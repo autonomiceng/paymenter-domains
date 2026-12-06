@@ -80,7 +80,7 @@ $renew=Operation::where('invoice_id',$invoice->id)->sole();DB::table('invoices')
 App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>$renew->amount,'fee'=>'0.00','status'=>'succeeded']);
 $clock->at=new DateTimeImmutable('2027-10-18T11:59:00Z');Cache::flush();resetWire(['timeout'=>true]);
 require_once __DIR__.'/installed-offer-evidence.php';
-activeFixtureClock($sellers)->instant=$clock->now();
+$fixtureClock->instant=$clock->now();
 Illuminate\Support\Facades\Auth::setUser(App\Models\User::where('email','fixture-enrollment@example.test')->sole());
 installedRenewalFacts($binding,$clock->now(),$clock->now()->modify('+30 days'),'8.0000');
 

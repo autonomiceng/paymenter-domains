@@ -12,8 +12,8 @@ foreach ([0, 1] as $i) {
     foreach (['register', 'transfer'] as $action) {
         $op = $scenarioNew($i, $action, placeholderComFixtureName('paired-'.$i.'-'.$action.'-placeholder.com'));
         $scenarioCompose($i, $action); $state->calls = [];
-        scenarioRetained($op->domain, static function () use ($sellers, $clock, $tlds, $i): void {
-            scenarioSwitch($sellers, $clock, $tlds[1 - $i]->server_id);
+        scenarioRetained($op->domain, static function () use ($fixturePorts, $tlds, $i): void {
+            scenarioSwitch($fixturePorts, $tlds[1 - $i]->server_id);
         });
         $money = scenarioMoney(); $result = $engine->execute($op->id);
         scenarioExecution($result); same($money, scenarioMoney(), 'Initial dispatch adds no debt, payment or credit');
@@ -27,8 +27,8 @@ foreach ([0, 1] as $i) {
         same('paid', Invoice::findOrFail($op->invoice_id)->status, 'Paid native invoice retained');
         $calls = $state->calls; $money = scenarioMoney();
         foreach ([1, 0, 1, 0] as $seller) {
-            scenarioRetained($result->domain, static function () use ($sellers, $clock, $tlds, $seller, $engine, $op, $result): void {
-                scenarioSwitch($sellers, $clock, $tlds[$seller]->server_id);
+            scenarioRetained($result->domain, static function () use ($fixturePorts, $tlds, $seller, $engine, $op, $result): void {
+                scenarioSwitch($fixturePorts, $tlds[$seller]->server_id);
                 same($result->state, $engine->execute($op->id)->state, 'Duplicate worker retains pending or unknown result');
             });
         }
@@ -37,7 +37,7 @@ foreach ([0, 1] as $i) {
         commerceReject(fn () => RefundProof::requireUnsent($result->fresh(), $result->domain->fresh()));
         commerceReject(fn () => DomainReservations::releaseTerminal($result->domain->domain));
         same($result->domain->domain, $result->domain->fresh()->reservation_name, 'Accepted and unknown names remain globally reserved');
-        scenarioSwitch($sellers, $clock, $tlds[1 - $i]->server_id);
+        scenarioSwitch($fixturePorts, $tlds[1 - $i]->server_id);
         $cart = commerceCart($user);
         commerceAdd($cart, $native->product($tlds[1 - $i], $action === 'register' ? 'transfer' : 'register'), strtoupper($result->domain->domain).'.');
         $money = scenarioMoney(); $orders = Order::count(); $services = Service::count();
@@ -54,7 +54,7 @@ same(4, Operation::count(), 'No fallback operation'); same(4, Service::count(), 
 
 // The public cart also refuses duplicate canonical register/transfer lines before checkout.
 foreach ([0, 1] as $i) {
-    scenarioSwitch($sellers, $clock, $tlds[$i]->server_id);
+    scenarioSwitch($fixturePorts, $tlds[$i]->server_id);
     $cart = commerceCart($user); $name = placeholderComFixtureName('same-action-'.$i.'-placeholder.com');
     commerceAdd($cart, $native->product($tlds[$i], 'register'), strtoupper($name).'.');
     $money = scenarioMoney();
@@ -68,13 +68,13 @@ $q=new Paymenter\Extensions\Servers\Domains\Catalogue\Query($b,['com'],'register
 $ports->apply(Paymenter\Extensions\Servers\Domains\Catalogue\Edit::override($b,'com',new Paymenter\Extensions\Servers\Domains\Catalogue\Intent(sell:true,longest:1,transfers:true),
     Paymenter\Extensions\Servers\Domains\Services\PricingRule::DEFAULT),$ports->readOffers($q,Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 saveDefaultRule(['mode' => 'fixed', 'markup' => '0', 'round_up' => 'none',
-    'fixed' => ['register' => '100.00', 'renew' => '40.00', 'transfer' => '100.00']], static fn($ending)=>activeFixtureRepublish($prices,$ending));
-scenarioSwitch($sellers, $clock, $tlds[1]->server_id);
+    'fixed' => ['register' => '100.00', 'renew' => '40.00', 'transfer' => '100.00']], static fn($ending)=>activeFixtureRepublish($fixturePorts,$fixtureClock,$ending));
+scenarioSwitch($fixturePorts, $tlds[1]->server_id);
 $holder = new HolderPricing($prices);
 same('40.00', $holder->renewal($holdings[0], 'USD', $clock->now())->retail, 'Expensive non-selling Enom holder retains its own retail');
 same('10.40', $holder->renewal($holdings[2], 'USD', $clock->now())->retail, 'NameSilo retail is independent of expensive Enom');
 // Switch to no seller: both accounts remain readable for their existing holders.
-scenarioSwitch($sellers, $clock, null);
+scenarioSwitch($fixturePorts, null);
 foreach ($holdings as $domain) {
     same($domain->registrar_key === 'enom' ? '40.00' : '10.40', $holder->renewal($domain, 'USD', $clock->now())->retail, 'No seller retains exact account price for both acquisition holders');
 }

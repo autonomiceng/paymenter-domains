@@ -187,7 +187,7 @@ $authority=scenarioAuthority($d);
 DB::table('domains_observation_work')->where('domain_id',$d->id)->delete();
 DB::table('domains_observation_queues')->where('server_id',$d->server_id)->delete();
 $observer=new DomainObservation($bindings,$clock,new AccountReadBudget($clock));
-$work=observationFixtureScheduler($observer,$clock,activeFixturePorts($native));
+$work=observationFixtureScheduler($observer,$clock,$fixturePorts);
 $reads=fn()=>count(array_filter($wire->calls,fn($call)=>$call[0]==='GetDomainInfo'));
 $before=$reads();
 $work->tick(2);

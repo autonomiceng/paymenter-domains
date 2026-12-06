@@ -52,7 +52,7 @@ expect(str_contains($head($page),'Not for sale'),'Reopening a saved unpublished 
 // The sweep puts a saved rule on sale by itself and says so in the history.
 // Bounded local work republishes it through the real writer, with no staff actor.
 $auditBefore=array_column(Review::historyRows(App\Models\Server::findOrFail($tlds[0]->server_id)),'key');
-activeFixtureRepublish($sellers,$tlds[0]);
+activeFixtureRepublish($fixturePorts,$fixtureClock,$tlds[0]);
 expect(str_contains($head(Livewire::actingAs($u)->test(ViewTld::class,['record'=>$tlds[0]->id])),'For sale'),'The sweep restores sale when saved and published prices differ');
 // The catalogue clock is pinned while staff review uses the host clock; identify this publication by its new key.
 $published=collect(Review::historyRows(App\Models\Server::findOrFail($tlds[0]->server_id)))->reject(fn($r)=>in_array($r['key'],$auditBefore,true))->sole();
