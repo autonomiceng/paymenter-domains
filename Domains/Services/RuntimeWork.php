@@ -77,9 +77,8 @@ final readonly class RuntimeWork
         OperationClaims::outside();if(!Schema::hasTable('domains_runtime_turns')){return;}
         // Producer enrollment can be absent after an operations-only deployment.
         if(!$operationsOnly){
-            foreach(Account::where(fn($q)=>$q->whereNotIn('server_id',ReminderSchedules::settings()->select('settingable_id'))
-                ->orWhereNotIn('server_id',DB::table('domains_observation_queues')->select('server_id')))->orderBy('server_id')->limit(8)->get() as $a){
-                $this->attempt('enrollment',function()use($a):void {ReminderSchedules::enroll((int)$a->server_id);Runtime::observations()->enroll((int)$a->server_id);},(int)$a->server_id);
+            foreach(Account::whereNotIn('server_id',ReminderSchedules::settings()->select('settingable_id'))->orderBy('server_id')->limit(8)->get() as $a){
+                $this->attempt('enrollment',fn()=>ReminderSchedules::enroll((int)$a->server_id),(int)$a->server_id);
             }
         }
         foreach(Account::whereNotIn('server_id',DB::table('domains_runtime_turns')->select('server_id'))->orderBy('server_id')->limit(8)->get() as $a){
