@@ -28,7 +28,7 @@ $pay=static function($op)use($transfers,$user):void {
 };
 $race=null;
 DB::listen(static function($query)use(&$race):void {
-    if($race&&str_starts_with($query->sql,'select "invoice_id" from "domains_operations"')&&str_contains($query->sql,'"created_at" <')){
+    if($race&&str_contains($query->sql,' from "domains_operations" where ')&&str_contains($query->sql,'"created_at" <')){
         $run=$race;$race=null;same(0,DB::transactionLevel(),'Payment wins before retirement takes locks');$run();
     }
 });
