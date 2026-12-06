@@ -89,13 +89,14 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     }
     public static function credit(\App\Models\Invoice $invoice,string $key):void {
         if(self::$returns[$key]['state']==='credited'){return;}
-        DB::transaction(function()use($invoice,$key):void {
+        $credit=DB::transaction(function()use($invoice,$key):\App\Models\Credit {
             $credit=\App\Models\Credit::firstOrCreate(['user_id'=>$invoice->user_id,'currency_code'=>$invoice->currency_code],['amount'=>'0.00']);
             $credit->update(['amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($credit->amount)+self::$returns[$key]['amount_minor'])]);
             $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['key'])->lockForUpdate()->firstOrFail();
             DB::table('invoice_transactions')->where('id',$row->id)->update(['is_credit_transaction'=>true]);
+            return $credit;
         });
-        self::$returns[$key]['state']='credited';
+        self::$returns[$key]['state']='credited';self::$returns[$key]['credit_id']=(int)$credit->id;
     }
     public static function complete(\App\Models\Invoice $invoice,string $key):void {
         if(!$invoice->transactions()->where('transaction_id',self::$returns[$key]['key'])->exists()){

@@ -84,24 +84,30 @@ final class RenewalReplacements
     private static function cardSettled(Operation $op,array $l,array $refund): bool
     {
         [$invoice,$item]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);
-        if($invoice->status!=='paid'||ReceiptReturns::bridge($refund)!==0||!empty($op->funding['late_credits'])){return false;}
+        $bridge=ReceiptReturns::bridge($refund);
+        if($invoice->status!=='paid'||$bridge===null||!empty($op->funding['late_credits'])
+            ||($bridge>0&&!ReceiptReturns::ownsCredits($invoice,[$refund['credit_id']??null],$l['credit']??null))){return false;}
         $rows=$l['transactions']->where('invoice_id',$invoice->id);
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
         $count=count($refund['allocations']);
         if(!InvoiceMoney::settled($money)||$money['deficit']!==0||!empty($op->funding['dispute_holds'])
-            ||count($money['receipts'])!==$count||self::moneyRows($l,(int)$invoice->id)->count()!==2*$count){return false;}
+            ||array_sum(array_column($money['receipts'],'gross'))!==$total||array_sum(array_column($money['receipts'],'credit'))!==$bridge
+            ||self::moneyRows($l,(int)$invoice->id)->count()!==count($money['receipts'])+$count){return false;}
         $proof=['invoice_id'=>(int)$invoice->id,'invoice_item_id'=>(int)$item->id,'amount'=>$op->amount,'currency'=>'USD',
             'invoice_total_minor'=>$total,'succeeded_net_minor'=>$total,'payments'=>[]];
         foreach($money['receipts'] as $id=>$receipt){$proof['payments'][]=['id'=>(int)$id,'amount_minor'=>$receipt['gross']];}
         foreach($proof as $key=>$value){if(($refund[$key]??null)!==$value){return false;}}
         // The money record verifies the exact receipt, allocation amount and matched reversal.
+        $credited=[];
         foreach($refund['allocations'] as $a){
             $entry=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key']);
             $receipt=$money['receipts'][$a['transaction_id']];
-            if(($entry['state']??null)!=='refunded'||$receipt['gross']!==$a['amount_minor']||$receipt['completed']!==$a['amount_minor']
-                ||$rows->whereStrict('transaction_id',$entry['return_key']??$entry['key'])->contains(fn($row)=>$row->is_credit_transaction)){return false;}
+            if(!in_array($entry['state']??null,['refunded','credited'],true)||$receipt['gross']!==$a['amount_minor']||$receipt['completed']!==$a['amount_minor']
+                ||$rows->whereStrict('transaction_id',$entry['return_key']??$entry['key'])->contains(fn($row)=>(bool)$row->is_credit_transaction!==($entry['state']==='credited'))){return false;}
+            if($entry['state']==='credited'){$credited[]=(int)($entry['credit_id']??0);}
         }
-        return true;
+        // A gateway fallback credit must still be the customer's own credit, like the bridge.
+        return !$credited||ReceiptReturns::ownsCredits($invoice,$credited,$l['credit']??null);
     }
     /** Invoice rows that are or may become money. A failed attempt is not; a processing row still counts and refuses. */
     private static function moneyRows(array $l,int $invoice): \Illuminate\Support\Collection
