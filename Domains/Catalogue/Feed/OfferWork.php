@@ -123,7 +123,7 @@ final class OfferWork
             || $row->offer_feed_failure !== null || !empty($work['pending']) || !empty($work['local_failure'])
             || !empty($work['tries']) || !empty($work['feed_hint']) || ($work['feed_due'] ?? 0) <= $this->at()
             || $this->generation !== null && ($work['catalogue_generation'] ?? null) !== $this->generation
-            || $this->credentials && ($work['credential_revision'] ?? null) !== ($this->credentials)($binding)) { return false; }
+            || $this->credentials && ($work['credential_revision'] ?? null) !== ($this->credentials)($binding, false)) { return false; }
         if (!$endings) { return false; }
         foreach ($endings as $ending) {
             $t = Tld::where('server_id', $binding->serverId)->where('tld', $ending)->first();

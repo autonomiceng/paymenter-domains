@@ -129,23 +129,22 @@ DB::table('domains_domains')->where('id', $op->domain_id)->update(['authority_ge
 $observation->fault = 'wrong-charge';
 $observation->during = static function () use ($op, $clock): void { \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::resumed($op->fresh(), $clock->now()->getTimestamp()); };
 $reconcile->run($op->id); same('scheduled', $op->fresh()->policy['status_check']['outcome'], 'A resume saved during a read keeps its status');
-$observation->during = static function () use ($op, $clock, $observation, $reconcile): void {
-    $clock->instant = $clock->now()->modify('+60 seconds');
-    $calls = $observation->calls;
-    $check = $op->fresh()->policy['status_check'];
-    $reconcile->run($op->id);
-    same([$calls, $check], [$observation->calls, $op->fresh()->policy['status_check']], 'A live read keeps the status claim without a second exchange');
-    $clock->instant = $clock->now()->modify('+191 seconds');
-    $observation->fault = 'send_guard';
-    $reconcile->run($op->id);
-    $observation->fault = 'wrong-charge';
+$started = $clock->now()->getTimestamp(); $seen = []; $observation->during = static function () use ($op, $clock, $observation, $reconcile, &$seen): void {
+    $check = $op->fresh()->policy['status_check']; $seen[] = $check['next_at'];
+    $clock->instant = $clock->now()->modify('+60 seconds'); $calls = $observation->calls;
+    $reconcile->run($op->id); $seen[] = [$calls, $check] === [$observation->calls, $op->fresh()->policy['status_check']];
+    $clock->instant = $clock->now()->modify('+191 seconds'); $seen[] = \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::due($op->fresh(), $clock->now());
+    $clock->instant = $clock->now()->modify('+49 seconds'); $observation->fault = 'send_guard';
+    $reconcile->run($op->id); $observation->fault = 'wrong-charge';
 };
-$reconcile->run($op->id); same('deferred', $op->fresh()->policy['status_check']['outcome'], 'A newer check keeps its result over the older check');
-$observation->during = null; $reconcile->run($op->id); same('checked', $op->fresh()->policy['status_check']['outcome'], 'The next check saves its own result');
-// Two checks that start in the same second keep the later one's result, whichever finishes first.
+$reconcile->run($op->id); $successor = $op->fresh()->policy['status_check'];
+same([$started + 300, true, false, 'deferred', $started + 900], [...$seen, $successor['outcome'], $successor['next_at']], 'A live claim books before I/O, paces past expiry, and its finisher leaves the successor alone');
+$clock->instant = new DateTimeImmutable('@'.($successor['next_at'] - 100)); $observation->during = static function () use ($clock): void { $clock->instant = $clock->now()->modify('+101 seconds'); };
+$reconcile->run($op->id); $checked = $op->fresh()->policy['status_check']; same(['checked', $clock->now()->getTimestamp() + 1200], [$checked['outcome'], $checked['next_at']], 'The next check saves its result and doubles when finishing across the prior deadline');
 $sameSecond = static function (bool $laterFirst) use ($op, $clock): string {
     $earlier = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck($clock); $later = new \Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck($clock);
-    foreach ([$earlier, $later] as $check) { DB::transaction(fn () => $check->capture(Operation::whereKey($op->id)->lockForUpdate()->sole())); }
+    $clock->instant = $clock->now()->modify('+1 second'); $prior = $op->fresh()->policy['status_check']; foreach ([$earlier, $later] as $check) { DB::transaction(fn () => $check->capture(Operation::whereKey($op->id)->lockForUpdate()->sole())); }
+    same($prior, $op->fresh()->policy['status_check'], 'Capture alone does not book a read');
     $later->deferred = 'read_limit';
     foreach ($laterFirst ? [$later, $earlier] : [$earlier, $later] as $check) { $check->finish($op->fresh()); }
     return $op->fresh()->policy['status_check']['outcome'];

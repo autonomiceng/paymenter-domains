@@ -15,8 +15,8 @@ final class OfferPorts
 {
     public function __construct(private readonly AccountBindings $bindings, private readonly Clock $clock,
         private readonly ?int $generation = null, private readonly ?\Closure $current = null) {}
-    public function revision(AccountBinding $binding): string
-    { if ($this->current) { ($this->current)($binding->serverId); } return $this->bindings->offerCredentialRevision($binding); }
+    public function revision(AccountBinding $binding, bool $fenced = true): string
+    { if ($fenced && $this->current) { ($this->current)($binding->serverId); } return $this->bindings->offerCredentialRevision($binding); }
     public function worker(Writer $writer): OfferWork
     {
         return new OfferWork($writer, $this->clock, new AccountReadBudget($this->clock, 25, 25), $this->feed(...),

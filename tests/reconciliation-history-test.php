@@ -87,7 +87,7 @@ foreach (['no-acceptance', 'window', 'zero', 'multiple'] as $fault) {
 $beforeUpdate = Illuminate\Support\Carbon::parse($op->getRawOriginal('updated_at'));
 // Eloquent samples time for the model, then again for the UPDATE when the first
 // timestamp equals the original and is omitted from the dirty attributes.
-// The status check saves its order first, with both samples in the start second, so the boundary falls on the unresolved alert.
+// The status check saves its order first, with both samples in the start second, so the boundary falls on the unresolved alert before the booking.
 $nativeDates = new class($beforeUpdate) extends Carbon\Factory {
     public int $reads = 0;
     public function __construct(private Illuminate\Support\Carbon $start) { parent::__construct(); }
@@ -97,7 +97,7 @@ $nativeDates = new class($beforeUpdate) extends Carbon\Factory {
     }
 };
 $observation->during = static function () use ($op, $beforeUpdate, $nativeDates): void {
-    same(4, $nativeDates->reads, 'Model and query builder sampled opposite sides of a second boundary');
+    same(6, $nativeDates->reads, 'Model and query builder sampled opposite sides of a second boundary');
     same($beforeUpdate->copy()->addSecond()->format('Y-m-d H:i:s'), $op->fresh()->getRawOriginal('updated_at'),
         'Unresolved alert persisted the later query-builder timestamp');
 };

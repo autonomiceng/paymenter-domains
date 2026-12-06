@@ -299,7 +299,7 @@ $observation->fault='send_guard';$reconcile->run($lost->id);$observation->fault=
 same(false,$lost->fresh()->policy['status_check']['read_attempted'],'A read refused before sending is not a read of this attempt');
 $unread($lost,'A read refused before sending');
 $before=[$lost->acquisitionAttempt()?->attempt(),$lost->funding,$lost->domain->reservation_name,$credit()];
-$beforeExpiredCheck = $lost->fresh()->policy['status_check'];
+$beforeExpiredCheck = $lost->fresh()->policy['status_check']; $clock->instant = new DateTimeImmutable('@'.$beforeExpiredCheck['next_at']);
 $readStarted = count($observation->calls);
 $delayed = false;
 DB::listen(static function ($query) use ($clock, $observation, $readStarted, &$delayed): void {
@@ -314,7 +314,7 @@ expect($delayed, 'The finishing lock crosses the read deadline after the registr
 $sealed = OperationAttempts::sealed((int) $lost->id, new StepKey('register', 1));
 same([true, true, null], [$sealed->purchaseEvidence->ownership !== 'none', $sealed->readUnresolved, $sealed->readToken],
     'Registrar ownership survives the delayed finishing lock and the read leaves a gap');
-same($beforeExpiredCheck, $lost->fresh()->policy['status_check'], 'The expired read cannot publish status');
+$booked = $lost->fresh()->policy['status_check']; same([$beforeExpiredCheck['next_at'], $beforeExpiredCheck['next_at'] + 600, [], false, 'deferred', 'scheduled'], [$booked['at'], $booked['next_at'], $booked['facts'], $booked['read_attempted'], $booked['outcome'], $booked['reason']], 'The expired read keeps only its booked time, not its result');
 expect(in_array(ReadCommand::Info,$observation->calls,true),'Automatic recovery reads the domain before staff ask for a case');
 expect(!in_array(ReadCommand::Order,$observation->calls,true)&&!in_array(ReadCommand::Orders,$observation->calls,true),'Missing order identity and unaccepted history never allow an order search');
 $reconcile->run($lost->id); $lost->refresh();

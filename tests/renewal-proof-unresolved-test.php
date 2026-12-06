@@ -81,7 +81,7 @@ $state->afterWrite = static function () use ($op, $completion, $state, $clock, $
     $state->during = static function () use (&$failing): void { $failing = 6; };
     $stopped = false; try { Cache::flush(); $completion->run($op->id); } catch (RuntimeException) { $stopped = true; }
     $fresh = $op->fresh();
-    $failed = [$stopped, $failing, renewalObservation($fresh) !== null, renewalRead($fresh) !== null, $polls($op)];
+    $failed = [$stopped, $failing, renewalObservation($fresh) !== null, renewalRead($fresh) !== null, $polls($op), $fresh->policy['status_check']['next_at'] - $clock->now()->getTimestamp()];
 };
 $reply = $engine->run($op->id, $writer);
 same(['uncertain', 'accepted', 1], [$reply->state, renewalReply($reply)['outcome'], $state->writes - $writes],
@@ -92,7 +92,7 @@ $taken = [$polls($op), renewalRead($fresh)['unresolved'] ?? null, isset(renewalR
     $record($op), $credit() - $before, $op->fresh()->state, $state->writes - $writes];
 // Both windows are compared together, so a failure shows each one.
 $windows = ['live' => $live, 'failed' => $failed, 'taken' => $taken];
-same(['live' => $liveExpected, 'failed' => [true, 0, false, true, OperationReconciliation::POLL_LIMIT - 1],
+same(['live' => $liveExpected, 'failed' => [true, 0, false, true, OperationReconciliation::POLL_LIMIT - 1, 1200],
     'taken' => [OperationReconciliation::POLL_LIMIT, true, false, true, 0, 'uncertain', 1]], $windows,
     'Not processed is refused while a check is live and after a failed proof save, even once the check is taken over: '.json_encode($windows));
 same($originalMoney, nativeFinancialSnapshot($op), 'The unresolved check leaves the original receipts and expiry intact');
