@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
 use App\Helpers\ExtensionHelper;
 use App\Models\{Gateway, Invoice, InvoiceTransaction, Role};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts, HolderPricing, NativeDomainGuard, PricingRule, Refunds};
@@ -29,11 +30,20 @@ foreach ([0 => 1000, 400 => 600, 1000 => 0] as $refunded => $owed) {
     $op = $new(placeholderComFixtureName('comp-refunded-'.$refunded.'-placeholder.com'), false, true, 'register');
     $invoice = Invoice::findOrFail($op->invoice_id); $reference = 'comp-refunded-'.$refunded;
     InvoiceTransaction::withoutEvents(static fn () => ExtensionHelper::addPayment($invoice, 'AeStripe', '10.00', '0.00', $reference));
-    ComplimentaryRefundGateway::$ledger[$invoice->id] = [['invoice_id' => (int) $invoice->id, 'user_id' => (int) $user->id,
-        'currency' => 'USD', 'payment_intent_id' => $reference, 'allocation_key' => 'stripe:refund:re_'.$refunded, 'state' => $refunded===0?'failed':'refunded', 'amount_minor' => $refunded?:1000]];
     $before = $credit();
     $refunds = app(Refunds::class); $account = Account::where('server_id', $op->server_id)->sole();
+    $repair = static fn () => DB::table('domains_obligation_alerts')->where('operation_id', $op->id)->where('code', 'refund_repair')->whereNull('resolved_at')->exists();
+    if ($refunded === 1000) {
+        ComplimentaryRefundGateway::$ledger[$invoice->id] = [['invoice_id' => 0]];
+        $refunds->creditRetired($account);
+        same([true, $before], [$repair(), $credit()], 'An unreadable complimentary receipt keeps a refund repair without crediting');
+    }
+    ComplimentaryRefundGateway::$ledger[$invoice->id] = [['invoice_id' => (int) $invoice->id, 'user_id' => (int) $user->id,
+        'currency' => 'USD', 'payment_intent_id' => $reference, 'allocation_key' => 'stripe:refund:re_'.$refunded, 'state' => $refunded===0?'failed':'refunded', 'amount_minor' => $refunded?:1000]];
     $refunds->creditRetired($account); $first = $credit() - $before;
+    if ($refunded === 1000) {
+        same(false, $repair(), 'The next sweep resolves a fully returned complimentary receipt repair');
+    }
     $refunds->creditRetired($account); $refunds->creditRenewalReceipts((int) $invoice->id);
     $fresh = $op->fresh(); $invoice = $invoice->fresh(); $beforeLocks=ComplimentaryRefundGateway::$locks;
     $results[$refunded] = [$first, $credit() - $before, $invoice->status,

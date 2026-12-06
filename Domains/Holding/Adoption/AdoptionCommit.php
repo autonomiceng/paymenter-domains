@@ -86,12 +86,6 @@ final class AdoptionCommit
             }
             return $d->fresh();
         }); // Every duplicate/deadlock/timeout aborts the complete transaction; never catch and continue.
-        // Adoption is durable before enrollment; its committed state repairs a lost schedule.
-        try { app(AdoptionEnrollment::class, ['clock' => $this->clock])->repair((int) $result->id); }
-        catch (\Throwable $e) {
-            try { logger()->warning('Adoption enrollment deferred.', ['domain_id' => $result->id, 'exception_class' => $e::class]); }
-            catch (\Throwable) { /* Logging cannot change the committed adoption outcome. */ }
-        }
         return $result;
     }
 

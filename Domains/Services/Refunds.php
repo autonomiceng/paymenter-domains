@@ -180,7 +180,10 @@ final readonly class Refunds
             // The invoice money ledger nets out earlier credit and gateway refunds or lost disputes, per receipt.
             $payments = RefundPayment::lateUncredited($op, $l);
             $minor = array_sum(array_column($payments, 'amount_minor'));
-            if ($minor <= 0) { return null; }
+            if ($minor <= 0) {
+                RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
+                return null;
+            }
             $credit = $l['credit'] ?? new Credit(['user_id' => $l['user']->id, 'currency_code' => 'USD', 'amount' => '0.00']);
             $credit->amount = PricingRule::decimal(PricingRule::minor((string) $credit->amount) + $minor); $credit->save();
             $late = ['payments' => $payments, 'amount' => PricingRule::decimal($minor), 'currency' => 'USD', 'to' => 'account_credit',

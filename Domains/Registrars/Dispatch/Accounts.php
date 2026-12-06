@@ -118,6 +118,9 @@ final readonly class Accounts
         });
     }
 
+    public static function holdsRenewalInvoices(AccountBinding $binding): bool
+    { return EnomTestRenewal::holdsInvoices($binding); }
+
     public function managementAccepted(): bool
     { return EnomTestManagement::accepted($this->binding); }
 

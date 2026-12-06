@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 require __DIR__.'/Support/money-receipt.php';
 class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $gateway->update(['extension'=>'AeStripe']);
-$auto=new \Paymenter\Extensions\Servers\Domains\Renewal\AutoPayAuthorization($clock);
+$auto=new \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization($clock);
 $failures=[];
 $check=static function(mixed $expected,mixed $actual,string $why)use(&$failures):void{if($expected!==$actual){$failures[]=$why;}};
 $refused=static function(callable $call):bool{try{$call();return false;}catch(DomainException){return true;}};

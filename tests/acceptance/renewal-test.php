@@ -18,7 +18,7 @@ final class AcceptanceGateway extends MoneyReceiptGateway
 
     public function chargeDomainsRenewal(Invoice $invoice): bool
     {
-        $auth=app(\Paymenter\Extensions\Servers\Domains\Renewal\AutoPayAuthorization::class);
+        $auth=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization::class);
         $context=$auth->renewalAutoPayContext($invoice->id);
         if (!$context || !Illuminate\Support\Facades\DB::transaction(fn()=>$auth->renewalAutoPayStillAllowed($invoice->id,$context))) {return false;}
         self::$charges[] = [$invoice->id, (float) $invoice->remaining, $invoice->user_id];

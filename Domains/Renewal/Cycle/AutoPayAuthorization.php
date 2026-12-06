@@ -1,14 +1,15 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Renewal;
+namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation};
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, DomainStateInputs, DomainStates, EnomTestRenewal, FreshTransaction, HoldingIdentitySource, HoldingLocks, HoldingNativeIdentity, MoneyDecisions, NativeCancellation, OperationClaims, PricingRule, RenewalBillingSettings, RenewalCycles, RenewalFunding, RenewalOwnership, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, DomainStateInputs, DomainStates, FreshTransaction, HoldingIdentitySource, HoldingLocks, HoldingNativeIdentity, MoneyDecisions, NativeCancellation, OperationClaims, PricingRule, RenewalBillingSettings, RenewalCycles, RenewalFunding, RenewalOwnership, RenewalStop};
 
 /** Public retained renewal authority; the gateway owns all attempts and results. */
 final readonly class AutoPayAuthorization
@@ -79,7 +80,7 @@ final readonly class AutoPayAuthorization
     {
         if(!isset($op->policy['renewal_auto_pay'])||$op->action!=='renew'||!in_array($op->state,['awaiting_payment','queued'],true)||!RenewalCycles::registrarVirgin($op)
             ||!RenewalBillingSettings::read((int)$op->server_id,$lock)['scheduled']
-            ||EnomTestRenewal::holdsInvoices(AccountBindings::binding($l['account']))
+            ||Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))
             ||($l['domain']->renewal_policy['automatic_spend_paused']??false)){return null;}
         app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);
         RenewalFunding::requireAuthority($op,$l);
