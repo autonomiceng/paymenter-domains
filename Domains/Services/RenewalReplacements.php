@@ -84,12 +84,15 @@ final class RenewalReplacements
     private static function cardSettled(Operation $op,array $l,array $refund): bool
     {
         [$invoice,$item]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);
-        if($invoice->status!=='paid'||ReceiptReturns::bridge($refund)!==0||!empty($op->funding['late_credits'])){return false;}
+        $bridge=ReceiptReturns::bridge($refund);
+        if($invoice->status!=='paid'||$bridge===null||!empty($op->funding['late_credits'])
+            ||($bridge>0&&!ReceiptReturns::ownsCredits($invoice,[$refund['credit_id']??null],$l['credit']??null))){return false;}
         $rows=$l['transactions']->where('invoice_id',$invoice->id);
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
         $count=count($refund['allocations']);
         if(!InvoiceMoney::settled($money)||$money['deficit']!==0||!empty($op->funding['dispute_holds'])
-            ||count($money['receipts'])!==$count||self::moneyRows($l,(int)$invoice->id)->count()!==2*$count){return false;}
+            ||array_sum(array_column($money['receipts'],'gross'))!==$total||array_sum(array_column($money['receipts'],'credit'))!==$bridge
+            ||self::moneyRows($l,(int)$invoice->id)->count()!==count($money['receipts'])+$count){return false;}
         $proof=['invoice_id'=>(int)$invoice->id,'invoice_item_id'=>(int)$item->id,'amount'=>$op->amount,'currency'=>'USD',
             'invoice_total_minor'=>$total,'succeeded_net_minor'=>$total,'payments'=>[]];
         foreach($money['receipts'] as $id=>$receipt){$proof['payments'][]=['id'=>(int)$id,'amount_minor'=>$receipt['gross']];}
@@ -98,8 +101,8 @@ final class RenewalReplacements
         foreach($refund['allocations'] as $a){
             $entry=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key']);
             $receipt=$money['receipts'][$a['transaction_id']];
-            if(($entry['state']??null)!=='refunded'||$receipt['gross']!==$a['amount_minor']||$receipt['completed']!==$a['amount_minor']
-                ||$rows->whereStrict('transaction_id',$entry['return_key']??$entry['key'])->contains(fn($row)=>$row->is_credit_transaction)){return false;}
+            if(!in_array($entry['state']??null,['refunded','credited'],true)||$receipt['gross']!==$a['amount_minor']||$receipt['completed']!==$a['amount_minor']
+                ||$rows->whereStrict('transaction_id',$entry['return_key']??$entry['key'])->contains(fn($row)=>(bool)$row->is_credit_transaction!==($entry['state']==='credited'))){return false;}
         }
         return true;
     }

@@ -384,6 +384,29 @@ InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>$return
 $replacement=$billing->invoice($returnedDomain->id,$user);
 expect($replacement->id!==$returnedInvoice->id,'Exact full card return releases one new renewal invoice, a declined attempt included');
 same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Repeated card-return recovery cannot duplicate debt');
+// Staff may replace a fully returned mixed payment, including the gateway's fallback credit.
+[$returned,$returnedDomain,,$returnedInvoice]=$makeRenewal(placeholderComFixtureName('renew-mixed-replace-placeholder.com'),false);
+InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);
+InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>PricingRule::decimal(PricingRule::minor($returned->amount)-25),'fee'=>'0.00','status'=>'succeeded',
+    'gateway_id'=>$gateway->id,'transaction_id'=>'receipt_mixed_replacement']);
+$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
+$before=$credit();MoneyReceiptGateway::$outcome='pending';$refunds->refundHeld($staff,$returned->id,'service_cancelled');
+$key=$returned->fresh()->funding['refund']['allocations'][0]['key'];same($before+25,$credit(),'The bridge returned only its own share');
+$role->update(['permissions'=>[...$role->permissions,'admin.domains.view','admin.domains.operations.replacement']]);
+$review=static function()use($returned,$returnedDomain,$staff,$clock):void {
+    $ticket=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::ticket($staff->id,$returnedDomain->id,$returned->id,'replacement',
+        \Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::stamp($returned->fresh(),$returnedDomain->fresh()),$clock);
+    (new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$returnedDomain->id,$returned->id,'replacement',$ticket,'Review full returned renewal');
+};
+commerceReject($review);
+MoneyReceiptGateway::complete($returnedInvoice,$key);MoneyReceiptGateway::credit($returnedInvoice,$key);MoneyReceiptGateway::$outcome='refunded';
+same($before+PricingRule::minor($returned->amount),$credit(),'All mixed shares have returned as credit');
+$finance=nativeFinancialSnapshot($returned);$review();
+same($staff->id,$returned->fresh()->policy['renewal_replacement']['actor_id'],'Staff approves the full mixed return');
+same($finance,nativeFinancialSnapshot($returned),'Replacement approval does not move money or create debt');
+$replacement=$billing->invoice($returnedDomain->id,$user);
+expect($replacement->id!==$returnedInvoice->id,'Full mixed return permits a new invoice');
+same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Mixed return permits only one replacement');
 // A reversed receipt retains its Domains credit attribution even after the pooled balance was spent.
 // The gateway boundary replays local observations only; no Stripe or registrar calls are installed.
 $legacyGateway=$gateway;
