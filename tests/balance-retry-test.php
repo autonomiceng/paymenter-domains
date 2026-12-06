@@ -187,7 +187,7 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
                 $expectedDelay = 300;
             }
             $wait=$delivery-$clock->now()->getTimestamp();
-            expect($delivery !== null, 'A sent operation has a status delivery schedule');
+            same('reconciliation',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now()->setTimestamp((int)$delivery),true,true),'Sent work is selected for status recovery when due');
             same([true,true],[in_array($sent,['pending','uncertain','running'],true),$wait<=$expectedDelay],$case.': the status check waits '.$wait.'s on its own pacing');
             if($case==='sent_cap'){
                 same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'A refusal after sending retains the seal');

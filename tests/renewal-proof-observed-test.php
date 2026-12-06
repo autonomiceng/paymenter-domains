@@ -61,6 +61,7 @@ $deferred = [$atReply, $contend, renewalRead($fresh) !== null,
 
 // The deferred check ended its claim once its read and proof were saved. The next check (a lagging read) counts the last poll.
 $state->after = '2027-10-18'; $state->duringCommand = null; $clock->instant = $clock->now()->modify('+1 hour');
+same('renewal_completion',\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true),'The next operation scan selects the deferred check');
 $calls = count($state->calls); $check($op, $completion); $fresh = $op->fresh();
 $takeover = [count($state->calls) > $calls, $polls($op), renewalRead($fresh) !== null];
 $taken = [$record($op), $credit() - $before, $op->fresh()->state, $state->writes - $writes];
