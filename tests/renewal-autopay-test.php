@@ -13,14 +13,14 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, RequestFacts, St
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HoldingLocks, HolderPricing, NativeDomainGuard, RenewalAutoPay, RenewalCycles, RenewalFunding, FinancialAdjustments};
 
-class DomainRenewalGateway
+require __DIR__.'/Support/money-receipt.php';
+class DomainRenewalGateway extends MoneyReceiptGateway
 {
     public static array $calls = [];
     public static $during = null;
     public static string $mode = 'paid';
     public static ?array $default = null;
-    public function __construct(array $settings) {}
-    public function autoPayDefault($user, bool $lock = false): ?array { return self::$default; }
+    public function autoPayDefault(\App\Models\User $user, bool $lock = false): ?array { return self::$default; }
     public function charge(Invoice $invoice, $amount, BillingAgreement $agreement): bool
     {
         same(0, DB::transactionLevel(), 'Gateway is outside all financial locks');
@@ -35,11 +35,11 @@ class DomainRenewalGateway
         return true;
     }
 }
-class_alias(DomainRenewalGateway::class, 'Paymenter\\Extensions\\Gateways\\RenewalDouble\\RenewalDouble');
+class_alias(DomainRenewalGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Queue::fake(); Mail::fake();
 $guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);$billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null);
-$gateway = Gateway::create(['name'=>'Synthetic saved method', 'extension'=>'RenewalDouble', 'type'=>'gateway', 'enabled'=>true]);
+$gateway = Gateway::create(['name'=>'Synthetic saved method', 'extension'=>'AeStripe', 'type'=>'gateway', 'enabled'=>true]);
 $agreement = BillingAgreement::create(['user_id'=>$user->id, 'gateway_id'=>$gateway->id, 'name'=>'Synthetic card', 'external_reference'=>'synthetic-only']);
 $server = $product->server;
 foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key) {

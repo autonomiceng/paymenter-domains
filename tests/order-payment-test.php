@@ -3,7 +3,7 @@
 declare(strict_types=1);
 $fixtureRegistrars=['namesilo','enom'];
 require __DIR__.'/Support/operation-fixture.php';require __DIR__.'/Support/storefront.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\Invoice;
 use Illuminate\Support\Carbon;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -39,7 +39,7 @@ same(['Cancelled','Order cancelled'],[$pill($credited=OwnedDomains::order($d(['s
 same([],OwnedDomains::order($d(['status'=>'registration_rejected']),$op(['state'=>'rejected','safe_code'=>'preflight_failed']),$invoice('paid')),'A failed domain stays Failed');
 same([],$rejected('acquisition_cancelled_unpaid'),'Unpaid close is not a failed order');
 // A completed gateway return cancels the order without calling it account credit.
-$returnGateway=App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
+$returnGateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
 foreach(['refunded','credited','pending','reserved','review'] as $result){
     $financial=$new('payment-display-'.$result.'-placeholder.com',false);
     Illuminate\Support\Facades\DB::table('invoices')->where('id',$financial->invoice_id)->update(['status'=>'paid']);

@@ -132,8 +132,8 @@ same('contact_details_required',$contact->fresh()->safe_code,'Real paid contact 
 $refunds->refundHeld($staff,$contact->id,'customer_cancelled'); same('rejected',$contact->fresh()->state,'Contact recovery composes refund disposition');
 commerceReject(fn () => ContactRecovery::replace($user,$contact->id,'Customer corrected contacts'));
 // Native gateway dispatch uses an optional receipt port; the fake persists acceptance before losing its reply.
-require __DIR__.'/Support/money-receipt.php';
-$gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
 $original=$held('original-payment-refund-placeholder.com');
 DB::table('invoice_transactions')->where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'receipt_synthetic_original']);
 $before=$credit();try{$refunds->refundHeld($staff,$original->id,'customer_cancelled');expect(false,'Lost refund reply must surface');}catch(RuntimeException){}

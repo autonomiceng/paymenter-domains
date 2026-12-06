@@ -194,8 +194,8 @@ class StaffPageReceiptGateway extends MoneyReceiptGateway {
     public function receiptLedger(\App\Models\Invoice $invoice):array {self::$locks++;return parent::receiptLedger($invoice);}
     public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {return parent::receiptLedger($invoice);}
 }
-class_alias(StaffPageReceiptGateway::class,'Paymenter\Extensions\Gateways\StaffPageReceipt\StaffPageReceipt');
-$returnGateway=App\Models\Gateway::create(['extension'=>'StaffPageReceipt','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
+class_alias(StaffPageReceiptGateway::class,'Paymenter\Extensions\Gateways\AeStripe\AeStripe');
+$returnGateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic return','type'=>'gateway','enabled'=>true]);
 $returnInvoice=new App\Models\Invoice(['user_id'=>$manager->id,'currency_code'=>'USD','status'=>'paid']);$returnInvoice->send_create_email=false;$returnInvoice->save();
 $returnPayment=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$returnInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$returnGateway->id,'transaction_id'=>'synthetic_staff_return']);
 foreach(['review'=>'Refund needs a check','pending'=>'Refund processing','refunded'=>'Refunded'] as $result=>$title){

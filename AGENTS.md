@@ -10,6 +10,7 @@ One MIT Paymenter server extension that sells and manages domains through Enom a
 - Provider protocols live in `Domains/Registrars/<Provider>/`; the wire clients in `Registrars/<Provider>/Api/`
   name only their own namespace and the shared types listed in `tests/test_registrar_api_imports.py`.
   Other code reaches providers through `Registrars/Dispatch/` and shares types in `Registrars/Contract/`.
+- AE Stripe is resolved and called only through `Domains/Money/StripeGateway.php` (checked by `tests/test_stripe_boundary.py`).
 - A directory holds at most 40 PHP files of its own. `tests/test_directory_sizes.py` and
   `tests/test_registrar_api_imports.py` enforce both rules; their lists of today's exceptions may only shrink.
   Never raise a count or add an entry to make them pass: move the code instead.

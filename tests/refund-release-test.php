@@ -45,8 +45,8 @@ class ReleaseGateway extends MoneyReceiptGateway
             'credited_minor'=>0,'needs_review'=>false],array_values(array_filter(self::$observations[$invoice->id]??[],fn($r)=>$r['payment_intent_id']===$receipt)));
     }
 }
-class_alias(ReleaseGateway::class,'Paymenter\\Extensions\\Gateways\\Release\\Release');
-$gateway=Gateway::create(['extension'=>'Release','name'=>'Offline release','type'=>'gateway','enabled'=>true]);
+class_alias(ReleaseGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Offline release','type'=>'gateway','enabled'=>true]);
 $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Release refunds','permissions'=>['admin.domains.view','admin.domains.manage','admin.invoices.update',StaffOperationReview::permission('release')]])->id]);
 $refunds=new Refunds($clock);MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='refunded';
 $balance=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->value('amount')??'0.00'));

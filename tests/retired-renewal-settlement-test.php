@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
-require __DIR__.'/Support/money-receipt.php';
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 
 use App\Models\{Credit, Gateway, Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
@@ -44,7 +44,7 @@ same($replacement->id, $billing->invoice($creditedDomain->id, $user)->id, 'Repla
 [$pending, $pendingDomain, , $pendingInvoice] = $makeRenewal('retired-pending-replacement-placeholder.com', false);
 $cycles->retireUnpaid($pending->id);
 $clock->instant = new DateTimeImmutable('2027-10-17T12:00:00Z');
-$gateway = Gateway::create(['extension'=>'MoneyReceipt','name'=>'Offline settlement receipts','type'=>'gateway','enabled'=>true]);
+$gateway = Gateway::create(['extension'=>'AeStripe','name'=>'Offline settlement receipts','type'=>'gateway','enabled'=>true]);
 InvoiceTransaction::create(['invoice_id'=>$pendingInvoice->id, 'amount'=>$pending->amount, 'fee'=>'0.00', 'status'=>'succeeded',
     'gateway_id'=>$gateway->id, 'transaction_id'=>'synthetic_pending_retirement']);
 MoneyReceiptGateway::automatic($pendingInvoice, 'synthetic_pending_retirement', PricingRule::minor($pending->amount), 'pending');
@@ -61,10 +61,13 @@ $check($blocked && $rows() === $before, 'Unobserved pending gateway return block
 // Only the fixed refusal path can safely continue through completion without a premature replacement.
 if ($blocked) {
     $sends = MoneyReceiptGateway::$sends;
-    same(null, $refunds->creditRejected($pending->id), 'Adopting the pending return does not complete it');
+    $refunds->creditRejected($pending->id);
+    same(['excess'], array_column($pending->fresh()->funding['late_credits'][0]['allocations'],'gateway_key'), 'The existing pending return is adopted once');
+    same(false, InvoiceMoney::project((int)$pendingInvoice->id)['settled'], 'Adopting the pending return does not complete it');
     commerceReject(fn()=>$billing->invoice($pendingDomain->id, $user));
     MoneyReceiptGateway::complete($pendingInvoice, 'synthetic_pending_retirement:excess');
-    same(['amount'=>$pending->amount,'currency'=>'USD'], $refunds->creditRejected($pending->id), 'Gateway completion is observed once');
+    $refunds->creditRejected($pending->id);
+    same(true, InvoiceMoney::project((int)$pendingInvoice->id)['settled'], 'Gateway completion and the native reversal settle the receipt');
     MoneyReceiptGateway::$returns['synthetic_pending_retirement:excess']['state'] = 'pending'; // The gateway reopens the return.
     $check(!RefundPayment::retiredSettled($pending->fresh(), HoldingLocks::take($pendingDomain->fresh(), advisory:true)), 'Owner choices read the gateway ledger, not retained evidence');
     MoneyReceiptGateway::$returns['synthetic_pending_retirement:excess']['state'] = 'refunded';

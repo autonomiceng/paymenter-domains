@@ -12,14 +12,14 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-class RetiredLossGateway extends \App\Classes\Extension\Gateway
+require __DIR__.'/Support/money-receipt.php';
+class RetiredLossGateway extends MoneyReceiptGateway
 {
     public static array $ledger=[]; public static int $locks=0;
-    public function pay(Invoice $invoice,$total){return '';}
-    public function receiptLedgerProjection(Invoice $invoice):array {return self::$ledger;}
-    public function receiptLedger(Invoice $invoice):array{self::$locks++;return self::$ledger;}
+    public function receiptLedgerProjection(Invoice $invoice):array {return array_values(array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id));}
+    public function receiptLedger(Invoice $invoice):array{self::$locks++;return array_values(array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id));}
 }
-class_alias(RetiredLossGateway::class,'Paymenter\\Extensions\\Gateways\\RetiredLoss\\RetiredLoss');
+class_alias(RetiredLossGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 
 [$reservedOp, , , $paidInvoice] = $makeRenewal(placeholderComFixtureName('allocation-rollback-placeholder.com'));
 $reservation = RenewalReservation::forOperation($reservedOp, [
@@ -54,14 +54,14 @@ try {
     DB::rollBack();
 }
 
-$gateway=Gateway::create(['extension'=>'RetiredLoss','name'=>'Synthetic loss','type'=>'gateway','enabled'=>true]);
+$gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic loss','type'=>'gateway','enabled'=>true]);
 // Refunds can arrive before the worker starts or after its native funding reservation commits.
 $results = [];
 foreach (['admission', 'reserved'] as $when) {
     RetiredLossGateway::$ledger = [];
     [$op, , $binding, $invoice] = $makeRenewal(placeholderComFixtureName("refunded-$when-placeholder.com"), false);
     $receipt = "synthetic_refunded_$when";
-    ExtensionHelper::addPayment($invoice, 'RetiredLoss', $op->amount, '0.00', $receipt);
+    ExtensionHelper::addPayment($invoice, 'AeStripe', $op->amount, '0.00', $receipt);
     $payment = $invoice->transactions()->sole()->getRawOriginal();
     $refund = static function () use ($op, $invoice, $receipt): void {
         RetiredLossGateway::$ledger = [['invoice_id' => $invoice->id, 'user_id' => $invoice->user_id, 'currency' => 'USD',

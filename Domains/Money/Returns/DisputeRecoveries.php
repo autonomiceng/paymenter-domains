@@ -2,8 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
-use App\Helpers\ExtensionHelper;
-use App\Models\{Gateway,Setting};
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -28,16 +28,6 @@ final readonly class DisputeRecoveries
         $rows=$open()->where('id','>',$after)->limit(25)->get();
         return $rows->count()<25?$rows->concat($open()->where('id','<=',$after)->limit(25-$rows->count())->get()):$rows;
     }
-    public const FEATURE='Lost bank disputes';
-    public const OFF='Off. The Stripe extension is missing lostDisputes. Lost bank disputes are not found until it is updated.';
-    private static function gateway(): ?Gateway { return Gateway::where('extension','AeStripe')->orderBy('id')->first(); }
-    /** The enabled Stripe gateway cannot list lost disputes. Computed, so it clears once the Stripe extension has lostDisputes. */
-    public static function off(): bool
-    {
-        $gateway=Gateway::where('extension','AeStripe')->where('enabled',true)->orderBy('id')->first();
-        if(!$gateway){return false;}
-        try{return !ExtensionHelper::hasFunction($gateway,'lostDisputes');}catch(\Throwable){return true;}
-    }
     public function sweep(): void
     {
         OperationClaims::outside();
@@ -53,15 +43,11 @@ final readonly class DisputeRecoveries
                 }
             }catch(\Throwable){ /* Keep the retry record open; discovery has its own budget. */ }
         }
-        $gateway=self::gateway();
-        if(!$gateway||!ExtensionHelper::hasFunction($gateway,'lostDisputes')){
-            if($gateway?->enabled){HookDiagnostics::unavailable(self::FEATURE,self::OFF,['AeStripe lostDisputes']);}
-            return;
-        }
+        if(!$gateway=StripeGateway::discover(false)[0]??null){return;}
         $cursor=json_decode(self::cursor()->value('value')??'{"at":0,"key":""}',true,8,JSON_THROW_ON_ERROR);
         for($page=0;$page<10;$page++){
-            $rows=ExtensionHelper::call($gateway,'lostDisputes',[(int)$cursor['at'],(string)$cursor['key'],100]);
-            if(!is_array($rows)){throw new \DomainException('Unreadable lost disputes.');}
+            try{$rows=StripeGateway::losses($gateway,(int)$cursor['at'],(string)$cursor['key']);}
+            catch(\Throwable){HookDiagnostics::unavailable('Lost bank disputes','Stripe dispute read unavailable. Restore the paired extensions.',['Stripe dispute read']);return;}
             foreach($rows as $row){
                 $row=(array)$row;
                 $next=['at'=>(int)$row['updated_at'],'key'=>$row['payment_intent_id'].':'.$row['allocation_key']];

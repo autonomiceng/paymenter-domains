@@ -7,19 +7,19 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts,PricingRule};
 
 $nativeSuccessful=false;
-class DepartureRepairGateway extends \App\Classes\Extension\Gateway {
+require __DIR__.'/Support/money-receipt.php';
+class DepartureRepairGateway extends MoneyReceiptGateway {
     public static bool $unreadable=false;
     public static array $ledger=[];
-    public function pay(Invoice $invoice,$total){return '';}
     public function receiptLedgerProjection(Invoice $invoice):array {return $this->receiptLedger($invoice);}
     public function receiptLedger(Invoice $invoice):array {
         if(self::$unreadable){throw new DomainException('Synthetic unreadable receipt evidence.');}
-        return self::$ledger;
+        return array_values(array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id));
     }
 }
-class_alias(DepartureRepairGateway::class,'Paymenter\\Extensions\\Gateways\\DepartureRepair\\DepartureRepair');
-Gateway::create(['extension'=>'DepartureRepair','name'=>'Synthetic credit receipt','type'=>'gateway','enabled'=>true]);
-App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'DepartureRepair','1.20','0.00','departed-repair-receipt');
+class_alias(DepartureRepairGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic credit receipt','type'=>'gateway','enabled'=>true]);
+App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe','1.20','0.00','departed-repair-receipt');
 $before=$cash($owner);
 $open=static fn(string $code)=>DB::table('domains_obligation_alerts')->where('operation_id',$renewal->id)->where('code',$code)->whereNull('resolved_at')->count();
 foreach(['unreadable','conflicting'] as $case){

@@ -75,7 +75,7 @@ final class InstalledReplayGateway extends MoneyReceiptGateway
         return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor, $prepared);
     }
 }
-class_alias(InstalledReplayGateway::class, 'Paymenter\\Extensions\\Gateways\\InstalledReplay\\InstalledReplay');
+class_alias(InstalledReplayGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 
 function installedFreshRetention(AccountBindings $bindings, NativeCatalogue $native, FakeClock $clock,
     App\Models\User $user, App\Models\Product $enomProduct, string $receipt): void
@@ -88,9 +88,9 @@ function installedFreshRetention(AccountBindings $bindings, NativeCatalogue $nat
         return Operation::whereHas('domain', fn ($holding) => $holding->where('domain', $name))->sole();
     };
     $returned = $checkout($enomProduct, placeholderComFixtureName('retained-return-placeholder.com'));
-    App\Models\Gateway::create(['extension'=>'InstalledReplay', 'name'=>'Synthetic replay gateway', 'type'=>'gateway', 'enabled'=>true]);
-    App\Helpers\ExtensionHelper::addPayment($returned->invoice_id, 'InstalledReplay', '2.00', '0.00', 'first-retained-card');
-    App\Helpers\ExtensionHelper::addPayment($returned->invoice_id, 'InstalledReplay', PricingRule::decimal(PricingRule::minor($returned->amount)-300), '0.00', 'second-retained-card');
+    App\Models\Gateway::create(['extension'=>'AeStripe', 'name'=>'Synthetic replay gateway', 'type'=>'gateway', 'enabled'=>true]);
+    App\Helpers\ExtensionHelper::addPayment($returned->invoice_id, 'AeStripe', '2.00', '0.00', 'first-retained-card');
+    App\Helpers\ExtensionHelper::addPayment($returned->invoice_id, 'AeStripe', PricingRule::decimal(PricingRule::minor($returned->amount)-300), '0.00', 'second-retained-card');
     App\Helpers\ExtensionHelper::addPayment($returned->invoice_id, null, '1.00', '0.00', 'retained-bridge');
     $returned->fresh()->update(['state'=>'held', 'safe_code'=>'staff_review']);
     $staff = commerceUser();

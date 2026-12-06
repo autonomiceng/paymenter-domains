@@ -252,8 +252,8 @@ $engine->execute($r->id);same($writes,$state->calls,'Settlement never replays aw
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
 commerceReject(fn()=>$r->update(['policy'=>[...$r->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));
 // The same finality proof uses the existing original-receipt port, including recovery after a lost refund reply.
-require __DIR__.'/Support/money-receipt.php';
-$gateway=\App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Transfer receipt fixture','type'=>'gateway','enabled'=>true]);
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Transfer receipt fixture','type'=>'gateway','enabled'=>true]);
 $original=$prepare(placeholderComFixtureName('rejected-original-refund-placeholder.com'));$observe->fault='reject_charge';$original=$reconcile->run($original->id);
 \App\Models\InvoiceTransaction::where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-transfer-receipt']);
 $chargedAnswer = static fn ($op) => [...$answer($op),

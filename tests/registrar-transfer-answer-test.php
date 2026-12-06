@@ -295,8 +295,8 @@ class InterruptedTransferReceiptGateway extends MoneyReceiptGateway
         return parent::allocateReceiptReturn($invoice, $receipt, $key, $minor, $prepared);
     }
 }
-class_alias(InterruptedTransferReceiptGateway::class, 'Paymenter\\Extensions\\Gateways\\InterruptedTransferReceipt\\InterruptedTransferReceipt');
-$gateway = App\Models\Gateway::create(['extension'=>'InterruptedTransferReceipt','name'=>'Interrupted receipt fixture','type'=>'gateway','enabled'=>true]);
+class_alias(InterruptedTransferReceiptGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway = App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Interrupted receipt fixture','type'=>'gateway','enabled'=>true]);
 $writer = new OperationWriter($clock);
 foreach ([false, true] as $gatewayAccepted) {
     $label = $gatewayAccepted ? 'accepted' : 'unaccepted';

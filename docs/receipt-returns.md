@@ -1,30 +1,22 @@
 # Receipt returns
 
-Domains returns proved unsent failed orders through the native Paymenter gateway dispatcher. It does not import
-another gateway extension. Paymenter 1.5.9 has no core refund method, so gateways may implement this small port:
-
-```php
-prepareReceiptReturn(Invoice $invoice, string $receipt): ?array;
-withReceiptScope(int $ownerId, callable $callback): mixed;
-allocateReceiptReturn(Invoice $invoice, string $receipt, string $allocationKey, int $amountMinor, ?array $prepared = null): array;
-receiptReturnStatus(Invoice $invoice, string $receipt, string $allocationKey): ?array;
-receiptLedger(Invoice $invoice): array;
-```
-
-AE Stripe implements the port in its receipt ledger. Other gateways implement the same methods on their native
-Gateway class. Domains currently supports USD only. A gateway without all five methods gets atomic account credit
-as the bridge. A gateway that implements the port owns any fallback decision; pending or uncertain outcomes
-never authorize Domains to add credit.
+Domains returns proved unsent failed orders through `Money/StripeGateway.php`, its only AE Stripe caller.
+The configured native AE Stripe gateway owns its receipt ledger and returns. Its
+[Caller contract](https://github.com/autonomiceng/paymenter-stripe/blob/main/docs/receipt-returns.md#caller-contract)
+defines the service methods; Domains checks the nine methods it currently calls before using money evidence.
+Native payments from other gateways return as atomic account credit. A known AE Stripe gateway with an incomplete
+or unreadable contract refuses money authority instead of falling back to credit. Even then, Domains attempts the
+lost-dispute read separately, holding the account and retaining recovery when a loss can be read.
 
 If a locked Close needs a card share, Domains rolls it back, prepares receipts outside the locks, then retries
 inside the gateway scope, checking the exact receipt, owner and amount under the locks. The allocation and local
 result commit together. The gateway sends after commit. Each
 operation/receipt return has one stable namespaced key. A retry reads status by that key under the invoice locks.
-For closed-invoice receipts, the port must expose the gateway's automatic full return under `excess`. Domains adopts each exact
+For closed-invoice receipts, the receipt owner exposes the gateway's automatic full return under `excess`. Domains adopts each exact
 positive receipt and polls that automatic allocation; it never calls allocate for it or issues local credit. A closed
 receipt without `excess` gets its own reserved key.
 A missing automatic result needs durable repair, not a second entitlement. Adoption also works when the
-positive receipt and completed negative row arrive before Domains sees either. Incremental unsupported-gateway
+positive receipt and completed negative row arrive before Domains sees either. Incremental native non-AE gateway
 payments continue through the atomic credit bridge. The automatic key is isolated in the adapter. Completed automatic receipt/reversal pairs are expected closure
 activity; unrelated adjustments still raise review.
 The gateway must serialize allocations against that receipt, including excess payments and other callers,

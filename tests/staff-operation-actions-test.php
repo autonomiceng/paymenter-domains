@@ -138,8 +138,8 @@ foreach(['uncertain','pending','held','rejected'] as $stateName){
 $headroom=$held('staff-audit-headroom-placeholder.com');$history=array_fill(0,90,['key'=>'synthetic-prior']);$headroom->update(['policy'=>[...$headroom->policy,'staff_actions'=>$history]]);
 commerceReject(fn()=>$run($headroom->fresh(),'recheck'));$run($headroom->fresh(),'release');same(91,count($headroom->fresh()->policy['staff_actions']),'Read cap preserves local recovery headroom');
 // A saved gateway return still consumes current staff permission and a one-use review ticket before polling.
-require __DIR__.'/Support/money-receipt.php';MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';
-$gateway=App\Models\Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';
+$gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt','type'=>'gateway','enabled'=>true]);
 $returning=$held('staff-gateway-return-placeholder.com');
 DB::table('invoice_transactions')->where('invoice_id',$returning->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'receipt_staff_synthetic']);
 $run($returning,'refund');$key=$ticket($returning->fresh(),'credit');

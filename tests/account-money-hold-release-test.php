@@ -8,27 +8,24 @@ use App\Models\{Audit,Gateway,Invoice};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,InvoiceMoney,ReminderSchema,StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
-class UnreadableHoldGateway extends MoneyReceiptGateway {
-    public function receiptLedger(Invoice $invoice):array { throw new RuntimeException('Synthetic unreadable evidence'); }
-}
-class_alias(UnreadableHoldGateway::class,'Paymenter\\Extensions\\Gateways\\UnreadableHold\\UnreadableHold');
 class LostHoldGateway extends MoneyReceiptGateway {
-    public static array $ledger=[]; public static int $locks=0;
-    public function receiptLedger(Invoice $invoice):array { self::$locks++; return self::$ledger; }
-    public function receiptLedgerProjection(Invoice $invoice):array { return self::$ledger; }
+    public static array $ledger=[]; public static int $locks=0;public static ?int $unreadable=null;
+    public function receiptLedger(Invoice $invoice):array { self::$locks++; return $this->receiptLedgerProjection($invoice); }
+    public function receiptLedgerProjection(Invoice $invoice):array { if(self::$unreadable===$invoice->id){throw new RuntimeException('Synthetic unreadable evidence');}return array_values(array_filter(self::$ledger,fn($e)=>$e['invoice_id']===(int)$invoice->id)); }
     /** The same lost dispute as the request page's Payment row reads it. */
     public function receiptReversalProjection(Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}
     public function receiptReversals(Invoice $invoice,string $receipt):array {
         return array_map(fn($r)=>['kind'=>'dispute','id'=>substr($r['allocation_key'],15),'status'=>$r['state'],'invoice_id'=>$r['invoice_id'],'user_id'=>$r['user_id'],
             'payment_intent_id'=>$r['payment_intent_id'],'currency'=>$r['currency'],'amount_minor'=>$r['amount_minor'],'needs_review'=>true],
-            array_filter(self::$ledger,fn($r)=>$r['payment_intent_id']===$receipt));
+            array_filter(self::$ledger,fn($r)=>$r['invoice_id']===(int)$invoice->id&&$r['payment_intent_id']===$receipt));
     }
 }
-class_alias(LostHoldGateway::class,'Paymenter\\Extensions\\Gateways\\LostHold\\LostHold');
+class_alias(LostHoldGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 ReminderSchema::install();
 $op=$new('unreadable-hold-placeholder.com');
-$gateway=Gateway::create(['extension'=>'UnreadableHold','name'=>'Synthetic unreadable receipt','type'=>'gateway','enabled'=>true]);
+$gateway=Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic unreadable receipt','type'=>'gateway','enabled'=>true]);
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_unreadable_hold']);
+LostHoldGateway::$unreadable=(int)$op->invoice_id;
 $alert=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_unreadable'),
     'domain_id'=>$op->domain_id,'operation_id'=>$op->id,'generation'=>$op->authority_generation,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
 $staff=staffUser(['admin.domains.view']);
@@ -48,7 +45,7 @@ commerceReject(fn()=>AccountMoneyHolds::release($staff,(int)$alert));
 same(1,Audit::where('event','account_money_hold_released')->count(),'Repeated release retains one Audit');
 // G2: while recovery is still open, a readable ledger does not make the hold amounts final.
 $pendingOp=$new('pending-hold-placeholder.com');$partOp=$new('partial-hold-placeholder.com');
-$lostGateway=Gateway::create(['extension'=>'LostHold','name'=>'Synthetic lost receipt','type'=>'gateway','enabled'=>true]);
+LostHoldGateway::$unreadable=null;$lostGateway=$gateway;
 DB::table('invoice_transactions')->where('invoice_id',$pendingOp->invoice_id)->update(['gateway_id'=>$lostGateway->id,'transaction_id'=>'synthetic_pending_hold']);
 $pendingInvoice=Invoice::findOrFail($pendingOp->invoice_id);
 LostHoldGateway::$ledger=[['invoice_id'=>(int)$pendingInvoice->id,'user_id'=>(int)$pendingInvoice->user_id,'currency'=>$pendingInvoice->currency_code,

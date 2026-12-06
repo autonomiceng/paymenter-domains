@@ -23,22 +23,24 @@ closure snapshot alone does not close a purchase that can still run.
 Money is `pending`, `returned` (original payment), `credit`, or `mixed` (both
 original payment and credit). `pending` includes unobserved or review outcomes and
 new receipts not yet covered by a recorded return. Never promise credit merely
-because an invoice closed. The capable gateway owns its automatic closed-invoice
-return; Domains' bridge credit is for receipts it cannot return.
+because an invoice closed. AE Stripe owns its automatic closed-invoice
+return; Domains' bridge credit is for native payments that cannot be returned to their original method.
 
 `amount` is the total recorded return entitlement, not a guessed receipt amount or
 recoverable debt. It is normally null at the initial Paid event, until the return
 sweep records an entitlement. A pending result may have a recorded amount whose
 completion is still being checked. This read does not advance that check.
 
-Invoice money projections use `receiptLedgerProjection` and `receiptReversalProjection` for advisory reads;
-locked writers use `receiptLedger` and `receiptReversals`. A gateway exposing only the locked read is unreadable
-from display paths, even inside an enclosing transaction.
+Through `Money/StripeGateway.php`, following the AE Stripe
+[Caller contract](https://github.com/autonomiceng/paymenter-stripe/blob/main/docs/receipt-returns.md#caller-contract),
+invoice money projections use `receiptLedgerProjection` and `receiptReversalProjection` for advisory reads;
+locked writers use `receiptLedger`. A known AE Stripe row with an incomplete contract does not prove zero
+or authorize money. Display paths remain advisory even inside an enclosing transaction.
 
 ## Reversed receipts and outside-gateway credit (P05)
 
 `Money\Returns\ReceiptReversals::forInvoice(Invoice $invoice): array` combines the configured
-gateways' optional local `receiptReversalProjection` observations with Domains' retained
+AE Stripe gateway's local `receiptReversalProjection` observations with Domains' retained
 `refund` and `late_credits` records. It does not fetch Stripe, allocate a return,
 credit/debit an account, or change a service. No observation is not proof of no
 reversal. Native invoice ownership must still match the Domains ledger and service.

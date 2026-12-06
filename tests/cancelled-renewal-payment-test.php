@@ -101,8 +101,8 @@ foreach(['failed','missed'] as $case){
 }
 
 // Early replacement uses the first locked observation of cancellation and the current settlement.
-require __DIR__.'/Support/money-receipt.php';
-Gateway::create(['extension'=>'MoneyReceipt','name'=>'Synthetic receipt ledger','type'=>'gateway','enabled'=>true]);
+require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt ledger','type'=>'gateway','enabled'=>true]);
 $product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
 require_once dirname(__DIR__).'/Domains/routes/owned.php';
 require_once dirname(__DIR__).'/Domains/routes/web.php';
@@ -120,7 +120,7 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
     $reference = 'early-cancel-'.$case;
     $amount = $case === 'full-after-closure' ? $early->amount : '1.00';
     if ($case === 'before-cancel') {
-        $receipt = ExtensionHelper::addPayment($original, 'MoneyReceipt', '1.00', '0.00', $reference);
+        $receipt = ExtensionHelper::addPayment($original, 'AeStripe', '1.00', '0.00', $reference);
         same('pending', $original->fresh()->status, 'The partial payment precedes cancellation');
     }
     if ($case === 'processing-before-cancel') {
@@ -174,16 +174,15 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
     }
     $tampered = [...$closed->funding, 'auto_pay' => [...$closed->funding['auto_pay'], 'status' => 'uncertain']];
     $unknown = $closed->funding;
-    if ($case === 'before-cancel') {
-        $key = array_key_first($unknown['receipt_return_results']);
-        $unknown['receipt_return_results'][$key]['state'] = 'unknown';
-    } else {
+    if ($case !== 'before-cancel') {
         $unknown['late_credits'][0]['credit_id'] = 99999999;
     }
-    foreach ([$tampered, $unknown] as $unproved) {
+    foreach ([$tampered, $unknown] as $index => $unproved) {
+        if ($index === 1 && $case === 'before-cancel') { MoneyReceiptGateway::$returns[$reference.':excess']['state'] = 'unknown'; }
         DB::table($closed->getTable())->where('id', $closed->id)->update(['funding' => Crypt::encryptString(json_encode($unproved, JSON_THROW_ON_ERROR))]);
         commerceReject(fn () => $billing->requestOptions($holding));
         commerceReject(fn () => $billing->invoice($holding->id, $user));
+        if ($index === 1 && $case === 'before-cancel') { MoneyReceiptGateway::$returns[$reference.':excess']['state'] = 'refunded'; }
     }
     DB::table($closed->getTable())->where('id', $closed->id)->update(['funding' => $closed->getRawOriginal('funding')]);
     try {
