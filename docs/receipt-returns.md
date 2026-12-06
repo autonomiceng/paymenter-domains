@@ -5,7 +5,8 @@ The configured native AE Stripe gateway owns its receipt ledger and returns. Its
 [Caller contract](https://github.com/autonomiceng/paymenter-stripe/blob/main/docs/receipt-returns.md#caller-contract)
 defines the service methods; Domains checks the eight methods it currently calls before using money evidence.
 Native payments from other gateways return as atomic account credit. A known AE Stripe gateway with an incomplete
-or unreadable contract refuses money authority instead of falling back to credit. Even then, Domains attempts the
+or unreadable contract refuses money authority instead of falling back to credit, for payments from other gateways
+too, because AE can hold a payment before any native row shows it. Even then, Domains attempts the
 lost-dispute read separately, holding the account and retaining recovery when a loss can be read.
 
 If a locked Close needs a card share, Domains rolls it back, prepares receipts outside the locks, then retries
