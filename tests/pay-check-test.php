@@ -10,19 +10,19 @@ use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{Cache,DB,View};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,CostUnit,Disposition,DriverResult,Environment,Evidence,Money,QuoteEvidence,ResultReason,SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,Capability,Support,CostUnit,Disposition,DriverResult,Environment,Evidence,Money,QuoteEvidence,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, OperationClaims, PayCheck, PricingRule, RetailLine, RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 
-$live=(object)['available'=>true,'premium'=>false,'cost'=>'0.01','fail'=>false,'reads'=>0,'query'=>null];
+$live=(object)['terms'=>null,'available'=>true,'premium'=>false,'cost'=>'0.01','fail'=>false,'reads'=>0,'query'=>null];
 $registry=new RegistrarRegistry;
 $verifier=new class implements AccountVerifier {public function verify(Environment $e,#[SensitiveParameter] array $credentials):string{return 'verified-stable-id';}};
 $payReader=static function(AccountBinding $b,array $c)use($live,$clock):FakeRegistrar {
     $quote=$live->query?new QuoteEvidence($live->query,new Money($live->cost,'USD'),CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds')):null;
-    $reader=new FakeRegistrar($b,new Capabilities($b,[]),new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,new Evidence(quote:$quote,available:$live->available,premium:$live->premium)));
+    $reader=new FakeRegistrar($b,new Capabilities($b,[]),new DriverResult($b,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,new Evidence(quote:$quote,available:$live->available,premium:$live->premium,registrationTerms:$live->terms)));
     $reader->beforeRead=static function(string $method)use($live):void {
         same(0,DB::transactionLevel(),'The live read holds no database lock');
         if($method==='availability'){$live->reads++;}
@@ -46,7 +46,7 @@ $pay=static function(Invoice $invoice,string $method='credit')use($user,$aim){
 };
 $funds=static function()use($user):void {Credit::updateOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'500.00']);};
 $cash=static fn()=>(string)Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount');
-$fresh=static function()use($live):void {Cache::flush();$live->available=true;$live->premium=false;$live->fail=false;$live->reads=0;$live->cost='0.01';};
+$fresh=static function()use($live):void {Cache::flush();$live->terms=null;$live->available=true;$live->premium=false;$live->fail=false;$live->reads=0;$live->cost='0.01';};
 $money=static fn(Operation $op)=>InvoiceTransaction::where('invoice_id',$op->invoice_id)->whereIn('status',['succeeded','processing'])->count();
 $funds();
 // Every case starts from the same checkout fixture, pay routes, live registrar read and USD 500 credit. Routes and the
@@ -80,6 +80,9 @@ $cases['checks']=static function()use($fixed):void {extract($fixed);
         $op=$new(placeholderComFixtureName('changed-'.$change.'-placeholder.com'),paid:false);$closed=$stop(Invoice::findOrFail($op->invoice_id));
         same(['cancelled','changed'],[Invoice::whereKey($op->invoice_id)->value('status'),$closed['why']],$change.': the order closes and says the price changed');
     }
+    // The registrar no longer allows the ordered term for this name.
+    $fresh();$live->terms=new Capability(Support::Supported,[2]);$op=$new(placeholderComFixtureName('term-placeholder.com'),paid:false);$closed=$stop(Invoice::findOrFail($op->invoice_id));
+    same(['cancelled','term_unavailable'],[Invoice::whereKey($op->invoice_id)->value('status'),$closed['why']],'A disallowed term closes the order before payment');
     // A registrar blip never stops a sale.
     $fresh();$live->fail=true;$op=$new(placeholderComFixtureName('blip-placeholder.com'),paid:false);$pay(Invoice::findOrFail($op->invoice_id));
     same(['paid',1],[Invoice::whereKey($op->invoice_id)->value('status'),InvoiceTransaction::where('invoice_id',$op->invoice_id)->count()],'A failed read lets payment go');

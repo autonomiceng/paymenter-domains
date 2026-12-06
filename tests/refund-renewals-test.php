@@ -246,6 +246,33 @@ MoneyReceiptGateway::complete($bill,'receipt_mixed:excess');
 same(['amount'=>'0.25','currency'=>'USD'],$refunds->creditRejected($card->id),'Only unsupported money reaches the credit bridge');
 same(null,$refunds->creditRejected($card->id),'Mixed bridge retry is once-only');same($before+25,$credit(),'Mixed bridge excludes all capable receipts');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['mixed','$2.25'],[$outcome->money,$outcome->amount],'Mixed cash return and bridge credit retain both destinations');
+// An already-sent excess return is adopted even when earlier local credit is overdrawn.
+$repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$card->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
+InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'-0.25','fee'=>'0.00','status'=>'succeeded']);
+InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_overdraw']);
+MoneyReceiptGateway::automatic($bill,'receipt_overdraw',50);$sends=MoneyReceiptGateway::$sends;
+$refunds->creditRejected($card->id);$adopted=$card->fresh()->funding['late_credits'];
+$overdraw=[$repair(),$credit(),count($adopted),MoneyReceiptGateway::$sends,array_column(end($adopted)['allocations'],'amount_minor')];
+InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);$refunds->creditRejected($card->id);
+same(false,$repair(),'Restored settlement resolves the earlier repair');
+// A real failed marker must survive a second share deferring, without losing the queued retry.
+\Paymenter\Extensions\Servers\Domains\Services\MoneyWorkSchema::install();
+foreach(['first','second'] as $share){InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_void_'.$share]);}
+MoneyReceiptGateway::$outcome='void';$refunds->creditRejected($card->id);MoneyReceiptGateway::$outcome='refunded';
+$lateCredits=$card->fresh()->funding['late_credits'];$voids=end($lateCredits)['allocations'];$armed=true;$busy=0;$sendsAfter=MoneyReceiptGateway::$sends;
+Operation::updating(static function($row)use($card,$voids,&$armed,&$busy):void{
+    if(!$armed||$row->id!==$card->id){return;}
+    if(isset($row->funding['released'][$voids[0]['key']])){throw new DomainException('Synthetic first marker failure');}
+    if(isset($row->funding['released'][$voids[1]['key']])){++$busy;throw new \Illuminate\Database\DeadlockException('Synthetic second marker contention');}
+});
+$work=fn()=>DB::table('domains_money_work')->where('subject_id',$card->id);
+try{$refunds->creditRejected($card->id);}finally{$armed=false;}
+$mixed=[$repair(),$work()->value('kind'),$busy,$credit(),$card->fresh()->funding['released']??[]];
+$refunds->creditRejected($card->id);$refunds->creditRejected($card->id);
+same([false,$before+125,$sendsAfter,2],[$repair(),$credit(),MoneyReceiptGateway::$sends,count($card->fresh()->funding['released'])],'Both void shares recover exactly once');
+$work()->delete();
+same([[true,$before+25,5,$sends,[50]],[true,'refund_rejected',2,$before+25,[]]],[$overdraw,$mixed],
+    'An overdrawn adoption and a failed marker before deferral each keep their repair and exact money: '.json_encode([$overdraw,$mixed]));
 // Actual sends and unknown replies cannot be refunded, even for cancelled or stale paid obligations.
 [$sent,$d,$b]=$makeRenewal(placeholderComFixtureName('refund-renew-sent-placeholder.com')); [$engine,$writer]=$compose($b); $state->lost=true;
 same('uncertain',$engine->run($sent->id,$writer)->state,'Lost renewal reply remains uncertain');

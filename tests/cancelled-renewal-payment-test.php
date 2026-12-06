@@ -180,7 +180,7 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
         commerceReject(fn () => $billing->invoice($holding->id));
         continue;
     }
-    $tampered = [...$closed->funding, 'auto_pay' => [...$closed->funding['auto_pay'], 'status' => 'uncertain']];
+    $tampered = [...$closed->funding, 'unproved' => []];
     $unknown = $closed->funding;
     if ($case !== 'before-cancel') {
         $unknown['late_credits'][0]['credit_id'] = 99999999;

@@ -63,6 +63,9 @@
  "Registration/Checkout/RegistrationPreflight.php": [
   "Registrars\\NameSilo\\Registration"
  ],
+ "Renewal/AutoPayAuthorization.php": [
+  "Services\\EnomTestRenewal"
+ ],
  "Renewal/Execution/RenewalAdmission.php": [
   "Services\\EnomLateRenewal"
  ],
@@ -236,10 +239,6 @@
  ],
  "Services/RegistryInputs.php": [
   "Registrars\\NameSilo\\Api\\UsNexus"
- ],
- "Services/RenewalAutoPay.php": [
-  "Services\\EnomLateRenewal",
-  "Services\\EnomTestRenewal"
  ],
  "Services/Runtime.php": [
   "Services\\EnomTestTransfer"

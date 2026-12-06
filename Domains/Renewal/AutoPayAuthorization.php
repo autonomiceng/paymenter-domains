@@ -1,0 +1,129 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Renewal;
+
+use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation};
+use Illuminate\Support\Facades\{DB, Log};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, DomainStateInputs, DomainStates, EnomTestRenewal, FreshTransaction, HoldingIdentitySource, HoldingLocks, HoldingNativeIdentity, MoneyDecisions, NativeCancellation, OperationClaims, PricingRule, RenewalBillingSettings, RenewalCycles, RenewalFunding, RenewalOwnership, RenewalStop};
+
+/** Public retained renewal authority; the gateway owns all attempts and results. */
+final readonly class AutoPayAuthorization
+{
+    public function __construct(private Clock $clock) {}
+
+    /** New debt only, under the issuing transaction's owner locks, after native credit. */
+    public function issued(Operation $op, Invoice $invoice, array $l, bool $scheduled): void
+    {
+        if (array_key_exists('renewal_auto_pay', $op->policy)) { throw new \LogicException('Renewal collection permission is frozen.'); }
+        $permission = $scheduled ? $this->permission($op,$invoice,$l,true) : null;
+        $op->update(['policy'=>[...$op->policy,'renewal_auto_pay'=>$permission]]);
+        if ($permission !== null) {
+            DB::afterCommit(static function () use ($invoice, $permission): void {
+                try {
+                    $gateway = Gateway::findOrFail($permission['gateway_id']);
+                    StripeGateway::renewal($gateway)->dispatch($invoice->fresh());
+                } catch (\Throwable) {
+                    Log::warning('Domains renewal Auto Pay dispatch failed.');
+                }
+            });
+        }
+    }
+
+    /** Current retained authority, outside payment locks. Recheck with renewalAutoPayStillAllowed before confirmation.
+     * @return array{service_id:int,agreement_id:int,operation_id:int,operation_key:string,generation:int,cutoff:int}|null
+     */
+    public function renewalAutoPayContext(int $invoiceId): ?array
+    {
+        OperationClaims::outside();
+        try{
+            $ops=Operation::where('invoice_id',$invoiceId)->get();
+            if($ops->count()!==1){return null;}
+            $seed=$ops->first()->domain()->firstOrFail();
+            return FreshTransaction::run(function()use($seed,$invoiceId):?array{
+                $l=HoldingLocks::take($seed);$op=$l['operations']->firstWhere('invoice_id',$invoiceId);
+                return $op ? $this->context($op,$l,true) : null;
+            });
+        }catch(\Throwable){return null;}
+    }
+
+    /** Plain-read final check for gateways already holding payment locks; errors never grant a debit. */
+    public function renewalAutoPayStillAllowed(int $invoiceId, array $expected): bool
+    {
+        try {
+            $op=Operation::where('invoice_id',$invoiceId)->sole();
+            $domain=$op->domain()->firstOrFail();$service=Service::findOrFail($domain->service_id);
+            $server=$service->product->server;$account=Account::where('server_id',$domain->server_id)->firstOrFail();
+            $cancel=NativeCancellation::withIntents(ServiceCancellation::where('service_id',$service->id)->get(),[(int)$service->id],true);
+            $operations=Operation::where('domain_id',$domain->id)->orderBy('id')->get();
+            $invoices=Invoice::whereIn('id',$operations->pluck('invoice_id'))->get();
+            $items=InvoiceItem::whereIn('invoice_id',$invoices->pluck('id'))->get();
+            $transactions=InvoiceTransaction::whereIn('invoice_id',$invoices->pluck('id'))->get();
+            $tld=Tld::where(['server_id'=>$domain->server_id,'tld'=>$domain->tld])->firstOrFail();
+            $native=['user'=>$service->user,'service'=>$service,'product'=>$service->product,'plan'=>$service->plan,
+                'orders'=>collect([$service->order]),'properties'=>$service->properties()->get(),'markers'=>$service->product->settings()->get(),
+                'configs'=>$service->configs()->get(),'upgrades'=>DB::table('product_upgrades')->where('product_id',$service->product_id)->orWhere('upgrade_id',$service->product_id)->get(),
+                'links'=>DB::table('config_option_products')->where('product_id',$service->product_id)->get()];
+            if($domain->adoptionPending()||!$domain->billing_managed||$domain->reservation_name!==$domain->domain
+                ||$account->account_fingerprint!==$domain->account_fingerprint||$account->registrar_key!==$domain->registrar_key){return false;}
+            $identity_source=HoldingIdentitySource::resolve($domain,HoldingNativeIdentity::capture($domain,$native,$tld),$account,$cancel);
+            $current=$this->context($op,compact('domain','service','server','account','cancel','operations','invoices','items','transactions','identity_source'),false);
+            return $current!==null && $current===$expected;
+        } catch(\Throwable) { Log::warning('Domains renewal Auto Pay payment-time check failed; debit refused.'); return false; }
+    }
+
+    private function context(Operation $op,array $l,bool $lock): ?array
+    {
+        if(!isset($op->policy['renewal_auto_pay'])||$op->action!=='renew'||!in_array($op->state,['awaiting_payment','queued'],true)||!RenewalCycles::registrarVirgin($op)
+            ||!RenewalBillingSettings::read((int)$op->server_id,$lock)['scheduled']
+            ||EnomTestRenewal::holdsInvoices(AccountBindings::binding($l['account']))
+            ||($l['domain']->renewal_policy['automatic_spend_paused']??false)){return null;}
+        app(AccountBindings::class)->requireProcessingLocked($l['server'],$l['account'],!$lock);
+        RenewalFunding::requireAuthority($op,$l);
+        $invoice=DomainBilling::existingInvoice($op,$l);
+        $permission=$this->permission($op,$invoice,$l,$lock);
+        $cutoff=new \DateTimeImmutable($op->policy['calendar']['due'].'T00:00:00',$this->clock->now()->getTimezone());
+        if($permission===null||$cutoff<=$this->clock->now()||$permission!==($op->policy['renewal_auto_pay']??null)){return null;}
+        return ['service_id'=>(int)$op->service_id,'agreement_id'=>$permission['agreement_id'],'operation_id'=>(int)$op->id,
+            'operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'cutoff'=>$cutoff->getTimestamp()];
+    }
+
+    /** The writer or context has already proved the obligation's identity and authority. */
+    private function permission(Operation $op, Invoice $invoice, array $l, bool $lock): ?array
+    {
+        $s = $l['service']; $d = $l['domain'];
+        if (isset($op->policy['renewal']['late']) || RenewalOwnership::blocked($d)
+            || $invoice->currency_code !== 'USD' || $s->currency_code !== 'USD' || $s->subscription_id || RenewalStop::stopped($l)
+            || (int)$s->user_id !== (int)$d->user_id
+            || $invoice->status !== Invoice::STATUS_PENDING || PricingRule::minor($invoice->remaining) <= 0
+            || !$s->billing_agreement_id) { return null; }
+        $agreement = BillingAgreement::whereKey($s->billing_agreement_id)->when($lock,fn($q)=>$q->lockForUpdate())->first();
+        if (!$agreement || (int)$agreement->user_id !== (int)$s->user_id) { return null; }
+        $gateway = Gateway::whereKey($agreement->gateway_id)->when($lock,fn($q)=>$q->lockForUpdate())->first();
+        if (!StripeGateway::known($gateway) || !$gateway->enabled) { return null; }
+        try {
+            return ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
+                'generation'=>StripeGateway::renewal($gateway)->generation($s->user,$lock)];
+        } catch (\Throwable $e) {
+            if (MoneyDecisions::contention($e)) { throw $e; }
+            return null;
+        }
+    }
+
+    /** Read the owner's saved calendar, without loading retail or granting authority. */
+    public function calendar(Service $service, array $dates): array
+    {
+        try {
+            $d=Domain::where('service_id',$service->id)->where('user_id',$service->user_id)->sole();
+            $state=DomainStates::project($d,DomainStateInputs::one($d),$this->clock->now());
+            if (isset($state->cycle['invoice'])) {
+                return [array_replace($dates,['state'=>'existing_invoice','invoice_url'=>$state->cycle['invoice']]),null];
+            }
+            if ($state->renewal === 'On') { return [$dates, $state->invoice() ? null : ($state->calendar['issue']??null)]; }
+            return [array_replace($dates,['state'=>$state->renewal === 'Off'?'not_scheduled':'missing']),null];
+        } catch (\Throwable) { return [array_replace($dates,['state'=>'missing']),null]; }
+    }
+}

@@ -4,6 +4,8 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/renewal-cycle-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require __DIR__.'/Support/money-receipt.php';
+class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\{InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Capabilities};
@@ -48,9 +50,8 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         if($case==='transaction'){InvoiceTransaction::create(['invoice_id'=>$unpaidInvoice->id,'amount'=>'0.01','fee'=>'0.00','status'=>'processing']);}
         if($case==='sent'){$unpaid->update(['started_at'=>$clock->now()]);}
         if($case==='collecting'){
-            $funding=$unpaid->funding;$funding['auto_pay']=[...$funding['auto_pay'],'status'=>'uncertain','reason'=>null];
-            $unpaid->funding=$funding;
-            DB::table('domains_operations')->where('id',$unpaid->id)->update(['funding'=>$unpaid->getAttributes()['funding']]);
+            \App\Models\Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
+            MoneyReceiptGateway::$openPayments[$unpaidInvoice->id]='kept';
         }
         if(in_array($case,['pending','uncertain'],true)){$unpaid->update(['state'=>$case]);}
         $snapshot=static fn()=>serialize([$unpaid->fresh()->getRawOriginal(),$unpaidInvoice->fresh()->getRawOriginal()]);
@@ -66,6 +67,7 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         }else{same($before,$snapshot(),'Expiry skips '.$case);}
         $after=$snapshot();$cycles->expireUnpaid($expiredDomain->id);same($after,$snapshot(),'Repeated expiry cleanup is a no-op: '.$case);
         same([$calls,$writes],[$state->calls,$state->writes],'Cancellation makes no registrar calls');
+        if($case==='collecting'){unset(MoneyReceiptGateway::$openPayments[$unpaidInvoice->id]);}
         if($case==='manual_on'){
             $expiredDomain->update(['provider_expires_at'=>'2027-11-18']);$clock->instant=new DateTimeImmutable('2027-10-19T12:00:00Z');
             foreach([1,2] as $pass){

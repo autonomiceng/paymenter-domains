@@ -31,6 +31,17 @@ final readonly class StripeGateway
         }
         return new self($gateway);
     }
+    /** Only the renewal owner needs the consent epoch and retained-debt command. */
+    public static function renewal(Gateway $row): self
+    {
+        $gateway=self::resolve($row);
+        foreach(['autoPayGeneration','chargeDomainsRenewal'] as $method){
+            if(!method_exists($gateway,$method)||!is_callable([$gateway,$method])){throw new \DomainException('Stripe renewal owner needs review.');}
+        }
+        return new self($gateway);
+    }
+    public function generation($user,bool $lock): int { return $this->gateway->autoPayGeneration($user,$lock); }
+    public function dispatch($invoice): void { $this->gateway->chargeDomainsRenewal($invoice); }
     /** Outside transactions: true only when no payment remains open on the invoice. False defers, even after a success. */
     public function cancel($invoice): bool { return $this->gateway->cancelInvoicePayments($invoice)===true; }
     public function open($invoice): bool { return (bool)$this->gateway->invoicePaymentOpen($invoice); }

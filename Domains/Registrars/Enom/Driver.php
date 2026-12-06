@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\Enom;
 
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrarDriver;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, CostUnit, Discrepancy, Disposition, DomainSnapshot,
-    DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AttemptEvidence, Capabilities, Capability, CostUnit, Discrepancy, Disposition, DomainSnapshot,
+    DriverResult, Evidence, ExpiryPrecision, Money, NameserverEvidence, PrivacyMode, Query, QuoteEvidence, ReconciliationResult, TransferStatus, RejectionBasis, RequestContext, ResultReason, SendState, Support};
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{CanonicalName, PriceSource, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\{ProtocolResult, ReadCommand};
 use Paymenter\Extensions\Servers\Domains\Services\ReconciliationEvidence;
@@ -124,19 +124,20 @@ final class Driver implements RegistrarDriver, \Paymenter\Extensions\Servers\Dom
         $properties = $row['properties'] ?? [];
         if ($properties === '') { $properties = []; }
         if (!is_array($properties) || ($properties !== [] && array_is_list($properties))) { return $this->neutral(new ProtocolResult('unknown', 'invalid_payload')); }
+        $registrationTerms = null;
         if ($query->action === Action::Register) {
-        $min = $properties['minregyear'] ?? '1'; $max = $properties['maxregyear'] ?? '10';
-        if (!is_string($min) || !is_string($max) || !preg_match('/^(?:[1-9]|10)$/D', $min)
-            || !preg_match('/^(?:[1-9]|10)$/D', $max) || (int) $min > (int) $max) {
-            return $this->neutral(new ProtocolResult('unknown', 'invalid_payload'));
-        }
-        if ($query->years < (int) $min || $query->years > (int) $max) { return $this->unsupported($context); }
+            $min = $properties['minregyear'] ?? '1'; $max = $properties['maxregyear'] ?? '10';
+            if (!is_string($min) || !is_string($max) || !preg_match('/^(?:[1-9]|10)$/D', $min)
+                || !preg_match('/^(?:[1-9]|10)$/D', $max) || (int) $min > (int) $max) {
+                return $this->neutral(new ProtocolResult('unknown', 'invalid_payload'));
+            }
+            $registrationTerms = new Capability(Support::Supported, range((int) $min, (int) $max));
         }
         // Premium includes platinum/EAP; missing any exclusion flag remains unknown.
         $flags = array_map(self::flag(...), [$row['ispremium'] ?? null, $row['isplatinum'] ?? null, $row['iseap'] ?? null]);
         $premium = in_array(true, $flags, true) ? true : (in_array(null, $flags, true) ? null : false);
         // A missing or unreadable Transferable stays unknown: only a stated no is a negative.
-        return $this->neutral($reply, new Evidence(available: $query->action === Action::Transfer ? ($row['rrpcode'] === '211' ? self::flag($properties['transferable'] ?? null) : false) : $row['rrpcode'] === '210', premium: $premium));
+        return $this->neutral($reply, new Evidence(available: $query->action === Action::Transfer ? ($row['rrpcode'] === '211' ? self::flag($properties['transferable'] ?? null) : false) : $row['rrpcode'] === '210', premium: $premium, registrationTerms: $registrationTerms));
     }
     /** @return array{Api\ProtocolResult, array, ?DomainSnapshot} Fresh account ownership proof before private reads. */
     private function identity(string $name, #[\SensitiveParameter] RequestContext $context): array

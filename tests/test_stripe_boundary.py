@@ -11,12 +11,13 @@ ADAPTER = 'Money/StripeGateway.php'
 METHODS = ('autoPayDefault', 'prepareReceiptReturn', 'withReceiptScope', 'allocateReceiptReturn',
            'receiptReturnStatus', 'receiptLedger', 'receiptLedgerProjection', 'receiptReversals',
            'receiptReversalProjection', 'lostDisputes', 'cancelInvoicePayments', 'invoicePaymentOpen',
-           'chargeDomainsRenewal')
+           'chargeDomainsRenewal', 'autoPayGeneration')
 METHOD = '|'.join(METHODS)
 OWNER = re.compile(r'\bAeStripe\b', re.I)
 CALL = re.compile(r'(?:->|::)\s*(?:' + METHOD + r'|hasFunction)\b', re.I)
 METHOD_STRING = re.compile(r'(?<![\\\w])(?:' + METHOD + r'|hasFunction)\b', re.I)
-GATEWAY = re.compile(r'\bgetExtension\s*\((?:[^()]|\([^()]*\))*?([\'"])gateway\1', re.I)
+GENERIC_CHARGE = re.compile(r'\bExtensionHelper\s*::\s*charge\b', re.I)
+GATEWAY = re.compile(r'\bgetExtension\s*\(\s*(?:([\'"])gateway\1|(?:[^()]|\([^()]*\))*?\btype\s*:\s*([\'"])gateway\2)', re.I)
 DYNAMIC = re.compile(r'(?:->|::)\s*(?:\$|\{)|\b(?:call_user_func(?:_array)?|forward_static_call(?:_array)?)\s*\(|::\s*call\s*\(', re.I)
 
 
@@ -33,11 +34,13 @@ def violations(source, adapter=False, blade=False):
             problems.append('Domains dependency')
         if DYNAMIC.search(code):
             problems.append('dynamic dispatch')
+        if GENERIC_CHARGE.search(code) or re.search(r'->\s*charge\b', code, re.I):
+            problems.append('gateway method')
         return problems
     problems = []
     if OWNER.search(code) or any(OWNER.search(n) for n in [*strings, *imported]):
         problems.append('gateway identity')
-    if CALL.search(code) or any(METHOD_STRING.search(s) for s in strings):
+    if CALL.search(code) or GENERIC_CHARGE.search(code) or any(METHOD_STRING.search(s) for s in strings):
         problems.append('gateway method')
     if GATEWAY.search(source) and re.search(r'\bgetExtension\s*\(', code):
         problems.append('gateway resolution')
@@ -61,6 +64,8 @@ class StripeBoundary(unittest.TestCase):
             ("$row = 'AeStripe';", False, 'gateway identity'),
             ("$owner->receiptLedger($invoice);", False, 'gateway method'),
             ("$method = 'receiptReversalProjection';", False, 'gateway method'),
+            ("ExtensionHelper::charge($gateway, $invoice, $agreement);", False, 'gateway method'),
+            ("$owner->autoPayGeneration($user);", False, 'gateway method'),
             ("ExtensionHelper::hasFunction($row, 'anything');", False, 'gateway method'),
             ("ExtensionHelper::getExtension('gateway', $row->extension);", False, 'gateway resolution'),
             ("ExtensionHelper::getExtension(type: 'gateway', extension: $row->extension);", False, 'gateway resolution'),
@@ -86,6 +91,7 @@ class StripeBoundary(unittest.TestCase):
         self.assertEqual([], violations(f'<?php\nuse {BASE}Money\\Returns\\ReceiptReversals; ReceiptReversals::forInvoice($invoice);'))
         self.assertEqual([], violations('<?php // AeStripe and receiptLedger\nclass Native {}'))
         self.assertEqual([], violations("<?php\nExtensionHelper::getExtension(extension: $row->extension, type: 'server');"))
+        self.assertEqual([], violations("<?php\nExtensionHelper::getExtension('server', $row->extension, ['label' => 'gateway']);"))
         self.assertEqual([], violations(f'''<?php $class = '{BASE}Money\\Returns\\ReceiptReversals';'''))
 
 

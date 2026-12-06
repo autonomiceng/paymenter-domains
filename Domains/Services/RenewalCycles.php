@@ -46,8 +46,7 @@ final readonly class RenewalCycles
             if(RenewalRetries::resolved($op,$l['domain'])){FinancialAdjustments::requireHistory($op,$l);continue;}
             if (RenewalReplacements::reviewed($op,$l['domain'])) { RenewalReplacements::requireSettled($op,$l); continue; }
             if (self::receiptRetired($op)) { self::requireSettledReceiptRetirement($op, $l); continue; }
-            if ((!RenewalAutoPay::unattempted($op) && !RefundPayment::retiredSettled($op, $l))
-                || !OperationTerminalProof::safe($op, $l['domain']) || $op->safe_code !== 'renewal_cancelled_unpaid'
+            if (!OperationTerminalProof::safe($op, $l['domain']) || $op->safe_code !== 'renewal_cancelled_unpaid'
                 || (($l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled'
                     || self::moneyMoved($l, $op->invoice_id)) && !RefundPayment::retiredSettled($op, $l))) {
                 throw new \DomainException('A renewal obligation already owns this cycle.');
@@ -92,10 +91,7 @@ final readonly class RenewalCycles
             || $at->format('Y-m-d') >= $issue || !is_string($calendar['due'] ?? null) || $calendar['due'] <= $issue
             || isset($policy['renewal']['late']) || $op->base_expires_at?->format('Y-m-d') !== $d->provider_expires_at?->format('Y-m-d')
             || $op->started_at !== null || $op->request_fingerprint !== null || ($op->cost ?? []) !== []
-            || !RenewalAutoPay::unattempted($op)
-            || (array_key_exists('auto_pay', $funding) && ($funding['auto_pay']['invoice_id'] ?? null) !== $op->invoice_id)
-            || (array_key_exists('auto_pay_result', $funding) && !is_array($funding['auto_pay_result']))
-            || array_diff(array_keys($funding), ['auto_pay', 'auto_pay_result', 'late_credits', 'released', 'dispute_holds'])
+            || array_diff(array_keys($funding), ['late_credits', 'released', 'dispute_holds'])
             || !is_array($funding['late_credits']) || !is_array($funding['released'])
             || !is_array($funding['dispute_holds']) || !array_is_list($funding['dispute_holds'])
             || !is_array($ids) || !array_is_list($ids) || !$ids || count($ids) !== count(array_unique($ids, SORT_REGULAR))
@@ -305,7 +301,7 @@ final readonly class RenewalCycles
     }
     public static function virgin(Operation $op): bool
     {
-        return FinancialAdjustments::unattemptedFunding($op) && self::registrarVirgin($op);
+        return self::registrarVirgin($op);
     }
     /** No registrar attempt. Native funding must still be checked before admission. */
     public static function registrarVirgin(Operation $op): bool

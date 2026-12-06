@@ -19,7 +19,11 @@ $gateway=App\Models\Gateway::create(['name'=>'Saved method','extension'=>'AutoPa
 $card=App\Models\BillingAgreement::create(['user_id'=>$user->id,'gateway_id'=>$gateway->id,'name'=>'Saved card','external_reference'=>'synthetic-only']);
 same(false,$owners->present($d->fresh())->autoPay,'No saved card, no Auto Pay');
 $d->service->update(['billing_agreement_id'=>$card->id]);
-same(true,$owners->present($d->fresh())->autoPay,'A saved card on a live gateway is charged');
+same(false,$owners->present($d->fresh())->autoPay,'Unsupported agreement cannot collect domain debt');
+require __DIR__.'/Support/money-receipt.php';
+class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway->update(['extension'=>'AeStripe']);
+same(true,$owners->present($d->fresh())->autoPay,'An owned card on the supported gateway can collect');
 same($card->name,$owners->present($d->fresh())->autoPayMethod,'The owner sees the method that will be charged');
 App\Models\Gateway::whereKey($gateway->id)->update(['enabled'=>false]);same(false,$owners->present($d->fresh())->autoPay,'A disabled gateway cannot charge');App\Models\Gateway::whereKey($gateway->id)->update(['enabled'=>true]);
 $card->update(['user_id'=>$other->id]);same(false,$owners->present($d->fresh())->autoPay,'Another user\'s card is never charged');same(null,$owners->present($d->fresh())->autoPayMethod,'Another user method is never shown');$card->update(['user_id'=>$user->id]);

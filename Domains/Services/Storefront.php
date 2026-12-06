@@ -182,6 +182,7 @@ class Storefront
         if ($r->evidence()->premium !== false || $r->evidence()->available === null) { return $transferOnly?$this->transferRefusal($base):$this->unchecked($base,answered:true); }
         if ($r->evidence()->available) {
             if ($transferOnly) { return $this->transferRefusal($base, 'transfer_not_registered'); }
+            $offers = array_filter($offers, $r->evidence()->allowsRegistrationTerm(...), ARRAY_FILTER_USE_KEY);
             if (!$offers) { return [...$base, 'status' => 'held']; }
             $facts = TermFacts::of($offers); $term = $facts->pick(null);
             return [...$base, 'status' => 'available', 'price' => $offers[$term]['price'], 'renew' => $offers[$term]['renew'],

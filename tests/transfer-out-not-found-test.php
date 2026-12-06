@@ -3,10 +3,13 @@
 declare(strict_types=1);
 require __DIR__.'/Support/departure-fixture.php';
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, HoldingLocks, ObligationAlerts, RenewalAutoPay, RenewalOwnership};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, DomainBilling, DomainObservation, HoldingLocks, ObligationAlerts, RenewalOwnership};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 
-$auto=new RenewalAutoPay($clock);
+require __DIR__.'/Support/money-receipt.php';
+class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+$gateway->update(['extension'=>'AeStripe']);
+$auto=new \Paymenter\Extensions\Servers\Domains\Renewal\AutoPayAuthorization($clock);
 $failures=[];
 $check=static function(mixed $expected,mixed $actual,string $why)use(&$failures):void{if($expected!==$actual){$failures[]=$why;}};
 $refused=static function(callable $call):bool{try{$call();return false;}catch(DomainException){return true;}};
@@ -19,12 +22,12 @@ $inspect=static function()use($d,$clock):void{
 // The common transfer-away answer is a definite exception, after a successful ownership read.
 same('refreshed',$read(),'Records-enabled positive observation succeeds');
 same(true,$d->fresh()->observation['renewal_ownership']['owned'],'The holding starts with a saved positive proof');
-$money=$nativeMoney(); $calls=MissingHoldingGateway::$calls;
+$money=$nativeMoney(); $calls=count(MoneyReceiptGateway::$renewalDispatches);
 same('domain_not_in_account',$read('absent'),'The existing Enom not-found fixture is classified definitely absent');
 $check(false,$d->fresh()->observation['renewal_ownership']['owned']??null,'Not-found replaces the earlier positive ownership proof');
 foreach([null,$user] as $actor){$check(true,$refused(fn()=>$billing->invoice($d->id,$actor)),'Not-found refuses '.($actor?'manual':'scheduled').' new debt');}
 $check($money,$nativeMoney(),'Not-found creates no debt or payment');
-$check($calls,MissingHoldingGateway::$calls,'Not-found schedules no Auto Pay');
+$check($calls,count(MoneyReceiptGateway::$renewalDispatches),'Not-found schedules no Auto Pay');
 $check(1,$reviews()->count(),'Not-found raises one immediate departure review');
 // A stopped observer must not also produce a second generic review for the same absence.
 $fresh=$d->fresh(); $follow=$fresh->observation['followup']??[];

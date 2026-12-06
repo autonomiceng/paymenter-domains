@@ -64,8 +64,8 @@ trait GuardsOperation
             if (isset($old['renewal']) && $operation->isDirty(['base_expires_at', 'expected_expires_at'])) {
                 throw new \DomainException('Issued renewal expiry obligations are frozen.');
             }
-            foreach (['funds_wait_until', 'native_acquisition_cancelled_at', 'native_acquisition_closure', 'held_order_refund', 'unpaid_retirement', 'price', 'seller_revision', 'calendar', 'renewal', 'complimentary', 'management', 'privacy'] as $key) {
-                if (array_key_exists($key, $old) && ($new[$key] ?? null) !== $old[$key]) { throw new \DomainException('Checkout evidence is frozen.'); }
+            foreach (['funds_wait_until', 'native_acquisition_cancelled_at', 'native_acquisition_closure', 'held_order_refund', 'unpaid_retirement', 'price', 'seller_revision', 'calendar', 'renewal', 'renewal_auto_pay', 'complimentary', 'management', 'privacy'] as $key) {
+                if (array_key_exists($key, $old) && (($new[$key] ?? null) !== $old[$key] || ($key === 'renewal_auto_pay' && !array_key_exists($key, $new)))) { throw new \DomainException('Checkout evidence is frozen.'); }
             }
             $old = $operation->getOriginal('cost') ?? []; $new = $operation->cost ?? [];
             foreach (['estimated', 'currency', 'unit', 'actual'] as $key) {
@@ -167,11 +167,6 @@ trait GuardsOperation
         }
         foreach($before['released']??[] as $key=>$release){
             if(($after['released'][$key]??null)!==$release){throw new \DomainException('Released credit is write-once.');}
-        }
-        foreach (['auto_pay', 'auto_pay_result'] as $key) {
-            if (array_key_exists($key, $before) && (!array_key_exists($key, $after) || $after[$key] !== $before[$key])) {
-                throw new \DomainException('Auto Pay evidence is write-once.');
-            }
         }
         $history = $before['financial_adjustments'] ?? [];
         $next = $after['financial_adjustments'] ?? [];

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Auth,Cache,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
 /** Live name check when a customer starts to pay, before any money moves. Scoped to the native invoice pay call.
@@ -29,6 +29,7 @@ class PayCheck
     private const TAKEN='taken';
     private const NOT_TRANSFERABLE='not_transferable';
     private const CHANGED='changed';
+    private const TERM='term_unavailable';
     private const UNAVAILABLE = ['why' => 'unavailable', 'text' => 'Domains can’t be ordered right now. Please try again later.'];
     public function __construct(private readonly AccountBindings $bindings,private readonly Clock $clock){}
     public static function boot(): void
@@ -53,6 +54,7 @@ class PayCheck
             self::TAKEN=>['text'=>"Someone else registered {$name}. You have not been charged.",'link'=>'Search again'],
             self::NOT_TRANSFERABLE=>['text'=>"{$name} cannot be transferred now. You have not been charged.",'link'=>'Search again'],
             self::CHANGED=>['text'=>"The price of {$name} changed.",'link'=>'Search again to see the new price.'],
+            self::TERM=>['text'=>"{$name} can no longer be registered for this many years. You have not been charged.",'link'=>'Search again'],
             'expired'=>['text'=>'This order expired.','link'=>'Search again'],
             'paid_late'=>['text'=>'This order had closed before your payment arrived. What you paid goes to your account credit.','link'=>'Search again'],
         }];
@@ -160,6 +162,7 @@ class PayCheck
             $availability=$driver->availability($query,$context);
             if(!self::answered($binding,$availability)){return self::UNKNOWN;}
             $facts=$availability->evidence();
+            if($query->action===Action::Register&&!$facts->allowsRegistrationTerm($query->years)){return self::TERM;}
             if($facts->available===false){return $op->action==='transfer'?self::NOT_TRANSFERABLE:self::TAKEN;}
             if($facts->premium===true){return self::CHANGED;}
             if($facts->available===null){return self::UNKNOWN;}

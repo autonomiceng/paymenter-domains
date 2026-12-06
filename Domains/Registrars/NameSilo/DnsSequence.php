@@ -32,7 +32,7 @@ final class DnsSequence
         return ['records'=>$desired,'preimage'=>$inventory['records']];
     }
     private static function digest(array $inventory): string
-    { return hash('sha256',json_encode(self::records($inventory),JSON_THROW_ON_ERROR)); }
+    { return hash('sha256',json_encode(array_values(self::records($inventory,false)),JSON_THROW_ON_ERROR)); }
 
     public static function plan(string $name, array $inventory, array $desired): array
     {
@@ -134,8 +134,8 @@ final class DnsSequence
         }
         return $old===$next ? $observed : null;
     }
-    /** Order-independent comparison by observed ID; do not infer completeness from an array alone. */
-    public static function records(array $inventory): array
+    /** Validated inventory keyed by observed ID; comparisons ignore order, while editor source indexes preserve it. */
+    public static function records(array $inventory,bool $sort=true): array
     {
         if (($inventory['state']??null)!=='complete' || !is_array($inventory['records']??null)
             || !array_is_list($inventory['records']) || count($inventory['records'])>50) { throw new \DomainException('Complete DNS inventory required.'); }
@@ -144,6 +144,6 @@ final class DnsSequence
             if (!is_array($r) || !isset($r['record_id']) || isset($records[$r['record_id']])) { throw new \DomainException('Unique DNS inventory required.'); }
             Dns::id($r['record_id']);$records[$r['record_id']]=$r;
         }
-        ksort($records);return $records;
+        if ($sort) { ksort($records); } return $records;
     }
 }

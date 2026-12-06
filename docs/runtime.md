@@ -87,14 +87,16 @@ These deployment and request checks have no page; review them before turning pro
 - Enom identity: set `domains.enom_identity.environment` to `test` or `live` before extension boot to allow identity and balance reads. This does not turn on prices or processing.
 - NameSilo: only test (OTE) accounts can be connected, on a fresh Domains server, when OTE enrollment is on for the site. NameSilo does not confirm account ownership.
 
-Domains exposes `renewalAutoPayContext(invoiceId)` for gateway integrations. It returns
-`service_id`, the selected `agreement_id`, retained `operation_id` / `operation_key`,
-`generation`, and `cutoff` (Unix seconds), or null. The cutoff is the retained renewal
-due date at midnight; equality refuses collection. Call outside other transactions,
-immediately before confirmation, using this method's native financial lock order.
-The gateway still owns decline proof, attempt reservations and pending-money handling.
-Changing the selected method, stopping renewals, losing current authority or settling
-the invoice withdraws authorization. This interface does not schedule or send a debit.
+Domains publishes `Renewal/AutoPayAuthorization`: `renewalAutoPayContext(invoiceId)`
+returns integer `service_id`, `agreement_id`, `operation_id`, `generation`, string
+`operation_key`, and Unix timestamp `cutoff` (due at midnight), or null. Read outside
+transactions; `renewalAutoPayStillAllowed` rechecks under gateway payment locks.
+The frozen agreement, gateway and AE consent count must still match. Off then On
+does not revive permission. The calendar reader uses saved dates, not retail quotes.
+After native credit, new ordinary scheduled debt hands off to AE after commit. AE
+owns reservations, recovery, notices and temporary-decline retries (three at most,
+48 hours apart, before cutoff). Manual, late, unsupported and missed-before-reservation
+debt stays payable without automatic collection; there is no dispatch sweep.
 
 Corrections are queued from frozen original details with deterministic operation keys.
 A sealed management request is only read back. A proved unsent preparation can retry

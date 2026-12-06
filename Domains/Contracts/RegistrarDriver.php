@@ -13,6 +13,7 @@ interface RegistrarDriver
     public function balance(RequestContext $context): DriverResult;
     /** Catalogue normalization/registry schemas are added with the actual read adapters. */
     public function quote(Query $query, RequestContext $context): DriverResult;
+    /** Name availability is independent of registration term; apply any returned name-specific terms separately. */
     public function availability(Query $query, RequestContext $context): DriverResult;
     public function readDomain(string $name, RequestContext $context): DriverResult;
     /** Fresh renewal ownership, expiry and auto-renew; other flags may remain unknown. */

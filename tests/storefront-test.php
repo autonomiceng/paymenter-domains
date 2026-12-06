@@ -133,6 +133,46 @@ same('The name can be at most 63 characters.', StorefrontController::parseName(s
 expect($controller->search($req(['name' => 'example'], 'GET'))->getData()['results'][0]['testEnvironment'], 'D7 initial idle result carries test flag');
 expect($controller->search($req([], 'GET'))->getData()['testEnvironment'] === true, 'Test mode flag without seller identity');
 $transferState = (object) ['calls' => 0, 'fail' => false]; $transferBindings = storefrontTransferReader($transferState);
+
+// The Enom Check response supplies name-specific terms, independently of the ending's sparse [1,3] offers.
+$termWire = new class implements Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\Transport {
+    public int $min = 1, $max = 1, $calls = 0;
+    public function send($environment, $command, #[SensitiveParameter] array $parameters,
+        #[SensitiveParameter] string $uid, #[SensitiveParameter] string $token, int $timeoutMs): string
+    {
+        $this->calls++;
+        return '<interface-response><Command>'.$command->value.'</Command><ErrCount>0</ErrCount><Done>true</Done><Domains><Domain><Name>terms-placeholder.com</Name><RRPCode>210</RRPCode><IsPremium>0</IsPremium><IsPlatinum>0</IsPlatinum><IsEAP>0</IsEAP><Properties><MinRegYear>'.$this->min.'</MinRegYear><MaxRegYear>'.$this->max.'</MaxRegYear></Properties></Domain></Domains></interface-response>';
+    }
+};
+$termRegistry = new Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+$termRegistry->register('enom', ['token'], new class implements Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier {
+    public function verify($environment, #[SensitiveParameter] array $credentials): string { return $credentials['token']; }
+}, static fn ($binding, $credentials) => new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
+    new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($binding, $credentials['token'], 'synthetic', $termWire), ['com']));
+$termBindings = new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($termRegistry);
+activeFixtureOffers($termBindings, activeFixtureOffers($bindings));
+$termEligibility = activeFixtureEligibility($termBindings, $clock);
+$termStore = activeFixtureStorefront($sellers, $prices, $native, $termBindings, $termEligibility, $clock);
+foreach ([[1,1,[1]], [2,5,[3]], [4,5,[]]] as [$min,$max,$allowed]) {
+    $termWire->min = $min; $termWire->max = $max; $before = $termWire->calls;
+    $result = $termStore->check('terms-placeholder.com');
+    same($allowed ? 'available' : 'held', $result['status'], 'Search reflects whether the name allows a sold term');
+    same($allowed, array_keys($result['terms'] ?? []), 'Search offers exactly the name-specific intersection');
+    same($allowed[0] ?? null, $result['term'] ?? null, 'Search selects the shortest allowed sold term');
+    same($before + 1, $termWire->calls, 'Search uses one physical read for all terms');
+    foreach ([1,3] as $years) {
+        $selection = activeFixtureOffers($bindings)->selection('com', 'register', $years);
+        $identity = ['term-test', $min, $years];
+        try {
+            $token = $termEligibility->observe('terms-placeholder.com', $selection, $identity);
+            expect(in_array($years, $allowed, true), 'Checkout admitted an unsupported name-specific term');
+            same($years, $termEligibility->require($token, 'terms-placeholder.com', $identity)->term, 'Checkout receipt binds the offered term');
+        } catch (Paymenter\Extensions\Servers\Domains\Services\EligibilityUnconfirmed) {
+            expect(!in_array($years, $allowed, true), 'Checkout refused an offered name-specific term');
+        }
+    }
+}
+
 // The transfer reader swaps only the provider driver; offers stay on the shared active fixture.
 activeFixtureOffers($transferBindings, activeFixtureOffers($bindings));
 $transferEligibility = activeFixtureEligibility($transferBindings, $clock, new TransferPrecheck(new Rdap(static fn () => ['status' => 503, 'body' => ''])));

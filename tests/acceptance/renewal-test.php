@@ -11,22 +11,22 @@ $issueDays = 30;
 $settings('billing', ['issue_days' => $issueDays, 'due_days' => 10,
     'reason' => 'Set the schedule for the synthetic annual renewal.']);
 
-final class AcceptanceGateway
+require_once dirname(__DIR__).'/Support/money-receipt.php';
+final class AcceptanceGateway extends MoneyReceiptGateway
 {
     public static array $charges = [];
 
-    public function __construct(array $settings)
+    public function chargeDomainsRenewal(Invoice $invoice): bool
     {
-    }
-
-    public function charge(Invoice $invoice, $amount, BillingAgreement $agreement): bool
-    {
-        self::$charges[] = [$invoice->id, (float) $amount, $agreement->user_id];
-        ExtensionHelper::addPayment($invoice, null, $amount, transactionId: 'scheduled-renewal-'.$invoice->id);
+        $auth=app(\Paymenter\Extensions\Servers\Domains\Renewal\AutoPayAuthorization::class);
+        $context=$auth->renewalAutoPayContext($invoice->id);
+        if (!$context || !Illuminate\Support\Facades\DB::transaction(fn()=>$auth->renewalAutoPayStillAllowed($invoice->id,$context))) {return false;}
+        self::$charges[] = [$invoice->id, (float) $invoice->remaining, $invoice->user_id];
+        ExtensionHelper::addPayment($invoice, null, $invoice->remaining, transactionId: 'scheduled-renewal-'.$invoice->id);
         return true;
     }
 }
-class_alias(AcceptanceGateway::class, 'Paymenter\\Extensions\\Gateways\\Acceptance\\Acceptance');
+class_alias(AcceptanceGateway::class, 'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 
 $issueRenewal = static function (User $user, string $page, string $expiry) use ($http, $ownerForm, $tick, $issueDays): Invoice {
     $url = $page.'/auto-renew';
@@ -67,8 +67,8 @@ $scenario('Scheduled Auto Pay settles the renewal once and fulfills the paid inv
     $holding, $issueRenewal, $outcome, $tick
 ): void {
     [$user, $service, $name, $page, $expiry] = $holding('autopay-renewal-placeholder');
-    Gateway::create(['extension' => 'Acceptance', 'type' => 'gateway', 'name' => 'Acceptance gateway', 'enabled' => true]);
-    $agreement = ExtensionHelper::makeBillingAgreement($user, 'Acceptance', 'Test account', 'fixture-agreement', 'card', now()->addYear());
+    Gateway::create(['extension' => 'AeStripe', 'type' => 'gateway', 'name' => 'Acceptance gateway', 'enabled' => true]);
+    $agreement = ExtensionHelper::makeBillingAgreement($user, 'AeStripe', 'Test account', 'fixture-agreement', 'card', now()->addYear());
     $service->update(['billing_agreement_id' => $agreement->id]);
 
     $invoice = $issueRenewal($user, $page, $expiry);

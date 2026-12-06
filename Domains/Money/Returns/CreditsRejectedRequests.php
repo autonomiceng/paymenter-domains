@@ -69,27 +69,32 @@ trait CreditsRejectedRequests
             $review?->local(static fn()=>null);$review=null;
             $returned = ReceiptReturns::release($id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred && $staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); }
+            if ($deferred) { return $returned; }
             $seen->refresh();
             if (ReceiptReturns::malformed($seen) || ReceiptReturns::outstanding($seen)>0 || (!RefundProof::retired($seen, $seen->domain)&&!FundsWaits::closedRenewal($seen,$seen->domain))) { return $returned; }
         }
         // A staff review is answered now on the full scope and never queued; every other caller is automatic, locks only
         // the order's invoice and queues a deferral.
         $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
-            fn (array $l, array $prepared): ?array => $this->creditRejectedLocked($l, $id, $review, $prepared));
+            function (array $l, array $prepared) use ($id, $review): ?array {
+                $release=false;$overdrawn=null;$value=$this->creditRejectedLocked($l,$id,$review,$prepared,$release,$overdrawn);
+                RefundRepairs::finishLocked($l['operations']->firstWhere('id',$id),$l,$this->clock->now()->getTimestamp(),release:$release,overdrawn:$overdrawn);
+                return $value;
+            });
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
-        if ($decision->error) { RefundRepairs::failed($id, $this->clock->now()->getTimestamp()); throw $decision->error; }
-        // AE Stripe owns the new return; a later void is released by the next sweep.
-        RefundRepairs::resolved($id, $this->clock->now()->getTimestamp());
+        if ($decision->error) { if(!$decision->error instanceof StaffReviewRefused){RefundRepairs::failed($id,$this->clock->now()->getTimestamp());} throw $decision->error; }
         return $decision->value ?? $returned ?? null;
     }
 
-    private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review, array $prepared): ?array
+    private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review, array $prepared, bool &$release, ?bool &$overdrawn): ?array
     {
         $review?->check($l); $op = $l['operations']->firstWhere('id', $id);
         // A cancelled in-flight receipt and later money use incremental returns; neither assumes full settlement.
         if ($op?->state === 'rejected' && (RefundProof::retired($op, $l['domain'])
-            || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) { return $this->creditLate($op, $l, $review, prepared: $prepared); }
-        if (!$op || $op->state !== 'rejected' || array_key_exists('refund', $op->funding ?? [])) { if($review){throw new \DomainException('No pending account credit. Reload this page.');} return null; }
+            || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) {
+            $value=$this->creditLate($op,$l,$review,prepared:$prepared);$overdrawn=false;return $value;
+        }
+        if (!$op || $op->state !== 'rejected' || array_key_exists('refund', $op->funding ?? [])) { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} $release=$op?->state==='rejected';return null; }
         if(RenewalRetries::resolved($op,$l['domain'])){$review?->record($l);return null;} // Its paid debt belongs to the proved retry, not a refund.
         RefundProof::requireReturnable($op, $l['domain'], $sentReason);
         $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
@@ -127,7 +132,7 @@ trait CreditsRejectedRequests
             $l['domain']->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']);
             NativeDomainGuard::terminal($l, $op);
         }
-        $money = InvoiceMoney::load($l, (int)$op->invoice_id);
+        $money = InvoiceMoney::load($l, (int)$op->invoice_id);$overdrawn=$money['overdrawn'];
         $left = min(PricingRule::minor($payment['amount']), InvoiceMoney::held($money));
         if ($left === 0) { $review?->record($l); return null; }
         $payment['amount'] = PricingRule::decimal($left); $payment['payments'] = [];

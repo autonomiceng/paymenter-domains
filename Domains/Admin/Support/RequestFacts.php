@@ -97,9 +97,8 @@ final class RequestFacts
                     $out['payment_reversed'] = self::paymentReversed($invoice, $reversals);
                     $out['invoice_state'] = self::invoiceState($op, $invoice, $reversals);
                 }
-                $out['invoice_sub']=$op->invoice_id ? (array_key_exists('auto_pay',$f) ? Labels::autoPay($f['auto_pay_result']??$f['auto_pay']) : null) : 'No invoice linked. No action needed.';
+                $out['invoice_sub']=$op->invoice_id ? null : 'No invoice linked. No action needed.';
             }
-            if (array_key_exists('auto_pay',$f)) { $out['auto_pay']=Labels::autoPay($f['auto_pay_result']??$f['auto_pay']); }
             $codeMissing=$op->safe_code==='staff_review_required'&&OperationActions::customerOwes($op)==='code';
             if ($op->state==='held' && ($op->safe_code==='transfer_setup_review_required'||$codeMissing) && AcquisitionRetryProof::virgin($op) && OperationActions::transferCutoff($op)) {
                 try {
