@@ -11,5 +11,5 @@ use Paymenter\Extensions\Servers\Domains\Services\{Rdap,TransferPrecheck};
 extract(commerceFixture(true,registrars:['enom']));
 $eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck(new Rdap(static fn()=>['status'=>503,'body'=>''])));
 $store=activeFixtureStorefront($offers, $native,$bindings,$eligibility,$clock);
-storefrontCorruptionChecks(compact('bindings', 'prices', 'sellers', 'native', 'now', 'reads', 'fixturePorts', 'fixtureClock', 'offers'), $store);
+storefrontCorruptionChecks(compact('bindings', 'prices', 'native', 'now', 'reads', 'fixturePorts', 'fixtureClock', 'offers'), $store);
 echo "Native storefront catalogue corruption checks passed.\n";$nativeSuccessful=true;

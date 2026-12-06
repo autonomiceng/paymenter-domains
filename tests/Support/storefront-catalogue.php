@@ -69,7 +69,7 @@ function storefrontCorruptionChecks(array $fixture, Storefront $store): void
     foreach (['old'=>['observed_at'=>$now->modify('-1 day')->format(DATE_ATOM),'fresh_until'=>$now->format(DATE_ATOM)],'belowcost'=>['total'=>'999.0000'],'unknown'=>['enabled'=>false,'total'=>null]] as $ending=>$changes){
         storefrontCorruptCost($server->id,$ending,['register','transfer'],$changes);
     }
-    $retained=activeFixturePorts($sellers)->readOffers(new Query($binding,['old'],'renew'),Context::Holder)[0];
+    $retained=$fixturePorts->readOffers(new Query($binding,['old'],'renew'),Context::Holder)[0];
     same('21.00',$retained->retail,'Stale acquisition evidence preserves the contractual annual holder retail');
     // Withdraw the other action so each corrupt registration must remove its ending entirely.
     DB::table('products')->where('id',$native->product($catalogueTlds['org'],'transfer')->id)->update(['stock'=>0]);
@@ -118,6 +118,6 @@ function storefrontCorruptionChecks(array $fixture, Storefront $store): void
     DB::table('prices')->where('id', $onlyTransfer->id)->update(['price' => $transferPrice]);
     Cache::flush(); $repaired = array_column($store->endings(), null, 'tld');
     same('$22.00', $repaired['test']['transfer'], 'Restored test transfer price is visible');
-    foreach (array_keys($catalogueTlds) as $ending) { activeFixtureSeller($sellers,$ending,(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$ending)->value('revision'), null, false, false, $now); }
+    foreach (array_keys($catalogueTlds) as $ending) { activeFixtureSeller($bindings,$ending,(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$ending)->value('revision'), null, false, false, $now); }
     Cache::flush();
 }
