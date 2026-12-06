@@ -1,7 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-namespace Paymenter\Extensions\Servers\Domains\Renewal;
+namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation};
 use Illuminate\Support\Facades\{DB, Log};

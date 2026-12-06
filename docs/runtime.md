@@ -87,7 +87,7 @@ These deployment and request checks have no page; review them before turning pro
 - Enom identity: set `domains.enom_identity.environment` to `test` or `live` before extension boot to allow identity and balance reads. This does not turn on prices or processing.
 - NameSilo: only test (OTE) accounts can be connected, on a fresh Domains server, when OTE enrollment is on for the site. NameSilo does not confirm account ownership.
 
-Domains publishes `Renewal/AutoPayAuthorization`: `renewalAutoPayContext(invoiceId)`
+Domains publishes `Renewal/Cycle/AutoPayAuthorization`: `renewalAutoPayContext(invoiceId)`
 returns integer `service_id`, `agreement_id`, `operation_id`, `generation`, string
 `operation_key`, and Unix timestamp `cutoff` (due at midnight), or null. Read outside
 transactions; `renewalAutoPayStillAllowed` rechecks under gateway payment locks.

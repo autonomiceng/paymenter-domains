@@ -13,7 +13,7 @@ class RenewalAdmissionGateway extends MoneyReceiptGateway
     public function chargeDomainsRenewal(Invoice $invoice): bool
     {
         same(0, Illuminate\Support\Facades\DB::transactionLevel(), 'Auto Pay outside admission locks');
-        $auth=app(\Paymenter\Extensions\Servers\Domains\Renewal\AutoPayAuthorization::class);
+        $auth=app(\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization::class);
         $context=$auth->renewalAutoPayContext($invoice->id);
         if (!$context || !Illuminate\Support\Facades\DB::transaction(fn()=>$auth->renewalAutoPayStillAllowed($invoice->id,$context))) {return false;}
         ExtensionHelper::addPayment($invoice, null, $invoice->remaining); return true;

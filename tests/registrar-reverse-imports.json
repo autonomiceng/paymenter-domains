@@ -63,7 +63,7 @@
  "Registration/Checkout/RegistrationPreflight.php": [
   "Registrars\\NameSilo\\Registration"
  ],
- "Renewal/AutoPayAuthorization.php": [
+ "Renewal/Cycle/AutoPayAuthorization.php": [
   "Services\\EnomTestRenewal"
  ],
  "Renewal/Execution/RenewalAdmission.php": [
