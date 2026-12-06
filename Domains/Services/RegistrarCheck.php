@@ -122,9 +122,8 @@ final class RegistrarCheck
     {
         // An earlier read of this same attempt still counts, so staff can record the registrar's answer after a resume.
         $kept=self::attempted($op)?['attempt_identity'=>$op->policy['status_check']['attempt_identity'],'read_attempted'=>true]:[];
-        $order=self::nextOrder($op);
         self::saveResult($op, ['outcome' => 'scheduled', 'at' => $now, 'next_at' => $now, 'reason' => null, ...$kept],
-            ['status_check_order' => $order]);
+            ['status_check_order' => self::nextOrder($op)]);
     }
 
     private static function saveResult(Operation $op, array $result, array $changes = []): void
@@ -157,7 +156,6 @@ final class RegistrarCheck
         $check=$op->policy['status_check']??[];
         return ($check['read_attempted']??false)===true&&is_string($check['attempt_identity']??null)&&hash_equals(RegistrarAnswers::identity($op),$check['attempt_identity']);
     }
-
     private static function answerAttempt(Operation $op): bool
     {
         $attempt = $op->acquisitionAttemptFacts();
