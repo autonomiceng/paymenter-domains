@@ -499,4 +499,19 @@ foreach (['credited', 'incomplete', 'overlap', 'status-change', 'read-limit', 'p
 $chargeRows = nativeCaseRows();
 nativeFixtureCases($chargeCases, compact('clock', 'registration', 'wireState'));
 same($chargeRows, nativeCaseRows(), 'Late-charge cases restore the paid attempt, holding and all native money rows');
+// An approved complimentary registration retains its decision when native closure defers.
+$role->update(['permissions'=>[...$role->permissions,'admin.domains.fund']]);
+\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($user->id,$staff,true,'Complimentary closure',$clock);
+$clock->instant=new DateTimeImmutable('2026-10-18T12:00:00Z');$makeEngine($binding,$exchange);$registration->mode='unknown';
+$name=placeholderComFixtureName('support-comp-approved-placeholder.com');$cart=commerceCart($user);commerceAdd($cart,$nsProduct,$name);commerceCheckout($user,$cart);
+$comp=$runRegistration(\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$name)->sole()->operations()->sole());
+same('complimentary',$comp->funding_basis,'Approved registration has zero receipt');
+$clock->instant=$clock->now()->modify('+25 hours');$wireState->name=$name;$wireState->fault='unowned';$wireState->orders=[];
+App\Models\Server::find($comp->server_id)->settings()->where('key',HistoryAcceptances::KEY.'_register')->delete();
+$reconcile->run($comp->id);$comp->refresh();$busy=2;
+App\Models\Service::updating(static function($service)use($comp,&$busy):void{if($service->id===$comp->service_id&&$service->status==='cancelled'&&$busy>0){$busy--;throw new \Illuminate\Database\DeadlockException('Synthetic contention');}});
+$settings->run($review($comp),$input($comp,'not_processed'),$clock->now());
+same(['refund_approved',0],[$comp->fresh()->safe_code,$busy],'Final answer survives deferred native closure');
+app(Refunds::class)->retryPending($comp->id-1,1);
+same('cancelled',$comp->domain->service->fresh()->status,'Refund scan closes the approved complimentary registration');
 echo "NameSilo support answers retain account, attempt, exact order/time and original financial evidence.\n";$nativeSuccessful=true;

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
-/** Fair durable selection only. Consumers must independently authorize timeout/credit under holding locks. */
+/** Fair bounded selection only. Consumers must independently authorize timeout/credit under holding locks. */
 final class ObservationCandidates
 {
     public static function next(string $kind, int $accounts=8, int $limit=25,?Account $only=null): array
@@ -27,13 +27,13 @@ final class ObservationCandidates
                 $ids=($kind==='refund'?$page->reject(RefundCandidates::waitsForStaff(...)):$page)->modelKeys();
                 if ($kind==='refund') { [$closures,$next]=self::closures($row,$limit); $ids=[...$ids,...$closures]; if ($next!==null) { $update['complimentary_cursor']=$next; } }
                 $result[$row->server_id]=$ids;
-                if($cache){Cache::forever($cache,$update);}else{(clone $q)->where('id',$row->id)->update($update);}
+                if($cache){Cache::forever($cache,array_intersect_key($update,['refund_cursor'=>true,'complimentary_cursor'=>true]));}else{(clone $q)->where('id',$row->id)->update($update);}
             }
             return $result;
         });
     }
     /** Complimentary closures move no money, and an unproven one stays unproven until its evidence changes.
-     * They take a separate page with their own cursor on the locked queue row, so they never delay a paid return and every page gets a turn.
+     * They take a separate page and cursor, so they never delay a paid return and every page gets a turn.
      * Before the cursor column is installed the page starts over each turn: [ids, next cursor or null]. */
     private static function closures(object $row, int $limit): array
     {

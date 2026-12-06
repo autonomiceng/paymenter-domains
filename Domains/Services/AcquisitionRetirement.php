@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice,InvoiceTransaction,Server,Service,ServiceCancellation,User};
 use App\Enums\InvoiceTransactionStatus as PaymentStatus;
-use Illuminate\Support\Facades\{Crypt,DB,Log,Schema};
+use Illuminate\Support\Facades\{Cache,Crypt,DB,Log,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -63,12 +63,12 @@ final readonly class AcquisitionRetirement
         $cut=\DateTimeImmutable::createFromInterface($this->clock->now())->modify('-'.UnpaidHoldSetting::minutes((int)$a->server_id).' minutes')
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
         $key='domains.unpaid-retirement-cursor.'.$a->server_id;
-        $invoices=Operation::where('server_id',$a->server_id)->where('id','>',(int)\Illuminate\Support\Facades\Cache::get($key,0))->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
+        $invoices=Operation::where('server_id',$a->server_id)->where('id','>',(int)Cache::get($key,0))->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
             ->where('created_at','<',$cut)
             ->whereIn('invoice_id',Invoice::select('id')->where('status','pending')->whereDoesntHave('transactions',fn($t)=>$t->whereIn('status',InvoiceMoney::MOVING)))
             ->whereNotIn('domain_id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'))
             ->orderBy('id')->limit(25)->get(['id','invoice_id']);
-        \Illuminate\Support\Facades\Cache::forever($key,$invoices->count()===25?$invoices->last()->id:0);
+        Cache::forever($key,$invoices->count()===25?$invoices->last()->id:0);
         foreach($invoices->pluck('invoice_id')->unique() as $id){
             $this->closeUnpaid((int)$id,PayCheck::notice('expired'));
         }

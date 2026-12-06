@@ -16,13 +16,13 @@ final readonly class RuntimeWork
     {foreach(Operation::where('service_id',$service)->whereIn('state',['queued','awaiting_payment','awaiting_code'])->get() as $op){
         // Sync CreateJob can arrive before the native Active save and before Invoice Paid.
         if($op->action==='transfer'){$this->transferPayment($op);}
-        $this->enqueue((int)$op->id,true);
+        $this->enqueue((int)$op->id);
     }}
     public function invoice(int $invoice): void
     {
-        foreach(Operation::where('invoice_id',$invoice)->orderBy('id')->get() as $op){$this->attempt('late_money',fn()=>app(AcquisitionRetirement::class)->inspect((int)$op->domain_id),(int)$op->id);if($op->action==='transfer'){$this->transferPayment($op);}$this->attempt('invoice_dispatch',fn()=>$this->enqueue((int)$op->id,true),(int)$op->id);$this->notice((int)$op->domain_id);}
+        foreach(Operation::where('invoice_id',$invoice)->orderBy('id')->get() as $op){$this->attempt('late_money',fn()=>app(AcquisitionRetirement::class)->inspect((int)$op->domain_id),(int)$op->id);if($op->action==='transfer'){$this->transferPayment($op);}$this->attempt('invoice_dispatch',fn()=>$this->enqueue((int)$op->id),(int)$op->id);$this->notice((int)$op->domain_id);}
     }
-    private function enqueue(int $id,bool $force=false): void {app(RuntimeDispatch::class)->enqueue($id,$force);}
+    private function enqueue(int $id): void {app(RuntimeDispatch::class)->enqueue($id);}
     public function operation(int $id): void
     {
         $op=Operation::findOrFail($id);

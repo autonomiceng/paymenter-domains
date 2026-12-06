@@ -357,15 +357,15 @@ final class ReceiptReturns
      * retries it once; a second defers it without a new repair for contention. Its refund scan runs release again.
      * $deferred tells staff callers to try again.
      * Returns only the new local credit. */
-    public static function release(int $id,\DateTimeImmutable $now,string $kind,?bool &$deferred=null): ?array
+    public static function release(int $id,\DateTimeImmutable $now,string $retryRecord,?bool &$deferred=null): ?array
     {
         $deferred=false;OperationClaims::outside();$seen=Operation::findOrFail($id);$plans=self::plans($seen);
         if(!$plans){return null;}
         // An unbalanced plan stays with staff: no automatic resolution until it is reviewed.
         if(self::malformed($seen)){RefundRepairs::failed($id,$now->getTimestamp());return null;}
-        $phase=static function(\Closure $decide)use($seen,$kind):MoneyResult {
+        $phase=static function(\Closure $decide)use($seen,$retryRecord):MoneyResult {
             $d=$seen->domain()->firstOrFail();
-            $r=MoneyDecisions::run(new MoneyRequest($d,released:$d->reservation_name===null,scope:MoneyScope::Invoice,invoiceId:(int)$seen->invoice_id,retryRecord:$kind),
+            $r=MoneyDecisions::run(new MoneyRequest($d,released:$d->reservation_name===null,scope:MoneyScope::Invoice,invoiceId:(int)$seen->invoice_id,retryRecord:$retryRecord),
                 static function(array $l)use($seen,$decide):mixed {
                     $op=$l['operations']->firstWhere('id',$seen->id)??throw new \DomainException('Missing receipt allocation.');
                     InvoiceScope::cover($l,(int)$op->invoice_id);return $decide($op,$l);

@@ -325,7 +325,11 @@ $deferredIssue = $holder('issue-busy'); $issueDomain = $deferredIssue->id; $issu
 $issueCounts = [Invoice::count(), Operation::count(), count(DomainRenewalGateway::$calls)];
 same(null, $billing->invoice($deferredIssue->id), 'Exhausted issue contention creates no invoice');
 same([2,$issueCounts],[$issueAttempts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)]],'A deferred issue creates no debt or gateway call');
-$scan = static function($domain)use($billing):void{foreach(\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::billing($domain->newQuery()->whereKey($domain->id))->get() as $row){try{$billing->invoice($row->id);}catch(\Paymenter\Extensions\Servers\Domains\Services\RuntimeIneligible){}}};
+$scan = static function($domain)use($billing,$clock):void{
+    app()->instance(DomainBilling::class,$billing);
+    DB::table('domains_runtime_turns')->updateOrInsert(['server_id'=>$domain->server_id],['account_fingerprint'=>$domain->account_fingerprint,'domain_cursor'=>$domain->id-1,'operation_cursor'=>Operation::max('id'),'due_at'=>0]);
+    (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,app(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class)))->tick();
+};
 $issueFailures = 2; $scan($deferredIssue);
 same($issueCounts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)],'A second deferral creates no effects');
 $scan($deferredIssue);

@@ -265,15 +265,15 @@ final readonly class Refunds
         return $op;
     }
     /** Automatic work locks only the order's invoice; a miss reruns on the full scope. Staff and orders with no invoice use the full scope. */
-    private static function request(Operation $seen, ?string $kind, ?int $staffId = null, bool $released = false): MoneyRequest
+    private static function request(Operation $seen, ?string $retryRecord, ?int $staffId = null, bool $released = false): MoneyRequest
     {
-        $scoped = $kind !== null && $seen->invoice_id !== null;
+        $scoped = $retryRecord !== null && $seen->invoice_id !== null;
         // Reuse a domain the caller already read; the locks check this seed against the locked row.
         $seed = $seen->relationLoaded('domain') && $seen->domain !== null ? $seen->domain : $seen->domain()->firstOrFail();
         return new MoneyRequest($seed, $staffId, $released,
-            $scoped ? MoneyScope::Invoice : MoneyScope::Full, $scoped ? (int) $seen->invoice_id : null, retryRecord: $kind);
+            $scoped ? MoneyScope::Invoice : MoneyScope::Full, $scoped ? (int) $seen->invoice_id : null, retryRecord: $retryRecord);
     }
-    /** Bounded caller-selected retry batch; scheduler/fair cursors remain31/39. */
+    /** Bounded caller-selected retry batch using the same refund candidates as the runtime. */
     public function retryPending(int $afterId = 0, int $limit = 100): int
     {
         OperationClaims::outside();

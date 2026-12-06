@@ -22,7 +22,7 @@ final readonly class RenewalCompletion
     private function runEntered(int $id, \DateTimeImmutable $deadline, RegistrarCheck $check, bool $staff): Operation
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        $capture = $this->decide($seed, $id, function (MoneyLockContext $locks) use ($id, $check, $staff, $deadline) {
+        $capture = $this->decide($seed, function (MoneyLockContext $locks) use ($id, $check, $staff, $deadline) {
             $op = $locks->operation($id);
             if (!$op || !self::eligible($op,$this->clock) || self::capturedChargeHeld($op)) { return null; }
             // One registrar check at a time per attempt: another check (staff, cron or retry) waits while this one runs.
@@ -83,7 +83,7 @@ final readonly class RenewalCompletion
         try {
         // A check with nothing to project still releases its claim.
         if (!$financialRead && !$covered && !$autoRenewUnconfirmed && !$autoRenewConfirmed && !$ran) { return Operation::findOrFail($id); }
-        return $this->decide($seed, $id, function (MoneyLockContext $locks) use ($id, $stamp, $proof, $attempt, $covered, $autoRenewUnconfirmed, $autoRenewConfirmed,$financialRead,$check,$scan,$ran,$saved) {
+        return $this->decide($seed, function (MoneyLockContext $locks) use ($id, $stamp, $proof, $attempt, $covered, $autoRenewUnconfirmed, $autoRenewConfirmed,$financialRead,$check,$scan,$ran,$saved) {
             $op = $locks->operation($id); $d = $locks->domain(); $l = $locks->facts();
             if (!$op || !self::eligible($op,$this->clock) || $l['stamp'] !== $stamp || ($proof && $proof['provider_domain_id'] !== $d->provider_domain_id)) { return $op; }
             try { $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true); }
@@ -136,8 +136,8 @@ final readonly class RenewalCompletion
             }
         }
     }
-    /** Contention queues automatic work; interactive checks refuse so staff never see an unsaved read as finished. */
-    private function decide($seed, int $id, \Closure $step, bool $staff): mixed
+    /** Contention leaves automatic work eligible for the next scan; interactive checks refuse so staff never see an unsaved read as finished. */
+    private function decide($seed, \Closure $step, bool $staff): mixed
     {
         $decision = MoneyDecisions::run(new MoneyRequest($seed), $step);
         if ($decision->error) { throw $decision->error; }

@@ -24,6 +24,7 @@ final readonly class RuntimeDispatch
         if (self::matchesHolding($op, $d, $a)) { return true; }
         if($d){ObligationAlerts::record($d,'operation_review',$this->clock->now()->getTimestamp(),(int)$op->id);}return false;
     }
+    /** Legacy forced wakes use the same current inputs and due checks. */
     public function enqueue(int $id,bool $force=false): void
     {
         $op=Operation::findOrFail($id);
