@@ -123,6 +123,8 @@ final readonly class Accounts
 
     public function managementAccepted(): bool
     { return EnomTestManagement::accepted($this->binding); }
+    public function managementEnabled(): bool
+    { return EnomTestManagement::enabled($this->binding); }
 
     public function balanceReader(AccountBindings $bindings, ?Account $refresh = null): RegistrarDriver
     {

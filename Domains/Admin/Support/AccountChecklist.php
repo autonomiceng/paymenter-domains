@@ -59,10 +59,11 @@ final class AccountChecklist
         foreach(['renewal'=>['Renewals',self::RENEWALS],'management'=>['DNS, nameservers and contacts',self::MANAGEMENT]] as $key=>[$label,$help]){
             if($key==='management'&&$a->registrar_key==='namesilo'){$help='Sends nameserver and contact changes to NameSilo. DNS records and DNSSEC are not offered for NameSilo.';}
             $switch=$settings?->switch($key);
-            $rows[]=match(true){
+            $row=match(true){
                 $switch===null=>[...self::unavailable($label,$help),'cause'=>'Restore the API connection first.'],
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
+            $rows[]=$key==='management'&&$switch!==null?[...$row,'cause'=>self::managementPause($a)??'Approved for this account.','help'=>$help]:$row;
         }
         if ($binding !== null && $a->registrar_key === 'enom') {
             $on=\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::stored($binding);
@@ -100,16 +101,16 @@ final class AccountChecklist
         $row=self::paused($a,match(true){$on=>self::row($label,'On','success',$key==='transfer'?self::transferCause(true):null,$action,$help),
             $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Paused until setup is approved. Use Activate to see what is missing.',null,$help),
             $key==='renewal'&&RenewalBillingSettings::read((int)$a->server_id)['issue_days']===null=>self::row($label,'Off',null,'Renewal billing is paused. Fix the invoice days first.',null,$help),
-            default=>self::row($label,'Off',null,match($key){'transfer'=>self::transferCause(false),'renewal'=>'Turn on to bill and send renewals.','management'=>'Changes are paused until you approve them. Check setup, then turn on DNS, nameservers and contacts.',default=>null},$action,$help)});
-        if($key==='management'&&$row['value']==='On'){$row['cause']=self::managementPause($a)??($a->registrar_key==='namesilo'?'Staff and customers can change nameservers and contacts. DNS records and DNSSEC are not offered for NameSilo.':'Staff and customers can change these.');}
+            default=>self::row($label,'Off',null,match($key){'transfer'=>self::transferCause(false),'renewal'=>'Turn on to bill and send renewals.',default=>null},$action,$help)});
         return $row;
     }
-    /** Why DNS, nameservers and contacts changes wait, and the one step that clears it, when the saved switch is not the cause. Null when they go out or the switch is just Off. */
+    /** Why DNS, nameservers and contacts changes are paused, first closure first: site or account setup, Live approval, then consent. A saved On can outlive all three. Null only when approved; a failed read is never approval. */
     public static function managementPause(Account $a): ?string
     {
-        try{$b=AccountBindings::binding($a);$settings=RegistrarRegistry::settings($b);$switch=$settings->switch('management');
-            return match(true){$settings->managementAccepted()=>null,$switch['available']&&$a->environment==='live'&&!EnomLiveActivation::current($b)=>'Changes are paused until setup is approved. Use Activate to see what is missing.',
-                !$switch['available']||$switch['on']=>'Changes are paused. '.self::siteOff($a),default=>null};}catch(\Throwable){return null;}
+        try{$b=AccountBindings::binding($a);$settings=RegistrarRegistry::settings($b);
+            return match(true){$settings->managementAccepted()=>null,!$settings->managementEnabled()=>'Changes are paused by site or account setup. Ask your site admin to check setup.',
+                $a->environment==='live'&&!EnomLiveActivation::current($b)=>'Live setup approval is not current. Ask staff who approve Live spending to review setup.',
+                default=>'Changes are paused. Ask staff who manage registrar settings to review management approval.'};}catch(\Throwable){return 'Management readiness could not be read. Ask your site admin to check setup.';}
     }
     private static function billingHelp(int $server,string $help): string
     {

@@ -5,10 +5,10 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffOperationReview, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State, Registrars\Dispatch\RegistrarRegistry};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
@@ -29,9 +29,8 @@ final class RequestFacts
     public static function ordersStep(string $reason): string
     { return str_contains($reason,self::ORDERS_OFF)?' Turn them on in Registrars.':' Turn Orders on in Registrars.'; }
     private const ORDERS_SWITCH='Go to Orders switch';
-    private const DNS_SWITCH='Turn them on';
     /** Link words that promise a switch, and the switch they land on (RegistrarFacts::SWITCHES). */
-    public const SWITCH_LINKS=[self::ORDERS_SWITCH=>'orders',self::DNS_SWITCH=>'dns'];
+    public const SWITCH_LINKS=[self::ORDERS_SWITCH=>'orders'];
     /** Only these requests cost anything at the registrar. */
     private const PAID_ACTIONS=['register','transfer','renew','privacy_purchase','privacy_renew'];
     /** Why "Use updated account details" can't run, by service refusal. */
@@ -365,7 +364,7 @@ final class RequestFacts
         $read=fn():?Account=>$release!==null&&array_key_exists($key=OperationQueries::accountKey($op->server_id,$op->registrar_key,$op->account_fingerprint),$release['accounts'])
             ?$release['accounts'][$key]:RequestReads::account($op)['account'];
         if (ManagementEvidence::recoverable($op)) {
-            return self::ordersOn($op,$read(),$accounts)?'Not sent. It will retry automatically.':'Not sent. '.self::ORDERS_OFF;
+            return match(true){($found=$read())===null=>'Not sent. No matching registrar account.',!self::ordersOn($op,$found,$accounts)=>'Not sent. '.self::ORDERS_OFF,default=>'Not sent. Retries are automatic when ready.'};
         }
         // Nothing reached the registrar at the contact step: while Orders are off that is the only wait, whatever cause was saved.
         if ($op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true)&&($held=$read())!==null) {
@@ -784,19 +783,15 @@ final class RequestFacts
             ? '"Use updated account details" copies the account details into this request. The transfer stays on hold for a separate release review. If the auth code deadline has passed, it cannot be released.'
             : '"Use updated account details" copies the account details into this request and puts it back in the queue. It may then be sent to '.$registrar.'.');
     }
-    /** A change that never reached the registrar. The system tries it again itself, so staff get only the one step that clears a pause, or a new change once the tries run out. */
+    /** A change that never reached the registrar. It retries by itself while it can, so staff see only the first pause: no matching account, Orders off, then management. */
     private static function unsent(Operation $op): array
     {
         $again=ManagementEvidence::recoverable($op); $account=RequestReads::account($op)['account'];
-        try { $off=$account&&!RegistrarRegistry::settings(AccountBindings::binding($account))->managementAccepted(); } catch (\Throwable) { $off=false; }
-        if ($off&&($pause=AccountChecklist::managementPause($account))!==null) {
-            return ['title'=>RequestStatus::UNSENT,'body'=>$pause.' Then '.($again?'we try again by ourselves.':'make the change again on the domain page.'),'tone'=>'warning','link'=>'registrars'];
+        $pause=match(true){$account===null=>'No matching registrar account. Ask your site admin to check the account and domain.',!$account->processing_enabled=>'Orders are off for this account. Ask staff who manage Orders to review it.',default=>AccountChecklist::managementPause($account)};
+        if ($pause!==null) {
+            return ['title'=>RequestStatus::UNSENT,'body'=>$pause.' '.($again?'Retries are automatic when the request is ready.':'Automatic retries have ended. Ask domain staff to review any change still needed.'),'tone'=>'warning',...($account?['link'=>'registrars']:[])];
         }
-        if ($off) {
-            return ['title'=>RequestStatus::UNSENT,'body'=>'DNS, nameservers and contacts are Off for this registrar account. Turn them on'.($again?' and we try again by ourselves.':', then make the change again on the domain page.'),
-                'tone'=>'warning','link'=>'registrars','link_label'=>self::DNS_SWITCH];
-        }
-        return $again?['title'=>RequestStatus::UNSENT,'body'=>'We try again by ourselves. There is nothing to do yet.','tone'=>'info']
+        return $again?['title'=>RequestStatus::UNSENT,'body'=>'Retries are automatic when the request is ready.','tone'=>'info']
             :['title'=>RequestStatus::UNSENT,'body'=>'We won\'t try again. If the change is still needed, make it again on the domain page.','tone'=>'warning','link'=>'domain'];
     }
 }

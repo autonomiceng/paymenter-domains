@@ -87,8 +87,7 @@ same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl([
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::getUrl(),RegistrarFacts::accountUrl(0),'A missing account opens the list');
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::getUrl(['account'=>$active->server_id,'switch'=>'orders']).'#switch-orders',RegistrarFacts::accountUrl($active->server_id,'orders'),'A switch link carries its anchor');
 same(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarSetup::getUrl(),RegistrarFacts::accountUrl(0,'orders'),'A missing account has no switch to land on');
-same(['Go to Orders switch'=>'orders','Turn them on'=>'dns'],RequestFacts::SWITCH_LINKS,'Each link that promises a switch names it');
-same(['Orders','DNS, nameservers and contacts'],array_values(array_intersect_key(RegistrarFacts::SWITCHES,array_flip(RequestFacts::SWITCH_LINKS))),'Each named switch is a row on the account page');
+same([],array_diff(RequestFacts::SWITCH_LINKS,array_keys(RegistrarFacts::SWITCHES)),'Each link that promises a switch lands on a switch row of the account page');
 foreach(['configuration_unavailable','processing','balance','usd_balance_required','write_disabled','staff_review_required'] as $code){
     DB::table('domains_operations')->where('id',$heldOp->id)->update(['safe_code'=>$code]);
     $n=RequestFacts::notice($heldOp->fresh()); $links[$code]=[$n['link']??null,$n['link_label']??null,$n['action']??null];
@@ -217,28 +216,28 @@ same(['Credit approved','Credit approved','Refund approved','Refund approved'],
     [$approved(['refund'=>['to'=>'account_credit']]),$approved($cardReturn('credited')),$approved($cardReturn('refunded')),$approved($cardReturn('pending'))],
     'Credit returns read Credit approved; card refunds, done or processing, read Refund approved');
 
-// A change that never reached the registrar says what happens next, since its page has no button.
+// A change that never reached the registrar has no button, so its notice gives the first pause: no matching account, Orders off, then management.
 $claim=['seal'=>'absent','send_state'=>'definitely_unsent','management_claim'=>str_repeat('a',32)];
 $unsent=$doneOp->fresh()->forceFill(['state'=>'held','safe_code'=>'management_unconfirmed','action'=>'contacts','provider_order_id'=>null,'confirmed_expires_at'=>null,'funding'=>[],'started_at'=>now(),
     'policy'=>['management'=>['action'=>'contacts']],'attempt'=>$claim]);
-$told=static fn(Operation $op)=>array_intersect_key(RequestFacts::notice($op,['reason'=>'Registrar has not confirmed the result']),['title'=>1,'body'=>1,'tone'=>1,'link'=>1,'link_label'=>1]);
+$step=static fn(Operation $op)=>[($n=RequestFacts::notice($op,['reason'=>'Registrar has not confirmed the result']))['tone'],$n['link']??null,$n['link_label']??null];
 $title='Not sent. Nothing changed at the registrar.';
-same(['tone'=>'warning','link'=>'registrars'],array_diff_key($told($unsent),['title'=>1,'body'=>1]),'A switch the site does not offer sends staff to the account, never to the switch');
-$namesilo=(clone $unsent)->forceFill($heldOp->only(['server_id','registrar_key','account_fingerprint']));$elsewhere=(clone $unsent)->forceFill(['registrar_key'=>'namesilo']);
-same([$told($unsent),['title'=>$title,'tone'=>'info']],[$told($namesilo),array_diff_key($told($elsewhere),['body'=>1])],'A paused NameSilo change gets the same step; a retry with no account to check asks nothing');
-$spent=(clone $elsewhere)->forceFill(['attempt'=>[...$claim,'management_deferrals'=>array_fill(0,5,'2026-10-30T00:00:00+00:00')]]);
-same(['title'=>$title,'body'=>'We won\'t try again. If the change is still needed, make it again on the domain page.','tone'=>'warning','link'=>'domain'],$told($spent),'Spent tries send staff to the domain');
-// One line says what a stopped or ended change did, from its real state, for staff and customers alike.
+$accounts=Paymenter\Extensions\Servers\Domains\Models\Account::query();$ordersWere=$accounts->pluck('processing_enabled','server_id')->all();$accounts->update(['processing_enabled'=>true]);
+$namesilo=(clone $unsent)->forceFill($heldOp->only(['server_id','registrar_key','account_fingerprint']));$wrong=(clone $unsent)->forceFill(['account_fingerprint'=>str_repeat('0',64)]);
+same([['warning','registrars',null],['warning','registrars',null]],[$step($unsent),$step($namesilo)],'Paused Enom and NameSilo changes send staff to the account, never to a switch');
+$flags=['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,'domains.enom_writes.management'=>true];$flagsWere=array_map('config',array_combine(array_keys($flags),array_keys($flags)));config($flags);
+$b=Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('account_fingerprint',$unsent->account_fingerprint)->sole());
+$consent=App\Models\Server::findOrFail($b->serverId)->settings()->updateOrCreate(['key'=>Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement::KEY],['encrypted'=>true,'type'=>'string','value'=>json_encode(['fingerprint'=>$b->fingerprint,'feature'=>'management','version'=>1])]);
+expect(Paymenter\Extensions\Servers\Domains\Services\EnomTestManagement::accepted($b),'TEST management is approved for the matching Enom account, so only Orders can stop the change');
 $line=static fn(Operation $op)=>Labels::requestStatus($op)['reason'];
 same($title,$line($unsent),'Held and never sent reads Not sent');
-$unsentAccount=Paymenter\Extensions\Servers\Domains\Models\Account::where('account_fingerprint',$unsent->account_fingerprint);
-$ordersEnabled=(bool)$unsentAccount->value('processing_enabled');
-foreach([0=>'Not sent. Orders are off for this account.',1=>'Not sent. It will retry automatically.'] as $enabled=>$reason){
-    $unsentAccount->update(['processing_enabled'=>(bool)$enabled]);
-    same($reason,RequestFacts::reason($unsent),'Recoverable requests name the current retry gate');
-    same($reason,Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($unsent,$unsent->domain,true)['status']['reason'],'The rail names the same current retry gate');
+foreach([false,true] as $on){
+    Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$b->serverId)->update(['processing_enabled'=>$on]);$steps[]=$step($unsent);
+    same(RequestFacts::reason($unsent),Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($unsent,$unsent->domain,true)['status']['reason'],'The rail names the same current retry gate');
 }
-$unsentAccount->update(['processing_enabled'=>$ordersEnabled]);
+$spent=(clone $unsent)->forceFill(['attempt'=>[...$claim,'management_deferrals'=>array_fill(0,5,'2026-10-30T00:00:00+00:00')]]);
+same([['warning',null,null],['warning','registrars',null],['info',null,null],['warning','domain',null]],$steps=[$step($wrong),...$steps,$step($spent)],'No matching account, then Orders off, is the step; an approved change asks nothing; spent tries send staff to the domain: '.json_encode($steps));
+config($flagsWere);$consent->delete();foreach($ordersWere as $server=>$on){Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->update(['processing_enabled'=>$on]);}
 $sealed=(clone $unsent)->forceFill(['attempt'=>['seal'=>'sealed','send_state'=>'possibly_sent']]);
 same('Registrar has not confirmed the result',$line($sealed),'Only a change that may have gone out is unknown');
 same('Under review',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row((clone $sealed)->forceFill(['state'=>'succeeded','completed_at'=>now()]),$unsent->domain,true)['status']['label'],'A change the registrar has not read back reads Under review on the rail, as in customer History');

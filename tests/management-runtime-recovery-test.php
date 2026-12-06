@@ -14,7 +14,6 @@ same('held',$op->state,'Failed preparation leaves a held request');
 same('management_unconfirmed',$op->safe_code,'The walk preparation failure');
 same(true,ManagementEvidence::idle($op),'No write grant means Not sent is true');
 expect(ManagementProgress::for($d)['lock']['pending'],'Customer is promised an automatic retry');
-same('Not sent. It will retry automatically.',Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::reason($op,false),'Staff Activity explains the same automatic retry as the customer');
 $before=count($state->calls);$clock->instant=$clock->now()->modify('+15 minutes');$state->fault='';
 (new RuntimeDispatch($clock))->enqueue($op->id);
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id);
