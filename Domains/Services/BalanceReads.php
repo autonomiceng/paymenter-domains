@@ -48,7 +48,12 @@ final class BalanceReads
                     'last_error_code'=>$money?null:(in_array($error,['read_failed','rate_limited','configuration_unavailable'],true)?$error:'read_failed')];
                 if ($money) { $values += ['amount'=>$money->amount,'currency'=>$money->currency,'read_at'=>$at->getTimestamp()]; }
                 $a->updateQuietly(['balance_observation'=>$values+$row]);
-                if($money?->currency==='USD'){RegistrarBalances::observe($a,$money->amount,$at);}
+                if($money?->currency==='USD'){
+                    // A failed notice step keeps this balance; the episode retries on the next read.
+                    try{DB::transaction(fn()=>RegistrarBalances::observe($a,$money->amount,$at));}
+                    catch(\PDOException $e){throw $e;}
+                    catch(\Throwable $e){Log::warning('Registrar balance notice will be retried.',['exception_class'=>$e::class]);}
+                }
             });
         } catch (\Throwable $e) { Log::warning('Registrar balance could not be recorded.',['exception_class'=>$e::class]); }
     }

@@ -1,8 +1,8 @@
 # Runtime layout
 
 Where code belongs under `Domains/`. Namespaces follow folders from `Paymenter\Extensions\Servers\Domains`.
-Most runtime code still sits in a few large folders; it moves to its feature folder when that feature next
-changes. New code goes straight to its target folder.
+Most runtime code still sits in a few large folders. Moving a class touches every caller, so a move lands in its
+own move-only PR; a behaviour PR leaves existing files where they are. New code goes straight to its target folder.
 
 ## Rules
 

@@ -75,6 +75,10 @@ $key=hash('sha256','synthetic-catalogue-retention');
 $event=DB::transaction(fn()=>Audit::append($server->id,'catalogue_sync',$entry,$key));
 $ownerEvent=DB::transaction(fn()=>Audit::append(123,'owner_auto_renew',['actor_id'=>(int)$owner->id,'before_revision'=>'off',
     'after_revision'=>'on','data'=>['enabled'=>true],'at'=>gmdate(DATE_ATOM,$now)],null,'domain',(int)$owner->id));
+$invalidOwner=array_map(fn($e)=>DB::transaction(fn()=>Audit::append(123,'owner_auto_renew',$e+['at'=>gmdate(DATE_ATOM,$now)],null,'domain',(int)$owner->id)),[
+    ['actor_id'=>null,'before_revision'=>'off','after_revision'=>'on','data'=>['enabled'=>true]],
+    ['actor_id'=>(int)$owner->id,'before_revision'=>'off','after_revision'=>'on','data'=>['enabled'=>'yes']],
+    ['actor_id'=>(int)$owner->id,'before_revision'=>'on','after_revision'=>'on','data'=>['enabled'=>true]]]);
 $at=Carbon\CarbonImmutable::createFromTimestampUTC($now)->addMonthsNoOverflow(13)->getTimestamp()+1;
 EventRetention::tick($at);
 same('cold:dns_profile_saved',DB::table(Audit::TABLE)->find($a)->kind,'Ordinary audit leaves active history after thirteen months');
@@ -89,6 +93,7 @@ EventRetention::tick($at);EventRetention::tick($at);EventRetention::tick($late);
 same(array_fill(0,3,'catalogue_sync'),DB::table(Audit::TABLE)->whereIn('id',$partial)->orderBy('id')->pluck('kind')->all(),'Missing or malformed identities never move cold or expire');
 same('catalogue_sync',DB::table(Audit::TABLE)->find($badDate)->kind,'Impossible dates remain active instead of normalized');
 same('catalogue_sync',DB::table(Audit::TABLE)->find($bad)->kind,'Unreadable event remains active');
+same(array_fill(0,3,'owner_auto_renew'),DB::table(Audit::TABLE)->whereIn('id',$invalidOwner)->orderBy('id')->pluck('kind')->all(),'Owner events with another actor, a non-boolean choice or mismatched revisions stay active');
 expect(!DB::table(Audit::TABLE)->where('id',$ownerEvent)->exists(),'Unkeyed completed owner history expires after three years');
 };
 
