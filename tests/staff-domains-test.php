@@ -339,6 +339,7 @@ $excluded=[
     'RenewalDecision.php'=>['admit','quarantine','advanced','unconfirmed'], // Internal admission and registrar-read decisions.
     'RenewalStop.php'=>['cancellation','staff','adopted','unreadable'], // Renewal intent/read state; the domain policy notice presents unreadable data.
     // Shared workers also emit phase names and audit events without a request reason.
+    'RuntimeCandidates.php'=>['acquisition','correction','management','reconciliation','renewal'], // Handler names, not staff reasons.
     'ObservationWork.php'=>['holding'], // Work phase identity.
     'HoldingObservationWork.php'=>['holding','idle','configuration_restored','records_incomplete'], // Phase, turn result, audit event and HoldingReadRetry cause.
     'HoldingReadRetry.php'=>['records_incomplete'], // Read stop code, shown by its own read_cause.
