@@ -8,10 +8,10 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffOperationReview, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State, Registrars\Dispatch\RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestManagement, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
 use Paymenter\Extensions\Servers\Domains\Data\{ExecutionRecord, RegistrarReply, SendFailure};
@@ -784,11 +784,14 @@ final class RequestFacts
             ? '"Use updated account details" copies the account details into this request. The transfer stays on hold for a separate release review. If the auth code deadline has passed, it cannot be released.'
             : '"Use updated account details" copies the account details into this request and puts it back in the queue. It may then be sent to '.$registrar.'.');
     }
-    /** A change that never reached the registrar. The system tries it again itself, so staff only have a step when the switch stops it or the tries run out. */
+    /** A change that never reached the registrar. The system tries it again itself, so staff get only the one step that clears a pause, or a new change once the tries run out. */
     private static function unsent(Operation $op): array
     {
         $again=ManagementEvidence::recoverable($op); $account=RequestReads::account($op)['account'];
-        try { $off=$op->registrar_key==='enom'&&$account&&!EnomTestManagement::accepted(AccountBindings::binding($account)); } catch (\Throwable) { $off=false; }
+        try { $off=$account&&!RegistrarRegistry::settings(AccountBindings::binding($account))->managementAccepted(); } catch (\Throwable) { $off=false; }
+        if ($off&&($pause=AccountChecklist::managementPause($account))!==null) {
+            return ['title'=>RequestStatus::UNSENT,'body'=>$pause.' Then '.($again?'we try again by ourselves.':'make the change again on the domain page.'),'tone'=>'warning','link'=>'registrars'];
+        }
         if ($off) {
             return ['title'=>RequestStatus::UNSENT,'body'=>'DNS, nameservers and contacts are Off for this registrar account. Turn them on'.($again?' and we try again by ourselves.':', then make the change again on the domain page.'),
                 'tone'=>'warning','link'=>'registrars','link_label'=>self::DNS_SWITCH];

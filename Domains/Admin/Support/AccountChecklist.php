@@ -101,8 +101,15 @@ final class AccountChecklist
             $live&&!EnomLiveActivation::current(AccountBindings::binding($a))=>self::row($label,'Off',null,'Paused until setup is approved. Use Activate to see what is missing.',null,$help),
             $key==='renewal'&&RenewalBillingSettings::read((int)$a->server_id)['issue_days']===null=>self::row($label,'Off',null,'Renewal billing is paused. Fix the invoice days first.',null,$help),
             default=>self::row($label,'Off',null,match($key){'transfer'=>self::transferCause(false),'renewal'=>'Turn on to bill and send renewals.','management'=>'Changes are paused until you approve them. Check setup, then turn on DNS, nameservers and contacts.',default=>null},$action,$help)});
-        if($key==='management'&&$row['value']==='On'){$row['cause']=$a->registrar_key==='namesilo'?'Staff and customers can change nameservers and contacts. DNS records and DNSSEC are not offered for NameSilo.':'Staff and customers can change these.';}
+        if($key==='management'&&$row['value']==='On'){$row['cause']=self::managementPause($a)??($a->registrar_key==='namesilo'?'Staff and customers can change nameservers and contacts. DNS records and DNSSEC are not offered for NameSilo.':'Staff and customers can change these.');}
         return $row;
+    }
+    /** Why DNS, nameservers and contacts changes wait, and the one step that clears it, when the saved switch is not the cause. Null when they go out or the switch is just Off. */
+    public static function managementPause(Account $a): ?string
+    {
+        try{$b=AccountBindings::binding($a);$settings=RegistrarRegistry::settings($b);$switch=$settings->switch('management');
+            return match(true){$settings->managementAccepted()=>null,$switch['available']&&$a->environment==='live'&&!EnomLiveActivation::current($b)=>'Changes are paused until setup is approved. Use Activate to see what is missing.',
+                !$switch['available']||$switch['on']=>'Changes are paused. '.self::siteOff($a),default=>null};}catch(\Throwable){return null;}
     }
     private static function billingHelp(int $server,string $help): string
     {

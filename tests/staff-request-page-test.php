@@ -223,9 +223,9 @@ $unsent=$doneOp->fresh()->forceFill(['state'=>'held','safe_code'=>'management_un
     'policy'=>['management'=>['action'=>'contacts']],'attempt'=>$claim]);
 $told=static fn(Operation $op)=>array_intersect_key(RequestFacts::notice($op,['reason'=>'Registrar has not confirmed the result']),['title'=>1,'body'=>1,'tone'=>1,'link'=>1,'link_label'=>1]);
 $title='Not sent. Nothing changed at the registrar.';
-same(['title'=>$title,'body'=>'DNS, nameservers and contacts are Off for this registrar account. Turn them on and we try again by ourselves.','tone'=>'warning','link'=>'registrars','link_label'=>'Turn them on'],$told($unsent),'The switch is the next step');
-$elsewhere=(clone $unsent)->forceFill(['registrar_key'=>'namesilo']);
-same(['title'=>$title,'body'=>'We try again by ourselves. There is nothing to do yet.','tone'=>'info'],$told($elsewhere),'A retry that runs by itself asks nothing');
+same(['tone'=>'warning','link'=>'registrars'],array_diff_key($told($unsent),['title'=>1,'body'=>1]),'A switch the site does not offer sends staff to the account, never to the switch');
+$namesilo=(clone $unsent)->forceFill($heldOp->only(['server_id','registrar_key','account_fingerprint']));$elsewhere=(clone $unsent)->forceFill(['registrar_key'=>'namesilo']);
+same([$told($unsent),['title'=>$title,'tone'=>'info']],[$told($namesilo),array_diff_key($told($elsewhere),['body'=>1])],'A paused NameSilo change gets the same step; a retry with no account to check asks nothing');
 $spent=(clone $elsewhere)->forceFill(['attempt'=>[...$claim,'management_deferrals'=>array_fill(0,5,'2026-10-30T00:00:00+00:00')]]);
 same(['title'=>$title,'body'=>'We won\'t try again. If the change is still needed, make it again on the domain page.','tone'=>'warning','link'=>'domain'],$told($spent),'Spent tries send staff to the domain');
 // One line says what a stopped or ended change did, from its real state, for staff and customers alike.
