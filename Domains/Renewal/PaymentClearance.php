@@ -12,14 +12,19 @@ use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyDecisi
 final class PaymentClearance
 {
     private static ?self $active = null;
-    private function __construct(private readonly int $user, private readonly ?int $row, private readonly ?StripeGateway $owner) {}
+    private function __construct(private readonly int $user, private readonly ?int $row, private readonly ?StripeGateway $owner,
+        private readonly ?\Throwable $failure = null) {}
 
     private static function configured(int $user): self
     {
+        $row = null;
         try {
             $row = StripeGateway::discover()[0] ?? null;
             return new self($user, $row === null ? null : (int) $row->id, $row ? StripeGateway::clearing($row) : null);
-        } catch (\Throwable $e) { self::unavailable($e); }
+        } catch (\Throwable $e) {
+            if (MoneyDecisions::contention($e)) { throw $e; }
+            return new self($user, $row === null ? null : (int) $row->id, null, $e);
+        }
     }
 
     private static function unavailable(\Throwable $e): never
@@ -39,7 +44,11 @@ final class PaymentClearance
         };
         try { return $this->owner ? $this->owner->scope($this->user, $decision) : FreshTransaction::run($decision); }
         catch (\Throwable $e) {
-            if (!$entered && $this->owner) { self::unavailable($e); }
+            // Even with an unreadable owner, validation and retained-invoice returns need no clearance.
+            // A native decision may run, but any demand below will fail rather than accept absence.
+            if (!$entered && $this->owner && DB::transactionLevel() === 0 && !MoneyDecisions::contention($e)) {
+                return (new self($this->user, $this->row, null, $e))->decide($work, $demand);
+            }
             throw $e;
         }
     }
@@ -88,6 +97,7 @@ final class PaymentClearance
         if (DB::transactionLevel() !== 1 || ($l['advisory'] ?? true)) { throw new \LogicException('Renewal clearance requires writer locks.'); }
         $user = (int) $l['domain']->user_id;
         $current = self::configured($user);
+        if ($failure = self::$active?->failure ?? $current->failure) { self::unavailable($failure); }
         if (self::$active && (self::$active->row !== $current->row || self::$active->user !== $user)) {
             throw new PaymentClearanceFailure;
         }

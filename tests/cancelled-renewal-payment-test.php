@@ -101,7 +101,15 @@ foreach(['failed','missed'] as $case){
 }
 
 // Early replacement uses the first locked observation of cancellation and the current settlement.
-require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+require __DIR__.'/Support/money-receipt.php';
+class ClearanceReceiptGateway extends MoneyReceiptGateway {
+    public static bool $scopeUnavailable=false;
+    public function withReceiptScope(int $owner,callable $callback):mixed {
+        if(self::$scopeUnavailable){throw new RuntimeException('Synthetic unavailable owner scope');}
+        return parent::withReceiptScope($owner,$callback);
+    }
+}
+class_alias(ClearanceReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic receipt ledger','type'=>'gateway','enabled'=>true]);
 $product->server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
 require_once dirname(__DIR__).'/Domains/routes/owned.php';
@@ -251,6 +259,16 @@ same(['cancelled','rejected'],[$longInvoice->fresh()->status,$long->fresh()->sta
 ExtensionHelper::addPayment($payableInvoice,null,$payable->amount,'0.00','clearance-payable');
 same($closing,array_values(array_unique(MoneyReceiptGateway::$cancelledInvoices)),'AE cancels payments only on debt being closed or replaced');
 same([],array_filter(MoneyReceiptGateway::$openChecks,static fn($c)=>$c[1]!==1||$c[2]!==(int)$user->id),'Every recheck runs inside the owner scope at the HoldingLocks level');
+
+// An unreadable AE scope is not clearance, but returning an existing invoice is not a replacement.
+[$unreadable,$ud,,$ui]=$makeRenewal(placeholderComFixtureName('clearance-unreadable-placeholder.com'),false);
+$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$cancelledBefore=MoneyReceiptGateway::$cancelledInvoices;
+ClearanceReceiptGateway::$scopeUnavailable=true;
+try{
+    same($ui->id,$billing->invoice($ud->id,$user)->id,'Existing debt needs no clearance');
+    commerceReject(fn()=>$cycles->retireUnpaid($unreadable->id));
+    same(['pending','awaiting_payment',$cancelledBefore],[$ui->fresh()->status,$unreadable->fresh()->state,MoneyReceiptGateway::$cancelledInvoices],'Unreadable owner scope cannot retire debt or cancel payments');
+}finally{ClearanceReceiptGateway::$scopeUnavailable=false;}
 
 // Rejected receipt rerouting must not close the target invoice as a side effect.
 [$target,$td,$tb,$ti]=$makeRenewal(placeholderComFixtureName('cancelled-payment-rerouting-placeholder.com'),false);
