@@ -16,13 +16,12 @@ final readonly class RuntimeWork
     {foreach(Operation::where('service_id',$service)->whereIn('state',['queued','awaiting_payment','awaiting_code'])->get() as $op){
         // Sync CreateJob can arrive before the native Active save and before Invoice Paid.
         if($op->action==='transfer'){$this->transferPayment($op);}
-        $this->enqueue((int)$op->id);
+        app(RuntimeDispatch::class)->enqueue((int)$op->id);
     }}
     public function invoice(int $invoice): void
     {
-        foreach(Operation::where('invoice_id',$invoice)->orderBy('id')->get() as $op){$this->attempt('late_money',fn()=>app(AcquisitionRetirement::class)->inspect((int)$op->domain_id),(int)$op->id);if($op->action==='transfer'){$this->transferPayment($op);}$this->attempt('invoice_dispatch',fn()=>$this->enqueue((int)$op->id),(int)$op->id);$this->notice((int)$op->domain_id);}
+        foreach(Operation::where('invoice_id',$invoice)->orderBy('id')->get() as $op){$this->attempt('late_money',fn()=>app(AcquisitionRetirement::class)->inspect((int)$op->domain_id),(int)$op->id);if($op->action==='transfer'){$this->transferPayment($op);}$this->attempt('invoice_dispatch',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);$this->notice((int)$op->domain_id);}
     }
-    private function enqueue(int $id): void {app(RuntimeDispatch::class)->enqueue($id);}
     public function operation(int $id): void
     {
         $op=Operation::findOrFail($id);
@@ -109,7 +108,7 @@ final readonly class RuntimeWork
                     ->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','management_unconfirmed'))
                     ->orWhere(fn($q)=>$q->where('action','renew')->where('state','held')->where('safe_code','renewal_definitely_unsent'))
                     ->orWhere(fn($q)=>$q->where('action','transfer')->where('state','held')->where('safe_code','transfer_needs_action')))->orderBy('id')->limit(25)->get();
-            foreach($ops->sortBy(fn($op)=>TransferPolling::priority($op)) as $op){if($op->action==='transfer'){$this->transferPayment($op);}$this->attempt('operation',fn()=>$this->enqueue((int)$op->id),(int)$op->id);}
+            foreach($ops->sortBy(fn($op)=>TransferPolling::priority($op)) as $op){if($op->action==='transfer'){$this->transferPayment($op);}$this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);}
             $this->attempt('producer',fn()=>app(AcquisitionRetirement::class)->expireUnpaid($a),(int)$a->server_id);
             $this->attempt('producer',fn()=>app(Refunds::class)->closeRefused($a),(int)$a->server_id);
             $this->attempt('producer',function()use($a):void {

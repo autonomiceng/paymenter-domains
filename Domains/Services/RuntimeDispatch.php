@@ -24,31 +24,24 @@ final readonly class RuntimeDispatch
         if (self::matchesHolding($op, $d, $a)) { return true; }
         if($d){ObligationAlerts::record($d,'operation_review',$this->clock->now()->getTimestamp(),(int)$op->id);}return false;
     }
-    /** Legacy forced wakes use the same current inputs and due checks. */
-    public function enqueue(int $id,bool $force=false): void
+    public function enqueue(int $id): void
     {
-        $op=Operation::findOrFail($id);
-        $route=$this->route($op,false);
-        if($route!==null){DB::afterCommit(static fn()=>RunOperation::dispatch($id,$route[1]));}
+        if($route=$this->route(Operation::findOrFail($id),false)){DB::afterCommit(static fn()=>RunOperation::dispatch($id,$route[1]));}
     }
 
     /** Both wakes and deliveries classify current authority and inputs; only delivery readmits a renewal. */
     public function route(Operation $op,bool $delivered,?RuntimePorts $ports=null): ?array
     {
-        $account=Account::where('server_id',$op->server_id)->first();
-        if(!$account){return null;}
+        if(!($account=Account::where('server_id',$op->server_id)->first())){return null;}
         if(AcquisitionAttempt::key($op->action)!==null){
-            $route=$this->acquisition($op,$account,$delivered,$ports);
-            if($route===null){return null;}
-            [$op]=$route;
+            if(!($route=$this->acquisition($op,$account,$delivered,$ports))){return null;}
         }else{
             $retry=RenewalRetries::candidate($op);
-            if(!$this->current($op,$account)||$op->state==='held'&&!ManagementEvidence::recoverable($op)&&!$retry){return null;}
-            if(!$account->processing_enabled&&!self::statusWork($op)){return null;}
-            if($delivered&&$retry){$op=RenewalRetries::recover((int)$op->id,$this->clock);}
-            $route=[$op,null];
+            if(!$this->current($op,$account)||$op->state==='held'&&!ManagementEvidence::recoverable($op)&&!$retry
+                ||!$account->processing_enabled&&!self::statusWork($op)){return null;}
+            $route=[$delivered&&$retry?RenewalRetries::recover((int)$op->id,$this->clock):$op,null];
         }
-        $handler=RuntimeCandidates::handler($op,$this->clock->now(),$account->processing_enabled,!$delivered);
+        $handler=RuntimeCandidates::handler($route[0],$this->clock->now(),$account->processing_enabled,!$delivered);
         return $handler===null?null:[...$route,$handler];
     }
 

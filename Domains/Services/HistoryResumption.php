@@ -14,16 +14,20 @@ final class HistoryResumption
     /** Called under the operation's read locks before its read limit check. True when the read count was reset. */
     public static function apply(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): bool
     {
+        if (($policy = self::policy($op, $attempt, $now)) === null) { return false; }
+        $op->update(['policy' => $policy]); return true;
+    }
+    public static function policy(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): ?array
+    {
         $renew = $op->action === 'renew'; $policy = $op->policy ?? [];
         $polls = (int)($renew ? ($policy['renewal_polls'] ?? 0) : ($policy['reconciliation']['polls'] ?? 0));
         if (!in_array($op->action, ['register', 'renew'], true) || $attempt->binding->registrarKey !== 'enom'
             || $polls < OperationReconciliation::POLL_LIMIT || !$attempt->replyLost() || $attempt->executionFacts !== null
-            || ($renew ? RenewalAttempt::of($op)->readProof() !== null : $op->acquisitionAttempt()?->reconciliation() !== null) || !($attempt->historyAcceptance?->covers($attempt, $now) ?? false)) { return false; }
+            || ($renew ? RenewalAttempt::of($op)->readProof() !== null : $op->acquisitionAttempt()?->reconciliation() !== null) || !($attempt->historyAcceptance?->covers($attempt, $now) ?? false)) { return null; }
         $revision = HistoryScan::revision($attempt->historyAcceptance);
-        if (($policy['history_resumption']['revision'] ?? null) === $revision) { return false; }
+        if (($policy['history_resumption']['revision'] ?? null) === $revision) { return null; }
         $policy['history_resumption'] = ['revision' => $revision, 'reason' => self::REASON, 'at' => $now->format(DATE_ATOM), 'prior_polls' => $polls];
         if ($renew) { $policy['renewal_polls'] = 0; } else { $policy['reconciliation']['polls'] = 0; }
-        $op->update(['policy' => $policy]);
-        return true;
+        return $policy;
     }
 }
