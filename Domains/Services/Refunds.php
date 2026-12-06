@@ -56,13 +56,14 @@ final readonly class Refunds
      * A proof that refuses leaves the hold and the staff refund button in place. */
     public function closeRefused(Account $account): void
     {
-        OperationClaims::outside(); FundsWaits::sweep($account, $this->clock->now());
+        OperationClaims::outside(); $diagnostics = new RuntimeDiagnostics($this->clock);
+        $diagnostics->attempt('funds_wait',fn()=>FundsWaits::sweep($account,$this->clock->now()),(int)$account->server_id);
         $key = 'domains.refused-cursor.'.$account->server_id;
         $ids = Operation::where('server_id', $account->server_id)->where('id', '>', (int) Cache::get($key, 0))->where('action', 'register')->where('state', 'held')->whereIn('safe_code', WriteHeld::FINAL_REFUSALS)->orderBy('id')->limit(25)->pluck('id');
         Cache::forever($key, $ids->count() === 25 ? $ids->last() : 0);
         foreach ($ids as $id) {
             try { OperationTerminalProof::encode(app(OperationClaims::class), (int) $id); $this->creditRejected((int) $id); }
-            catch (\DomainException $e) { logger()->warning('Domains refused order stays with staff.', ['operation_id' => (int) $id, 'exception_class' => $e::class]); }
+            catch (\Throwable $e) { logger()->warning('Domains refused order stays with staff.', ['operation_id' => (int) $id, 'exception_class' => $e::class]); }
         }
     }
     /** A stale pay form can pay an order we closed. Return its funds only with the retained no-send proof.

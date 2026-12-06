@@ -59,7 +59,8 @@ final readonly class AcquisitionRetirement
     /** Frees names held by orders nobody paid for. The proof is the last guard: it refuses money, registrar evidence and other requests. */
     public function expireUnpaid(Account $a): void
     {
-        foreach($this->reviewBatch($a) as $d){$this->askStaff($d,false);}
+        $diagnostics=new RuntimeDiagnostics($this->clock);
+        foreach($this->reviewBatch($a) as $d){$diagnostics->attempt('acquisition_retirement',fn()=>$this->askStaff($d,false),(int)$d->id);}
         $cut=\DateTimeImmutable::createFromInterface($this->clock->now())->modify('-'.UnpaidHoldSetting::minutes((int)$a->server_id).' minutes')
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
         $key='domains.unpaid-retirement-cursor.'.$a->server_id;
@@ -70,7 +71,7 @@ final readonly class AcquisitionRetirement
             ->orderBy('id')->limit(25)->get(['id','invoice_id']);
         Cache::forever($key,$invoices->count()===25?$invoices->last()->id:0);
         foreach($invoices->pluck('invoice_id')->unique() as $id){
-            $this->closeUnpaid((int)$id,PayCheck::notice('expired'));
+            $diagnostics->attempt('acquisition_retirement',fn()=>$this->closeUnpaid((int)$id,PayCheck::notice('expired')),(int)$id);
         }
     }
     /** Persist progress in native server settings, independent of the cache driver. Release the cursor lock before holding locks. */

@@ -80,7 +80,8 @@ final class FundsWaits
                     ->whereNotNull('confirmed_shortfall_at')))
             ->where('id','>',$reached)->orderBy('id')->limit(100)->get();
         Cache::forever($key,$ops->count()===100?$ops->last()->id:0);
-        foreach($ops as $op){
+        $failure=null;
+        foreach($ops as $op){try {
             if($op->action==='renew'){
                 if($alerts&&$op->safe_code==='registrar_balance_insufficient_or_unknown'){
                     DB::transaction(function()use($op,$now):void {
@@ -92,7 +93,8 @@ final class FundsWaits
                 }
             }
             self::close($op,$now,$alerts);
-        }
+        }catch(\Throwable $error){$failure??=$error;}}
+        if($failure!==null){throw $failure;}
     }
     /** One elapsed wait through the money runner. Contention twice leaves it due with no review; a real failure keeps
      * today's funds_wait_review. A review that cannot be written throws, so the next scan can revisit the operation. */
