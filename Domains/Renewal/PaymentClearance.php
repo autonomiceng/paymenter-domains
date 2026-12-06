@@ -28,12 +28,14 @@ final class PaymentClearance
         throw new PaymentClearanceFailure(previous: $e);
     }
 
-    private function decide(\Closure $work): mixed
+    private function decide(\Closure $work, ?PaymentClearanceFailure &$demand = null): mixed
     {
         $entered = false;
-        $decision = function () use ($work, &$entered): mixed {
+        $decision = function () use ($work, &$entered, &$demand): mixed {
             $entered = true; self::$active = $this;
-            try { return $work(); } finally { self::$active = null; }
+            try { return $work(); }
+            catch (PaymentClearanceFailure $e) { $demand = $e; throw $e; }
+            finally { self::$active = null; }
         };
         try { return $this->owner ? $this->owner->scope($this->user, $decision) : FreshTransaction::run($decision); }
         catch (\Throwable $e) {
@@ -55,10 +57,11 @@ final class PaymentClearance
     public static function run(int $user, \Closure $work): mixed
     {
         if (DB::transactionLevel() !== 0) { throw new \LogicException('Renewal payments clear outside transactions.'); }
-        $scope = self::configured($user);
-        try { return $scope->decide($work); }
+        $scope = self::configured($user); $demand = null;
+        try { return $scope->decide($work, $demand); }
         catch (PaymentClearanceFailure $e) {
-            if ($e->openInvoices === null || DB::transactionLevel() !== 0) { throw $e; }
+            // A failure from an after-commit callback cannot authorize cancelling or replaying a committed decision.
+            if ($demand !== $e || $e->openInvoices === null || DB::transactionLevel() !== 0) { throw $e; }
             $invoices = Invoice::whereIn('id', $e->openInvoices)->orderBy('id')->get();
             if ($invoices->count() !== count($e->openInvoices) || $invoices->contains(fn ($i) => (int) $i->user_id !== $user)) {
                 throw new PaymentClearanceFailure;
