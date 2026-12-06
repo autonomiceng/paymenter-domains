@@ -345,6 +345,7 @@ $excluded=[
     'HoldingReadRetry.php'=>['records_incomplete'], // Read stop code, shown by its own read_cause.
     'AccountComplimentaryRenewals.php'=>['account_complimentary'], // Funding authorization reason, not request safe_code.
     'RegistrarAnswers.php'=>['registrar_not_processed'], // Refund authorization audit reason, not request safe_code.
+    'RegistrarCheck.php'=>['scheduled'], // Booked status check reason, worded by RegistrarCheck::words.
     'SellRule.php'=>['limit','sell','skipped','waiting'], // Row decisions, shown by What you sell.
     'EnomTestCalls.php'=>['send_check'],'EnomTestCallLimit.php'=>['send_check'], // Refusal reasons, shown by SettingsActions::testRefusal.
 ];

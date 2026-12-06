@@ -49,7 +49,7 @@ final readonly class RenewalCompletion
                 $read=$financial?CapturedChargeReview::reserve($op,$this->clock):null;
             } catch (\PDOException|RenewalBusy $e) { throw $e; } catch (\Throwable) { return null; }
             $readProof = RenewalProof::open($op, $attempt, $deadline, $this->clock);
-            $check->book($op);
+            $check->book($op); $op->refresh();
             return [$attempt, $l['stampForHeldRows'](), $read, $readProof];
         }, $staff);
         if (!$capture) { return Operation::findOrFail($id); }
