@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Fac
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,StaffSettingsWrites};
 extract(commerceFixture(true));staffSalesFixture();tldPanel();pinStaffClock($now);$ports=CallerPorts::routed();
-app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$sellers,$bindings));
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings));
 $t=$tlds[0];$account=Account::where('server_id',$t->server_id)->sole();$binding=AccountBindings::binding($account);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $offer=static fn(string $action)=>$ports->readOffers(new Query($binding,['com'],$action),Context::Staff)[0];

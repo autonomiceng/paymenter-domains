@@ -10,7 +10,7 @@ $f=commerceFixture(true);extract($f);tldPanel();Carbon\Carbon::setTestNow($now);
 $permissions=[Staff::VIEW,Staff::POLICY];foreach(array_keys(Review::ACTIONS) as $key){$permissions[]=Review::permission($key);}
 $permissions[]=Staff::COSTS;$u=staffUser($permissions);Auth::setUser($u);$commands=new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands(
     new \Paymenter\Extensions\Servers\Domains\Catalogue\Writer(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
-$writer=new class($native,$sellers,$bindings,true) extends StaffSettingsWrites {
+$writer=new class($native,$bindings,true) extends StaffSettingsWrites {
     public \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands $commands;
     protected function catalogue():?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands{return $this->commands;}
 };$writer->commands=$commands;
@@ -18,7 +18,7 @@ $writer->run(pricingReview($u->id),pricingForm(['mode'=>'markup_percent','markup
 
 $failed=[];
 $item=static function(string $name,callable $check)use(&$failed):void{try{$check();}catch(Throwable $e){$failed[]=$name.': '.$e->getMessage();}};
-app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$sellers,$bindings,true));pinStaffClock($now);
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings,true));pinStaffClock($now);
 $dialog=static function(array $data)use($u){
     $page=Livewire\Livewire::actingAs($u)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class)
         ->mountAction('default_pricing')->assertActionMounted('default_pricing');

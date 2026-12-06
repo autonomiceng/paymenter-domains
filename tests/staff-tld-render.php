@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview as Review
 $out=renderOutput($argv[1]??null);
 $f=commerceFixture();extract($f);tldPanel();pinStaffClock($now);$t=$tlds[0];
 $permissions=[Staff::VIEW,Staff::COSTS,Staff::POLICY];foreach(array_keys(Review::ACTIONS) as $key){$permissions[]=Review::permission($key);}
-$u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($native,$sellers,$bindings);app()->instance(StaffSettingsWrites::class,$writer);
+$u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($native,$bindings);app()->instance(StaffSettingsWrites::class,$writer);
 // Existing fixed defaults still publish and render; the saved $1 prices are below cost.
 same(['published'=>2,'failed'=>[]],saveDefaultRule(['mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed'=>array_fill_keys(['register','renew','transfer'],'1.00')],static fn($ending)=>activeFixtureRepublish($prices,$ending)),'Saved fixed default publishes');
 \Paymenter\Extensions\Servers\Domains\Models\Domain::create(['server_id'=>$t->server_id,'registrar_key'=>$t->registrar_key,'account_fingerprint'=>$t->account_fingerprint,
@@ -41,7 +41,7 @@ $render(Livewire::actingAs($u)->test(RegistrarSetup::class),'setup-both');$rende
 ['tld'=>$tldActions,'account'=>$accountActions,'row'=>$rowActions]=staffActionPlaces();
 // tld_settings is a link to What you sell, so it has no dialog to render.
 foreach(array_intersect_key(Review::ACTIONS,array_flip(array_diff([...$tldActions,...$accountActions,...$rowActions],['tld_settings']))) as $action=>$label){
-    app()->instance(StaffSettingsWrites::class,in_array($action,['configure','probe'],true)?new StaffSettingsWrites($native,$sellers,$bindings,true):$writer);
+    app()->instance(StaffSettingsWrites::class,in_array($action,['configure','probe'],true)?new StaffSettingsWrites($native,$bindings,true):$writer);
     $setup=in_array($action,[...$accountActions,...$rowActions],true);$page=Livewire::actingAs($u)->test($setup?RegistrarAccount::class:ViewTld::class,$setup?['account'=>$t->server_id]:['record'=>$t->id]);
     $name=$setup?setupAction($action,$t->server_id):$action;$page->mountAction($name)->assertActionMounted($name)->call('$refresh');$render($page,'modal-'.$action);
     // Orders is a switch: its words depend on whether it is on.

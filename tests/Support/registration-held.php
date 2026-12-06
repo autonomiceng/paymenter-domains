@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Contracts\AccountVerifier;
 use Paymenter\Extensions\Servers\Domains\Data\{Action,AdmittedOperation,Environment,Money,Query,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, NativeCatalogue, OperationClaims, RuntimePorts, RuntimeWork, SellerPolicies, StaffSettingsReview as Review, StaffSettingsWrites, Storefront, WriteAcceptance, WriteFeatures, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, NativeCatalogue, OperationClaims, RuntimePorts, RuntimeWork, StaffSettingsReview as Review, StaffSettingsWrites, Storefront, WriteAcceptance, WriteFeatures, WriteHeld};
 PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
 $entry=new Paymenter\Extensions\Servers\Domains\Domains;$entry->boot();
 same([],app(Storefront::class)->endings(),'Fresh installed catalogue exposes no registration offers');
@@ -34,7 +34,6 @@ $product=App\Models\Product::create(['name'=>'Withdrawn synthetic domain','slug'
     'category_id'=>$category->id,'server_id'=>$server->id,'hidden'=>true,'stock'=>null,'per_user_limit'=>0,'allow_quantity'=>'separated']);
 foreach(['domains_catalogue'=>'1','domains_tld_id'=>(string)$tld->id,'domains_action'=>'register','domains_registrar'=>'namesilo'] as $key=>$value){$product->settings()->create(['key'=>$key,'value'=>$value,'type'=>'string','encrypted'=>false]);}
 $product->plans()->create(['name'=>'1 year','type'=>'recurring','billing_period'=>1,'billing_unit'=>'year']);
-$sellers=app(SellerPolicies::class);
 same($product->id,$native->product($tld,'register')->id,'Adversarial mapping retains its native route');same(null,$product->stock,'Fresh withdrawn registration product has unlimited stock');
 same([],app(Storefront::class)->endings(),'Configured identity alone publishes no offer');
 commerceReject(fn()=>app(Storefront::class)->offer($ending,'register',1));
@@ -70,7 +69,7 @@ same(0,App\Models\Service::count(),'Held checkout creates no service');same(0,Ap
 // The existing staff review is explicit and audited; acceptance does not implicitly activate writes.
 $staff=staffUser(array_keys(Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()));
 $review=static fn($action,$tldId)=>new Review($staff->id,$server->id,$tldId,$action,Review::ticket($staff->id,$server->id,$tldId,$action,Review::stamp($server->id,$tldId)),'Review synthetic held account');
-$settings=new StaffSettingsWrites($native,$sellers,$bindings);
+$settings=new StaffSettingsWrites($native,$bindings);
 $settings->run($review('acceptance',null),['sell'=>['terms'=>[$ending=>['longest'=>1,'transfer'=>false]]]]);
 expect(count(Review::historyRows($server->fresh()))>0,'Explicit acceptance recorded in staff audit');
 $intent=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($tld->fresh()->catalogue_intent);

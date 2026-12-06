@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{CardFee,StaffSettingsReview a
 // The installed staff writer, native price rows and publication revisions are the affected boundary.
 extract(commerceFixture(true));tldPanel();
 $actor=staffUser([...array_keys(Staff::permissions()),...array_map(Review::permission(...),array_keys(Review::ACTIONS))]);Auth::setUser($actor);
-$writer=new StaffSettingsWrites($native,$sellers,$bindings,true);
+$writer=new StaffSettingsWrites($native,$bindings,true);
 $pricesBefore=Price::orderBy('id')->get()->map(fn($p)=>$p->getRawOriginal())->all();
 $offersBefore=Tld::orderBy('id')->get()->map(fn($t)=>[$t->id,$t->catalogue_revision,$t->catalogue_published_revision])->all();
 $result=$writer->run(pricingReview($actor->id),pricingForm(fee:['percent'=>'3.10','fixed'=>'0.40']),$now);

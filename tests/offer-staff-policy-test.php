@@ -20,7 +20,7 @@ $source=new StaffCatalogue($ports,$clock,$work,static fn()=>true);
 $review=static fn(string $action,?int $tld=null)=>new Review($actor->id,$binding->serverId,$tld,$action,Review::ticket($actor->id,$binding->serverId,$tld,$action,StaffCommands::stamp($binding->serverId,$tld)),'Synthetic reverse review');
 $run=static fn(string $action,array $data=[],?int $tld=null)=>$commands->run($review($action,$tld),$data);
 $routed=new class($prices) extends NativeCatalogue {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$routed->commands=$commands;
-$writes=new class($native,$sellers,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
+$writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
 // Restore uses the routed settings path and keeps row choice distinct from account defaults.
 $restore=['enabled'=>true,'register'=>true,'renew'=>true,'transfer'=>true,'min_years'=>1,'max_years'=>3,'verified'=>true];
 $run('acceptance',['sell'=>['choices'=>['com'=>'skip']]]);$writes->run($review('tld_settings',$id),$restore,$now);

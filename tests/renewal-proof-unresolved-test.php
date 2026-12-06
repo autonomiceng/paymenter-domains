@@ -12,7 +12,7 @@ $staff = commerceUser();
 $staff->update(['role_id' => App\Models\Role::create(['name' => 'Renewal proof unresolved', 'permissions' => [
     'admin.domains.view', 'admin.domains.manage-policy', 'admin.domains.settings.enom_answer', 'admin.domains.manage', 'admin.invoices.update',
 ]])->id]);
-$settings = new StaffSettingsWrites($native, $sellers, $renewBindings);
+$settings = new StaffSettingsWrites($native, $renewBindings);
 // Not processed through the staff answer, with its own fresh registrar read; true when it is refused.
 $record = static function ($op) use ($staff, $settings, $clock, $renewBindings, $bindings): bool {
     $op = $op->fresh(); app()->instance(AccountBindings::class, $renewBindings);

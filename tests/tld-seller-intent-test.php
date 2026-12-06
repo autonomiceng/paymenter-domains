@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{OfferState,Projection,StaffC
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{StaffSettingsReview as Review,StaffSettingsWrites};
 extract(commerceFixture(true));staffSalesFixture();tldPanel();pinStaffClock($now);
-app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$sellers,$bindings));
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings));
 $t=$tlds[0];$other=$tlds[1];$actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);$errors=[];
 $raw=$t->fresh()->catalogue_intent;$facts=$t->fresh()->catalogue_facts;
 $defaults=OfferState::decode(Account::where('server_id',$t->server_id)->sole()->catalogue_defaults);

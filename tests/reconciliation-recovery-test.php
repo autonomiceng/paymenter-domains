@@ -50,7 +50,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
 $staff=commerceUser();$permissions=['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update'];
 $role=\App\Models\Role::create(['name'=>'Support answers','permissions'=>$permissions]);$staff->update(['role_id'=>$role->id]);
-$settings=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites($native,$sellers,$bindings);
+$settings=new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites($native,$bindings);
 $review=static fn($op)=>new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview($staff->id,$op->server_id,null,'enom_answer',
     \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::ticket($staff->id,$op->server_id,null,'enom_answer',\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::stamp($op->server_id,null)),'Record final synthetic Enom answer');
 $input=static fn($op,$outcome)=>['operation_id'=>$op->id,'attempt_hash'=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::reviewIdentity($op),

@@ -41,7 +41,7 @@ expect(RegistrarAnswers::eligible($renewal,$clock->now()),'A sealed no-ID NameSi
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Renewal answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer']]);$staff->update(['role_id'=>$role->id]);
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$renewBindings);
 $review=new Review($staff->id,$server->id,null,'enom_answer',Review::ticket($staff->id,$server->id,null,'enom_answer',Review::stamp($server->id,null)),'Record exact synthetic renewal answer');
-(new StaffSettingsWrites($native,$sellers,$renewBindings))->run($review,['operation_id'=>$renewal->id,'attempt_hash'=>RegistrarAnswers::identity($renewal),'outcome'=>'accepted',
+(new StaffSettingsWrites($native,$renewBindings))->run($review,['operation_id'=>$renewal->id,'attempt_hash'=>RegistrarAnswers::identity($renewal),'outcome'=>'accepted',
     'order_reference'=>'902','processed_at'=>'2027-10-16T05:00:01-07:00','case_reference'=>'synthetic-renewal-case',
     'evidence'=>'Registrar confirmed the exact account, renewal, order and processing time with UTC offset.','confirmed'=>true],$clock->now());
 same($attempt,renewalRecord($renewal),'Recording support evidence preserves the original renewal attempt');

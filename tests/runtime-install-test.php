@@ -66,7 +66,7 @@ same(false,Account::where('server_id',$t->server_id)->sole()->processing_enabled
 ReminderSchedules::enroll($t->server_id);$row=ReminderSchedules::read($t->server_id);same(true,(bool)$row->enabled,'New connections default reminder schedules On');
 $u=staffUser(array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::permissions()));
 $review=fn()=>new Review($u->id,$t->server_id,null,'processing',Review::ticket($u->id,$t->server_id,null,'processing',Review::stamp($t->server_id,null)),'Review processing configuration');
-$writer=new StaffSettingsWrites($native,$sellers,$bindings);
+$writer=new StaffSettingsWrites($native,$bindings);
 commerceReject(fn()=>$writer->run($review(),['enabled'=>true,'confirmed'=>false]));
 commerceReject(fn()=>$writer->run($review(),['enabled'=>true,'confirmed'=>true]));
 same(false,Account::where('server_id',$t->server_id)->sole()->processing_enabled,'No acceptance or shared workers means no activation');

@@ -11,7 +11,7 @@ $f=commerceFixture(true);extract($f);tldPanel();Carbon\Carbon::setTestNow($now);
 $permissions=[Staff::VIEW,Staff::POLICY];foreach(array_keys(Review::ACTIONS) as $key){$permissions[]=Review::permission($key);}
 $permissions[]=Staff::COSTS;$u=staffUser($permissions);Auth::setUser($u);$commands=new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands(
     new \Paymenter\Extensions\Servers\Domains\Catalogue\Writer(new \Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
-$writer=new class($native,$sellers,$bindings,true) extends StaffSettingsWrites {
+$writer=new class($native,$bindings,true) extends StaffSettingsWrites {
     public \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands $commands;
     protected function catalogue():?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands{return $this->commands;}
 };$writer->commands=$commands;
@@ -178,7 +178,7 @@ same("Published new prices for 1 TLD. Nothing was undone: your change and any pr
 same("No prices changed. Nothing was undone: your change and any prices published stay in place. Only the record of this result couldn't be saved.",$published->invoke(null,['published'=>0,'failed'=>[],'skipped'=>[],'audit_failed'=>true]),'Empty-result audit warning claims no change');
 // The real staff action sends a warning, with the committed publication count, instead of claiming refusal.
 // The real page keeps the installed adapter contract; direct projection cases above use their explicit fixture ports.
-app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$sellers,$bindings,true));pinStaffClock($now);$auditWrites=0;$failAudit=true;
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings,true));pinStaffClock($now);$auditWrites=0;$failAudit=true;
 Livewire\Livewire::actingAs($u)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class)
     ->mountAction('default_pricing')->assertActionMounted('default_pricing')
     ->setActionData(['mode'=>'markup_percent','markup'=>'35','round_up'=>'none','reason'=>'Record a synthetic publication audit failure'])

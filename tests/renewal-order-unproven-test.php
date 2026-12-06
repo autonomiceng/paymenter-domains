@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, RegistrarCheck, RuntimeCandidates, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class, $clock); app()->instance(AccountBindings::class, $bindings);
-$settings = new StaffSettingsWrites($native, $sellers, $bindings);
+$settings = new StaffSettingsWrites($native, $bindings);
 $staffWith = static function (array $permissions, string $name) {
     $staff = commerceUser(); $role = \App\Models\Role::create(['name' => $name, 'permissions' => $permissions]); $staff->update(['role_id' => $role->id]); return $staff;
 };

@@ -13,7 +13,7 @@ $staff = commerceUser();
 $staff->update(['role_id' => App\Models\Role::create(['name' => 'Renewal money review', 'permissions' => [
     'admin.domains.view', 'admin.domains.manage-policy', 'admin.domains.settings.enom_answer', 'admin.domains.manage', 'admin.invoices.update',
 ]])->id]);
-$settings = new StaffSettingsWrites($native, $sellers, $renewBindings);
+$settings = new StaffSettingsWrites($native, $renewBindings);
 $record = static function ($op) use ($staff, $settings, $clock): bool {
     $op = $op->fresh();
     $review = new Review($staff->id, $op->server_id, null, 'enom_answer',

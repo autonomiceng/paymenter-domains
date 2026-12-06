@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Price;
 use Paymenter\Extensions\Servers\Domains\Services\{PricingRules,StaffSettingsWrites};
 extract(commerceFixture(true));tldPanel();pinStaffClock($now);
 $staff=staffUser(array_keys(Staff::permissions()));Auth::setUser($staff);
-app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$sellers,$bindings,true));
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings,true));
 $broken=$tlds[0]->replicate();$intent=OfferState::decode($broken->catalogue_intent);$intent['pricing_rule']=['mode'=>'fixed','round_up'=>'none'];
 $broken->fill(['tld'=>'invalid','catalogue_intent'=>OfferState::json($intent)])->save();
 foreach(Price::where(['server_id'=>$broken->server_id,'tld'=>'com'])->get() as $price){$copy=$price->replicate();$copy->tld='invalid';$copy->save();}

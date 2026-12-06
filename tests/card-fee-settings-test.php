@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Price;
 use Paymenter\Extensions\Servers\Domains\Services\{CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
 $f=commerceFixture(true);extract($f);tldPanel();Carbon\Carbon::setTestNow($now);$t=$tlds[0];
 $permissions=[Staff::VIEW,Staff::POLICY];foreach(array_keys(Review::ACTIONS) as $key){$permissions[]=Review::permission($key);}
-$u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($native,$sellers,$bindings,true);
+$u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($native,$bindings,true);
 $review=static fn(string $action,?int $tld)=>new Review($u->id,$t->server_id,$tld,$action,Review::ticket($u->id,$t->server_id,$tld,$action,Review::stamp($t->server_id,$tld)),'Update prices for these TLDs');
 $fee=static fn(string $percent,string $fixed)=>pricingForm(fee:['percent'=>$percent,'fixed'=>$fixed]);
 $saved=static fn()=>collect(Review::historyRows(App\Models\Server::findOrFail($t->server_id)))->where('phase','completed')->reject(fn($r)=>str_starts_with($r['action'],'catalogue_'))->last();

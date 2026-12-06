@@ -11,8 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Installation\{Installer,Verification};
 /** Local reviews and deliberately composed account reads; connection access defaults off. */
 class StaffSettingsWrites
 {
-    public function __construct(private readonly NativeCatalogue $native,private readonly SellerPolicies $sellers,
-        private readonly AccountBindings $bindings,private readonly bool $allowInjectedProbes=false) {}
+    public function __construct(private readonly NativeCatalogue $native,private readonly AccountBindings $bindings,private readonly bool $allowInjectedProbes=false) {}
     protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands
     {return \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(\Paymenter\Extensions\Servers\Domains\Catalogue\StaffCommands::class);}
     public static function workerBlocker(): ?string
