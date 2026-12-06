@@ -54,7 +54,7 @@ $renewal = $billing->invoice($d->id, $user, 1); $op = Operation::where('invoice_
 // Staff calendar and gate reviews after issue apply to later invoices only.
 require_once __DIR__.'/Support/staff-panel.php';
 $staff = staffUser(['admin.domains.view', 'admin.domains.manage-policy', StaffSettingsReview::permission('renewal_billing')]);
-$staffWrites = new StaffSettingsWrites($native, $sellers, $bindings);
+$staffWrites = new StaffSettingsWrites($native, $bindings);
 $issuedDebt = static fn () => serialize([DB::table('invoices')->where('id', $renewal->id)->get(), DB::table('invoice_items')->where('invoice_id', $renewal->id)->get(), DB::table('invoice_transactions')->get(), $op->fresh()->getRawOriginal()]);
 $debtBefore = $issuedDebt();
 foreach ([[true, false, 60, 30], [false, true, 21, 7]] as [$scheduled, $manual, $issue, $due]) {

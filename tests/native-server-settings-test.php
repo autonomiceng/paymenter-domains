@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,Disposition,DriverResult,Environment,Evidence,Money,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Domains;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, Installation, NativeCatalogue, NativeServerGuard, RegistrarBalances, Runtime, SellerPolicies, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, Installation, NativeCatalogue, NativeServerGuard, RegistrarBalances, Runtime, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\{FakeClock,FakeRegistrar};
 function serverSettingsReject(callable $call): void
@@ -58,7 +58,7 @@ $second=Server::where('name','Native second registrar')->sole();
 $panel=Filament\Facades\Filament::getCurrentPanel();$panel->pages([RegistrarSetup::class,RegistrarAccount::class,BalancesPage::class]);
 Illuminate\Support\Facades\Route::name('filament.admin.')->prefix($panel->getPath())->group(function()use($panel):void {RegistrarSetup::registerRoutes($panel);RegistrarAccount::registerRoutes($panel);BalancesPage::registerRoutes($panel);});
 app('router')->getRoutes()->refreshNameLookups();
-$writer=new StaffSettingsWrites(app(NativeCatalogue::class),app(SellerPolicies::class),$bindings,true);app()->instance(StaffSettingsWrites::class,$writer);
+$writer=new StaffSettingsWrites(app(NativeCatalogue::class),$bindings,true);app()->instance(StaffSettingsWrites::class,$writer);
 $processingAction=static fn(Server $s)=>setupAction('processing',$s->id);
 $unconfigured=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$first->id])->assertActionDoesNotExist($processingAction($first))->assertDontSee('Resume orders');
 $configure=static function(Server $s,string $registrar,string $secret)use($staff):void {

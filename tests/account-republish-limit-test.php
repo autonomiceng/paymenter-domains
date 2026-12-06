@@ -24,7 +24,7 @@ if(!Illuminate\Support\Facades\Schema::hasTable('cache_locks')){Illuminate\Suppo
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
 $commands=new StaffCommands($writer,$bindings);
-$writes=new class($native,$sellers,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
+$writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;
 $review=static fn(string $action)=>new Review($actor->id,$binding->serverId,null,$action,Review::ticket($actor->id,$binding->serverId,null,$action,Review::stamp($binding->serverId,null)),'Synthetic account save');
 $server=App\Models\Server::findOrFail($binding->serverId);$account=static fn()=>Account::where('server_id',$binding->serverId)->sole();
 $com=Tld::where('server_id',$binding->serverId)->where('tld','com')->sole();
@@ -59,7 +59,7 @@ same($sibling->fresh()->catalogue_revision,$published['offer'],'The healthy sibl
 same('Prices for .com are not published, so it is not for sale. Open Edit prices on the TLD and save.',SettingsActions::republished(['failed'=>['com'],'pending'=>false,'left'=>0]),'The failure names the TLD and repair');
 same('Prices are not published yet, so TLDs are not for sale until the next background run. Open Edit prices on a TLD and save to publish it now.',SettingsActions::republished(['failed'=>[],'pending'=>true]),'Pending publication explains the wait and immediate repair');
 // A saved setting without the installed catalogue must say publication is still pending.
-$unavailable=new class($native,$sellers,$bindings) extends StaffSettingsWrites {protected function catalogue():?StaffCommands{return null;}};
+$unavailable=new class($native,$bindings) extends StaffSettingsWrites {protected function catalogue():?StaffCommands{return null;}};
 $result=$unavailable->run($review('price_freshness'),['hours'=>72],$now);
 same(['failed'=>[],'pending'=>true],$result,'Missing catalogue leaves publication pending');
 expect(SettingsActions::republished($result)!==null,'The save explains that prices are not published yet');

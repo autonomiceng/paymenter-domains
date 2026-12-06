@@ -23,7 +23,7 @@ class SelectionSellPage extends WhatYouSell
 Livewire::component('selection-sell-page',SelectionSellPage::class);
 $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
 Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed();
-$writes=new class($native,$sellers,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;app()->instance(StaffSettingsWrites::class,$writes);
+$writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;app()->instance(StaffSettingsWrites::class,$writes);
 foreach(['net','org','info'] as $ending){$copy=$tlds[0]->fresh()->replicate();$copy->tld=$ending;$copy->catalogue_intent=null;$copy->save();}
 DB::table('domains_sales_policies')->whereIn('tld',['net','org','info'])->delete();
 $notes=static function():array{$n=new \Filament\Notifications\Livewire\Notifications;$n->mount();return $n->notifications->map(static fn($x)=>[$x->getTitle(),$x->getBody()])->values()->all();};

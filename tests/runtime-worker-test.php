@@ -48,7 +48,7 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     $composition['reconciliation']=$reconcile;
     $ports->register($b->fingerprint,fn()=>$composition);expect($ports->accepted($a),'Complete synthetic composition accepted');same($composition['management'],Runtime::management($d,null),'Owner actions use accepted current engine');
     $ports->operation($op);same('awaiting_payment',$op->fresh()->state,'Unpaid job cannot permanently hold acquisition');
-    $settingWriter=new StaffSettingsWrites($native,$sellers,$bindings);$bindings->setProcessing($a->server_id,false);
+    $settingWriter=new StaffSettingsWrites($native,$bindings);$bindings->setProcessing($a->server_id,false);
     config(['cache.default'=>'database','cache.limiter'=>'domains-test','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
     if($b->registrarKey==='namesilo'){
         // Each Orders prerequisite has its own words, on the Off row and in the refusal toast. Staff read the row.

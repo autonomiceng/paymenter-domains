@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Services\{EnomTestSendLimit,StaffSettingsReview as Review,StaffSettingsWrites};
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 $u=staffUser([Staff::VIEW,Staff::POLICY,Review::permission('call_limits')]);Auth::setUser($u);
-app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$sellers,$bindings));
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings));
 config(['app.debug'=>true,'domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>60]);
 $uid=(string)Account::where('server_id',$server)->sole()->stable_identity;
 $name=TestAction::make('call_limits_'.$server)->schemaComponent(true,'content');

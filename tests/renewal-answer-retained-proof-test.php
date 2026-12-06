@@ -15,7 +15,7 @@ $staff->update(['role_id' => App\Models\Role::create(['name' => 'Renewal money r
     'permissions' => [...$answerPermissions, 'admin.domains.manage', 'admin.invoices.update']])->id]);
 $answerOnly = commerceUser();
 $answerOnly->update(['role_id' => App\Models\Role::create(['name' => 'Renewal answer only', 'permissions' => $answerPermissions])->id]);
-$settings = new StaffSettingsWrites($native, $sellers, $renewBindings);
+$settings = new StaffSettingsWrites($native, $renewBindings);
 $reviewFor = static fn ($op, $actor) => new Review($actor->id, $op->server_id, null, 'enom_answer',
     Review::ticket($actor->id, $op->server_id, null, 'enom_answer', Review::stamp($op->server_id, null)), 'Record renewal answer');
 $record = static function ($op, ?Review $review = null, ?string $identity = null, string $outcome = 'not_processed') use ($staff, $settings, $clock, $reviewFor): bool {

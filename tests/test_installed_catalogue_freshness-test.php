@@ -33,7 +33,7 @@ DB::table('settings')->where('id',$setting->id)->update(['value'=>'48broken']);
 same(null,CatalogueFreshness::readableForAccount($binding->serverId),'The age editor cannot prefill malformed hours');
 $review=new Review($actor->id,$binding->serverId,null,'price_freshness',Review::ticket($actor->id,$binding->serverId,null,'price_freshness',Review::stamp($binding->serverId,null)),'Synthetic freshness recovery');
 // The save republishes what the account sells at once, through the same writer as this fixture's storefront.
-$writes=new class($native,$sellers,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};
+$writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};
 $writes->commands=new StaffCommands($ports->writer(),$bindings);
 same(['failed'=>[],'pending'=>false,'left'=>0],$writes->run($review,['hours'=>72]),'Saving longer freshness republishes every sold TLD');
 same('$20.00',$storefront->offer('com','register',1)['price'],'Saving longer freshness republishes the recovered native offer at once');

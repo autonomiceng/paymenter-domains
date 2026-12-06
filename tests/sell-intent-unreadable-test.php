@@ -24,7 +24,7 @@ Livewire::component('unreadable-intent-sell-page',UnreadableIntentSellPage::clas
 $commands=new StaffCommands(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),$bindings);
 // Keep the genuine installed scheduler generation before replacing this isolated write port.
 Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed();
-$writes=new class($native,$sellers,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;app()->instance(StaffSettingsWrites::class,$writes);
+$writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;app()->instance(StaffSettingsWrites::class,$writes);
 $broken=$tlds[0]->fresh()->replicate();$broken->tld='invalid';$broken->save();
 foreach(['{"sell":','"invalid"',OfferState::json(['sell'=>[]]),OfferState::json(['longest'=>11])] as $bad){
     DB::table('domains_tlds')->where('id',$broken->id)->update(['catalogue_intent'=>$bad]);

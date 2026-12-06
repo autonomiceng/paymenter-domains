@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,StaffSettingsWrites};
 extract(commerceFixture(true));tldPanel();Carbon\Carbon::setTestNow($now);$server=(int)$tlds[0]->server_id;
 $u=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($u);
-app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$sellers,$bindings));
+app()->instance(StaffSettingsWrites::class,new StaffSettingsWrites($native,$bindings));
 config(['app.debug'=>true]);
 ReminderSchedules::enroll($server);$query=static fn(?array $changes=null)=>fixtureReminderPolicy($server,$changes);
 $original=(array)$query();$name=setupAction('reminders',$server);

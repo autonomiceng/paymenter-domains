@@ -18,7 +18,7 @@ app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bin
 $staff=commerceUser();$staff->update(['role_id'=>Role::create(['name'=>'Complimentary closure','permissions'=>[
     'admin.domains.view','admin.domains.manage','admin.domains.fund','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.invoices.update','admin.domains.operations.credit','admin.domains.operations.refund']])->id]);
 ComplimentaryAccounts::set($user->id,$staff,true,'Audited closure account',$clock);
-staffPanel();$settings=new StaffSettingsWrites($native,$sellers,$bindings);
+staffPanel();$settings=new StaffSettingsWrites($native,$bindings);
 // No money is owed on a held complimentary order: both the page and direct staff action refuse a refund.
 $held=$new(placeholderComFixtureName('comp-held-refund-placeholder.com'),false);
 $held->update(['state'=>'held','safe_code'=>'staff_review_required']);
