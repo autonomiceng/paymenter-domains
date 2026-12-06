@@ -51,7 +51,8 @@ final class RuntimeCandidates
         if($handler==='management_read'&&ManagementReadRecovery::exhausted($op->attempt)){
             return (ManagementReadRecovery::last($op->attempt)?->getTimestamp()??0)+21600<=$now->getTimestamp()?$handler:null;
         }
-        return (int)($op->policy['status_check']['next_at']??0)<=$now->getTimestamp()?$handler:null;
+        // The scan's next check paces new wakes; an already delivered read still takes its owner's read fence.
+        return (!$dispatch||(int)($op->policy['status_check']['next_at']??0)<=$now->getTimestamp())?$handler:null;
     }
     public static function inputsReady(Operation $op): bool
     {
