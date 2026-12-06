@@ -10,6 +10,14 @@ $txt=['name'=>'verify','type'=>'TXT','address'=>'  "synthetic"  ','mx_pref'=>10,
 $caa=['name'=>'@','type'=>'CAA','address'=>'0:issue:ca.example.com','mx_pref'=>10,'record_id'=>'keepC','ttl'=>600];
 $srv=['name'=>'_sip._tcp','type'=>'SRV','address'=>'1:443:target.example.com','mx_pref'=>10,'record_id'=>'keepS','ttl'=>900,'distance'=>0,'priority_proven'=>false,'weight'=>1,'port'=>443,'target'=>'target.example.com.'];
 $before=['state'=>'complete','records'=>[$a,$txt,$caa,$srv]];
+// Two same-type rows have different TTLs; their saved source indexes only identify them in the original order.
+$otherA=array_replace($a,['name'=>'www','record_id'=>'otherA','ttl'=>600]);
+$original=['state'=>'complete','records'=>[$a,$otherA]];
+$editor=DnsSequence::editor($original);
+$payload=['records'=>$editor['records'],'preimage_digest'=>$editor['digest'],'record_sources'=>['0','1']];
+$payload['records'][0]['address']='192.0.2.2';
+same([300,600],array_column(DnsSequence::replacement($original,$payload)['records'],'ttl'),'Unchanged inventory retains each saved TTL');
+$reject(fn()=>DnsSequence::replacement(['state'=>'complete','records'=>[$otherA,$a]],$payload)); // stale row positions
 $updated=array_replace($a,['address'=>'192.0.2.2']);$added=array_diff_key(array_replace($txt,['name'=>'new','ttl'=>301]),['record_id'=>true]);
 $steps=DnsSequence::plan('example.com',$before,[$updated,$added]);
 same(['update','delete','add'],array_column($steps,'kind'),'One deterministic delta per writable change; opaque records are preserved');
