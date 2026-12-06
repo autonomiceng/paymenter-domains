@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Auth,Cache,Log};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,Disposition,DriverResult,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
 /** Live name check when a customer starts to pay, before any money moves. Scoped to the native invoice pay call.
@@ -160,6 +160,7 @@ class PayCheck
             $availability=$driver->availability($query,$context);
             if(!self::answered($binding,$availability)){return self::UNKNOWN;}
             $facts=$availability->evidence();
+            if($query->action===Action::Register&&!$facts->allowsRegistrationTerm($query->years)){return self::UNKNOWN;}
             if($facts->available===false){return $op->action==='transfer'?self::NOT_TRANSFERABLE:self::TAKEN;}
             if($facts->premium===true){return self::CHANGED;}
             if($facts->available===null){return self::UNKNOWN;}

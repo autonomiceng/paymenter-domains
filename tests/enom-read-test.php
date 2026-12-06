@@ -172,12 +172,16 @@ foreach (['<Properties/>', "<Properties> \n\t </Properties>"] as $empty) {
     same(null, $result->evidence()->available, 'Empty Properties never invents transfer eligibility or a refusal');
 }
 $wire->payloads['Check'] = str_replace('</Domain>', '<Properties><MinRegYear>1</MinRegYear><MaxRegYear>1</MaxRegYear></Properties></Domain>', $check);
-same(Disposition::Rejected, $driver->availability(new Query('example.com', Action::Register, 3), $context())->disposition, 'Name-specific term restriction closes multi-year checkout');
+$result = $driver->availability(new Query('example.com', Action::Register, 3), $context());
+same(Disposition::Accepted, $result->disposition, 'A successful Check reports name availability separately from the requested term');
+same([1], $result->evidence()->registrationTerms?->terms, 'Name-specific maximum limits offered terms');
 same(true, $driver->availability(new Query('example.com', Action::Register, 1), $context())->evidence()->available, 'Allowed name-specific term retained');
 $wire->payloads['Check'] = str_replace('</Domain>', '<Properties><MinRegYear>bad</MinRegYear></Properties></Domain>', $check);
 same(Disposition::Unknown, $driver->availability(new Query('example.com', Action::Register, 1), $context())->disposition, 'Malformed term restriction is unknown');
 $wire->payloads['Check'] = str_replace('</Domain>', '<Properties><MinRegYear>2</MinRegYear><MaxRegYear>5</MaxRegYear></Properties></Domain>', $check);
-same(Disposition::Rejected, $driver->availability(new Query('example.com', Action::Register, 1), $context())->disposition, 'Nested minimum excludes one year');
+$result = $driver->availability(new Query('example.com', Action::Register, 1), $context());
+same(Disposition::Accepted, $result->disposition, 'A longer-only name remains available');
+same([2,3,4,5], $result->evidence()->registrationTerms?->terms, 'Nested bounds exclude one year');
 same(true, $driver->availability(new Query('example.com', Action::Register, 3), $context())->evidence()->available, 'Nested allowed multi-year term retained');
 $wire->payloads['Check'] = str_replace('</Domain>', str_repeat('<Properties><MinRegYear>2</MinRegYear></Properties>', 2).'</Domain>', $check);
 same(Disposition::Unknown, $driver->availability(new Query('example.com', Action::Register, 1), $context())->disposition, 'Repeated properties cannot bypass the minimum');

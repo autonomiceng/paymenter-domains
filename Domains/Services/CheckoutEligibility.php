@@ -104,6 +104,7 @@ class CheckoutEligibility
         if ($batch && $deadline < $started->modify('+10 seconds') && $this->clock->now() >= $deadline) { throw new CheckoutRefreshTimeout; }
         $driver->binding()->requireMatch($result->binding);
         if ($result->disposition !== Disposition::Accepted || $result->evidence()->premium !== false || $result->evidence()->available !== true
+            || !$result->evidence()->allowsRegistrationTerm($selection->term)
             || $this->clock->now() >= $deadline) { throw new EligibilityUnconfirmed($result->registrarCode); }
         }
         $this->catalogue()->validate($selection, name: $name);

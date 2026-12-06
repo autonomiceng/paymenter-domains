@@ -46,7 +46,9 @@ final readonly class RegistrationPreflight implements SealPreflight
         $reader = $this->bindings->acquisitionPreflightReader($context->binding, Action::Register);
         $observed = $context->now();
         $availability = $reader->availability($query, $context); $quote = $reader->quote($query, $context); $balance = $retryBalance??BalanceReads::read($reader, $context, 'preflight');
-        WriteMoney::requireRead($context->binding, $availability, $quote, $balance);
+        WriteMoney::requireRead($context->binding, $availability);
+        if (!$availability->evidence()->allowsRegistrationTerm($query->years)) { throw new WriteHeld('order_not_supported'); }
+        WriteMoney::requireRead($context->binding, $quote, $balance);
         WriteMoney::requireAvailable($availability->evidence());
         $q = $quote->evidence()->quote; WriteMoney::requireFunds($q, $balance->evidence()->balance, $query, $observed, $context->now());
         return new DispatchReadiness($context->binding, $query,
