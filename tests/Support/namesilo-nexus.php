@@ -13,7 +13,7 @@ commerceReject(fn()=>RegistryInputs::validate('enom','us',[],['usnc'=>'C11','usa
 // Seed a synthetic frozen paid setup without opening catalogue admission for .us.
 // This models a future accepted collection seam, not a customer sale or provider proof.
 $nexusOp=$nsNew(placeholderComFixtureName('nexus-preparation-placeholder.com'));$name='nexus-preparation-placeholder.us';
-fixtureObserveOfferFacts($binding,$accepted->endings+['us'=>$accepted->endings['com']]);
+fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$accepted->endings+['us'=>$accepted->endings['com']]);
 $domain=$nexusOp->domain;$snapshot=$domain->snapshot;$snapshot['checkout']['name']=$name;
 $domain->snapshot=$snapshot;
 $nexusOp->policy=[...$nexusOp->policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($domain,$snapshot['checkout'])];

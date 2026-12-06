@@ -9,7 +9,7 @@ require __DIR__.'/Support/storefront-catalogue.php';require __DIR__.'/Support/st
 use Paymenter\Extensions\Servers\Domains\Services\{Rdap,TransferPrecheck};
 // Parity and mutation cases use the base and a separate synthetic Enom account.
 extract(commerceFixture(true,registrars:['enom']));
-$eligibility=activeFixtureEligibility($bindings,$clock,new TransferPrecheck(new Rdap(static fn()=>['status'=>503,'body'=>''])));
-$store=activeFixtureStorefront($sellers,$prices,$native,$bindings,$eligibility,$clock);
-storefrontQueryChecks(compact('bindings', 'prices', 'sellers', 'native', 'now', 'reads'), $store);
+$eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck(new Rdap(static fn()=>['status'=>503,'body'=>''])));
+$store=activeFixtureStorefront($offers, $native,$bindings,$eligibility,$clock);
+storefrontQueryChecks(compact('bindings', 'prices', 'native', 'now', 'reads', 'fixturePorts', 'fixtureClock', 'offers'), $store);
 echo "Native storefront catalogue parity and query checks passed.\n";$nativeSuccessful=true;

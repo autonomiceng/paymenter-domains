@@ -15,7 +15,7 @@ foreach (['nameservers'=>['nameservers'=>$state->ns], 'glue_add'=>['host'=>'ns1.
 $clock->instant=$clock->now()->modify('+61 seconds');
 same('refreshed',$observer->run($d->id,readRecords:true),'Seed complete inventory and successful fact timestamps');
 require_once __DIR__.'/observation-work.php';
-$failedWork=observationFixtureScheduler($observer,$clock,activeFixturePorts($bindings));$failedWork->enroll($d->server_id);
+$failedWork=observationFixtureScheduler($observer,$clock,$fixturePorts);$failedWork->enroll($d->server_id);
 foreach (['malformed','transport'] as $failure) {
     $saved=$d->fresh();$prior=$saved->observation;
     same(ObservationRecords::identity($saved),$prior['records']['identity'],'Current inventory before '.$failure);

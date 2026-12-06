@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Http\Controllers\StorefrontController;
 use Paymenter\Extensions\Servers\Domains\Http\FormKeys;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, Runtime, Storefront};
 extract(commerceFixture(true));
-$eligibility = activeFixtureEligibility($bindings, $clock);
+$eligibility = activeFixtureEligibility($bindings, $clock, $offers);
 $store = new class($native, $bindings, $eligibility, $clock) extends Storefront {
     public Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
     protected function catalogue(): ?Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers { return $this->fixtureOffers; }
@@ -20,7 +20,7 @@ $store = new class($native, $bindings, $eligibility, $clock) extends Storefront 
     public int $waits = 0;
     protected function waitForRead(): void { $this->waits++; if ($this->onWait) { ($this->onWait)(); } }
 };
-$store->fixtureOffers = activeFixtureOffers($sellers);
+$store->fixtureOffers = $offers;
 $budget = new AccountReadBudget($clock);
 app()->instance(Runtime::class, new Runtime);
 app()->instance(ReadLimiter::class, $budget);

@@ -56,7 +56,7 @@ $check = static function (?RenewalRequest $r = null) use ($service, $request, $s
     if($facts!==null&&!$facts->fresh($clock->now())){activeCommerceFacts($clock->now(),$clock->now()->modify('+60 days'),$ports);}
     Cache::flush(); $state->calls = []; return $service->check($r ?? $request());
 };
-(require __DIR__.'/Support/renewal-acceptance.php')($binding, $check,
+(require __DIR__.'/Support/renewal-acceptance.php')($fixturePorts, $fixtureClock, $binding, $check,
     static fn () => $service->refresh($request()), static fn () => $state->calls,
     static function (Closure $hook) use ($state) { $state->during = $hook; });
 $decision = $check(); same(RenewalCode::Admitted, $decision->code, 'Ordinary known-cost renewal admitted');

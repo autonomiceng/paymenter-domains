@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligib
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 $fixtureEnding = 'test';
 extract(commerceFixture(true, ending: $fixtureEnding));
-$clock ??= new FakeClock($now); $admission = activeFixtureAdmission($native, $sellers, activeFixtureEligibility($bindings, $clock));
+$clock ??= new FakeClock($now); $admission = activeFixtureAdmission($native, $offers, activeFixtureEligibility($bindings, $clock, $offers));
 $admission->boot(); $invoiceBinding=new InvoiceBinding($admission,$native,$clock);$invoiceBinding->boot();app()->instance(InvoiceBinding::class,$invoiceBinding);
 $user = commerceUser(); $user->update(['email' => 'contact@example.com']); $other = commerceUser();
 $staff = commerceUser(); $role = Role::create(['name' => 'Domain manager', 'permissions' => ['admin.domains.manage']]); $staff->update(['role_id' => $role->id]);
@@ -135,10 +135,10 @@ foreach (['enom', 'namesilo'] as $registrar) {
 }
 $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole());
 $facts=fixtureOfferFacts($binding);$unsupported=$facts->endings;$unsupported[$fixtureEnding]['registry']=false;
-fixtureObserveOfferFacts($binding,$unsupported);
+fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$unsupported);
 contactReject(static fn () => $caps->requireOrder($binding,$fixtureEnding,'register',1));
 contactReject(static fn () => $offers->contactTld($tlds[0]->fresh()));
-fixtureObserveOfferFacts($binding,$facts->endings);
+fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$facts->endings);
 // Native checkout binds the real snapshot, no customer contact/EPP/profile IDs enter the cart.
 $frozenName = reservedFixtureName('frozen-contact.test');
 $product = $native->product($tlds[0], 'register'); $cart = commerceCart($user); commerceAdd($cart, $product, $frozenName); commerceCheckout($user, $cart);

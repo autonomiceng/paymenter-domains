@@ -12,8 +12,8 @@ $rdap=new Rdap(static function($url)use(&$calls,&$status){$calls++;same(0,Illumi
         ?['services'=>[[['com'],['https://rdap.example.com/']]]]
         :['objectClassName'=>'domain','ldhName'=>'example.com','status'=>['active'],'events'=>[
             ['eventAction'=>'registration','eventDate'=>'2020-01-01T00:00:00Z'],['eventAction'=>'expiration','eventDate'=>'2027-01-01T00:00:00Z']]])];});
-$eligibility=activeFixtureEligibility($bindings,$clock,new TransferPrecheck($rdap));
-$s=$sellers->selection('com','transfer',1,$now);$server=App\Models\Server::find($s->serverId);
+$eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck($rdap));
+$s=$offers->selection('com','transfer',1);$server=App\Models\Server::find($s->serverId);
 commerceReject(fn()=>$eligibility->observe('example.com',$s,[1]));same(0,$calls,'No lookup without explicit allowlist');
 $server->settings()->create(['key'=>'domains_transfer_endings','value'=>'com']);
 // Worker preflight builds an internal selection without a public cart receipt.
@@ -45,10 +45,10 @@ $registry=static function(?array $schema)use($ports,$tlds,$clock):void {
     $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($b,'com',new \Paymenter\Extensions\Servers\Domains\Catalogue\Facts(...array_replace(get_object_vars($f),['registryFields'=>$schema,'observedAt'=>$clock->now()]))),$ports->readOffers($q,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
 };
 // Each facts change advances the offer revision; select fresh so only the schema can refuse.
-foreach([null,[['name'=>'unaccepted']]]as$schema){$registry($schema);commerceReject(fn()=>$eligibility->observe('example.com',$sellers->selection('com','transfer',1,$now),[1]));}$registry([]);$s=$sellers->selection('com','transfer',1,$now);
+foreach([null,[['name'=>'unaccepted']]]as$schema){$registry($schema);commerceReject(fn()=>$eligibility->observe('example.com',$offers->selection('com','transfer',1),[1]));}$registry([]);$s=$offers->selection('com','transfer',1);
 foreach(['example.net','sub.example.com','xn--abc.com']as$name){commerceReject(fn()=>$eligibility->observe($name,$s,[1]));}
 $ns=App\Models\Server::find($tlds[1]->server_id);
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$ns->id,true,true,$now);$nsSelection=$sellers->selection('com','transfer',1,$now);
+activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$ns->id,true,true,$now);$nsSelection=$offers->selection('com','transfer',1);
 same([60,60],TransferPrecheck::rules($nsSelection),'NameSilo seller offer needs no Enom-only fallback acceptance');
 $nsEndings=$ns->settings()->create(['key'=>'domains_transfer_endings','value'=>'net']);
 commerceReject(fn()=>TransferPrecheck::rules($nsSelection));

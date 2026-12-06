@@ -9,7 +9,7 @@ require __DIR__.'/Support/storefront-catalogue.php';require __DIR__.'/Support/st
 use Paymenter\Extensions\Servers\Domains\Services\{Rdap,TransferPrecheck};
 // The corruption matrix arranges its own second Enom account; no assertion uses NameSilo.
 extract(commerceFixture(true,registrars:['enom']));
-$eligibility=activeFixtureEligibility($bindings,$clock,new TransferPrecheck(new Rdap(static fn()=>['status'=>503,'body'=>''])));
-$store=activeFixtureStorefront($sellers,$prices,$native,$bindings,$eligibility,$clock);
-storefrontCorruptionChecks(compact('bindings', 'prices', 'sellers', 'native', 'now', 'reads'), $store);
+$eligibility=activeFixtureEligibility($bindings,$clock, $offers,new TransferPrecheck(new Rdap(static fn()=>['status'=>503,'body'=>''])));
+$store=activeFixtureStorefront($offers, $native,$bindings,$eligibility,$clock);
+storefrontCorruptionChecks(compact('bindings', 'prices', 'native', 'now', 'reads', 'fixturePorts', 'fixtureClock', 'offers'), $store);
 echo "Native storefront catalogue corruption checks passed.\n";$nativeSuccessful=true;

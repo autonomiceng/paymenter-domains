@@ -2,9 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/current-catalogue.php';$nativeSuccessful=false;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Capabilities,Context,Edit,Facts,FactsObserved,Intent,OfferScheduler,Query,Revision,StaffCatalogue,StaffCommands,CatalogueActivation};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting,CallerPorts,Capabilities,Context,Edit,Facts,FactsObserved,Intent,OfferScheduler,Query,Revision,StaffCatalogue,StaffCommands,CatalogueActivation};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CartAdmission, CheckoutEligibility, EnomTestRenewal, InvoiceBinding, NativeCatalogue, PayCheck, Runtime, RuntimePorts, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSettingsWrites, Storefront};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionOffers, AccountBindings, CartAdmission, CheckoutEligibility, EnomTestRenewal, InvoiceBinding, NativeCatalogue, PayCheck, Runtime, RuntimePorts, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSettingsWrites, Storefront};
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Illuminate\Support\Facades\DB;
 require_once __DIR__.'/Support/staff-panel.php';
@@ -21,7 +21,7 @@ $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding
 $storefront=app(Storefront::class);$admission=app(CartAdmission::class);$admission->boot();
 app(InvoiceBinding::class)->boot();
 commerceReject(fn()=>$storefront->offer('com','register',1));
-commerceReject(fn()=>$sellers->selection('com','register',1,$now));
+commerceReject(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->selection('com','register',1));
 same([],app(Storefront::class)->endings(),'Unknown facts withdraw all installed public endings');
 same('10.40',$prices->renewal($binding->serverId,$binding->fingerprint,'com','USD',$now)->retail,'Installed holder route keeps retained annual retail with unknown facts');
 commerceReject(fn()=>$caps->requireRenewal($binding,'com'));
@@ -103,13 +103,13 @@ expect($storefront->endings()!==[],'Committed evidence invalidates the cached em
 $public=$storefront->offer('com','register',3);
 same(['$28.60','$10.40'],[$public['price'],$public['renew']],'Installed public route uses the shared evidenced term and annual retail');
 // The public list uses the same offer authority as strict admission.
-$display = Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::resolve(Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers::class);
+$display = CallerRouting::resolve(AcquisitionOffers::class);
 $direct = $display->display(['com'])['com']['register:3'];
 same($public['price'],$direct['price'],'Batched list and exact offer use the same retail');
 same($public['selection']->catalogue,$direct['selection']->catalogue,'Direct display has the same generation and revisions');
-same($public['selection']->catalogue,$sellers->selection('com','register',3,$now)->catalogue,'Direct seller selection uses the same fenced catalogue');
+same($public['selection']->catalogue,CallerRouting::resolve(AcquisitionOffers::class)->selection('com','register',3)->catalogue,'Direct seller selection uses the same fenced catalogue');
 $page=StaffCatalogue::routed()->page(collect([$tlds[0]->fresh()]));expect($page!==[],'Installed staff table reads the shared offer');
-$locked=DB::transaction(fn()=>$sellers->admit([$public['selection']],$now));same('28.60',$locked[0]->retail,'Installed locked admission uses current shared price');
+$locked=DB::transaction(fn()=>CallerRouting::resolve(AcquisitionOffers::class)->admit([$public['selection']]));same('28.60',$locked[0]['snapshot']->retail,'Installed locked admission uses current shared price');
 $user=commerceUser();$cart=commerceCart($user);$line=commerceAdd($cart,$public['product'],'cutover-placeholder.com',3);
 $admission->refresh();$before=$reads->calls;$checkout=commerceCheckout($user,$cart);
 same(1,Operation::count(),'Real installed checkout creates one obligation');

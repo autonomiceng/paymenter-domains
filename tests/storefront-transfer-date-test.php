@@ -18,7 +18,6 @@ storefrontViews();
 $session = app('request')->session();
 $state = (object) ['calls' => 0, 'fail' => false];
 $transferBindings = storefrontTransferReader($state);
-activeFixtureOffers($transferBindings, activeFixtureOffers($bindings));
 $public = (object) ['status' => 200, 'states' => ['client transfer prohibited'], 'created' => '2020-01-01T00:00:00Z', 'transferred' => null];
 $rdap = new Rdap(static function ($url) use ($public): array {
     $events = [['eventAction' => 'registration', 'eventDate' => $public->created], ['eventAction' => 'expiration', 'eventDate' => '2027-01-01T00:00:00Z']];
@@ -28,8 +27,8 @@ $rdap = new Rdap(static function ($url) use ($public): array {
         'body' => json_encode(str_contains($url, 'dns.json') ? ['services' => [[['com'], ['https://rdap.example.com/']]]]
             : ['objectClassName' => 'domain', 'ldhName' => 'transfer-placeholder.com', 'status' => $public->states, 'events' => $events])];
 });
-$eligibility = activeFixtureEligibility($transferBindings, $clock, new TransferPrecheck($rdap));
-$store = activeFixtureStorefront($sellers, $prices, $native, $transferBindings, $eligibility, $clock);
+$eligibility = activeFixtureEligibility($transferBindings, $clock, $offers, new TransferPrecheck($rdap));
+$store = activeFixtureStorefront($offers, $native, $transferBindings, $eligibility, $clock);
 $controller = new StorefrontController($store);
 $server = App\Models\Server::findOrFail($tlds[0]->server_id);
 $setting = $server->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);

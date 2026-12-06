@@ -40,7 +40,7 @@ function adoptionFixture(Environment $environment = Environment::Test, array $re
     $mapping = new AdoptionMapping($native, $prices, $clock, $bindings); $reader = new AdoptionReader($bindings, $mapping, $clock);
     $target = new Target('example.com', $service->id, $owner->id, $tld->server_id, $environment);
     $context = new StaffContext($staff->id, 'Reviewed synthetic import mapping');
-    return compact('owner', 'other', 'staff', 'order', 'service', 'property', 'tld', 'product', 'plan', 'clock', 'wire', 'bindings', 'binding', 'mapping', 'reader', 'target', 'context', 'prices', 'native');
+    return compact('owner', 'other', 'staff', 'order', 'service', 'property', 'tld', 'product', 'plan', 'clock', 'wire', 'bindings', 'binding', 'mapping', 'reader', 'target', 'context', 'prices', 'native', 'fixturePorts');
 }
 
 /** Fixture-only reviewed pending row; production creation remains conversion-owned. */

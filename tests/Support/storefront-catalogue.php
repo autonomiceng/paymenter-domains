@@ -4,15 +4,14 @@ declare(strict_types=1);
 use App\Models\{Product, Server};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{CatalogueEntry, CatalogueRate, Environment};
-use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Facts,FactsObserved,Intent,OfferState,Query};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Facts,FactsObserved,Intent,OfferState,Query};
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
 use Paymenter\Extensions\Servers\Domains\Models\{Price, Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{CheckoutEligibility, Rdap, Storefront, TransferPrecheck};
 
 /** Arrange the active typed command; retired TLD pricing columns confer no authority. */
-function storefrontFixtureEdit(Tld $tld, ?array $intent = null, ?array $rule = null): void
+function storefrontFixtureEdit(CallerPorts $ports, Tld $tld, ?array $intent = null, ?array $rule = null): void
 {
-    $ports=activeFixturePorts($GLOBALS['bindings']);
     $b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tld->server_id)->sole());
     $saved=OfferState::decode($tld->fresh()->catalogue_intent);$raw=array_intersect_key($saved,get_object_vars(new Intent));$rule??=$saved['pricing_rule']??null;
     $q=new Query($b,[$tld->tld],'register');
@@ -46,10 +45,10 @@ function storefrontCatalogueFixture(array $fixture, array $endings, array $terms
         $rates = [new CatalogueRate('renew', 1, '8.00', 'synthetic', $now, $now->modify('+1 day')),
             new CatalogueRate('transfer', 1, '7.00', 'synthetic', $now, $now->modify('+1 day'))];
         foreach ($terms as $term) { $rates[] = new CatalogueRate('register', $term, '6.00', 'synthetic', $now, $now->modify('+1 day')); }
-        fixtureObserveOfferEntry(new CatalogueEntry($binding, $ending, $rates, $terms, true, true));
-        $ports=activeFixturePorts($sellers);$q=new Query($binding,[$ending],'register');
+        fixtureObserveOfferEntry($fixturePorts,$fixtureClock,new CatalogueEntry($binding, $ending, $rates, $terms, true, true));
+        $ports=$fixturePorts;$q=new Query($binding,[$ending],'register');
         $ports->apply(new FactsObserved($binding,$ending,new Facts(['register'=>$terms,'renew'=>[1],'transfer'=>[1]],[],true,false,false,'synthetic',$now,$now->modify('+1 day'))),$ports->readOffers($q,Context::Staff)[0]->revision);
-        storefrontFixtureEdit($tld,['sell'=>true,'longest'=>max($terms),'transfers'=>true],storefrontFixtureRule('20.00','21.00','22.00'));
+        storefrontFixtureEdit($fixturePorts,$tld,['sell'=>true,'longest'=>max($terms),'transfers'=>true],storefrontFixtureRule('20.00','21.00','22.00'));
         $ports->apply(Edit::seller($binding,$ending,['register','transfer']),$ports->readOffers($q,Context::Staff)[0]->revision);
         $catalogueTlds[$ending]=$tld->fresh();
     }
@@ -70,7 +69,7 @@ function storefrontCorruptionChecks(array $fixture, Storefront $store): void
     foreach (['old'=>['observed_at'=>$now->modify('-1 day')->format(DATE_ATOM),'fresh_until'=>$now->format(DATE_ATOM)],'belowcost'=>['total'=>'999.0000'],'unknown'=>['enabled'=>false,'total'=>null]] as $ending=>$changes){
         storefrontCorruptCost($server->id,$ending,['register','transfer'],$changes);
     }
-    $retained=activeFixturePorts($sellers)->readOffers(new Query($binding,['old'],'renew'),Context::Holder)[0];
+    $retained=$fixturePorts->readOffers(new Query($binding,['old'],'renew'),Context::Holder)[0];
     same('21.00',$retained->retail,'Stale acquisition evidence preserves the contractual annual holder retail');
     // Withdraw the other action so each corrupt registration must remove its ending entirely.
     DB::table('products')->where('id',$native->product($catalogueTlds['org'],'transfer')->id)->update(['stock'=>0]);
@@ -119,6 +118,6 @@ function storefrontCorruptionChecks(array $fixture, Storefront $store): void
     DB::table('prices')->where('id', $onlyTransfer->id)->update(['price' => $transferPrice]);
     Cache::flush(); $repaired = array_column($store->endings(), null, 'tld');
     same('$22.00', $repaired['test']['transfer'], 'Restored test transfer price is visible');
-    foreach (array_keys($catalogueTlds) as $ending) { activeFixtureSeller($sellers,$ending,(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$ending)->value('revision'), null, false, false, $now); }
+    foreach (array_keys($catalogueTlds) as $ending) { activeFixtureSeller($bindings,$ending,(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$ending)->value('revision'), null, false, false, $now); }
     Cache::flush();
 }

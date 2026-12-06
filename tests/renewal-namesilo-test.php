@@ -18,7 +18,7 @@ $request = static fn (?string $id = null) => new RenewalRequest($holding->id,
 $check = static function () use ($wire, $admission, $request) {
     Cache::flush(); $wire->commands = []; return $admission->check($request());
 };
-(require __DIR__.'/Support/renewal-acceptance.php')($binding, $check,
+(require __DIR__.'/Support/renewal-acceptance.php')($fixturePorts, $fixtureClock, $binding, $check,
     static fn () => $admission->refresh($request()), static fn () => $wire->commands,
     static function (Closure $hook) use ($wire) { $wire->during = $hook; });
 $decision = $check();

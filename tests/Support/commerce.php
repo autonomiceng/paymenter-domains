@@ -78,8 +78,8 @@ function commerceFixture(bool $eligible = false, ?Closure $activation = null, En
         $tlds = array_map(static fn (array $row) => (new Tld)->newFromBuilder($row), $catalogue['tlds']);
     }
     if($active){
-        foreach([$prices,$sellers,$native,$bindings] as $owner){activeFixturePorts($owner,$ports,$clock);activeFixtureOffers($owner,$offers);}
-        return ['restoredOperation' => $catalogue !== null, 'restoredRegistration' => $catalogue['funded'] ?? false, ...compact('bindings','prices','sellers','native','now','tlds','reads','clock','ports','caps','offers')];
+        foreach([$prices,$sellers,$native,$bindings] as $owner){activeFixturePorts($owner,$ports,$clock);}
+        return ['restoredOperation' => $catalogue !== null, 'restoredRegistration' => $catalogue['funded'] ?? false, ...compact('bindings','prices','sellers','native','now','tlds','reads','clock','ports','caps','offers'), 'fixturePorts' => $ports, 'fixtureClock' => $clock];
     }
     return ['restoredOperation' => false, 'restoredRegistration' => false, ...compact('bindings', 'prices', 'sellers', 'native', 'now', 'tlds', 'reads')];
 }

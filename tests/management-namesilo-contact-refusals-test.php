@@ -16,7 +16,7 @@ foreach (['default','mismatch','contactAdd'] as $fault) {
 $op=$submit($d,$driver,'contact_profile',$input);
 // Revoke the current observed schema; the retained legacy column is no longer the management authority.
 $facts=fixtureOfferFacts($binding)->endings;$facts[$d->tld]['registry_fields']=[['name'=>'unaccepted']];
-fixtureObserveOfferFacts($binding,$facts);
+fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$facts);
 $observed=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::facts($tlds[1]->fresh()->catalogue_facts);
 same([['name'=>'unaccepted']],$observed->registryFields,'The active provider facts contain the newly unsupported schema');
 expect($observed->fresh($clock->now())&&\Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TestCatalogueFacts::current($binding,$d->tld,$observed,$clock),'Fresh exact TEST protocol evidence isolates the registry-schema refusal');

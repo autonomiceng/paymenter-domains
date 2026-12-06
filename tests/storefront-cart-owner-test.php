@@ -14,10 +14,10 @@ use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CheckoutEligib
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true)); $clock ??= new FakeClock($now); app()->instance(Clock::class, $clock);
-$eligibility = activeFixtureEligibility($bindings, $clock);
-$store = activeFixtureStorefront($sellers, $prices, $native, $bindings, $eligibility, $clock);
+$eligibility = activeFixtureEligibility($bindings, $clock, $offers);
+$store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store, new CartLines($native)); storefrontViews();
-(activeFixtureAdmission($native, $sellers, $eligibility))->boot();
+(activeFixtureAdmission($native, $offers, $eligibility))->boot();
 $user=commerceUser();$cart=commerceCart($user);
 app('request')->cookies->set('cart',$cart->ulid);
 $session=app('request')->session();

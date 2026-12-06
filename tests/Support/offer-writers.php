@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,Context,Edit,Query};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,SalesPolicy,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionOffers};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
 /** Share the explicit offline composition with existing native/financial fixture arrangers. */
@@ -40,24 +40,19 @@ function activeFixtureRepublish(object $owner,Tld|int $ending,?DateTimeImmutable
     $ports->apply(Edit::republish($b,$t->tld),$ports->readOffers($q,Context::Staff)[0]->revision);
 }
 
-function activeFixtureOffers(object $owner,?\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $register=null): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers
-{
-    static $offers;$offers??=new WeakMap;if($register!==null){$offers[$owner]=$register;}
-    return $offers[$owner]??throw new LogicException('Explicit active fixture offers required');
-}
-function activeFixtureEligibility($bindings,$clock,$transfers=null): \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility
+function activeFixtureEligibility($bindings,$clock,AcquisitionOffers $offers,$transfers=null): \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility
 {
     $port=new class($bindings,$clock,$transfers) extends \Paymenter\Extensions\Servers\Domains\Services\CheckoutEligibility {
         public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
         protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
-    };$port->fixtureOffers=activeFixtureOffers($bindings);return $port;
+    };$port->fixtureOffers=$offers;return $port;
 }
-function activeFixtureAdmission($native,$sellers,$eligibility): \Paymenter\Extensions\Servers\Domains\Services\CartAdmission
+function activeFixtureAdmission($native,AcquisitionOffers $offers,$eligibility): \Paymenter\Extensions\Servers\Domains\Services\CartAdmission
 {
     $port=new class($native,$eligibility) extends \Paymenter\Extensions\Servers\Domains\Services\CartAdmission {
         public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
         protected function catalogue(): \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
-    };$port->fixtureOffers=activeFixtureOffers($sellers);return $port;
+    };$port->fixtureOffers=$offers;return $port;
 }
 function activeFixtureStops(object $owner,Tld $t,array $stops): void
 {
@@ -78,9 +73,8 @@ function fixtureOfferFacts($binding): object
     }
     return (object)['endings'=>$rows];
 }
-function fixtureObserveOfferFacts($binding,array $endings): void
+function fixtureObserveOfferFacts(CallerPorts $ports,FakeClock $clock,$binding,array $endings): void
 {
-    $owner=$GLOBALS['bindings'];$ports=activeFixturePorts($owner);$clock=activeFixtureClock($owner);
     $clock->instant=$clock->now()->modify('+1 second');
     $known=Tld::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->pluck('tld')->all();
     foreach(array_unique([...$known,...array_keys($endings)]) as $name){
@@ -92,9 +86,8 @@ function fixtureObserveOfferFacts($binding,array $endings): void
         $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FactsObserved($binding,$name,$facts),$ports->readOffers($q,Context::Staff)[0]->revision);
     }
 }
-function fixtureObserveOfferEntry(\Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry $entry): void
+function fixtureObserveOfferEntry(CallerPorts $ports,FakeClock $clock,\Paymenter\Extensions\Servers\Domains\Data\CatalogueEntry $entry): void
 {
-    $owner=$GLOBALS['bindings'];$ports=activeFixturePorts($owner);$clock=activeFixtureClock($owner);
     $clock->instant=$clock->now()->modify('+1 second');$costs=[];
     foreach($entry->rates as $rate){
         $costs[]=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost($rate->action,$rate->term,$rate->perYear!==null,$rate->perYear,
@@ -104,7 +97,7 @@ function fixtureObserveOfferEntry(\Paymenter\Extensions\Servers\Domains\Data\Cat
     $ports->apply(new \Paymenter\Extensions\Servers\Domains\Catalogue\FeedObserved($entry->binding,$entry->tld,$costs),$ports->readOffers($q,Context::Staff)[0]->revision);
 }
 
-function activeFixtureStorefront($sellers,$prices,$native,$bindings,$eligibility,$clock): \Paymenter\Extensions\Servers\Domains\Services\Storefront
+function activeFixtureStorefront(AcquisitionOffers $offers,$native,$bindings,$eligibility,$clock): \Paymenter\Extensions\Servers\Domains\Services\Storefront
 {
     // Validate and construct installed routing before replacing its Storefront with this synthetic adapter.
     // A real native holding checkout otherwise inspects the fixed fixture override as an installed route.
@@ -112,7 +105,7 @@ function activeFixtureStorefront($sellers,$prices,$native,$bindings,$eligibility
     $port=new class($native,$bindings,$eligibility,$clock) extends \Paymenter\Extensions\Servers\Domains\Services\Storefront {
         public \Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers $fixtureOffers;
         protected function catalogue(): ?\Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers {return $this->fixtureOffers;}
-    };$port->fixtureOffers=activeFixtureOffers($sellers);return $port;
+    };$port->fixtureOffers=$offers;return $port;
 }
 
 /** Independently declared synthetic OTE facts mirror the current production configuration contract.

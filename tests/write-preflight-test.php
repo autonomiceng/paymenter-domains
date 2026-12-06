@@ -17,14 +17,14 @@ $verifier = new class implements AccountVerifier {
     public function verify(Environment $e, #[SensitiveParameter] array $credentials): string { return 'verified-stable-id'; }
 };
 $registry = new RegistrarRegistry;
-$registry->register('enom', ['token'], $verifier, static function (AccountBinding $b, array $c) use ($state, $query, $clock): FakeRegistrar {
+$registry->register('enom', ['token'], $verifier, static function (AccountBinding $b, array $c) use ($state, $query, $clock, $fixturePorts, $fixtureClock): FakeRegistrar {
     same(0, DB::transactionLevel(), 'Fresh reads outside locks'); $state->calls++;
     $cost = new Money($state->change === 'precision' ? '999999999999999999.000002' : $state->cost, 'USD');
     $balance = new Money($state->change === 'precision' ? '999999999999999999.000001' : ($state->change === 'low' ? '5.99' : '100.00'), $state->change === 'currency' ? 'EUR' : 'USD');
     $observed = $clock->now()->modify($state->change === 'stale' ? '-1 second' : '+0 seconds');
     $quote = new QuoteEvidence($state->change === 'term' ? new Query($query->name, $query->action, 3) : $query,
         $state->change === 'cost' ? null : $cost, CostUnit::TermTotal, 'synthetic', $observed, $clock->now()->modify('+120 seconds'));
-    if ($state->revoke) { fixtureObserveOfferFacts($b,[]); }
+    if ($state->revoke) { fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$b,[]); }
     $reader = new FakeRegistrar($b, new Capabilities($b, []), match ($state->change) {
         'unanswered' => new DriverResult($b, Disposition::Unknown, SendState::Sent, ResultReason::Unresolved),
         'unsupported' => new DriverResult($b, Disposition::Rejected, SendState::DefinitelyUnsent, ResultReason::Unsupported, rejectionBasis: RejectionBasis::DefinitelyUnsent),

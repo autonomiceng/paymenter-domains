@@ -51,7 +51,7 @@ require $runtime.'/tests/Support/mariadb-commerce.php';
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 // Checkout subclasses arrange synthetic offers; locking reads verify the installed adapters instead.
-foreach(['CartAdmission','CheckoutEligibility','Storefront','PayCheck','NativeCatalogue','StaffSettingsWrites','SellerPolicies','PriceCatalogue']as$type){
+foreach(['CartAdmission','CheckoutEligibility','Storefront','PayCheck','NativeCatalogue','StaffSettingsWrites','PriceCatalogue']as$type){
     app()->offsetUnset('Paymenter\\Extensions\\Servers\\Domains\\Services\\'.$type);
 }
 $runtimePorts=new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;

@@ -11,7 +11,7 @@ require __DIR__.'/owner-records.php';
 require __DIR__.'/installed.php';
 require_once __DIR__.'/staff-panel.php';
 require_once __DIR__.'/offline-acquisition.php';
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RuntimePorts, NativeCatalogue, PriceCatalogue, SellerPolicies, RenewalAuthority, RenewalAcceptance, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RuntimePorts, NativeCatalogue, PriceCatalogue, RenewalAuthority, RenewalAcceptance, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RenewalWriter;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAdmission, RenewalCompletion, RenewalExecution};
@@ -23,8 +23,8 @@ installedPanel();
 // Prepare the Enom fixture before installing its runtime read composition.
 // The installed contract must inspect normal adapters, not the arithmetic fixture's injected reader.
 $runtimePrices=new PriceCatalogue(new \Paymenter\Extensions\Servers\Domains\Services\PricingRules);
-$runtimeNative=new NativeCatalogue($runtimePrices);$runtimeSellers=new SellerPolicies($runtimePrices,$readBindings);
-foreach([AccountBindings::class=>$readBindings,NativeCatalogue::class=>$runtimeNative,PriceCatalogue::class=>$runtimePrices,SellerPolicies::class=>$runtimeSellers] as $type=>$value){app()->instance($type,$value);}
+$runtimeNative=new NativeCatalogue($runtimePrices);
+foreach([AccountBindings::class=>$readBindings,NativeCatalogue::class=>$runtimeNative,PriceCatalogue::class=>$runtimePrices] as $type=>$value){app()->instance($type,$value);}
 // Install the real producer and rebuild services after changing the scoped account reader/clock.
 app()->instance(RuntimePorts::class,new RuntimePorts);
 app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);

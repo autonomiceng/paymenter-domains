@@ -21,8 +21,8 @@ same('-$1,234.56',\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::char
 expect(!Route::has('domains.domains.search'), 'Storefront remains dormant before explicit test registration');
 require dirname(__DIR__).'/Domains/routes/web.php';
 extract(commerceFixture(true)); $clock ??= new FakeClock($now);
-$eligibility = activeFixtureEligibility($bindings, $clock, new TransferPrecheck(new Rdap(static fn () => ['status' => 503, 'body' => ''])));
-$store = activeFixtureStorefront($sellers, $prices, $native, $bindings, $eligibility, $clock);
+$eligibility = activeFixtureEligibility($bindings, $clock, $offers, new TransferPrecheck(new Rdap(static fn () => ['status' => 503, 'body' => ''])));
+$store = activeFixtureStorefront($offers, $native, $bindings, $eligibility, $clock);
 $controller = new StorefrontController($store); app()->instance(Storefront::class, $store);
 storefrontViews(); $session = app('request')->session();
 $req = static function (array $input = [], string $method = 'POST', ?App\Models\User $user = null, string $ip = '192.0.2.32') use ($session): Request {
@@ -52,9 +52,9 @@ $key = FormKeys::issue($req(), 'search');
 $check = static fn ($name) => $controller->check($req(['domain' => $name, '_request_key' => $key]));
 same(['com'], array_column($store->endings(), 'tld'), 'Only selected seller ending is published');
 // A TLD that sorts before .com must not take the default, and a forged tld is never searched.
-(static function () use ($controller, $store, $req, $bindings, $sellers, $prices, $native, $now): void {
+(static function () use ($controller, $store, $req, $bindings, $sellers, $prices, $native, $now, $fixturePorts, $fixtureClock): void {
     $policies = Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::class;
-    storefrontCatalogueFixture(compact('bindings', 'prices', 'sellers', 'native', 'now'), ['ai'], [1]);
+    storefrontCatalogueFixture(compact('bindings', 'prices', 'native', 'now', 'fixturePorts', 'fixtureClock'), ['ai'], [1]);
     Illuminate\Support\Facades\Cache::flush();
     $transfer = new Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransferController($store);
     same(['ai', 'com'], array_column($store->endings(), 'tld'), 'Fixture sells a TLD that sorts before .com');
@@ -102,7 +102,7 @@ $product = $native->product($tlds[0], 'register');activeFixtureStops($sellers,$t
 same(null, $store->endings()[0]['register'], 'Owned withdrawal invalidates cached registration');
 activeFixtureStops($sellers,$tlds[0],[]);
 same('$7.80', $store->endings()[0]['register'], 'Owned publication restoration is visible');
-storefrontFixtureEdit($tlds[1],rule:storefrontFixtureRule('9.00','11.00','10.00'));
+storefrontFixtureEdit($fixturePorts,$tlds[1],rule:storefrontFixtureRule('9.00','11.00','10.00'));
 activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $now);
 same('$9.00', $store->endings()[0]['register'], 'Switched selected seller table');
 activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true, $now);
@@ -150,9 +150,8 @@ $termRegistry->register('enom', ['token'], new class implements Paymenter\Extens
 }, static fn ($binding, $credentials) => new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(
     new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($binding, $credentials['token'], 'synthetic', $termWire), ['com']));
 $termBindings = new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($termRegistry);
-activeFixtureOffers($termBindings, activeFixtureOffers($bindings));
-$termEligibility = activeFixtureEligibility($termBindings, $clock);
-$termStore = activeFixtureStorefront($sellers, $prices, $native, $termBindings, $termEligibility, $clock);
+$termEligibility = activeFixtureEligibility($termBindings, $clock, $offers);
+$termStore = activeFixtureStorefront($offers, $native, $termBindings, $termEligibility, $clock);
 foreach ([[1,1,[1]], [2,5,[3]], [4,5,[]]] as [$min,$max,$allowed]) {
     $termWire->min = $min; $termWire->max = $max; $before = $termWire->calls;
     $result = $termStore->check('terms-placeholder.com');
@@ -161,7 +160,7 @@ foreach ([[1,1,[1]], [2,5,[3]], [4,5,[]]] as [$min,$max,$allowed]) {
     same($allowed[0] ?? null, $result['term'] ?? null, 'Search selects the shortest allowed sold term');
     same($before + 1, $termWire->calls, 'Search uses one physical read for all terms');
     foreach ([1,3] as $years) {
-        $selection = activeFixtureOffers($bindings)->selection('com', 'register', $years);
+        $selection = $offers->selection('com', 'register', $years);
         $identity = ['term-test', $min, $years];
         try {
             $token = $termEligibility->observe('terms-placeholder.com', $selection, $identity);
@@ -174,9 +173,8 @@ foreach ([[1,1,[1]], [2,5,[3]], [4,5,[]]] as [$min,$max,$allowed]) {
 }
 
 // The transfer reader swaps only the provider driver; offers stay on the shared active fixture.
-activeFixtureOffers($transferBindings, activeFixtureOffers($bindings));
-$transferEligibility = activeFixtureEligibility($transferBindings, $clock, new TransferPrecheck(new Rdap(static fn () => ['status' => 503, 'body' => ''])));
-$transferController = new StorefrontController(activeFixtureStorefront($sellers, $prices, $native, $transferBindings, $transferEligibility, $clock));
+$transferEligibility = activeFixtureEligibility($transferBindings, $clock, $offers, new TransferPrecheck(new Rdap(static fn () => ['status' => 503, 'body' => ''])));
+$transferController = new StorefrontController(activeFixtureStorefront($offers, $native, $transferBindings, $transferEligibility, $clock));
 App\Models\Server::findOrFail($tlds[0]->server_id)->settings()->create(['key' => 'domains_transfer_endings', 'value' => 'com']);
 $transfer = $transferController->check($req(['domain' => 'transfer-placeholder.com', '_request_key' => $key]))->getData(true);
 same('transferable', $transfer['status'], 'Controller requires independent ordinary transfer proof');
@@ -218,7 +216,7 @@ same($guest, $check('private-placeholder.com')->getData(true), 'D7 private live 
 Illuminate\Support\Facades\DB::table('domains_accounts')->where('id', $holdingAccount->id)->update(['environment' => $holdingEnvironment]);
 Illuminate\Support\Facades\DB::table('domains_domains')->where('id', $domain->id)->update(['server_id' => $tlds[0]->server_id]);
 // Actual native cart hook is explicitly booted only by this fixture.
-$admission = activeFixtureAdmission($native, $sellers, $eligibility); $admission->boot();
+$admission = activeFixtureAdmission($native, $offers, $eligibility); $admission->boot();
 $cart = commerceCart($user); $orderKey = FormKeys::issue($req(), 'order:purchase-placeholder.com');
 $response = $controller->order($req(['domain' => 'purchase-placeholder.com', 'action' => 'register', 'term' => '3', 'quoted_total' => '2860', '_request_key' => $orderKey], user: $user));
 same(route('cart'), $response->getTargetUrl(), 'Neutral handoff reaches native cart');

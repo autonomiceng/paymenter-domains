@@ -20,7 +20,7 @@ commerceReject(fn()=>ComplimentaryAccounts::set($user->id,$other,true,'Approved 
 commerceReject(fn()=>ComplimentaryAccounts::set($user->id,$staff,true,'',$clock));
 ComplimentaryAccounts::set($user->id,$staff,true,'Approved gift',$clock);
 same(true,ComplimentaryAccounts::current($user->id)['enabled'],'Account switch saved');
-$admission=activeFixtureAdmission($native,$sellers,activeFixtureEligibility($bindings,$clock));$admission->boot();
+$admission=activeFixtureAdmission($native,$offers,activeFixtureEligibility($bindings,$clock, $offers));$admission->boot();
 $binder=new InvoiceBinding($admission,$native,$clock);$binder->boot();app()->instance(InvoiceBinding::class,$binder);
 (new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
 $product=$native->product($tlds[0],'register');$hosting=commerceHosting();

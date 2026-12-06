@@ -71,13 +71,13 @@ DB::table('plans')->whereNotIn('priceable_id', Product::pluck('id'))->delete();
 DB::table('prices')->whereNotIn('plan_id', Plan::pluck('id'))->delete();
 DB::table('domains_prices')->where('tld', 'com')->delete(); DB::table('domains_tlds')->where('tld', 'com')->delete();
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
-$clock = new FakeClock($now);
+$seedOffers = $offers; $clock = new FakeClock($now);
 // Every ending above carries independently known synthetic facts/costs from the real Writer seed.
 // Native products/plans are cloned explicitly to keep setup bounded at 599 endings.
 $ports = new Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts(new Paymenter\Extensions\Servers\Domains\Catalogue\Projection($native),
     $clock, $bindings, static fn () => null, static fn () => true);
 $offers = new Paymenter\Extensions\Servers\Domains\Services\AcquisitionOffers($ports, $bindings, $native);
-$store = new class($native, $bindings, activeFixtureEligibility($bindings, $clock), $clock) extends Storefront { use OfferCommerceRoute; };
+$store = new class($native, $bindings, activeFixtureEligibility($bindings, $clock, $seedOffers), $clock) extends Storefront { use OfferCommerceRoute; };
 $store->fixtureOffers = $offers;
 
 app()->instance(Storefront::class, $store); app()->instance(Clock::class, $clock);
