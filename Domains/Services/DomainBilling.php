@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use App\Models\{Invoice, User};
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock, Renewal\BillingCalendar, Renewal\PaymentClearance};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
@@ -23,7 +23,11 @@ final class DomainBilling
         if ($actor && (int)$actor->id !== (int)$seed->user_id) { throw new \DomainException('Domain renewal is unavailable.'); }
         $late = $this->lateQuote($seed, $actor !== null, $years);
         if ($late === MoneyOutcome::Deferred) { return null; }
-        $issue = function (array $l) use ($actor, $years, $late): ?Invoice {
+        // A replacement waits until AE has no payment open on the debt it replaces; scheduled billing retries later.
+        $open = 'A payment on the earlier renewal invoice is still open. Try again later.';
+        $clearance = PaymentClearance::clear((int) $seed->user_id, RenewalCycles::replaced($seed, $seed->operations()->where('action', 'renew')->get()));
+        if ($clearance === null) { return $actor ? throw new \DomainException($open) : null; }
+        $issue = function (array $l) use ($actor, $years, $late, $clearance, $open): ?Invoice {
             $d = $l['domain']; $s = $l['service'];
             if ($l['identity_source']['kind'] === 'adoption') { HoldingAnchor::resolve($l); }
             if ($actor && (int) $actor->id !== (int) $l['user']->id) { throw new \DomainException('Domain renewal is unavailable.'); }
@@ -43,6 +47,7 @@ final class DomainBilling
                 return self::existingInvoice($existing, $l, $years);
             }
             $key = RenewalCycles::next($l);
+            if (!$clearance->allows($l, RenewalCycles::replaced($d, $l['operations']))) { return $actor ? throw new \DomainException($open) : null; }
             $years ??= 1;
             // Scheduled renewals stay annual; longer terms are owner requests only.
             if ($actor === null && $years !== 1) { throw new \DomainException('Scheduled renewals are annual.'); }
@@ -99,12 +104,12 @@ final class DomainBilling
             });
             return $invoice->fresh();
         };
-        if ($actor !== null) { return FreshTransaction::run(fn () => $issue(HoldingLocks::take($seed, catalogue: $this->catalogue))); }
+        if ($actor !== null) { return ($clearance->transaction())(fn () => $issue(HoldingLocks::take($seed, catalogue: $this->catalogue))); }
         $decision = MoneyDecisions::run(new MoneyRequest($seed, self::KIND, $domainId), function (array $l) use ($issue): ?Invoice {
             // An explicit composition reads the same already locked catalogue rows as the native entry point.
             if ($this->catalogue !== null) { $l['offer'] = $this->catalogue->holding(AccountBindings::binding($l['account']), $l['tld'], $l['prices']); }
             return $issue($l);
-        });
+        }, $clearance->transaction());
         if ($decision->error !== null) { throw $decision->error; }
         return $decision->value;
     }

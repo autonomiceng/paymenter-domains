@@ -203,6 +203,43 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
 }
 same([], $replacementFailures, 'Settled early replacements: '.json_encode($replacementFailures));
 
+// AE can hold a payment with no native row yet. Retirement, expiry, early close and a receipt close wait until AE cancels
+// it, and each write and replacement rechecks under AE's owner scope. Other invoices are never cancelled.
+MoneyReceiptGateway::$cancelledInvoices=[];MoneyReceiptGateway::$openChecks=[];$closing=[];
+foreach(['retire'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','early'=>'2027-09-26T12:00:00Z'] as $path=>$time){
+    [$open,$od,,$oi]=$makeRenewal(placeholderComFixtureName('clearance-'.$path.'-placeholder.com'),false,1,false,
+        $path==='early'?static function()use($clock,$time):void{$clock->instant=new DateTimeImmutable($time);}:null);
+    $clock->instant=new DateTimeImmutable($time);$closing[]=(int)$oi->id;
+    if($path==='early'){$oi->refresh()->update(['status'=>'cancelled']);}
+    $run=match($path){'retire'=>static function()use($cycles,$open):void{try{$cycles->retireUnpaid($open->id);}catch(DomainException){}},
+        'expire'=>static fn()=>$cycles->expireUnpaid($od->id),'early'=>static fn()=>$cycles->closeEarlyUnpaid($od->id)};
+    $seen=static fn()=>serialize([$open->fresh()->getRawOriginal(),$oi->fresh()->status]);
+    MoneyReceiptGateway::$openPayments[$oi->id]='kept';$before=$seen();$run();
+    same($before,$seen(),'An open AE payment with no native row blocks the close: '.$path);
+    MoneyReceiptGateway::$openPayments[$oi->id]='cancellable';$run();
+    same(['cancelled','rejected'],[$oi->fresh()->status,$open->fresh()->state],'Once AE cancels it the close proceeds: '.$path);
+}
+// A returned receipt closes early debt only after AE cancels its other payment, and a replacement only then.
+$earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
+[$early,$holding,,$original]=$makeRenewal(placeholderComFixtureName('clearance-race-placeholder.com'),false,1,false,static function()use($clock,$earlyTime):void{$clock->instant=$earlyTime;});
+$clock->instant=$earlyTime;$closing[]=(int)$original->id;$sweep=new Refunds($clock);$account=Account::where('server_id',$early->server_id)->sole();
+MoneyReceiptGateway::$openPayments[$original->id]='kept';$original->refresh()->update(['status'=>'cancelled']);$before=$cash();
+ExtensionHelper::addPayment($original,null,'1.00','0.00','clearance-race');$sweep->creditRetired($account);
+same(['awaiting_payment',$before],[$early->fresh()->state,$cash()],'An open AE payment keeps the receipt close waiting');
+MoneyReceiptGateway::$openPayments[$original->id]='cancellable';$sweep->creditRetired($account);
+same(['rejected',$before+100],[$early->fresh()->state,$cash()],'Once AE cancels it the receipt closes and returns once');
+// A payment AE starts right after the cancel is caught by the recheck under the owner scope, never beside a replacement.
+MoneyReceiptGateway::$afterCancel=static function(int $id):void{MoneyReceiptGateway::$openPayments[$id]='kept';};$checks=count(MoneyReceiptGateway::$openChecks);
+commerceReject(fn()=>$billing->invoice($holding->id,$user));
+same([[(int)$original->id,1,(int)$user->id]],array_slice(MoneyReceiptGateway::$openChecks,$checks),'The replacement rechecks the old invoice under the owner scope');
+same(1,$holding->operations()->where('action','renew')->count(),'No replacement beside an open payment');
+unset(MoneyReceiptGateway::$openPayments[$original->id]);$billing->invoice($holding->id,$user);
+same(2,$holding->operations()->where('action','renew')->count(),'The cleared debt gets one replacement');
+[$payable,,,$payableInvoice]=$makeRenewal(placeholderComFixtureName('clearance-payable-placeholder.com'),false);
+ExtensionHelper::addPayment($payableInvoice,null,$payable->amount,'0.00','clearance-payable');
+same($closing,array_values(array_unique(MoneyReceiptGateway::$cancelledInvoices)),'AE cancels payments only on debt being closed or replaced');
+same([],array_filter(MoneyReceiptGateway::$openChecks,static fn($c)=>$c[1]!==1||$c[2]!==(int)$user->id),'Every recheck runs inside the owner scope at the HoldingLocks level');
+
 // Rejected receipt rerouting must not close the target invoice as a side effect.
 [$target,$td,$tb,$ti]=$makeRenewal(placeholderComFixtureName('cancelled-payment-rerouting-placeholder.com'),false);
 $ti->update(['status'=>'cancelled']);$routed=$ni->transactions()->sole();$routed->invoice_id=$ti->id;

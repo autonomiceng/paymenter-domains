@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, Transition};
-use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport, Renewal\BillingCalendar, Renewal\PaymentClearance};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
@@ -46,6 +46,13 @@ final readonly class RenewalCycles
             }
         }
         return $cycle->isEmpty() ? $key : $key.':replacement:'.$cycle->count();
+    }
+    /** Invoices a replacement leaves behind: every request on this expiry once the latest is closed. */
+    public static function replaced(Domain $d, \Illuminate\Support\Collection $operations): array
+    {
+        if (!$d->provider_expires_at) { return []; }
+        $key = self::key($d); $cycle = $operations->filter(fn ($op) => $op->operation_key === $key || str_starts_with($op->operation_key, $key.':replacement:'))->sortBy('id');
+        return $cycle->isNotEmpty() && self::replacementCandidate($cycle->last(), $d) ? $cycle->pluck('invoice_id')->filter()->all() : [];
     }
     /** A retained retirement can reach cycle selection; its current money proof is checked there. */
     public static function replacementCandidate(Operation $op, Domain $d): bool
@@ -120,26 +127,30 @@ final readonly class RenewalCycles
     public function retireUnpaid(int $id): Operation
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        return FreshTransaction::run(function () use ($seed, $id): Operation {
-            $l = HoldingLocks::take($seed); $op = $l['operations']->firstWhere('id', $id);
-            if (!self::canRetireUnpaid($op, $l)) { throw new \DomainException('Unpaid terminal proof unavailable.'); }
-            return self::retireLocked($op, $l, 'Unpaid renewal cancelled', $this->clock);
+        return $this->retirePicked($seed, static fn (Operation $op): bool => (int) $op->id === $id, 'Unpaid renewal cancelled')[0]
+            ?? throw new \DomainException('Unpaid terminal proof unavailable.');
+    }
+    /** Retires the unpaid renewals $pick selects once AE has no payment open on them. An advisory read names the invoices
+     * to clear; the locked pass retires only renewals still eligible and still clear, so an open payment defers its renewal.
+     * @return list<Operation> */
+    private function retirePicked(Domain $seed, \Closure $pick, string $reason): array
+    {
+        $eligible = static fn (array $l) => $l['operations']->filter(static fn ($op) => $pick($op, $l) && self::canRetireUnpaid($op, $l))->values();
+        $clearance = PaymentClearance::clear((int) $seed->user_id, $eligible(HoldingLocks::take($seed, advisory: true))->pluck('invoice_id'));
+        return $clearance === null ? [] : ($clearance->transaction())(function () use ($seed, $eligible, $clearance, $reason): array {
+            $l = HoldingLocks::take($seed);
+            return $eligible($l)->filter(fn ($op) => $clearance->allows($l, [$op->invoice_id]))
+                ->map(fn ($op) => self::retireLocked($op, $l, $reason, $this->clock))->values()->all();
         });
     }
     /** Local expiry cleanup, independent of renewal preferences and billing switches. */
     public function expireUnpaid(int $domainId): void
     {
-        OperationClaims::outside(); $seed = Domain::findOrFail($domainId);
-        if (!DomainBilling::expired($seed, $this->clock->now())) { return; }
+        OperationClaims::outside(); $seed = Domain::findOrFail($domainId); $now = $this->clock->now();
+        if (!DomainBilling::expired($seed, $now)) { return; }
         // Expired holdings stay in the cursor; take row locks only when an unpaid renewal may remain.
         if (!$seed->operations()->where('action', 'renew')->whereIn('state', ['awaiting_payment', 'queued', 'held'])->exists()) { return; }
-        FreshTransaction::run(function () use ($seed): void {
-            $l = HoldingLocks::take($seed);
-            if (!DomainBilling::expired($l['domain'], $this->clock->now())) { return; }
-            foreach ($l['operations'] as $op) {
-                if (self::expiredInvoice($op, $this->clock->now()) && self::canRetireUnpaid($op, $l)) { self::retireLocked($op, $l, 'Domain expired', $this->clock); }
-            }
-        });
+        $this->retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now), 'Domain expired');
     }
     /** Late invoices keep their own precise deadline, rather than immediately closing at the old expiry. */
     public static function expiredInvoice(Operation $op, \DateTimeImmutable $now): bool
@@ -153,13 +164,8 @@ final readonly class RenewalCycles
         // Every domain passes here each sweep; take row locks only when an old unpaid renewal exists.
         $closable = fn ($q) => $q->where('created_at', '<=', $cutoff)->orWhereIn('invoice_id', Invoice::where('status', 'cancelled')->select('id'));
         if (!$seed->operations()->where('action', 'renew')->where('state', 'awaiting_payment')->where($closable)->exists()) { return; }
-        FreshTransaction::run(function () use ($seed, $now, $cutoff): void {
-            $l = HoldingLocks::take($seed);
-            foreach ($l['operations'] as $op) {
-                $cancelled = $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'cancelled';
-                if (($op->created_at <= $cutoff || $cancelled) && self::early($op, $now) !== null && self::canRetireUnpaid($op, $l)) { self::retireLocked($op, $l, self::EARLY_REASON, $this->clock); }
-            }
-        });
+        $this->retirePicked($seed, static fn ($op, $l) => ($op->created_at <= $cutoff || $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'cancelled')
+            && self::early($op, $now) !== null, self::EARLY_REASON);
     }
     /** Due date of a renewal invoice nobody has paid while its issue date is still ahead. */
     public static function early(Operation $op, ?\DateTimeImmutable $now = null): ?string

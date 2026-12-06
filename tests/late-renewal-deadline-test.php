@@ -72,4 +72,17 @@ $cycles->expireUnpaid($processingDomain->id);$refunds->closeRefused($account);$r
 same(['pending','awaiting_payment','processing',100,0],[$processingInvoice->fresh()->status,$processingOp->fresh()->state,$processingInvoice->transactions()->sole()->status->value,$cash(),$state->writes-$sent],'An unsettled partial receipt stays held without a return or registrar send');
 expect(\Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('operation_id',$processingOp->id)->where('code','funds_wait_review')->whereNull('resolved_at')->exists(),'Unsettled partial payment uses the existing funds deadline review');
 
+// AE can hold a payment with no native row yet: the frozen cutoff closes the part-paid debt only after AE cancels it.
+require __DIR__.'/Support/money-receipt.php';class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
+Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic open payment','type'=>'gateway','enabled'=>true]);
+[$openDomain]=$holder('recheck-open-ae-payment');Cache::flush();
+$openInvoice=$lateBilling->invoice($openDomain->id,$user,1);$openOp=Operation::where('invoice_id',$openInvoice->id)->sole();
+\App\Helpers\ExtensionHelper::addPayment($openInvoice,null,'1.00','0.00','open-ae-partial');MoneyReceiptGateway::$openPayments[$openInvoice->id]='kept';
+$clock->instant=new DateTimeImmutable($openOp->policy['renewal']['late']['deadline']);$cashBefore=$cash();
+$cutoff=static function()use($cycles,$refunds,$account,$openDomain,$openInvoice,$openOp,$cash):array{$cycles->expireUnpaid($openDomain->id);$refunds->closeRefused($account);$refunds->retryPending();
+    return [$openInvoice->fresh()->status,$openOp->fresh()->state,$cash(),\Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('operation_id',$openOp->id)->where('code','funds_wait_review')->exists()];};
+same(['pending','awaiting_payment',$cashBefore,false],$cutoff(),'An open AE payment keeps the cutoff closure waiting, with no staff review');
+MoneyReceiptGateway::$openPayments[$openInvoice->id]='cancellable';
+same(['cancelled','rejected',$cashBefore+100,false],$cutoff(),'Once AE cancels it the cutoff closes and returns the settled dollar once');
+
 echo "Late renewal account pause, exact deadline return, original admission and one debit passed\n";$nativeSuccessful=true;

@@ -30,8 +30,8 @@ foreach(['manual','stop','service','domain','cutoff','calendar'] as $gate){
         DB::table('invoices')->where('id',$invoice->id)->update(['status'=>$state==='held'?'pending':$state]);
         DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$expected['state']]);$unchanged=$ledger();
         $expired=$gate==='cutoff'&&in_array($state,['pending','held'],true);
-        same($expired?['status'=>'cancelled']:$expected['result'],$owners->present($d->fresh())->renewNow,'Retained '.$state.' survives '.$gate);
-        $html=$page($d);same(1,substr_count($html,'>'.($expired?'Invoice cancelled':$expected['heading']).'<'),'One retained heading: '.$state.' '.$gate);
+        same($expired?['status'=>'review']:$expected['result'],$owners->present($d->fresh())->renewNow,'Retained '.$state.' survives '.$gate);
+        $html=$page($d);same(1,substr_count($html,'>'.($expired?$cycleStates['held']['heading']:$expected['heading']).'<'),'One retained heading: '.$state.' '.$gate);
         expect(!str_contains($html,'Create invoice'),'Retained cycle has no new request: '.$state.' '.$gate);
         same($unchanged,$ledger(),'Retained presentation is read-only: '.$state.' '.$gate);
     }
@@ -81,7 +81,7 @@ foreach(['processing','auto_pay_uncertain','pending','uncertain','retireable','c
     if(in_array($case,['pending','uncertain','cancelled_native_uncertain'],true)){DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$case==='cancelled_native_uncertain'?'uncertain':$case]);}
     if(str_starts_with($case,'cancelled_native')){DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'cancelled']);}
     // A cancelled invoice whose renewal reached the registrar stays under review until proven unsent.
-    $expected=in_array($case,['retireable','cancelled_native'],true)?'cancelled':'review';$unchanged=$ledger();
+    $expected=$case==='cancelled_native'?'cancelled':'review';$unchanged=$ledger();
     foreach([1,2] as $pass){
         $label=$case.':'.$pass;$html=$page($d);
         $expiryExpected[$label]=[['status'=>$expected],$expected==='cancelled'?1:0,$expected==='review'?1:0];

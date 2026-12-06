@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\{Cache,DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearance;
 /** Acquisition funds deadline and the existing provider-safe renewal boundary. No provider I/O. */
 final class FundsWaits
 {
@@ -105,9 +106,12 @@ final class FundsWaits
     {
         try{
             if(!self::due($op,$now)){return;}
-            $decision=MoneyDecisions::run(new MoneyRequest($op->domain()->firstOrFail(),self::KIND,(int)$op->id),function(array $l)use($op,$now):?bool {
+            // A paid renewal closes only once AE has no payment open on it; an open one stays due for the next sweep.
+            $seed=$op->domain()->firstOrFail();$paid=fn(Operation $op)=>$op->action==='renew'&&$op->funding_basis==='paid_invoice'?[$op->invoice_id]:[];
+            if(!$clearance=PaymentClearance::clear((int)$seed->user_id,$paid($op))){return;}
+            $decision=MoneyDecisions::run(new MoneyRequest($seed,self::KIND,(int)$op->id),function(array $l)use($op,$now,$clearance,$paid):?bool {
                 $current=$l['operations']->firstWhere('id',$op->id);
-                if(!$current||!self::due($current,$now,true)){return null;}
+                if(!$current||!self::due($current,$now,true)||!$clearance->allows($l,$paid($current))){return null;}
                 if($current->action==='renew'){
                     self::closeRenewal($current,$l,$now);
                     return true;
@@ -122,7 +126,7 @@ final class FundsWaits
                 $l['domain']->update(['status'=>$current->action==='transfer'?'transfer_rejected':'registration_rejected']);
                 if($current->funding_basis==='complimentary'){NativeDomainGuard::terminal($l,$current);}
                 return true;
-            });
+            },$clearance->transaction());
             if($decision->outcome===MoneyOutcome::Deferred){return;}
             if($decision->error){throw $decision->error;}
             if($decision->value!==true){return;}

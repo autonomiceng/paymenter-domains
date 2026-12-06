@@ -22,6 +22,18 @@ final readonly class StripeGateway
         }
         return new self($gateway);
     }
+    /** Only renewal clearance needs these two methods, so receipt returns keep working without them. */
+    public static function clearing(Gateway $row): self
+    {
+        $gateway=self::resolve($row);
+        foreach(['withReceiptScope','cancelInvoicePayments','invoicePaymentOpen'] as $method){
+            if(!method_exists($gateway,$method)||!is_callable([$gateway,$method])){throw new \DomainException('Stripe payment owner needs review.');}
+        }
+        return new self($gateway);
+    }
+    /** Outside transactions: true only when no payment remains open on the invoice. False defers, even after a success. */
+    public function cancel($invoice): bool { return $this->gateway->cancelInvoicePayments($invoice)===true; }
+    public function open($invoice): bool { return (bool)$this->gateway->invoicePaymentOpen($invoice); }
     public function consent($user): bool { return (bool)$this->gateway->autoPayDefault($user); }
     public function prepare($invoice,$receipt): mixed { return $this->gateway->prepareReceiptReturn($invoice,$receipt); }
     public function scope($owner,$work): mixed { return $this->gateway->withReceiptScope($owner,$work); }

@@ -177,6 +177,21 @@ $cases['retry-history']=static function()use($fixed):void {extract($fixed);
     same([$before,'paid','rejected','succeeded'],[$cash($owner),$invoice->fresh()->status,$first->fresh()->state,$child->fresh()->state],'Money, invoice and both attempts stay as they were');
 };
 
+// AE can hold a payment with no native row yet: confirmation waits until AE cancels it, then closes the unpaid renewal.
+$cases['open-payment']=static function()use($fixed):void {extract($fixed);
+    $pin();
+    Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic open payment','type'=>'gateway','enabled'=>true]);
+    MoneyReceiptGateway::$openPayments=[(int)$invoice->id=>'kept'];MoneyReceiptGateway::$cancelledInvoices=[];MoneyReceiptGateway::$openChecks=[];
+    $seen=static fn()=>serialize([$renewal->fresh()->getRawOriginal(),$invoice->fresh()->status,$d->fresh()->status]);$before=$seen();
+    $result=$confirm();
+    same([MoneyOutcome::Failed,HoldingDeparture::PAYMENT_PROCESSING,$before],[$result->outcome,$result->error?->block['line']??null,$seen()],'An open AE payment blocks confirmation and changes nothing');
+    MoneyReceiptGateway::$openPayments[(int)$invoice->id]='cancellable';
+    same(MoneyOutcome::Applied,$confirm()->outcome,'Once AE cancels it the departure confirms');
+    same(['cancelled','rejected','departed'],[$invoice->fresh()->status,$renewal->fresh()->state,$d->fresh()->status],'The unpaid renewal closes with the departure');
+    same([[(int)$invoice->id,(int)$invoice->id],[[(int)$invoice->id,1,$owner]]],[MoneyReceiptGateway::$cancelledInvoices,MoneyReceiptGateway::$openChecks],
+        'AE cancels only the closing invoice outside the decision, and the decision rechecks it under the owner scope');
+    MoneyReceiptGateway::$openPayments=[];
+};
 // A paid renewal refunded outside Domains departs with a zero credit and its email.
 $cases['zero-credit']=static function()use($fixed,$fixture):void {extract($fixed);
     $pin();

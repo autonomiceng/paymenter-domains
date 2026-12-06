@@ -37,6 +37,21 @@ invoice money projections use `receiptLedgerProjection` and `receiptReversalProj
 locked writers use `receiptLedger`. A known AE Stripe row with an incomplete contract does not prove zero
 or authorize money. Display paths remain advisory even inside an enclosing transaction.
 
+## Renewal payment clearance
+
+AE Stripe can hold a payment on an invoice before any native payment row exists, so native rows alone never prove
+renewal debt unpaid. `Renewal\PaymentClearance` closes or replaces renewal debt only after AE has no payment open on it.
+
+- Outside every transaction, `clear()` finds the configured AE Stripe row, disabled or deleted rows too, and calls
+  `cancelInvoicePayments` on each invoice the write would close or leave behind. Anything but `true` defers. A configured
+  row that cannot be resolved, or lacks the method, throws and never counts as cleared.
+- The write opens AE's `withReceiptScope` as its outer transaction and takes HoldingLocks inside it. `allows()` then
+  rechecks the same owner row, that each invoice was cleared, and `invoicePaymentOpen`, with no HTTP. Money decisions
+  check again on every contention retry.
+- With no AE Stripe row at all, the native payment proofs decide alone inside a Domains transaction.
+- Callers: unpaid retirement, expiry, early close, departure, the funds cutoff, a receipt on a cancelled renewal and a
+  replacement issue. Owner pages show a pending invoice past its deadline as under review until it really closes.
+
 ## Reversed receipts and outside-gateway credit (P05)
 
 `Money\Returns\ReceiptReversals::forInvoice(Invoice $invoice): array` combines the configured
