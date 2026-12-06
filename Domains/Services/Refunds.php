@@ -43,7 +43,7 @@ final readonly class Refunds
         RefundProof::requireUnsent($op, $l['domain']); RefundPayment::requireLine($op, $l);
         if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $departure, $prepared)) { $review?->record($l); return null; }
         $payments = RefundPayment::lateUncredited($op, $l); $minor = array_sum(array_column($payments, 'amount_minor'));
-        if ($minor <= 0) { if($review){throw new \DomainException('No pending account credit. Reload this page.');} return null; }
+        if ($minor <= 0) { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} return null; }
         $credit = $l['credit'] ?? new Credit(['user_id' => $l['user']->id, 'currency_code' => 'USD', 'amount' => '0.00']);
         $credit->amount = PricingRule::decimal(PricingRule::minor((string) $credit->amount) + $minor); $credit->save();
         $late = ['payments' => $payments, 'amount' => PricingRule::decimal($minor), 'currency' => 'USD', 'to' => 'account_credit',
@@ -208,7 +208,8 @@ final readonly class Refunds
             try { if ($this->creditCancelledRenewal((int) $row->id) !== null) { $credited[] = (int) $row->domain_id; } }
             catch (\Throwable $e) {
                 // The payment stays recorded; staff see the existing money-return check, and later sweeps keep trying.
-                try { RefundRepairs::failed((int)$row->id,$this->clock->now()->getTimestamp(),receipt:true); }
+                // Contention alone is retried by the next sweep and is not a repair.
+                try { if (!MoneyDecisions::contention($e)) { RefundRepairs::failed((int)$row->id,$this->clock->now()->getTimestamp(),receipt:true); } }
                 catch (\Throwable) { /* An alert that cannot be written cannot stop the remaining receipts. */ }
                 try { logger()->warning('Domains renewal receipt credit stays with staff.', ['operation_id' => (int) $row->id, 'exception_class' => $e::class]); }
                 catch (\Throwable) { /* Logging cannot stop the remaining renewals. */ }
