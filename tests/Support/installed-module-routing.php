@@ -2,14 +2,12 @@
 // Normal installed adapters around independent synthetic account/offer evidence.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-function installedModuleRouting($bindings,$clock,$fixturePorts,$fixtureClock,$precheck): array
+function installedModuleRouting($bindings,$precheck): array
 {
     $namespace='Paymenter\\Extensions\\Servers\\Domains\\Services\\';
     $prices=new \Paymenter\Extensions\Servers\Domains\Services\PriceCatalogue(new \Paymenter\Extensions\Servers\Domains\Services\PricingRules);
     $native=new \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue($prices);
-    $sellers=new \Paymenter\Extensions\Servers\Domains\Services\SellerPolicies($prices,$bindings);
-    activeFixturePorts($sellers,$fixturePorts,$fixtureClock);
-    foreach(['AccountBindings'=>$bindings,'PriceCatalogue'=>$prices,'NativeCatalogue'=>$native,'SellerPolicies'=>$sellers,'TransferPrecheck'=>$precheck] as $type=>$value){app()->instance($namespace.$type,$value);}
+    foreach(['AccountBindings'=>$bindings,'PriceCatalogue'=>$prices,'NativeCatalogue'=>$native,'TransferPrecheck'=>$precheck] as $type=>$value){app()->instance($namespace.$type,$value);}
     config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
         'domains.enom_writes.registration'=>true,'domains.enom_writes.renewal'=>true,'domains.enom_writes.transfer'=>true]);
     // Explicit local fixture premise; never inferred from the read reply or staff sales intent.
@@ -24,7 +22,7 @@ function installedModuleRouting($bindings,$clock,$fixturePorts,$fixtureClock,$pr
     foreach(['RuntimePorts','RuntimeWork','CheckoutEligibility','CartAdmission','InvoiceBinding','HolderPricing','OwnedDomains','NativePresenter'] as $type){app()->forgetInstance($namespace.$type);}
     \Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
     (new \Paymenter\Extensions\Servers\Domains\Domains)->boot();
-    return [$prices,$native,$sellers];
+    return [$prices,$native];
 }
 
 /** Synthetic financial ports retain the real installed scheduler producer. */

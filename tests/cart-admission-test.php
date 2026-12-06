@@ -27,7 +27,7 @@ $user = commerceUser(); $cart = commerceCart($user); $product = $native->product
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
 $pinned=[$clock->now(),Carbon\Carbon::getTestNow(),Carbon\CarbonImmutable::getTestNow()];
 $pin=static function()use($clock,$pinned):void{[$clock->instant,$mutable,$immutable]=$pinned;Carbon\Carbon::setTestNow($mutable);Carbon\CarbonImmutable::setTestNow($immutable);nativeCaseUlids('CS');};
-$fixed=compact('native','sellers','bindings','prices','now','tlds','reads','clock','ports','offers','fixturePorts','fixtureClock','adapter','invoiceBinding','user','cart','product','pin');
+$fixed=compact('native','bindings','prices','now','tlds','reads','clock','ports','offers','fixturePorts','fixtureClock','adapter','invoiceBinding','user','cart','product','pin');
 
 $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pin();
     same('domain', $adapter->fields($product)[0]['name'], 'Neutral native domain checkout field');
@@ -71,10 +71,10 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
     same($beforeReads + 1, $reads->calls, 'Repeated requests cost no extra registrar reads');
 
     $clock->instant = $now; $cart = commerceCart($user); $line = commerceAdd($cart, $product, placeholderComFixtureName('seller-change-placeholder.com'));
-    activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $now); commerceCheckout($user, $cart);
+    activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true); commerceCheckout($user, $cart);
     same(3, Order::count(), 'Seller switch invalidates old link and receipt');
     commerceReject(static fn () => commerceAdd(commerceCart($user), $product, placeholderComFixtureName('old-link-placeholder.com')));
-    activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true, $now);
+    activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[0]->server_id, true, true);
     $cart = commerceCart($user); $line = commerceAdd($cart, $product, placeholderComFixtureName('quantity-placeholder.com'));
     foreach ([['quantity' => 2], ['quantity' => 1.5], ['checkout_config' => ['domain' => ['bad']]], ['config_options' => [['option_id' => 1]]]] as $bad) {
         commerceReject(static function () use ($line, $bad): void { $copy = $line->fresh(); $copy->fill($bad)->save(); });
@@ -254,5 +254,5 @@ $cases['contact']=static function()use($fixed):void{extract($fixed);$pin();
     same($before[0]+2,Order::count(),'Partial-account commerce fixtures still submit a complete order contact');
     same(1,$partialUser->properties()->count(),'Generated fixture contacts do not save missing account details');
 };
-nativeFixtureCases($cases, compact('clock','reads','adapter','invoiceBinding','user','cart','product','sellers','native','prices','bindings','ports','offers','fixturePorts','fixtureClock','tlds'));
+nativeFixtureCases($cases, compact('clock','reads','adapter','invoiceBinding','user','cart','product','native','prices','bindings','ports','offers','fixturePorts','fixtureClock','tlds'));
 $nativeSuccessful = true; echo "Native cart batch admission, mixed invoices, stale selections and eligibility refusals passed.\n";

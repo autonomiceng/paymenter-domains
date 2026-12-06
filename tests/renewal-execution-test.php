@@ -12,7 +12,7 @@ $tx = $invoice->transactions()->sole(); commerceReject(fn () => $tx->update(['am
 $oldId = $tx->id; $tx->id += 999; commerceReject(fn () => $tx->delete()); $tx->id = $oldId;
 $before = serialize(DB::table('invoices')->get()); $items = serialize(DB::table('invoice_items')->get());
 $settings = $product->server->settings(); $settings->updateOrCreate(['key' => 'domains_manual_renewals_enabled'], ['value' => false, 'type' => 'boolean']);
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $now);
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 $tlds[0]->update(tldColumns(['enabled' => false, 'renew_enabled' => false],$tlds[0]));
 // A database error reading registrar settings reaches the caller as an error, never a renewal refusal or hold.
 $broken = 1; DB::listen(static function ($query) use (&$broken): void {

@@ -5,10 +5,10 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation, SalesPolicy};
 
 // Bootstrap-free: checkout and adopted-holding fixtures can share these assertions.
-function scenarioSwitch($sellers, $clock, ?int $server): void
+function scenarioSwitch(\Paymenter\Extensions\Servers\Domains\Catalogue\CallerPorts $fixturePorts, ?int $server): void
 {
     $policy = SalesPolicy::where('tld', 'com')->sole();
-    activeFixtureSeller($sellers,'com', $policy->revision, $server, $server !== null, $server !== null, $clock->now());
+    activeFixtureSeller($fixturePorts,'com', $policy->revision, $server, $server !== null, $server !== null);
 }
 function scenarioMoney(): array
 {

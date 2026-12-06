@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier,ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Capabilities,CostUnit,Disposition,DriverResult,Environment,Evidence,Money,QuoteEvidence,RequestBudget,RequestContext,RequestOrigin,ResultReason,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, OperationClaims, RenewalAcceptance, RuntimePorts, RuntimeWork, TransferInputs, Refunds, WriteAcceptance, WriteFeatures, NativeCatalogue, PriceCatalogue, SellerPolicies, CartAdmission, CheckoutEligibility, InvoiceBinding, TransferPrecheck, Rdap};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, OperationClaims, RenewalAcceptance, RuntimePorts, RuntimeWork, TransferInputs, Refunds, WriteAcceptance, WriteFeatures, NativeCatalogue, PriceCatalogue, CartAdmission, CheckoutEligibility, InvoiceBinding, TransferPrecheck, Rdap};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar;
 use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
@@ -30,7 +30,7 @@ $reader=static function($b)use($clock,$state){
 $registry->register('enom',['uid','token'],$verify,$reader,null,false,$reader);
 $auth=new AccountBindings($registry);$auth->configure($binding->serverId,'enom',Environment::Test,['uid'=>'account-enom','token'=>'SYNTHETIC-WIRE-TOKEN']);
 require_once __DIR__.'/installed-module-routing.php';
-[$prices,$native,$sellers]=installedModuleRouting($auth,$clock,$ports,activeFixtureClock($sellers),$precheck);
+[$prices,$native]=installedModuleRouting($auth,$precheck);
 expect(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::acceptsRegistrationProtocol($binding,\Paymenter\Extensions\Servers\Domains\Registrars\Enom\RuntimeFactory::registrationAcceptance($binding)),'Exchange uses the compiled environment route');
 Paymenter\Extensions\Servers\Domains\Services\BalanceReads::record($binding,new Money('100.00','USD'),$clock->now(),'manual');
 Illuminate\Support\Facades\Queue::fake();
@@ -47,7 +47,7 @@ $setting=App\Models\Server::find($binding->serverId)->settings()->where('key','d
 DB::table('settings')->where('id',$setting->id)->update(['value'=>'invalid-ciphertext']);$factory();
 $ports=installedRuntimePorts();$ports->register($binding->fingerprint,$factory);expect($ports->accepted($account),'Pure readiness needs no plaintext');
 DB::table('settings')->where('id',$setting->id)->update(['value'=>$raw]);
-$auth->setProcessing($binding->serverId,true,static fn()=>null);activeFixtureRepublish($sellers,$tlds[0]);
+$auth->setProcessing($binding->serverId,true,static fn()=>null);activeFixtureRepublish($fixturePorts,$fixtureClock,$tlds[0]);
 app()->instance(RuntimePorts::class,$ports);$limiter=new AccountReadBudget($clock,48);app()->instance(ReadLimiter::class,$limiter);
 $inputs=new TransferInputs($clock,new Refunds($clock));
 $new=static function(string $name,string $action='register')use($user,$native,$tlds,$clock,$state,$inputs):Operation {

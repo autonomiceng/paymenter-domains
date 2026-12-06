@@ -159,7 +159,7 @@ same($d->id, $page->get('adoptedId'), 'Page receives the committed domain');
 same(null, $page->get('refusal'), 'Adoption succeeds without refusal');
 same(1, Domain::count(), 'Wizard uses real confirmer'); same($calls+4, count($wire->calls), 'Confirmation checks registrar again'); same($money, scenarioMoney(), 'Wizard no financial fabrication');
 $observer=new DomainObservation($bindings,$clock,new AccountReadBudget($clock));
-observationFixtureScheduler($observer,$clock,activeFixturePorts($native))->tick(2);
+observationFixtureScheduler($observer,$clock,$fixturePorts)->tick(2);
 same([$d->domain,true],[$d->fresh()->observation['facts']['name']??null,$d->fresh()->observation['facts']['owned']??null],'Ordinary discovery reads the holding imported by staff');
 $page->assertActionHidden('confirm'); same(1, Domain::count(), 'Completed UI has no second confirm action');
 DB::table('roles')->where('id', $staff->role_id)->update(['permissions' => json_encode([Staff::VIEW])]); $page->call('$refresh')->assertForbidden();

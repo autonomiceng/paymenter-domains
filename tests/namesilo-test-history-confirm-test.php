@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAccep
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 config(['domains.namesilo_account.environment' => 'test']);
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $clock->now());
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 $cart = commerceCart($user); commerceAdd($cart, $native->product($tlds[1], 'register'), 'test-history-placeholder.com'); commerceCheckout($user, $cart);
 $op = Domain::where('domain', 'test-history-placeholder.com')->sole()->operations()->sole();
 Illuminate\Support\Facades\DB::table('invoices')->where('id', $op->invoice_id)->update(['status' => 'paid']);

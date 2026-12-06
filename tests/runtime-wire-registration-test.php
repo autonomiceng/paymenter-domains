@@ -80,7 +80,7 @@ $builds=0;$acceptedBuilds=null;Illuminate\Support\Facades\Cache::flush();
 $worker->operation($recovering->id);
 same([2,'pending',[...$before,$recovering->domain->domain]],[$builds,$recovering->fresh()->state,$purchases],
     'Readmitted recovery probes and constructs once for execution, sending one purchase');
-$policy=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->sole();activeFixtureSeller($sellers,'com',$policy->revision,$tlds[1]->server_id,true,true,$clock->now());
+$policy=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->sole();activeFixtureSeller($fixturePorts,'com',$policy->revision,$tlds[1]->server_id,true,true);
 $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),'capacity-profile-placeholder.com');commerceCheckout($user,$cart);$profile=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','capacity-profile-placeholder.com')->sole()->operations()->sole();
 Illuminate\Support\Facades\DB::table('invoices')->where('id',$profile->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$profile->invoice_id,'amount'=>$profile->amount,'fee'=>'0.00','status'=>'succeeded']);
 require_once __DIR__.'/Support/namesilo-account-guard.php';nameSiloGuardExpected($bindingFor(1),'expected@example.com');

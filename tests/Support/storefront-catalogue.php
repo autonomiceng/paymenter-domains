@@ -118,6 +118,6 @@ function storefrontCorruptionChecks(array $fixture, Storefront $store): void
     DB::table('prices')->where('id', $onlyTransfer->id)->update(['price' => $transferPrice]);
     Cache::flush(); $repaired = array_column($store->endings(), null, 'tld');
     same('$22.00', $repaired['test']['transfer'], 'Restored test transfer price is visible');
-    foreach (array_keys($catalogueTlds) as $ending) { activeFixtureSeller($bindings,$ending,(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$ending)->value('revision'), null, false, false, $now); }
+    foreach (array_keys($catalogueTlds) as $ending) { activeFixtureSeller($fixturePorts,$ending,(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld',$ending)->value('revision'), null, false, false); }
     Cache::flush();
 }

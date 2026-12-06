@@ -67,7 +67,7 @@ commerceReject(fn () => (new RegistrationPreflight($freshBindings, new WriteFeat
 commerceReject(fn () => (new RegistrationPreflight($freshBindings, $features, new WriteAcceptance($enomBinding,catalogue: $GLOBALS['caps']??null)))->inspect($op, $op->domain, $ctx()));
 same($before, $state->calls, 'Default gates and missing USD/batch acceptance refuse before reads');
 // Change the default seller after checkout: the original accepted holder still owns dispatch.
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $clock->now());
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 same('6.00', $fresh->inspect($op, $op->domain, $ctx())->cost->amount, 'Frozen holder ignores current seller');
 // Revoke durable acceptance during reads; seal must refuse with zero wire calls.
 $build($enomBinding, $op, $features, $acceptance, $freshBindings); $state->revoke = true;

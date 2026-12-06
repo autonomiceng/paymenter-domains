@@ -41,7 +41,7 @@ $staff = commerceUser(); $role = Role::create(['name' => 'Cycle funding', 'permi
 foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
     $year = 2027 + $cycle; $clock->instant = new DateTimeImmutable($year.'-09-27T12:00:00Z');
     $observeRenewal();
-    scenarioRetained($holding, static fn () => scenarioSwitch($sellers, $clock, $tlds[0]->server_id));
+    scenarioRetained($holding, static fn () => scenarioSwitch($fixturePorts, $tlds[0]->server_id));
     $bill = $billing->invoice($holding->id, $user); $op = Operation::where('invoice_id', $bill->id)->sole();
     same($tlds[0]->server_id, SalesPolicy::where('tld', 'com')->sole()->server_id, 'Enom sells while NameSilo renews');
     same($tlds[1]->server_id, $op->server_id, 'Debt binds original NameSilo account');
@@ -55,9 +55,9 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
     $observeRenewal();
     $loseResponse = $case === 'cap-exact-unknown'; $before = $writes; $money = scenarioMoney();
     $switchesBefore = $sendSwitches;
-    $duringSend = static function () use (&$sendSwitches, $sellers, $clock, $tlds): void {
+    $duringSend = static function () use (&$sendSwitches, $fixturePorts, $tlds): void {
         same($tlds[0]->server_id, SalesPolicy::where('tld', 'com')->sole()->server_id, 'Enom still sells at NameSilo send entry');
-        scenarioSwitch($sellers, $clock, $tlds[1]->server_id); $sendSwitches++;
+        scenarioSwitch($fixturePorts, $tlds[1]->server_id); $sendSwitches++;
     };
     $sent = $engine->run($op->id, $writer); $loseResponse = false;
     same($switchesBefore + ($case === 'cap-over' ? 0 : 1), $sendSwitches, 'Seller callback runs exactly at an admitted write: '.$sent->state.' '.$sent->safe_code);
@@ -67,8 +67,8 @@ foreach (['paid', 'cap-exact-unknown', 'cap-over'] as $cycle => $case) {
     same($money, scenarioMoney(), 'No supplemental debt or duplicate payment');
     $calls = $wire->calls;
     foreach ([0, null, 1, 0] as $seller) {
-        scenarioRetained($holding, static function () use ($sellers, $clock, $tlds, $seller, $engine, $writer, $op): void {
-            scenarioSwitch($sellers, $clock, $seller === null ? null : $tlds[$seller]->server_id); $engine->run($op->id, $writer);
+        scenarioRetained($holding, static function () use ($fixturePorts, $tlds, $seller, $engine, $writer, $op): void {
+            scenarioSwitch($fixturePorts, $seller === null ? null : $tlds[$seller]->server_id); $engine->run($op->id, $writer);
         });
     }
     same($calls, $wire->calls, 'Pending/unknown/held cycles never reread or replay on seller change');

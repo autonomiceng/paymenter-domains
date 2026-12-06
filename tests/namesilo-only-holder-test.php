@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Services\HolderPricing;
 foreach (['register', 'transfer'] as $action) {
     $op = $scenarioNew(1, $action, placeholderComFixtureName('only-namesilo-'.$action.'-placeholder.com'));
     $scenarioCompose(1, $action); $state->calls = [];
-    scenarioRetained($op->domain, static fn () => scenarioSwitch($sellers, $clock, $tlds[0]->server_id));
+    scenarioRetained($op->domain, static fn () => scenarioSwitch($fixturePorts, $tlds[0]->server_id));
     $money = scenarioMoney(); $result = $engine->execute($op->id);
     scenarioExecution($result); same($money, scenarioMoney(), 'Initial non-selling dispatch preserves native finance');
     same($action === 'register' ? 'pending' : 'uncertain', $result->state, 'NameSilo-only holding dispatches without Enom holdings');

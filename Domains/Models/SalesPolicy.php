@@ -15,7 +15,7 @@ class SalesPolicy extends Model
     protected $hidden = ['account_fingerprint'];
     protected $casts = ['revision' => 'integer', 'server_id' => 'integer', 'register_enabled' => 'boolean', 'transfer_enabled' => 'boolean'];
 
-    /** @internal SellerPolicies only; privileged PHP scope, never a form input authorization API. */
+    /** @internal Privileged PHP scope for policy writes, never a form input authorization API. */
     public static function withPolicyWrite(\Closure $write): mixed
     {
         self::$writeDepth++;

@@ -10,7 +10,7 @@ ObservationSchema::install(); $budget=new AccountReadBudget($clock); $observer=n
 [$d,$driver,$original]=$holding(placeholderComFixtureName('observed-old-holder-placeholder.com'));
 $original=$original->fresh(); $before=$original->getAttributes(); $anchor=$d->renewal_policy; $expiry=$d->provider_expires_at; $revision=$d->confirmed_revision;
 same('pending',$d->observation['followup']['state'],'Acquisition atomically seeds durable follow-up');
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$tlds[1]->server_id,true,true,$clock->now()); $bindings->setProcessing($d->server_id,false);
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'),$tlds[1]->server_id,true,true); $bindings->setProcessing($d->server_id,false);
 same('refreshed',$observer->run($d->id),'Old holder reads its account after seller switch and spending pause');
 same($before,$original->fresh()->getAttributes(),'Observation does not edit original attempt or finance');
 same($anchor,$d->fresh()->renewal_policy,'Observation never changes billing anchor');same($expiry->format('Y-m-d'),$d->fresh()->provider_expires_at->format('Y-m-d'),'Confirmed expiry retained');same($revision,$d->fresh()->confirmed_revision,'Revision retained');

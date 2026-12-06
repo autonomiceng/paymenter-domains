@@ -17,7 +17,7 @@ final class Runtime
     {
         NativeIdentity::boot();$app=app();if($app->bound(self::class)){return;}
         $app->singleton(self::class);
-        foreach([RegistrarRegistry::class,AccountBindings::class,PricingRules::class,PriceCatalogue::class,SellerPolicies::class,NativeCatalogue::class,
+        foreach([RegistrarRegistry::class,AccountBindings::class,PricingRules::class,PriceCatalogue::class,NativeCatalogue::class,
             CheckoutEligibility::class,CartAdmission::class,InvoiceBinding::class,HolderPricing::class,NativeDomainGuard::class,NativeServerGuard::class,
             Storefront::class,OwnedDomains::class,Installation::class,AccountReadBudget::class,ObservationWork::class,
             RegistrarBalances::class,Reminders::class,Refunds::class,PayCheck::class,RuntimeWork::class,RuntimePorts::class,NativePresenter::class] as $class){

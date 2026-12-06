@@ -34,7 +34,7 @@ commerceReject(fn () => $billing->invoice($d->id, $user)); // independent manual
 $setting('domains_billing_enabled', false); $setting('domains_manual_renewals_enabled', true);
 commerceReject(fn () => $billing->invoice($d->id, commerceUser()));
 // Seller and sales flags do not change holder retail; emergency spending pauses block new debt.
-activeFixtureSeller($sellers,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true, $clock->now());
+activeFixtureSeller($fixturePorts,'com',(int)\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','com')->value('revision'), $tlds[1]->server_id, true, true);
 $tlds[0]->update(tldColumns(['enabled' => false, 'register_enabled' => false, 'renew_enabled' => false],$tlds[0]));
 $bindings->setProcessing($server->id, false);
 $clock->instant = new DateTimeImmutable('2027-09-26T12:00:00Z');
@@ -91,7 +91,7 @@ same(null, $s->fresh()->expires_at, 'Billing never changes native expiry');
 $tld = $tlds[0]->fresh(); $intent = OfferState::decode($tld->catalogue_intent);
 $intent['pricing_rule'] = ['mode' => 'fixed', 'round_up' => 'none', 'fixed' => ['register' => '20.00', 'renew' => '1.00', 'transfer' => '20.00']];
 $tld->update(['catalogue_intent' => OfferState::json($intent)]);
-activeFixtureRepublish($prices,$tld);
+activeFixtureRepublish($fixturePorts,$fixtureClock,$tld);
 $holderBinding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole());
 $renewQuery=new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($holderBinding,['com'],'renew');
 $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::retainRenewal($holderBinding,'com','1.00'),$ports->readOffers($renewQuery,\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);

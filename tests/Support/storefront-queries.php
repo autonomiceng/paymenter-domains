@@ -69,7 +69,7 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
     $tldFacts=$catalogueTlds['qnet']->fresh()->catalogue_facts;
     $facts=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($tldFacts);$facts['terms']['register']=range(2,10);
     foreach (['unknown_cost'=>['enabled'=>false,'total'=>null],'unknown_retail'=>null,'held'=>['total'=>'999.0000'],
-        'unit'=>['source_unit'=>'unsupported'],'future'=>['observed_at'=>activeFixtureClock($bindings)->now()->modify('+1 second')->format(DATE_ATOM)],
+        'unit'=>['source_unit'=>'unsupported'],'future'=>['observed_at'=>$fixtureClock->now()->modify('+1 second')->format(DATE_ATOM)],
         'unsynced'=>null,'term_proof'=>null] as $reason=>$change) {
         $change=match($reason){
             'unknown_retail'=>['retail'=>null], 'unsynced'=>[...costColumns(null)],
@@ -124,7 +124,7 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
         else { DB::table('plans')->where('id', $annual->id)->update($annual->only(array_keys($change))); }
     }
     foreach (['enabled', 'renew_enabled', 'register_enabled', 'transfer_enabled'] as $flag) {
-        activeFixtureStops($bindings,$catalogueTlds['qnet'],$flag==='enabled'?['register','renew','transfer']: [str_replace('_enabled','',$flag)]);
+        activeFixtureStops($fixturePorts,$catalogueTlds['qnet'],$flag==='enabled'?['register','renew','transfer']: [str_replace('_enabled','',$flag)]);
         $before = $reads->calls; $rows = array_column(storefrontFreshEndings($store), null, 'tld');
         if (in_array($flag, ['enabled', 'renew_enabled'], true)) { expect(!isset($rows['qnet']), 'Disabled '.$flag.' withdraws the ending'); }
         else {
@@ -137,7 +137,7 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
             expect(!array_key_exists('terms',$checked),'Check offers no disabled registration term, even when transfer remains selected');
             commerceReject(static fn()=>$store->offer('qnet','register',1));
         }else{same($flag === 'transfer_enabled' ? 'available' : 'held',$checked['status'],'Check reads current TLD '.$flag);}
-        activeFixtureStops($bindings,$catalogueTlds['qnet'],[]);
+        activeFixtureStops($fixturePorts,$catalogueTlds['qnet'],[]);
     }
     // Native/raw mutations below exercise fresh render eligibility; warm display lag is covered separately.
     $register = $native->product($catalogueTlds['qnet'], 'register');
@@ -154,12 +154,12 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
     same('held', $store->check('example.qnet')['status'], 'Check refuses old rule proof');
     same($before, $reads->calls, 'Rule hold never reads availability');
     DB::table('domains_tlds')->where('id',$catalogueTlds['qnet']->id)->update(['catalogue_intent'=>json_encode($rawIntent)]);
-    activeFixtureRepublish($native,$catalogueTlds['qnet']);
+    activeFixtureRepublish($fixturePorts,$fixtureClock,$catalogueTlds['qnet']);
     $policy = SalesPolicy::where('tld', 'qnet')->firstOrFail();
     $old = $store->offer('qnet', 'register', 1)['selection'];
-    activeFixtureSeller($bindings,'qnet', $policy->revision, $server->id, false, true, $now);
+    activeFixtureSeller($fixturePorts,'qnet', $policy->revision, $server->id, false, true);
     same([], array_column($store->endings(), null, 'tld')['qnet']['terms'], 'Current seller revision and action flags are read');
-    activeFixtureSeller($bindings,'qnet', $policy->revision + 1, $server->id, true, true, $now);
+    activeFixtureSeller($fixturePorts,'qnet', $policy->revision + 1, $server->id, true, true);
     expect($store->offer('qnet', 'register', 1)['selection']->policyRevision > $old->policyRevision, 'Switch-back never reuses old seller revision');
     $freshSelection = $offers->display(['qnet'])['qnet']['register:1']['selection'];
     same($old->policyRevision + 2, $freshSelection->policyRevision, 'Display selection carries current seller revision');
@@ -185,7 +185,7 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
     same($before, $reads->calls, 'Revoked publication proof has no provider I/O');
     foreach (array_keys($catalogueTlds) as $ending) {
         $policy = SalesPolicy::where('tld', $ending)->firstOrFail();
-        activeFixtureSeller($bindings,$ending, $policy->revision, null, false, false, $now);
+        activeFixtureSeller($fixturePorts,$ending, $policy->revision, null, false, false);
     }
     Cache::flush();
 }

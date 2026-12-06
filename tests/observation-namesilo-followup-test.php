@@ -10,7 +10,7 @@ $bindings->setProcessing($ns,false);$selected=ObservationCandidates::next('timeo
 same('awaiting_code',$missing->fresh()->state,'Selection does not timeout or credit');
 $bindings->setProcessing($ns, true, syntheticActivation());
 // Resume advances the catalogue revision; publish locally before creating the follow-up transfer.
-activeFixtureRepublish($bindings, Paymenter\Extensions\Servers\Domains\Models\Tld::where(['server_id'=>$ns,'tld'=>'com'])->sole());
+activeFixtureRepublish($fixturePorts,$fixtureClock, Paymenter\Extensions\Servers\Domains\Models\Tld::where(['server_id'=>$ns,'tld'=>'com'])->sole());
 [$active,$unused,$acquired]=$holding('followup');same('pending',$active->observation['followup']['state'],'Transfer completion seeds durable follow-up');
 $bindings->setProcessing($ns,false);$clock->instant=$clock->now()->modify('+1 minute');same('refreshed',$observer->run($active->id),'Paused old account refreshes');
 same(1,$active->fresh()->observation['followup']['reads'],'Follow-up advances facts only');

@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{NativeIdentity,OperationClaim
  */
 final class Installer
 {
-    public const CONTRACT = '907d219e28e91b6d556793f7f1bd243521b99e1e65ccaa04c00a55ff4f910c00';
+    public const CONTRACT = 'b26d0544921d372ee9ed0041440ef72ee6dbfa7dc98983684b7feb219d605675';
     public const MESSAGE = 'Domains catalogue activation is missing or incompatible. Verify the installation before processing.';
     public const STAFF = 'Ask your site admin to verify the Domains installation, then try again.';
 
