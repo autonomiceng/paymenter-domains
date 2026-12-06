@@ -186,7 +186,7 @@ final readonly class Refunds
             $late = ['payments' => $payments, 'amount' => PricingRule::decimal($minor), 'currency' => 'USD', 'to' => 'account_credit',
                 'credit_id' => (int) $credit->id, 'at' => $this->clock->now()->format(DATE_ATOM)];
             $op->update(['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
-            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true);
+            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
             return ['amount' => $late['amount'], 'currency' => 'USD'];
         });
     }
@@ -221,7 +221,7 @@ final readonly class Refunds
     {
         $returned=ReceiptReturns::plans($seen)?ReceiptReturns::release((int)$seen->id, $this->clock->now(), self::CLOSED,$deferred):null;
         if($deferred??false){return $returned;}
-        $fresh=isset($deferred)?$seen->fresh():$seen;
+        $fresh=$seen->fresh();
         // An unreadable return stays with staff before any allocation arithmetic; release() records a plan's repair itself.
         if (ReceiptReturns::malformed($fresh)) { RefundRepairs::failed((int)$seen->id, $this->clock->now()->getTimestamp()); return null; }
         if (ReceiptReturns::outstanding($fresh)>0) { return null; }
@@ -233,7 +233,7 @@ final readonly class Refunds
             InvoiceScope::cover($l, (int) $op->invoice_id);
             if ($l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled') { return null; }
             $value=$this->creditLate($op,$l,null,prepared:$prepared);
-            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp());return $value;
+            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),overdrawn:false);return $value;
         });
         if ($decision->outcome === MoneyOutcome::Deferred) { return $returned; }
         if ($decision->error) { throw $decision->error; }
@@ -262,7 +262,7 @@ final readonly class Refunds
         $decision = MoneyDecisions::run(self::request($seen, $review ? null : self::REJECTED, $review?->actorId, true), function (array $l) use ($seen, $review): ?array {
             $review?->check($l); $op = self::departedOperation($l, (int) $seen->id);
             $value=$this->creditLate($op,$l,$review,departure:true);
-            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp());return $value;
+            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),overdrawn:false);return $value;
         });
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
         if ($decision->error) { if(!$decision->error instanceof StaffReviewRefused){RefundRepairs::failed((int)$seen->id,$this->clock->now()->getTimestamp());} throw $decision->error; }

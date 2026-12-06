@@ -77,8 +77,8 @@ trait CreditsRejectedRequests
         // the order's invoice and queues a deferral.
         $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
             function (array $l, array $prepared) use ($id, $review): ?array {
-                $release=false;$value=$this->creditRejectedLocked($l,$id,$review,$prepared,$release);
-                RefundRepairs::finishLocked($l['operations']->firstWhere('id',$id),$l,$this->clock->now()->getTimestamp(),release:$release);
+                $release=false;$overdrawn=null;$value=$this->creditRejectedLocked($l,$id,$review,$prepared,$release,$overdrawn);
+                RefundRepairs::finishLocked($l['operations']->firstWhere('id',$id),$l,$this->clock->now()->getTimestamp(),release:$release,overdrawn:$overdrawn);
                 return $value;
             });
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
@@ -86,12 +86,14 @@ trait CreditsRejectedRequests
         return $decision->value ?? $returned ?? null;
     }
 
-    private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review, array $prepared, bool &$release): ?array
+    private function creditRejectedLocked(array $l, int $id, ?StaffOperationReview $review, array $prepared, bool &$release, ?bool &$overdrawn): ?array
     {
         $review?->check($l); $op = $l['operations']->firstWhere('id', $id);
         // A cancelled in-flight receipt and later money use incremental returns; neither assumes full settlement.
         if ($op?->state === 'rejected' && (RefundProof::retired($op, $l['domain'])
-            || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) { return $this->creditLate($op, $l, $review, prepared: $prepared); }
+            || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) {
+            $value=$this->creditLate($op,$l,$review,prepared:$prepared);$overdrawn=false;return $value;
+        }
         if (!$op || $op->state !== 'rejected' || array_key_exists('refund', $op->funding ?? [])) { if($review){throw new \DomainException('No pending account credit. Reload this page.');} $release=true;return null; }
         if(RenewalRetries::resolved($op,$l['domain'])){$review?->record($l);return null;} // Its paid debt belongs to the proved retry, not a refund.
         RefundProof::requireReturnable($op, $l['domain'], $sentReason);
@@ -130,7 +132,7 @@ trait CreditsRejectedRequests
             $l['domain']->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']);
             NativeDomainGuard::terminal($l, $op);
         }
-        $money = InvoiceMoney::load($l, (int)$op->invoice_id);
+        $money = InvoiceMoney::load($l, (int)$op->invoice_id);$overdrawn=$money['overdrawn'];
         $left = min(PricingRule::minor($payment['amount']), InvoiceMoney::held($money));
         if ($left === 0) { $review?->record($l); return null; }
         $payment['amount'] = PricingRule::decimal($left); $payment['payments'] = [];

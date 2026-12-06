@@ -251,7 +251,8 @@ $repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$card
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'-0.25','fee'=>'0.00','status'=>'succeeded']);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_overdraw']);
 MoneyReceiptGateway::automatic($bill,'receipt_overdraw',50);$sends=MoneyReceiptGateway::$sends;
-$refunds->creditRejected($card->id);$overdraw=[$repair(),$credit(),count($card->fresh()->funding['late_credits']),MoneyReceiptGateway::$sends];
+$refunds->creditRejected($card->id);$adopted=$card->fresh()->funding['late_credits'];
+$overdraw=[$repair(),$credit(),count($adopted),MoneyReceiptGateway::$sends,array_column(end($adopted)['allocations'],'amount_minor')];
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);$refunds->creditRejected($card->id);
 same(false,$repair(),'Restored settlement resolves the earlier repair');
 // A real failed marker must survive a second share deferring, without losing the queued retry.
@@ -270,7 +271,7 @@ $mixed=[$repair(),$work()->value('kind'),$busy,$credit(),$card->fresh()->funding
 $refunds->creditRejected($card->id);$refunds->creditRejected($card->id);
 same([false,$before+125,$sendsAfter,2],[$repair(),$credit(),MoneyReceiptGateway::$sends,count($card->fresh()->funding['released'])],'Both void shares recover exactly once');
 $work()->delete();
-same([[true,$before+25,5,$sends],[true,'refund_rejected',2,$before+25,[]]],[$overdraw,$mixed],
+same([[true,$before+25,5,$sends,[50]],[true,'refund_rejected',2,$before+25,[]]],[$overdraw,$mixed],
     'An overdrawn adoption and a failed marker before deferral each keep their repair and exact money: '.json_encode([$overdraw,$mixed]));
 // Actual sends and unknown replies cannot be refunded, even for cancelled or stale paid obligations.
 [$sent,$d,$b]=$makeRenewal(placeholderComFixtureName('refund-renew-sent-placeholder.com')); [$engine,$writer]=$compose($b); $state->lost=true;
