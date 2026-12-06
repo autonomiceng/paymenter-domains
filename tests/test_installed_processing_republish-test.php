@@ -39,7 +39,6 @@ $price = $plan->prices()->where('currency_code', 'USD')->sole()->price;
 $worker = new OfferWork($ports->writer(), $clock, new AccountReadBudget($clock, 25),
     static fn () => throw new LogicException('Republication must not resolve a provider.'),
     static fn () => throw new LogicException('Republication must not request provider allowance.'));
-$worker->wake($binding);
 same('worked', $worker->accountTurn($binding->serverId), 'Initial local publication completes for the selected account');
 $user = commerceUser();
 $cart = commerceCart($user);

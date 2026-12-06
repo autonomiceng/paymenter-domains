@@ -197,7 +197,7 @@ $hintWarning = static fn ($message, $context) => ($context['tld'] ?? null) === '
 $diagnostics->shouldReceive('warning')->byDefault();
 $diagnostics->shouldReceive('warning')->withArgs($hintWarning)->once()
     ->andThrow(new RuntimeException('Synthetic warning logger failure.'));
-DB::statement("CREATE TRIGGER reject_sales_terms_hint BEFORE INSERT ON domains_observation_queues
+DB::statement("CREATE TRIGGER reject_sales_terms_hint BEFORE UPDATE OF offer_work ON domains_accounts
     BEGIN SELECT RAISE(ABORT, 'fixture facts queue unavailable'); END");
 Log::swap($diagnostics);
 try {

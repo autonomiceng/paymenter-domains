@@ -82,15 +82,15 @@ Illuminate\Support\Facades\Cache::flush();$race=$submit($d,$driver,'auto_renew_o
 DB::table('domains_observation_work')->where('id',$job->id)->update(['due_at'=>$clock->now()->getTimestamp()]);
 // This interleaving targets holding projection saves. A separate in-flight offer turn
 // owns its lease, so the shared scheduler cannot also republish expired acquisition prices.
-$offerLeases=DB::table('domains_observation_queues')->get(['id','offer_lease']);
-DB::table('domains_observation_queues')->update(['offer_lease'=>$clock->now()->getTimestamp()+300]);
+$offerLeases=DB::table('domains_accounts')->get(['id','offer_lease']);
+DB::table('domains_accounts')->update(['offer_lease'=>$clock->now()->getTimestamp()+300]);
 $raceFailure=null;
 $state->during=function()use($work,$d,$job,$priorTries,&$raceFailure){
     try {same('read_deferred',$work->tick(2)[$d->server_id]['holding'],'Observation yields during management preparation');same($priorTries,DB::table('domains_observation_work')->where('id',$job->id)->value('tries'),'Busy authority spends no observation try');}
     catch(Throwable $error){$raceFailure=$error;throw $error;}
 };
 try{$raceResult=$management->run($race->id,$driver);}finally{
-    foreach($offerLeases as $lease){DB::table('domains_observation_queues')->where('id',$lease->id)->update(['offer_lease'=>$lease->offer_lease]);}
+    foreach($offerLeases as $lease){DB::table('domains_accounts')->where('id',$lease->id)->update(['offer_lease'=>$lease->offer_lease]);}
 }
 if($raceFailure!==null){throw $raceFailure;}
 same('succeeded',$raceResult->state,'Live management claim consumes and sends after deferred observation');

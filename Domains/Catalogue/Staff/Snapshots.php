@@ -27,14 +27,13 @@ final class Snapshots
         $policies=DB::table('domains_sales_policies')->whereIn('tld',$tlds->pluck('tld'))->get()->keyBy('tld');
         $sellers=$policies->pluck('server_id','tld');
         $accountNames=[];
-        $refresh=DB::table('domains_observation_queues')->whereIn('server_id',$tlds->pluck('server_id'))->get()->keyBy('server_id');
         $holders=Domain::whereIn('server_id',$tlds->pluck('server_id'))->whereIn('tld',$tlds->pluck('tld'))->whereNotNull('reservation_name')
             ->selectRaw('server_id,tld,account_fingerprint,count(*) as holders')->groupBy('server_id','tld','account_fingerprint')->get()->keyBy(fn($r)=>$r->server_id.':'.$r->tld.':'.$r->account_fingerprint);
         $out=[];$pricingOnce=[];$defaultsOnce=[];
         foreach($tlds as $t){
             [$d,$badDefaults]=$defaultsOnce[$t->server_id]??=self::accountDefaults($accounts[$t->server_id]);
             $out[$t->id]=$this->row($t,$d,$badDefaults,$offers[$t->server_id.':'.$t->tld]??[],$policies[$t->tld]??null,$sellers,
-                $refresh[$t->server_id]??null,(int)($holders[$t->server_id.':'.$t->tld.':'.$t->account_fingerprint]->holders??0),$accounts[$t->server_id],$grants,$pricingOnce,$accountNames);
+                $accounts[$t->server_id]??null,(int)($holders[$t->server_id.':'.$t->tld.':'.$t->account_fingerprint]->holders??0),$accounts[$t->server_id],$grants,$pricingOnce,$accountNames);
         }
         return $out;
     }

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{ HoldingObservationWork, OperationClaims, ReadFailure, StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{ HoldingObservationWork, OperationClaims, ReadFailure, RuntimeDiagnostics, StaffOperationReview};
 
 /** One shared account rotation. No job or timer registration; composition owns its generation. */
 final class OfferScheduler
@@ -18,9 +18,16 @@ final class OfferScheduler
         private readonly Clock $clock, private readonly \Closure $current) {}
     public static function routed(): ?self { return CallerRouting::resolve(self::class); }
     public function enroll(int $server): void
-    { $this->offers->wake(AccountBindings::binding(Account::where('server_id', $server)->sole())); }
+    {
+        OperationClaims::outside();
+        DB::transaction(function () use ($server): void {
+            \App\Models\Server::whereKey($server)->lockForUpdate()->firstOrFail();
+            $a = Account::where('server_id', $server)->lockForUpdate()->sole(Account::AUTHORITY_COLUMNS);
+            ($this->current)($server); $b = AccountBindings::binding($a);
+            DB::table('domains_observation_queues')->insertOrIgnore(['server_id' => $server, 'account_fingerprint' => $b->fingerprint]);
+        });
+    }
     public function sync(AccountBinding $b, RequestOrigin $origin = RequestOrigin::Interactive, ?int $expectedGeneration = null): void { $this->offers->sync($b, $origin, $expectedGeneration); }
-    public function wake(AccountBinding $b): void { $this->offers->wake($b); }
     public function requestFacts(AccountBinding $b, string $tld): void { $this->offers->requestSoldFacts($b, $tld); }
     public function status(AccountBinding $b, ?string $tld = null): array { return $this->offers->status($b, $tld); }
     public function resume(int $id, string $reason, StaffOperationReview|\Paymenter\Extensions\Servers\Domains\Services\StaffSyncReview|null $review = null): void
@@ -29,14 +36,14 @@ final class OfferScheduler
     {
         OperationClaims::outside(); ($this->current)();
         if ($accounts < 1 || $accounts > 32) { throw new \InvalidArgumentException('Invalid account batch.'); }
-        // Discover missing jobs and incomplete old enrollments without old price-fill/publication producers.
-        foreach (Account::whereNotIn('server_id', DB::table('domains_observation_queues')->whereNotNull('offer_work')->select('server_id'))
-            ->orderBy('server_id')->limit(8)->get() as $account) {
+        // Discover missing holding enrollments.
+        foreach (Account::whereNotIn('server_id', DB::table('domains_observation_queues')->select('server_id'))
+            ->orderBy('server_id')->limit(8)->get(Account::AUTHORITY_COLUMNS) as $account) {
             try { $this->enroll((int)$account->server_id); } catch (\Throwable) { /* Independent account. */ }
         }
         $rows = DB::transaction(function () use ($accounts): array {
             \App\Models\Server::where('extension', 'Domains')->orderBy('id')->lockForUpdate()->get();
-            Account::orderBy('server_id')->lockForUpdate()->get();
+            Account::orderBy('server_id')->lockForUpdate()->get(Account::AUTHORITY_COLUMNS);
             ($this->current)(); $q = DB::table('domains_observation_queues');
             $rows = (clone $q)->orderBy('turn')->orderBy('server_id')->limit($accounts)->lockForUpdate()->get();
             $turn = (int)$q->max('turn');
@@ -48,7 +55,10 @@ final class OfferScheduler
             try { $out[$row->server_id]['holding'] = $this->holdings->turn($row, $this->current); }
             catch (\Throwable $e) { $out[$row->server_id]['holding'] = ReadFailure::code($e); }
             try { $out[$row->server_id]['offer'] = $this->offers->accountTurn((int)$row->server_id); }
-            catch (\Throwable $e) { $out[$row->server_id]['offer'] = ReadFailure::code($e); }
+            catch (\Throwable $e) {
+                (new RuntimeDiagnostics($this->clock))->attempt('publication', static fn () => throw $e, (int) $row->server_id);
+                $out[$row->server_id]['offer'] = ReadFailure::code($e);
+            }
         }
         return $out;
     }

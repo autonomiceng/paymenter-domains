@@ -46,7 +46,7 @@ final class OfferReader
         $fetch = static fn ($q) => $lock ? $q->lockForUpdate() : $q;
         // Acquire the whole prefix once. Never lock another account after policies or offers.
         $servers = $fetch(Server::whereIn('id', $ids)->orderBy('id'))->get()->keyBy('id');
-        $accounts = $fetch(Account::whereIn('server_id', $ids)->orderBy('server_id'))->get()->keyBy('server_id');
+        $accounts = $fetch(Account::whereIn('server_id', $ids)->orderBy('server_id'))->get(Account::AUTHORITY_COLUMNS)->keyBy('server_id');
         if ($this->current) { ($this->current)(); }
         $defaults = $readiness = [];
         foreach ($bindings as $id => $binding) {

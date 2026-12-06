@@ -31,6 +31,6 @@ final class OfferFixture
                     'catalogue_facts'=>null,'catalogue_revision'=>1,'catalogue_retained_annual_retail'=>$retained]);
             }
         });
-        DB::table('domains_observation_queues')->updateOrInsert(['server_id'=>$binding->serverId],['account_fingerprint'=>$binding->fingerprint,'offer_feed_run'=>1]);
+        DB::table('domains_observation_queues')->updateOrInsert(['server_id'=>$binding->serverId],['account_fingerprint'=>$binding->fingerprint]);
     }
 }

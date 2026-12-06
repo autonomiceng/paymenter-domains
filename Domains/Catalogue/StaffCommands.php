@@ -9,14 +9,14 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,CardFee,PricingRule,StaffSettingsReview as Review};
 
-/** Dormant translator. Writer owns the reviewed transaction; wake only enqueues bounded local work. */
+/** Writer owns the reviewed transaction. */
 final class StaffCommands
 {
     public const NO_SELLER='No registrar chosen for new orders.';
     public const OTHER_SELLER='Another registrar account takes new orders.';
     public const ACTIONS=['acceptance','override','remove_override','default_pricing','tld_settings','seller','publish','import'];
     public function __construct(private readonly Writer $writer,private readonly AccountBindings $bindings,
-        private readonly \Closure $wake,private readonly ?\Closure $sync=null) {}
+        private readonly ?\Closure $sync=null) {}
 
     /** Columns only background price and terms reads and publication write. A staff save never depends on them being
      * unchanged since the page opened: the stamp below covers everything staff edit, so it is what catches another staff
@@ -34,7 +34,7 @@ final class StaffCommands
         $ids=Server::where('extension','Domains')->orderBy('id')->pluck('id');
         $servers=$raw(DB::table((new Server)->getTable())->whereIn('id',$ids)->orderBy('id'));
         $accounts=Account::whereIn('server_id',$ids)->orderBy('server_id')
-            ->when(DB::transactionLevel()>0,fn($q)=>$q->lockForUpdate())->get();
+            ->when(DB::transactionLevel()>0,fn($q)=>$q->lockForUpdate())->get(Account::AUTHORITY_COLUMNS);
         return 'offer:'.hash('sha256',OfferState::json([CatalogueActivation::generation(),$servers,
             $accounts->map(fn(Account $account)=>$account->authorityStampAttributes())->all(),
             $accounts->map(\Paymenter\Extensions\Servers\Domains\Services\ApiCallLimits::forAccount(...))->all(),
@@ -140,7 +140,6 @@ final class StaffCommands
         $review->input([...$data,...($sell===[]?[]:['changes'=>[],'rule'=>$sell['rule']??null,'rule_changed'=>false,'rows'=>[]])]);
         $batch=$this->writer->reviewed($review,$entries,static fn()=>self::stamp($review->serverId,$review->tldId));
         $result=$batch['rows'];$failed=[...$failed,...$batch['failures']];
-        if($defaults){($this->wake)($binding);}
         if(in_array($review->action,['acceptance','tld_settings','seller'],true)){
             foreach($entries as [$command]){if(isset($result[$command->tld()])){OfferScheduler::routed()?->requestFacts($command->binding(),$command->tld());}}
         }

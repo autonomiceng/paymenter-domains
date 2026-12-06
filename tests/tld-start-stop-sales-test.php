@@ -123,7 +123,7 @@ $case('paused readiness',static function()use($reset,$actor,$t,$binding,$ports,$
     Illuminate\Support\Facades\DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>$savedFacts]);
 });
 $case('paused automatic facts',static function()use($binding):void{
-    $q=Illuminate\Support\Facades\DB::table('domains_observation_queues')->where('server_id',$binding->serverId);$work=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode((clone $q)->value('offer_work'));unset($work['facts']['com']);$q->update(['offer_work'=>json_encode($work)]);
+    $q=Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$binding->serverId);$work=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode((clone $q)->value('offer_work'));unset($work['facts']['com']);$q->update(['offer_work'=>json_encode($work)]);
     Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed()->requestFacts($binding,'com');
     $work=Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode((clone $q)->value('offer_work'));expect(!isset($work['facts']['com']),'Paused acquisitions do not schedule sold-set registrar reads');
 });

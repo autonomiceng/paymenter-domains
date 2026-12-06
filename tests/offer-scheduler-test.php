@@ -50,6 +50,7 @@ $observer = new DomainObservation($readBindings, $clock, $budget);
 $scheduler = new OfferScheduler($worker, new HoldingObservationWork($observer, $clock), $clock, $guard);
 expect(OfferScheduler::routed() instanceof OfferScheduler,'Fresh lifecycle selects the installed shared consumer');
 $scheduler->enroll($b->serverId); $scheduler->enroll($b->serverId);
+same([1,null], [DB::table('domains_observation_queues')->where('server_id',$b->serverId)->count(),DB::table('domains_accounts')->where('server_id',$b->serverId)->value('offer_work')], 'Idempotent holding enrollment creates no offer work');
 $scheduler->sync($b); $scheduler->sync($b);
 $out = $scheduler->tick(1);
 same('refreshed', $out[$b->serverId]['holding'], 'Holder reads continue with processing paused');

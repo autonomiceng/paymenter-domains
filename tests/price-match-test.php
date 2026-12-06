@@ -106,8 +106,7 @@ $ports->apply(Edit::seller($b, 'org', ['register']), $ports->readOffers($q, Cont
 $orgPrice = $native->product($org, 'register')->plans()->where('billing_period', 3)->sole()->prices()->where('currency_code', 'USD')->sole();
 DB::table('prices')->where('id', $orgPrice->id)->update(['price' => '0.01']);
 $costs = DB::table('domains_prices')->where('server_id', $b->serverId)->where('tld', 'net')->get()->map(fn($p)=>OfferState::decode(costEvidence($p)))->all();
-DB::table('domains_observation_queues')->updateOrInsert(['server_id' => $b->serverId],
-    ['account_fingerprint' => $b->fingerprint, 'offer_work' => OfferState::json(['feed_due' => $now->getTimestamp() + 86400,
+DB::table('domains_accounts')->where(['server_id' => $b->serverId])->update(['offer_work' => OfferState::json(['feed_due' => $now->getTimestamp() + 86400,
         'pending' => [['tld' => 'net', 'costs' => $costs]]])]);
 // Force a native update, then simulate drift left after Writer/Projection finishes the buffered row.
 DB::table('prices')->where('id', $longPrice->id)->update(['price' => '0.01']);
@@ -131,7 +130,7 @@ $publicationCosts = array_map(static fn ($cost) => [...$cost,
     'observed_at' => $clock->now()->format(DATE_ATOM),
     'total' => $cost['action'] === 'register' && $cost['term'] === 3 ? '19.0000' : $cost['total']], $costs);
 $beforePublication = $tlds[0]->fresh()->catalogue_revision;
-$queue = DB::table('domains_observation_queues')->where('server_id', $b->serverId);
+$queue = DB::table('domains_accounts')->where('server_id', $b->serverId);
 $work = OfferState::decode((clone $queue)->value('offer_work'));
 $work['pending'] = [['tld' => 'net', 'costs' => $publicationCosts]];
 $queue->update(['offer_work' => OfferState::json($work)]);

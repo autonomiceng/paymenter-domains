@@ -16,7 +16,7 @@ $race=true;DB::listen(static function($q)use(&$race,$t,$tlds):void{if($race&&str
 $check(TldTerms::summary((int)$t->server_id)['total']===0,'Summary rechecks a seller changed between reads');DB::table('domains_sales_policies')->where('id',$p['id'])->update($p);
 $selected=$now->modify('-1 hour')->format('Y-m-d H:i:s');DB::table('domains_sales_policies')->where('id',$p['id'])->update(['updated_at'=>$selected]);
 DB::table('domains_tlds')->where('id',$t->id)->update(['updated_at'=>$now->modify('+1 hour')->format('Y-m-d H:i:s')]);
-DB::table('domains_observation_queues')->updateOrInsert(['server_id'=>$t->server_id,'account_fingerprint'=>$t->account_fingerprint],['offer_feed_succeeded_at'=>$now->getTimestamp()]);
+DB::table('domains_accounts')->where(['server_id'=>$t->server_id,'account_fingerprint'=>$t->account_fingerprint])->update(['offer_feed_succeeded_at'=>$now->getTimestamp()]);
 $fact=$c->page(collect([$t->fresh()]))[$t->id];$check($fact['refresh']['selected_at']===$now->modify('-1 hour')->getTimestamp(),'Pricing-only TLD writes do not move selection time');
 foreach([null,'not-a-date']as$undated){DB::table('domains_sales_policies')->where('id',$p['id'])->update(['updated_at'=>$undated]);
  $fact=$c->page(collect([$t->fresh()]))[$t->id];$fact['prices']=[];$fact['selected']=true;
@@ -24,7 +24,7 @@ foreach([null,'not-a-date']as$undated){DB::table('domains_sales_policies')->wher
 activeFixtureSeller($sellers, $t->tld, (int) $p['revision'], (int) $t->server_id, true, true, $now);
 $checkpoint=strtotime((string)DB::table('domains_sales_policies')->where('id',$p['id'])->value('updated_at'));
 $check($checkpoint===$now->getTimestamp(),'A seller selection establishes the feed checkpoint');
-DB::table('domains_observation_queues')->where('server_id',$t->server_id)->update(['offer_feed_succeeded_at'=>$now->getTimestamp()+1]);
+DB::table('domains_accounts')->where('server_id',$t->server_id)->update(['offer_feed_succeeded_at'=>$now->getTimestamp()+1]);
 $fact=$c->page(collect([$t->fresh()]))[$t->id];$fact['prices']=[];$fact['selected']=true;
 $check(str_contains(TldFacts::priceState($fact)['cause']??'',"Not in the registrar's price feed"),'Feed success after checkpoint confirms absence');
 $intent=OfferState::decode($t->catalogue_intent);DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>OfferState::json([...$intent,'transfers'=>false,'pricing_rule'=>['mode'=>'invalid']])]);

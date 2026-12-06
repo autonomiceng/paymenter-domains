@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget};
 
-// Use the installed catalogue and its current retained offer worker.
+// Use the installed catalogue and its shared account scheduler.
 (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
 (new Paymenter\Extensions\Servers\Domains\Domains)->installed();extract(commerceFixture(false,static fn()=>null));
 app()->instance(AccountBindings::class,$bindings);
@@ -35,7 +35,7 @@ activeFixtureClock($bindings)->instant=$clock->now();
 activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$ports);
 activeCommerceCostObservations($clock->now(),$clock->now()->modify('+1 day'),$ports);
 app()->instance(Clock::class,$clock);
-// Resolve the complete installed adapters before isolating the local worker producer.
+// Resolve the complete installed adapters before isolating the shared scheduler producer.
 Paymenter\Extensions\Servers\Domains\Catalogue\Capabilities::routed();
 require __DIR__.'/Support/runtime-health-publication.php';
 $batch=[];

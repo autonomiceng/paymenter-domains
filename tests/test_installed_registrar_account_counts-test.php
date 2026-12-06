@@ -83,7 +83,7 @@ expect(!$note['act']&&str_contains((string)$note['text'],'not priced yet')&&!str
 // only a cause staff must fix is amber, with its step.
 $retryAt=now()->getTimestamp()+600;
 $failRead=static function(string $code)use($server,$account,$retryAt):void {
-    DB::table('domains_observation_queues')->updateOrInsert(['server_id'=>$server],['account_fingerprint'=>$account->account_fingerprint,'offer_lease'=>0,
+    DB::table('domains_accounts')->where(['server_id'=>$server])->update(['offer_lease'=>0,
         'offer_feed_failure'=>$code,'offer_feed_failed_at'=>now()->getTimestamp(),'offer_feed_succeeded_at'=>null,
         'offer_work'=>json_encode(['feed_due'=>$retryAt,'tries'=>1,'catalogue_generation'=>\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation()])]);
 };
@@ -103,7 +103,7 @@ same(["1 renewal not priced yet. The price read failed: Couldn't verify the regi
     [$fix['text']??null,$fix['act']??null],'A cause staff must fix is amber with its step');
 expect(str_contains((string)RegistrarFacts::dueLine($fix),'domains-warn'),'A staff-fix read failure is amber');
 same([],array_diff(array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::SYNC_STEPS),array_keys(\Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::CAUSES)),'Every staff step names a known cause');
-DB::table('domains_observation_queues')->where('server_id',$server)->update(['offer_feed_failure'=>null,'offer_work'=>null]);
+DB::table('domains_accounts')->where('server_id',$server)->update(['offer_feed_failure'=>null,'offer_work'=>null]);
 
 // Domain alerts: the count, the Open alerts filter and the rows use one rule.
 $alerted=static function(string $name,string $status,string $state,string $action='update_nameservers')use($bind):Domain {

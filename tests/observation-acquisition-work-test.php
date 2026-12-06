@@ -26,13 +26,13 @@ same('binding_mismatch',$work->tick(2)[$d->server_id]['holding'],'Account catch 
 same($calls,count($observation->calls),'Account mismatch never reads provider');
 DB::table('domains_observation_queues')->where('id',$queue->id)->update(['account_fingerprint'=>$queue->account_fingerprint]);
 // A broken catalogue audit cannot prevent an independent due domain read.
-$savedOfferWork=DB::table('domains_observation_queues')->where('id',$queue->id)->value('offer_work');
-DB::table('domains_observation_queues')->where('id',$queue->id)->update(['offer_work'=>'invalid-json']);
+$savedOfferWork=DB::table('domains_accounts')->where('server_id',$d->server_id)->value('offer_work');
+DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['offer_work'=>'invalid-json']);
 DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['safe_code'=>null,'due_at'=>0,'lease_until'=>0]);
 $calls=count($observation->calls);$isolated=observationFixtureScheduler($observer,$clock,$ports);$isolated->tick(2);
 expect(count($observation->calls)>$calls,'Catalogue diagnostic persistence cannot skip independent domain reads');
 // Unsent acquisitions have no holding to observe, including work retained by an older sweep.
-DB::table('domains_observation_queues')->where('id',$queue->id)->update(['offer_work'=>$savedOfferWork]);$clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);
+DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['offer_work'=>$savedOfferWork]);$clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);
 DB::table('domains_observation_work')->update(['due_at'=>$now->getTimestamp()+30*86400]);
 $unsent=[];
 foreach([['held','usd_balance_required'],['held','staff_review_required'],['cancelled',null],['held','usd_balance_required'],['awaiting_payment',null],['awaiting_code',null]] as $i=>[$state,$reason]){

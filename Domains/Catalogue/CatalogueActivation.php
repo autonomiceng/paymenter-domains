@@ -64,7 +64,7 @@ final class CatalogueActivation
     /** Never clears a claim or assumes an expired lease proves a process has stopped. */
     private static function drained(): void
     {
-        if (DB::table('domains_observation_queues')->lockForUpdate()->whereNotNull('offer_claim')->exists()
+        if (DB::table('domains_accounts')->lockForUpdate()->whereNotNull('offer_claim')->exists()
             || DB::table('domains_observation_work')->lockForUpdate()->whereNotNull('claim')->exists()) {
             throw new \DomainException('Catalogue activation requires drained catalogue and observation claims.');
         }
@@ -94,7 +94,7 @@ final class CatalogueActivation
         return DB::transaction(static function () use ($intent): array {
             self::lockNative();
             Server::where('extension','Domains')->orderBy('id')->lockForUpdate()->get();
-            Account::orderBy('server_id')->lockForUpdate()->get();
+            Account::orderBy('server_id')->lockForUpdate()->get(Account::AUTHORITY_COLUMNS);
             $row = self::query()->lockForUpdate()->sole(); $state = $intent->check(true);
             self::drained(); $contract = CallerRouting::contract();
             return self::commitActive($row, $state, ['fresh_intent'=>$state['intent'],'manifest'=>$state['manifest']],

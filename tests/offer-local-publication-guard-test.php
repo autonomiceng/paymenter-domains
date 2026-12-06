@@ -26,7 +26,7 @@ catch(DomainException $error){same('Synthetic obsolete publication authority.',$
 expect($tripped,'The authority change occurs inside a real failed native publication');
 same($products,DB::table('products')->orderBy('id')->get()->toJson(),'Failed native publication and later rows write no products');
 same($prices,DB::table('domains_prices')->orderBy('id')->get()->toJson(),'Refused turn preserves every observed price byte');
-$queue=DB::table('domains_observation_queues')->where('server_id',$server)->sole();
+$queue=DB::table('domains_accounts')->where('server_id',$server)->sole();
 same(0,(int)(OfferState::decode($queue->offer_work)['local_cursor']??0),'Obsolete authority cannot acknowledge a partial scan');
 same([null,0],[$queue->offer_claim,(int)$queue->offer_lease],'Refused work releases only its owned claim');
 same(null,$native->product($later,'register'),'No later TLD publishes after authority changes');

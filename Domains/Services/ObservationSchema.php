@@ -33,15 +33,6 @@ final class ObservationSchema extends TableSchema
                 $t->unsignedBigInteger('refund_turn')->default(0);
                 $t->unsignedBigInteger('timeout_cursor')->default(0);
                 $t->unsignedBigInteger('timeout_turn')->default(0);
-                $t->unsignedBigInteger('offer_feed_run')->default(0);
-                $t->unsignedBigInteger('offer_feed_tried_at')->nullable();
-                $t->unsignedBigInteger('offer_feed_succeeded_at')->nullable();
-                $t->unsignedBigInteger('offer_feed_failed_at')->nullable();
-                $t->string('offer_feed_failure', 64)->nullable();
-                $t->json('offer_work')->nullable();
-                $t->string('offer_claim', 64)->nullable();
-                $t->unsignedBigInteger('offer_lease')->default(0);
-                $t->unsignedBigInteger('offer_turn')->default(0);
                 $t->unsignedBigInteger('complimentary_cursor')->default(0);
             },
             'domains_observation_work' => static function (Blueprint $t): void {

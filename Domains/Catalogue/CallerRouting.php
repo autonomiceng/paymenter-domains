@@ -45,7 +45,7 @@ final class CallerRouting
     {
         if (DB::transactionLevel() > 0 && $server !== null) {
             Server::whereKey($server)->lockForUpdate()->firstOrFail();
-            \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->lockForUpdate()->sole();
+            \Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->lockForUpdate()->sole(\Paymenter\Extensions\Servers\Domains\Models\Account::AUTHORITY_COLUMNS);
         }
         CatalogueActivation::active($generation);
     }
@@ -69,7 +69,7 @@ final class CallerRouting
             OfferScheduler::class => $scheduler, Capabilities::class => $caps,
             AcquisitionOffers::class => new AcquisitionOffers($ports, $bindings, app(NativeCatalogue::class)),
             SalesSetup::class => new SalesSetup($writer, $clock, $bindings, $feature, $work->requestSoldFacts(...)),
-            StaffCommands::class => new StaffCommands($writer, $bindings, $work->wake(...), $work->sync(...)),
+            StaffCommands::class => new StaffCommands($writer, $bindings, $work->sync(...)),
             StaffCatalogue::class => new StaffCatalogue($ports, $clock, $work, static function (AccountBinding $b, bool $requireFeed) use ($bindings, $current): bool {
                 $current();
                 try { $bindings->offerCredentialRevision($b); return !$requireFeed || Offers::catalogueReadable($b); }

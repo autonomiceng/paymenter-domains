@@ -174,9 +174,8 @@ DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>$e
 Auth::setUser($u);
 
 // Sync failed: the stored cause is shown as words, with the last good prices kept.
-DB::table('domains_observation_queues')->insert(['server_id'=>$enom->server_id,'account_fingerprint'=>$enom->account_fingerprint]);
 $syncFailureFixture=static function(?string $code,?string $at)use($enom,$now):void {
-    DB::table('domains_observation_queues')->where('server_id',$enom->server_id)->update([
+    DB::table('domains_accounts')->where('server_id',$enom->server_id)->update([
         'offer_work'=>json_encode(['catalogue_generation'=>\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation(),'feed_due'=>$now->modify('+1 day')->getTimestamp()]),
         'offer_feed_succeeded_at'=>$now->getTimestamp(),'offer_feed_failure'=>$code,
         'offer_feed_failed_at'=>$at===null?null:(new DateTimeImmutable($at))->getTimestamp()]);
@@ -199,7 +198,7 @@ $syncFailureFixture(null,null);
 same(null,TldFacts::syncFailure($enom->server_id),'Prices synced after the failure clear it');
 $syncFailureFixture('read_deadline','2026-10-18T12:30:00+00:00');
 same(['cause'=>"Registrar didn't answer in time",'timestamp'=>(new DateTimeImmutable('2026-10-18T12:30:00Z'))->getTimestamp(),'at'=>'Oct 18, 2026, 12:30 PM UTC'],TldFacts::syncFailure($enom->server_id),'A failure after the latest prices still shows');
-DB::table('domains_observation_queues')->where('server_id',$enom->server_id)->delete();
+DB::table('domains_accounts')->where('server_id',$enom->server_id)->update(['offer_work'=>null,'offer_feed_failure'=>null,'offer_feed_failed_at'=>null,'offer_feed_succeeded_at'=>null]);
 
 // No registrar for new orders.
 DB::table('domains_sales_policies')->where('tld','com')->update(['server_id'=>null]);

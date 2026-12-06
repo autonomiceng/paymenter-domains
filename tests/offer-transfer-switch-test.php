@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview as Review;
 require __DIR__.'/Support/offer-commerce.php';extract(offerCommerceFixture());tldPanel();pinStaffClock($now);
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
 $writer=new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true);
-$commands=new StaffCommands($writer,$bindings,static fn()=>null,static fn()=>null);
+$commands=new StaffCommands($writer,$bindings,static fn()=>null);
 $review=static fn(string $action,?int $tld=null)=>new Review($actor->id,$binding->serverId,$tld,$action,Review::ticket($actor->id,$binding->serverId,$tld,$action,StaffCommands::stamp($binding->serverId,$tld)),'Synthetic transfer switch review');
 $run=static fn(string $action,array $data=[],?int $tld=null)=>$commands->run($review($action,$tld),$data);
 $revision=static fn()=>$ports->readOffers(new Query($binding,['com'],'register'),Context::Staff)[0]->revision;

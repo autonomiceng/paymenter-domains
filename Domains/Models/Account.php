@@ -13,11 +13,16 @@ class Account extends Model
 
     protected $table = 'domains_accounts';
     protected $guarded = [];
-    protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults', 'balance_observation'];
+    public const AUTHORITY_COLUMNS = ['id', 'server_id', 'registrar_key', 'account_fingerprint', 'identity_fingerprint',
+        'environment', 'stable_identity', 'profile_index_key', 'live_site', 'processing_enabled', 'created_at', 'updated_at',
+        'catalogue_defaults', 'balance_observation'];
+    private const CHECKPOINT = ['offer_work', 'offer_claim', 'offer_lease', 'offer_feed_tried_at', 'offer_feed_succeeded_at',
+        'offer_feed_failed_at', 'offer_feed_failure'];
+    protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults', 'balance_observation', ...self::CHECKPOINT];
     protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean', 'balance_observation' => 'array'];
 
     public function authorityStampAttributes(): array
-    { return array_diff_key($this->getRawOriginal(), ['balance_observation'=>true, 'updated_at'=>true]); }
+    { return array_diff_key($this->getRawOriginal(), array_fill_keys([...self::CHECKPOINT, 'balance_observation', 'updated_at'], true)); }
 
     /** @internal AccountBindings only, after provider verification, explicit OTE enrollment or site/processing guards.
      * This narrow synchronous scope is not exposed through native forms or mass assignment.

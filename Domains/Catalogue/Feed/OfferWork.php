@@ -4,14 +4,13 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Feed;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CatalogueActivation, OfferState, Query, TermSupport, Writer};
 
-use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget, ReadFailure};
+use Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget;
 
-/** Dormant account worker on the retained queue. No container binding, job or caller switch.
+/** Account worker on the shared scheduler.
  * $feed supplies bound adapters using existing admitted transports (including daily wire caps).
  * $allowance supplies OUR daily headroom for this origin, preserving capacity for holding reads. */
 final class OfferWork
@@ -44,10 +43,6 @@ final class OfferWork
             $q->update(['offer_work' => OfferState::json($work)]);
         });
     }
-
-    /** Fee/default changes wake bounded local republication without scheduling provider reads. */
-    public function wake(AccountBinding $binding): void
-    { $this->queue->edit($binding, static function (): void {}); }
 
     /** Search/read hints only for a discovered offer. Repeated hints preserve failure backoff. */
     public function requestFacts(AccountBinding $binding, string $tld, bool $soldOnly = false): void
@@ -87,8 +82,7 @@ final class OfferWork
     /** Safe local status; no cost, credentials, raw error or acceptance-list copies. */
     public function status(AccountBinding $binding, ?string $tld = null): array
     {
-        $this->queue->fence($binding); $this->queue->account($binding);
-        $row = DB::table('domains_observation_queues')->where('server_id', $binding->serverId)->where('account_fingerprint', $binding->fingerprint)->first();
+        $this->queue->fence($binding); $row = $this->queue->account($binding, true);
         $work = OfferState::decode($row?->offer_work);
         if ($this->generation !== null && ($work['catalogue_generation'] ?? null) !== $this->generation) { return ['state' => 'queued']; }
         $failure = empty($work['local_failure']) ? [] : ['state' => 'retrying', 'failure' => $work['local_failure'],
@@ -120,9 +114,7 @@ final class OfferWork
      * separately verify the retained publication and fence their initiating identity. */
     public function settled(AccountBinding $binding, \DateTimeImmutable $after, array $endings): bool
     {
-        $this->queue->fence($binding); $this->queue->account($binding);
-        $row = DB::table('domains_observation_queues')->where('server_id', $binding->serverId)->first();
-        if (!$row || $row->account_fingerprint !== $binding->fingerprint) { return false; }
+        $this->queue->fence($binding); $row = $this->queue->account($binding, true);
         $work = OfferState::decode($row->offer_work); $now = $this->clock->now();
         if ($row->offer_claim !== null || (int) $row->offer_lease > $this->at()
             || (int) $row->offer_feed_succeeded_at <= $after->getTimestamp()
@@ -144,27 +136,6 @@ final class OfferWork
                 || !empty($state['tries']) || !empty($state['unsupported']) || ($state['due_at'] ?? 0) <= $this->at()) { return false; }
         }
         return true;
-    }
-
-    /** Fair bounded rotation, including accounts with only lazy facts/local republication. */
-    public function tick(int $accounts = 8): array
-    {
-        FeedQueue::outside();
-        if ($this->generation !== null) { throw new \LogicException('Composed work requires the shared scheduler.'); }
-        if ($accounts < 1 || $accounts > 32) { throw new \InvalidArgumentException('Invalid account batch.'); }
-        $ids = DB::transaction(function () use ($accounts): array {
-            $q = DB::table('domains_observation_queues')->whereNotNull('offer_work');
-            $rows = (clone $q)->orderBy('offer_turn')->orderBy('server_id')->limit($accounts)->lockForUpdate()->get();
-            $turn = (int) $q->max('offer_turn');
-            foreach ($rows as $r) { (clone $q)->where('id', $r->id)->update(['offer_turn' => ++$turn]); }
-            return $rows->pluck('server_id')->all();
-        });
-        $out = [];
-        foreach ($ids as $id) {
-            try { $out[$id] = $this->turn->run((int) $id); }
-            catch (\Throwable $error) { $out[$id] = ReadFailure::code($error); }
-        }
-        return $out;
     }
 
     public function accountTurn(int $server): string { FeedQueue::outside(); return $this->turn->run($server); }

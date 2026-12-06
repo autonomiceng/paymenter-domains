@@ -74,7 +74,6 @@ final class NextSteps
     {
         if(!isset($once['publication'][$server])){
             $b=$binding();
-            if($queueRecovery){$this->work->wake($b);}
             $status=$this->work->status($b);
             // Local publication is due on the next turn, independently of the feed date.
             unset($status['due_at']);$once['publication'][$server]=$status;
