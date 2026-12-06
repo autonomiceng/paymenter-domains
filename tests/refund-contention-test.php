@@ -84,10 +84,15 @@ $failing(2, $busy('40001', 0, true));
 $refunds->retryPending($op->id - 1, 1); $inject = null;
 same([$money,$funding,false],[$nativeMoney(),$op->fresh()->funding,$repaired($op)],'A repeated scan deferral changes nothing');
 // Operations-only mode uses the same scan without requiring observation enrollment.
+$enrollment=DB::table('domains_observation_queues')->where('server_id',$account->server_id)->first();
 DB::table('domains_observation_queues')->where('server_id',$account->server_id)->delete();
+DB::table('domains_runtime_turns')->updateOrInsert(['server_id'=>$account->server_id],['account_fingerprint'=>$account->account_fingerprint,'due_at'=>0]);
+$selected=\Paymenter\Extensions\Servers\Domains\Services\ObservationCandidates::next('refund',only:$account)[$account->server_id]??[];
+expect(in_array($op->id,$selected,true),'Shared refund scan selects the deferred rejected order without observation enrollment');
 (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->tickOperations();
-same(0,$refunds->retryPending($op->id - 1,1),'The next refund scan cannot credit recovered debt twice');
-same($before + PricingRule::minor($op->amount), $balance(), 'The next sweep credits the deferred refund exactly once');
+if($enrollment){DB::table('domains_observation_queues')->insert((array)$enrollment);}
+same($before+PricingRule::minor($op->amount),$balance(),'Operations-only scan credits the deferred debt');
+same([0,$before+PricingRule::minor($op->amount)],[$refunds->retryPending($op->id-1,1),$balance()],'The next refund scan cannot credit recovered debt twice');
 
 // A staff retry that meets contention says to try again without a repair.
 $op = $rejected('contention-staff-placeholder.com'); $before = $balance();

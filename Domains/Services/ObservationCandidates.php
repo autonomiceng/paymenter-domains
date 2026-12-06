@@ -38,7 +38,7 @@ final class ObservationCandidates
     private static function closures(object $row, int $limit): array
     {
         $stored=property_exists($row,'complimentary_cursor'); $cursor=$stored?(int)$row->{'complimentary_cursor'}:0;
-        $ids=RefundCandidates::complimentary(Operation::where('server_id',$row->server_id)->where('account_fingerprint',$row->account_fingerprint)
+        $ids=RefundCandidates::complimentary(Operation::where('server_id',$row->server_id)
             ->where('id','>',$cursor))->orderBy('id')->limit($limit)->pluck('id');
         return [$ids->all(),$stored?($ids->count()===$limit?$ids->last():0):null];
     }
