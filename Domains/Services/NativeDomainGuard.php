@@ -5,8 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
-use App\Models\{Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceConfig, User};
-use Illuminate\Contracts\Encryption\DecryptException;
+use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceConfig, User};
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -25,8 +25,22 @@ final class NativeDomainGuard
         Domain::updating(static function (Domain $d): void {
             if ($d->isDirty('price_mode') || (!$d->attachingAdoption() && $d->isDirty('billing_managed'))) { throw new \DomainException('Managed pricing authority requires a dedicated audited transition.'); }
         });
-        // Core records every receipt. Domains takes no locks inside its payment transaction: a cancelled renewal invoice stays
-        // cancelled (Invoice::updating below), and the money returns as account credit after commit (Refunds::creditRenewalReceipts).
+        // Native staff receipt/note actions need the same transaction as gateway settlement.
+        foreach ([\Filament\Actions\CreateAction::class, \Filament\Actions\EditAction::class] as $action) {
+            $action::configureUsing(static fn ($action) => $action->databaseTransaction(static fn () =>
+                ($action->getLivewire() instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager
+                || $action->getLivewire() instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\AdjustmentNotesRelationManager)
+                && Operation::where('invoice_id',$action->getLivewire()->getOwnerRecord()->getKey())->exists()));
+        }
+        foreach ([InvoiceTransaction::class, AdjustmentNote::class] as $model) {
+            $model::saving(static function ($row): void {
+                if (DB::transactionLevel() && !StripeGateway::paidGateBooted() && Operation::where('invoice_id',$row->invoice_id)->exists()) {
+                    // Lock before the child write; native settlement sees the current invoice, not the caller's relation.
+                    $row->setRelation('invoice', Invoice::whereKey($row->invoice_id)->lockForUpdate()->firstOrFail());
+                }
+            });
+        }
+        // Receipt return processing remains after commit.
         InvoiceTransaction::saved(static function(InvoiceTransaction $payment):void {
             $invoice=(int)$payment->invoice_id;
             if(!Operation::where('invoice_id',$invoice)->where(static fn($q)=>$q->where('action','renew')->orWhere('funding_basis','complimentary'))->exists()){return;}
@@ -104,9 +118,8 @@ final class NativeDomainGuard
             });
         }
         Invoice::updating(static function (Invoice $invoice): void {
-            // Keep cancellation while receipts settle. The legacy unpaid retirement still uses native late payment.
-            if ($invoice->status === 'paid' && $invoice->getRawOriginal('status') === 'cancelled' && self::keepsCancelledRenewal($invoice)) {
-                $invoice->status='cancelled';NativeServiceRefusal::notifyClosedInvoice($invoice);
+            if ($invoice->isDirty('status') && Operation::whereIn('invoice_id',self::ids($invoice))->exists()) {
+                self::fenceStatus($invoice);
             }
             if($invoice->isDirty('status')&&Operation::whereIn('invoice_id',self::ids($invoice))->where('funding_basis','complimentary')->exists()){throw new \DomainException('Complimentary receipts stay paid.');}
             if ($invoice->isDirty(['id', 'user_id', 'currency_code', 'due_at']) && Operation::whereIn('invoice_id', self::ids($invoice))->exists()) {
@@ -118,15 +131,30 @@ final class NativeDomainGuard
         });
     }
 
-    private static function keepsCancelledRenewal(Invoice $invoice): bool
+    private static function fenceStatus(Invoice $invoice): void
     {
-        $operations = Operation::whereIn('invoice_id', self::ids($invoice))->where('action', 'renew');
-        if ((clone $operations)->whereIn('state', Refunds::OPEN)->exists()) { return true; }
-        return $operations->where('state', 'rejected')->where('safe_code', FundsWaits::RENEWAL_CLOSED)
-            ->get(['action', 'safe_code', 'policy'])->contains(static function (Operation $op): bool {
-                try { return RenewalCycles::receiptRetired($op); }
-                catch (DecryptException) { return false; } // An unreadable policy must not prevent recording a native payment.
-            });
+        if (!DB::transactionLevel()) { self::refuseStatus('Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
+        $current = Invoice::whereKey($invoice->getRawOriginal('id'))->lockForUpdate()->firstOrFail();
+        if ($current->status !== $invoice->getRawOriginal('status') || $current->status === 'cancelled'
+            || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
+            self::refuseStatus('Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.');
+        }
+        if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return; }
+        foreach (['items','adjustmentNotes','transactions'] as $relation) {
+            $rows = $current->{$relation}()->orderBy('id')->lockForUpdate()->get(); $current->setRelation($relation,$rows); $invoice->setRelation($relation,$rows);
+        }
+        if (StripeGateway::retainedReceipts($current) || $current->remaining > 0) {
+            self::refuseStatus('Available payments could not be verified to cover this invoice. Record payment or reconcile its payment history.');
+        }
+    }
+
+    private static function refuseStatus(string $message): never
+    {
+        if (\Livewire\Livewire::current() instanceof \App\Admin\Resources\InvoiceResource\Pages\EditInvoice) {
+            \Filament\Notifications\Notification::make()->title('Change refused')->body($message)->danger()->send();
+            throw (new \Filament\Support\Exceptions\Halt)->rollBackDatabaseTransaction();
+        }
+        abort(409,$message);
     }
 
     /** Eloquent deletion targets the original primary key even if the in-memory key was changed. */
