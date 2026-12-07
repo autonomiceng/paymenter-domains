@@ -69,8 +69,7 @@ foreach ([[],[Staff::COSTS],[Staff::VIEW]] as $permissions) {
 Auth::setUser($viewer);
 DB::table('domains_operations')->where('id',$ops[1]->id)->update(['domain_id'=>$held->id]);
 Livewire::actingAs($viewer)->test(ListOperations::class)->assertCanNotSeeTableRecords([$ops[1]]);
-try { Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[1]->id]); expect(false,'Cross-bound ID refused'); }
-catch (Illuminate\Database\Eloquent\ModelNotFoundException) {}
+Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[1]->id])->assertStatus(404);
 $open=Livewire::actingAs($viewer)->test(ViewOperation::class,['record'=>$ops[0]->id]);
 $viewer->role->update(['permissions'=>[]]); $open->call('$refresh')->assertForbidden();
 echo "Native operations queue, account holds, selector parity and authorization passed.\n";

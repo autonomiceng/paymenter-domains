@@ -3,6 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
+require_once __DIR__.'/fixture-origin.php';
 use App\Models\{Cart, Product, User};
 use Illuminate\Support\Facades\Auth;
 Qirolab\Theme\Theme::set('default', 'default');

@@ -67,10 +67,10 @@ final class PaidUncertainty
             : ($h['count']===1?'A paid order on '.$h['name'].' has':'Paid orders on '.$h['name'].' have').' no registrar result yet.';
     }
     /** @return list<array{server_id:int,label:string,url:?string,until:string,name:string,count:int,state:State}> State is Checking, or Delayed once the oldest held request is past its normal time. */
-    public static function holds(?int $server=null): array
+    public static function holds(?int $server=null, ?array $off=null): array
     {
         Staff::requireView();
-        $off=OperationQueries::ordersOffAccounts();
+        $off??=OperationQueries::ordersOffAccounts();
         $held=OperationQueries::status(OperationQueries::paidUncertainty(AccountSpendingHolds::query(Operation::query())->when($server!==null,fn($q)=>$q->where('server_id',$server))),self::REQUEST_STATUSES,$off)
             ->selectRaw('server_id, min(id) as first')->groupBy('server_id')->orderBy('server_id')->limit(100)->pluck('first','server_id');
         if ($held->isEmpty()) { return []; }
