@@ -36,13 +36,13 @@ same(['turnOn'],$offered($line($staff,$user->id)),'Standard prices offer only th
 ComplimentaryAccounts::set($user->id,$staff,false,'Invalid toggle',app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class),0);
 same($before,$rows(),'Invalid actions add no audit entries');
 $reason=str_repeat('界',500);
-$line($staff,$user->id)->callAction('turnOn',['reason'=>$reason])->assertHasNoActionErrors()->assertActionVisible('turnOff');
+$line($staff,$user->id)->callAction('turnOn',['reason'=>$reason])->assertHasNoErrors()->assertActionVisible('turnOff');
 same(['turnOff'],$offered($line($staff,$user->id)),'Complimentary domains offer only the turn off button');
 same($reason,ComplimentaryAccounts::current($user->id)['reason'],'500 Unicode characters retain the whole audit reason');
-$line($staff,$user->id)->callAction('turnOff',['reason'=>'Reset Unicode case'])->assertHasNoActionErrors();
+$line($staff,$user->id)->callAction('turnOff',['reason'=>'Reset Unicode case'])->assertHasNoErrors();
 $before=$rows();
 // A valid save keeps the staff actor and reason and stays on the edited customer.
-$line($staff,$user->id)->callAction('turnOn',['reason'=>'Customer gift'])->assertHasNoActionErrors()->assertNoRedirect()
+$line($staff,$user->id)->callAction('turnOn',['reason'=>'Customer gift'])->assertHasNoErrors()->assertNoRedirect()
     ->assertSet('customer',$user->id)->assertActionVisible('turnOff');
 $current=ComplimentaryAccounts::current($user->id);same([$staff->id,true,'Customer gift'],[$current['actor'],$current['enabled'],$current['reason']],'The action retains the authenticated staff actor and reason');
 same(3,$current['revision'],'A valid toggle advances the setting revision once');
@@ -51,7 +51,7 @@ $enabled=$rows();$clock=app(Paymenter\Extensions\Servers\Domains\Contracts\Clock
 $line($staff,$user->id)->assertActionHidden('turnOn')->assertActionVisible('turnOff');
 ComplimentaryAccounts::set($user->id,$staff,true,'Repeated gift',$clock,$current['revision']);same($enabled,$rows(),'Repeated setting is idempotent');
 // Turning off disables future gifts; repeating it adds nothing.
-$line($staff,$user->id)->callAction('turnOff',['reason'=>'Gift ended'])->assertHasNoActionErrors()->assertActionVisible('turnOn');
+$line($staff,$user->id)->callAction('turnOff',['reason'=>'Gift ended'])->assertHasNoErrors()->assertActionVisible('turnOn');
 same([false,'Gift ended'],[ComplimentaryAccounts::current($user->id)['enabled'],ComplimentaryAccounts::current($user->id)['reason']],'Disable is recorded');
 $disabled=$rows();
 $line($staff,$user->id)->assertActionHidden('turnOff')->assertActionVisible('turnOn');
@@ -66,7 +66,7 @@ try{
  foreach(['America/Los_Angeles','UTC']as$zone){date_default_timezone_set($zone);config(['app.timezone'=>$zone]);
   app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
   $on=(bool)(ComplimentaryAccounts::current($user->id)['enabled']??false);
-  $start=now()->getTimestamp();$changed=$line($staff,$user->id)->callAction($on?'turnOff':'turnOn',['reason'=>'Storage timezone check'])->assertHasNoActionErrors();$end=now()->getTimestamp();
+  $start=now()->getTimestamp();$changed=$line($staff,$user->id)->callAction($on?'turnOff':'turnOn',['reason'=>'Storage timezone check'])->assertHasNoErrors();$end=now()->getTimestamp();
   expect(preg_match_all('/datetime="([^"]+)"/',$last($changed),$shown)===1,'Actual action renders one change time: '.$zone);
   $at=new DateTimeImmutable($shown[1][0]);same('+00:00',$at->format('P'),'The change time is given in UTC: '.$zone);
   expect($start<=$at->getTimestamp()&&$at->getTimestamp()<=$end,'Actual action renders the real instant of the change: '.$zone);
@@ -74,7 +74,7 @@ try{
  foreach(['2026-07-01T12:00:00-07:00','2026-12-01T12:00:00-08:00']as$instant){
   date_default_timezone_set('America/Los_Angeles');config(['app.timezone'=>'America/Los_Angeles']);
   app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new class($instant) implements \Paymenter\Extensions\Servers\Domains\Contracts\Clock{public function __construct(private string $at){}public function now():DateTimeImmutable{return new DateTimeImmutable($this->at);}});
-  $on=(bool)ComplimentaryAccounts::current($user->id)['enabled'];$changed=$line($staff,$user->id)->callAction($on?'turnOff':'turnOn',['reason'=>'Seasonal storage timestamp'])->assertHasNoActionErrors();
+  $on=(bool)ComplimentaryAccounts::current($user->id)['enabled'];$changed=$line($staff,$user->id)->callAction($on?'turnOff':'turnOn',['reason'=>'Seasonal storage timestamp'])->assertHasNoErrors();
   expect(str_contains($last($changed),'datetime="'.(new DateTimeImmutable($instant))->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM).'"'),'Summer and winter retained timestamps keep their actual offset');
  }
  // The PHP zone is the one Paymenter restores from its settings; the app zone may differ. Each new row keeps UTC, whatever zone the clock answers in, and shows its real instant.
@@ -82,7 +82,7 @@ try{
  foreach(['2026-11-02T12:30:00+09:00','2026-03-08T19:30:00+09:00']as$instant){
   config(['app.timezone'=>'America/Los_Angeles']);
   app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Tests\FakeClock(new DateTimeImmutable($instant)));
-  $on=(bool)ComplimentaryAccounts::current($user->id)['enabled'];$changed=$line($staff,$user->id)->callAction($on?'turnOff':'turnOn',['reason'=>'Clock zone differs'])->assertHasNoActionErrors();
+  $on=(bool)ComplimentaryAccounts::current($user->id)['enabled'];$changed=$line($staff,$user->id)->callAction($on?'turnOff':'turnOn',['reason'=>'Clock zone differs'])->assertHasNoErrors();
   same($utc($instant),ComplimentaryAccounts::current($user->id)['at'],'The row keeps UTC: '.$instant);
   expect(str_contains($last($changed),'datetime="'.(new DateTimeImmutable($instant))->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM).'"'),'The confirm shows the clock instant: '.$instant);
  }
@@ -92,7 +92,7 @@ try{
 $on=(bool)ComplimentaryAccounts::current($user->id)['enabled'];
 $noAudit=$line($staff,$user->id)->mountAction($on?'turnOff':'turnOn')->call('$refresh');
 expect(str_contains(($noAudit->effects['partials']['action-modals.0']??'').$noAudit->html(),'Native audit logging is off'),'Confirmation explains the actual retained history');
-$noAudit->setActionData(['reason'=>'Native audit disabled'])->callMountedAction()->assertHasNoActionErrors();
+$noAudit->setActionData(['reason'=>'Native audit disabled'])->callMountedAction()->assertHasNoErrors();
 same('Native audit disabled',ComplimentaryAccounts::current($user->id)['reason'],'Disabled native auditing still retains the reason');
 // With native auditing active, a storage failure must still roll back the extension setting.
 config(['audit.enabled'=>true]);\Illuminate\Support\Facades\Event::listen(\OwenIt\Auditing\Events\AuditCustom::class,static fn()=>throw new RuntimeException('Synthetic audit failure'));
