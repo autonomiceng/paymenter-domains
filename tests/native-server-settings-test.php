@@ -42,6 +42,7 @@ foreach(['enom'=>['uid','token'],'namesilo'=>['api_key']] as $key=>$fields){
 app()->instance(RegistrarRegistry::class,$registry);$bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
 $clock=new FakeClock(new DateTimeImmutable('2026-10-19T12:00:00Z'));app()->instance(Clock::class,$clock);
 $entry=new Domains;$entry->boot();installedPanel();
+$hot=storage_path('framework/domains-assets-hot');file_put_contents($hot,'http://assets.example.test');app(\Illuminate\Foundation\Vite::class)->useHotFile($hot);
 expect(!Schema::hasTable('domains_accounts'),'Fresh native form begins with no extension schema');
 $permissions=[...array_keys(Staff::permissions()),'admin.servers.viewAny','admin.servers.view','admin.servers.create','admin.servers.update','admin.servers.delete'];
 $staff=staffUser($permissions);Auth::login($staff);

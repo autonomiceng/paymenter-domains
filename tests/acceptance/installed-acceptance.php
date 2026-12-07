@@ -80,6 +80,7 @@ $role = Role::create(['name' => 'Acceptance administrator', 'permissions' => ['*
 $staff = User::create(['first_name' => 'Test', 'last_name' => 'Staff', 'email' => 'acceptance-staff@example.test',
     'password' => 'synthetic-password', 'role_id' => $role->id]);
 $staffPage = static function (string $url) use ($staff) {
+    fixtureOrigin();
     $request = Illuminate\Http\Request::create($url);
     $route = app('router')->getRoutes()->match($request);
     return Livewire::actingAs($staff)->withQueryParams($request->query())->test($route->getControllerClass(), $route->parameters());

@@ -70,6 +70,7 @@ class ViewOperation extends RecordDetailPage
     public function callMountedAction(array $arguments=[]): mixed
     {
         $name=$this->mountedActions[0]['name']??$this->restoredActionName;
+        $this->restoredActionName = null;
         if (is_string($name)&&$this->changed($name)) {
             do { $this->unmountAction(false); } while ($this->mountedActions!==[]);
             OperationActions::stale($name,$this->getRecord())->send(); $this->reloadRequest(); return null;
