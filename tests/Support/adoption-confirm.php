@@ -7,6 +7,7 @@ require_once __DIR__.'/lifecycle-scenarios.php';
 function adoptionCommitFixture(\Paymenter\Extensions\Servers\Domains\Data\Environment $environment = \Paymenter\Extensions\Servers\Domains\Data\Environment::Live, array $registrars = ['enom','namesilo']): array
 {
     config(['app.url' => 'https://domains-tests.invalid', 'domains.adoption.enabled' => true]);
+    fixtureOrigin();
     $f = adoptionFixture($environment, $registrars); extract($f);
     foreach (['NativeIntentSchema', 'ObservationSchema', 'ReminderSchema', 'RuntimeSchema'] as $schema) {
         ('Paymenter\\Extensions\\Servers\\Domains\\Services\\'.$schema)::install();

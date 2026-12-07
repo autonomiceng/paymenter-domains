@@ -159,7 +159,7 @@ $checkout = static function (User $user, string $name, ?Product $offer = null) u
     $cart = Cart::create(['user_id' => $user->id, 'currency_code' => 'USD']);
     $cart->items()->create(['product_id' => $product->id, 'plan_id' => $product->plans()->sole()->id,
         'quantity' => 1, 'config_options' => [], 'checkout_config' => ['domain' => $name]]);
-    Once::flush();
+    Once::flush(); fixtureOrigin();
     return Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class)
         ->update(calls: [['method' => 'checkout', 'params' => [], 'path' => '']], updates: ['use_credits' => false]);
 };
