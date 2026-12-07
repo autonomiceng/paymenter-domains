@@ -2,10 +2,9 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Dns;
-use GuzzleHttp\{Client, HandlerStack};
+use GuzzleHttp\{Client, HandlerStack, TransferStats};
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\Psr7\{FnStream,Utils};
-use GuzzleHttp\Exception\{RequestException,ConnectException};
 /** Uses the shipped HTTP client with a pinned public address and bounded streaming response. */
 final readonly class DohTransport
 {
@@ -16,7 +15,7 @@ final readonly class DohTransport
         $ms = (int) floor(min(2.0, $seconds) * 1000);
         if ($ms < 1 || getenv('SSLKEYLOGFILE') || !self::available()) { throw new DohFailure('unavailable'); }
         $ip = str_contains($endpoint->ip, ':') ? '['.$endpoint->ip.']' : $endpoint->ip;
-        $buffer = Utils::streamFor(''); $oversize = false;
+        $buffer = Utils::streamFor(''); $oversize = false; $errno = null;
         $sink = FnStream::decorate($buffer, ['write' => static function (string $bytes) use ($buffer, &$oversize): int {
             if ($buffer->getSize() + strlen($bytes) > 65536) { $oversize = true; return 0; }
             return $buffer->write($bytes);
@@ -24,7 +23,9 @@ final readonly class DohTransport
         $options = ['headers' => ['Accept' => 'application/dns-json'], 'query' => ['name' => $query->name.'.', 'type' => $query->type],
             'allow_redirects' => false, 'http_errors' => false, 'proxy' => '', 'verify' => true, 'protocols' => ['https'],
             'decode_content' => false, 'connect_timeout' => min(1000, $ms) / 1000, 'timeout' => $ms / 1000,
-            'sink' => $sink, 'on_headers' => static function ($response): void {
+            'sink' => $sink, 'on_stats' => static function (TransferStats $stats) use (&$errno): void {
+                $errno = $stats->getHandlerErrorData();
+            }, 'on_headers' => static function ($response): void {
                 $length = $response->getHeaderLine('Content-Length');
                 if ($length !== '' && (!ctype_digit($length) || (float) $length > 65536)) { throw new DohFailure('too_large'); }
             }, 'curl' => [CURLOPT_RESOLVE => [$endpoint->host.':443:'.$ip]]];
@@ -40,7 +41,6 @@ final readonly class DohTransport
         } catch (\Throwable $e) {
             if ($oversize) { throw new DohFailure('too_large'); }
             if ($e->getPrevious() instanceof DohFailure) { throw $e->getPrevious(); }
-            $errno = ($e instanceof RequestException || $e instanceof ConnectException) ? ($e->getHandlerContext()['errno'] ?? null) : null;
             throw new DohFailure(match ($errno) { 28 => 'timeout', 35, 51, 58, 60, 77, 83, 90, 91 => 'tls', default => 'connect' });
         } finally { $sink->close(); }
     }

@@ -10,8 +10,8 @@ $response = ['Status' => 0, 'Answer' => [['name' => 'example.com.', 'type' => 1,
 $dohCalls = $nativeCalls = 0; $options = []; $mode = 'normal';
 $transport = new DohTransport(function ($request, $opts) use (&$dohCalls, &$options, &$response, &$mode) {
     $dohCalls++; $options = $opts; same('cloudflare-dns.com', $request->getUri()->getHost(), 'Fixed configured endpoint');
-    if ($mode === 'real_timeout') { throw new \GuzzleHttp\Exception\ConnectException('timeout', $request, null, ['errno' => 28]); }
-    if ($mode === 'real_tls') { throw new \GuzzleHttp\Exception\RequestException('tls', $request, null, null, ['errno' => 60]); }
+    if ($mode === 'real_timeout') { $opts['on_stats'](new \GuzzleHttp\TransferStats($request, null, 0.1, 28)); throw new \GuzzleHttp\Exception\ConnectTimeoutException('timeout', $request); }
+    if ($mode === 'real_tls') { $opts['on_stats'](new \GuzzleHttp\TransferStats($request, null, 0.1, 60)); throw new \GuzzleHttp\Exception\ConnectException('tls', $request); }
     if (in_array($mode, ['connect', 'timeout', 'tls', 'unavailable'], true)) { throw new DohFailure($mode); }
     $generated = !array_key_exists('Question', $response); if ($generated) { $response['Question'] = [['name' => 'example.com.']]; parse_str($request->getUri()->getQuery(), $query); $response['Question'][0]['type'] = ['A'=>1,'NS'=>2,'CNAME'=>5,'MX'=>15,'AAAA'=>28][$query['type']]; }
     $mock = new MockHandler([new Response($mode === 'http' ? 503 : 200, [], $mode === 'malformed' ? '{' : json_encode($response))]);
