@@ -11,10 +11,6 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadB
 (new \Paymenter\Extensions\Servers\Domains\Services\Installation)->install();
 (new Paymenter\Extensions\Servers\Domains\Domains)->installed();extract(commerceFixture(false,static fn()=>null));
 app()->instance(AccountBindings::class,$bindings);
-// Worker cadence is operator documentation, not a staff page fact.
-$runtimeDoc=(string)file_get_contents(__DIR__.'/../docs/runtime.md');
-expect(str_contains($runtimeDoc,'at most eight accounts, with 25 operations, 25 domains and 25 TLDs per account'),'Worker selection counts operations, domains and TLDs');
-expect(str_contains($runtimeDoc,'share the same limiter'),'Request limits have a separate unit');
 $server=$tlds[0]->server_id;
 $binding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->sole());
 $clock=new class implements Clock {

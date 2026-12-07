@@ -210,7 +210,7 @@ final class FeedTurn
     private function read(AccountBinding $b, RequestOrigin $origin, int $calls, \Closure $read, ?\Closure $current = null): mixed
     {
         FeedQueue::outside();
-        if(!FairDueScan::room($calls*25+5)){throw new ReadDeferred('Runtime turn budget.');}
+        if(!FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
         if ($calls < 1 || $calls > 10) { throw new \DomainException('Invalid feed read count.'); }
         if (($this->allowance)($b, $origin) < $calls) { throw new ReadDeferred('Our catalogue read allowance is unavailable.'); }
         $budget = new FeedReadBudget($this->minute, $b, $origin, $calls);
