@@ -1,7 +1,6 @@
 <?php
 // Enom444f31c reminders scenarios plus neutral/fair safety regressions. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reminders.php';
 use App\Models\{NotificationTemplate,ServiceCancellation};
 use Illuminate\Support\Facades\{DB,Mail};
@@ -116,8 +115,9 @@ expect($reminders->remind((int)$x->id),'Below-cost invoice is never blocked by m
 expect(DB::table('domains_obligation_alerts')->where('operation_id',$renew->id)->where('code','below_cost')->exists(),'Original operation margin alert retained');
 // Fair durable cursors: a broken first account still gives the other its next turn.
 $enable(1);$clock->instant=new DateTimeImmutable('2027-10-11T12:00:00Z');
+$other=\Paymenter\Extensions\Servers\Domains\Models\Domain::create(['user_id'=>$d->user_id,'service_id'=>987654,'domain'=>'second-reminder-placeholder.com','sld'=>'second-reminder-placeholder','tld'=>'com','server_id'=>$tlds[1]->server_id,'registrar_key'=>$tlds[1]->registrar_key,'account_fingerprint'=>$tlds[1]->account_fingerprint,'status'=>'registration_pending']);
 $a=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),1),false);$b=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),1),false);
-expect(count($a)===1&&count($b)===1&&!array_intersect($a,$b),'Both accounts take independent durable turns');
+expect(count($a)===1&&$b===[$other->id]&&!array_intersect($a,$b),'Both accounts take independent durable turns');
 same([],iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp()),false),'Five-minute cadence bounds repeat sweeps');
 // Exhausted saved observation work escalates from retained phase evidence, once per holding.
 [$x]=$make(placeholderComFixtureName('observation-exhausted-placeholder.com'));$follow=$x->observation['followup'];
