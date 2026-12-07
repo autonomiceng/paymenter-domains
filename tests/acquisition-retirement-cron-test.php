@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,DomainReservations,HoldingLocks,NativeCancellation,NativeIdentity,NativeIntentSchema,ReminderSchema,StaffHoldingReview};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionActions;
-// Native full cron, shared hosting invoice, no invoice model events and all-null stock.
+// Native full cron, shared hosting invoice, cancellation events and all-null stock.
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('unpaid-mixed-placeholder.com'));$hosting=commerceHosting();
 $cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);commerceCheckout($user,$cart);
 $mixed=Domain::where('domain','unpaid-mixed-placeholder.com')->sole()->operations()->sole();
@@ -21,7 +21,10 @@ DB::table('services')->whereNotIn('id',[$mixed->service_id,$soloCron->service_id
 $invoiceEvents=0;App\Models\Invoice::updated(function()use(&$invoiceEvents):void {$invoiceEvents++;});
 Illuminate\Support\Facades\Artisan::call('app:cron-job');
 same('cancelled',$shared->fresh()->status,'Vanilla cron cancels the whole shared invoice');same('cancelled',$mixed->domain->service->fresh()->status,'Vanilla cron cancels managed service');
-same(0,$invoiceEvents,'Vanilla cron bulk cancellation emits no Invoice update event');
+same(2,$invoiceEvents,'Vanilla cron emits an Invoice update event for each cancelled invoice');
+foreach([$shared->id,$soloCron->invoice_id] as $invoiceId){
+    same('credit',App\Models\Invoice::findOrFail($invoiceId)->adjustmentNotes()->sole()->type,'Native cancellation creates one credit note');
+}
 same('cancelled',App\Models\Invoice::find($soloCron->invoice_id)->status,'Vanilla cron cancels solo invoice');same('cancelled',$soloCron->domain->service->fresh()->status,'Vanilla cron cancels solo service');$retirement->inspect($soloCron->domain_id);same(null,$soloCron->domain->fresh()->reservation_name,'Solo cron retirement releases name');
 $retirement->inspect($mixed->domain_id);same(null,$mixed->domain->fresh()->reservation_name,'Sweep releases shared-invoice unpaid acquisition');same(null,$product->fresh()->stock,'Cron never replenishes managed stock');
 // Retained reviews cannot starve an obsolete review beyond the first 25 domains.

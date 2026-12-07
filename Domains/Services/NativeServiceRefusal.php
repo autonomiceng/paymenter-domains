@@ -21,7 +21,9 @@ final class NativeServiceRefusal
         $page=Livewire::current();
         $open=$page instanceof EditInvoice?$page->getRecord():($page instanceof TransactionsRelationManager?$page->getOwnerRecord():null);
         // One staff action can save the invoice more than once, as a payment that clears the balance does.
-        if(!$open?->is($record)||collect(session('filament.notifications',[]))->contains('title',self::CLOSED_INVOICE)){return;}
+        $key = 'domains.closed_invoice_notice.'.(int)$record->getKey();
+        if(!$open?->is($record)||request()->attributes->get($key)){return;}
+        request()->attributes->set($key,true);
         Notification::make()->warning()->title(self::CLOSED_INVOICE)->body("This domain order already closed. Any payment on it goes to the customer's account credit.")->send();
     }
     public static function notify(Service $record,string $operation,string $reason='identity'): void

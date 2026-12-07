@@ -109,18 +109,21 @@ same(0,InvoiceTransaction::where('invoice_id',$bill->id)->count(),'Retired debt 
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 $replacementBill=$billing->invoice($d->id,$user); $replacement=Operation::where('invoice_id',$replacementBill->id)->sole();
 App\Helpers\ExtensionHelper::addPayment($replacementBill,null,$replacement->amount);
-// Native Paid/afterCommit and persisted receipt/credit bindings need the existing Paymenter SQLite fixture.
-$paidOutcome=null;
-\Illuminate\Support\Facades\Event::listen(\App\Events\Invoice\Paid::class,static function($event)use($bill,$presenter,$user,&$paidOutcome):void {
-    if($event->invoice->id===$bill->id){DB::afterCommit(static function()use($bill,$presenter,$user,&$paidOutcome):void {$paidOutcome=$presenter->invoiceOutcome($user,(int)$bill->id);});}
+// A late receipt on a cancelled invoice is recorded without a Paid event.
+$paidEvent=false;
+\Illuminate\Support\Facades\Event::listen(\App\Events\Invoice\Paid::class,static function($event)use($bill,&$paidEvent):void {
+    if($event->invoice->id===$bill->id){$paidEvent=true;}
 });
 DB::transaction(fn()=>InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>$retired->amount,'fee'=>'0.00','status'=>'succeeded']));
-same(['renewal_cancelled_unpaid','pending',null,[$d->domain]],[$paidOutcome?->kind,$paidOutcome?->money,$paidOutcome?->amount,$paidOutcome?->domains],'Paid mail sees the retired renewal before any return sweep');
+same(false,$paidEvent,'No Paid event for the cancelled renewal');
+same('succeeded',$bill->transactions()->sole()->status->value,'The late receipt is recorded');
+$closedOutcome=$presenter->invoiceOutcome($user,(int)$bill->id);
+same(['renewal_cancelled_unpaid','pending',null,[$d->domain]],[$closedOutcome?->kind,$closedOutcome?->money,$closedOutcome?->amount,$closedOutcome?->domains],'Owner sees the retired renewal before any return sweep');
 same(null,$presenter->invoiceOutcome($staff,(int)$bill->id),'Another owner cannot read the invoice outcome');
 same(null,$presenter->invoiceOutcome($user,(int)$replacementBill->id),'An open Domains line has no closed outcome');
-same('paid',$bill->fresh()->status,'Native late-payment listener retains payment and marks retired invoice paid');
+same('cancelled',$bill->fresh()->status,'Native late-payment listener retains payment and leaves retired invoice cancelled');
 commerceReject(fn()=>DB::transaction(function()use($d,$replacement){$l=HoldingLocks::take($d);RenewalFunding::requireCurrent($replacement->fresh(),$l);}));
-$before=$credit(); $oldAttempt=renewalRecord($retired); $paidStatus=$bill->fresh()->status;
+$before=$credit(); $oldAttempt=renewalRecord($retired); $closedStatus=$bill->fresh()->status;
 same(['amount'=>$retired->amount,'currency'=>'USD'],$refunds->creditRejected($retired->id),'Late retired payment credited');
 same($before+PricingRule::minor($retired->amount),$credit(),'Late payment refund exact');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);
@@ -134,7 +137,7 @@ $domainGeneration=$retired->domain->authority_generation;
 DB::table('domains_domains')->where('id',$retired->domain_id)->update(['authority_generation'=>$domainGeneration+1]);
 same('renewal_cancelled_unpaid',$presenter->invoiceOutcome($user,(int)$bill->id)?->kind,'Later domain authority cannot erase an old invoice closure');
 DB::table('domains_domains')->where('id',$retired->domain_id)->update(['authority_generation'=>$domainGeneration]);
-expect($oldAttempt['terminal']!==null,'The retired renewal has terminal unpaid proof');same($oldAttempt,renewalRecord($retired),'Original terminal unpaid proof unchanged'); same($paidStatus,$bill->fresh()->status,'Refund does not rewrite native paid status');
+expect($oldAttempt['terminal']!==null,'The retired renewal has terminal unpaid proof');same($oldAttempt,renewalRecord($retired),'Original terminal unpaid proof unchanged'); same($closedStatus,$bill->fresh()->status,'Refund does not rewrite native cancelled status');
 DB::transaction(function()use($d,$replacement,$retired){
     $l=HoldingLocks::take($d); expect(RefundPayment::retiredSettled($retired->fresh(),$l),'Exact refunded retired debt is resolved');
     same($replacement->invoice_id,RenewalFunding::requireCurrent($replacement->fresh(),$l)->invoiceId,'Replacement rechecks its own funding after old debt credited');

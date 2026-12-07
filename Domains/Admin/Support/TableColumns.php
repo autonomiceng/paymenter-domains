@@ -20,7 +20,7 @@ final class TableColumns
             }
             $table->columnManagerTriggerAction(fn(Action $action)=>$action->label('Columns')->button());
         }
-        return $table->columns($columns)->persistColumnsInSession(false)->extraAttributes([
+        return $table->columns($columns)->persistColumnsInSession(false)->extraAttributes(fn (): array => [
             'data-domains-table' => '',
             'data-domains-columns-key' => $table->getLivewire()->getTableColumnsSessionKey(),
             'x-init' => '$nextTick(() => window.domainsColumns?.($el, $wire))',

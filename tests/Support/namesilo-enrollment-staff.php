@@ -145,7 +145,7 @@ $GLOBALS['enrollmentDuringRead']=static function()use($uncertain):void {DB::tabl
 $offline=$fresh(false);$n=$GLOBALS['enrollmentCalls'];$offlinePage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$offline->id])->mountAction($action('enroll_sandbox',$offline))
     ->setActionData([...$input,'api_key'=>'offline-server-key','reason'=>'Exercise unavailable server copy'])
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
-$sent=session()->get('filament.claimed_notifications',[]);$notice=$sent?end($sent):null;
+$sent=fixtureNotifications();$notice=$sent?end($sent):null;
 same("Couldn't save",$notice['title']??null,'Unavailable server refusal title');expect(str_contains($notice['body']??'','No key check was sent and nothing was saved.'),'Unavailable server maps its preflight refusal');
 same($n,$GLOBALS['enrollmentCalls'],'Unavailable server sends no OTE request');unset($offlinePage);gc_collect_cycles();
 $preflight=$fresh();$n=$GLOBALS['enrollmentCalls'];$writesMock=Mockery::mock($writes)->makePartial();
@@ -154,7 +154,7 @@ app()->instance(StaffSettingsWrites::class,$writesMock);
 $preflightPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$preflight->id])->mountAction($action('enroll_sandbox',$preflight))
     ->setActionData([...$input,'api_key'=>'preflight-key','reason'=>'Exercise uncertain preflight copy'])
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
-$sent=session()->get('filament.claimed_notifications',[]);$notice=$sent?end($sent):null;
+$sent=fixtureNotifications();$notice=$sent?end($sent):null;
 same("Couldn't confirm the connection",$notice['title']??null,'Preflight outcome title');expect(str_contains($notice['body']??'','We can’t tell if a key check was sent'),'Preflight fallback does not claim a request was sent');
 same('We can’t tell if a key check was sent or if the account saved. Open the account page before you try again. Orders paused: it saved, so check the label is yours. Not connected and not set up yet: nothing saved. Off in Paymenter: turn it on in Servers first. Anything else: don’t try again here. Check the site logs. Trying again may send another key check.',$notice['body']??null,'Generic uncertainty copy distinguishes each reload state');
 same($n,$GLOBALS['enrollmentCalls'],'Preflight failure sends no OTE request');same(0,Account::where('server_id',$preflight->id)->count(),'Preflight failure saves no enrollment');unset($preflightPage);gc_collect_cycles();app()->instance(StaffSettingsWrites::class,$writes);
@@ -163,7 +163,7 @@ $usedReviewServer=$fresh();$usedTicket=Review::ticket($staff->id,$usedReviewServ
 $n=$GLOBALS['enrollmentCalls'];$usedReviewPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$usedReviewServer->id])->mountAction($action('enroll_sandbox',$usedReviewServer))
     ->setActionData([...$input,'api_key'=>'used-review-key','reason'=>'Exercise used review copy','review_key'=>$usedTicket])
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
-$sent=session()->get('filament.claimed_notifications',[]);$notice=$sent?end($sent):null;
+$sent=fixtureNotifications();$notice=$sent?end($sent):null;
 same("Couldn't save",$notice['title']??null,'Used review refusal title');expect(str_contains($notice['body']??'','An earlier try may still be running, and this page can’t show that. Wait for it to finish.'),'Used review copy delays a second request');
 expect(str_contains($notice['body']??'','check the label is yours.'),'Used review distinguishes an earlier enrollment label');
 expect(str_contains($notice['body']??'','Not connected and not set up yet: nothing saved.'),'Used review says what an empty account means');
@@ -172,7 +172,7 @@ $unknownBody='NameSilo accepted the key, but we can’t tell if the account save
 $n=$GLOBALS['enrollmentCalls'];$uncertainPage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$uncertain->id])->mountAction($action('enroll_sandbox',$uncertain))
     ->setActionData([...$input,'api_key'=>'uncertain-save-key','reason'=>'Exercise uncertain save copy'])
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
-$sent=session()->get('filament.claimed_notifications',[]);$notice=$sent?end($sent):null;
+$sent=fixtureNotifications();$notice=$sent?end($sent):null;
 same("Couldn't confirm the connection",$notice['title']??null,'Enrollment outcome notification');same($unknownBody,$notice['body']??null,'Uncertain save copy');
 unset($uncertainPage);gc_collect_cycles();
 unset($GLOBALS['enrollmentDuringRead']);same($n+1,$GLOBALS['enrollmentCalls'],'Uncertain save follows one accepted OTE key check');

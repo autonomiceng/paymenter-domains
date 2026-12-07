@@ -7,7 +7,10 @@ require __DIR__.'/Support/runtime-native-holdings.php';$nativeSuccessful=false;
 $file=$fixture.'/database/runtime.sqlite';\Illuminate\Support\Facades\DB::statement("VACUUM INTO '".str_replace("'","''",$file)."'");
 putenv('DB_DATABASE='.$file);$_ENV['DB_DATABASE']=$_SERVER['DB_DATABASE']=$file;
 foreach([false,true] as $cachedRoutes){
+// A fresh kernel must not retain the previous fixture's container or rendered response.
+$app->flush();
 \Illuminate\Support\Facades\Facade::clearResolvedInstances();
+unset($kernel,$router,$panel,$request,$response,$route);gc_collect_cycles();gc_mem_caches();
 $app=require $fixture.'/bootstrap/app.php';$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 same($cachedRoutes,$app->routesAreCached(),'Fresh bootstrap uses the expected native route cache');
 config(['audit.enabled'=>false,'settings.mail_disabled'=>true,'settings.default_currency'=>'USD','settings.theme'=>'default']);

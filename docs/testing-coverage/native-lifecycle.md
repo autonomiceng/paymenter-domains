@@ -103,7 +103,7 @@ suite. Retained index names are not compared.
 `schema-reference-safety-test.php` forces a reference collision and a failure after CREATE:
 foreign reference rows survive the collision, while owned partial DDL is cleaned up.
 
-`test_schema_mariadb.py` is a separate opt-in `mariadb` test: Paymenter 1.5.9's fresh native
+`test_schema_mariadb.py` is a separate opt-in `mariadb` test: Paymenter 1.6.0's fresh native
 Domains install, uninstall/reinstall, upgrade, every retained table, data/metadata retention,
 and reference cleanup after success and schema drift run on `mariadb:11.4.5`, with empty and
 `p` connection prefixes (one character fits the existing 63-character balance index). Upstream's invoice migration contains literal unprefixed SQL, so the

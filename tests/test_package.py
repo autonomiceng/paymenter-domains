@@ -113,9 +113,9 @@ class InstalledFixtureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "source"
             source.mkdir()
-            git, lock = test_native.NativeGuardTests().fixture(source)
+            digest, lock = test_native.NativeGuardTests().fixture(source)
             copy = Path(temp) / "copy"
-            with mock.patch.object(native, "git", side_effect=git), mock.patch.object(
+            with mock.patch.object(native, "ARCHIVE_SHA256", digest), mock.patch.object(
                 native, "LOCK_SHA256", lock
             ):
                 snapshot = native.prepare(source, copy, share_vendor=True)

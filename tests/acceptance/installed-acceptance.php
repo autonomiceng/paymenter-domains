@@ -80,6 +80,7 @@ $role = Role::create(['name' => 'Acceptance administrator', 'permissions' => ['*
 $staff = User::create(['first_name' => 'Test', 'last_name' => 'Staff', 'email' => 'acceptance-staff@example.test',
     'password' => 'synthetic-password', 'role_id' => $role->id]);
 $staffPage = static function (string $url) use ($staff) {
+    fixtureOrigin();
     $request = Illuminate\Http\Request::create($url);
     $route = app('router')->getRoutes()->match($request);
     return Livewire::actingAs($staff)->withQueryParams($request->query())->test($route->getControllerClass(), $route->parameters());
@@ -159,7 +160,7 @@ $checkout = static function (User $user, string $name, ?Product $offer = null) u
     $cart = Cart::create(['user_id' => $user->id, 'currency_code' => 'USD']);
     $cart->items()->create(['product_id' => $product->id, 'plan_id' => $product->plans()->sole()->id,
         'quantity' => 1, 'config_options' => [], 'checkout_config' => ['domain' => $name]]);
-    Once::flush();
+    Once::flush(); fixtureOrigin();
     return Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class)
         ->update(calls: [['method' => 'checkout', 'params' => [], 'path' => '']], updates: ['use_credits' => false]);
 };

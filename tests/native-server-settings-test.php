@@ -42,11 +42,14 @@ foreach(['enom'=>['uid','token'],'namesilo'=>['api_key']] as $key=>$fields){
 app()->instance(RegistrarRegistry::class,$registry);$bindings=new AccountBindings($registry);app()->instance(AccountBindings::class,$bindings);
 $clock=new FakeClock(new DateTimeImmutable('2026-10-19T12:00:00Z'));app()->instance(Clock::class,$clock);
 $entry=new Domains;$entry->boot();installedPanel();
+require_once app_path('Classes/helpers.php');
+$hot=storage_path('framework/domains-assets-hot');file_put_contents($hot,'http://assets.example.test');app(\Illuminate\Foundation\Vite::class)->useHotFile($hot);
 expect(!Schema::hasTable('domains_accounts'),'Fresh native form begins with no extension schema');
 $permissions=[...array_keys(Staff::permissions()),'admin.servers.viewAny','admin.servers.view','admin.servers.create','admin.servers.update','admin.servers.delete'];
 $staff=staffUser($permissions);Auth::login($staff);
 $noNative=staffUser([Staff::VIEW]);$nativeOnly=staffUser(['admin.servers.viewAny','admin.servers.view','admin.servers.update']);
-Livewire::actingAs($noNative)->test(CreateServer::class)->assertForbidden();
+// Native policy denials are deliberately not-found responses.
+Livewire::actingAs($noNative)->test(CreateServer::class)->assertNotFound();
 Livewire::actingAs($staff)->test(CreateServer::class)->fillForm(['name'=>'Native first registrar','extension'=>'Domains'])->call('create')->assertHasNoFormErrors();
 $first=Server::where('name','Native first registrar')->sole();
 foreach(Installation::SCHEMAS as $schema){$schema::verify();}
@@ -87,7 +90,7 @@ foreach([$first,$second] as $server){
     $all=app('router')->getRoutes();app('router')->setCompiledRoutes($cached->compile());
     same(EditServer::class,explode('@',app('router')->getRoutes()->getByName($route->getName())->getActionName())[0],'Cached editor is not remapped');
     app('router')->setRoutes($all);app('url')->setRoutes($all);
-    Livewire::actingAs($noNative)->test(EditServer::class,['record'=>$server->id])->assertForbidden();
+    Livewire::actingAs($noNative)->test(EditServer::class,['record'=>$server->id])->assertNotFound();
     $edit=Livewire::actingAs($nativeOnly)->test(EditServer::class,['record'=>$server->id])->assertSuccessful();
     $settings=$edit->get('data.settings');
     $secret=$server->id===$first->id?'PRIVATE-ORIGINAL-ENOM':'PRIVATE-ORIGINAL-NAMESILO';

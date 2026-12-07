@@ -20,9 +20,9 @@ Illuminate\Support\Facades\DB::statement("CREATE TRIGGER reject_sync BEFORE UPDA
 try {
     foreach([(string)$t->tld,null] as $scope){
         $key=Review::ticket((int)Auth::id(),$server,null,'import',Review::stamp($server,null));
-        session()->forget('filament.notifications');$livewire->mountedActions=['sync'];
+        fixtureNotifications();$livewire->mountedActions=['sync'];
         (SettingsActions::syncAll($server,tld:$scope)->getActionFunction())(['review_key'=>$key],$livewire);
-        $notifications=session('filament.notifications',[]);same(1,count($notifications),'A routed refusal emits one notice');$notice=reset($notifications);
+        $notifications=fixtureNotifications();same(1,count($notifications),'A routed refusal emits one notice');$notice=reset($notifications);
         same(["Couldn't sync prices",'danger'],[$notice['title'],$notice['status']],'A routed refusal emits danger without success');
         same('Check this page, then try again. If it fails again, open System checks on the registrar account.',$notice['body'],'A routed sync refusal uses safe staff guidance');
         $history=Review::historyRows(App\Models\Server::findOrFail($server));$last=end($history);

@@ -21,7 +21,7 @@ One MIT Paymenter server extension that sells and manages domains through Enom a
 - Setup and limits: [verification](docs/testing.md). Build the suite image once with
   `python3 scripts/bootstrap.py --download`.
 - One file: `scripts/test.py --only tests/<file>`. Native tests also need `PAYMENTER_TEST_APP` set to a pristine
-  Paymenter 1.5.9 checkout.
+  Paymenter 1.6.0 archive with vendor.
 - The tests a change affects: `python3 scripts/affected.py --base origin/main --suite <suite>` for each suite in
   `tests/suites.json` plus `native`; pass the listed paths to `--only`. `--base` sees committed changes only; for
   edits not yet committed use `--files <changed paths>` instead. Add a test the map cannot find through

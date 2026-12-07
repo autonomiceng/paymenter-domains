@@ -33,11 +33,15 @@ same('cancelled',$lateBill->fresh()->status,'Native cancellation has closed the 
 $retirement->inspect((int)$lateNative->domain_id);
 expect($lateRetirementRefused,'Sweep recovery attempted automatic retirement after native cancellation');
 same('awaiting_payment',$lateNative->fresh()->state,'A refused retirement retains the native cancellation window');
-$lateOutcome=null;
-Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Paid::class,static function($event)use($lateBill,$invoicePresenter,$user,&$lateOutcome):void {
-    if($event->invoice->id===$lateBill->id){DB::afterCommit(static function()use($lateBill,$invoicePresenter,$user,&$lateOutcome):void {$lateOutcome=$invoicePresenter->invoiceOutcome($user,(int)$lateBill->id);});}
+$paidEvent=false;
+Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Paid::class,static function($event)use($lateBill,&$paidEvent):void {
+    if($event->invoice->id===$lateBill->id){$paidEvent=true;}
 });
 DB::transaction(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$lateBill->id,'amount'=>$lateNative->amount,'fee'=>'0.00','status'=>'succeeded']));
-same(['acquisition_cancelled_unpaid','pending',null,[$lateNative->domain->domain]],[$lateOutcome?->kind,$lateOutcome?->money,$lateOutcome?->amount,$lateOutcome?->domains],'Paid mail sees native acquisition cancellation before terminal retirement');
+same(false,$paidEvent,'No Paid event for the cancelled acquisition');
+same('succeeded',$lateBill->transactions()->sole()->status->value,'The late receipt is recorded');
+same('cancelled',$lateBill->fresh()->status,'The late receipt leaves the acquisition invoice cancelled');
+$closedOutcome=$invoicePresenter->invoiceOutcome($user,(int)$lateBill->id);
+same(['acquisition_cancelled_unpaid','pending',null,[$lateNative->domain->domain]],[$closedOutcome?->kind,$closedOutcome?->money,$closedOutcome?->amount,$closedOutcome?->domains],'Owner sees native acquisition cancellation before terminal retirement');
 same('awaiting_payment',$lateNative->fresh()->state,'The money read does not finish refused retirement');
 echo "Unpaid acquisition retirement case passed.\n";$nativeSuccessful=true;

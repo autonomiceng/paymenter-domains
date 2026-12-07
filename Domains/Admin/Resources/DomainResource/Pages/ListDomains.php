@@ -41,7 +41,7 @@ class ListDomains extends RecordListPage
     {
         return array_map(static fn (array $h): Section => Section::make('Paid orders on '.$h['name'], [Row::notice('paid-'.$h['server_id'],
             Value::state($h['state'], Reader::Staff, PaidUncertainty::line($h)),
-            $h['url'] ? Sheet::link('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null)], null, 'paid-orders-'.$h['server_id']), PaidUncertainty::holds());
+            $h['url'] ? Sheet::link('paid_request_'.$h['server_id'], $h['label'], $h['url']) : null)], null, 'paid-orders-'.$h['server_id']), PaidUncertainty::holds(null, $this->orders()));
     }
     protected function query(): Builder { return parent::query()->with(['user:id,first_name,last_name,email', 'server:id,name', 'latestAcquisition' => fn ($q) => $q->withAcquisitionStep()]); }
     protected function columns(): array
@@ -85,8 +85,8 @@ class ListDomains extends RecordListPage
     protected function searchLabel(): ?string { return 'Search domain or customer'; }
     protected function emptyLine(): array { return ['No domains yet', 'They show here after a customer orders one.', 'No domains match']; }
     private function orders(): array { return $this->orders ??= OperationQueries::ordersOffAccounts(); }
-    /** The Orders switches are read once at boot, before the table is built or any other read, so a switch that changes
-     * while the page is built can't split the filter from the rows. */
+    /** The Orders switches are read at boot or when Filament builds the notices earlier, so a switch that changes
+     * while the page is built can't split the notices, filter and rows. */
     public function boot(): void { $this->orders(); }
     public function rendering(): void
     {

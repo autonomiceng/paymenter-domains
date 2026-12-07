@@ -26,7 +26,7 @@ same(['rejected','management_provider_refused'],[$done->state,$done->safe_code],
 same($writes,count(array_filter($state->calls,fn($call)=>$call[0]==='Contacts')),'Staff check never repeats the contact write');
 $words=ManagementCheck::words($done);
 same(['Failed',false,'The registrar did not take this change. The customer can try again.'],[$words['title'],$words['confirmed'],$words['detail']],'Rejected status check names failure and the next step');
-$toast=collect(session()->get('filament.notifications'))->last();
+$toast=collect(fixtureNotifications())->last();
 same([$words['title'],$words['body']],[$toast['title'],$toast['body']],'The staff toast shows the rejection result');
 same('Status check: failed',collect(StaffReviewHistory::rows($done))->last()['event'],'History keeps the failed check result');
 // Earlier entries saved only confirmed; their recorded after-state still distinguishes rejection.

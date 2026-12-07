@@ -20,8 +20,7 @@ foreach(['awaiting_payment','queued','held','rejected'] as $renewalState){
     // The payment is always recorded; a damaged owner keeps the money with staff.
     ExtensionHelper::addPayment($invoice,null,$op->amount,'0.00','receipt-owner-'.$renewalState);
     ExtensionHelper::addPayment($invoice->fresh(),null,$op->amount,'0.00','receipt-owner-'.$renewalState);
-    // A renewal closed before the payment keeps the native late path, so its invoice turns paid.
-    same(['succeeded',$renewalState==='rejected'?'paid':'cancelled'],[$invoice->transactions()->sole()->status->value,$invoice->fresh()->status],'The receipt is recorded once; an open renewal keeps the invoice cancelled: '.$renewalState);
+    same(['succeeded','cancelled'],[$invoice->transactions()->sole()->status->value,$invoice->fresh()->status],'The receipt is recorded once; the invoice stays cancelled: '.$renewalState);
     same($credits,[$cash($user->id),$cash($foreign->id)],'A mismatched owner gets no automatic credit: '.$renewalState);
     same($before,$op->fresh()->getRawOriginal(),'Payment never changes renewal authority: '.$renewalState);
     same($holding,$domain->fresh()->getRawOriginal(),'Payment never changes the holding: '.$renewalState);

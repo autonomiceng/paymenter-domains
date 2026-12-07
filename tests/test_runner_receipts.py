@@ -399,7 +399,7 @@ php_suite.domains(Path.cwd(), [], coverage='full')
 
     def test_container_setup_failure_leaves_an_incomplete_receipt(self):
         suite = runner.php_suite
-        for reason in ('cgroup', 'dotenv', 'alternates'):
+        for reason in ('cgroup', 'dotenv', 'archive'):
             with self.subTest(reason=reason), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory).resolve()
                 group = root/'cgroup'/'fixture.scope'
@@ -422,8 +422,8 @@ php_suite.domains(Path.cwd(), [], coverage='full')
                         suite.domains(root, [], coverage='full')
                 if reason == 'cgroup':
                     self.assertIn('delegated memory controller', str(failure.exception))
-                if reason == 'dotenv':
-                    self.assertIn('pristine development dependency', str(failure.exception))
+                if reason != 'cgroup':
+                    self.assertIn({'dotenv': 'pristine development dependency', 'archive': 'Pinned Paymenter release archive is required'}[reason], str(failure.exception))
                     git_inputs.assert_not_called()
                 image.assert_not_called()
                 receipt, = root.glob('domains-tests-*/receipt.json')

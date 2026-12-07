@@ -39,8 +39,8 @@ same($before+PricingRule::minor($op->amount),$cash(),'A replay and a second pass
 same(0,$send($op,$b),'A cancelled renewal sends nothing');
 same('2027-10-18',$d->fresh()->provider_expires_at->format('Y-m-d'),'A cancelled renewal keeps its expiry');
 
-// Processing then settled parts: the processing receipt closes the renewal, so later parts take the native late path (the
-// invoice turns paid) and the refund sweep returns each settled part once; none revives the renewal.
+// Processing then settled parts: the invoice stays cancelled and the refund sweep returns each settled part once;
+// none revives the renewal.
 [$partial,$pd,$pb,$pi]=$makeRenewal(placeholderComFixtureName('cancelled-partial-payment-placeholder.com'),false);
 $pi->update(['status'=>'cancelled']);$before=$cash();
 ExtensionHelper::addProcessingPayment($pi,null,'1.00','0.00','cancelled-partial');
@@ -51,7 +51,7 @@ ExtensionHelper::addPayment($pi,null,PricingRule::decimal(PricingRule::minor($pa
 ExtensionHelper::addPayment($pi,null,'1.00','0.00','cancelled-partial');
 same(2,$pi->transactions()->count(),'A gateway replay keeps the two actual receipts');
 $returns=new Refunds($clock);$returns->retryPending();$returns->retryPending();
-same(['paid','rejected',$before+PricingRule::minor($partial->amount)],[$pi->fresh()->status,$partial->fresh()->state,$cash()],'Settled parts on the closed renewal return once');
+same(['cancelled','rejected',$before+PricingRule::minor($partial->amount)],[$pi->fresh()->status,$partial->fresh()->state,$cash()],'Settled parts on the closed renewal return once');
 same(0,$send($partial,$pb),'Partial settlement never sends a cancelled renewal');
 
 // A still-pending invoice remains payable through the same native path.

@@ -3,6 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/reserved-fixtures.php';
+require_once __DIR__.'/fixture-origin.php';
 use App\Models\{Cart, Product, User};
 use Illuminate\Support\Facades\Auth;
 Qirolab\Theme\Theme::set('default', 'default');
@@ -23,7 +24,7 @@ function commerceAdd(Cart $cart, Product $product, string $name, int $term = 1):
 function commerceCheckout(User $user, Cart $cart)
 {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
-    Illuminate\Support\Once::flush();
+    Illuminate\Support\Once::flush(); fixtureOrigin();
     $page=Livewire\Livewire::actingAs($user)->withCookies(['cart' => $cart->ulid])->test(App\Livewire\Cart::class);
     // Ordinary commerce cases supply the contact form; account-specific cases define their own properties.
     $required=['address','city','zip','country','phone'];
@@ -47,7 +48,7 @@ function commerceLegacyCheckout(User $user, Cart $cart)
     $beforeOrderId = App\Models\Order::max('id');
     $legacy = \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($user);
     $contact = commerceOrderContact($user);
-    Illuminate\Support\Once::flush();
+    Illuminate\Support\Once::flush(); fixtureOrigin();
     $page=Livewire\Livewire::actingAs($user)->withCookies(['cart'=>$cart->ulid])->test(App\Livewire\Cart::class)
         ->update(calls:[['method'=>'checkout','params'=>[['contact'=>$contact,'save_account'=>false]],'path'=>'']],updates:['use_credits'=>false]);
     expect(App\Models\Order::max('id') > $beforeOrderId, 'Legacy fixture must first complete a valid native checkout');

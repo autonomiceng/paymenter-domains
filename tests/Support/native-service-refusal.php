@@ -37,17 +37,22 @@ $op=$new(placeholderComFixtureName('native-service-refusal-placeholder.com'));$s
 $before=static function(): array {
     $rows=[];foreach(['services','orders','properties','domains_domains','domains_operations','domains_accounts','settings','invoices','invoice_items','invoice_transactions','jobs','audits'] as $table){$rows[$table]=DB::table($table)->orderBy('id')->get()->toJson();}return $rows;
 };
-$mount=static function()use($staff,$service){session()->forget('filament.notifications');return Livewire::actingAs($staff)->test(EditService::class,['record'=>$service->id])->assertSuccessful();};
+$mount=static function()use($staff,$service){fixtureNotifications();return Livewire::actingAs($staff)->test(EditService::class,['record'=>$service->id])->assertSuccessful();};
 $priceNotice=Notification::make()->danger()->title('Price change refused')->body('Domain prices cannot be changed here. They follow TLD prices, and the next renewal invoice uses the price on its issue date. This service was not saved.');
 $identityNotice=Notification::make()->danger()->title('Service change refused')->body('Product, plan, user, quantity, currency and coupon are fixed for managed domains. This service was not saved.');
 $deleteNotice=Notification::make()->danger()->title('Service could not be deleted')->body('Managed domain services are retained. To stop renewal or retire an unpaid order, use the Domains page.');
 $capture=static function($page,string $name)use($refusalCapture):void {if($refusalCapture!==null){$refusalCapture($page,$name);}};
-$noticeTitles=static fn():array=>array_column(session()->get('filament.claimed_notifications')??session()->get('filament.notifications')??[],'title');
-$noSuccess=static function(string $title)use($noticeTitles):void {expect(!in_array($title,$noticeTitles(),true),'Refused operation must not send '.$title);};
+$noticeTitles=static fn():array=>array_column(fixtureNotifications(),'title');
+$refused=static function(string $title, Notification $expected, bool $only = false):void {
+    $notices=fixtureNotifications();
+    if ($only) { same(1,count($notices),'Active Delete sends only the handled refusal'); }
+    expect(!in_array($title,array_column($notices,'title'),true),'Refused operation must not send '.$title);
+    expect(collect($notices)->contains(fn($notice)=>collect($notice)->except('id')->all()===collect($expected->toArray())->except('id')->all()),'Refusal notice is sent');
+};
 $snapshot=$before();
 $page=$mount()->fillForm(['price'=>'99.00','label'=>'Must not save with price'])->call('save')->assertSuccessful()->assertHasNoFormErrors();
 $page->assertSet('data.price','99.00')->assertSet('data.label','Must not save with price')->assertSet('mountedActions',[]);
-$capture($page,'price');$noSuccess('Saved');$page->assertNotified($priceNotice);same($snapshot,$before(),'Price refusal saves none of the native or retained state');
+$capture($page,'price');$refused('Saved',$priceNotice);same($snapshot,$before(),'Price refusal saves none of the native or retained state');
 // The native hint only changes draft form state and sends its own success notice. Save is the write boundary.
 $page=$mount()->callAction(TestAction::make('Recalculate Price')->schemaComponent('price','form'))->assertSuccessful()->assertHasNoActionErrors();
 expect(in_array('The price has been successfully recalculated',$noticeTitles(),true),'Native draft-only hint retains its success notice');
@@ -55,7 +60,7 @@ $recalculated=$service->fresh()->calculatePrice();same($recalculated,number_form
 expect($recalculated!==number_format((float)$service->price,2,'.',''),'Fixture has distinct acquisition and holding prices');
 same($snapshot,$before(),'Native Recalculate Price alone writes nothing');
 $page->fillForm(['label'=>'Must not save after recalculate'])->call('save')->assertSuccessful()->assertHasNoFormErrors();
-$capture($page,'recalculate-save');$noSuccess('Saved');$page->assertNotified($priceNotice);same($snapshot,$before(),'Saving recalculated price is handled and changes nothing');
+$capture($page,'recalculate-save');$refused('Saved',$priceNotice);same($snapshot,$before(),'Saving recalculated price is handled and changes nothing');
 $hostingProduct=commerceHosting();$otherUser=commerceUser();
 $otherPlan=$service->product->plans()->where('billing_period',3)->sole();
 $otherCurrency=Currency::create(['code'=>'EUR','name'=>'Euro','format'=>'1,000.00','prefix'=>'€','suffix'=>'']);
@@ -64,16 +69,15 @@ foreach(['product_id'=>$hostingProduct->id,'plan_id'=>$otherPlan->id,'user_id'=>
     $snapshot=$before();$changes=[$field=>$value,'label'=>'Must not save with '.$field];if($field==='product_id'){$changes['plan_id']=$hostingProduct->plans()->first()->id;}
     $page=$mount()->fillForm($changes)->call('save')->assertSuccessful()->assertHasNoFormErrors();
     if($field==='product_id'){$capture($page,'identity');}
-    $noSuccess('Saved');$page->assertNotified($identityNotice);same($snapshot,$before(),'Identity refusal changes nothing: '.$field);
+    $refused('Saved',$identityNotice);same($snapshot,$before(),'Identity refusal changes nothing: '.$field);
 }
 $snapshot=$before();$page=$mount()->callAction('delete')->assertSuccessful()->assertActionNotMounted('delete')->assertSet('mountedActions',[]);
-$capture($page,'delete');$noSuccess('Deleted');$page->assertNotified($deleteNotice);same($snapshot,$before(),'Native delete refusal retains all state and processing');
+$capture($page,'delete');$refused('Deleted',$deleteNotice);same($snapshot,$before(),'Native delete refusal retains all state and processing');
 // Active native Delete first invokes the real Domains no-op and records its native audit.
 DB::table('services')->where('id',$service->id)->update(['status'=>'active']);
 $page=$mount();Queue::fake();$snapshot=$before();$auditCount=$service->audits()->count();
 $page->callAction('delete',data:['deleteExtensionServer'=>true])->assertSuccessful()->assertActionNotMounted('delete')->assertSet('mountedActions',[]);
-same(['Service could not be deleted'],$noticeTitles(),'Active Delete has only the handled refusal, with no extension error or success');
-$page->assertNotified($deleteNotice);
+$refused('Deleted',$deleteNotice,true);
 // Livewire termination replays the fixture checkout's existing after-response callbacks.
 // Permit only those exact native closures; refuse any new workflow/registrar job.
 foreach(Queue::pushedJobs() as $class=>$jobs){

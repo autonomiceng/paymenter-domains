@@ -133,7 +133,7 @@ try{
 }finally{Schema::rename('domains_saved_user_deletions',UserDeletionSchema::TABLE);}
 // The native staff action shows one handled refusal and leaves the native/retained rows unchanged.
 staffPanel();$staff=staffUser(['admin.users.viewAny','admin.users.view','admin.users.update','admin.users.delete']);
-$before=$rows();session()->forget('filament.notifications');
+$before=$rows();fixtureNotifications();
 $page=Livewire\Livewire::actingAs($staff)->test(App\Admin\Resources\UserResource\Pages\EditUser::class,['record'=>$user->id]);
 $page->callAction('delete')->assertSuccessful()->assertActionNotMounted('delete')
     ->assertNotified(Filament\Notifications\Notification::make()->danger()->title('Customer could not be deleted')->body(NativeUserDeletion::RETAINED));

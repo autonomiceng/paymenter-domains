@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import shutil
 import stat
-import subprocess
 import tarfile
 import threading
 # Callers may load this helper by file path, outside the scripts import path.
@@ -18,8 +17,9 @@ _watch = importlib.util.module_from_spec(_watch_spec)
 _watch_spec.loader.exec_module(_watch)
 UnchangedTree = _watch.UnchangedTree
 
-COMMIT = 'ee729f7d99ac18942625b79f3f93d8d8b21255e8'
-LOCK_SHA256 = 'fd6bdeb5557b3af0976d5688d92081abc6f7c3235806a6c4b77f4b8bca9186be'
+COMMIT = '50f196006b4d89327164c99fd055beb3669d1cb2'
+ARCHIVE_SHA256 = '3fd64e0b318bfa3d29032bb718a80c403a0528a1ab3c4113bd055d4d9848ce30'
+LOCK_SHA256 = '06e59e631900956324a88072c642250811abd424b3d301d9e3b0b1d259fc2391'
 
 
 def hashes(root):
@@ -107,10 +107,6 @@ def _vendor_inventory(root):
     return result
 
 
-def git(source, *args):
-    return subprocess.check_output(['git', '-C', str(source), *args], stderr=subprocess.PIPE)
-
-
 _FIXTURE_INDEXES = {}
 
 
@@ -174,28 +170,31 @@ def verify(source, *, fixture_snapshot=None, shared_vendor=None, force_vendor=Fa
                 error.inventory_detail['read_only'] = None
             raise error
         return {}, fixture_snapshot
-    if git(source, 'rev-parse', '--show-toplevel').decode().strip() != str(source):
-        raise ValueError('Dependency must be its own checkout.')
-    if git(source, 'rev-parse', 'HEAD').decode().strip() != COMMIT:
-        raise ValueError('Paymenter commit is not the pinned 1.5.9 baseline.')
-    archive = git(source, 'archive', COMMIT)
+    archive_path = source/'.paymenter-source.tar'
+    if archive_path.is_symlink() or not archive_path.is_file():
+        raise ValueError('Pinned Paymenter release archive is required.')
+    archive = archive_path.read_bytes()
+    if hashlib.sha256(archive).hexdigest() != ARCHIVE_SHA256:
+        raise ValueError('Pinned Paymenter release archive mismatch.')
     members = {}
     with tarfile.open(fileobj=io.BytesIO(archive)) as package:
         for entry in package:
             if entry.isdir():
                 continue
-            if not entry.isfile() or Path(entry.name).is_absolute() or '..' in Path(entry.name).parts:
+            name = Path(entry.name)
+            if (not entry.isfile() or name.is_absolute() or '..' in name.parts
+                    or len(name.parts) < 2 or name.parts[0] != 'Paymenter-'+COMMIT):
                 raise ValueError('Unexpected upstream archive member.')
+            relative = Path(*name.parts[1:]).as_posix()
             payload = package.extractfile(entry).read()
-            path = source/entry.name
-            if path.is_symlink() or not path.is_file():
-                raise ValueError('Pristine dependency file missing or linked: '+entry.name)
-            actual = path.read_bytes()
-            # The reference's sole supported development edit is the exact release version marker.
-            permitted = payload.replace(b"'version' => 'development'", b"'version' => '1.5.9'") if entry.name == 'config/app.php' else payload
-            if actual not in [payload, permitted]:
-                raise ValueError('Pristine dependency changed: '+entry.name)
-            members[entry.name] = payload
+            path = source/relative
+            if path.is_symlink() or not path.is_file() or any(
+                parent.is_symlink() for parent in path.parents if parent != source
+            ):
+                raise ValueError('Pristine dependency file missing or linked: '+relative)
+            if path.read_bytes() != payload:
+                raise ValueError('Pristine dependency changed: '+relative)
+            members[relative] = payload
     if hashlib.sha256(members['composer.lock']).hexdigest() != LOCK_SHA256:
         raise ValueError('Pinned dependency lockfile mismatch.')
     for name in ['vendor/autoload.php', 'vendor/composer/installed.json', 'bootstrap/app.php']:

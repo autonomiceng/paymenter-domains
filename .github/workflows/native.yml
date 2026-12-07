@@ -83,7 +83,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      PAYMENTER_TEST_APP: ${{ github.workspace }}/../paymenter-1.5.9
+      PAYMENTER_TEST_APP: ${{ github.workspace }}/../paymenter-1.6.0
     steps:
       # The offline container needs earlier blobs for upgrade tests.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,21 +93,25 @@ jobs:
       - id: pin
         name: Read the pinned Paymenter release
         run: |
-          python3 -c 'import sys; sys.path.insert(0, "scripts"); import native; print(f"commit={native.COMMIT}\nlock={native.LOCK_SHA256}")' >> "$GITHUB_OUTPUT"
+          python3 -c 'import sys; sys.path.insert(0, "scripts"); import native; print(f"commit={native.COMMIT}\nlock={native.LOCK_SHA256}\narchive={native.ARCHIVE_SHA256}")' >> "$GITHUB_OUTPUT"
           echo "PAYMENTER_TEST_APP=$(realpath -m "$PAYMENTER_TEST_APP")" >> "$GITHUB_ENV"
       - id: app
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PAYMENTER_TEST_APP }}
-          key: paymenter-native-${{ runner.os }}-${{ steps.pin.outputs.commit }}-${{ steps.pin.outputs.lock }}
+          key: paymenter-native-${{ runner.os }}-${{ steps.pin.outputs.commit }}-${{ steps.pin.outputs.lock }}-${{ steps.pin.outputs.archive }}
       - name: Install the pinned Paymenter release
         if: steps.app.outputs.cache-hit != 'true'
         env:
           COMMIT: ${{ steps.pin.outputs.commit }}
+          ARCHIVE_SHA256: ${{ steps.pin.outputs.archive }}
           COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
         run: |
-          git clone --quiet --depth 1 --branch v1.5.9 https://github.com/Paymenter/Paymenter.git "$PAYMENTER_TEST_APP"
-          test "$(git -C "$PAYMENTER_TEST_APP" rev-parse HEAD)" = "$COMMIT"
+          mkdir "$PAYMENTER_TEST_APP"
+          curl --fail --location --retry 3 "https://codeload.github.com/Paymenter/Paymenter/tar.gz/$COMMIT" -o "$RUNNER_TEMP/paymenter.tar.gz"
+          gzip -dc "$RUNNER_TEMP/paymenter.tar.gz" > "$PAYMENTER_TEST_APP/.paymenter-source.tar"
+          echo "$ARCHIVE_SHA256  $PAYMENTER_TEST_APP/.paymenter-source.tar" | sha256sum --check
+          tar -xf "$PAYMENTER_TEST_APP/.paymenter-source.tar" --strip-components=1 -C "$PAYMENTER_TEST_APP"
           composer install --working-dir="$PAYMENTER_TEST_APP" --no-scripts --no-plugins --no-interaction \
             --prefer-dist --no-progress --ignore-platform-reqs
       - run: python3 scripts/bootstrap.py --download --native

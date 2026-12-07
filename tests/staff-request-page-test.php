@@ -46,13 +46,14 @@ same(['recheck','resume_reads','resume_observation','hold','release','dispositio
 // List: Request, Status, Domain, Type, Note, Created, Registrar account; Status, Type and Registrar account filters. One-line rows.
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['created_at'=>'2026-10-20 15:05:00']);
 $list=Livewire::actingAs($viewer)->test(ListOperations::class)->assertSuccessful()
-    ->assertSee('Request #'.$heldOp->id)->assertSeeHtml('2026-10-20T15:05:00+00:00')->assertSee('Synthetic registrar')
+    ->assertSee('Request #'.$heldOp->id)->assertSeeHtml('2026-10-20T15:05:00+00:00')
     ->assertSee('Under review')->assertSee('Old registrar needs approval')->assertSee('Registrar account')->assertSee('Note')->assertSeeHtml('placeholder="Search domain"')
     ->assertDontSee('Awaiting reconciliation')->assertDontSee('Requests appear when');
 same([],array_values($list->instance()->getBreadcrumbs()),'The list has no crumb tail, as the other tab lists');
 // Registrar account starts under Columns so the defaults fit inside the card at 1440px.
 staffTableStandard($list,'Search domain',['domain.domain','state','note']);staffRowsStandard($list,['server_id']);
 same(['id','state','domain.domain','action'],array_slice(array_keys($list->instance()->getTable()->getColumns()),0,4),'Status sits beside the request number, so a phone shows it without scrolling');
+$list->assertTableColumnStateSet('server_id','Synthetic registrar',$heldOp);
 $filter=static function(string $name,array $value){$p=Livewire::actingAs(Auth::user())->test(ListOperations::class)->filterTable($name,$value);
     return $p->set('tableDeferredFilters',$p->get('tableFilters'))->call('applyTableFilters');};
 $filter('status',['under_review'])->assertCanSeeTableRecords([$heldOp,$longOp])->assertCanNotSeeTableRecords([$doneOp]);

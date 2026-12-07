@@ -45,6 +45,14 @@ class ViewOperation extends RecordDetailPage
     public function getRecord(): Operation { $op=parent::getRecord(); RequestReads::page($op); return $op; }
     public function mount(int|string $record): void
     { parent::mount($record); $this->stamp($this->getRecord()); }
+    /** Filament may discard a stale dialog during action restoration, before the confirm call. */
+    private ?string $restoredActionName = null;
+    public function hydrate(): void
+    {
+        parent::hydrate();
+        $name = $this->mountedActions[0]['name'] ?? null;
+        $this->restoredActionName = is_string($name) ? $name : null;
+    }
     private function stamp(Operation $op): void
     {
         $this->reviewStamp=StaffOperationReview::stamp($op,$op->domain);
@@ -61,9 +69,10 @@ class ViewOperation extends RecordDetailPage
     /** A dialog opened before the change would do nothing on confirm, so its confirm closes it with the same answer. */
     public function callMountedAction(array $arguments=[]): mixed
     {
-        $name=$this->mountedActions[0]['name']??null;
+        $name=$this->mountedActions[0]['name']??$this->restoredActionName;
+        $this->restoredActionName = null;
         if (is_string($name)&&$this->changed($name)) {
-            while ($this->mountedActions!==[]) { $this->unmountAction(false); }
+            do { $this->unmountAction(false); } while ($this->mountedActions!==[]);
             OperationActions::stale($name,$this->getRecord())->send(); $this->reloadRequest(); return null;
         }
         return parent::callMountedAction($arguments);

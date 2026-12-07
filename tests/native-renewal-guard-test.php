@@ -12,7 +12,8 @@ $guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot
 $d = $original->domain; $service = $d->service; $before = DB::table('invoice_items')->where('id', $original->invoice_item_id)->first();
 // Execute the actual native admin form's Recalculate Price action and EditRecord persistence method.
 $page = new App\Admin\Resources\ServiceResource\Pages\EditService;
-$schema = Filament\Schemas\Schema::make($page);
+$page->record = $service;
+$schema = Filament\Schemas\Schema::make($page)->record($service);
 $form = App\Admin\Resources\ServiceResource::form($schema);
 $field = collect($form->getFlatComponents(true))->first(fn ($component) => $component instanceof Filament\Forms\Components\TextInput && $component->getName() === 'price');
 expect($field !== null, 'Native price field found');

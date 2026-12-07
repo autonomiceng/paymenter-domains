@@ -270,7 +270,10 @@ def domains(root, arguments, *, coverage, history=None):
             app = Path(source)
             if not app.is_absolute() or app.resolve(strict=True) != app or (app/'.env').exists():
                 raise ValueError('Use a canonical pristine development dependency.')
-            mounts.update({p: p for p in [app, *git_inputs(app)]})
+            archive = app/'.paymenter-source.tar'
+            if archive.is_symlink() or not archive.is_file():
+                raise ValueError('Pinned Paymenter release archive is required.')
+            mounts[app] = app
             env['PAYMENTER_TEST_APP'] = source
         for key in ('DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', 'DOMAINS_TEST_MONEY_SCALE_FULL_MATRIX'):
             if key in os.environ:

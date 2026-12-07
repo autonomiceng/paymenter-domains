@@ -23,7 +23,18 @@ function panelTheme(string $fixture): void
  * skin, and the staff reveal script ends the body. */
 function writePanelPage(string $path, mixed $list, string $samples = ''): void
 {
-    $html=Blade::render('<x-filament-panels::layout :livewire="$page">{!! $body !!}</x-filament-panels::layout>',['page'=>$list->instance(),'body'=>$list->html()]);
+    // This is a standalone layout render, not a continuation of the last Livewire update.
+    $prior = request();
+    $render = $prior->duplicate();
+    $render->setMethod('GET');
+    $render->headers->remove('X-Livewire');
+    $render->setRouteResolver(static fn () => null);
+    app()->instance('request', $render);
+    try {
+        $html=Blade::render('<x-filament-panels::layout :livewire="$page">{!! $body !!}</x-filament-panels::layout>',['page'=>$list->instance(),'body'=>$list->html()]);
+    } finally {
+        app()->instance('request', $prior);
+    }
     $html=preg_replace('~<script\b[^>]*>.*?</script>|<link\b[^>]*>~si','',$html);
     expect(substr_count($html,'</head>')===1&&substr_count($html,'</body>')===1,'One document head and body');
     writeRenderArtifact($path,str_replace(['</head>','</body>'],[view('domains::partials.staff-styles')->render().'</head>',$samples.view('domains::partials.staff-reveal')->render().'</body>'],$html));

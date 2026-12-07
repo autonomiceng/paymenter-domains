@@ -26,7 +26,7 @@ Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed();
 $writes=new class($native,$bindings) extends StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$writes->commands=$commands;app()->instance(StaffSettingsWrites::class,$writes);
 foreach(['net','org','info'] as $ending){$copy=$tlds[0]->fresh()->replicate();$copy->tld=$ending;$copy->catalogue_intent=null;$copy->save();}
 DB::table('domains_sales_policies')->whereIn('tld',['net','org','info'])->delete();
-$notes=static function():array{$n=new \Filament\Notifications\Livewire\Notifications;$n->mount();return $n->notifications->map(static fn($x)=>[$x->getTitle(),$x->getBody()])->values()->all();};
+$notes=static fn ():array => array_map(static fn ($n) => [(string)$n['title'], (string)$n['body']], fixtureNotifications());
 $rows=static fn($page)=>collect($page->instance()->getTableRecords()->items())->pluck('tld')->sort()->values()->all();
 $page=Livewire::actingAs($actor)->test(SelectionSellPage::class,['account'=>$binding->serverId]);
 same(['com'],$rows($page),'The page opens on TLDs for sale');
@@ -49,13 +49,13 @@ expect(str_contains($modal,'You selected 27 TLDs. Edit selected saves 25 or fewe
 expect($saveOff($modal),'Save is off for a selection it would refuse');
 // Sell with no registrar for new orders is refused with its reason and saves nothing.
 $net=Tld::where('server_id',$binding->serverId)->where('tld','net')->sole();$before=StaffCommands::stamp($binding->serverId);
-session()->forget('filament.notifications');
+fixtureNotifications();
 $page=Livewire::actingAs($actor)->test(SelectionSellPage::class,['account'=>$binding->serverId])->call('removeTableFilters');
 $page->callTableBulkAction('edit',[$net->id],['choice'=>'sell','longest'=>'keep','transfer'=>'keep']);
 same([["Couldn't save",'No registrar takes its new orders yet, so Sell would do nothing. Use Start selling on its TLD page to choose one. Nothing was saved.']],$notes(),'Sell without a registrar is refused with its reason');
 same(null,OfferState::decode($net->fresh()->catalogue_intent)['sell']??null,'Refused Sell leaves the choice unchanged');same($before,StaffCommands::stamp($binding->serverId),'Refused Sell writes nothing');
 // A save says what it did, not that sales start.
-session()->forget('filament.notifications');
+fixtureNotifications();
 $page=Livewire::actingAs($actor)->test(SelectionSellPage::class,['account'=>$binding->serverId]);
 $page->callTableBulkAction('edit',[$tlds[0]->id],['choice'=>'skip','longest'=>'keep','transfer'=>'keep']);
 same([['Saved','.com is no longer for sale.']],$notes(),"Don't sell says the TLD stopped selling");

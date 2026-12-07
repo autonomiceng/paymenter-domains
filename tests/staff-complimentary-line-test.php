@@ -37,10 +37,10 @@ $confirm($line()->mountAction('turnOn'),['Make domains complimentary?','Example 
 same(null,ComplimentaryAccounts::current($customer->id),'No change without a reason');
 same(0,$customer->audits()->count(),'No audit row without a change');
 $long=str_repeat('Partner_account ',31).'end.';same(500,strlen($long),'Longest allowed reason');
-$line()->callAction('turnOn',['reason'=>$long])->assertHasNoActionErrors()->assertActionVisible('turnOff')->assertActionHidden('turnOn');
+$line()->callAction('turnOn',['reason'=>$long])->assertHasNoErrors()->assertActionVisible('turnOff')->assertActionHidden('turnOn');
 // Turning off names what stays covered and the last change.
 $confirm($line()->mountAction('turnOff'),['Orders and renewals from before now stay covered. New registrations, transfers and renewals use standard prices.','Turned on by Ilya Kravchenko, ','. Reason: '.$long])
-    ->setActionData(['reason'=>'Partnership ended'])->callMountedAction()->assertHasNoActionErrors();
+    ->setActionData(['reason'=>'Partnership ended'])->callMountedAction()->assertHasNoErrors();
 $confirm($line()->mountAction('turnOn'),['Turned off by Ilya Kravchenko, ','Reason: Partnership ended']);
 // The stock Audit Log on the customer lists both changes, who made them and each whole reason.
 same([['turned on complimentary domains for',$long,$staff->id],['turned off complimentary domains for','Partnership ended',$staff->id]],
@@ -53,7 +53,7 @@ $stale=$line()->mountAction('turnOn')->setActionData(['reason'=>'Opened before t
 $other=staffUser(['admin.domains.fund']);$clock=app(Clock::class);
 Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($customer->id,$other,true,'Second staff on',$clock);
 Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::set($customer->id,$other,false,'Second staff off',$clock);
-$stale->callMountedAction()->assertHasNoActionErrors()
+$stale->callMountedAction()->assertHasNoErrors()
     ->assertNotified(Filament\Notifications\Notification::make()->danger()->title('Complimentary domains changed after this opened')->body('Reload the customer and check the current setting.'));
 same([4,'Second staff off',4],[ComplimentaryAccounts::current($customer->id)['revision'],
     Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::current($customer->id)['reason'],$customer->audits()->count()],'An unseen change stays as it is, with no extra row or audit');
@@ -66,7 +66,7 @@ date_default_timezone_set('America/Los_Angeles');config(['app.timezone'=>'Americ
 try{foreach([['2026-07-01T03:30:00+00:00','2026-07-01 03:30:00'],['2026-11-06T18:52:00+00:00','2026-11-06 18:52:00'],['2026-11-01T08:30:00+00:00','2026-11-01 08:30:00'],['2026-11-01T09:30:00+00:00','2026-11-01 09:30:00']] as [$instant,$utc]){
     app()->instance(Clock::class,new class($instant) implements Clock {public function __construct(private string $at){}public function now():DateTimeImmutable{return new DateTimeImmutable($this->at);}});
     $on=(bool)(Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::current($customer->id)['enabled']??false);
-    $line()->callAction($on?'turnOff':'turnOn',['reason'=>'Store time zone'])->assertHasNoActionErrors();expect(str_contains($last(),'<time datetime="'.$instant.'"'),'The confirm shows the change time: '.$instant);
+    $line()->callAction($on?'turnOff':'turnOn',['reason'=>'Store time zone'])->assertHasNoErrors();expect(str_contains($last(),'<time datetime="'.$instant.'"'),'The confirm shows the change time: '.$instant);
     same($instant,ComplimentaryAccounts::current($customer->id)['at'],'The setting keeps UTC: '.$instant);}
     // Changing the store time zone later does not move a saved change.
     date_default_timezone_set('Asia/Tokyo');config(['app.timezone'=>'Asia/Tokyo']);
@@ -83,9 +83,9 @@ $on=static fn(App\Models\User $u):bool=>(bool)(Paymenter\Extensions\Servers\Doma
 $otherBefore=$on($other);$menu=fn($actor)=>Livewire::actingAs($actor)->test(ComplimentaryMenuUserPage::class,['record'=>$customer->id]);
 expect(!str_contains($menu($staff)->html(),'class="domains-comp"'),'A page that hosts the actions gets no second copy');
 $first=$on($customer);
-$menu($staff)->callAction($first?'turnOff':'turnOn',['reason'=>'Menu switch'])->assertHasNoActionErrors();
+$menu($staff)->callAction($first?'turnOff':'turnOn',['reason'=>'Menu switch'])->assertHasNoErrors();
 same([!$first,$otherBefore],[$on($customer),$on($other)],'The menu action switches only this customer');
-$menu($staff)->callAction($first?'turnOn':'turnOff',['reason'=>'Menu switch back'])->assertHasNoActionErrors();
+$menu($staff)->callAction($first?'turnOn':'turnOff',['reason'=>'Menu switch back'])->assertHasNoErrors();
 same([$first,$otherBefore],[$on($customer),$on($other)],'The menu action switches back');
 $menu($plain)->assertActionHidden('turnOn')->assertActionHidden('turnOff');
 $nativeSuccessful=true;echo "Complimentary domain action, confirm, audit log and permission passed.\n";

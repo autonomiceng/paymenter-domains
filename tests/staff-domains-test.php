@@ -210,8 +210,7 @@ $activity->assertCountTableRecords(2);
 same([ViewOperation::getUrl(['record'=>$heldRequest])],$activity->instance()->getTableRecords()->pluck('url')->filter()->values()->all(),
     'History links only the request belonging to this holding');
 expect(!str_contains($activity->html(),'PRIVATE-FORGED'),'Foreign service/account/generation activity excluded');
-try { Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>999999]); expect(false,'Missing record refused'); }
-catch (Illuminate\Database\Eloquent\ModelNotFoundException $e) { same(Domain::class,$e->getModel(),'Missing domain uses native not-found resolution'); }
+Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>999999])->assertStatus(404);
 $customer=staffUser([]); $customer->update(['role_id'=>null]);
 Livewire::actingAs($customer)->test(ViewDomain::class,['record'=>$held->id])->assertForbidden();
 // Direct support entry points require view too; cost-only/owner IDs grant nothing.
