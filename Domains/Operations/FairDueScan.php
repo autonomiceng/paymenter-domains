@@ -32,7 +32,8 @@ final class FairDueScan
                 if(!self::room($reserve)){self::save('runtime',0,['after_id'=>$at]);return;}
                 self::save('runtime',0,['after_id'=>($at+1)%$n]);$run();
             }
-            self::save('runtime',0,['after_id'=>($first+1)%$n]);
+            $next=($first+1)%$n; // A paired follow-up may resume an interrupted ring, but is not a fresh start.
+            self::save('runtime',0,['after_id'=>($producers[$next]['resume_only']??false)?($next+1)%$n:$next]);
         } finally {self::$remaining=null;}
     }
     public static function accounts(string $producer,int $limit,int|Clock $now=0,int $pace=0,int $reserve=0): \Generator

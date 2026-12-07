@@ -141,7 +141,7 @@ final readonly class RuntimeWork
             'registrar_balance'=>fn()=>$this->accounts('registrar_balance',fn($a)=>app(RegistrarBalances::class)->daily($a),60,25),
         ];
         $ring=[];
-        foreach($local as $kind=>$run){$ring[]=[0,fn()=>$this->accounts($kind,$run,in_array($kind,['refund','complimentary'],true)?0:60)];}
+        foreach($local as $kind=>$run){$ring[]=[0,fn()=>$this->accounts($kind,$run,in_array($kind,['refund','complimentary'],true)?0:60),'resume_only'=>$kind==='complimentary'];}
         foreach($optional as $kind=>$run){$ring[]=[['holding'=>250,'offer'=>255,'registrar_balance'=>25][$kind]??0,$operationsOnly?null:fn()=>$this->attempt($kind,$run)];}
         FairDueScan::ring($this->clock,$ring);
     }

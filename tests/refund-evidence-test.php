@@ -65,7 +65,6 @@ foreach(['accepted','null','absent'] as $mode){
         'policy'=>[...$sent->policy,'renewal_execution'=>['refundable_later'=>true]]]);
     commerceReject(fn()=>$refunds->refundHeld($staff,$sent->id,'customer_cancelled'));
 }
-// Complimentary refusals without retained proof come first by ID, yet a later paid return still gets its turn.
 $unproven=[];
 for($i=0;$i<25;$i++){
     $row=$new(placeholderComFixtureName('refund-unproven-'.$i.'-placeholder.com'));
@@ -87,7 +86,6 @@ same($retained[0],$held()[0],'Unproven complimentary refusals stay unchanged');
 foreach($unproven as $id){$row=Operation::findOrFail($id);expect(!RefundCandidates::automatic($row),'Unproven complimentary refusal stays out of native refund locks');commerceReject(fn()=>$refunds->creditRejected($id));}
 same($retained[0],$held()[0],'Direct credit still refuses unproven complimentary refusals');
 // A smaller page still rechecks every complimentary refusal within a bounded number of turns, after its cursor wraps.
-// Repeated cache loss must never restart a pass.
 $seen=[];
 for($turn=0;$turn<6;$turn++){
     Illuminate\Support\Facades\Cache::flush();
@@ -97,7 +95,6 @@ for($turn=0;$turn<6;$turn++){
     $seen=[...$seen,...array_intersect($page,$unproven)];
 }
 same($unproven,array_values(array_unique(array_intersect($unproven,$seen))),'Each unproven complimentary refusal is rechecked within one cursor pass, through repeated cache loss');
-// A cache outage keeps the paid page and the complimentary page's place.
 $comp=RefundCandidates::complimentary(Operation::where('server_id',$enom))->orderBy('id')->pluck('id')->all();
 if(max(array_diff($page,$paid))===end($comp)){$page=fixtureCandidates('refund',8,10)[$enom]??[];}
 $at=max(array_diff($page,$paid));expect($at<end($comp),'Selection stopped partway through the complimentary pass');
@@ -108,4 +105,7 @@ expect(array_diff($paid,$page)===[],'A cache outage keeps the paid page');
 same(array_slice(array_values(array_filter($comp,static fn(int $id)=>$id>$at)),0,10),array_values(array_diff($page,$paid)),'A cache outage continues the complimentary page from its place');
 same([$enom],array_keys(fixtureCandidates('refund',1)),'One account turn');
 same([$other],array_keys(fixtureCandidates('refund',1)),'The other account still gets the next turn');
+$visits=[];Operation::retrieved(static function($op)use(&$visits,$paid,$unproven){if(in_array('refundPage',array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,40),'function'),true)){if(in_array($op->id,$paid,true)){$visits[]='paid';}elseif(in_array($op->id,$unproven,true)){$visits[]='complimentary';}}});
+Illuminate\Support\Facades\Queue::fake();$runtime=new Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);fixtureScan('runtime');
+for($turn=0;$turn<10;$turn++){fixtureScan('refund',$enom);fixtureScan('complimentary',$enom);$visits=[];$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();expect(in_array('complimentary',$visits,true)&&reset($visits)==='paid','A healthy rotated turn keeps paid candidates ahead of complimentary closures');}
 echo "Independent negative proof and null/presence/route refusal matrix passed\n"; $nativeSuccessful=true;
