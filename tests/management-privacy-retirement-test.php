@@ -93,7 +93,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         $visible($op);
         if($mode==='staff'){Auth::setUser($staff);same([['time'=>'2026-10-18T12:00:00+00:00','event'=>'Put on hold','sub'=>'[redacted]','by'=>'Staff']],StaffReviewHistory::rows($op),'Privacy-charge retirement preserves an already-redacted reason without actor lookup');}
         $tx=$payment($op);
-        same('paid',Invoice::findOrFail($op->invoice_id)->status,'Real late succeeded native transaction pays previously cancelled invoice');
+        same('cancelled',Invoice::findOrFail($op->invoice_id)->status,'Real late succeeded native transaction leaves previously cancelled invoice closed');
         if($mode==='cancelled'){DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'cancelled']);}
         $before=$balance();
         if($mode==='staff'){$ticket=$staffCredit($op);commerceReject(fn()=>$staffCredit($op,$ticket));}

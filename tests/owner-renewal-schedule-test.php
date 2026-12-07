@@ -91,7 +91,7 @@ $closedInvoice->update(['status'=>'cancelled']);$cycles->closeEarlyUnpaid($d->id
 same('renewal_cancelled_unpaid',$closedRenewal->fresh()->safe_code,'The cancelled early renewal closes unpaid');
 App\Helpers\ExtensionHelper::addPayment($closedInvoice->id,null,$closedRenewal->amount);
 (new Paymenter\Extensions\Servers\Domains\Services\Refunds($clock))->creditRejected($closedRenewal->id);
-same('paid',$closedInvoice->fresh()->status,'A late-paid closed invoice retains its native paid status');
+same('cancelled',$closedInvoice->fresh()->status,'A late receipt leaves the closed invoice cancelled');
 expect(!empty($closedRenewal->fresh()->funding['late_credits']),'The closed renewal payment is returned as account credit');
 expect(str_contains($staffRenewal(),$issue),'A late-paid closed renewal credited to the account retains the future payment forecast');
 $nativeSuccessful=true;echo "Owner renewal schedule passed.\n";

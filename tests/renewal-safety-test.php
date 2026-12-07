@@ -56,7 +56,7 @@ foreach(['topup','return','unknown'] as $case){
     // A stale payment form can settle this cancelled invoice; reuse incremental returns after the first refund.
     $refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);$before=$credit();
     InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded']);
-    same('paid',$invoice->fresh()->status,'Native late settlement can mark the closed renewal invoice paid');
+    same('cancelled',$invoice->fresh()->status,'Native late settlement leaves the closed renewal invoice cancelled');
     same(1,$refunds->retryPending(),'Ordinary refund sweep returns late money on the funds-closed renewal');
     same($before+50,$credit(),'Only the new unsupported payment reaches account credit');
     same(null,$refunds->creditRejected($op->id),'Late bridge return retries once');
