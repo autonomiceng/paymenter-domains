@@ -132,16 +132,15 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances
     public function __construct(private array &$seen){}
     public function daily($account): void {
         Queue::assertNotPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class);
-        same(2,DB::table('domains_runtime_turns')->whereNotNull('finished_at')->count(),'Every account dispatch finishes before a balance read');
         $this->seen[]=(int)$account->server_id;
         if(count($this->seen)===1){throw new RuntimeException('PRIVATE-balance-detail');}
     }
 });
-try{app(RuntimeWork::class)->tick();same(2,count(array_unique($balanceOrder)),'A failed first balance does not block the next account');}
-finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,$balances);}
-$turns=DB::table('domains_runtime_turns')->orderBy('turn')->get();same(2,$turns->count(),'Every account enrolled');Queue::assertNotPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class);expect($turns[0]->turn>0&&$turns[1]->turn>0,'Independent durable turns');
-$before=$turns->pluck('turn')->all();app(RuntimeWork::class)->tick();same($before,DB::table('domains_runtime_turns')->orderBy('turn')->pluck('turn')->all(),'No early repeated account turn');
-$clock->instant=$now->modify('+61 seconds');app(RuntimeWork::class)->tick();expect(DB::table('domains_runtime_turns')->min('turn')>max($before),'Interrupted/due turns continue rotation');
+try{
+    app(RuntimeWork::class)->tick();same(2,count(array_unique($balanceOrder)),'A failed first balance does not block the next account');
+    app(RuntimeWork::class)->tick();same(2,count($balanceOrder),'No early repeated balance visit');
+    $clock->instant=$now->modify('+61 seconds');app(RuntimeWork::class)->tick();same(4,count($balanceOrder),'Both due accounts get another visit');
+}finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,$balances);}
 // Event-suppressed maintenance has no deleted event; the existing durable cursor detects its orphan.
 $orphan=Domain::create(['user_id'=>$user->id,'service_id'=>987654,'domain'=>'sweep-orphan-placeholder.com','sld'=>'sweep-orphan-placeholder','tld'=>'com',
     'server_id'=>$tlds[0]->server_id,'registrar_key'=>'enom','account_fingerprint'=>$tlds[0]->account_fingerprint,'status'=>'registration_pending']);
@@ -169,4 +168,22 @@ foreach($expiryDebts as [$holding,$debt]){
 $closed=serialize(array_map(fn($pair)=>[$pair[1]->fresh()->getRawOriginal(),Operation::where('invoice_id',$pair[1]->id)->sole()->getRawOriginal()],$expiryDebts));
 $clock->instant=new DateTimeImmutable('2027-10-18T00:02:00Z');app(RuntimeWork::class)->tick();
 same($closed,serialize(array_map(fn($pair)=>[$pair[1]->fresh()->getRawOriginal(),Operation::where('invoice_id',$pair[1]->id)->sole()->getRawOriginal()],$expiryDebts)),'Repeated scheduled cancel is a no-op');
+// Independent producer successors survive cache loss; a slow holding leaves too little time for feed,
+// and a slow feed leaves too little time for another balance exchange.
+for($i=0;$i<7;$i++){fixtureAccount((int)App\Models\Server::max('id')+1,'enom','fair-scan-'.$i);}
+$events=[];$probePorts=new RuntimePorts;$probePorts->registerInitialManagedRecordObservations(static function($kind='holding')use(&$events,$clock):void {
+    $events[]=$kind;$clock->instant=$clock->now()->modify($kind==='holding'?'+531 seconds':'+756 seconds');
+});
+app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,new class($events) {
+    public function __construct(private array &$events){}
+    public function daily($a):void{$this->events[]=(int)$a->server_id;}
+});
+$runtime=new RuntimeWork($clock,$probePorts);$all=[];
+try{
+    for($i=0;$i<9;$i++){$events=[];Illuminate\Support\Facades\Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tick();
+        foreach(['holding','offer'] as $kind){if(($at=array_search($kind,$events,true))!==false){same([],array_slice($events,$at+1),'No registrar producer starts below its reserved headroom');}}
+        $all=[...$all,...$events];
+    }
+    expect(in_array('holding',$all,true)&&in_array('offer',$all,true)&&count(array_unique(array_filter($all,'is_int')))===9,'Interrupted turns reach both slow producers and all nine actual accounts');
+}finally{app()->instance(\Paymenter\Extensions\Servers\Domains\Services\RegistrarBalances::class,$balances);}
 echo "Installed activation, original-order reconciliation, paired renewal/expired notices and durable worker rotation passed.\n";$nativeSuccessful=true;

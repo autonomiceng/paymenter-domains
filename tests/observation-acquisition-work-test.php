@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ObservationWork};
 ObservationSchema::install();$budget=new AccountReadBudget($clock);$observer=new DomainObservation($readBindings,$clock,$budget);
 [$d,$driver,$original]=$holding(fundedRegistrationFixtureName());
-$work=observationFixtureScheduler($observer,$clock,$ports);$work->enroll($d->server_id);$work->tick(2);
+$work=observationFixtureScheduler($observer,$clock,$ports);$work->tick(2);
 $job=DB::table('domains_observation_work')->where('domain_id',$d->id)->sole();
 // The existing holding already had its scheduled read; only the new acquisition is due.
 DB::table('domains_observation_work')->where('id',$job->id)->update(['due_at'=>$clock->now()->getTimestamp()+86400]);
@@ -20,11 +20,9 @@ for($i=0;$i<3;$i++){$clock->instant=$clock->now()->modify('+301 seconds');(obser
 same('observed',$pendingDomain->fresh()->observation['followup']['state'],'New acquisition phase drains through restarted queue');
 same(2,DB::table('domains_observation_work')->where('domain_id',$pendingDomain->id)->count(),'Distinct acquisition work retains pending history');same(5,DB::table('domains_observation_work')->where('id',$pendingJob->id)->value('tries'),'Old exhausted history unchanged');
 // Account-level failures retain a safe cause and never consume provider capacity.
-$queue=DB::table('domains_observation_queues')->where('server_id',$d->server_id)->sole();$calls=count($observation->calls);
-DB::table('domains_observation_queues')->where('id',$queue->id)->update(['account_fingerprint'=>str_repeat('e',64)]);
-same('binding_mismatch',$work->tick(2)[$d->server_id]['holding'],'Account catch retains binding failure cause');
-same($calls,count($observation->calls),'Account mismatch never reads provider');
-DB::table('domains_observation_queues')->where('id',$queue->id)->update(['account_fingerprint'=>$queue->account_fingerprint]);
+$calls=count($observation->calls);$worker=new \Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork($observer,$clock);
+commerceReject(fn()=>$worker->turn((object)['server_id'=>$d->server_id,'account_fingerprint'=>str_repeat('e',64)],static fn()=>null));
+same($calls,count($observation->calls),'Stale holding account hint never reads provider');
 // A broken catalogue audit cannot prevent an independent due domain read.
 $savedOfferWork=DB::table('domains_accounts')->where('server_id',$d->server_id)->value('offer_work');
 DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['offer_work'=>'invalid-json']);

@@ -4,7 +4,7 @@ Read-only Enom source provenance: `444f31ce0bfd07216e5200544bffe863119d0e7d`,
 DomainObservation/details refresh semantics. Provider vocabulary remains in each adapter.
 No installed schedule, sender, routes or default processing activation is introduced.
 
-`ObservationWork` explicitly enrolls immutable accounts. Durable turns rotate even when
+`ObservationWork` scans immutable accounts directly. Durable turns rotate even when
 an account has a backlog or fails. Each account turn discovers at most 25 holdings and
 claims one due read job; claims expire after 300seconds. New worker instances retain
 cursors, due dates, attempts and leases. Holdings use their original account regardless
@@ -33,14 +33,9 @@ for 60seconds without spending failure tries or resume budget. Internal explicit
 append a safe reason and allow at most 20 per job, preserving the original pending window.
 Staff authorization/diagnosis/alert policy and delivery remain 35/36/38 before installation.
 
-`ObservationCandidates` has independent durable account turns and ID cursors for refund
-and missing-code candidates, at most 100 IDs/account per page. Complimentary registration
-refusals move no money and take a separate refund page with its own cursor, so refusals
-without retained proof never fill the paid page; each turn rechecks the next page of them.
-Selection has no financial effect or time-based debt expiry. Consumers 39 must independently invoke the existing locked
-credit/timeout authority; sent provider rejections are excluded from refund scans.
-Held readmission, saved-code/never-paid dispositions and unpaid-retirement calendar policy
-remain 35/36; selecting an ID must never be interpreted as an authorization.
+Independent durable positions scan actual accounts and due rows for holding,
+paid returns, complimentary closures and transfer timeouts. Each row's position
+commits before owned work; selection does not authorize credit, expiry or a read.
 
 Separate management correction operations freeze the original key, generation and named
 section alongside desired input; actual current funding/holding/input checks remain in

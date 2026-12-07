@@ -14,8 +14,7 @@ $wired = new DomainObservation($readBindings, $clock, $budget, $ports, null, sta
 $worker = new HoldingObservationWork($wired, $clock);
 $row = static fn (int $id) => DB::table('domains_observation_work')->where('id', $id)->sole();
 $prepareWait = static function (string $retryLabel, int $retryOffset) use ($clock, $d, $row): array {
-    DB::table('domains_observation_queues')->insert(['server_id' => $d->server_id, 'account_fingerprint' => $d->account_fingerprint]);
-    $queue = DB::table('domains_observation_queues')->sole();
+$queue = (object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];
     $clock->instant = $clock->now()->modify('+1 day +2 hours');
     $start = $clock->now()->getTimestamp();
     expect(ObservationProjection::recordStatus($d->fresh(), $clock->now())['stale'], 'Fixture: the routine holding has stale records');

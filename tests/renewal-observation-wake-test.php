@@ -41,7 +41,7 @@ foreach (['expiry','hard-stop','foreign-facts','other-drift','record-hold','fore
             $observation->name=$d->domain;$observation->expiryYears=2;
             DB::table('domains_observation_work')->where('domain_id','!=',$d->id)->update(['due_at'=>$clock->now()->getTimestamp()+86400]);
             $observer=new DomainObservation($readBindings,$clock,new AccountReadBudget($clock));
-            $work=observationFixtureScheduler($observer,$clock,$ports);$work->enroll($d->server_id);
+            $work=observationFixtureScheduler($observer,$clock,$ports);
             $calls=count($observation->calls);$work->tick(2);
             expect(count($observation->calls)>$calls,'Woken observation performs a registrar read');
             same('refreshed',HoldingObservationWork::current($d->fresh())->value('safe_code'),'One read restores normal observation');

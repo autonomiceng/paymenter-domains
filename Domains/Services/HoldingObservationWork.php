@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -161,6 +162,7 @@ final class HoldingObservationWork
         $b=AccountBindings::binding($account);
         if(!EnomTestManagement::accepted($b)&&(EnomTestRegistration::enabled($b)||EnomTestRenewal::enabled($b)||EnomTestTransfer::enabled($b))){return 'read_deferred';}
         $this->discover($queue,$guard); if($catalogue){$catalogue();}
+        if(!FairDueScan::room(250)){return 'read_deferred';}
         $job=$this->claim($queue,$guard); if(!$job){return 'idle';}
         $current=function()use($guard,$job):void {
             $guard((int)$job->server_id);
@@ -171,7 +173,7 @@ final class HoldingObservationWork
         };
         if($job->safe_code==='departure_registry'&&empty(Domain::findOrFail($job->domain_id)->observation['departure_check']['rechecked'])&&$this->clock->now()->getTimestamp()>=(Domain::findOrFail($job->domain_id)->observation['departure_check']['at']??PHP_INT_MAX)+86400){$job->safe_code='departure_recheck';}
         if($job->safe_code==='departure_registry'){
-            $done=app(DepartureChecks::class)->registry(Domain::findOrFail($job->domain_id));
+            $done=FairDueScan::room(45)&&app(DepartureChecks::class)->registry(Domain::findOrFail($job->domain_id));
             return $this->finish($job,$done?'departure_recheck':'read_deferred',$current);
         }
         $credential=null;
@@ -184,19 +186,19 @@ final class HoldingObservationWork
     }
     private function discover(object $queue, \Closure $guard): void
     {
-        DB::transaction(function () use ($queue,$guard): void {
-            $guard((int)$queue->server_id);
-            $a=Account::where('server_id',$queue->server_id)->lockForUpdate()->firstOrFail();
-            if ($a->account_fingerprint!==$queue->account_fingerprint) { throw new \DomainException('Observation queue binding changed.'); }
-            $q=DB::table('domains_observation_queues')->where('id',$queue->id); $current=(clone $q)->lockForUpdate()->firstOrFail();
-            $rows=Domain::where('server_id',$a->server_id)->where('id','>',$current->cursor)->orderBy('id')->limit(25)->get();
-            foreach ($rows as $d) {
-                if ($d->adoptionPending() || !in_array($d->status,self::READ_STATUSES,true)||$d->account_fingerprint!==$a->account_fingerprint) { continue; }
+        $rows=DB::table('domains_domains')->where('server_id',$queue->server_id);
+        foreach(FairDueScan::rows('holding',(int)$queue->server_id,$rows,25) as $d){
+            DB::transaction(function()use($queue,$guard,$d):void {
+                $guard((int)$queue->server_id);
+                $a=Account::where('server_id',$queue->server_id)->lockForUpdate()->firstOrFail();
+                if($a->account_fingerprint!==$queue->account_fingerprint){throw new \DomainException('Observation queue binding changed.');}
+                $d=Domain::find($d->id);
+                if (!$d || $d->adoptionPending() || !in_array($d->status,self::READ_STATUSES,true)||$d->account_fingerprint!==$a->account_fingerprint) { return; }
                 // Financial transfer reconciliation already reads status, history and ownership. Avoid a second automatic poller.
                 if(TransferPolling::ownsObservation($d)){
-                    self::idle(self::current($d),$this->clock->now()->getTimestamp())->delete();continue;
+                    self::idle(self::current($d),$this->clock->now()->getTimestamp())->delete();return;
                 }
-                if (self::discardUnsent($d,$this->clock->now())) { continue; }
+                if (self::discardUnsent($d,$this->clock->now())) { return; }
                 DB::table('domains_observation_work')->insertOrIgnore(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,
                     'domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>self::phase($d),'due_at'=>$this->clock->now()->getTimestamp()]);
                 $this->recover($d);
@@ -211,9 +213,8 @@ final class HoldingObservationWork
                     self::idle(self::current($d)->where('safe_code','refreshed'),$this->clock->now()->getTimestamp())
                         ->where('due_at','>',$this->clock->now()->getTimestamp())->update(['due_at'=>$this->clock->now()->getTimestamp()]);
                 }
-            }
-            $q->update(['cursor'=>$rows->count()===25?$rows->last()->id:0]);
-        });
+            });
+        }
     }
     /** Repaired configuration wakes stopped reads once per attempted credential revision. */
     private function recover(Domain $d): void

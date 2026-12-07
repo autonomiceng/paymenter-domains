@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, Edit, FeedObs
 use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
 
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
@@ -181,6 +182,7 @@ final class FeedTurn
         if ($check === null) { return; }
 
         foreach ($work['facts'] as $tld => $state) {
+            if(!FairDueScan::room()){break;}
             try { $ready = $check((string) $tld); }
             catch (\Throwable) { $ready = false; }
             if (!$ready) {
@@ -208,6 +210,7 @@ final class FeedTurn
     private function read(AccountBinding $b, RequestOrigin $origin, int $calls, \Closure $read, ?\Closure $current = null): mixed
     {
         FeedQueue::outside();
+        if(!FairDueScan::room($calls*25+5)){throw new ReadDeferred('Runtime turn budget.');}
         if ($calls < 1 || $calls > 10) { throw new \DomainException('Invalid feed read count.'); }
         if (($this->allowance)($b, $origin) < $calls) { throw new ReadDeferred('Our catalogue read allowance is unavailable.'); }
         $budget = new FeedReadBudget($this->minute, $b, $origin, $calls);
@@ -219,7 +222,7 @@ final class FeedTurn
 
     private function drain(Writer $writer, AccountBinding $b, array &$work, array &$touched): void
     {
-        for ($i = 0; $i < OfferWork::BATCH && !empty($work['pending']); $i++) {
+        for ($i = 0; $i < OfferWork::BATCH && !empty($work['pending']) && FairDueScan::room(); $i++) {
             $row = $work['pending'][0];
             $writer->apply(new FeedObserved($b, $row['tld'], array_map(OfferState::cost(...), $row['costs'])), $this->revision($b, $row['tld']));
             $touched[$row['tld']] = true;
@@ -229,10 +232,10 @@ final class FeedTurn
 
     private function republish(Writer $writer, AccountBinding $b, array &$work, \Closure $guard, array &$touched): void
     {
-        $rows = Tld::where('server_id', $b->serverId)->where('id', '>', $work['local_cursor'] ?? 0)->orderBy('id')->limit(OfferWork::BATCH)->get();
+        $rows = Tld::where('server_id', $b->serverId);
         // Shared pricing failures still stop the account; only an unreadable own rule is skipped.
         $fee = CardFee::read(); $default = (new PricingRules)->defaultRule(false, $fee);
-        foreach ($rows as $t) {
+        foreach (FairDueScan::rows('publication',$b->serverId,$rows,OfferWork::BATCH) as $t) {
             $this->queue->offerBinding($b, $t);
             if ($t->catalogue_published_revision === null && Pricing::hasOwn($t)) {
                 try { Pricing::rule($t, $default, $fee); }
@@ -252,7 +255,6 @@ final class FeedTurn
                 }
             }
         }
-        $work['local_cursor'] = $rows->count() === OfferWork::BATCH ? $rows->last()->id : 0;
     }
 
     private function revision(AccountBinding $b, string $tld): Revision

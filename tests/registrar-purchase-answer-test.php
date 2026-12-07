@@ -16,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\{Client,Driver};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\{DeadlineTransport,TransportResponse};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, PurchaseFinalAnswer, ReadToken, StepKey, Transition};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, HistoryAcceptances, ObservationCandidates, ObservationSchema, ReconciliationEvidence, RefundProof, Refunds, RegistrarCheck, ReminderSchema, RenewalAuthority, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RegistrarAnswers, HistoryAcceptances, ObservationSchema, ReconciliationEvidence, RefundProof, Refunds, RegistrarCheck, ReminderSchema, RenewalAuthority, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview as Review, StaffSettingsWrites};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 app()->instance(Clock::class,$clock);app()->instance(AccountBindings::class,$bindings);
 $staff=commerceUser();$role=App\Models\Role::create(['name'=>'Purchase answers','permissions'=>['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.enom_answer','admin.domains.operations.credit','admin.domains.manage','admin.invoices.update']]);$staff->update(['role_id'=>$role->id]);
@@ -219,9 +219,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
                 same('Refund permission required.', $refusal, 'Corrected answer still requires refund permission');
                 expect(!EnomAnswerAction::make($op,Review::stamp($op->server_id,null))->isVisible(),'Correction with no permitted outcome is hidden');
             } finally { $row->update(['purchase_evidence'=>$saved]); $role->update(['permissions'=>$permissions]); $op->refresh(); Auth::setUser($viewer); }
-            ObservationSchema::install(); ReminderSchema::install();
             $account = Account::where('server_id', $op->server_id)->sole();
-            DB::table('domains_observation_queues')->insertOrIgnore(['server_id'=>$account->server_id,'account_fingerprint'=>$account->account_fingerprint]);
             $invoice = DB::table('invoices')->where('id', $op->invoice_id);
             $invoice->update(['status' => 'pending']);
             commerceReject(fn () => $staffCredit($op));
@@ -230,7 +228,7 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
             $open = static fn () => (clone $alert)->whereNull('resolved_at')->exists();
             expect($open(), 'Failed Staff Credit records a repair alert');
             $automatic = app(Refunds::class);
-            $selected = ObservationCandidates::next('refund')[$account->server_id] ?? [];
+            $selected = fixtureCandidates('refund')[$account->server_id] ?? [];
             $watchRetry = true; $locked = false;
             DB::listen(static function ($query) use (&$watchRetry, &$locked, $op): void {
                 if ($watchRetry && str_contains($query->sql, 'from "domains_domains"') && in_array($op->domain_id, $query->bindings, true)) {

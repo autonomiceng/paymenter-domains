@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Holding\Retention;
 
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Services\{OperationClaims,StaffSettingsReview};
 use Carbon\CarbonImmutable;
@@ -12,17 +13,6 @@ use Carbon\CarbonImmutable;
 /** Keep ordinary history cold before discarding payloads; preserve opaque replay identities. */
 final class EventRetention
 {
-    public const CURSOR=['settingable_type'=>self::class,'settingable_id'=>0,'key'=>'domains_event_cursor'];
-    private static function claim($table,int $limit): \Illuminate\Support\Collection
-    {
-        return DB::transaction(static function()use($table,$limit){
-            $q=DB::table('settings')->where(self::CURSOR);
-            DB::table('settings')->upsert([self::CURSOR+['value'=>'0','type'=>'string']],['key','settingable_id','settingable_type'],['key']);
-            $cursor=(clone $q)->lockForUpdate()->sole()->value;
-            $rows=(clone $table)->whereNotNull('occurred_at')->where('id','>',(int)$cursor)->orderBy('id')->limit($limit)->get();
-            $q->update(['value'=>(string)($rows->last()?->id??0)]);return $rows;
-        });
-    }
     public static function cutoff(int $now,int $months): int
     {return CarbonImmutable::createFromTimestampUTC($now)->subMonthsNoOverflow($months)->getTimestamp();}
     public static function tick(int $now,int $limit=100): void
@@ -30,7 +20,7 @@ final class EventRetention
         OperationClaims::outside();
         if($now<0||$limit<1||$limit>100){throw new \InvalidArgumentException('Invalid retention sweep.');}
         $table=DB::table(Audit::TABLE);
-        foreach(self::claim($table,$limit) as $hint){
+        foreach(FairDueScan::rows('event_retention',0,(clone $table)->whereNotNull('occurred_at'),$limit) as $hint){
             DB::transaction(static function()use($table,$hint,$now):void {
                 if($hint->owner_id!==null&&!User::whereKey($hint->owner_id)->lockForUpdate()->exists()){return;}
                 if($hint->subject_type==='domain'&&!$hint->owner_id){return;}

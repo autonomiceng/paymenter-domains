@@ -34,7 +34,7 @@ foreach(['repair','logger'] as $fault){
         $mock=Mockery::mock(Psr\Log\LoggerInterface::class);
         $mock->shouldReceive('warning')->andThrow($failure);Log::swap($mock);
     }
-    Cache::forget('domains.closed-credit-cursor.'.$account->server_id);
+    fixtureScan('closed_credit',(int)$account->server_id);
     try{$refunds->creditRetired($account);}catch(Throwable $e){$caught=$e;}
     finally{$repairFailure=null;Log::swap($log);}
     same(1,$alerts($ops[0]),$fault.': earlier queued domain is inspected despite the later handler failure');
@@ -87,7 +87,7 @@ foreach(['payment','peer_paid','peer_released'] as $change){
     same($ran+1,$races,$change.': change runs after the unlocked batched peer read');
     if($change!=='peer_released'){expect($lockedReads>$reads,$change.': inspection rereads native payments inside a transaction');}
     same($change==='payment'?1:0,$alerts($op),$change.': the locked inspection sees current peer coverage');
-    Cache::forget('domains.closed-credit-cursor.'.$account->server_id);
+    fixtureScan('closed_credit',(int)$account->server_id);
     $refunds->creditRetired($account);
     same($before+($change==='payment'?200:100),$balance(),$change.': locked money reads return exactly the current uncredited funds');
     $refunds->creditRetired($account);

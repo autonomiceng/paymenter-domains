@@ -46,13 +46,12 @@ $worker = new OfferWork(new Writer(new Projection($native), $clock, static fn ()
 $observer = new DomainObservation($readBindings, $clock, $budget);
 $scheduler = new OfferScheduler($worker, new HoldingObservationWork($observer, $clock), $clock, $guard);
 expect(OfferScheduler::routed() instanceof OfferScheduler,'Fresh lifecycle selects the installed shared consumer');
-$scheduler->enroll($b->serverId); $scheduler->enroll($b->serverId);
-same([1,null], [DB::table('domains_observation_queues')->where('server_id',$b->serverId)->count(),DB::table('domains_accounts')->where('server_id',$b->serverId)->value('offer_work')], 'Idempotent holding enrollment creates no offer work');
+same(null, DB::table('domains_accounts')->where('server_id',$b->serverId)->value('offer_work'), 'Binding creates no offer work');
 foreach ($earlier as $id) {
     $bad = Account::withVerifiedBindingWrite(fn () => Account::create(['server_id'=>$id,'registrar_key'=>'enom','environment'=>'test','stable_identity'=>'synthetic-'.$id]));
     DB::table('domains_accounts')->where('id',$bad->id)->update(['stable_identity'=>'unreadable']);
 }
-DB::table('domains_observation_queues')->where('server_id',$b->serverId)->delete();
+fixtureScan('holding',(int)$b->serverId);
 $scheduler->sync($b); $scheduler->sync($b);
 $scheduler->tick(8); $out = $scheduler->tick(32);
 same('refreshed', $out[$b->serverId]['holding'] ?? null, 'Holder reads continue despite eight earlier unreadable accounts and processing paused');

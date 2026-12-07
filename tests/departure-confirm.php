@@ -100,7 +100,7 @@ same(true,$refusedWrite,'Departed status is retained');
 ReminderSchedules::enroll((int)$d->server_id);
 $reminders=new Reminders($clock,$bindings);
 foreach([1,2] as $sweep){
-    DB::table('domains_runtime_turns')->where('server_id',$d->server_id)->update(['reminder_due_at'=>0,'reminder_cursor'=>$d->id-1]);
+    fixtureScan('reminder',(int)$d->server_id,$d->id-1);
     $reminders->sweep(accounts:1,limit:1);
     same(0,$openAlert('observation_review'),'The stopped-sync alert stays resolved after reminder sweep '.$sweep);
     same(0,$openAlert('reminder_failed'),'The departed reminder inspection completes without failure');

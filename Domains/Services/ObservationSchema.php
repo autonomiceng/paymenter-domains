@@ -23,18 +23,6 @@ final class ObservationSchema extends TableSchema
                 $t->unsignedBigInteger('daily_due_at')->default(0);
                 $t->unsignedBigInteger('manual_due_at')->default(0);
             },
-            'domains_observation_queues' => static function (Blueprint $t): void {
-                $t->id();
-                $t->unsignedBigInteger('server_id')->unique();
-                $t->string('account_fingerprint', 64);
-                $t->unsignedBigInteger('cursor')->default(0);
-                $t->unsignedBigInteger('turn')->default(0);
-                $t->unsignedBigInteger('refund_cursor')->default(0);
-                $t->unsignedBigInteger('refund_turn')->default(0);
-                $t->unsignedBigInteger('timeout_cursor')->default(0);
-                $t->unsignedBigInteger('timeout_turn')->default(0);
-                $t->unsignedBigInteger('complimentary_cursor')->default(0);
-            },
             'domains_observation_work' => static function (Blueprint $t): void {
                 $t->id();
                 $t->unsignedBigInteger('server_id');

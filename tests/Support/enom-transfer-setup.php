@@ -98,9 +98,7 @@ $user=commerceUser();$user->update(['email'=>($withTransfer ? 'transfer' : 'purc
 }else{$tld=Tld::findOrFail($resumeTransfer['tld']);$user=App\Models\User::findOrFail($resumeTransfer['user']);}
 config(['cache.default'=>'database','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);Queue::fake();
 
-
-app(\Paymenter\Extensions\Servers\Domains\Services\ObservationWork::class)->enroll($server->id);
-DB::table('domains_runtime_turns')->insertOrIgnore(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'turn'=>0,'due_at'=>$clock->now()->getTimestamp()+3600,'finished_at'=>0]);
+foreach(['operation','domain','retirement','retirement_review','refused','funds_wait','closed_credit','renewal_credit','registrar_balance','price_sync'] as $kind){fixtureScan($kind,(int)$server->id,0,$clock->now()->getTimestamp()+3600);}
 
 if ($live) {
     // Reviewed history is synthetic and independent of any order or transfer pilot.
@@ -110,7 +108,7 @@ if ($live) {
         'reference'=>'OFFLINE synthetic '.$scenario.' answer','sha256'=>hash('sha256','OFFLINE answer'),
         'currency'=>'USD','complete_history'=>true,'history'=>$history];
     config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence,'domains.support_url'=>'https://support.example.com']);
-    DB::table('domains_runtime_turns')->where('server_id',$server->id)->update(['finished_at'=>$clock->now()->getTimestamp()]);
+    \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
     if ($withTransfer) {
         same(true,EnomLiveActivation::defaults($a->fresh())['transfer'],'Unreviewed Enom activation includes transfers');
         expect(!EnomTestTransfer::accepted($binding)&&!$a->fresh()->processing_enabled,'Proposed defaults do not activate transfers or Orders');

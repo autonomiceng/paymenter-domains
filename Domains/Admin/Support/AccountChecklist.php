@@ -354,7 +354,7 @@ final class AccountChecklist
     }
     private static function worker(): array
     {
-        $last=Schema::hasTable('domains_runtime_turns')?DB::table('domains_runtime_turns')->max('finished_at'):null;
+        $last=\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::finished();
         if (!$last) { return self::row('Background worker','Not running','danger','No run recorded yet. Start the scheduler and the queue worker.',null,self::WORKER); }
         $stale=app(Clock::class)->now()->getTimestamp()-(int)$last>self::WORKER_STALE_SECONDS;
         return $stale?self::row('Background worker','Not running','danger','Last run '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at((int)$last).'. Check the scheduler and the queue worker.',null,self::WORKER):self::row('Background worker','OK',null,Sheet::moment((int)$last,'Last run'),null,self::WORKER);

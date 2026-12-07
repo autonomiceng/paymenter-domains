@@ -50,9 +50,6 @@ final class RegistrarFacts
             return AccountStatus::for($configuration,true,AccountStatus::TEST_MODE_OFF);
         }
         if ($configuration!=='matched'||!$account) { return AccountStatus::for($configuration); }
-        // The worker's last turn used other credentials than the saved ones.
-        $turn=Schema::hasTable('domains_runtime_turns')?DB::table('domains_runtime_turns')->where('server_id',$server->id)->value('account_fingerprint'):null;
-        if ($turn!==null&&$turn!==$account->account_fingerprint) { return AccountStatus::for('configuration_unavailable'); }
         if (DemoData::paused($account)) { return AccountStatus::for($configuration,false,AccountStatus::DEMO_PAUSED); }
         if ($account->processing_enabled&&($why=self::notSelling($account))!==null) { return AccountStatus::notSelling($why); }
         return AccountStatus::for($configuration,(bool)$account->processing_enabled);

@@ -51,14 +51,11 @@ $failures = [];
     });
 $ports = new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
 $independent = 0;
-$ports->registerInitialManagedRecordObservations(static function () use (&$independent,$publicationWorker): void { $independent++;$publicationWorker()->tick(); });
+$ports->registerInitialManagedRecordObservations(static function ($kind=null) use (&$independent,$publicationWorker): void { $independent++;$publicationWorker()->tick(8,$kind); });
 $runtime = new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock, $ports);
 $runtime->tick();
-foreach ($tlds as $tld) {
-    same($clock->now()->getTimestamp(), (int) DB::table('domains_runtime_turns')->where('server_id', $tld->server_id)->value('finished_at'),
-        'Each account turn finishes despite a broken binding');
-}
-same(1, $independent, 'Independent managed observation producer still runs');
+same($clock->now()->getTimestamp(), \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::finished(),'Operation work completes despite a broken binding');
+same(2, $independent, 'Independent holding and feed producers still run');
 foreach (['registrar_balance', 'publication'] as $producer) {
     expect((bool) array_filter($failures, static fn ($f) => $f['producer'] === $producer && $f['row_id'] === (int) $badAccount->server_id),
         'Broken binding is recorded at its gate: '.$producer);
@@ -68,7 +65,7 @@ DB::table('domains_accounts')->where('id',$badAccount->id)->update(['stable_iden
 $clock->instant=$clock->now()->modify('+60 seconds');$runtime->tick();
 same((int)end($batch)->id,$cursor(),'Repair advances the retained full batch');
 foreach($batch as $t){expect($native->product($t,'register')!==null,'Repair publishes every retained TLD');}
-same(2,$independent,'Independent producer advances through repair');
+same(4,$independent,'Independent producers advance through repair');
 // A per-TLD publication failure remains eligible when the durable scan wraps.
 $next=[];
 for($i=0;$i<25;$i++){$next[]=$unpublished($tlds[0],'retry'.chr(97+intdiv($i,26)).chr(97+$i%26));}

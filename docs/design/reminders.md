@@ -13,7 +13,7 @@ before/after values. Migration rollback retains schedules, delivery claims and a
 
 Every planner inspects each holding, even when another notice was already accepted;
 selection skips claimed identities so a new credit cannot be hidden by a renewal window.
-Each account has its own cursor and five-minute cadence. Durable oldest-turn order
+Each account has its own cursor and five-minute cadence. Durable rotating account order
 prevents a failing account from starving another. Each turn handles at most 25
 holdings; a sweep selects at most eight accounts by default (maximum 32). Missed
 expiry offsets catch up only within two days, choosing the closest window. UTC
@@ -53,7 +53,7 @@ Expired notices do not require a live invoice, including after unpaid retirement
 They make no
 restoration or automatic-renewal promise.
 
-Native per-server settings hold saved enrollment and reminder policy; runtime turns hold
+Native per-server settings hold reminder policy; runtime turns hold
 five-minute reminder progress independently of operation scans. Mandatory event notices
 while customer schedules are off, binding recovery, audit-cap rotation, rotation-lag
 monitoring, failure/uncertain disposition, template enrollment and route wiring,

@@ -3,11 +3,26 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Database\Eloquent\Builder;
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 /** Advisory selection only. Never apply these filters to reconciliation, retirement or refunds. */
 final class RuntimeCandidates
 {
+    public static function refundPage(Account $a,bool $complimentary,int $limit=25): \Generator
+    {
+        $q=Operation::where('server_id',$a->server_id)->withAcquisitionStep();
+        $q=$complimentary?RefundCandidates::complimentary($q):RefundCandidates::paid($q);
+        foreach(FairDueScan::rows($complimentary?'complimentary':'refund',(int)$a->server_id,$q,$limit) as $op){
+            if($complimentary||!RefundCandidates::waitsForStaff($op)){yield (int)$op->id;}
+        }
+    }
+    public static function timeoutPage(Account $a,int $limit=25): \Generator
+    {
+        $q=self::transfer(Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint))->whereIn('state',['awaiting_code','awaiting_payment','held']);
+        foreach(FairDueScan::rows('timeout',(int)$a->server_id,$q,$limit) as $op){yield (int)$op->id;}
+    }
     public static function invoiceAuthority(Builder $q): Builder
     {
         return $q->whereIn('funding_basis',['paid_invoice','complimentary'])->whereExists(fn($i)=>$i->selectRaw('1')->from('invoice_items as runtime_item')

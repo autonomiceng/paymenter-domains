@@ -8,7 +8,7 @@ use Illuminate\Log\Events\MessageLogged;
 use Paymenter\Extensions\Servers\Domains\Admin\Pages\{ActivationStatus,RegistrarAccount};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationCandidates,RuntimeCandidates,RuntimeDiagnostics,RuntimeIneligible,RuntimeReason,RuntimeWork,RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Services\{RuntimeCandidates,RuntimeDiagnostics,RuntimeIneligible,RuntimeReason,RuntimeWork,RuntimePorts};
 expect(!is_link(base_path('extensions/Servers/Domains')),'Activation tests use extracted ZIP bytes');
 foreach([ActivationStatus::class,RuntimeCandidates::class,RuntimeDiagnostics::class] as $class){expect(str_starts_with((new ReflectionClass($class))->getFileName(),base_path('extensions/Servers/Domains/')),'Installed activation class');}
 $clock=new class implements Clock {
@@ -31,7 +31,7 @@ $before=[Invoice::count(),InvoiceItem::count(),Credit::sum('amount'),Operation::
 $worker->tick();$worker->service(9001);$clock->at=$clock->at->modify('+1 minute');$worker->tick();
 same($before,[Invoice::count(),InvoiceItem::count(),Credit::sum('amount'),Operation::orderBy('id')->get()->map->getRawOriginal()->all()],'Display fixtures cannot invoice, credit, or mutate attempts');
 same([],array_values(array_filter($logs,fn($e)=>$e['level']==='warning'&&$e['message']==='Domains runtime work failed.')),'Display rows produce no runtime producer warnings');
-expect(!in_array($op->id,array_merge(...array_values(ObservationCandidates::next('timeout'))),true),'Offline transfer never reaches timeout guards');
+expect(!in_array($op->id,array_merge(...array_values(fixtureCandidates('timeout'))),true),'Offline transfer never reaches timeout guards');
 DB::table('domains_operations')->where('id',$op->id)->update(['funding_basis'=>'paid_invoice']);
 same(RuntimeReason::NoInvoiceAuthority,RuntimeCandidates::billingReason($holding->fresh()),'Billing without native invoice reason');
 DB::table('domains_operations')->where('id',$op->id)->update(['funding_basis'=>'offline_demo']);
@@ -39,7 +39,7 @@ DB::table('domains_operations')->where('id',$op->id)->update(['funding_basis'=>'
 $invoice=Invoice::create(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'pending','due_at'=>'2026-11-01','send_create_email'=>false]);
 $item=$invoice->items()->create(['quantity'=>1,'price'=>'20.00','description'=>'Synthetic acquisition']);
 DB::table('domains_operations')->where('id',$bare->id)->update(['invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id]);
-expect(in_array($bare->id,array_merge(...array_values(ObservationCandidates::next('timeout'))),true),'Native invoice-backed transfer remains a timeout candidate');
+expect(in_array($bare->id,array_merge(...array_values(fixtureCandidates('timeout'))),true),'Native invoice-backed transfer remains a timeout candidate');
 expect(RuntimeCandidates::billing(Domain::whereKey($holding->id))->exists(),'Current-generation native invoice authority remains a billing candidate');
 DB::table('domains_domains')->where('id',$holding->id)->update(['authority_generation'=>$holding->authority_generation+1]);
 expect(!RuntimeCandidates::billing(Domain::whereKey($holding->id))->exists(),'Previous-generation native invoice authority cannot admit billing');
@@ -56,7 +56,7 @@ DB::table('domains_operations')->where('id',$bare->id)->update(['state'=>'uncert
 Queue::fake();$clock->at=$clock->at->modify('+16 minutes');$worker->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$bare->id);
 DB::table('domains_operations')->where('id',$bare->id)->update(['state'=>'rejected']);
-expect(in_array($bare->id,array_merge(...array_values(ObservationCandidates::next('refund'))),true),'Refund recovery does not use the new invoice authority filter');
+expect(in_array($bare->id,array_merge(...array_values(fixtureCandidates('refund'))),true),'Refund recovery does not use the new invoice authority filter');
 // Shared atomic daily slots use the UTC date, independently of producer and reason.
 Illuminate\Support\Facades\Schema::create('cache',function($t):void {$t->string('key')->primary();$t->mediumText('value');$t->integer('expiration')->index();});
 config(['cache.default'=>'database']);$diagnostics=new RuntimeDiagnostics($clock);$logs=[];

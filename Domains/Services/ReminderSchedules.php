@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use App\Models\{Server,User};
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 /** New connections enroll with reminder delivery enabled. */
@@ -51,7 +52,6 @@ final class ReminderSchedules
             if($row&&$row->account_fingerprint!==$a->account_fingerprint){throw new \DomainException('Reminder account changed.');}
             if(!$row){DB::table('settings')->insert(['settingable_type'=>(new Server)->getMorphClass(),'settingable_id'=>$serverId,'key'=>self::KEY,'type'=>'string',
                 'value'=>json_encode(['account_fingerprint'=>$a->account_fingerprint,'revision'=>1,'enabled'=>true,'before_days'=>json_encode(self::DEFAULT_BEFORE),'after_days'=>json_encode(self::DEFAULT_AFTER)],JSON_THROW_ON_ERROR)]);}
-            DB::table('domains_runtime_turns')->insertOrIgnore(['server_id'=>$serverId,'account_fingerprint'=>$a->account_fingerprint]);
         });
     }
     public static function save(User $actor,int $serverId,int $revision,bool $enabled,string $before,string $after,string $reason):void
@@ -72,20 +72,12 @@ final class ReminderSchedules
             $q->update(['value'=>json_encode([...((array)$old),...$next,'revision'=>$revision+1],JSON_THROW_ON_ERROR)]);
         });
     }
-    /** Account turns and cursors commit before any mail work. Failure cannot pin the next account. */
-    public static function next(int $now,int $limit=25):array
+    public static function next(int|\Paymenter\Extensions\Servers\Domains\Contracts\Clock $now,int $limit=25,int $accounts=1): \Generator
     {
-        OperationClaims::outside();
         if($limit<1||$limit>25){throw new \InvalidArgumentException('Invalid reminder batch.');}
-        return DB::transaction(function()use($now,$limit):array {
-            $q=DB::table('domains_runtime_turns');$rows=(clone $q)->whereIn('server_id',self::settings()->select('settingable_id'))->where('reminder_due_at','<=',$now)->orderBy('reminder_turn')->orderBy('server_id')->limit(1)->lockForUpdate()->get();
-            $turn=(int)$q->max('reminder_turn');$result=[];
-            foreach($rows as $row){
-                $ids=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('server_id',$row->server_id)
-                    ->where('id','>',$row->reminder_cursor)->orderBy('id')->limit($limit)->pluck('id');
-                $result[]=$ids->all();(clone $q)->where('id',$row->id)->update(['reminder_turn'=>++$turn,'reminder_cursor'=>$ids->count()===$limit?$ids->last():0,'reminder_due_at'=>$now+300]);
-            }
-            return array_merge([],...$result);
-        });
+        foreach(FairDueScan::accounts('reminder',$accounts,$now,300) as $a){
+            if(!self::read((int)$a->server_id)){continue;}
+            foreach(FairDueScan::rows('reminder',(int)$a->server_id,DB::table('domains_domains')->where('server_id',$a->server_id),$limit) as $row){yield (int)$row->id;}
+        }
     }
 }

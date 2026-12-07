@@ -15,14 +15,11 @@ final readonly class Reminders
     {
         OperationClaims::outside();$sent=0;
         if($accounts<1||$accounts>32){throw new \InvalidArgumentException('Invalid account batch.');}
-        for($turn=0;$turn<$accounts;$turn++){
-            // Claim one account only; an interrupted account cannot advance every other cursor.
-            foreach(ReminderSchedules::next($this->clock->now()->getTimestamp(),$limit) as $id){
-                try{$sent+=$this->remind((int)$id)?1:0;}catch(\Throwable $e){
-                    try{logger()->warning('Domains reminder check failed.', ['domain_id'=>(int)$id,'exception_class'=>$e::class]);}
-                    catch(\Throwable){} // Logging cannot interrupt the account sweep or its failure evidence.
-                    $this->failure((int)$id,'reminder_failed');
-                }
+        foreach(ReminderSchedules::next($this->clock,$limit,$accounts) as $id){
+            try{$sent+=$this->remind($id)?1:0;}catch(\Throwable $e){
+                try{logger()->warning('Domains reminder check failed.', ['domain_id'=>$id,'exception_class'=>$e::class]);}
+                catch(\Throwable){} // Logging cannot interrupt the account sweep or its failure evidence.
+                $this->failure($id,'reminder_failed');
             }
         }
         return $sent;

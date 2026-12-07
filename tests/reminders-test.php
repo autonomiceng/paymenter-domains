@@ -116,9 +116,9 @@ expect($reminders->remind((int)$x->id),'Below-cost invoice is never blocked by m
 expect(DB::table('domains_obligation_alerts')->where('operation_id',$renew->id)->where('code','below_cost')->exists(),'Original operation margin alert retained');
 // Fair durable cursors: a broken first account still gives the other its next turn.
 $enable(1);$clock->instant=new DateTimeImmutable('2027-10-11T12:00:00Z');
-$a=ReminderSchedules::next($clock->now()->getTimestamp(),1);$b=ReminderSchedules::next($clock->now()->getTimestamp(),1);
-$turns=DB::table('domains_runtime_turns')->orderBy('server_id')->pluck('reminder_turn')->all();expect($turns[0]>0&&$turns[1]>0,'Both accounts take independent durable turns');
-same([],ReminderSchedules::next($clock->now()->getTimestamp()),'Five-minute cadence bounds repeat sweeps');
+$a=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),1),false);$b=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),1),false);
+expect(count($a)===1&&count($b)===1&&!array_intersect($a,$b),'Both accounts take independent durable turns');
+same([],iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp()),false),'Five-minute cadence bounds repeat sweeps');
 // Exhausted saved observation work escalates from retained phase evidence, once per holding.
 [$x]=$make(placeholderComFixtureName('observation-exhausted-placeholder.com'));$follow=$x->observation['followup'];
 // Activation already queued this phase's first scheduled read; that same job runs out of budget.

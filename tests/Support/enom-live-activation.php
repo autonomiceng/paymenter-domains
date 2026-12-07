@@ -22,7 +22,7 @@ $syntheticEvidence=['fingerprint'=>$binding->fingerprint,'site'=>'https://billin
 // A row as well as config: a global setting save reloads config('settings') when the next request ends.
 App\Models\Setting::updateOrCreate(['key'=>'tickets_disabled','settingable_type'=>null,'settingable_id'=>null],['value'=>true,'type'=>'boolean']);
 $accountConfig['evidence']=$syntheticEvidence;config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig],'settings.tickets_disabled'=>true,'domains.support_url'=>null]);
-same(1,DB::table('domains_runtime_turns')->where('server_id',$server->id)->update(['finished_at'=>$clock->now()->getTimestamp()]),'Account enrollment supplies the runtime turn');
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
 $deny(fn()=>$write('activate',$activation));same($beforeActivation,$unchanged(),'Missing support rolls back everything');
 config(['domains.support_url'=>'https://support.example.com']);
 $review=static fn()=>new Review($staff->id,$server->id,null,'activate',Review::ticket($staff->id,$server->id,null,'activate',Review::stamp($server->id,null)),'Approve synthetic offline spending summary');
@@ -75,10 +75,10 @@ same($historyBefore+3,$staffHistoryCount(),'Activate and two late switch changes
 $write('publish',[],$tld->id);
 // A worker stopping after the page opened must not stale an emergency Orders pause.
 $pause=new Review($staff->id,$server->id,null,'processing',Review::ticket($staff->id,$server->id,null,'processing',Review::stamp($server->id,null)),'Pause after the worker stops');
-DB::table('domains_runtime_turns')->update(['finished_at'=>$clock->now()->getTimestamp()-901]);
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()-901]);
 $settings->run($pause,['enabled'=>false,'confirmed'=>true]);
 expect(!Account::where('server_id',$server->id)->sole()->processing_enabled,'An already mounted Orders pause survives worker liveness changing');
-DB::table('domains_runtime_turns')->update(['finished_at'=>$clock->now()->getTimestamp()]);$write('processing',['enabled'=>true,'confirmed'=>true]);
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);$write('processing',['enabled'=>true,'confirmed'=>true]);
 $write('publish',[],$tld->id);
 $used=$review();$settings->run($used,$activation);$deny(fn()=>$settings->run($used,$activation));
 $settings->run($review(),[...$activation,'management'=>false]);expect(EnomTestRenewal::accepted($binding)&&!EnomTestManagement::accepted($binding),'Activate saves the selected features exactly');
@@ -124,7 +124,7 @@ $activationReceipt=json_decode($server->settings()->where('key',EnomLiveActivati
 $activationBalance=fixtureBalance((int) $server->id);
 fixtureBalance((int) $server->id,['read_at'=>$clock->now()->getTimestamp()-86401]);
 config(['domains.support_url'=>null,'domains.enom_live.accounts.live-uid.evidence'=>null]);$withdraw=$review();
-DB::table('domains_runtime_turns')->update(['finished_at'=>$clock->now()->getTimestamp()-901]);$historyBefore=$staffHistoryCount();
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()-901]);$historyBefore=$staffHistoryCount();
 $settings->run($withdraw,[...$activation,'registration'=>false]);
 $withdrawn=json_decode($server->settings()->where('key',EnomLiveActivation::KEY)->sole()->value,true,8,JSON_THROW_ON_ERROR);
 same([false,$activationReceipt['evidence'],false,true,true],[$withdrawn['registration'],$withdrawn['evidence'],Account::where('server_id',$server->id)->sole()->processing_enabled,EnomTestRenewal::stored($binding),EnomTestManagement::stored($binding)],'Withdrawal needs no readiness and leaves Orders and other features alone');
@@ -136,7 +136,7 @@ $deny(fn()=>$write('activate',$activation));
 config(['domains.support_url'=>'https://support.example.com','domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
 fixtureBalance((int) $server->id,['read_at'=>$activationBalance->read_at]);
 $deny(fn()=>$write('activate',$activation)); // Worker readiness is still checked under the review mutex.
-DB::table('domains_runtime_turns')->update(['finished_at'=>$clock->now()->getTimestamp()]);$write('publish',[],$tld->id);$write('activate',$activation);
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);$write('publish',[],$tld->id);$write('activate',$activation);
 // The preceding all-Off/Activate cycle enabled Orders and invalidated the old publication.
 $write('publish',[],$tld->id);
 // An unreadable identity must still permit an audited emergency pause.

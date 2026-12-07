@@ -141,7 +141,7 @@ $n=$GLOBALS['enrollmentCalls'];$refuse(fn()=>$attempt(['api_key'=>'synthetic-ote
 if($enrollmentInstalledSmoke??false){return;}
 // Render recovery forms before unrelated guard fixtures accumulate.
 $uncertain=$fresh();$GLOBALS['enrollmentExpectedContext']='api';$GLOBALS['enrollmentExpectedTimeout']=10000;
-$GLOBALS['enrollmentDuringRead']=static function()use($uncertain):void {DB::table('domains_runtime_turns')->insert(['server_id'=>$uncertain->id,'account_fingerprint'=>str_repeat('b',64)]);};
+$GLOBALS['enrollmentDuringRead']=static function()use($uncertain):void {DB::table('domains_runtime_turns')->insert(['server_id'=>$uncertain->id,'producer'=>'operation']);};
 $offline=$fresh(false);$n=$GLOBALS['enrollmentCalls'];$offlinePage=Livewire::actingAs($staff)->test(RegistrarAccount::class,['account'=>$offline->id])->mountAction($action('enroll_sandbox',$offline))
     ->setActionData([...$input,'api_key'=>'offline-server-key','reason'=>'Exercise unavailable server copy'])
     ->callMountedAction()->assertHasNoActionErrors()->assertSet('mountedActions',[]);
@@ -212,9 +212,9 @@ $retained=$fresh();foreach(['domains_domains','domains_tlds','domains_prices','d
         'domains_tlds'=>['tld'=>'example.test'],
         'domains_prices'=>['tld'=>'example.test','action'=>'register','term'=>1,'currency'=>'USD','unit'=>'year','source'=>'synthetic','observed_at'=>'2026-01-01 00:00:00'],
         'domains_operations'=>['domain_id'=>9000,'service_id'=>9000,'operation_key'=>'orphan-'.$retained->id,'action'=>'register','state'=>'held','currency'=>'USD'],
-        'domains_runtime_turns'=>[],
+        'domains_runtime_turns'=>['producer'=>'operation'],
     };
-    if(in_array($table,['domains_runtime_turns'],true)){unset($row['registrar_key']);}
+    if(in_array($table,['domains_runtime_turns'],true)){unset($row['registrar_key'],$row['account_fingerprint']);}
     DB::table($table)->insert($row);$n=$GLOBALS['enrollmentCalls'];$refuse(fn()=>$attempt([],$retained),'Retained '.$table);same($n,$GLOBALS['enrollmentCalls'],'Retained data refuses before read');DB::table($table)->where('server_id',$retained->id)->delete();
 }
 $retained=$fresh();$retained->settings()->create(['key'=>'domains_catalogue_acceptance','value'=>'retained acceptance','encrypted'=>true,'type'=>'string']);
@@ -303,7 +303,7 @@ $race=$fresh();$GLOBALS['enrollmentDuringRead']=static fn()=>config(['domains.na
 $refuse(fn()=>$attempt([],$race),'Deployment changed in flight');unset($GLOBALS['enrollmentDuringRead']);config(['domains.namesilo_sandbox_enrollment.enabled'=>true]);same(0,Account::where('server_id',$race->id)->count(),'No save after deployment revoke');
 $race=$fresh();$GLOBALS['enrollmentDuringRead']=static function()use($staff):void {$staff->role->update(['permissions'=>['admin.domains.view']]);};
 $refuse(fn()=>$attempt([],$race),'Permission changed in flight');unset($GLOBALS['enrollmentDuringRead']);$staff->role->update(['permissions'=>array_keys(Staff::permissions())]);same(0,Account::where('server_id',$race->id)->count(),'No save after permission revoke');
-$race=$fresh();$GLOBALS['enrollmentDuringRead']=static function()use($race):void {DB::table('domains_runtime_turns')->insert(['server_id'=>$race->id,'account_fingerprint'=>str_repeat('a',64)]);};
+$race=$fresh();$GLOBALS['enrollmentDuringRead']=static function()use($race):void {DB::table('domains_runtime_turns')->insert(['server_id'=>$race->id,'producer'=>'operation']);};
 $refuse(fn()=>$attempt([],$race),'Retained state appeared in flight');unset($GLOBALS['enrollmentDuringRead']);same(0,Account::where('server_id',$race->id)->count(),'Final freshness check');DB::table('domains_runtime_turns')->where('server_id',$race->id)->delete();
 $race=$fresh();$GLOBALS['enrollmentDuringRead']=static function()use($attempt):void {unset($GLOBALS['enrollmentDuringRead']);$attempt(['api_key'=>'racing-key']);};
 $refuse(fn()=>$attempt(['api_key'=>'racing-key'],$race),'Duplicate key enrolled in flight');unset($GLOBALS['enrollmentDuringRead']);same(0,Account::where('server_id',$race->id)->count(),'Final key uniqueness check');

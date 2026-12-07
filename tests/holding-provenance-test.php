@@ -38,7 +38,7 @@ foreach ([['status'=>'adoption_pending','provenance'=>null],['status'=>'active',
     $expired=clone $d;$expired->provider_expires_at=\Carbon\CarbonImmutable::instance($clock->now())->subDays(3);$expiredLocks=[...$l,'domain'=>$expired];
     same(null,RenewalReminders::plan($expiredLocks,$schedule,$clock->now(),$alerts,$bindings),'Pending expired notice is excluded independently of funding proof');
     same(false,RenewalAuthority::completed($d->operations()->where('action','register')->sole(),$d,\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($l['account'])),'No pending completion authority');
-    $work=new \Paymenter\Extensions\Servers\Domains\Services\ObservationWork($ob,$clock,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));$work->enroll($d->server_id);
+    $work=new \Paymenter\Extensions\Servers\Domains\Services\ObservationWork($ob,$clock,new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
     DB::table('domains_observation_work')->where('domain_id',$d->id)->delete();$work->tick();same(0,DB::table('domains_observation_work')->where('domain_id',$d->id)->count(),'Pending name never enrolled for managed observation');
     $f=$d->observation['followup']??[];$phase=isset($f['operation_key'])&&($f['generation']??null)===$d->authority_generation?hash('sha256',$f['operation_key']):'holding';
     DB::table('domains_observation_work')->insert(['domain_id'=>$d->id,'server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'generation'=>$d->authority_generation,'phase'=>$phase,'due_at'=>0]);$work->tick();

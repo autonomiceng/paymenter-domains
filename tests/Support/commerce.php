@@ -169,3 +169,16 @@ function fixtureNoticeEvents(?int $domain=null,?string $template=null): \Illumin
     $rows=\Illuminate\Support\Facades\DB::table(\Paymenter\Extensions\Servers\Domains\Audit\Audit::TABLE)->where('subject_type','domain')->where('kind','like','notice_%')->when($domain!==null,fn($q)=>$q->where('subject_id',$domain))->orderBy('id')->get();
     return $template===null?$rows:$rows->filter(fn($r)=>\Paymenter\Extensions\Servers\Domains\Audit\Audit::details($r)['template']===$template)->values();
 }
+function fixtureScan(string $producer,int $server=0,int $after=0,int $due=0): void
+{ \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save($producer,$server,['after_id'=>$after,'due_at'=>$due,'pending'=>null]); }
+function fixtureCandidates(string $kind,int $accounts=8,int $limit=25): array
+{
+    $out=[];
+    foreach($kind==='refund'?['refund','complimentary']:[$kind] as $producer){
+        foreach(\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::accounts($producer,$accounts) as $a){
+            $page=$kind==='timeout'?\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::timeoutPage($a,$limit):\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::refundPage($a,$producer==='complimentary',$limit);
+            $out[$a->server_id]=[...($out[$a->server_id]??[]),...$page];
+        }
+    }
+    return $out;
+}

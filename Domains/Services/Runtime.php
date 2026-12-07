@@ -50,7 +50,7 @@ final class Runtime
         $app->scoped(\Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads::class);
         $app->singleton(DomainManagement::class,fn($a)=>new DomainManagement($a->make(AccountBindings::class),$a->make(Clock::class)));
     }
-    public static function initialManagedRecordObservations(): void { self::observations()->tick(1); }
+    public static function initialManagedRecordObservations(?string $producer=null): void { self::observations()->tick(1,$producer); }
     public static function observations(): ObservationWork|\Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler
     { return \Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed() ?? throw new \DomainException(FreshInstallation::MESSAGE); }
     public static function limiter(): ?ReadLimiter {return app()->bound(self::class)?app(ReadLimiter::class):null;}

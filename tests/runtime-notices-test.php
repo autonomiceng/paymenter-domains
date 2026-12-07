@@ -61,7 +61,7 @@ $alerts::finish($op->domain->fresh(),[],$now->getTimestamp());same([0,1],[$open(
 $boundary=$reviewedAt->modify('+13 months')->getTimestamp();
 $deliveries=DB::table(Audit::TABLE)->where('id',$id);
 // Each sweep starts just before the receipt, so it judges that row and no other.
-$sweep=static function(int $at)use($id):void{DB::table('settings')->updateOrInsert(EventRetention::CURSOR,['value'=>(string)($id-1),'type'=>'string']);EventRetention::tick($at,1);};
+$sweep=static function(int $at)use($id):void{fixtureScan('event_retention',0,$id-1);EventRetention::tick($at,1);};
 $sweep($boundary);same('notice_reviewed',$deliveries->value('kind'),'Reviewed receipt stays active through its review horizon');
 $sweep($boundary+1);same('cold:notice_reviewed',$deliveries->value('kind'),'Reviewed receipt archives after thirteen months from staff review');same($deliveryKey,$deliveries->value('notice_key'),'Archiving preserves the reviewed delivery replay key');
 expect(!$reminders->remind($op->domain_id),'The native worker cannot resend the archived delivery');

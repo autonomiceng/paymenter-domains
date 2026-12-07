@@ -2,12 +2,12 @@
 // Enom 444f31c/d1392a8 Services/Refunds.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit, InvoiceTransaction};
-use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -54,14 +54,13 @@ final readonly class Refunds
     }
     /** A registration the registrar refused for good cannot succeed on a retry, so its money returns as credit with no staff step.
      * A proof that refuses leaves the hold and the staff refund button in place. */
-    public function closeRefused(Account $account): void
+    public function closeRefused(Account $account,bool $funds=true): void
     {
-        OperationClaims::outside(); $diagnostics = new RuntimeDiagnostics($this->clock);
-        $diagnostics->attempt('funds_wait',fn()=>FundsWaits::sweep($account,$this->clock->now()),(int)$account->server_id);
-        $key = 'domains.refused-cursor.'.$account->server_id;
-        $ids = Operation::where('server_id', $account->server_id)->where('id', '>', (int) Cache::get($key, 0))->where('action', 'register')->where('state', 'held')->whereIn('safe_code', WriteHeld::FINAL_REFUSALS)->orderBy('id')->limit(25)->pluck('id');
-        Cache::forever($key, $ids->count() === 25 ? $ids->last() : 0);
-        foreach ($ids as $id) {
+        OperationClaims::outside();
+        if($funds){(new RuntimeDiagnostics($this->clock))->attempt('funds_wait',fn()=>FundsWaits::sweep($account,$this->clock->now()),(int)$account->server_id);}
+        $q=Operation::where('server_id',$account->server_id)->where('action','register')->where('state','held')->whereIn('safe_code',WriteHeld::FINAL_REFUSALS);
+        foreach(FairDueScan::rows('refused',(int)$account->server_id,$q,25) as $row){
+            $id=$row->id;
             try { OperationTerminalProof::encode(app(OperationClaims::class), (int) $id); $this->creditRejected((int) $id); }
             catch (\Throwable $e) { logger()->warning('Domains refused order stays with staff.', ['operation_id' => (int) $id, 'exception_class' => $e::class]); }
         }
@@ -69,20 +68,19 @@ final readonly class Refunds
     /** A stale pay form can pay an order we closed. Return its funds only with the retained no-send proof.
      * One order takes the held invoice pool, with every peer return counted under the invoice locks.
      * Funding is encrypted, so SQL cannot skip settled orders. The cursor gives every order a turn and moves past an order
-     * even when a decision defers or needs staff. Losing it restarts the pass.
+     * even when a decision defers or needs staff.
      * @return list<int> Domains that got credit, for the caller's notice. */
-    public function creditRetired(Account $account): array
+    public function creditRetired(Account $account,bool $renewals=true): array
     {
-        OperationClaims::outside(); $credited = []; $inspect = []; $cursor = 'domains.closed-credit-cursor.'.$account->server_id;
-        $failure = null; $from = (int) Cache::get($cursor, 0); $reached = $from;
+        OperationClaims::outside(); $credited = []; $inspect = []; $failure = null;
         try {
-            $ids = Operation::where('server_id', $account->server_id)->where('state', 'rejected')->where('safe_code', UnpaidAcquisitionProof::CODE)->where('id', '>', $from)
+            $q = Operation::where('server_id', $account->server_id)->where('state', 'rejected')->where('safe_code', UnpaidAcquisitionProof::CODE)
                 ->whereIn('invoice_id', InvoiceTransaction::select('invoice_id')->where('status', InvoiceTransactionStatus::Succeeded))
-                ->selectRaw('min(id) as id')->groupBy('invoice_id')->orderBy('id')->limit(100)->pluck('id');
-            foreach (Operation::whereIn('id', $ids)->orderBy('id')->get() as $op) {
+                ->where('id','>',FairDueScan::position('closed_credit',(int)$account->server_id)->after_id)->selectRaw('min(id) as id')->groupBy('invoice_id');
+            foreach (FairDueScan::rows('closed_credit',(int)$account->server_id,Operation::whereIn('id',$q),100) as $op) {
                 try {
                     if (!ReceiptReturns::plans($op) && ReceiptReturns::malformed($op)) { throw new \DomainException('Retained return plan needs review.'); }
-                    if ($this->creditClosed($op) !== null) { $credited[] = (int) $op->domain_id; $reached = (int) $op->id; continue; }
+                    if ($this->creditClosed($op) !== null) { $credited[] = (int) $op->domain_id; continue; }
                 }
                 catch (\Throwable $e) {
                     try { RefundRepairs::failed((int)$op->id, $this->clock->now()->getTimestamp()); }
@@ -90,17 +88,16 @@ final readonly class Refunds
                     try { logger()->warning('Domains late payment stays with staff.', ['operation_id' => (int) $op->id, 'exception_class' => $e::class]); }
                     catch (\Throwable $logging) { $failure ??= $logging; }
                 }
-                $inspect[(int)$op->domain_id] = true; $reached = (int) $op->id;
+                $inspect[(int)$op->domain_id] = true;
             }
         } catch (\Throwable $e) { $failure ??= $e; }
         finally {
-            Cache::forever($cursor, isset($ids) && $ids->count() < 100 ? 0 : $reached);
             // Inspect final evidence once per domain, even if a later invoice or its diagnostics failed.
             if($inspect){try{app(AcquisitionRetirement::class)->inspectMany(array_keys($inspect));}
                 catch(\Throwable $e){$failure??=$e;}}
         }
         // Renewal receipts run even when a closed order failed above.
-        try { $credited = [...$credited, ...$this->creditRenewalSweep($account)]; } catch (\Throwable $e) { $failure ??= $e; }
+        try { if($renewals){$credited = [...$credited, ...$this->creditRenewalSweep($account)];} } catch (\Throwable $e) { $failure ??= $e; }
         if ($failure !== null) { throw $failure; }
         return $credited;
     }
@@ -180,18 +177,18 @@ final readonly class Refunds
     /** The sweep for receipts the after-commit credit missed. A processing receipt can establish the time of an
      * early cancellation while it waits to settle. Credit is keyed by payment row.
      * @return list<int> Domains that got credit. */
-    private function creditRenewalSweep(Account $account): array
+    public function creditRenewalSweep(Account $account): array
     {
-        $cursor = 'domains.renewal-receipt-cursor.'.$account->server_id; $from = (int) Cache::get($cursor, 0); $credited = [];
-        $rows = Operation::where('server_id', $account->server_id)->where('id', '>', $from)
+        $credited = [];
+        $q = Operation::where('server_id', $account->server_id)
             ->where(fn ($q) => $q->where('funding_basis', 'complimentary')
                 ->orWhere(fn ($q) => $q->where('action', 'renew')->whereIn('invoice_id', \App\Models\Invoice::select('id')->where('status', 'cancelled'))))
             ->whereIn('invoice_id', InvoiceTransaction::select('invoice_id')->where(fn ($q) => $q
                 ->where('status', InvoiceTransactionStatus::Succeeded)
                 ->orWhere(fn ($q) => $q->where('status', InvoiceTransactionStatus::Processing)
                     ->where('domains_operations.action', 'renew')->where('domains_operations.state', 'awaiting_payment'))))
-            ->orderBy('id')->limit(100)->get(['id', 'domain_id']);
-        foreach ($rows as $row) {
+            ->select('id','domain_id');
+        foreach (FairDueScan::rows('renewal_credit',(int)$account->server_id,$q,100) as $row) {
             try { if ($this->creditCancelledRenewal((int) $row->id) !== null) { $credited[] = (int) $row->domain_id; } }
             catch (\Throwable $e) {
                 // The payment stays recorded; staff see the existing money-return check, and later sweeps keep trying.
@@ -202,7 +199,6 @@ final readonly class Refunds
                 catch (\Throwable) { /* Logging cannot stop the remaining renewals. */ }
             }
         }
-        Cache::forever($cursor, $rows->count() === 100 ? (int) $rows->last()->id : 0);
         return $credited;
     }
     private function creditClosed(Operation $seen): ?array

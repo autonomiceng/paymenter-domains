@@ -140,11 +140,8 @@ $forged=['phase'=>'preflight','refused_at'=>$clock->now()->format(DATE_ATOM),'di
 try{$unpaidOp->update(['attempt'=>['test_call_refusals'=>[$forged]]]);throw new LogicException('Refusal history cannot be added outside a cap reset.');}catch(DomainException){}
 expect(!isset(($unpaidOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']),'Unpaid operation retains no forged cap history');Cache::flush();
 DB::table('services')->where('id',$unpaidOp->service_id)->update(['status'=>'cancelled']);DB::table('invoices')->where('id',$unpaidOp->invoice_id)->update(['status'=>'cancelled']);
-$turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
-if(!$turn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);$turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();}
-DB::table('domains_runtime_turns')->where('id',$turn->id)->update(['operation_cursor'=>0,'domain_cursor'=>$unpaidDomain->id-1,'due_at'=>0]);
+fixtureScan('operation',(int)$server->id);fixtureScan('domain',(int)$server->id,$unpaidDomain->id-1);
 // Daily price sync and What you sell fills are covered separately; keep both not due during local retirement.
-app(ObservationWork::class)->enroll((int)$server->id);
 $offerQueue=DB::table('domains_accounts')->where('server_id',$server->id);$work=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($offerQueue->value('offer_work'));$work['feed_due']=$clock->now()->getTimestamp()+86400;$work['facts']=[];$work['credential_revision']=$bindings->offerCredentialRevision($binding);$work['catalogue_generation']=\Paymenter\Extensions\Servers\Domains\Catalogue\CatalogueActivation::generation();
 $offerQueue->update(['offer_work'=>json_encode($work,JSON_THROW_ON_ERROR)]);
 $before=count($GLOBALS['enomWire']['forms']);$usedBefore=enomTestSendCount();Cache::flush();Queue::fake();$worker->tick();
