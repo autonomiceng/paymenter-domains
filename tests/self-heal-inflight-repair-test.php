@@ -7,8 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,HoldingObservationWork,ObservationSchema};
 ObservationSchema::install();[$d,$driver,$original]=$holding(placeholderComFixtureName('inflight-repair-placeholder.com'));
 $worker=new HoldingObservationWork(new DomainObservation($readBindings,$clock,new AccountReadBudget($clock)),$clock);
-DB::table('domains_observation_queues')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint]);
-$queue=DB::table('domains_observation_queues')->sole();$guard=static fn()=>null;
+$queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];$guard=static fn()=>null;
 $verified=$d->server->settings()->where('key','domains_verified_credentials')->sole();$valid=$verified->value;
 $financial=$original->fresh()->getAttributes();$broken=false;
 // The first synthetic wire call happens after the attempt has verified and captured its credentials.

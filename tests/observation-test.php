@@ -22,8 +22,7 @@ commerceReject(fn()=>$observer->run($d->id));same($prior,$d->fresh()->observatio
 commerceReject(fn()=>$observer->run($d->id,999));
 // Durable restart/duplicate delivery, due times, failure hold and explicit bounded resume.
 $observation->years=1;
-$work=observationFixtureScheduler($observer,$clock,$ports);$work->enroll($d->server_id);$work->enroll($d->server_id);
-same(1,DB::table('domains_observation_queues')->count(),'Account enrollment idempotent');
+$work=observationFixtureScheduler($observer,$clock,$ports);
 $work->tick(2); $job=DB::table('domains_observation_work')->where('domain_id',$d->id)->sole(); $calls=count($observation->calls);
 (observationFixtureScheduler($observer,$clock,$ports))->tick(2);same($calls,count($observation->calls),'Due/lease survives new worker');
 DB::table('domains_observation_work')->where('id',$job->id)->update(['due_at'=>$clock->now()->getTimestamp(),'lease_until'=>$clock->now()->getTimestamp()+300]);

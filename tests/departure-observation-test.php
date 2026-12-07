@@ -105,8 +105,7 @@ $cases['registry-fairness']=static function()use($fixed):void {extract($fixed);
     [$other]=$holding(placeholderComFixtureName('departure-other-placeholder.com'));
     $clock->instant=$clock->now()->modify('+2 hours');$observation->name=$d->domain;$observation->fault='absent';
     same('domain_not_in_account',$observer->run($d->id,readRecords:true),'One holding enters departure review');
-    DB::table('domains_observation_queues')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint]);
-    $queue=DB::table('domains_observation_queues')->sole();$worker=new HoldingObservationWork($observer,$clock);$guard=static fn()=>null;
+$queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];$worker=new HoldingObservationWork($observer,$clock);$guard=static fn()=>null;
     HoldingObservationWork::current($d->fresh())->update(['safe_code'=>'departure_registry','due_at'=>$clock->now()->getTimestamp()-7200,'lease_until'=>0]);
     HoldingObservationWork::queueInitial($other,$clock->now());
     HoldingObservationWork::current($other)->update(['safe_code'=>'refreshed','due_at'=>$clock->now()->getTimestamp()-3601,'lease_until'=>0]);
@@ -165,8 +164,7 @@ $cases['scheduled-status']=static function()use($fixed):void {extract($fixed);
         });
     }));
     $worker=new HoldingObservationWork($observer,$clock);
-    DB::table('domains_observation_queues')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint]);
-    $queue=DB::table('domains_observation_queues')->sole();$guard=static fn()=>null;
+$queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];$guard=static fn()=>null;
     // Exercise both work phases independently, including a status change after the work was admitted.
     foreach(['grace','expired'] as $status){foreach([$status,'active'] as $admitted){foreach(['departure_registry','departure_recheck'] as $phase){
         $case=$status.' admitted as '.$admitted.' '.$phase;

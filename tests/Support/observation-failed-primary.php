@@ -15,7 +15,7 @@ foreach (['nameservers'=>['nameservers'=>$state->ns], 'glue_add'=>['host'=>'ns1.
 $clock->instant=$clock->now()->modify('+61 seconds');
 same('refreshed',$observer->run($d->id,readRecords:true),'Seed complete inventory and successful fact timestamps');
 require_once __DIR__.'/observation-work.php';
-$failedWork=observationFixtureScheduler($observer,$clock,$fixturePorts);$failedWork->enroll($d->server_id);
+$failedWork=observationFixtureScheduler($observer,$clock,$fixturePorts);
 foreach (['malformed','transport'] as $failure) {
     $saved=$d->fresh();$prior=$saved->observation;
     same(ObservationRecords::identity($saved),$prior['records']['identity'],'Current inventory before '.$failure);
@@ -113,4 +113,4 @@ same($pendingOperations,$d->fresh()->operations->map->getAttributes()->all(),'Re
 $observation->fault='';DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active']);
 DB::table('domains_observation_work')->where('id',$pendingJob->id)->update(array_diff_key((array)$pendingJob,['id'=>true]));
 // Reset this fixture's turn before the independent two-account fairness scenario below.
-DB::table('domains_observation_queues')->where('server_id',$d->server_id)->update(['turn'=>0]);
+fixtureScan('holding',0,(int)$d->server_id-1);

@@ -47,8 +47,7 @@ same($before,count($GLOBALS['enomWire']['forms']),'Saturated account read slot d
 same('queued',$sealedLimitOp->fresh()->state,'Local read-capacity refusal remains retryable');
 same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'First claim retains its bounded capacity deferral');
 $limiter->release($binding,RequestOrigin::Background,$heldRead);Cache::flush();
-$runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
-DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);
+fixtureScan('operation',(int)$server->id);
 Queue::fake();app(RuntimeWork::class)->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$sealedLimitOp->id);
 $before=count($GLOBALS['enomWire']['forms']);
@@ -77,8 +76,7 @@ $sealedRelease=Paymenter\Extensions\Servers\Domains\Services\StaffOperationRevie
 app(Paymenter\Extensions\Servers\Domains\Services\StaffOperations::class)->run($staff,(int)$sealedDomain->id,(int)$sealedLimitOp->id,'release',$sealedRelease,'The send limit refusal was verified as unsent');
 same('queued',$sealedLimitOp->fresh()->state,'Staff can release the post-seal unsent cap hold');
 same(1,count(($sealedLimitOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']??[]),'Release preserves capacity deferrals alongside refusal history');
-$runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
-DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);
+fixtureScan('operation',(int)$server->id);
 Cache::flush();Queue::fake();$before=count($GLOBALS['enomWire']['forms']);app(RuntimeWork::class)->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$sealedLimitOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Runtime scheduler queues released TEST write without provider traffic');

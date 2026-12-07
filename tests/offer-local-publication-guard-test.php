@@ -27,10 +27,9 @@ expect($tripped,'The authority change occurs inside a real failed native publica
 same($products,DB::table('products')->orderBy('id')->get()->toJson(),'Failed native publication and later rows write no products');
 same($prices,DB::table('domains_prices')->orderBy('id')->get()->toJson(),'Refused turn preserves every observed price byte');
 $queue=DB::table('domains_accounts')->where('server_id',$server)->sole();
-same(0,(int)(OfferState::decode($queue->offer_work)['local_cursor']??0),'Obsolete authority cannot acknowledge a partial scan');
 same([null,0],[$queue->offer_claim,(int)$queue->offer_lease],'Refused work releases only its owned claim');
 same(null,$native->product($later,'register'),'No later TLD publishes after authority changes');
-$current=true;$clock->instant=$clock->now()->modify('+61 seconds');$worker->accountTurn($server);
+$current=true;$clock->instant=$clock->now()->modify('+61 seconds');$worker->accountTurn($server);$worker->accountTurn($server);
 expect($native->product($first,'register')!==null,'A later authorized turn retries the rolled-back TLD');
 expect($native->product($later,'register')!==null,'A later authorized turn publishes the remaining TLD');
 // A saved publication marker that can't be read is republished, not a stop for the account's whole scan.

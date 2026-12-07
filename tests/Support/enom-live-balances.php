@@ -25,7 +25,7 @@ use function Paymenter\Extensions\Servers\Domains\Registrars\Enom\resetWire;
         return '<interface-response><Command>GetBalance</Command><ErrCount>0</ErrCount><Done>true</Done><AvailableBalance>0.01</AvailableBalance></interface-response>';
     }]);
     $worker->tickOperations();same([],$GLOBALS['enomWire']['forms'],'Operations-only ticks never read balances');
-    DB::table('domains_runtime_turns')->where('server_id',$server->id)->update(['due_at'=>0,'domain_cursor'=>(int)DB::table('domains_domains')->max('id')]);
+    fixtureScan('domain',(int)$server->id,(int)DB::table('domains_domains')->max('id'));fixtureScan('registrar_balance',(int)$server->id);
     $worker->tick();
     same(['GetBalance'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Enabled Live accounts receive their daily balance read: '.json_encode([array_column($GLOBALS['enomWire']['forms'],'Command'),$balance()->last_error_code]));
     config(['domains.enom_live.registration'=>false,'domains.enom_live.renewal'=>false]);

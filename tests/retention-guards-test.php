@@ -46,7 +46,7 @@ same('staff_settings',DB::table(Audit::TABLE)->find($unknownId)->kind,'Unclassif
 $retryKey=hash('sha256','synthetic-retry-settings');
 DB::transaction(fn()=>Audit::append($server->id,'staff_settings',$old,$retryKey));
 $retryId=DB::table(Audit::TABLE)->where('notice_key',$retryKey)->value('id');
-DB::table('settings')->where(EventRetention::CURSOR)->update(['value'=>'0']);
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('event_retention',0,['after_id'=>0,'pending'=>null]);
 DB::unprepared("CREATE TRIGGER retention_event_fail BEFORE UPDATE ON domains_events WHEN OLD.id = ".(int)$retryId." BEGIN SELECT RAISE(ABORT, 'synthetic event failure'); END");
 try{EventRetention::tick($at);expect(false,'Event move must fail');}catch(Illuminate\Database\QueryException $e){expect(str_contains($e->getMessage(),'synthetic event failure'),'Expected event failure');}
 DB::unprepared('DROP TRIGGER retention_event_fail');

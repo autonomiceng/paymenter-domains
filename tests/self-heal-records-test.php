@@ -25,8 +25,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new AccountReadBudget($clock));
 Runtime::register();$observer=app(DomainObservation::class);
 $worker=new HoldingObservationWork($observer,$clock);
-DB::table('domains_observation_queues')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint]);
-$queue=DB::table('domains_observation_queues')->sole();$guard=static fn()=>null;
+$queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];$guard=static fn()=>null;
 $before=$original->fresh()->getAttributes();$money=$nativeMoney();$state->calls=[];
 $findings=[];$check=static function(bool $ok,string $message)use(&$findings):void {if(!$ok){$findings[]=$message;}};
 same('records_disabled',$worker->turn($queue,$guard),'Production gate skips families while Processing is off');

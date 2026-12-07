@@ -202,7 +202,7 @@ DB::listen(static function($query)use(&$historyQueries,&$requestReads,&$countHis
     if(!$countHistory||!preg_match('/^select .* from (?:invoices|invoice_transactions|domains_operations)\b/i',$sql)){return;}
     if(in_array($sql,$requests,true)){$requestReads++;}else{$historyQueries++;}
 });
-$settledCash=$cash();$retirement->inspectMany($settled);$countHistory=false;
+$settledCash=$cash();$seen=$retirement::observe($settled);foreach($settled as $id){$retirement->inspect((int)$id,$seen);}$countHistory=false;
 expect($historyQueries>0&&$historyQueries<=8&&$requestReads<=2*count($settled),'Settled history inspection batches invoice, payment and peer reads; queries='.$historyQueries.', request reads='.$requestReads);
 same($settledCash,$cash(),'Inspecting the settled cursor history moves no money');
 $behind=$new(placeholderComFixtureName('late-behind-placeholder.com'),paid:false);$shut($behind);ExtensionHelper::addPayment($behind->invoice_id,null,amount:$behind->amount);$before=$cash();

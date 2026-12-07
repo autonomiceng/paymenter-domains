@@ -105,12 +105,12 @@ const MONEY_SCALE_HISTORY_CEILINGS = [
 ];
 final class MoneyScaleMeter
 {
-    public static bool $active = false;
+    public static bool $active = false; public static int $positionSql=0;
     public static array $total = [], $decisions = [], $domains = [];
     public static function zero(): array { return ['sql'=>0, 'Invoice'=>0, 'InvoiceItem'=>0, 'InvoiceTransaction'=>0]; }
     public static function start(array $ops): void
     {
-        self::$total = self::zero(); self::$decisions = []; self::$domains = [];
+        self::$total = self::zero(); self::$decisions = []; self::$domains = []; self::$positionSql=0;
         foreach ($ops as $op) {
             self::$decisions[$op->id] = self::zero(); self::$domains[$op->domain_id] = $op->id;
         }
@@ -138,7 +138,7 @@ final class MoneyScaleMeter
         }
     }
 }
-DB::listen(static fn()=>MoneyScaleMeter::hit('sql'));
+DB::listen(static function($q){MoneyScaleMeter::hit('sql');if(MoneyScaleMeter::$active&&str_contains($q->sql,'domains_runtime_turns')){MoneyScaleMeter::$positionSql++;}});
 foreach ([Invoice::class, InvoiceItem::class, InvoiceTransaction::class] as $model) {
     Event::listen('eloquent.retrieved: '.$model, static fn()=>MoneyScaleMeter::hit(class_basename($model)));
 }
@@ -161,7 +161,8 @@ $measure = static function(string $label, array $ops, array $required, Closure $
     [$passCeiling, $decisionCeiling] = MONEY_SCALE_SQL_CEILINGS[$label];
     // Fresh refund and closed decisions discover the AE gateway once per decision, not per history row.
     if (str_contains($label, ':fresh:')) { $passCeiling += count($ops); $decisionCeiling++; }
-    $bound($counts['sql'] <= $passCeiling, $label.':pass:sql', ['actual'=>$counts['sql'], 'ceiling'=>$passCeiling]);
+    $bound(MoneyScaleMeter::$positionSql<=5*$pages+count($ops)+1,$label.':scan:sql',['actual'=>MoneyScaleMeter::$positionSql,'limit'=>5*$pages+count($ops)+1]);
+    $bound($counts['sql']-MoneyScaleMeter::$positionSql <= $passCeiling, $label.':pass:sql', ['actual'=>$counts['sql'],'scan'=>MoneyScaleMeter::$positionSql,'ceiling'=>$passCeiling]);
     $seconds = (hrtime(true)-$start)/1e9;
     $sum = ['Invoice'=>0, 'InvoiceItem'=>0, 'InvoiceTransaction'=>0];
     foreach ($required as $rows) { foreach ($sum as $class=>$n) { $sum[$class] += $rows[$class]; } }
@@ -200,8 +201,8 @@ $requiredFor = static function(array $ops): array {
 $pass = static function(array $ops, bool $closed) use ($refunds,$account): array {
     $pages = 0; $done = 0;
     if ($closed) {
-        $cursor = 'domains.closed-credit-cursor.'.$account->server_id; Cache::forget($cursor);
-        do { $done += count($refunds->creditRetired($account)); $pages++; } while (Cache::get($cursor,0) !== 0);
+        fixtureScan('closed_credit',(int)$account->server_id);
+        for($i=0;$i<=intdiv(count($ops),100);$i++){ $done+=count($refunds->creditRetired($account));$pages++; }
     } else {
         $after = $ops[0]->id-1;
         // Queue selection includes settled replays. Advance by the fixture identities, not return count.

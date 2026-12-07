@@ -30,9 +30,7 @@ $purchaseCommands=array_column(array_slice($GLOBALS['enomWire']['forms'],$before
 same(['Check','PE_GetProductPrice','GetBalance','Purchase'],$purchaseCommands,'Three preflights then one sealed Purchase; no reconciliation read before completion proof: '.json_encode([$purchaseCommands,$op->fresh()->state,$op->fresh()->safe_code,fixtureBalance((int) $server->id)]));same('pending',$op->fresh()->state,'ACK remains Processing');
 same($usedBeforePurchasePath+4,enomTestSendCount(),'Only preflight and Purchase reserve four call units before completion proof');
 $before=count($GLOBALS['enomWire']['forms']);$GLOBALS['testRegisteredName']=$op->domain->domain;
-$runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
-if(!$runtimeTurn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);$runtimeTurn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();}
-DB::table('domains_runtime_turns')->where('id',$runtimeTurn->id)->update(['operation_cursor'=>0,'due_at'=>0]);
+fixtureScan('operation',(int)$server->id);
 Cache::flush();Queue::fake();app(RuntimeWork::class)->tick();
 Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$op->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Scheduler queues captured-order reconciliation without making reads in the scheduler turn');
@@ -43,7 +41,7 @@ same(['ns1.provider.example','ns2.provider.example'],$d->observation['nameserver
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($op->id);same($before,count($GLOBALS['enomWire']['forms']),'Completed duplicate no calls');unset($GLOBALS['testRegisteredName']);
 same('registration_pending',$paused->domain->fresh()->status,'Processing-off paid TEST reservation remains registration pending');
 same('active',$op->domain->fresh()->status,'Captured-order registration completes to active before scheduler check');
-app(ObservationWork::class)->enroll((int)$server->id);$usedBeforePoll=enomTestSendCount();
+$usedBeforePoll=enomTestSendCount();
 $queuedBefore=DB::table('domains_observation_work')->where('server_id',$server->id)->get(['id','domain_id','tries'])->map(fn($r)=>(array)$r)->all();
 $before=count($GLOBALS['enomWire']['forms']);$observation=app(ObservationWork::class)->tick();
 same('read_deferred',$observation[$server->id]['holding']??null,'Opted-in TEST registration skips general domain observation');
@@ -52,9 +50,7 @@ $queued=DB::table('domains_observation_work')->where('server_id',$server->id)->g
 same($queuedBefore,$queued,'General observation creates no queued domain reads');
 same([[(int)$op->domain_id,0]],array_map(fn(array $r)=>[(int)$r['domain_id'],(int)$r['tries']],$queued),'Only the untried activation read of the new domain is queued');
 same($before,count($GLOBALS['enomWire']['forms']),'Observation tick sends no Enom reads');same($usedBeforePoll,enomTestSendCount(),'Observation tick reserves no Enom calls');
-$turn=DB::table('domains_runtime_turns')->where('server_id',$server->id)->first();
-if(!$turn){DB::table('domains_runtime_turns')->insert(['server_id'=>$server->id,'account_fingerprint'=>$binding->fingerprint,'operation_cursor'=>0,'domain_cursor'=>0,'turn'=>0,'due_at'=>0,'finished_at'=>0]);}
-else{DB::table('domains_runtime_turns')->where('id',$turn->id)->update(['operation_cursor'=>0,'domain_cursor'=>0,'due_at'=>0]);}
+fixtureScan('operation',(int)$server->id);fixtureScan('domain',(int)$server->id,0);
 $usedBeforePoll=enomTestSendCount();$before=count($GLOBALS['enomWire']['forms']);Cache::flush();Queue::fake();app(RuntimeWork::class)->tick();
 Queue::assertNotPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,static fn($job)=>$job->operationId===$unpaidOp->id);
 same('rejected',$unpaidOp->fresh()->state,'Retired unpaid TEST operation remains terminal and is not requeued');

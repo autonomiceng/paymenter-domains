@@ -31,7 +31,7 @@ $staff->update(['role_id'=>Role::create(['name'=>'Refund retry', 'permissions'=>
 $refunds = new Refunds($clock); app()->instance(Refunds::class, $refunds);
 NativeIntentSchema::install();
 $retirement = new AcquisitionRetirement($clock); app()->instance(AcquisitionRetirement::class, $retirement);
-$account = Account::where('server_id', $tlds[0]->server_id)->sole(); $cursor = 'domains.closed-credit-cursor.'.$account->server_id;
+$account = Account::where('server_id', $tlds[0]->server_id)->sole();
 $balance = static fn(): int => PricingRule::minor((string)(Credit::where('user_id',$user->id)->value('amount') ?? '0.00'));
 $repaired = static fn(Operation $op): bool => DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
 $busy = static function(string $state, int $driver, bool $wrapped = false): Throwable {
@@ -84,13 +84,8 @@ $failing(2, $busy('40001', 0, true));
 $refunds->retryPending($op->id - 1, 1); $inject = null;
 same([$money,$funding,false],[$nativeMoney(),$op->fresh()->funding,$repaired($op)],'A repeated scan deferral changes nothing');
 // Operations-only mode uses the same scan without requiring observation enrollment.
-$enrollment=DB::table('domains_observation_queues')->where('server_id',$account->server_id)->first();
-DB::table('domains_observation_queues')->where('server_id',$account->server_id)->delete();
-DB::table('domains_runtime_turns')->updateOrInsert(['server_id'=>$account->server_id],['account_fingerprint'=>$account->account_fingerprint,'due_at'=>0]);
-$selected=\Paymenter\Extensions\Servers\Domains\Services\ObservationCandidates::next('refund',only:$account)[$account->server_id]??[];
-expect(in_array($op->id,$selected,true),'Shared refund scan selects the deferred rejected order without observation enrollment');
+expect(in_array($op->id,fixtureCandidates('refund')[$account->server_id]??[],true),'Shared refund scan selects deferred debt');
 (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->tickOperations();
-if($enrollment){DB::table('domains_observation_queues')->insert((array)$enrollment);}
 same($before+PricingRule::minor($op->amount),$balance(),'Operations-only scan credits the deferred debt');
 same([0,$before+PricingRule::minor($op->amount)],[$refunds->retryPending($op->id-1,1),$balance()],'The next refund scan cannot credit recovered debt twice');
 
@@ -110,7 +105,7 @@ $refunds->retryPending($op->id - 1, 1); $inject = null;
 same([1, true], [$attempts, $repaired($op)], 'A permanent error is not retried and records a repair');
 
 // The closed receipt remains in its own bounded scan after contention.
-$op = $closed('contention-closed-placeholder.com'); $before = $balance(); Cache::forever($cursor, $op->id - 1);
+$op = $closed('contention-closed-placeholder.com'); $before = $balance(); fixtureScan('closed_credit',(int)$account->server_id,$op->id-1);
 $failing(2, $busy('HY000', 1213)); $refunds->creditRetired($account); $inject = null;
 same([$before,false],[$balance(),$repaired($op)],'Deferred closed receipt makes no credit or repair');
 $refunds->creditRetired($account); $refunds->creditRetired($account);

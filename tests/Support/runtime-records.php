@@ -45,6 +45,6 @@ $registerRecords=static function()use($runtimePorts,$b,$bindings,$clock,$engine,
 };
 $dueRecords=static function()use($clock,$d):void {
     $clock->instant=$clock->now()->modify('+61 seconds');
-    Illuminate\Support\Facades\DB::table('domains_observation_queues')->where('server_id',$d->server_id)->update(['turn'=>-1]);
+    fixtureScan('holding',0,(int)$d->server_id-1);fixtureScan('offer',0,(int)$d->server_id-1);
     Illuminate\Support\Facades\DB::table('domains_observation_work')->where('domain_id',$d->id)->update(['due_at'=>$clock->now()->getTimestamp(),'safe_code'=>null]);
 };

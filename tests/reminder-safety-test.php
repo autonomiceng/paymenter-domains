@@ -64,10 +64,10 @@ $row=ReminderSchedules::read($d->server_id);same(true,(bool)$row->enabled,'Reins
 $enable(1);$staff->role->update(['permissions'=>[\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]]);
 commerceReject(fn()=>ReminderSchedules::save($staff,$d->server_id,$row->revision,true,'1','3','revoked_role'));
 // A durable bounded cursor progresses; repeated fixed-time invocation cannot storm an account.
-$batch=ReminderSchedules::next($clock->now()->getTimestamp(),2);same(2,count($batch),'Per-account limit');
-$next=ReminderSchedules::next($clock->now()->getTimestamp(),2);expect(!array_intersect($batch,$next),'Other account turn is independent');
-$again=ReminderSchedules::next($clock->now()->getTimestamp());same([],$again,'Cadence prevents fixed-time repeat work');
-commerceReject(fn()=>ReminderSchedules::next($clock->now()->getTimestamp(),26));
+$batch=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),2),false);same(2,count($batch),'Per-account limit');
+$next=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),2),false);expect(!array_intersect($batch,$next),'Other account turn is independent');
+$again=iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp()),false);same([],$again,'Cadence prevents fixed-time repeat work');
+commerceReject(fn()=>iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp(),26),false));
 // Real scheduled selection must expose failures without leaking the exception message.
 [$broken]=$make(placeholderComFixtureName('throwing-reminder-placeholder.com'));[$healthy]=$make(placeholderComFixtureName('following-reminder-placeholder.com'));
 $throwOnRead=[];
@@ -86,8 +86,8 @@ $handler=new class extends \Monolog\Handler\AbstractHandler {
 $logger=logger()->getLogger();$logger->pushHandler($handler);
 try {
     foreach([false,true]as$loggerFails){
-        DB::table('domains_runtime_turns')->update(['reminder_due_at'=>$clock->now()->getTimestamp()+300]);
-        DB::table('domains_runtime_turns')->where('server_id',$broken->server_id)->update(['reminder_due_at'=>0,'reminder_cursor'=>$broken->id-1]);
+        DB::table('domains_runtime_turns')->where('producer','reminder')->where('server_id','>',0)->update(['due_at'=>$clock->now()->getTimestamp()+300]);
+        fixtureScan('reminder',(int)$broken->server_id,$broken->id-1);
         $throwOnRead=[$broken->id=>true];$handler->fail=$loggerFails;
         same($loggerFails?0:1,$reminders->sweep(1,2),'Sweep continues to healthy next domain even if warning handler throws; no duplicate notice');
         expect(DB::table('domains_obligation_alerts')->where('domain_id',$broken->id)->where('code','reminder_failed')->exists(),'Throwing reminder retains staff evidence');

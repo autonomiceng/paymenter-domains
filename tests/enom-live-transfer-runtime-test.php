@@ -56,7 +56,7 @@ $reset();$run();same('succeeded',$op->fresh()->state,'Live status, original hist
 expect(in_array('TP_GetOrder',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Live status was read');expect(in_array('GetOrderDetail',array_column($GLOBALS['enomWire']['forms'],'Command'),true),'Live charge history was read');
 $reset();$run();same([],$GLOBALS['enomWire']['forms'],'Duplicate completion sends nothing');
 // A real provider may use a reply shape we have never seen. Preserve the sent attempt without guessing an ID.
-DB::table('domains_runtime_turns')->where('server_id',$server->id)->update(['finished_at'=>$clock->now()->getTimestamp()]);
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at'=>$clock->now()->getTimestamp()]);
 config(['domains.enom_live.transfer'=>true]);$write('live_transfer',['accept'=>true]);
 $cart=commerceCart($user);$lostName=placeholderComFixtureName('live-transfer-lost-placeholder.com');commerceAdd($cart,$transferProduct,$lostName);commerceCheckout($user,$cart)->assertHasNoErrors();
 $lost=Domain::where('domain',$lostName)->sole()->operations()->sole();App\Helpers\ExtensionHelper::addPayment($lost->invoice_id,null,$lost->amount);
@@ -216,7 +216,7 @@ foreach ($cutoffOrders as $case => $order) {
     $setTime($cutoff->modify($case === 'short budget' ? '-24 seconds' : '-25 seconds'));
     Auth::setUser($staff);
     installedOfferEvidence($binding, $clock, true);
-    DB::table('domains_runtime_turns')->where('server_id', $server->id)->update(['finished_at' => $clock->now()->getTimestamp()]);
+    \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at' => $clock->now()->getTimestamp()]);
     $transferState->name = $order->domain->domain;
     $reset();
     if ($case === 'wire refusal') {

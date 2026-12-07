@@ -2,7 +2,6 @@
 // Mandatory transaction notices with optional schedules off, and retained audit rotation.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/transfer-fixture.php';require __DIR__.'/Support/staff-tlds.php';require __DIR__.'/Support/reminder-mail.php';
 use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
@@ -11,14 +10,16 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Reminders\NoticeReviews;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,Reminders,StaffSettingsReview as Review,StaffSettingsWrites,Runtime,RuntimeSchema,RuntimeWork,RuntimePorts};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-$staff=staffUser([...array_keys(Staff::permissions())]);$reminders=new Reminders($clock,$bindings);
+$staff=staffUser([...array_keys(Staff::permissions())]);$reminders=new Reminders($clock,$bindings);$slow=new RuntimePorts;$runtime=new RuntimeWork($clock,$slow);
+$slow->registerInitialManagedRecordObservations(static function($kind='holding')use($clock){$clock->instant=$clock->now()->modify($kind==='holding'?'+531 seconds':'+756 seconds');});
 foreach($tlds as $t){ReminderSchedules::enroll($t->server_id);fixtureReminderPolicy($t->server_id,['enabled'=>false]);}
 foreach($tlds as $i=>$t){
     $clock->instant=$now;$op=$newTransfer(placeholderComFixtureName('mandatory-'.$i.'-placeholder.com'),$i,true,false);
     expect($reminders->remind($op->domain_id),'Paid notice sends with customer schedules off');
     same(false,$reminders->remind($op->domain_id),'Mandatory notices deduplicate');
     $clock->instant=$now->modify('+23 days');same(false,$reminders->remind($op->domain_id),'Optional final-week reminder remains off');
-    $clock->instant=$now->modify('+30 days');$inputs->expireMissingCode($op->id);expect($reminders->remind($op->domain_id),'Recorded credit notice sends with schedules off');
+    $beforeCredit=App\Models\Credit::where('user_id',$user->id)->sum('amount');$clock->instant=$now->modify('+30 days')->modify('+'.($i*10000).' seconds');for($turn=0;$turn<6;$turn++){Illuminate\Support\Facades\Cache::flush();$runtime->tick();$clock->instant=$clock->now()->modify('+301 seconds');}
+    same('transfer_code_timeout',$op->fresh()->safe_code,'Scheduled timeout closes missing-code order');$minor=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(...);same($minor((string)$beforeCredit)+$minor($op->amount),$minor((string)App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Scheduled timeout returns exactly the paid amount');expect(fixtureNoticeEvents($op->domain_id,'domains_domain_order_refunded')->where('kind','notice_accepted')->count()===1&&!$reminders->remind($op->domain_id),'Scheduled return sends one recorded credit notice with schedules off');
     same('domains_domain_order_refunded',Mail::queued(DomainNotice::class)->last()->emailTemplate->key,'Actual credit notice only');
 }
 // Rotation retains every prior audit row and permits the101st edit.
@@ -61,7 +62,7 @@ $alerts::finish($op->domain->fresh(),[],$now->getTimestamp());same([0,1],[$open(
 $boundary=$reviewedAt->modify('+13 months')->getTimestamp();
 $deliveries=DB::table(Audit::TABLE)->where('id',$id);
 // Each sweep starts just before the receipt, so it judges that row and no other.
-$sweep=static function(int $at)use($id):void{DB::table('settings')->updateOrInsert(EventRetention::CURSOR,['value'=>(string)($id-1),'type'=>'string']);EventRetention::tick($at,1);};
+$sweep=static function(int $at)use($id):void{fixtureScan('event_retention',0,$id-1);EventRetention::tick($at,1);};
 $sweep($boundary);same('notice_reviewed',$deliveries->value('kind'),'Reviewed receipt stays active through its review horizon');
 $sweep($boundary+1);same('cold:notice_reviewed',$deliveries->value('kind'),'Reviewed receipt archives after thirteen months from staff review');same($deliveryKey,$deliveries->value('notice_key'),'Archiving preserves the reviewed delivery replay key');
 expect(!$reminders->remind($op->domain_id),'The native worker cannot resend the archived delivery');

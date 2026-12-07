@@ -28,8 +28,7 @@ final class LiveActivation
     {return ($saved=Account::whereKey($a->id)->value('balance_observation'))===null?null:(object)$saved;}
     private function workerReady(): bool
     {
-        if(!Schema::hasTable('domains_runtime_turns')){return false;}
-        $last=DB::table('domains_runtime_turns')->max('finished_at');$now=app(Clock::class)->now()->getTimestamp();
+        $last=\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::finished();$now=app(Clock::class)->now()->getTimestamp();
         return $last!==null&&(int)$last<=$now&&(int)$last>=$now-900;
     }
     /** Evidence is account/site bound, dated and traceable to a separately retained redacted provider answer. */

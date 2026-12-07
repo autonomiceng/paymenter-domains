@@ -166,7 +166,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     $wire();
     Auth::setUser($staff);
     installedOfferEvidence($binding, $clock);
-    DB::table('domains_runtime_turns')->where('server_id', $server->id)->update(['finished_at' => $clock->now()->getTimestamp()]);
+    \Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('operation',0,['finished_at' => $clock->now()->getTimestamp()]);
     $cart = commerceCart($user);
     $name = placeholderComFixtureName('live-admission-'.$case.'-placeholder.com');
     commerceAdd($cart, $product, $name);

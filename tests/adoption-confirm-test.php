@@ -185,7 +185,7 @@ same($calls+4,count($wire->calls),'Confirmation reads registrar once');
 $authority=scenarioAuthority($d);
 // Start the ordinary scheduler without any retained account or holding work.
 DB::table('domains_observation_work')->where('domain_id',$d->id)->delete();
-DB::table('domains_observation_queues')->where('server_id',$d->server_id)->delete();
+fixtureScan('holding',(int)$d->server_id);
 $observer=new DomainObservation($bindings,$clock,new AccountReadBudget($clock));
 $work=observationFixtureScheduler($observer,$clock,$fixturePorts);
 $reads=fn()=>count(array_filter($wire->calls,fn($call)=>$call[0]==='GetDomainInfo'));

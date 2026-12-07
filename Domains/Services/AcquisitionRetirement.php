@@ -2,12 +2,13 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Money\Native\HoldingNativeLocks;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use App\Models\{Invoice,InvoiceTransaction,Server,Service,ServiceCancellation,User};
 use App\Enums\InvoiceTransactionStatus as PaymentStatus;
-use Illuminate\Support\Facades\{Cache,Crypt,DB,Log,Schema};
+use Illuminate\Support\Facades\{Crypt,DB,Log,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
@@ -57,36 +58,28 @@ final readonly class AcquisitionRetirement
         return ['invoice'=>$reissued,'also'=>$names];
     }
     /** Frees names held by orders nobody paid for. The proof is the last guard: it refuses money, registrar evidence and other requests. */
-    public function expireUnpaid(Account $a): void
+    public function expireUnpaid(Account $a,bool $review=true): void
     {
         $diagnostics=new RuntimeDiagnostics($this->clock);
-        foreach($this->reviewBatch($a) as $d){$diagnostics->attempt('acquisition_retirement',fn()=>$this->askStaff($d,false),(int)$d->id);}
+        if($review){$this->reviewUnpaid($a);}
         $cut=\DateTimeImmutable::createFromInterface($this->clock->now())->modify('-'.UnpaidHoldSetting::minutes((int)$a->server_id).' minutes')
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()));
-        $key='domains.unpaid-retirement-cursor.'.$a->server_id;
-        $invoices=Operation::where('server_id',$a->server_id)->where('id','>',(int)Cache::get($key,0))->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
+        $q=Operation::where('server_id',$a->server_id)->whereIn('action',['register','transfer'])->whereIn('state',PayCheck::OPEN)
             ->where('created_at','<',$cut)
             ->whereIn('invoice_id',Invoice::select('id')->where('status','pending')->whereDoesntHave('transactions',fn($t)=>$t->whereIn('status',InvoiceMoney::MOVING)))
             ->whereNotIn('domain_id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'))
-            ->orderBy('id')->limit(25)->get(['id','invoice_id']);
-        Cache::forever($key,$invoices->count()===25?$invoices->last()->id:0);
-        foreach($invoices->pluck('invoice_id')->unique() as $id){
-            $diagnostics->attempt('acquisition_retirement',fn()=>$this->closeUnpaid((int)$id,PayCheck::notice('expired')),(int)$id);
+            ->select('id','invoice_id');
+        $seen=[];
+        foreach(FairDueScan::rows('retirement',(int)$a->server_id,$q,25) as $row){
+            $id=(int)$row->invoice_id;if(isset($seen[$id])){continue;}$seen[$id]=true;
+            $diagnostics->attempt('acquisition_retirement',fn()=>$this->closeUnpaid($id,PayCheck::notice('expired')),$id);
         }
     }
-    /** Persist progress in native server settings, independent of the cache driver. Release the cursor lock before holding locks. */
-    private function reviewBatch(Account $a): \Illuminate\Support\Collection
+    public function reviewUnpaid(Account $a): void
     {
-        return DB::transaction(function()use($a){
-            $server=Server::whereKey($a->server_id)->lockForUpdate()->firstOrFail();
-            $cursor=$server->settings()->where('key','domains_retirement_review_cursor')->first()
-                ??$server->settings()->make(['key'=>'domains_retirement_review_cursor']);
-            $batch=Domain::where('server_id',$a->server_id)->where('id','>',max(0,(int)$cursor->value))
-                ->whereIn('id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'))
-                ->orderBy('id')->limit(25)->get();
-            $cursor->value=(string)($batch->count()===25?$batch->last()->id:0);$cursor->type='integer';$cursor->encrypted=false;$cursor->save();
-            return $batch;
-        });
+        $q=Domain::where('server_id',$a->server_id)->whereIn('id',DB::table('domains_obligation_alerts')->select('domain_id')->where('code','acquisition_retirement_review')->whereNull('resolved_at'));
+        $diagnostics=new RuntimeDiagnostics($this->clock);
+        foreach(FairDueScan::rows('retirement_review',(int)$a->server_id,$q,25) as $d){$diagnostics->attempt('acquisition_retirement',fn()=>$this->askStaff($d,false),(int)$d->id);}
     }
     /** The rest of a closed invoice stays payable. Lines bound to an order stay as history; the customer's old invoice keeps them. */
     private static function reissue(Invoice $old,array $l): ?Invoice
@@ -186,24 +179,20 @@ final readonly class AcquisitionRetirement
             ||!is_int($t['until']??null)||$t['until']<=$this->clock->now()->getTimestamp()||!is_string($t['stamp']??null)
             ||!hash_equals($t['stamp'],StaffHoldingReview::stamp($l))){throw new \DomainException('Order changed. Reload this page and review it again.');}
     }
-    /** Sweeps recover financial changes and missed native status observations. */
-    public function inspect(int $id): void
-    { $this->inspectObserved($id); }
-    /** Share financial observations across the sweep; every alert writer still rereads under its native locks. */
-    public function inspectMany(array $ids): void
+    /** Reads a scan page's financial history once, so each row's inspection shares it.
+     * Every alert writer still rereads under its native locks. */
+    public static function observe(array $domains): ?array
     {
-        $observations=null;
-        if(DB::transactionLevel()===0){
-            try {
-                $ops = Operation::withAcquisitionStep()->whereIn('domain_id', $ids)->whereIn('action', ['register', 'transfer'])->get();
-                Operation::loadAcquisitionAttempts($ops);
-                $observations = self::observations($ops) + ['operationsByDomain' => $ops->groupBy('domain_id')];
-            }
-            catch(\Throwable){ /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
+        if(DB::transactionLevel()>0){return null;}
+        try {
+            $ops = Operation::withAcquisitionStep()->whereIn('domain_id', $domains)->whereIn('action', ['register', 'transfer'])->get();
+            Operation::loadAcquisitionAttempts($ops);
+            return self::observations($ops) + ['operationsByDomain' => $ops->groupBy('domain_id')];
         }
-        foreach($ids as $id){$this->inspectObserved((int)$id,$observations);}
+        catch(\Throwable){ return null; /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
     }
-    private function inspectObserved(int $id,?array $observations=null): void
+    /** Sweeps recover financial changes and missed native status observations. */
+    public function inspect(int $id,?array $observations=null): void
     {
         try{
             $d=Domain::find($id);if(!$d){return;}

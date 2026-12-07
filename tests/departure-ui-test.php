@@ -122,8 +122,7 @@ same('domain_not_in_account',$observer->run($d->id,readRecords:true),'The regist
 $clock->instant=$clock->now()->setTimestamp($scheduledAt+86400);
 $automaticAt=$clock->now()->getTimestamp();
 $observation->fault='transport';
-DB::table('domains_observation_queues')->insert(['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint]);
-$queue=DB::table('domains_observation_queues')->sole();
+$queue=(object)['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint];
 (new HoldingObservationWork($observer,$clock))->turn($queue,static fn()=>null);
 $afterAutomatic=$d->fresh()->observation;
 same(true,$afterAutomatic['departure_check']['rechecked']??false,'The automatic read completes');

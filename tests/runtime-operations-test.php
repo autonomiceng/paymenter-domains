@@ -1,58 +1,60 @@
 <?php
 // Offline operations-only runtime regression.
 declare(strict_types=1);
-require __DIR__.'/Support/runtime-native-holdings.php';
-$nativeSuccessful=false;
-use Illuminate\Support\Facades\{DB,Queue};
+require __DIR__.'/Support/transfer-fixture.php';
+use Illuminate\Support\Facades\{Cache,DB,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{RuntimeWork,RuntimePorts};
+use Paymenter\Extensions\Servers\Domains\Services\{RuntimeWork,RuntimePorts,ReminderSchedules,RuntimeComposition,WriteFeatures,RenewalAcceptance,TransferPrecheck,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\{Registration,Management};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 
-Queue::fake();
-$domain=Domain::orderBy('id')->firstOrFail();
-$original=(array)DB::table('domains_operations')->where('domain_id',$domain->id)->first();
-unset($original['id']);
-$ids=[];
+$cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[0],'register'),placeholderComFixtureName('operation-sweep-seed-placeholder.com'));commerceCheckout($user,$cart)->assertHasNoErrors();
+$seed=Domain::where('domain','operation-sweep-seed-placeholder.com')->sole()->operations()->sole();
+$seed->update(['state'=>'held','safe_code'=>'staff_review_required']);$domain=$seed->domain;
+$original=(array)DB::table('domains_operations')->find($seed->id);unset($original['id']);
+$features=new WriteFeatures(transfer:true);$makeTransfer(0,$features);$offline=static fn()=>throw new LogicException('Unused wire');
+$ports=app(RuntimePorts::class);$ports->register($binding->fingerprint,fn()=>RuntimeComposition::make($binding,$freshBindings,$clock,$features,$accepted,new RenewalAcceptance($binding,true,true,25),new TransferPrecheck($rdap),new Registration($binding,$offline),$protocol,$offline,new Management($binding,$offline)));
+app()->instance(TransferInputs::class,$inputs);
+$ids=[];$worker=new RuntimeWork($clock,$ports);
 for($i=0;$i<28;$i++){
-    $ids[]=DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,
-        'operation_key'=>'operation-sweep-'.$i,'state'=>'queued',
+    if($i===4){
+        $transfer=$newTransfer(placeholderComFixtureName('operation-priority-placeholder.com'));$worker->operation($transfer->id);$transfer->refresh();
+        $policy=$transfer->policy;$policy['reconciliation']['capacity_wait_since']=$clock->now()->getTimestamp()-120;
+        DB::table('domains_operations')->where('id',$transfer->id)->update(['policy'=>encrypt(json_encode($policy),false)]);
+        $clock->instant=$clock->now()->modify('+10 minutes');
+    }
+    $ids[]=DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,'operation_key'=>'operation-sweep-'.$i,'state'=>'queued',
         'authority_generation'=>$i===0?(int)$original['authority_generation']+1:$original['authority_generation']]);
 }
-$tables=['domains_domains','domains_tlds','domains_prices','domains_observation_queues',
-    'invoices','invoice_items','invoice_transactions','services','credits'];
-$snapshot=static fn()=>[...array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),$tables),\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::settings()->orderBy('id')->get()->toJson()];
-$before=$snapshot();
-$ports=new RuntimePorts;$extra=0;
-$ports->registerInitialManagedRecordObservations(static function()use(&$extra):void{$extra++;});
-$runtime=new RuntimeWork($clock,$ports);
-$runtime->tickOperations();
-DB::table('domains_runtime_turns')->where('server_id',$domain->server_id)->update(['domain_cursor'=>71]);
-same(24,Queue::pushed(RunOperation::class)->count(),'Rejected operation consumes a place in the bounded scan without dispatch');
-expect(!Queue::pushed(RunOperation::class)->contains(fn($job)=>$job->operationId===$ids[0]),'Mismatched authority operation is not dispatched');
-expect(Queue::pushed(RunOperation::class)->contains(fn($job)=>$job->operationId===$ids[1]),'Eligible operation after the rejection is dispatched');
-$cursor=(int)DB::table('domains_runtime_turns')->where('server_id',$domain->server_id)->value('operation_cursor');
-same($ids[24],$cursor,'Durable cursor retains the first batch');
-$runtime->tickOperations();
-expect($cursor>$ids[0],'Durable cursor advances past the rejected operation');
-same(24,Queue::pushed(RunOperation::class)->count(),'An early repeated turn remains deferred');
-$clock->instant=$clock->now()->modify('+61 seconds');
-$runtime->tickOperations();
-same(array_slice($ids,1),Queue::pushed(RunOperation::class)->map(static fn($job)=>$job->operationId)->all(),'Next due turn reaches every eligible operation after the rejection');
-same(0,(int)DB::table('domains_runtime_turns')->where('server_id',$domain->server_id)->value('operation_cursor'),'Completed operation scan wraps');
-same(71,(int)DB::table('domains_runtime_turns')->max('domain_cursor'),'Operation mode leaves domain scans untouched');
-same(0,$extra,'Operation mode does not run independent observation producers');
-same($before,$snapshot(),'Operation mode does not enroll observations, reminders, change prices or run billing');
-$clock->instant=$clock->now()->modify('+61 seconds');
-$runtime->tick();
-same(1,\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::settings()->where('settingable_id',$domain->server_id)->count(),'Full runtime repairs missing reminder enrollment after operations-only mode');
-same(1,DB::table('domains_observation_queues')->where('server_id',$domain->server_id)->count(),'Full runtime repairs missing observation enrollment after operations-only mode');
-$heldId=DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,
-    'operation_key'=>'held-renewal-dispatch','action'=>'renew','state'=>'held','safe_code'=>'renewal_definitely_unsent']);
-app(\Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class)->enqueue($heldId);
-expect(Queue::pushed(RunOperation::class)->contains(fn($job)=>$job->operationId===$heldId),'Held renewal recovery is dispatched');
-echo "Bounded operations-only dispatch, producer isolation passed.\n";
-
-$correctionId=DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,'operation_key'=>'finished-correction-retry','state'=>'succeeded','safe_code'=>'registration_correction_required']);
-$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();
-expect(Queue::pushed(RunOperation::class)->contains(fn($job)=>$job->operationId===$correctionId),'Operations turn schedules the existing correction producer for a completed registration');
-$nativeSuccessful=true;
+$missed=$newTransfer(placeholderComFixtureName('operation-missed-paid-placeholder.com'),0,false,true);
+DB::table('invoices')->where('id',$missed->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$missed->invoice_id,'amount'=>$missed->amount,'fee'=>'0.00','status'=>'succeeded']);
+Queue::fake();ReminderSchedules::settings()->delete();
+$tables=['domains_domains','domains_tlds','domains_prices','domains_observation_work','invoices','invoice_items','invoice_transactions','services','credits'];
+$snapshot=static fn()=>[...array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),$tables),ReminderSchedules::settings()->orderBy('id')->get()->toJson()];
+$before=$snapshot();$extra=0;$narrow=new RuntimePorts;$narrow->registerInitialManagedRecordObservations(static function()use(&$extra){$extra++;});
+$runtime=new RuntimeWork($clock,$narrow);$seen=static fn()=>Queue::pushed(RunOperation::class)->map(fn($job)=>$job->operationId)->unique()->values()->all();
+// The first reordered transfer enters dispatch; time then runs out while all lower IDs still await their visit.
+$interrupted=false;
+Operation::retrieved(static function($op)use($transfer,$clock,&$interrupted){
+    if(!$interrupted&&$op->id===$transfer->id&&in_array('enqueue',array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,40),'function'),true)){
+        $interrupted=true;$clock->instant=$clock->now()->modify('+781 seconds');
+    }
+});
+$runtime->tickOperations();expect($interrupted,'The priority transfer reached actual dispatch');
+same([$transfer->id],$seen(),'Interrupted reordered page has not entered any lower operation');
+for($turn=0;$turn<5;$turn++){Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();}
+expect(!in_array($ids[0],$seen(),true)&&!array_diff([...array_slice($ids,1),$missed->id],$seen()),'Every eligible lower ID and the missed paid order recover through wrap');
+$beforeRepeat=Queue::pushed(RunOperation::class)->count();$runtime->tickOperations();same($beforeRepeat,Queue::pushed(RunOperation::class)->count(),'An early repeated account turn remains deferred');
+same(0,$extra,'Operation mode does not run optional observations');
+same($before,$snapshot(),'Operation mode leaves domains, prices, native money and optional schedules untouched');
+$writes=$state->calls;(new RunOperation($missed->id))->handle($worker);
+$worker->invoice($missed->invoice_id);(new RunOperation($missed->id))->handle($worker);
+same([...$writes,'TP_CreateOrder'],$state->calls,'Recovered native paid receipt and repeated hook/job use one physical send');
+$runtime->tick();same(1,ReminderSchedules::settings()->where('settingable_id',$domain->server_id)->count(),'Full runtime repairs missing reminder policy');
+DB::table('domains_operations')->insert([...$original,'invoice_item_id'=>null,'operation_key'=>'unreadable-priority','state'=>'queued','policy'=>'unreadable']);
+foreach(['renewal_definitely_unsent','registration_correction_required'] as $code){
+    $id=DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,'operation_key'=>$code,'action'=>$code==='renewal_definitely_unsent'?'renew':'register','state'=>$code==='renewal_definitely_unsent'?'held':'succeeded','safe_code'=>$code]);
+    for($turn=0;$turn<3&&!in_array($id,$seen(),true);$turn++){Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();}
+    expect(in_array($id,$seen(),true),'Existing held renewal and correction work remain dispatchable');
+}
+$nativeSuccessful=true;echo "Bounded operations-only dispatch, missed paid hook, producer isolation passed.\n";

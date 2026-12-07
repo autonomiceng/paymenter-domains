@@ -26,6 +26,7 @@ final readonly class RegistrarBalances
         $binding=AccountBindings::binding($account);
         // TEST remains manual-only. Live reads need the reviewed account/site deployment, not a write opt-in.
         if(TestCatalogue::testDeployment($binding)||($account->registrar_key==='enom'&&$account->environment==='live'&&!EnomLive::enabled($binding,'catalogue'))){return;}
+        if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return;}
         $claimedUntil=AccountReadBudget::claimBalance($account,'daily_due_at',$this->clock,86400);
         if($claimedUntil!==null&&$this->read($account,'daily',RequestOrigin::Background)==='rate_limited'){
             AccountReadBudget::retryBalance($account,$claimedUntil,$this->clock->now()->getTimestamp());return;
@@ -37,6 +38,7 @@ final readonly class RegistrarBalances
         $binding=AccountBindings::binding($account);
         try{$reader=RegistrarRegistry::settings($binding)->balanceReader($this->bindings,$account);}
         catch(\Throwable){BalanceReads::record($binding,null,$this->clock->now(),$source,'configuration_unavailable');return 'configuration_unavailable';}
+        if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(25)){return 'rate_limited';}
         $c=new RequestContext($binding,$origin,$this->clock->now()->modify('+25 seconds'),new RequestBudget(1),$this->clock,$this->limiter);
         $remaining=$c->budget->remaining();
         try{

@@ -16,7 +16,7 @@ $belowCost=static function($d)use($ports):void {
 foreach($tlds as $t){ReminderSchedules::enroll((int)$t->server_id);}
 $reminders=new Reminders($clock,$bindings);
 $sweep=static function()use($reminders):void {
-    DB::table('domains_runtime_turns')->update(['reminder_due_at'=>0,'reminder_cursor'=>0]);
+    DB::table('domains_runtime_turns')->where('producer','reminder')->update(['due_at'=>0,'after_id'=>0]);
     $reminders->sweep();
 };
 $alert=static fn($op)=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','below_cost');

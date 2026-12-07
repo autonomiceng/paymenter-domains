@@ -104,5 +104,5 @@ final class RuntimePorts
         $reflection = new \ReflectionFunction($this->initialManagedRecordObservations);
         return [$reflection->getClosureScopeClass()?->getName(), $reflection->getName()];
     }
-    public function initialManagedRecordObservations(): void {($this->initialManagedRecordObservations??static fn()=>null)();}
+    public function initialManagedRecordObservations(?string $producer=null): void {($this->initialManagedRecordObservations??static fn()=>null)($producer);}
 }

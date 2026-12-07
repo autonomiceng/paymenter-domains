@@ -2,9 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use App\Enums\InvoiceTransactionStatus;
-use Illuminate\Support\Facades\{Cache,DB,Schema};
+use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -73,15 +74,12 @@ final class FundsWaits
         if($alerts){DB::table('domains_obligation_alerts')->where('code','renewal_funds')->whereNull('resolved_at')
             ->whereIn('operation_id',Operation::select('id')->where('server_id',$a->server_id)->where('action','renew')->whereIn('state',['running','pending','uncertain','succeeded','rejected','disposed']))
             ->update(['resolved_at'=>$now->getTimestamp()]);}
-        $key='domains.funds-wait-cursor.'.$a->server_id;$reached=(int)Cache::get($key,0);
-        $ops=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
+        $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
             ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','awaiting_payment']))
                 ->orWhere(fn($purchase)=>$purchase->whereIn('action',['register','transfer'])->whereIn('state',['held','queued'])
-                    ->whereNotNull('confirmed_shortfall_at')))
-            ->where('id','>',$reached)->orderBy('id')->limit(100)->get();
-        Cache::forever($key,$ops->count()===100?$ops->last()->id:0);
+                    ->whereNotNull('confirmed_shortfall_at')));
         $failure=null;
-        foreach($ops as $op){try {
+        foreach(FairDueScan::rows('funds_wait',(int)$a->server_id,$q,100) as $op){try {
             if($op->action==='renew'){
                 if($alerts&&$op->safe_code==='registrar_balance_insufficient_or_unknown'){
                     DB::transaction(function()use($op,$now):void {

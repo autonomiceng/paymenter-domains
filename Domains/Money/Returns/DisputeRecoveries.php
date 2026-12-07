@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{HookDiagnostics, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, OperationClaims, PricingRule, Reminders};
@@ -16,24 +17,16 @@ final readonly class DisputeRecoveries
     /** Settings owner of the scan cursor, kept from this class's first namespace so stored cursors still match. */
     private const CURSOR_OWNER='Paymenter\Extensions\Servers\Domains\Services\DisputeRecoveries';
     public static function key(string $code,string $dispute): string { return hash('sha256',$code.':'.$dispute); }
-    private static function cursor(string $key='domains_dispute_scan')
-    { return Setting::where('settingable_type',self::CURSOR_OWNER)->where('settingable_id',0)->where('key',$key); }
-    private static function advance(array $cursor,string $key='domains_dispute_scan'): void
-    { Setting::updateOrCreate(['settingable_type'=>self::CURSOR_OWNER,'settingable_id'=>0,'key'=>$key],['value'=>json_encode($cursor,JSON_THROW_ON_ERROR),'type'=>'string','encrypted'=>false]); }
-    /** Up to 25 open retry records after the last one tried, oldest first, then from the start again. */
-    private static function retries(): \Illuminate\Support\Collection
-    {
-        $open=fn()=>DB::table('domains_obligation_alerts')->where('code','dispute_recovery')->whereNull('resolved_at')->orderBy('id');
-        $after=(int)(json_decode(self::cursor('domains_dispute_retry')->value('value')??'{"id":0}',true,8,JSON_THROW_ON_ERROR)['id']??0);
-        $rows=$open()->where('id','>',$after)->limit(25)->get();
-        return $rows->count()<25?$rows->concat($open()->where('id','<=',$after)->limit(25-$rows->count())->get()):$rows;
-    }
-    public function sweep(): void
+    private static function cursor()
+    { return Setting::where('settingable_type',self::CURSOR_OWNER)->where('settingable_id',0)->where('key','domains_dispute_scan'); }
+    private static function advance(array $cursor): void
+    { Setting::updateOrCreate(['settingable_type'=>self::CURSOR_OWNER,'settingable_id'=>0,'key'=>'domains_dispute_scan'],['value'=>json_encode($cursor,JSON_THROW_ON_ERROR),'type'=>'string','encrypted'=>false]); }
+    public function sweep(): void {$this->retry();$this->discover();}
+    public function retry(): void
     {
         OperationClaims::outside();
-        foreach(self::retries() as $alert){
-            // Move past every tried record, so records that keep failing cannot hold back later ones.
-            try{self::advance(['id'=>(int)$alert->id],'domains_dispute_retry');}catch(\Throwable){}
+        $q=DB::table('domains_obligation_alerts')->where('code','dispute_recovery')->whereNull('resolved_at');
+        foreach(FairDueScan::rows('dispute_retry',0,$q,25) as $alert){
             try{
                 $op=Operation::findOrFail($alert->operation_id);
                 $record=InvoiceMoney::project((int)$op->invoice_id);
@@ -43,12 +36,16 @@ final readonly class DisputeRecoveries
                 }
             }catch(\Throwable){ /* Keep the retry record open; discovery has its own budget. */ }
         }
-        if(!$gateway=StripeGateway::discover(false)[0]??null){return;}
+    }
+    public function discover(): void
+    {
+        OperationClaims::outside();if(!$gateway=StripeGateway::discover(false)[0]??null){return;}
         $cursor=json_decode(self::cursor()->value('value')??'{"at":0,"key":""}',true,8,JSON_THROW_ON_ERROR);
-        for($page=0;$page<10;$page++){
+        for($page=0;$page<10&&FairDueScan::room();$page++){
             try{$rows=StripeGateway::losses($gateway,(int)$cursor['at'],(string)$cursor['key']);}
             catch(\Throwable){HookDiagnostics::unavailable('Lost bank disputes','Stripe dispute read unavailable. Restore the paired extensions.',['Stripe dispute read']);return;}
             foreach($rows as $row){
+                if(!FairDueScan::room()){return;}
                 $row=(array)$row;
                 $next=['at'=>(int)$row['updated_at'],'key'=>$row['payment_intent_id'].':'.$row['allocation_key']];
                 $this->recover($row,$next);$cursor=$next;

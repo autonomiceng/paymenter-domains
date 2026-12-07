@@ -14,16 +14,13 @@ final class RuntimeSchema extends TableSchema
         return [
             'domains_runtime_turns' => static function (Blueprint $t): void {
                 $t->id();
-                $t->unsignedBigInteger('server_id')->unique();
-                $t->string('account_fingerprint', 64);
-                $t->unsignedBigInteger('turn')->default(0);
+                $t->string('producer', 32);
+                $t->unsignedBigInteger('server_id');
+                $t->unique(['producer', 'server_id']);
+                $t->unsignedBigInteger('after_id')->default(0);
+                $t->text('pending')->nullable();
                 $t->unsignedBigInteger('due_at')->default(0);
-                $t->unsignedBigInteger('operation_cursor')->default(0);
-                $t->unsignedBigInteger('domain_cursor')->default(0);
                 $t->unsignedBigInteger('finished_at')->default(0);
-                $t->unsignedBigInteger('reminder_turn')->default(0);
-                $t->unsignedBigInteger('reminder_cursor')->default(0);
-                $t->unsignedBigInteger('reminder_due_at')->default(0);
             },
         ];
     }

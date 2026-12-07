@@ -327,7 +327,7 @@ same(null, $billing->invoice($deferredIssue->id), 'Exhausted issue contention cr
 same([2,$issueCounts],[$issueAttempts,[Invoice::count(),Operation::count(),count(DomainRenewalGateway::$calls)]],'A deferred issue creates no debt or gateway call');
 $scan = static function($domain)use($billing,$clock):void{
     app()->instance(DomainBilling::class,$billing);
-    DB::table('domains_runtime_turns')->updateOrInsert(['server_id'=>$domain->server_id],['account_fingerprint'=>$domain->account_fingerprint,'domain_cursor'=>$domain->id-1,'operation_cursor'=>Operation::max('id'),'due_at'=>0]);
+    fixtureScan('operation',(int)$domain->server_id,(int)Operation::max('id'));fixtureScan('domain',(int)$domain->server_id,$domain->id-1);
     (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,app(\Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class)))->tick();
 };
 $issueFailures = 2; $scan($deferredIssue);

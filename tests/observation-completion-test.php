@@ -16,7 +16,7 @@ $registry->register('enom',['token'],new class implements Paymenter\Extensions\S
     public function verify(Environment $e,array $c):string {return 'account-enom';}
 },fn($b,$c)=>new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Driver(new Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter($b,'account-enom',$c['token'],$wire),['com']));
 $readBindings=new Paymenter\Extensions\Servers\Domains\Services\AccountBindings($registry);
-$work=observationFixtureScheduler(new DomainObservation($readBindings,$clock,$budget),$clock,$ports); $work->enroll($d->server_id);
+$work=observationFixtureScheduler(new DomainObservation($readBindings,$clock,$budget),$clock,$ports);
 $afterProjection=null; $projected=false;
 Domain::updated(static function(Domain $saved)use(&$afterProjection,&$projected,$d):void {
     if($saved->id!==$d->id || !$saved->wasChanged('observation') || !$afterProjection){return;}

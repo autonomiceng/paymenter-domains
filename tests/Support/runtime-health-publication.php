@@ -30,6 +30,4 @@ $feed=new class implements PricedFeed {
 $publicationWorker=static fn()=>new OfferScheduler(new OfferWork(new Writer(new Projection($native),$clock,static fn()=>null,static fn()=>true),
     $clock,$budget,static fn()=>$feed,static fn()=>0),
     new HoldingObservationWork(new DomainObservation($bindings,$clock,$budget),$clock),$clock,static fn()=>null);
-$cursor=static fn()=>(int)(OfferState::decode(DB::table('domains_accounts')->where('server_id',$server)->value('offer_work'))['local_cursor']??0);
-// Enroll holding rows while identity is readable; corruption below cannot remove pending work.
-foreach($tlds as $t){$publicationWorker()->enroll((int)$t->server_id);}
+$cursor=static fn()=>(int)\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::position('publication',$server)->after_id;
