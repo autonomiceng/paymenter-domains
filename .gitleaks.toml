@@ -47,5 +47,8 @@ regexes = [
   '''^2025_06_04_132119_create_api_keys_table\.php":\ "d8d0be22606ea493d8273807d8b70681361c0a6bacadb87864224144d3b9c53f"$''',
   '''^2025_12_15_205656_drop_remember_token_from_users\.php":\ "91b722cd4b16f22f9e069a287c83e0b0870ebcb374a98f5b6258f6cd3a7dee84"$''',
   '''^api\.php":\ "dc18a0ca894997e5204b2d7ee364eb3bc13e36d3266e605d8da6ff5abb1b7f88"$''',
-  '''^DiscordNotifications\.php":\ "3dbcdb61693516f0292a33ec337eb3829b6798c8de7f89f9e433c297b91de050"$''',
+  '''^PasskeyLoginResponse\.php":\ "6018a19a7b5dc05072cce80d2dfaa31cd32c556220904c3f09ab56de2dca2bcd"$''',
+  '''^passkeys\.php":\ "ffeb2dee871254c19b231d5f26ca1817294847f657707b3865653fb278da4444"$''',
+  '''^2026_10_08_000000_create_passkeys_table\.php":\ "f032e23fed4f620caa94e45cd316cba5b19280d36edee674420781d6a9e985b8"$''',
+  '''^DiscordNotifications\.php":\ "3a492eed98138202af59d543deda9859ee9cb3186b7312231556211fa9e64fe9"$''',
 ]
