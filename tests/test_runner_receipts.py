@@ -422,11 +422,8 @@ php_suite.domains(Path.cwd(), [], coverage='full')
                         suite.domains(root, [], coverage='full')
                 if reason == 'cgroup':
                     self.assertIn('delegated memory controller', str(failure.exception))
-                if reason == 'dotenv':
-                    self.assertIn('pristine development dependency', str(failure.exception))
-                    git_inputs.assert_not_called()
-                if reason == 'archive':
-                    self.assertIn('Pinned Paymenter release archive is required', str(failure.exception))
+                if reason != 'cgroup':
+                    self.assertIn({'dotenv': 'pristine development dependency', 'archive': 'Pinned Paymenter release archive is required'}[reason], str(failure.exception))
                     git_inputs.assert_not_called()
                 image.assert_not_called()
                 receipt, = root.glob('domains-tests-*/receipt.json')
