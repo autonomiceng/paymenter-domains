@@ -179,25 +179,20 @@ final readonly class AcquisitionRetirement
             ||!is_int($t['until']??null)||$t['until']<=$this->clock->now()->getTimestamp()||!is_string($t['stamp']??null)
             ||!hash_equals($t['stamp'],StaffHoldingReview::stamp($l))){throw new \DomainException('Order changed. Reload this page and review it again.');}
     }
-    /** Sweeps recover financial changes and missed native status observations. */
-    public function inspect(int $id): void
-    { $this->inspectObserved($id); }
-    /** Share financial observations across the sweep; every alert writer still rereads under its native locks.
-     * Each ID is a closed-receipt row that already entered within the turn budget, so its inspection always finishes. */
-    public function inspectMany(array $ids): void
+    /** Reads a scan page's financial history once, so each row's inspection shares it.
+     * Every alert writer still rereads under its native locks. */
+    public static function observe(array $domains): ?array
     {
-        $observations=null;
-        if(DB::transactionLevel()===0){
-            try {
-                $ops = Operation::withAcquisitionStep()->whereIn('domain_id', $ids)->whereIn('action', ['register', 'transfer'])->get();
-                Operation::loadAcquisitionAttempts($ops);
-                $observations = self::observations($ops) + ['operationsByDomain' => $ops->groupBy('domain_id')];
-            }
-            catch(\Throwable){ /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
+        if(DB::transactionLevel()>0){return null;}
+        try {
+            $ops = Operation::withAcquisitionStep()->whereIn('domain_id', $domains)->whereIn('action', ['register', 'transfer'])->get();
+            Operation::loadAcquisitionAttempts($ops);
+            return self::observations($ops) + ['operationsByDomain' => $ops->groupBy('domain_id')];
         }
-        foreach($ids as $id){$this->inspectObserved((int)$id,$observations);}
+        catch(\Throwable){ return null; /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
     }
-    private function inspectObserved(int $id,?array $observations=null): void
+    /** Sweeps recover financial changes and missed native status observations. */
+    public function inspect(int $id,?array $observations=null): void
     {
         try{
             $d=Domain::find($id);if(!$d){return;}

@@ -72,12 +72,14 @@ final readonly class Refunds
      * @return list<int> Domains that got credit, for the caller's notice. */
     public function creditRetired(Account $account,bool $renewals=true): array
     {
-        OperationClaims::outside(); $credited = []; $inspect = []; $failure = null;
+        OperationClaims::outside(); $credited = []; $inspected = []; $domains = []; $observations = null; $failure = null;
+        $retirement = app(AcquisitionRetirement::class);
+        $page = static function ($rows) use (&$domains): void { $domains = $rows->pluck('domain_id')->unique()->all(); };
         try {
             $q = Operation::where('server_id', $account->server_id)->where('state', 'rejected')->where('safe_code', UnpaidAcquisitionProof::CODE)
                 ->whereIn('invoice_id', InvoiceTransaction::select('invoice_id')->where('status', InvoiceTransactionStatus::Succeeded))
                 ->where('id','>',FairDueScan::position('closed_credit',(int)$account->server_id)->after_id)->selectRaw('min(id) as id')->groupBy('invoice_id');
-            foreach (FairDueScan::rows('closed_credit',(int)$account->server_id,Operation::whereIn('id',$q),100) as $op) {
+            foreach (FairDueScan::rows('closed_credit',(int)$account->server_id,Operation::whereIn('id',$q),100,null,$page) as $op) {
                 try {
                     if (!ReceiptReturns::plans($op) && ReceiptReturns::malformed($op)) { throw new \DomainException('Retained return plan needs review.'); }
                     if ($this->creditClosed($op) !== null) { $credited[] = (int) $op->domain_id; continue; }
@@ -88,14 +90,12 @@ final readonly class Refunds
                     try { logger()->warning('Domains late payment stays with staff.', ['operation_id' => (int) $op->id, 'exception_class' => $e::class]); }
                     catch (\Throwable $logging) { $failure ??= $logging; }
                 }
-                $inspect[(int)$op->domain_id] = true;
+                // The scan has already moved past this row, so its domain is inspected inside the row, once per pass.
+                // The first inspection reads the whole page's history; a page that credits every row reads none.
+                if (!isset($inspected[(int) $op->domain_id])) { $inspected[(int) $op->domain_id] = true;
+                    $observations ??= AcquisitionRetirement::observe($domains); $retirement->inspect((int) $op->domain_id, $observations); }
             }
         } catch (\Throwable $e) { $failure ??= $e; }
-        finally {
-            // Inspect final evidence once per domain, even if a later invoice or its diagnostics failed.
-            if($inspect){try{app(AcquisitionRetirement::class)->inspectMany(array_keys($inspect));}
-                catch(\Throwable $e){$failure??=$e;}}
-        }
         // Renewal receipts run even when a closed order failed above.
         try { if($renewals){$credited = [...$credited, ...$this->creditRenewalSweep($account)];} } catch (\Throwable $e) { $failure ??= $e; }
         if ($failure !== null) { throw $failure; }
