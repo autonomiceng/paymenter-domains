@@ -12,8 +12,8 @@ final class RuntimeCandidates
 {
     public static function refundPage(Account $a,bool $complimentary,int $limit=25): \Generator
     {
-        $q=Operation::where('server_id',$a->server_id)->withAcquisitionStep();
-        $q=$complimentary?RefundCandidates::complimentary($q):RefundCandidates::paid($q);
+        $q=Operation::where('server_id',$a->server_id);
+        $q=$complimentary?RefundCandidates::complimentary($q)->select('id'):RefundCandidates::paid($q->withAcquisitionStep());
         foreach(FairDueScan::rows($complimentary?'complimentary':'refund',(int)$a->server_id,$q,$limit) as $op){
             if($complimentary||!RefundCandidates::waitsForStaff($op)){yield (int)$op->id;}
         }

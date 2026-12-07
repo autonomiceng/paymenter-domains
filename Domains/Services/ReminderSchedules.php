@@ -77,7 +77,7 @@ final class ReminderSchedules
         if($limit<1||$limit>25){throw new \InvalidArgumentException('Invalid reminder batch.');}
         foreach(FairDueScan::accounts('reminder',$accounts,$now,300) as $a){
             if(!self::read((int)$a->server_id)){continue;}
-            foreach(FairDueScan::rows('reminder',(int)$a->server_id,DB::table('domains_domains')->where('server_id',$a->server_id),$limit) as $row){yield (int)$row->id;}
+            foreach(FairDueScan::rows('reminder',(int)$a->server_id,DB::table('domains_domains')->where('server_id',$a->server_id)->select('id'),$limit) as $row){yield (int)$row->id;}
         }
     }
 }

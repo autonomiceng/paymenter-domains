@@ -186,7 +186,7 @@ final class HoldingObservationWork
     }
     private function discover(object $queue, \Closure $guard): void
     {
-        $rows=DB::table('domains_domains')->where('server_id',$queue->server_id);
+        $rows=DB::table('domains_domains')->where('server_id',$queue->server_id)->select('id');
         foreach(FairDueScan::rows('holding',(int)$queue->server_id,$rows,25) as $d){
             DB::transaction(function()use($queue,$guard,$d):void {
                 $guard((int)$queue->server_id);

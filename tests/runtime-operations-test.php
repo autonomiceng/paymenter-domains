@@ -51,6 +51,7 @@ $writes=$state->calls;(new RunOperation($missed->id))->handle($worker);
 $worker->invoice($missed->invoice_id);(new RunOperation($missed->id))->handle($worker);
 same([...$writes,'TP_CreateOrder'],$state->calls,'Recovered native paid receipt and repeated hook/job use one physical send');
 $runtime->tick();same(1,ReminderSchedules::settings()->where('settingable_id',$domain->server_id)->count(),'Full runtime repairs missing reminder policy');
+DB::table('domains_operations')->insert([...$original,'invoice_item_id'=>null,'operation_key'=>'unreadable-priority','state'=>'queued','policy'=>'unreadable']);
 foreach(['renewal_definitely_unsent','registration_correction_required'] as $code){
     $id=DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,'operation_key'=>$code,'action'=>$code==='renewal_definitely_unsent'?'renew':'register','state'=>$code==='renewal_definitely_unsent'?'held':'succeeded','safe_code'=>$code]);
     for($turn=0;$turn<3&&!in_array($id,$seen(),true);$turn++){Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();}

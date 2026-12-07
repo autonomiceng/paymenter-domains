@@ -51,7 +51,6 @@ foreach ($earlier as $id) {
     $bad = Account::withVerifiedBindingWrite(fn () => Account::create(['server_id'=>$id,'registrar_key'=>'enom','environment'=>'test','stable_identity'=>'synthetic-'.$id]));
     DB::table('domains_accounts')->where('id',$bad->id)->update(['stable_identity'=>'unreadable']);
 }
-fixtureScan('holding',(int)$b->serverId);
 $scheduler->sync($b); $scheduler->sync($b);
 $scheduler->tick(8); $out = $scheduler->tick(32);
 same('refreshed', $out[$b->serverId]['holding'] ?? null, 'Holder reads continue despite eight earlier unreadable accounts and processing paused');

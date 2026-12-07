@@ -92,7 +92,9 @@ final readonly class RuntimeWork
             ->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','management_unconfirmed'))
             ->orWhere(fn($q)=>$q->where('action','renew')->where('state','held')->where('safe_code','renewal_definitely_unsent'))
             ->orWhere(fn($q)=>$q->where('action','transfer')->where('state','held')->where('safe_code','transfer_needs_action')));
-        foreach(FairDueScan::rows('operation',(int)$a->server_id,$q,25,TransferPolling::priority(...)) as $op){
+        // Unreadable priority evidence cannot pin a page; the dispatch gate still checks the row.
+        $priority=static function(Operation $op):array{try{return TransferPolling::priority($op);}catch(\Throwable){return [1,0,$op->id];}};
+        foreach(FairDueScan::rows('operation',(int)$a->server_id,$q,25,$priority) as $op){
             if($op->action==='transfer'){$this->transferPayment($op);}
             $this->attempt('operation',fn()=>app(RuntimeDispatch::class)->enqueue((int)$op->id),(int)$op->id);
         }

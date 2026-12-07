@@ -58,7 +58,7 @@ final readonly class Refunds
     {
         OperationClaims::outside();
         if($funds){(new RuntimeDiagnostics($this->clock))->attempt('funds_wait',fn()=>FundsWaits::sweep($account,$this->clock->now()),(int)$account->server_id);}
-        $q=Operation::where('server_id',$account->server_id)->where('action','register')->where('state','held')->whereIn('safe_code',WriteHeld::FINAL_REFUSALS);
+        $q=Operation::where('server_id',$account->server_id)->where('action','register')->where('state','held')->whereIn('safe_code',WriteHeld::FINAL_REFUSALS)->select('id');
         foreach(FairDueScan::rows('refused',(int)$account->server_id,$q,25) as $row){
             $id=$row->id;
             try { OperationTerminalProof::encode(app(OperationClaims::class), (int) $id); $this->creditRejected((int) $id); }
