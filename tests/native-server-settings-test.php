@@ -48,7 +48,8 @@ expect(!Schema::hasTable('domains_accounts'),'Fresh native form begins with no e
 $permissions=[...array_keys(Staff::permissions()),'admin.servers.viewAny','admin.servers.view','admin.servers.create','admin.servers.update','admin.servers.delete'];
 $staff=staffUser($permissions);Auth::login($staff);
 $noNative=staffUser([Staff::VIEW]);$nativeOnly=staffUser(['admin.servers.viewAny','admin.servers.view','admin.servers.update']);
-Livewire::actingAs($noNative)->test(CreateServer::class)->assertForbidden();
+// Native policy denials are deliberately not-found responses.
+Livewire::actingAs($noNative)->test(CreateServer::class)->assertNotFound();
 Livewire::actingAs($staff)->test(CreateServer::class)->fillForm(['name'=>'Native first registrar','extension'=>'Domains'])->call('create')->assertHasNoFormErrors();
 $first=Server::where('name','Native first registrar')->sole();
 foreach(Installation::SCHEMAS as $schema){$schema::verify();}
@@ -89,7 +90,7 @@ foreach([$first,$second] as $server){
     $all=app('router')->getRoutes();app('router')->setCompiledRoutes($cached->compile());
     same(EditServer::class,explode('@',app('router')->getRoutes()->getByName($route->getName())->getActionName())[0],'Cached editor is not remapped');
     app('router')->setRoutes($all);app('url')->setRoutes($all);
-    Livewire::actingAs($noNative)->test(EditServer::class,['record'=>$server->id])->assertForbidden();
+    Livewire::actingAs($noNative)->test(EditServer::class,['record'=>$server->id])->assertNotFound();
     $edit=Livewire::actingAs($nativeOnly)->test(EditServer::class,['record'=>$server->id])->assertSuccessful();
     $settings=$edit->get('data.settings');
     $secret=$server->id===$first->id?'PRIVATE-ORIGINAL-ENOM':'PRIVATE-ORIGINAL-NAMESILO';
