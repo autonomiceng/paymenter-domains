@@ -70,7 +70,7 @@ final class FeedTurn
             $work['pending'] = []; $work['feed_due'] = $this->at(); $work['tries'] = 0;
             $work['credential_revision'] = $credential; $work['catalogue_generation'] = $this->generation;
         }
-        $this->republish($writer, $b, $work, $guard, $touched);
+        $this->republish($writer, $b, $guard, $touched);
         // Republication can wake retained facts when reviewed authority changes.
         $work['facts'] = $job->factsRead = OfferState::decode(DB::table('domains_accounts')->where('server_id', $b->serverId)->value('offer_work'))['facts'] ?? [];
         $this->checkFactsEvidence($b, $credential, $work);
@@ -215,6 +215,7 @@ final class FeedTurn
         if (($this->allowance)($b, $origin) < $calls) { throw new ReadDeferred('Our catalogue read allowance is unavailable.'); }
         $budget = new FeedReadBudget($this->minute, $b, $origin, $calls);
         try {
+            if(!FairDueScan::room(255)){throw new ReadDeferred('Runtime turn budget.');}
             return $read(new RequestContext($b, $origin, $this->clock->now()->modify('+'.($calls * 25 + 5).' seconds'),
                 new RequestBudget($calls), $this->clock, $budget, stopOnReadFailure: true, current: $current));
         } finally { $budget->finish(); }
@@ -230,7 +231,7 @@ final class FeedTurn
         }
     }
 
-    private function republish(Writer $writer, AccountBinding $b, array &$work, \Closure $guard, array &$touched): void
+    private function republish(Writer $writer, AccountBinding $b, \Closure $guard, array &$touched): void
     {
         $rows = Tld::where('server_id', $b->serverId);
         // Shared pricing failures still stop the account; only an unreadable own rule is skipped.

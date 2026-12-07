@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Services\{ HoldingObservationWork, OperationClaims, ReadFailure, RuntimeDiagnostics, StaffOperationReview};
 
-/** One shared account rotation. No job or timer registration; composition owns its generation. */
+/** Independent holding and offer rotations. No job or timer registration; composition owns its generation. */
 final class OfferScheduler
 {
     public function __construct(private readonly OfferWork $offers, private readonly HoldingObservationWork $holdings,

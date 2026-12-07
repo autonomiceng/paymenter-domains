@@ -94,6 +94,7 @@ final class DepartureChecks
         try{
             $quota=new RdapQuota();$dns=new QuotaDnsReader($this->dns,$pool,$token,$clock);
             $reader=$this->factory?($this->factory)($dns):new PublicRegistryReader($dns);
+            if(!\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::room(45)){return false;}
             $context=new RegistryContext($clock,fn($url)=>$quota->reserve($url,$clock()),fn($url,$r)=>$quota->complete($url,$r,$clock()));
             $result=$reader->read($seed->domain,$context);if($dns->saturated||($result['reason']??null)==='deferred'){return false;}
             return FreshTransaction::run(function()use($seed,$identity,$result,$clock):bool{

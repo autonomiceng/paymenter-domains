@@ -18,8 +18,8 @@ foreach($tlds as $i=>$t){
     expect($reminders->remind($op->domain_id),'Paid notice sends with customer schedules off');
     same(false,$reminders->remind($op->domain_id),'Mandatory notices deduplicate');
     $clock->instant=$now->modify('+23 days');same(false,$reminders->remind($op->domain_id),'Optional final-week reminder remains off');
-    $clock->instant=$now->modify('+30 days');$runtime->tick();Illuminate\Support\Facades\Cache::flush();$clock->instant=$clock->now()->modify('+301 seconds');$runtime->tick();
-    same('transfer_code_timeout',$op->fresh()->safe_code,'Scheduled timeout closes missing-code order');expect(isset($op->fresh()->funding['refund'])&&!$reminders->remind($op->domain_id),'Scheduled return sends one recorded credit notice with schedules off');
+    $beforeCredit=App\Models\Credit::where('user_id',$user->id)->sum('amount');$clock->instant=$now->modify('+30 days')->modify('+'.($i*602).' seconds');$runtime->tick();Illuminate\Support\Facades\Cache::flush();$clock->instant=$clock->now()->modify('+301 seconds');$runtime->tick();
+    same('transfer_code_timeout',$op->fresh()->safe_code,'Scheduled timeout closes missing-code order');$minor=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(...);same($minor((string)$beforeCredit)+$minor($op->amount),$minor((string)App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Scheduled timeout returns exactly the paid amount');expect(fixtureNoticeEvents($op->domain_id,'domains_domain_order_refunded')->where('kind','notice_accepted')->count()===1&&!$reminders->remind($op->domain_id),'Scheduled return sends one recorded credit notice with schedules off');
     same('domains_domain_order_refunded',Mail::queued(DomainNotice::class)->last()->emailTemplate->key,'Actual credit notice only');
 }
 // Rotation retains every prior audit row and permits the101st edit.

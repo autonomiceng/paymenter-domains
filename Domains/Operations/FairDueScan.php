@@ -18,7 +18,7 @@ final class FairDueScan
     public static function save(string $producer,int $server,array $values): void
     {DB::table('domains_runtime_turns')->upsert([['producer'=>$producer,'server_id'=>$server,...$values]],['producer','server_id'],array_keys($values));}
     public static function finished(): ?int
-    {return Schema::hasTable('domains_runtime_turns')?(int)self::query('operation',0)->value('finished_at'):null;}
+    { $at=Schema::hasTable('domains_runtime_turns')?self::query('operation',0)->value('finished_at'):null;return $at===null?null:(int)$at; }
 
     public static function ring(Clock $clock,array $producers): void
     {
@@ -37,7 +37,7 @@ final class FairDueScan
     }
     public static function accounts(string $producer,int $limit,int|Clock $now=0,int $pace=0,int $reserve=0): \Generator
     {
-        $seen=[];
+        Authority\AcquisitionAuthority::outside();$seen=[];
         while(count($seen)<$limit&&self::room($reserve)){
             $atTime=$now instanceof Clock?$now->now()->getTimestamp():$now;
             $account=DB::transaction(function()use($producer,$seen,$atTime,$pace){
@@ -55,7 +55,7 @@ final class FairDueScan
     /** Ordered pages save one ID at a time. Reordered pages retain only their unentered IDs and end boundary. */
     public static function rows(string $producer,int $server,$query,int $limit,?\Closure $priority=null): \Generator
     {
-        if(!self::room()){return;}
+        Authority\AcquisitionAuthority::outside();if(!self::room()){return;}
         DB::table('domains_runtime_turns')->insertOrIgnore(['producer'=>$producer,'server_id'=>$server]);
         $p=self::position($producer,$server);
         $tail=$p->pending===null?null:json_decode($p->pending,true,8,JSON_THROW_ON_ERROR);

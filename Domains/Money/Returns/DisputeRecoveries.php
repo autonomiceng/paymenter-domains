@@ -17,10 +17,10 @@ final readonly class DisputeRecoveries
     /** Settings owner of the scan cursor, kept from this class's first namespace so stored cursors still match. */
     private const CURSOR_OWNER='Paymenter\Extensions\Servers\Domains\Services\DisputeRecoveries';
     public static function key(string $code,string $dispute): string { return hash('sha256',$code.':'.$dispute); }
-    private static function cursor(string $key='domains_dispute_scan')
-    { return Setting::where('settingable_type',self::CURSOR_OWNER)->where('settingable_id',0)->where('key',$key); }
-    private static function advance(array $cursor,string $key='domains_dispute_scan'): void
-    { Setting::updateOrCreate(['settingable_type'=>self::CURSOR_OWNER,'settingable_id'=>0,'key'=>$key],['value'=>json_encode($cursor,JSON_THROW_ON_ERROR),'type'=>'string','encrypted'=>false]); }
+    private static function cursor()
+    { return Setting::where('settingable_type',self::CURSOR_OWNER)->where('settingable_id',0)->where('key','domains_dispute_scan'); }
+    private static function advance(array $cursor): void
+    { Setting::updateOrCreate(['settingable_type'=>self::CURSOR_OWNER,'settingable_id'=>0,'key'=>'domains_dispute_scan'],['value'=>json_encode($cursor,JSON_THROW_ON_ERROR),'type'=>'string','encrypted'=>false]); }
     public function sweep(): void {$this->retry();$this->discover();}
     public function retry(): void
     {

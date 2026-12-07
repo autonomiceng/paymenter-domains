@@ -185,6 +185,7 @@ final readonly class AcquisitionRetirement
     /** Share financial observations across the sweep; every alert writer still rereads under its native locks. */
     public function inspectMany(array $ids): void
     {
+        if(!FairDueScan::room()){return;}
         $observations=null;
         if(DB::transactionLevel()===0){
             try {
@@ -194,7 +195,7 @@ final readonly class AcquisitionRetirement
             }
             catch(\Throwable){ /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
         }
-        foreach($ids as $id){$this->inspectObserved((int)$id,$observations);}
+        foreach($ids as $id){if(!FairDueScan::room()){break;}$this->inspectObserved((int)$id,$observations);}
     }
     private function inspectObserved(int $id,?array $observations=null): void
     {
