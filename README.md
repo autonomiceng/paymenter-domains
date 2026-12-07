@@ -2,7 +2,7 @@
 
 An in-development [Paymenter](https://paymenter.org) extension for selling and managing domain names through supported registrars.
 
-**Provider writes ship held.** The native runtime ZIP, installation, retained-data lifecycle and synthetic offline scenarios target Paymenter 1.5.9. This is development evidence, not a released or live-provider compatibility claim. No provider account or sandbox has been exercised here.
+**Provider writes ship held.** The native runtime ZIP, installation, retained-data lifecycle and synthetic offline scenarios target Paymenter 1.6.0. This is development evidence, not a released or live-provider compatibility claim. No provider account or sandbox has been exercised here.
 
 The repository follows the layout of [Paymenter Enom](https://github.com/autonomiceng/paymenter-enom). It uses Paymenter's native server extension, services, invoices and administration interfaces.
 

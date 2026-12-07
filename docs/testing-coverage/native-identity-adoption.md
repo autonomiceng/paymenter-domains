@@ -8,14 +8,13 @@ Paymenter version and names each dependent Domains contract. The native suite ru
 inspect a copied candidate directly, before the pristine fixture guard accepts it.
 Changed/missing dependencies and added PHP writers under native ServerResource,
 ServiceResource and invoice services fail with a named dependent-file/re-review list.
-The two explicit `config/app.php` hashes cover upstream's development marker and the
-fixture's exact 1.5.9 release substitution; no other normalization is performed.
+The `config/app.php` hash covers the exact upstream archive bytes; no normalization is performed.
 
-For a candidate, retain the old version's manifest, inspect upstream diffs for every
+For a candidate, retain the old version's manifest in Git, inspect upstream diffs for every
 reported path and newly added writer, and document the decision for each affected
 contract. Re-run native behavior, install/retention, secrecy, mixed invoice/funding,
 renewal and raw-input tests against that candidate. Only then add a separately reviewed
-version entry and its immutable hashes: **never bulk-refresh hashes to turn CI green**.
+active version entry and its immutable hashes: **never bulk-refresh hashes to turn CI green**.
 Matching hashes are containment evidence, not permission for global infrastructure
 replacement or proof of provider, production database, theme or deployment acceptance.
 
@@ -69,7 +68,7 @@ deadlock and continuing is unsupported. MariaDB transaction-status behavior is u
 
 ### A0 native write-path pinned-fixture tripwire
 
-`native-identity-inventory-test.php` pins Paymenter 1.5.9 files under `app`, `routes`,
+`native-identity-inventory-test.php` pins Paymenter 1.6.0 files under `app`, `routes`,
 `database/migrations`, `config` and bundled `extensions`, plus dependency/bootstrap files
 and Filament persistence actions. The manifests record hashes and each audited identity
 write path's model-event or exclusion disposition. Changed, missing and added files in

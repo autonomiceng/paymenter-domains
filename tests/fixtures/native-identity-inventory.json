@@ -1,5 +1,5 @@
 {
-  "version": "1.5.9",
+  "version": "1.6.0",
   "roots": [
     "app",
     "routes",
@@ -23,6 +23,7 @@
     "vendor/filament/forms/src/Components/Select.php"
   ],
   "paths": {
+    "app/Admin/Resources/AdjustmentNoteResource/Pages/EditAdjustmentNote.php": "no identity write: Updates adjustment note status, not native Order or Service identity.",
     "app/Admin/Resources/CategoryResource.php": "models: Native resource forms/actions save/delete Eloquent records; relationship cascade effects require separate policy review.",
     "app/Admin/Resources/CategoryResource/Pages/CreateCategory.php": "models: Native resource page or relation manager delegates identity persistence to model saves/deletes and fetched-record actions; no direct identity bulk update.",
     "app/Admin/Resources/CategoryResource/Pages/EditCategory.php": "models: Native resource page or relation manager delegates identity persistence to model saves/deletes and fetched-record actions; no direct identity bulk update.",
@@ -45,6 +46,7 @@
     "app/Admin/Resources/ExtensionResource.php": "models: Native resource forms/actions save/delete Eloquent records; relationship cascade effects require separate policy review.",
     "app/Admin/Resources/ExtensionResource/Pages/EditExtension.php": "models: Native resource page or relation manager delegates identity persistence to model saves/deletes and fetched-record actions; no direct identity bulk update.",
     "app/Admin/Resources/ExtensionResource/Pages/ListExtensions.php": "models: Native resource page or relation manager delegates identity persistence to model saves/deletes and fetched-record actions; no direct identity bulk update.",
+    "app/Admin/Resources/InvoiceResource/Pages/ViewInvoice.php": "no identity write: Invoice status and refund actions do not change Order or Service identity.",
     "app/Admin/Resources/OrderResource.php": "models: Order owner save; relationship Service saves/deletes; default fetched-record bulk deletion fires events.",
     "app/Admin/Resources/OrderResource/Pages/CreateOrder.php": "models: Order owner save; relationship Service saves/deletes; default fetched-record bulk deletion fires events.",
     "app/Admin/Resources/OrderResource/Pages/EditOrder.php": "models: Order owner save; relationship Service saves/deletes; default fetched-record bulk deletion fires events.",
@@ -87,13 +89,14 @@
     "app/Jobs/Server/UnsuspendJob.php": "no identity write: Upgrade intent, lifecycle/status/expiry/price/label/agreement or extension callback; any callback model save still fires its events.",
     "app/Jobs/Server/UpgradeJob.php": "no identity write: Upgrade intent, lifecycle/status/expiry/price/label/agreement or extension callback; any callback model save still fires its events.",
     "app/Listeners/CancellationCreatedListener.php": "no identity write: Upgrade intent, lifecycle/status/expiry/price/label/agreement or extension callback; any callback model save still fires its events.",
+    "app/Listeners/InvoiceSettlementListener.php": "no identity write: Settlement saves invoice status; downstream paid processing uses native model events.",
     "app/Livewire/Auth/Register.php": "outside: Relationship property upsert suppresses events; installed callers use User only, never Service. Generic use is privileged maintenance.",
     "app/Livewire/Cart.php": "models: Admitted checkout creates Order/Service and canonical properties with updateOrCreate; new records are separately admitted by InvoiceBinding.",
     "app/Livewire/Client/Account.php": "outside: Relationship property upsert suppresses events; installed callers use User only, never Service. Generic use is privileged maintenance.",
     "app/Livewire/ComponentWithProperties.php": "outside: Relationship property upsert suppresses events; installed callers use User only, never Service. Generic use is privileged maintenance.",
     "app/Livewire/Services/Cancel.php": "no identity write: Upgrade intent, lifecycle/status/expiry/price/label/agreement or extension callback; any callback model save still fires its events.",
     "app/Livewire/Services/Show.php": "no identity write: Upgrade intent, lifecycle/status/expiry/price/label/agreement or extension callback; any callback model save still fires its events.",
-    "app/Livewire/Services/Upgrade.php": "models: Free upgrade at line 201 delegates to ServiceUpgradeService, whose Service save fires events; its subsequent config bulk delete is separately excluded.",
+    "app/Livewire/Services/Upgrade.php": "models: Free upgrade delegates to ServiceUpgradeService, whose Service save fires events; its subsequent config bulk delete is separately excluded.",
     "app/Models/Category.php": "models: Native model save/delete fires Eloquent events; bulk builder and event-suppressed writes are excluded privileged maintenance.",
     "app/Models/ConfigOption.php": "models: Native model save/delete fires Eloquent events; bulk builder and event-suppressed writes are excluded privileged maintenance.",
     "app/Models/Coupon.php": "models: Native model save/delete fires Eloquent events; bulk builder and event-suppressed writes are excluded privileged maintenance.",
@@ -109,10 +112,12 @@
     "app/Models/Setting.php": "models: Native model save/delete fires Eloquent events; bulk builder and event-suppressed writes are excluded privileged maintenance.",
     "app/Models/Traits/HasProperties.php": "models: Event-enabled native identity model and observer definitions.",
     "app/Models/User.php": "models: Native model save/delete fires Eloquent events; bulk builder and event-suppressed writes are excluded privileged maintenance.",
+    "app/Observers/AdjustmentNoteObserver.php": "no identity write: Adjustment note events affect invoice balances, not Order or Service identity.",
     "app/Observers/OrderObserver.php": "models: Event-enabled native identity model and observer definitions.",
     "app/Observers/PropertyObserver.php": "no identity write: Observer dispatches native model events; no identity mutation.",
     "app/Observers/ServiceObserver.php": "models: Event-enabled native identity model and observer definitions.",
     "app/Observers/UserObserver.php": "no identity write: Observer dispatches native model events; no identity mutation.",
+    "app/Services/Invoice/CreateInvoiceSnapshotService.php": "no identity write: Creates the invoice tax/billing snapshot only.",
     "app/Services/Invoice/ProcessPaidInvoiceService.php": "no identity write: Paid native line dispatch calls service lifecycle/upgrade handlers; the separately listed upgrade handler changes plan/product via model save.",
     "app/Services/Service/RenewServiceService.php": "no identity write: Upgrade intent, lifecycle/status/expiry/price/label/agreement or extension callback; any callback model save still fires its events.",
     "app/Services/ServiceUpgrade/ServiceUpgradeService.php": "models: Service plan/product save at lines 30-32 fires events; related config bulk deletion at line 47 bypasses events and is privileged maintenance.",
@@ -142,8 +147,8 @@
     "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
     "vendor/filament/forms/src/Components/Repeater.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
     "vendor/filament/forms/src/Components/Select.php": "outside: Multiple relationship persistence lines 1424/1430 calls detach/sync without custom pivot model events; Product upgrades and ConfigOption products forms use this privileged-maintenance exclusion.",
-    "vendor/filament/tables/src/Columns/Concerns/CanUpdateState.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review."
+    "vendor/filament/tables/src/Columns/Concerns/CanUpdateState.php": "models: Audited native form/action persistence saves the resolved record (including related records); bulk default is fetched records."
   },
-  "commit": "ee729f7d99ac18942625b79f3f93d8d8b21255e8",
+  "commit": "50f196006b4d89327164c99fd055beb3669d1cb2",
   "hash_manifest": "native-identity-files.json"
 }

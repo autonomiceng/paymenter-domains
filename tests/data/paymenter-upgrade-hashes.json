@@ -1,6 +1,6 @@
 {
-  "1.5.9": {
-    "upstream_commit": "ee729f7d99ac18942625b79f3f93d8d8b21255e8",
+  "1.6.0": {
+    "upstream_commit": "50f196006b4d89327164c99fd055beb3669d1cb2",
     "contracts": {
       "checkout": {
         "consumers": [
@@ -15,10 +15,10 @@
         ],
         "review": "Re-review outer transaction, ordered locks, event payloads, prices and atomic mixed-cart rollback. Verify Cart::add creates a new line and returns its id, synchronous admission events run the comparison guard, and failed handoff cleanup deletes only that new line. Verify the exact Cart lifecycle refreshes before mount/checkout locks, signed memo comparison stops price changes, and early return prevents order creation. Verify Cart::getOnce reads the cookie cart uncached and carts.user_id remains the owner for WatchTransfer::cartAction. Verify the exact native Cart checkout call exposes its input to the scoped call listener, forwards extra arguments without native signature changes, and returnEarly prevents invoice creation. Recheck request-local contact cleanup at outer transaction end and whole-contact validation before Order admission and InvoiceItem binding.",
         "files": {
-          "vendor/livewire/livewire/src/Mechanisms/HandleComponents/HandleComponents.php": "1db85f3949a766bff3f62e51e3a7bc0363a337b3aae105baa7a75296fa2c52de",
+          "vendor/livewire/livewire/src/Mechanisms/HandleComponents/HandleComponents.php": "f259ad2167ea63b9bae9a101050ae975439e3a495ec8500dc9c96fab6c50be42",
           "vendor/livewire/livewire/src/Mechanisms/HandleComponents/ComponentContext.php": "81e0a9b5a6c809ae318ef5c1106baac967de6002479d0f51a8e873fe6fd40110",
           "vendor/livewire/livewire/src/Mechanisms/HandleComponents/Checksum.php": "2ed3d7714e8973a13d65b46439eb1abee2346b8215d44a212c0b5f2db4406727",
-          "app/Classes/Cart.php": "b6ee7562fd6e8bd79c6521356e04af92204cd682fd9627a502205e6de10529d8",
+          "app/Classes/Cart.php": "ee612485bae8dc479d2d975ece8fe6b3a8c3be1bd892ccd81165b147728c948d",
           "app/Events/CartItem/Created.php": "8630b3b609a74bd7087a0c40f603894abeba944adfb4a312af94fa7ca151da06",
           "app/Events/CartItem/Creating.php": "a52e93b736798e5af56264cd4952b0b7df8ac7efa7340b3537282a6784ede772",
           "app/Events/CartItem/Deleted.php": "a4f85f32eed434000e658d16902841d2fdf00aa72205c990c0c3ca12b16d595c",
@@ -31,8 +31,8 @@
           "app/Events/Order/Finalized.php": "e3fe0a3568ca58218dd4aaa3555768495b018a24b8ada4908963a6534379d6f9",
           "app/Events/Order/Updated.php": "526eafd66170b32bc5b47ec0ee7fe65b842bebc147ba265fbed993525f73faab",
           "app/Events/Order/Updating.php": "c5545e09b076400472910472ad20138c3474166bbddd80f9ba5496a36aafd4a8",
-          "app/Livewire/Cart.php": "6be675f74f0a346ef7c912e3b80e98f69b676c1d6ff0325433ea311f7704636d",
-          "app/Livewire/Products/Checkout.php": "d9aedc220f8c6077ce7f334a886fe00ca89bc655027d43fcb1daa62413d98561",
+          "app/Livewire/Cart.php": "99b0dd87fd822975dfd0bd9eb2cd6b1f7e041825cd28edf3335a98ac12de4961",
+          "app/Livewire/Products/Checkout.php": "c08a2e57493b8a532410194cdf4fd4fa7f5691e10cdbc5ed242d964d5ccbd524",
           "app/Models/Cart.php": "c0744d25a229e36a4af9a94bd861afeec7f08812fb5e98fc82759ce0e8ff8c36",
           "app/Models/CartItem.php": "5257be08fdd7ebddf581ea36c9239a6fbd5689a423a2ed12042a2a966aa803f1",
           "app/Models/Coupon.php": "860ed93bd6a3739ba3954959d96f638ed0f9a80aa252372ec5b9827c87ed5c0e",
@@ -42,7 +42,7 @@
           "app/Observers/CartObserver.php": "3f6a715f6e087d443cd9d90b6002766f3d30ca4ebe9c39e3536925f1bd1ab6bc",
           "app/Observers/OrderObserver.php": "bd94fee32d8e031140e00a661d81d89611ca9fca975356525160de083177fe7a",
           "vendor/livewire/livewire/src/Wrapped.php": "a40837a7a6267d73890fd16fadffc7db2e10167c93fefc0d2a199affefc01d90",
-          "vendor/livewire/livewire/src/ImplicitlyBoundMethod.php": "789d4a1e773ea6d09bf19ab43d2a58773e4f966f31b7f0952b7d11c13127e227"
+          "vendor/livewire/livewire/src/ImplicitlyBoundMethod.php": "ab8251a51a46a607bcbb64d459db012b8269ec957a4f3db2088552f5b6ed524b"
         }
       },
       "funding-renewal": {
@@ -56,8 +56,8 @@
         ],
         "review": "Re-review paid-after-commit timing, signed full-invoice funding, null-reference owned renewal invoices, credit/refund once and null expiry.",
         "files": {
-          "app/Classes/Price.php": "54daeefa22976856f27f715993124d50ea001645e09530ce99788b5f890e1528",
-          "app/Classes/Settings.php": "a16805568210ed23663565c5d3a80b3ddeb69c0b4a3e2e64f22106249e095119",
+          "app/Classes/Price.php": "8511b189c2cf700a3a94df28cfd48766a588de2323d870e12e2c4a815d064ba5",
+          "app/Classes/Settings.php": "165ecedabbf59f89b7b3891bf6d9cd1a3445283ee58c600ac5ec679a684b221c",
           "app/Enums/InvoiceTransactionStatus.php": "693afc50a46515c261535833a167640c10342fa353eafd1d5b19be28fcdafad8",
           "app/Events/Invoice/Created.php": "101bd935f5d4a553b8940484b2165576d399f9050b0d4f090f527021d99141b2",
           "app/Events/Invoice/Creating.php": "2fecf3643ca7c523f0ee01626e22c06f6d6869986cdc5d9b57ce77bd236cf8f1",
@@ -83,33 +83,42 @@
           "app/Models/Builders/CacheableBuilder.php": "4dbe627310903e3b820e45a2ea3364d79fe9d493157a172dd92038b1c4f15c13",
           "app/Models/Credit.php": "4b7b9ab0d2bd08f6724d7197d0ae8450abc5d5d98d26cbfb21da8e7a1847f436",
           "app/Models/Currency.php": "dfbb75ee5f2532e1d283db2e505d0546ace8b9acd95c5e397884924d23862b9c",
-          "app/Models/Invoice.php": "1b0b89b387c2f9bbf244c0e21a1f24563d07c14c361a98b9ba1696bb75a6dce8",
-          "app/Models/InvoiceItem.php": "d0439226e2a11363de9b3e1a805b61644628480886474cc6b14267c988c8b9e6",
+          "app/Models/Invoice.php": "decaaa66f7a7ee188a3cef2f5004a92b21387d1434c3bf1781bc4ee98778496c",
+          "app/Models/InvoiceItem.php": "2f2d686e1a739da8632a3efd4be6909540c45764c2684e4e7bf0aef5519703a5",
           "app/Models/InvoiceSnapshot.php": "ab0250ab4b857e1aab4251a1b6b6f76f8b68993a105e967fe7f0b94f66f56cfc",
-          "app/Models/InvoiceTransaction.php": "678121d0d7ff7a897c1156534a5c0b04962cc748a995f268d0a84a67e2f29e39",
+          "app/Models/InvoiceTransaction.php": "8afab16a7b9b5f9dfe4bf49e401fcd947b98f0c8b5d1d3012102e5d3dbdf09d0",
           "app/Models/Model.php": "d2d1c3dc1b26740ebca23b01748bee91fa933df941dd7cb42ac119e10027b28b",
           "app/Models/Plan.php": "e43a7541c657027fc0bc041d7cf0a7c575ef077c7dac64bee4f4ff8fe1af54e1",
           "app/Models/Price.php": "7c720679338d6f00d8a4ad86c718e69638b311506332f3368cab9d11e0cbb286",
           "app/Models/Product.php": "ec0684f739b859536e24283fa4ed7f8e06d9085565123f07082c1047d1082ad0",
           "app/Models/ProductUpgrade.php": "2a57b7f8a2f1efd0996f2bfda5216d00f5aae5b3c927201568b55cf9004ed0a8",
-          "app/Models/Service.php": "4841f017fcddb3a79c83ca36249b510485a7323b3108c5fd50269c232e286e3e",
+          "app/Models/Service.php": "5e995f9e2adff8c6c37be3c402aac5de154ed98b73c858f913a0801d2dbf945b",
           "app/Models/ServiceCancellation.php": "38b60cf9f786129d4c03e63534d6443d3cf5ddb65b7c0cb02a5c3afeb428de49",
           "app/Models/ServiceConfig.php": "2f6f9e1d536a2fae15ce3e05f31efa4d3b8da5382c3e020126c3001cc66e8e26",
-          "app/Models/ServiceUpgrade.php": "45fa2e1cce8c4bf72859688dfd7a497e81752b5ab302531b0ec12d0c91756c2e",
+          "app/Models/ServiceUpgrade.php": "648ea402b36d35842606409f8f76966e215cbc04d2132933530a93d1ece51540",
           "app/Models/TaxRate.php": "30a9f035f9cefbdf59b4074bef964c81948b23360f05c1318ebba4dfc7848172",
           "app/Models/Traits/Auditable.php": "89aa4f176335e7d6586e32e4209521b82c271465ec3d3a6347b2592523ce2ced",
           "app/Models/Traits/HasPlans.php": "6b841d695c200947b545725d7383980c12aaf407ceeca4105745fcd3cda65cf3",
           "app/Models/Traits/HasProperties.php": "c9e0daf63e5b606587eed89fb2f6dbb3aad441adb44c6db1154fcc10f2753648",
           "app/Models/Traits/Settingable.php": "c1d502c901d584f801c782dd1823bce4ec360f5e2a737461ee89c2e75649a9b3",
-          "app/Models/User.php": "692f63eb6590812814b0d78e49c04c7b65175a1621a596fb87bcda0bfdbea223",
+          "app/Models/User.php": "42293061b79813388febeace94cf088581e4a6ddc3806c7949a980a8233ab07d",
           "app/Observers/InvoiceItemObserver.php": "f4bca98d0cfab82e04a1acac22a059f5750115fe6ab8450e83ada9ff367ba9b6",
-          "app/Observers/InvoiceObserver.php": "4b4fe7651d8af3038248849a1555b0e8516d15889e902cef541d9a98f558ff64",
+          "app/Observers/InvoiceObserver.php": "89e5dd181ca3c4545c4647d86099c3fbc06b388dae06f902fb367be00eb3b765",
           "app/Observers/InvoiceTransactionObserver.php": "3f4b9c2d0f42fa8d36b126bb10fb65b7dd332d20502b968662a8d3f5129b222e",
           "app/Observers/ServiceCancellationObserver.php": "abb269a032901b848ce1d7bd89a67179eb2e13f33bcc3b413592baf0d86830df",
           "app/Observers/ServiceObserver.php": "fcc3746865b635bed108b147dfd6fb95e025b930f7da4d2787076333167299b7",
           "app/Observers/ServiceUpgradeObserver.php": "5cb399d2f06704650e33cc1c37bab0293f59f21b0ca6fbaf1320aecf58ee2799",
           "app/Services/Invoice/ProcessPaidInvoiceService.php": "e98b4a6c3aba5612d0c448c138034926fa2030cabd2ccb81cfcb1d9511f171e3",
-          "app/Services/Service/RenewServiceService.php": "9cfa9654cbc2fcb19f18464bb8f2b95f35acd3324c82086903fce72db9f6b5f5"
+          "app/Services/Service/RenewServiceService.php": "9cfa9654cbc2fcb19f18464bb8f2b95f35acd3324c82086903fce72db9f6b5f5",
+          "app/Services/Invoice/CreateInvoiceSnapshotService.php": "f73f0d60dca7a2b9d737f96cba6dd66f9ce348ade3804a48eafd5b2315ae5273",
+          "app/Models/AdjustmentNote.php": "eb05894aa7a999cc2c1918755fb4c506f9f4605dfe323afcb01a8e85efcc8ed2",
+          "app/Observers/AdjustmentNoteObserver.php": "1ed4d15e562a36685b8e31e81493dc90877cfd42501eef853f400fd1921bc8e6",
+          "app/Enums/AdjustmentNoteStatus.php": "079dcdf4788416d817aba6304e73452dd138781c6a3deebaaa0a9b794b87593d",
+          "app/Enums/AdjustmentNoteType.php": "a904af6b4dd78afc08ef1f9ab6791c862329cfc031382ea7a0a2e52b7ad51503",
+          "app/Listeners/InvoiceSettlementListener.php": "2ffad1055dfc79a66872d5b2abd8627f6dc42ab1499386e77a9a26a25505b8a1",
+          "app/Events/AdjustmentNote/Created.php": "68a23e8779dcc52f7a9abff608208548b1b08f06f4d609e31f886f563c0fbbab",
+          "app/Events/AdjustmentNote/Updated.php": "15d4eb175b6047a8d09994df4a71bb4c5214d6656197965e2945489b7647e69d",
+          "app/Events/AdjustmentNote/Creating.php": "3cfa6fa18dfc28bd035a574a9ee74a44a9d8c1d90f63aa39dd23631f101c03df"
         }
       },
       "identity-install": {
@@ -124,11 +133,11 @@
         "review": "Re-review encrypted settings, immutable identities, lifecycle/discovery, retained migrations and source upload validation.",
         "files": {
           "app/Classes/Extension/Extension.php": "789da332d390382928342f38e375433cccac999779424d0f3b1e37878237649c",
-          "app/Classes/Extension/Gateway.php": "a5b418538210735c2d560c4eda2f7597460ce9e4b4288cfe2ce522e95b22186a",
+          "app/Classes/Extension/Gateway.php": "bcd4c12772fe131264da121498c3ea798094653d564558624f066446199796f1",
           "app/Classes/Extension/Server.php": "ea39b2a9aa28f13c42e86baa6d32fecf526a46c277dc63d17c1a0bdf5346ee61",
-          "app/Console/Commands/CronJob.php": "70dc75e5a98771704f7964ed12b1ebab704b3de47699c0b115aa76dd0c6f0640",
+          "app/Console/Commands/CronJob.php": "a093fd34b7eb17b718af6feef273a3c2174f5394425d9aebc0aecb9a3bfb02fc",
           "app/Helpers/EventHelper.php": "7041aaa57a84876624f15ef8e298e62d9563e4538fc49f368c5d280c0d2bfb54",
-          "app/Helpers/ExtensionHelper.php": "ec1ce54906765e3a3d110ab80c06137bc0ef65fabe59b31be26a245ab5ce4a24",
+          "app/Helpers/ExtensionHelper.php": "c194c00b7d53cb1de8053de6b96458b96911fae8f31ed59196c537020ccc164e",
           "app/Models/Category.php": "7a7470d4162af10323f1cc6a4f8407e14c7a43f3df6e74bd1b737439275e8de4",
           "app/Models/CustomProperty.php": "f62492322852ca2dc3ce07fc206e7868f4cf953680d564475367bfae5ab48671",
           "app/Models/Extension.php": "e555402a1756bc4d7158581d854528d49fc5417ddf546b88a838dbeb5d4746ed",
@@ -137,16 +146,13 @@
           "app/Models/Server.php": "a01949a031d2861bb34ac2cb7ad0629ba8a789925aa2150c3cff7ca2718bf221",
           "app/Models/Setting.php": "ebd048151b977f617ad238d0b773619640b58f885d31e338f73d884a02b9e8fc",
           "app/Observers/PropertyObserver.php": "e08fae80062c957bf61c88cd665f8c3a784b8010aee52691cb74febb66b765e6",
-          "app/Providers/AppServiceProvider.php": "d95ba08a510ede88d18db8ef0f1249379e7567f27253b2a1d35418d210b1ddba",
-          "app/Providers/SettingsProvider.php": "b77755865e4e93940f2a2bf5fa24687139e4170f367c4fc50b72caebf5354bce",
-          "app/Services/Extensions/UploadExtensionService.php": "88aa8d87fe1e6f734bd79f7e9f5ac4bda176b213d0b1fa0793da40d3c95e9b42",
-          "bootstrap/app.php": "216fa17cb432fbbf3aa7eeea86a45c70561cc9e0acc55ba1d00bf19f1dab53d2",
-          "composer.lock": "fd6bdeb5557b3af0976d5688d92081abc6f7c3235806a6c4b77f4b8bca9186be",
+          "app/Providers/AppServiceProvider.php": "72e2baac414df912b44ee3b2c580d8ec73681b84e037ec98c45923c7b3cb66c0",
+          "app/Providers/SettingsProvider.php": "6367143d189761adee048a996239ceaaa81df2b84cc51f114e30aa8a1360dd9d",
+          "app/Services/Extensions/UploadExtensionService.php": "0e8a2cfb00406820b1d99c90102b678d4a48e05a9c8da3089e501c653cae9f0b",
+          "bootstrap/app.php": "aab270c926f30f809a0eeb4537a707f828f91ffa669c204daf59c9e24e59a8c3",
+          "composer.lock": "06e59e631900956324a88072c642250811abd424b3d301d9e3b0b1d259fc2391",
           "routes/console.php": "dafb0ac2ef2590482351b04f069e2f18139071d97d506a21ea5e104f3e226a7c",
-          "config/app.php": [
-            "0051ccbf4a68b136216e13971dc54896efd910a2b966c1f01f9c6f64c97c0ac8",
-            "6d1b13371419075004f03df4b7eb8af7b96308f3466b590e929ab272c6bfc14f"
-          ],
+          "config/app.php": "0051ccbf4a68b136216e13971dc54896efd910a2b966c1f01f9c6f64c97c0ac8",
           "app/Events/Setting/Saving.php": "d6b25c0291392a1ae600078afa466c853dfcef1decb0915712340c4d361a3990",
           "app/Events/Setting/Retrieved.php": "b9e8bdd0fc7a8cb5312e15763657af3cf2eec49fdce660d5f8903ed6e8619b14",
           "app/Redactors/RightRedactor.php": "fcc6cc9cf636cf385d9dc8cd4e8accdd667ff2f8405e39c67097f58fc0652816"
@@ -164,7 +170,7 @@
         ],
         "review": "Re-review inherited data, customized HTML/text, preferences, disabled mail, log ownership and queue serialization.",
         "files": {
-          "app/Helpers/NotificationHelper.php": "d3c542312a894a934c00d9e7e3a0040335a848594e1b4e50880133993f83406b",
+          "app/Helpers/NotificationHelper.php": "940d8e2e9c760a6d7570955c4867597fbd9a575692286eee4505757718ab59e3",
           "app/Mail/Mail.php": "c0bef134a3fb5f8f353a11e54a2257cbc9d18c4dbfa24e41fb6d53a9e4f6baab",
           "app/Models/EmailLog.php": "7a38a8c41f34d9b1731760b7555520491d3ba36bd275346e367ef0f314e68f17",
           "app/Models/Notification.php": "995a0813ff9486273ce6d1ef79bbd78e909528a6d2f501db184df2df0755de4a",
@@ -173,7 +179,7 @@
           "app/Models/NotificationTemplate.php": "43970fe4cd707f94ccb468cc2e5de32157b36eb4152b1e2a3f503ad18ac799d2",
           "app/Observers/NotificationObserver.php": "5229106d593cb35aca9cec7f10e8d588c75bebe5f34a492fdb5b013b1e4022d3",
           "resources/views/components/mail/base.blade.php": "04c23cad9cd2efe281b3db0cff738756b52f7e0cd8b2e7b517f4ed85da76540e",
-          "vendor/laravel/framework/src/Illuminate/Queue/SerializesModels.php": "29ff50de875925956c56b217ef9b78643cef0e12e23885fdf37e0ed9b697e51d",
+          "vendor/laravel/framework/src/Illuminate/Queue/SerializesModels.php": "c8fa6bd3fbc479228c4957878377cfa936e96b3c2f43c338e78a45279d48aa37",
           "app/Enums/NotificationEnabledStatus.php": "111f51b21d444b2860c3d3d7471b133ba0426825f9b60418e9020af729643624"
         }
       },
@@ -190,26 +196,26 @@
         "review": "Re-review native server creation, permissions, accepted decrypted settings exposure, declared-option-only persistence and unchanged saves; qualify credential/digest holds and fingerprint-keyed balance hiding on unchanged native routes. Re-review remaining editor/write paths, field traversal and save transactions; native server-edit access is privileged. Verify native DeleteAction still catches the scoped Halt refusal without a success notification or record deletion, while its before hook pauses processing.",
         "files": {
           "app/Admin/Resources/ServerResource.php": "ae95123726c07ca46dfc5d97ba289feabe1ff793e99f8ba42c2809eaa87efccc",
-          "app/Admin/Resources/ServerResource/Pages/CreateServer.php": "e0a789c03919493f19e464783890acdeef7f5a89651cc2f24c6ee281f9a673fe",
+          "app/Admin/Resources/ServerResource/Pages/CreateServer.php": "3b452ea5abff0243840689a94a203a1cd9ce0cdc2995a0571c5bf4ee7fd6fdb2",
           "app/Admin/Resources/ServerResource/Pages/EditServer.php": "7d5a81955bdc248bfe3ea09a9eba7f5d2872a535b3ac497781b51f8d680beca5",
           "app/Admin/Resources/ServerResource/Pages/ListServers.php": "e5deaf84462839159c10ac84dec5351c665063d297d6749a8a550ad9cb8a288e",
-          "app/Admin/Resources/ServiceResource.php": "5addbba443f72f96716b9b2aad3737e3f6d6e5fa4622bc7a2d5cd78ea6d39816",
+          "app/Admin/Resources/ServiceResource.php": "2238a519dac7fd6ba895ef7fa92580c57224a996674394ea37f86ba53f006599",
           "app/Admin/Resources/ServiceResource/Pages/CreateService.php": "7a0c9e9475243ae567434f748d0b58d126773d159a7ef58f5a6192c3d0bc0cc0",
           "app/Admin/Resources/ServiceResource/Pages/EditService.php": "19ff63c0287738a9d89d58f2cc0d5c0799453493818ac04395549103d12a13e5",
           "app/Admin/Resources/ServiceResource/Pages/ListService.php": "b9d3502fbdfec5778212a888ade3beeab34b049701e7dc6ddc2cf84592ff87ed",
           "app/Admin/Resources/ServiceResource/RelationManagers/ConfigOptionsRelationManager.php": "477a4f0110959f61823f2c0e2ee2b90b4c33e899e09157d4ca8a9b5d32077f04",
-          "app/Admin/Resources/ServiceResource/RelationManagers/InvoicesRelationManager.php": "c5381dc52c13fa62eef6ae31a4b7d6a58ce0bc6097315be62b91a40cf3d0068c",
+          "app/Admin/Resources/ServiceResource/RelationManagers/InvoicesRelationManager.php": "dd4885a3a3f94ad976d226909be9ae418db352f00c1ada20e66a1d2c2f3dc474",
           "app/Admin/Resources/ServiceResource/Widgets/CancellationOverview.php": "016545c1758333620dfdd082c8620c859a17215ebd298b14f2eb417be51bf0b2",
-          "app/Providers/Filament/AdminPanelProvider.php": "50c13f67807e2c494dff3afa6b1e9e118aaedec79b02301c824e1b6020b99a59",
-          "routes/web.php": "e91e7f4369867e12074fc955aa67db2e546daf690db3a4eb14f35ab70e51ae6c",
-          "vendor/filament/actions/src/Action.php": "f97dc89c351b46e5c93a3269bbbc032ae2957c0bc926310cfa45b7f304288b30",
+          "app/Providers/Filament/AdminPanelProvider.php": "ad41f06cf2a0aceaea423b925bc4787faa94d473a836f8fc77a3067c373d6532",
+          "routes/web.php": "047168ca3c4c69dc7775594a7221d29ddb5c42d387a3b71a170e2c7034c6d4f7",
+          "vendor/filament/actions/src/Action.php": "ba82cbe4dc0aa081dbad47a0df78966f6d7d16d665c0e55d7ae0eb41bf554dfd",
           "vendor/filament/actions/src/DeleteAction.php": "bd1fa348090d7e8f778ebce582ef03c18810291bec11d4d64bc66aa93a9e4556",
-          "vendor/filament/actions/src/Concerns/InteractsWithActions.php": "64f80ec03336de7d101158069ee119443d4511d10eb12de081d78f07c1f80c94",
+          "vendor/filament/actions/src/Concerns/InteractsWithActions.php": "76d529e07cf6d8c0464d975553bc8fc1bdfde4ea182f4688956b15e20548f8b7",
           "vendor/filament/support/src/Exceptions/Halt.php": "d65bbbe5f1fcca9f7384e9f8544d33bc1ebe93670a35f6134b205d8e3f27459e",
           "vendor/filament/actions/src/Concerns/CanUseDatabaseTransactions.php": "556402622570342c3cc5ac8b54a074948a53e0235573f106341b201a04fb57c5",
-          "vendor/filament/filament/src/Pages/Concerns/CanUseDatabaseTransactions.php": "5c27fb508b106a7faaee445dc3a2abeddbd328e9931c5dff43b5ed2643c53b8c",
-          "vendor/filament/filament/src/Resources/Pages/CreateRecord.php": "a2b10956d7973d0beeb73e3bfa396dcfb3d486a1d89e417574675cee360a11ae",
-          "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "369fce445119a7042aa7fff2b324ec4d11a65f4da5c482dd98f5f09feeee2221"
+          "vendor/filament/filament/src/Pages/Concerns/CanUseDatabaseTransactions.php": "66436f3b2b8a8ad18d53e3e642b0f4a1bf2f6d925df8c729ce592b0c8a2ca681",
+          "vendor/filament/filament/src/Resources/Pages/CreateRecord.php": "4445f8a543782c5dc4a2743b39ede1e74c43370945b77427a53c58d7fd2f52ba",
+          "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "862dc44d1f846daedf049e4406d8d09a951e17b67dd8ccb7f1fc77d447eeec29"
         }
       },
       "request-input": {
@@ -223,9 +229,9 @@
         "files": {
           "app/Http/Middleware/MustVerfiyEmail.php": "cdc90d1e4ce9a1ac910e6212523546b41ac9104a7ef26c6bd0734e82df2973a5",
           "vendor/laravel/framework/src/Illuminate/Foundation/Http/Middleware/ConvertEmptyStringsToNull.php": "64ae32b200990166e5fffb143658f88f5eb457a8cfb2bb5677f39cd77655198c",
-          "vendor/laravel/framework/src/Illuminate/Foundation/Http/Middleware/TrimStrings.php": "675e568aefd139a3571fd217c41b03489826dce65b7a09d4ecdb31a186df5819",
-          "vendor/laravel/framework/src/Illuminate/Http/Request.php": "b588e38f63b4050aeb78e8d0ba90bd5adebba883f5c7391153e457c34e73175d",
-          "vendor/symfony/http-foundation/Request.php": "0be852b84fb890ae05faf7b62a84324b8176c7996e0ecc33f521990aaff415a0"
+          "vendor/laravel/framework/src/Illuminate/Foundation/Http/Middleware/TrimStrings.php": "50ae44c3fa8ff5ff06eb98ea696c7e10e94fd214112b33c5a1bc9957b59239eb",
+          "vendor/laravel/framework/src/Illuminate/Http/Request.php": "a5375c588588da612ebd2c80c1920749dd965f1792bd69f4f720b40a1102fb22",
+          "vendor/symfony/http-foundation/Request.php": "58a4fd1c0a54f1414d81200b2090dc67c4831b16b686f10c0fc97e2b170e08dd"
         }
       },
       "native-lifecycle": {
@@ -237,16 +243,16 @@
         ],
         "review": "Re-review numeric extras after updating, cancellation creating before native effects, paid Active saves and scoped Filament hook/form validation paths. Re-review local Domain savepoints and post-save attachment/provenance checks after model callbacks.",
         "files": {
-          "vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php": "c4c2a8e8755df5e912ec941f8881dcc515ff3802211855874e6b839469ddc3dc",
-          "vendor/laravel/framework/src/Illuminate/Database/Eloquent/Builder.php": "807b1ec61c5649b9e11d4418cc11162b59312d77564aeca65361fcaac97e333c",
-          "vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php": "812f717ba4aa895f020b319c4fce4116dca8cab74eda36830d2c2f02b58aaed6",
-          "vendor/filament/support/src/View/ViewManager.php": "ecf4f0602d93c14ea440e0e793f2785a925206494ece852d68a1297c8d3935be",
-          "vendor/filament/filament/src/Pages/Page.php": "56197a6c90a635f776ef44035ba12465cfae341e9522b496aaa7eea71d7c5ad1",
-          "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "369fce445119a7042aa7fff2b324ec4d11a65f4da5c482dd98f5f09feeee2221",
+          "vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php": "6cc643f12225f160a2005735cb33a33ac248d6834cd396ae99cfd4d1e2b2d4b2",
+          "vendor/laravel/framework/src/Illuminate/Database/Eloquent/Builder.php": "fd227cbfe507575d339e3ddd93f2fe51c6dd9d1b7e0ca73e9a19caffe2287faa",
+          "vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php": "8e3418e3944fdb86165d85a97ec5e611a7c1473add47705124ae4132d96411a3",
+          "vendor/filament/support/src/View/ViewManager.php": "c1138283b1f90dc6139e8d511e9b1e1b28e156202fdeb8db1cb49430084f994c",
+          "vendor/filament/filament/src/Pages/Page.php": "1ce72efa72f731de9c681f6cb428586fe703f75cb0db71779d79645bb014e3e5",
+          "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "862dc44d1f846daedf049e4406d8d09a951e17b67dd8ccb7f1fc77d447eeec29",
           "app/Observers/ServiceCancellationObserver.php": "abb269a032901b848ce1d7bd89a67179eb2e13f33bcc3b413592baf0d86830df",
           "app/Listeners/CancellationCreatedListener.php": "364decc929ba15a3f7c82ee80573548f5a4b5bdc1902b5394edc78a9f4761ed9",
           "app/Admin/Resources/ServiceResource/Pages/EditService.php": "19ff63c0287738a9d89d58f2cc0d5c0799453493818ac04395549103d12a13e5",
-          "app/Admin/Resources/ServiceResource.php": "5addbba443f72f96716b9b2aad3737e3f6d6e5fa4622bc7a2d5cd78ea6d39816"
+          "app/Admin/Resources/ServiceResource.php": "2238a519dac7fd6ba895ef7fa92580c57224a996674394ea37f86ba53f006599"
         }
       },
       "native-service-refusal": {
@@ -257,16 +263,19 @@
         "review": "Re-review current-component/record scoping, native Save Halt and mounted Delete Cancel rollback/unmount handling, unchanged draft-only Recalculate Price and notification delivery. Retained native editor, EditRecord, action, Halt and Cancel pins remain required. Recheck Active Delete native terminate audit before refusal, retained no-op semantics and audit delivery.",
         "files": {
           "vendor/livewire/livewire/src/LivewireManager.php": "fc947ef755ae2c8fb8c11fa9cbee8f171460e38e0a4f1dd07881cbbd82f4af7f",
-          "vendor/filament/filament/src/Resources/Pages/Concerns/InteractsWithRecord.php": "377b49a7db1837db233ca0d7c04c16a68a5432659a7e371983070900ede5ae76",
-          "vendor/filament/notifications/src/Notification.php": "bf0acd3ba9d45c38748933b9b90b2001ef95e2568b219e12d149a4ad83f66804",
+          "vendor/filament/filament/src/Resources/Pages/Concerns/InteractsWithRecord.php": "802bbfd809d032266a7e535dd2d087f7ca9aaf623ce91247239fc1bec76f9978",
+          "vendor/filament/notifications/src/Notification.php": "99c8483b19da6b80d1bdb0f4b487e753ce65c0ebfd7e1f11199979dbaa4fe54e",
           "vendor/filament/notifications/src/Concerns/HasTitle.php": "1c5fecb6fd997d187efa79e512a9c87fe4e0b7853b52ba6b602bcd85533ac349",
           "vendor/filament/notifications/src/Concerns/HasBody.php": "ce6a0c19f2c90bb55eb38346bb8029a199941f1c6f9ad89f6d9e016d564363d5",
-          "app/Helpers/ExtensionHelper.php": "ec1ce54906765e3a3d110ab80c06137bc0ef65fabe59b31be26a245ab5ce4a24",
+          "app/Helpers/ExtensionHelper.php": "c194c00b7d53cb1de8053de6b96458b96911fae8f31ed59196c537020ccc164e",
           "vendor/owen-it/laravel-auditing/src/Listeners/RecordCustomAudit.php": "b4806ce1650afd43793872ccadd327cef05ad0a297707ee967c1f7fd97cc1f4b",
           "vendor/owen-it/laravel-auditing/src/Auditor.php": "90fa6b8730061c46acbe1382e67520678810590d11d18629c1118de42126bb73",
-          "app/Admin/Resources/InvoiceResource/Pages/EditInvoice.php": "5c87544f8432222e1a11f3a237aca4057111a341ec02f4a09143520821974047",
-          "app/Admin/Resources/InvoiceResource/RelationManagers/TransactionsRelationManager.php": "01203af31db175ac88ced2ed4088a6d6dc28a060827ea36996745afa34716dbd",
-          "vendor/filament/support/src/Exceptions/Cancel.php": "679c2e6c269995c6b311ee697660018da36963a58c63dcd04109771f6a2d2872"
+          "app/Admin/Resources/InvoiceResource/Pages/EditInvoice.php": "ff779e6f251988c49880159aa4cb631f9bbb3bbdb723342d07bbbd757dd23442",
+          "app/Admin/Resources/InvoiceResource/RelationManagers/TransactionsRelationManager.php": "1b4a4be8e4dd60c7fe16eb92b6fd5381ac746caa9cb6897461bd6cd5bed067bd",
+          "vendor/filament/support/src/Exceptions/Cancel.php": "679c2e6c269995c6b311ee697660018da36963a58c63dcd04109771f6a2d2872",
+          "app/Admin/Resources/InvoiceResource/RelationManagers/AdjustmentNotesRelationManager.php": "9c1e8700c9f59c7ad6f5df1e2b9e1c1ee829ae2b64a495ebbf39c9b33f7e3d7f",
+          "app/Policies/InvoiceTransactionPolicy.php": "f853bb9475b6455a42b42fb0855c52b277c9b68acc43320b7bc916b49ab976d5",
+          "app/Policies/AdjustmentNotePolicy.php": "02d82383cd4610257e44767965f7eea4cffbb6ef16348129716aeba851ee51e0"
         }
       },
       "native-cancellation-audit": {
@@ -278,7 +287,7 @@
           "app/Models/ServiceCancellation.php": "38b60cf9f786129d4c03e63534d6443d3cf5ddb65b7c0cb02a5c3afeb428de49",
           "app/Models/Traits/Auditable.php": "89aa4f176335e7d6586e32e4209521b82c271465ec3d3a6347b2592523ce2ced",
           "config/audit.php": "d9c811e69f95e2c24f6fcbbe37e31eb835deee134fb87c481a35a10bd5bb607a",
-          "vendor/owen-it/laravel-auditing/src/Auditable.php": "288b285ffa8f2b8e01beffd5405e34fca76bd91d684e813261deac63f5bc198f",
+          "vendor/owen-it/laravel-auditing/src/Auditable.php": "5ea3bea6ef67600eff3665409baa9ee829530030170545ccfff39d97fd78b700",
           "vendor/owen-it/laravel-auditing/src/AuditableObserver.php": "c6d54f831887ca330ddb89323898bd95f4ef826ef7f5d77577d59f94b5233501"
         }
       },
@@ -291,13 +300,13 @@
         ],
         "review": "Re-review all-null stock arithmetic and model events, old pending cron whole-invoice bulk cancellation, immediate unpaid cancellation writes, after-commit wakes and locked unfunded retirement.",
         "files": {
-          "app/Console/Commands/CronJob.php": "70dc75e5a98771704f7964ed12b1ebab704b3de47699c0b115aa76dd0c6f0640",
-          "app/Livewire/Services/Cancel.php": "96713dace26883691e4303a2968534584935f74793b8981db3b55bd2c2f1fdf5",
+          "app/Console/Commands/CronJob.php": "a093fd34b7eb17b718af6feef273a3c2174f5394425d9aebc0aecb9a3bfb02fc",
+          "app/Livewire/Services/Cancel.php": "a0abf167c480e1c124b36d1bbfb8d3dd68ea36ebebf9bcd6e515d9c776fd2ea6",
           "app/Listeners/CancellationCreatedListener.php": "364decc929ba15a3f7c82ee80573548f5a4b5bdc1902b5394edc78a9f4761ed9",
           "app/Models/Product.php": "ec0684f739b859536e24283fa4ed7f8e06d9085565123f07082c1047d1082ad0",
-          "app/Models/Service.php": "4841f017fcddb3a79c83ca36249b510485a7323b3108c5fd50269c232e286e3e",
+          "app/Models/Service.php": "5e995f9e2adff8c6c37be3c402aac5de154ed98b73c858f913a0801d2dbf945b",
           "app/Models/ServiceCancellation.php": "38b60cf9f786129d4c03e63534d6443d3cf5ddb65b7c0cb02a5c3afeb428de49",
-          "vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php": "c4c2a8e8755df5e912ec941f8881dcc515ff3802211855874e6b839469ddc3dc"
+          "vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php": "6cc643f12225f160a2005735cb33a33ac248d6834cd396ae99cfd4d1e2b2d4b2"
         }
       },
       "native-paid-loop": {
@@ -313,25 +322,25 @@
         "files": {
           "app/Services/Invoice/ProcessPaidInvoiceService.php": "e98b4a6c3aba5612d0c448c138034926fa2030cabd2ccb81cfcb1d9511f171e3",
           "app/Services/Service/RenewServiceService.php": "9cfa9654cbc2fcb19f18464bb8f2b95f35acd3324c82086903fce72db9f6b5f5",
-          "app/Observers/InvoiceObserver.php": "4b4fe7651d8af3038248849a1555b0e8516d15889e902cef541d9a98f558ff64",
+          "app/Observers/InvoiceObserver.php": "89e5dd181ca3c4545c4647d86099c3fbc06b388dae06f902fb367be00eb3b765",
           "app/Observers/ServiceObserver.php": "fcc3746865b635bed108b147dfd6fb95e025b930f7da4d2787076333167299b7",
           "app/Events/Invoice/Paid.php": "72a22528a1af5a3367df815ebefbc0b7d184372bc10d387f2e1a5467e93e3644",
           "app/Jobs/Server/CreateJob.php": "bd7de73780c2f2d5e619d936995ec9b95bd3271d540c5fe9672ab3a748520b40",
           "app/Jobs/Server/UnsuspendJob.php": "c6ff22201e2c83d1409ec468e8440a5197425b017c4117a4af29fcbb9cef58ee",
-          "app/Helpers/ExtensionHelper.php": "ec1ce54906765e3a3d110ab80c06137bc0ef65fabe59b31be26a245ab5ce4a24",
-          "app/Helpers/NotificationHelper.php": "d3c542312a894a934c00d9e7e3a0040335a848594e1b4e50880133993f83406b",
+          "app/Helpers/ExtensionHelper.php": "c194c00b7d53cb1de8053de6b96458b96911fae8f31ed59196c537020ccc164e",
+          "app/Helpers/NotificationHelper.php": "940d8e2e9c760a6d7570955c4867597fbd9a575692286eee4505757718ab59e3",
           "app/Mail/Mail.php": "c0bef134a3fb5f8f353a11e54a2257cbc9d18c4dbfa24e41fb6d53a9e4f6baab",
           "app/Models/Product.php": "ec0684f739b859536e24283fa4ed7f8e06d9085565123f07082c1047d1082ad0",
-          "app/Models/Service.php": "4841f017fcddb3a79c83ca36249b510485a7323b3108c5fd50269c232e286e3e",
-          "vendor/laravel/framework/src/Illuminate/Database/Eloquent/Concerns/HasEvents.php": "71152dc3e696b917c3e46dcf598285a882caa9f8bda386126e5f271a1cbd087d",
-          "vendor/laravel/framework/src/Illuminate/Events/Dispatcher.php": "311870c9967361e47ec7e183ef12177fb32b12cb8e807042ae5a32f5c4ecc2d7",
+          "app/Models/Service.php": "5e995f9e2adff8c6c37be3c402aac5de154ed98b73c858f913a0801d2dbf945b",
+          "vendor/laravel/framework/src/Illuminate/Database/Eloquent/Concerns/HasEvents.php": "e86185a511f4e5099315df5cc3959679502d7c9a71157cedf31a302fefc313cf",
+          "vendor/laravel/framework/src/Illuminate/Events/Dispatcher.php": "2b162bc6a32c255c8c5a9d9c862367114b938b6d445bb70bca5e17e5e1c4c1fe",
           "app/Observers/InvoiceTransactionObserver.php": "3f4b9c2d0f42fa8d36b126bb10fb65b7dd332d20502b968662a8d3f5129b222e",
-          "app/Listeners/InvoiceTransactionCreatedListener.php": "4b315fe1b7d88b1477d85cb4119ef4f9881202fa3ab01fe7e5ad7cf3fb9b6d0f",
-          "app/Models/InvoiceTransaction.php": "678121d0d7ff7a897c1156534a5c0b04962cc748a995f268d0a84a67e2f29e39",
-          "database/seeders/EmailTemplateSeeder.php": "6cfbfe9c4ee4af6f53a2b586a68f341aeaf26c5ca3bb76fa8c4ca3999f2b3561",
+          "app/Listeners/InvoiceSettlementListener.php": "2ffad1055dfc79a66872d5b2abd8627f6dc42ab1499386e77a9a26a25505b8a1",
+          "app/Models/InvoiceTransaction.php": "8afab16a7b9b5f9dfe4bf49e401fcd947b98f0c8b5d1d3012102e5d3dbdf09d0",
+          "database/seeders/EmailTemplateSeeder.php": "df9bbf31040350b2a0ad175d12f67174c53af3ee40a8062edb617c4f44864fc2",
           "resources/views/components/mail/base.blade.php": "04c23cad9cd2efe281b3db0cff738756b52f7e0cd8b2e7b517f4ed85da76540e",
-          "resources/views/components/mail/layout.blade.php": "4638a4928a792f50de053e44b37506c0d875952fbed075b7aeed830b3e355197",
-          "routes/web.php": "e91e7f4369867e12074fc955aa67db2e546daf690db3a4eb14f35ab70e51ae6c"
+          "resources/views/components/mail/layout.blade.php": "e4e5e3716a59e5da8701cf047b352eff9e6eab258ad349ad15865c4c72025189",
+          "routes/web.php": "047168ca3c4c69dc7775594a7221d29ddb5c42d387a3b71a170e2c7034c6d4f7"
         }
       },
       "native-pricing-notice": {
@@ -342,9 +351,9 @@
         "files": {
           "app/Admin/Resources/ProductResource.php": "7afd0f68e8d2f7f90f1483e99626135d62c67b91d55008f5da2c17dc745142a7",
           "app/Admin/Resources/ProductResource/Pages/EditProduct.php": "b36a1aee3e9bd0213478e7ab76a01b2184bd466a75a27b01e67c54c950ed303f",
-          "vendor/filament/support/src/View/ViewManager.php": "ecf4f0602d93c14ea440e0e793f2785a925206494ece852d68a1297c8d3935be",
-          "vendor/filament/filament/src/Pages/Page.php": "56197a6c90a635f776ef44035ba12465cfae341e9522b496aaa7eea71d7c5ad1",
-          "vendor/filament/filament/resources/views/components/page/index.blade.php": "ce8e58689b7339206e079427076bb95366e94b98d8618d1db4f882c409269b58",
+          "vendor/filament/support/src/View/ViewManager.php": "c1138283b1f90dc6139e8d511e9b1e1b28e156202fdeb8db1cb49430084f994c",
+          "vendor/filament/filament/src/Pages/Page.php": "1ce72efa72f731de9c681f6cb428586fe703f75cb0db71779d79645bb014e3e5",
+          "vendor/filament/filament/resources/views/components/page/index.blade.php": "f008ef440aa811d39d08cae9dc040414464a3ba8111b4289ff19d4b89c5bde0c",
           "vendor/livewire/livewire/src/LivewireManager.php": "fc947ef755ae2c8fb8c11fa9cbee8f171460e38e0a4f1dd07881cbbd82f4af7f"
         }
       }
