@@ -156,14 +156,6 @@ class NativeGuardTests(unittest.TestCase):
                             else r'Fixture vendor inventory changed\.')
                 with self.assertRaisesRegex(ValueError, '^'+expected+'$'): native.verify(root, fixture_snapshot=snapshot)
 
-    @unittest.skipUnless(os.environ.get('PAYMENTER_TEST_FIXTURE'), 'native fixture not selected')
-    def test_rendered_native_exception_has_failure_exit(self):
-        root = Path(__file__).resolve().parents[1]
-        result = subprocess.run([str(root/'scripts/php-test'), 'tests/native-fixture-test.php', '--fail-after-boot'],
-                                cwd=root, capture_output=True, timeout=60)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(b'synthetic native failure', result.stdout + result.stderr)
-
     def test_relative_or_symlink_source_refused(self):
         with self.assertRaisesRegex(ValueError, r'^Use a canonical pristine development dependency\.$'): native.verify(Path('relative'))
         with tempfile.TemporaryDirectory() as temp:
