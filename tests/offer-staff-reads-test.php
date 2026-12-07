@@ -98,13 +98,14 @@ $component->set(['tableFilters.no_cost'=>['isActive'=>false],'tableFilters.count
 // Resolve the installed scheduler before this isolated writer replaces its container binding.
 \Paymenter\Extensions\Servers\Domains\Catalogue\OfferScheduler::routed();
 $staffWrites=new class($native,$bindings) extends \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites {public StaffCommands $commands;protected function catalogue():?StaffCommands{return $this->commands;}};$staffWrites->commands=$commands;app()->instance(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,$staffWrites);
-session()->forget('filament.notifications');
+fixtureNotifications();
 $m=new ReflectionMethod(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class,'write');
 // Reuse the mounted page: the guarded write is independent of the table's active filters.
 $editable=$component->instance();$m->invoke($editable,['choices'=>['com'=>'skip','missing'=>'skip']]);
-expect(collect(session('filament.notifications',[]))->contains(fn($n)=>$n['title']==="Couldn't save"&&str_contains($n['body'],'.missing')),'Page must report the missing row as well as saving its valid sibling');
-expect(!collect(session('filament.notifications',[]))->contains(fn($n)=>$n['title']==='Saved'),'A partially failed batch cannot report unqualified success');
-expect(collect(session('filament.notifications',[]))->contains(fn($n)=>$n['title']==='Partly saved'&&$n['body']==='.com is no longer for sale. Other TLDs were not saved. See the errors below.'),'A mixed batch identifies exactly the saved endings');
+$notices=collect(fixtureNotifications());
+expect($notices->contains(fn($n)=>$n['title']==="Couldn't save"&&str_contains($n['body'],'.missing')),'Page must report the missing row as well as saving its valid sibling');
+expect(!$notices->contains(fn($n)=>$n['title']==='Saved'),'A partially failed batch cannot report unqualified success');
+expect($notices->contains(fn($n)=>$n['title']==='Partly saved'&&$n['body']==='.com is no longer for sale. Other TLDs were not saved. See the errors below.'),'A mixed batch identifies exactly the saved endings');
 same(false,\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($t->fresh()->catalogue_intent)['sell'],'Valid sibling remains saved when reporting missing row');
 $actor->role()->first()->update(['permissions'=>[Staff::VIEW]]);$redacted=$source->page(collect([$t->fresh()]));
 foreach($redacted[$t->id]['prices'] as $price){expect(!array_key_exists('cost',$price),'Revoked cost permission redacts snapshot');}

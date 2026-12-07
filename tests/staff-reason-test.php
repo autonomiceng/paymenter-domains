@@ -63,7 +63,7 @@ foreach([new DomainException('PRIVATE-PROVIDER-SENTINEL'),new RuntimeException('
     $code=$error instanceof DomainException?'guard_refused':($error instanceof Illuminate\Database\Eloquent\ModelNotFoundException?'native_record_missing':'producer_failed');
     $refuse($op,'release',$code,'Reload the page and try again. Ref '.$code.'.');
     expect(!str_contains(json_encode($logs),'PRIVATE-')&&!str_contains(json_encode($logs),$error::class),'No exception message or class logged');
-    expect(!str_contains(json_encode(session()->get('filament.notifications',[])),'PRIVATE-'),'Raw exception text never shown');
+    expect(!str_contains(json_encode(fixtureNotifications()),'PRIVATE-'),'Raw exception text never shown');
 }
 app()->instance(StaffOperations::class,$service);
 $unknown=$held('staff-read-unknown-placeholder.com');$error=new RuntimeException('PRIVATE-READ-SENTINEL');

@@ -1,6 +1,7 @@
 <?php
 // Native package fixture; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/notification-fixture.php';
 // Deliberately no tests/bootstrap.php: its source-tree autoloader would mask missing ZIP files.
 require_once __DIR__.'/default-rule.php';
 require_once __DIR__.'/accounts.php';

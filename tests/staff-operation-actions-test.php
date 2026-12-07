@@ -162,7 +162,7 @@ foreach(['read','decrypt'] as $failure){
         if($failure==='read'){$readFailure=true;}else{DB::table('domains_operations')->where('id',$feedback->id)->update(['state'=>'rejected','funding'=>'broken ciphertext']);}
         throw new RuntimeException('Synthetic primary refund failure');
     });
-    session()->forget('filament.notifications');
+    fixtureNotifications();
     try{($refundAction->getActionFunction())(['review_key'=>'synthetic-feedback-key','reason'=>'Review failed refund feedback']);}
     finally{$readFailure=false;app()->instance(StaffOperations::class,$service);}
     Notification::assertNotified(Notification::make()->danger()->persistent()->title(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::FAILED)->body('Reload the page and try again. Ref producer_failed.'));

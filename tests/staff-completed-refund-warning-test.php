@@ -17,9 +17,9 @@ $action=collect(OperationActions::make($op,$stamp))->first(fn($a)=>$a->getName()
 $run($op,'refund');
 same('account_credit',$op->fresh()->funding['refund']['to'],'Account credit was recorded');
 same(null,OperationActions::refundPending($op->fresh(),'guard_refused'),'A completed credit needs no retry warning');
-session()->forget('filament.notifications');
+fixtureNotifications();
 ($action->getActionFunction())(['review_key'=>$ticket($op->fresh(),'refund'),'reason'=>'Old refund confirmation']);
-$messages=collect(session('filament.notifications',[]));
+$messages=collect(fixtureNotifications());
 expect($messages->isNotEmpty(),'The refused old click gives staff a notification');
 expect(!$messages->contains(fn($n)=>($n['title']??null)==='Cancelled, refund not finished'),'An old click never claims a completed refund is unfinished');
 

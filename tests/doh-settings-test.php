@@ -80,7 +80,7 @@ foreach (['::ffff:10.0.0.1','::ffff:127.0.0.1','::127.0.0.1','64:ff9b::a00:1','6
 Livewire::actingAs($staff)->test(Page::class)->mountAction('configure')->setActionData(['url' => DohEndpoint::URL, 'ip' => DohEndpoint::IP])->callMountedAction()->assertHasNoActionErrors()->assertNotified('Resolver saved');
 $nativeBefore = $nativeCalls;
 // The check result is a toast: its title is the whole message, including the time taken.
-$toasts = function (): array { $sent = new \Filament\Notifications\Livewire\Notifications; $sent->mount(); return $sent->notifications->map(fn($n) => (string) $n->getTitle())->values()->all(); };
+$toasts = static fn (): array => array_column(fixtureNotifications(), 'title');
 $page = Livewire::actingAs($staff)->test(Page::class)->callAction('check'); expect(preg_grep('/^Resolver works \(cloudflare-dns\.com, \d+ ms\)$/', $toasts()) !== [], 'Working check toast');
 same(1, $calls, 'Check is exactly one query');
 $response = new RuntimeException('PRIVATE-DETAIL');

@@ -145,14 +145,14 @@ same([$plus($before,$total),$sent+1,0,0],[$cash(),$mails(),$alerts($pair[0]),$al
 staffPanel();$billing=staffUser(['admin.invoices.view','admin.invoices.viewAny','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create']);
 Livewire::actingAs($billing)->test(EditInvoice::class,['record'=>$late->invoice_id])->fillForm(['status'=>'paid'])->call('save');
 same('cancelled',Invoice::whereKey($late->invoice_id)->value('status'),'Staff Paid does not reopen a closed order');Notification::assertNotified(NativeServiceRefusal::CLOSED_INVOICE);
-session()->forget('filament.notifications');
+fixtureNotifications();
 Livewire::actingAs($billing)->test(TransactionsRelationManager::class,['ownerRecord'=>Invoice::findOrFail($late->invoice_id),'pageClass'=>EditInvoice::class])->callTableAction('create',data:['amount'=>'0.10','fee'=>'0.00']);
 same('cancelled',Invoice::whereKey($late->invoice_id)->value('status'),'A payment staff record stays on the closed path');Notification::assertNotified(NativeServiceRefusal::CLOSED_INVOICE);
 // Under the balance core never saves the invoice; a payment that clears it saves it twice. Each gets one notice.
 $small=$new(placeholderComFixtureName('late-small-placeholder.com'),paid:false);$shut($small);
 foreach(['1.00',(string)bcsub((string)$small->amount,'1.00',2)]as$paying){
     Livewire::actingAs($billing)->test(TransactionsRelationManager::class,['ownerRecord'=>Invoice::findOrFail($small->invoice_id),'pageClass'=>EditInvoice::class])->callTableAction('create',data:['amount'=>$paying,'fee'=>'0.00']);
-    $shown=new Filament\Notifications\Livewire\Notifications;$shown->mount();same(1,$shown->notifications->filter(fn($n)=>$n->getTitle()===NativeServiceRefusal::CLOSED_INVOICE)->count(),'One closed-invoice notice for a payment of '.$paying);
+    same(1,collect(fixtureNotifications())->where('title',NativeServiceRefusal::CLOSED_INVOICE)->count(),'One closed-invoice notice for a payment of '.$paying);
 }
 same('cancelled',Invoice::whereKey($small->invoice_id)->value('status'),'Paying it off keeps it closed');
 
