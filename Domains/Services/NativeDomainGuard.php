@@ -143,9 +143,8 @@ final class NativeDomainGuard
         foreach (['items','adjustmentNotes','transactions'] as $relation) {
             $rows = $current->{$relation}()->orderBy('id')->lockForUpdate()->get(); $current->setRelation($relation,$rows); $invoice->setRelation($relation,$rows);
         }
-        if (StripeGateway::retainedReceipts($current) || $current->remaining > 0) {
-            self::refuseStatus('Available payments could not be verified to cover this invoice. Record payment or reconcile its payment history.');
-        }
+        if (StripeGateway::retainedReceipts($current)) { self::refuseStatus('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
+        if ($current->remaining > 0) { self::refuseStatus('Payments do not cover this invoice. Record the remaining payment or reconcile its payment history.'); }
     }
 
     private static function refuseStatus(string $message): never

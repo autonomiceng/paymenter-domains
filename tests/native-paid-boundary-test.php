@@ -52,18 +52,19 @@ $capture=function(Invoice $bill,int $amount)use(&$intents,$deliver):string {
         'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
     $deliver('payment_intent.succeeded',$intents[$id]);return $id;
 };
-foreach($paired?['native-funded','outside-return','late-closed']:['native-funded'] as $case){
+foreach($paired?['native-funded','outside-return','late-closed']:['native-funded','ae-unavailable'] as $case){
     [$bill,$host]=$mixed($case.'-paid-boundary-placeholder');$before=$effects($host);$events=count($paidEvents);
     $total=(int)round($bill->total*100);
     if(!$paired){
+        if($case==='ae-unavailable'){App\Models\Gateway::create(['name'=>'AE Stripe','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);App\Models\InvoiceTransaction::withoutEvents(fn()=>ExtensionHelper::addPayment($bill,'AeStripe',$total/100));}
         foreach([false,true] as $locked){try {$locked?DB::transaction(fn()=>$api($bill,'paid')):$api($bill,'paid');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){}
             same(['pending',$before,$events],[$bill->fresh()->status,$effects($host),count($paidEvents)],'Underfunded manual Paid must be refused without peer effects');}
-        echo "native case: underfunded manual Paid refused\n";}
+        if($case==='ae-unavailable'){same(1,$bill->transactions()->count(),'Retained receipt remains recorded');echo "native case: AE unavailable refused\n";continue;}echo "native case: underfunded manual Paid refused\n";}
     if($case==='late-closed'){
         DB::transaction(fn()=>$bill->update(['status'=>'cancelled']));$capture($bill,$total);
         same(['cancelled',1,$before,$events],[$bill->fresh()->status,$bill->transactions()->where('status','succeeded')->count(),$effects($host),count($paidEvents)],'Late capture retained without reopening or peer effects');
         echo "paired case: late-closed\n";continue;}
-    if($paired){$stale=$bill->fresh();auth()->login($staff);$edit=Livewire\Livewire::test(EditInvoice::class,['record'=>$bill->id]);auth()->login($user);}
+    $stale=$bill->fresh();if($paired){auth()->login($staff);$edit=Livewire\Livewire::test(EditInvoice::class,['record'=>$bill->id]);auth()->login($user);}
     if($case==='outside-return'){
         $id=$capture($bill,$total-400);
         $refund=['id'=>'re_fixtureOutside','payment_intent'=>$id,'amount'=>200,'currency'=>'usd','status'=>'pending','created'=>time()];
@@ -74,9 +75,10 @@ foreach($paired?['native-funded','outside-return','late-closed']:['native-funded
         same(2.0,(float)$bill->fresh()->remaining,'Confirmed return exposes actual debt');ExtensionHelper::addPayment($bill,null,2);
     }else{ExtensionHelper::addPayment($bill,null,$total/100);}
     same(['paid','active',$before[2]+3,$events+1],[$bill->fresh()->status,$host->fresh()->status,$credit(),count($paidEvents)],'Funded invoice processes both peers once');
-    if($paired){
-        $after=$effects($host);auth()->login($staff);$edit->set('data.status','paid')->call('save');$api($stale,'paid');auth()->login($user);
-        same([$after,$events+1],[$effects($host),count($paidEvents)],'Stale Edit and API cannot repeat Paid or peer effects');}
+    $after=$effects($host);
+    if($paired){auth()->login($staff);$edit->set('data.status','paid')->call('save');$api($stale,'paid');auth()->login($user);echo "paired case: stale Edit and API\n";}
+    else{try{DB::transaction(fn()=>$stale->update(['status'=>'paid']));}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){}}
+    same([$after,$events+1],[$effects($host),count($paidEvents)],'Stale status cannot repeat Paid or peer effects');
     echo ($paired?'paired':'native').' case: '.($case==='outside-return'?'mixed-funded':$case)."\n";
 }
 $nativeSuccessful=true;
