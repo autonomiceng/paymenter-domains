@@ -159,14 +159,18 @@ DB::table('domains_operations')->where('id',$earlyRenewal->id)->update(['policy'
 $clock->instant=new DateTimeImmutable('2027-10-17T23:58:00Z');app(RuntimeWork::class)->tick();
 foreach($expiryDebts as [$holding,$debt]){same('pending',$debt->fresh()->status,'Scheduled cleanup waits until expiry');}
 same(['cancelled','Early renewal not paid'],[$earlyDebt->fresh()->status,$earlyRenewal->fresh()->policy['unpaid_retirement']['reason']??null],'Scheduled work closes the early renewal');
-$clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');app(RuntimeWork::class)->tick();
+$clock->instant=new DateTimeImmutable('2027-10-18T00:00:00Z');$expiryVisits=[];
+Domain::retrieved(static function($d)use(&$expiryVisits,$clock){if(is_array($expiryVisits)&&in_array('expireUnpaid',array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,40),'function'),true)&&!isset($expiryVisits[$d->id])){
+    if(!$expiryVisits){$clock->instant=$clock->now()->modify('+781 seconds');}$expiryVisits[$d->id]=true;
+}});
+app(RuntimeWork::class)->tick();same([$expiryDebts[0][0]->id],array_keys($expiryVisits),'The current money row finishes, but the next domain cannot enter after the budget');$expiryVisits=null;
 foreach($expiryDebts as [$holding,$debt]){
     same('cancelled',$debt->fresh()->status,'Existing scheduled work cancels expired renewal debt');
     $retired=Operation::where('invoice_id',$debt->id)->sole();same('renewal_cancelled_unpaid',$retired->safe_code,'Scheduled work retains terminal proof');
     same('Domain expired',$retired->policy['unpaid_retirement']['reason'],'Scheduled cancellation is audited');
 }
 $closed=serialize(array_map(fn($pair)=>[$pair[1]->fresh()->getRawOriginal(),Operation::where('invoice_id',$pair[1]->id)->sole()->getRawOriginal()],$expiryDebts));
-$clock->instant=new DateTimeImmutable('2027-10-18T00:02:00Z');app(RuntimeWork::class)->tick();
+$clock->instant=$clock->now()->modify('+122 seconds');app(RuntimeWork::class)->tick();
 same($closed,serialize(array_map(fn($pair)=>[$pair[1]->fresh()->getRawOriginal(),Operation::where('invoice_id',$pair[1]->id)->sole()->getRawOriginal()],$expiryDebts)),'Repeated scheduled cancel is a no-op');
 // Independent producer successors survive cache loss; a slow holding leaves too little time for feed,
 // and a slow feed leaves too little time for another balance exchange.
