@@ -72,7 +72,7 @@ $tick();same('held',$transfer->fresh()->state,'A refused transfer keeps its hold
 
 // A form left open pays a closed order. Each path ends in credit for each payment, once, and nothing starts.
 Mail::fake();$paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
-AcquisitionRetirement::boot();app()->instance(Reminders::class,new Reminders($clock,$bindings));
+(new Paymenter\Extensions\Servers\Domains\Services\NativeDomainGuard(new Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices),$clock))->boot();AcquisitionRetirement::boot();app()->instance(Reminders::class,new Reminders($clock,$bindings));
 $mails=static fn()=>Mail::queued(DomainNotice::class)->filter(fn($m)=>$m->emailTemplate->key==='domains_domain_order_refunded')->count();
 $plus=static fn(string $cash,string ...$more)=>PricingRule::decimal(array_sum(array_map(PricingRule::minor(...),[$cash,...$more])));
 $alerts=static fn($op)=>DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','acquisition_late_money')->count();
