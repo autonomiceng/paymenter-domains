@@ -182,10 +182,10 @@ final readonly class AcquisitionRetirement
     /** Sweeps recover financial changes and missed native status observations. */
     public function inspect(int $id): void
     { $this->inspectObserved($id); }
-    /** Share financial observations across the sweep; every alert writer still rereads under its native locks. */
+    /** Share financial observations across the sweep; every alert writer still rereads under its native locks.
+     * Each ID is a closed-receipt row that already entered within the turn budget, so its inspection always finishes. */
     public function inspectMany(array $ids): void
     {
-        if(!FairDueScan::room()){return;}
         $observations=null;
         if(DB::transactionLevel()===0){
             try {
@@ -195,7 +195,7 @@ final readonly class AcquisitionRetirement
             }
             catch(\Throwable){ /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
         }
-        foreach($ids as $id){if(!FairDueScan::room()){break;}$this->inspectObserved((int)$id,$observations);}
+        foreach($ids as $id){$this->inspectObserved((int)$id,$observations);}
     }
     private function inspectObserved(int $id,?array $observations=null): void
     {
