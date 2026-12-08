@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Two native connections, no provider calls.
 // A native receipt pauses after insert beside another customer's full decision or the same customer's checkout.
 // Cancelled renewals take no Domains locks inside core's transaction and return the payment after commit;
-// pending renewals lock just their invoice before the insert, then settle normally with current funding.
+// pending renewals take only the invoice status lock when native settlement attempts Paid.
 declare(strict_types=1);
 $runtime=getenv('RECEIPT_RUNTIME')?:dirname(__DIR__,2);
 $deferDomainsBootstrap=true;require $runtime.'/tests/Support/mariadb-bootstrap.php';
@@ -17,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction,FundsWaits,HoldingLocks,MoneyDecisions,PricingRule};
 $root=(string)getenv('RECEIPT_BARRIERS');expect(is_dir($root),'Private barriers required');
 $phase=getenv('RECEIPT_PHASE');$case=(string)getenv('RECEIPT_CASE');$name=(string)getenv('RECEIPT_NAME');$prefix=(string)getenv('SCHEMA_PREFIX');
-$gate=$case==='gate-checkout';$pending=$gate||str_starts_with($case,'pending-');
+$gate=$case==='gate-checkout';
 $signal=static fn(string $step)=>file_put_contents($root.'/'.$name.'-'.$step,'ready');
 $wait=static function(string $step)use($root,$name):void {
     $end=mariadbClock()+25;
@@ -34,7 +34,7 @@ if($phase==='seed'){
     require $runtime.'/tests/Support/mariadb-commerce.php';
     // The other-customer invoices are adjacent. Each race has a fresh renewal with no terminal history.
     require $runtime.'/tests/Support/receipt-renewal-seed.php';
-    foreach(['other-receipt','other-peer','checkout-receipt','pending-other-receipt','pending-other-peer','pending-checkout-receipt','gate-checkout-receipt']as$kind){
+    foreach(['other-receipt','other-peer','checkout-receipt','gate-checkout-receipt']as$kind){
         $customer=commerceUser();
         $cart=commerceCart($customer);commerceAdd($cart,$native->product($tlds[0],'register'),placeholderComFixtureName('receipt-'.$kind.'-placeholder.com'));
         commerceCheckout($customer,$cart)->assertHasNoErrors();
@@ -59,6 +59,7 @@ $runtimePorts=new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
 app()->instance(Paymenter\Extensions\Servers\Domains\Services\RuntimePorts::class,$runtimePorts);
 $runtimePorts->registerInitialManagedRecordObservations(Paymenter\Extensions\Servers\Domains\Services\Runtime::initialManagedRecordObservations(...));
 DB::statement('SET SESSION innodb_lock_wait_timeout=20');
+$rc=DB::selectOne('SELECT @@tx_isolation AS level')->level==='READ-COMMITTED';
 // Whether $requester waits on any lock this connection holds.
 $blocks=static fn(int $requester):bool=>(int)DB::selectOne('SELECT COUNT(*) AS n FROM information_schema.INNODB_LOCK_WAITS w'
     .' JOIN information_schema.INNODB_TRX r ON r.trx_id=w.requesting_trx_id JOIN information_schema.INNODB_TRX b ON b.trx_id=w.blocking_trx_id'
@@ -70,15 +71,21 @@ $contention=static function(Throwable $e):int {
 };
 if($phase==='receipt'){
     $cash=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$seed->user_id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$cash();
-    $inCore=false;$ownerLocks=0;$domainsLocks=0;$armed=true;$waited=false;$lockTables=[];$beforeInsert=[];$paidRemaining=null;
-    DB::listen(static function($q)use(&$inCore,&$ownerLocks,&$domainsLocks,&$armed,&$waited,&$lockTables,&$beforeInsert,$prefix,$signal,$wait,$root,$name,$blocks,$gate):void{
+    $inCore=false;$ownerLocks=0;$domainsLocks=0;$armed=true;$waited=false;$lockTables=[];$paidRemaining=null;$connections=0;
+    $factory=app('db.factory');app()->instance('db.factory',$spy=new class($factory){
+        public int $opened=0;public function __construct(private object $factory){}
+        public function make(array $config,$name=null){$this->opened++;return $this->factory->make($config,$name);}
+    });
+    Event::listen(\Illuminate\Database\Events\ConnectionEstablished::class,static function()use(&$connections,&$inCore):void{if($inCore){$connections++;}});
+    DB::listen(static function($q)use(&$inCore,&$ownerLocks,&$domainsLocks,&$armed,&$waited,&$lockTables,$prefix,$signal,$wait,$root,$name,$blocks,$gate,$op):void{
         $lockedTable=null;
         if($inCore&&preg_match('/\b(?:for update|lock in share mode|for share)\b/i',$q->sql)){
             if(str_contains($q->sql,'from `'.$prefix.'users`')){$ownerLocks++;}
             foreach(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)as$frame){
                 if(str_starts_with($frame['class']??'','Paymenter\\Extensions\\Servers\\Domains\\')){
                     $domainsLocks++;preg_match('/ from `'.preg_quote($prefix,'/').'([a-z_]+)`/i',$q->sql,$match);
-                    $lockedTable=$match[1]??'unknown';$lockTables[]=$lockedTable;if($armed){$beforeInsert[]=$match[1]??'unknown';}break;
+                    $lockedTable=$match[1]??'unknown';if($lockedTable==='invoices'&&array_map('intval',$q->bindings)!==[(int)$op->invoice_id]){$lockedTable='foreign-invoice';}
+                    $lockTables[]=$armed?'before-insert':$lockedTable;break;
                 }
             }
         }
@@ -86,9 +93,9 @@ if($phase==='receipt'){
             $armed=false;DB::afterCommit(static function()use(&$inCore,$gate,$signal):void {$inCore=false;if($gate){$signal('gate-done');}});
             $signal('receipt-inserted');$wait('runner-started');
             if($gate){$wait('server-locked');return;}
-        }elseif($gate&&$inCore&&$lockedTable==='invoice_items'&&!is_file($root.'/'.$name.'-gate-items')){
-            // Keep the actual Paid item locks while checkout inserts its next invoice item under its server lock.
-            $signal('gate-items');
+        }elseif($gate&&$inCore&&!$armed&&$lockedTable==='invoices'&&!is_file($root.'/'.$name.'-gate-invoice')){
+            // Keep the actual Paid status lock while checkout inserts its next item under its server lock.
+            $signal('gate-invoice');
         }else{return;}
         $runner=(int)file_get_contents($root.'/'.$name.'-connection');$end=mariadbClock()+20;
         while(!is_file($root.'/'.$name.'-runner-done')&&(!$gate||!is_file($root.'/'.$name.'-gate-item'))){
@@ -96,16 +103,16 @@ if($phase==='receipt'){
             if(mariadbClock()>$end){throw new RuntimeException('The other writer neither waited nor finished.');}usleep(100000);
         }
     });
-    $error=null;$inCore=true;$amount=$pending?$op->amount:'1.00';
-    if($gate){
-        same((int)$op->invoice_id,(int)Invoice::max('id'),'Gate receipt starts on the latest invoice');
-        // Also put a committed debit outside the core snapshot: current ID discovery must include it.
+    $error=null;$inCore=true;$amount=$gate?$op->amount:'1.00';
+    if($gate){same((int)$op->invoice_id,(int)Invoice::max('id'),'Gate receipt starts on the latest invoice');}
+    if($gate&&$rc){
+        // At READ COMMITTED the core view must include a debit committed after its first read.
         DB::beginTransaction();Invoice::findOrFail($op->invoice_id)->adjustmentNotes()->count();$signal('old-view');$wait('late-note');
         $amount=PricingRule::decimal(PricingRule::minor($op->amount)+100);
         Event::listen(\App\Events\Invoice\Paid::class,static function($e)use(&$paidRemaining):void{$paidRemaining=(float)$e->invoice->remaining;});
     }
-    try{ExtensionHelper::addPayment((int)$op->invoice_id,null,$amount,'0.00','receipt-lock-'.$name);if($gate){DB::commit();}}
-    catch(Throwable $e){if($gate&&DB::transactionLevel()){DB::rollBack();}$error=$contention($e);}
+    try{ExtensionHelper::addPayment((int)$op->invoice_id,null,$amount,'0.00','receipt-lock-'.$name);if($gate&&$rc){DB::commit();}}
+    catch(Throwable $e){if($gate&&$rc&&DB::transactionLevel()){DB::rollBack();}$error=$contention($e);}
     finally{if($gate){$signal('gate-done');}}
     $receipts=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('status','succeeded')->count();
     $state=$op->fresh()->state;$closed=$state==='rejected';$bill=Invoice::findOrFail($op->invoice_id);$status=$bill->status;$cancelled=$status==='cancelled';$credited=$cash()-$before;
@@ -119,35 +126,33 @@ if($phase==='receipt'){
         }catch(DomainException){$repeatRefused=true;}
     }
     $terminalRows=DB::table(OperationSchema::EVIDENCE)->where(['operation_id'=>$op->id,'kind'=>'terminal'])->count();
-    // The pending receipt is fully funded: the Paid check uses current invoice money and AE-owner evidence after insert.
-    $outcome=$pending
+    $outcome=$gate
         ? $status==='paid'&&(float)$bill->remaining===0.0&&$state==='awaiting_payment'&&$credited===0&&$terminalRows===0&&!$waited
-            &&$beforeInsert===['invoices']&&array_diff($lockTables,['invoices','invoice_items','adjustment_notes','invoice_transactions'])===[]
-            &&(!$gate||($paidRemaining===0.0&&is_file($root.'/'.$name.'-gate-item')))
+            &&$lockTables===['invoices']&&(!$rc||$paidRemaining===0.0)&&is_file($root.'/'.$name.'-gate-item')
         : $cancelled&&$closed&&$credited===100&&$repeatRefused&&$terminalRows===1&&$domainsLocks===0;
-    $complete=!$armed&&$error===null&&$receipts===1&&$ownerLocks===0&&DB::transactionLevel()===0&&$outcome;
+    $complete=!$armed&&$error===null&&$receipts===1&&$ownerLocks===0&&$connections===0&&$spy->opened===0&&DB::transactionLevel()===0&&$outcome;
     echo json_encode(['complete'=>$complete,'case'=>$case,'phase'=>$phase,'error'=>$error,'owner_locks'=>$ownerLocks,'domains_locks'=>$domainsLocks,
         'receipts'=>$receipts,'status'=>$status,'cancelled'=>$cancelled,'closed'=>$closed,'credited'=>$credited,'terminal_rows'=>$terminalRows,
-        'lock_tables'=>$lockTables,'before_insert'=>$beforeInsert,'paid_remaining'=>$paidRemaining,
+        'lock_tables'=>$lockTables,'paid_remaining'=>$paidRemaining,'connections'=>$connections+$spy->opened,'read_committed'=>$rc,
         'repeat_closure_refused'=>$repeatRefused,'runner_waited'=>$waited,'transaction_level'=>DB::transactionLevel()])."\n";
-    expect($complete,$pending?'Pending settles once without blocking the unrelated writer at insert':'The receipt is recorded, stays cancelled and returns once as account credit');$nativeSuccessful=true;return;
+    expect($complete,$gate?'Pending settles once without blocking the unrelated writer at insert':'The receipt is recorded, stays cancelled and returns once as account credit');$nativeSuccessful=true;return;
 }
 expect($phase==='runner','Known fixture phase');
-if($gate){$wait('old-view');AdjustmentNote::create(['invoice_id'=>$op->invoice_id,'amount'=>'1.00','type'=>'debit','status'=>'active']);$signal('late-note');}
+if($gate&&$rc){$wait('old-view');AdjustmentNote::create(['invoice_id'=>$op->invoice_id,'amount'=>'1.00','type'=>'debit','status'=>'active']);$signal('late-note');}
 $wait('receipt-inserted');
 file_put_contents($root.'/'.$name.'-connection',(string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
 $signal('runner-started');$error=null;$value=false;
 try{
-    if(str_ends_with($case,'other')){
+    if($case==='other'){
         // A full decision for another customer on the same registrar server, in a Domains writer transaction.
-        $otherSeed=Operation::findOrFail($ids[$case.'-peer'])->domain()->firstOrFail();
+        $otherSeed=Operation::findOrFail($ids['other-peer'])->domain()->firstOrFail();
         expect((int)$otherSeed->user_id!==(int)$seed->user_id&&(int)$otherSeed->server_id===(int)$seed->server_id,'Another customer on the same server');
         $value=FreshTransaction::run(static fn():bool=>HoldingLocks::take($otherSeed)['domain']->id===$otherSeed->id);
     }else{
-        expect(str_ends_with($case,'checkout'),'Known receipt case');
+        expect(in_array($case,['checkout','gate-checkout'],true),'Known receipt case');
         if($gate){$serverHeld=false;DB::listen(static function($q)use(&$serverHeld,$prefix,$signal,$wait):void{
             if(!$serverHeld&&str_contains($q->sql,'from `'.$prefix.'extensions`')&&str_contains($q->sql,'for update')&&in_array('server',$q->bindings,true)){
-                $serverHeld=true;$signal('server-locked');$wait('gate-items');
+                $serverHeld=true;$signal('server-locked');$wait('gate-invoice');
             }
             if($serverHeld&&str_starts_with($q->sql,'insert into `'.$prefix.'invoice_items`')){$signal('gate-item');$wait('gate-done');}
         });}

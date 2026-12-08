@@ -96,6 +96,9 @@ def run(*, exercise=None):
     try:
         for sig in previous:
             signal.signal(sig, terminate)
+        isolation = {'0': 'REPEATABLE-READ', '1': 'READ-COMMITTED'}.get(os.environ.get('DOMAINS_MARIADB_READ_COMMITTED', '0'))
+        if isolation is None: raise ValueError('DOMAINS_MARIADB_READ_COMMITTED must be 0 or 1.')
+        receipt['isolation'] = isolation
         docker = shutil.which('docker')
         if not docker:
             receipt['skipped'] = 'Docker unavailable.'; return receipt
@@ -157,7 +160,8 @@ def run(*, exercise=None):
         start = command('start', [docker, 'run', '--pull=never', '--rm', '-d', '--name', container,
             '--label', 'domains-schema-rehearsal='+owner, '--network', 'none', '--memory=512m', '--cpus=1',
             '--tmpfs', '/var/lib/mysql', '-v', str(sock)+':/run/mysqld', '-e', 'MARIADB_ROOT_PASSWORD', image_id,
-            '--skip-networking', '--socket=/run/mysqld/mysqld.sock', '--innodb-buffer-pool-size=64M'])
+            '--skip-networking', '--socket=/run/mysqld/mysqld.sock', '--innodb-buffer-pool-size=64M',
+            '--transaction-isolation='+isolation, '--binlog-format=ROW'])
         container_id = start.stdout.decode().strip()
         if not re.fullmatch('[a-f0-9]{64}', container_id):
             container_id = None; raise ValueError('Owned immutable container ID unavailable.')
@@ -173,6 +177,9 @@ def run(*, exercise=None):
             if time.monotonic() > ready_by:
                 raise RuntimeError('MariaDB socket not ready.')
             time.sleep(0.5)
+        actual = command('isolation', sql+['--batch', '--skip-column-names', '-e', 'SELECT @@tx_isolation'])
+        if actual.stdout.decode().strip() != isolation:
+            raise RuntimeError('MariaDB did not start at the requested isolation level.')
         for index, prefix in enumerate(['', 'p']):
             work = scratch/('work-'+str(index))
             work.mkdir(mode=0o700)

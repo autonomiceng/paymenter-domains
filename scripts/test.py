@@ -737,7 +737,7 @@ def main(*, launch=False):
             env.update(PAYMENTER_TEST_PHP=str(binary), PAYMENTER_TEST_CURL_EXTENSION=str(extension))
         if 'mariadb' in selected:
             mariadb, docker_daemon = test_workers.mariadb_environment(os.environ)
-            env.update(mariadb)
+            env.update(mariadb, DOMAINS_MARIADB_READ_COMMITTED=os.environ.get('DOMAINS_MARIADB_READ_COMMITTED','0'))
         if fixture:
             env.update(PAYMENTER_TEST_FIXTURE=str(fixture), PAYMENTER_TEST_NATIVE_EXTENSIONS=str(extension.parent),
                        LD_LIBRARY_PATH=str(runtime/'usr/lib/x86_64-linux-gnu'))
