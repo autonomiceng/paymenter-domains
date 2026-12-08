@@ -10,7 +10,7 @@ use App\Models\{Credit, Invoice, Service};
 use Illuminate\Support\Facades\{DB, Event, Http};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 $paired = defined('NATIVE_PAID_PAIR');if ($paired) { require __DIR__.'/Support/ae-pair.php'; $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']); } else { echo "boot mode: native-only\n"; }
-config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create']);$hosting=commerceHosting();
+config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.domains.view','admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create']);$hosting=commerceHosting();
 $mixed=function(string $name)use($user,$product,$hosting):array {
     $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName($name.'.com'));
     $cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
@@ -77,13 +77,17 @@ foreach($paired?['native-funded','outside-return','late-closed']:['native-funded
             Livewire\Livewire::actingAs($staff)->test(App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager::class,['ownerRecord'=>$bill,'pageClass'=>EditInvoice::class])->callTableAction('create',data:['gateway'=>['name'=>$ae->id],'amount'=>$total/100,'fee'=>'0.00'])->assertHasNoTableActionErrors();
             if($bill->transactions()->exists()){same($ae->id,$bill->transactions()->sole()->gateway_id,'Staff selected the installed gateway');}
             same(['pending',0,$before,$events],[$bill->fresh()->status,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Unavailable owner refuses the staff receipt before peer processing');
-            auth()->login($user);DB::table('extensions')->where('id',$ae->id)->update(['deleted_at'=>now()]);
-            try{ExtensionHelper::addPayment($bill,null,$total/100);}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){}
-            same(['pending',0,$before,$events],[$bill->fresh()->status,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Deleted owner still prevents native-only Paid');
-            DB::table('extensions')->where('id',$ae->id)->update(['deleted_at'=>null]);App\Models\InvoiceTransaction::withoutEvents(fn()=>ExtensionHelper::addPayment($bill,'AeStripe',$total/100));}
+            auth()->login($user);$notices=App\Models\Notification::where('user_id',$staff->id)->count();$error=null;
+            try{ExtensionHelper::addPayment($bill,null,$total/100);}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){$error=$e->getStatusCode();}
+            $recorded=[$error,$bill->fresh()->status,$bill->transactions()->count(),$effects($host),count($paidEvents)];echo 'unbooted owner: '.json_encode($recorded)."\n";
+            same([null,'pending',1,$before,$events],$recorded,'Unavailable owner vetoes Paid but keeps the captured payment');
+            expect(App\Models\Notification::where('user_id',$staff->id)->count()>$notices,'Staff get a notice to reconcile the retained payment');
+            DB::table('extensions')->where('id',$ae->id)->update(['deleted_at'=>now()]);ExtensionHelper::addPayment($bill,null,1);
+            same(['pending',2,$before,$events],[$bill->fresh()->status,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Deleted owner still prevents native-only Paid without losing payment');
+            DB::table('extensions')->where('id',$ae->id)->update(['deleted_at'=>null]);}
         foreach([false,true] as $locked){try {$locked?DB::transaction(fn()=>$api($bill,'paid')):$api($bill,'paid');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){}
             same(['pending',$before,$events],[$bill->fresh()->status,$effects($host),count($paidEvents)],'Underfunded manual Paid must be refused without peer effects');}
-        if($case==='ae-unavailable'){same(1,$bill->transactions()->count(),'Retained receipt remains recorded');echo "native case: AE unavailable refused\n";continue;}echo "native case: underfunded manual Paid refused\n";}
+        if($case==='ae-unavailable'){same(2,$bill->transactions()->count(),'Retained receipts remain recorded');echo "native case: AE unavailable refused\n";continue;}echo "native case: underfunded manual Paid refused\n";}
     if($case==='late-closed'){
         DB::transaction(fn()=>$bill->update(['status'=>'cancelled']));$capture($bill,$total);
         same(['cancelled',1,$before,$events],[$bill->fresh()->status,$bill->transactions()->where('status','succeeded')->count(),$effects($host),count($paidEvents)],'Late capture retained without reopening or peer effects');

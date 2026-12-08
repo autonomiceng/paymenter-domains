@@ -23,10 +23,10 @@ final readonly class StripeGateway
         }
         return false;
     }
-    public static function paidOwnerPresent(\App\Models\Invoice $invoice, ?\Illuminate\Database\Connection $read=null): bool
-    { $read ??= \Illuminate\Support\Facades\DB::connection(); return $read->table((new Gateway)->getTable())->useWritePdo()->where('type','gateway')->where('extension','AeStripe')->exists()
-        || ($read->getSchemaBuilder()->hasTable('ae_stripe_receipts')
-            && $read->table('ae_stripe_receipts')->useWritePdo()->where('invoice_id',$invoice->id)->exists()); }
+    public static function paidOwnerPresent(\App\Models\Invoice $invoice): bool
+    { return Gateway::withTrashed()->where('extension','AeStripe')->useWritePdo()->exists()
+        || (\Illuminate\Support\Facades\Schema::hasTable('ae_stripe_receipts')
+            && \Illuminate\Support\Facades\DB::table('ae_stripe_receipts')->useWritePdo()->where('invoice_id',$invoice->id)->exists()); }
     private static function resolve(Gateway $row): object
     { return self::known($row)?ExtensionHelper::getExtension('gateway',$row->extension,$row->settings):throw new \DomainException('Unknown receipt owner.'); }
     public static function checked(Gateway $row): self
