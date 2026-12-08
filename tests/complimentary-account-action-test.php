@@ -13,7 +13,7 @@ $staff=staffUser(['admin.domains.fund']);$plain=staffUser(['admin.users.update']
 $line=static fn($actor,int $target)=>Livewire::actingAs($actor)->test(ComplimentaryAccountSetting::class,['customer'=>$target]);
 // The last change as the next confirm shows it.
 $last=static function($test)use($user):string {$on=(bool)(ComplimentaryAccounts::current($user->id)['enabled']??false);return $test->instance()->{$on?'turnOffAction':'turnOnAction'}()->getModalDescription()->toHtml();};
-$rows=static fn()=>DB::table('settings')->where('key','domains_complimentary_account')->orderBy('id')->get()->map(static fn($row)=>(array)$row)->all();
+$rows=static fn()=>DB::table('domains_complimentary_accounts')->orderBy('id')->get()->map(static fn($row)=>(array)$row)->all();
 $refused=static function(callable $write,string $message):void {
     try{$write();}catch(DomainException $e){same($message,$e->getMessage(),'Refusal: '.$message);return;}
     throw new RuntimeException('Expected refusal: '.$message);

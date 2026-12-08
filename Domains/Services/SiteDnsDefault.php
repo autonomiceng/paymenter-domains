@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
-use App\Models\{Setting,User};
+use App\Models\User;
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Dns\RoutingProfile;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,DnsTemplate};
@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites;
 /** The DNS template selected for new registrations. */
 final class SiteDnsDefault
 {
-    public const KEY='domains_site_dns_template';
+    public const KEY='site_dns_template';
     public const MANAGE='admin.domains.settings.new_domain_dns';
     public const NONE='New domains have no nameservers to use. Choose a template in Domains > DNS templates.';
     public const MISSING='Default nameservers are Missing. '.self::NONE;
@@ -23,8 +23,7 @@ final class SiteDnsDefault
     { return BusinessSetting::row(self::KEY,$lock); }
     private static function reference(?object $row): ?int
     {
-        if($row?->type!=='string' || $row->encrypted){return null;}
-        $value=$row->value;
+        $value=$row?->value;
         if(!is_string($value)||!ctype_digit($value)){return null;}
         $id=(int)$value;
         return $id>0 && (string)$id===ltrim($value,'0')?$id:null;
@@ -61,8 +60,6 @@ final class SiteDnsDefault
     {
         Cache::lock('domains-site-dns-default',30)->block(5,static function():bool {
             return DB::transaction(static function():bool {
-                Setting::where('settingable_type',(new \App\Models\Server)->getMorphClass())->where('key','domains_new_domain_dns_template')
-                    ->whereIn('settingable_id',\App\Models\Server::where('extension','Domains')->select('id'))->delete();
                 BusinessSetting::lock();
                 if(self::row(true)!==null){return false;} // Deployment changes never move a saved choice.
                 $names=config('domains.site_dns_default.nameservers');

@@ -24,7 +24,7 @@ foreach([
 ] as [$key,$value,$cause,$encrypted]){
     $saved=fixtureBusinessRaw($key);
     try{
-        fixtureBusinessChoice($key,$encrypted?'synthetic-invalid-ciphertext':$value,'array',$encrypted);
+        fixtureBusinessChoice($key,$encrypted?'synthetic-invalid-ciphertext':$value,$encrypted);
         $raw=fixtureBusinessSettings()->orderBy('id')->get()->toJson();$expected=array_map(static fn($t)=>$t->id,$tlds);if($cause==='card_fee'){$expected[]=$custom->id;}
         $matrix=$list->read();same($expected,array_column($matrix['skipped'],'id'),'Each affected TLD has an explicit shared-settings omission: '.$cause);
         same($cause==='card_fee'?[]:[$custom->id],array_column($matrix['rows'],'id'),'A custom rule does not depend on an unreadable default');
@@ -32,7 +32,7 @@ foreach([
         $omitted=$source->omissions(Tld::orderBy('id')->get());same(count($expected),count($omitted),'Off-page omissions use the same settings validation');
         Livewire::actingAs($actor)->test(WhatYouSell::class)->filterTable('for_sale',false)->assertSuccessful()->assertSee('Prices left out')->assertSee('Fix it in Default pricing at the top of this page.');
         same($raw,fixtureBusinessSettings()->orderBy('id')->get()->toJson(),'Recovery reads retain corrupt settings bytes');same($before,$snapshot(),'Recovery reads change no prices, intent or finance');
-    }finally{if ($saved === null) { fixtureClearBusinessChoice($key); } else { fixtureBusinessSettings()->where('key', $key)->update($saved); }}
+    }finally{if ($saved === null) { fixtureClearBusinessChoice($key); } else { fixtureBusinessChoice($key, $saved, true); }}
 }
 same(0,$reads->calls,'Recovery makes no provider calls');
 $nativeSuccessful=true;echo "Shared pricing recovery keeps staff pages open without inventing prices\n";

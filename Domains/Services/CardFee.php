@@ -12,7 +12,7 @@ final class CardFee
     public const DEFAULT=['percent'=>'2.90','fixed'=>'0.30'];
     /** Reads a saved rule's own fields: no valid markup is refused with this fee. */
     public const NONE=['percent'=>'0.00','fixed'=>'0.00'];
-    public const KEY='domains_card_fee';
+    public const KEY='card_fee';
     /** Refusal for an entered fee out of range or malformed; staff text keys on this constant. */
     public const INVALID='Enter a card fee below 100% and a fixed amount from 0 to 100000.';
     public static function validate(array $fee): array

@@ -72,7 +72,7 @@ foreach(['broken ciphertext',Illuminate\Support\Facades\Crypt::encryptString('nu
         ->assertSee(\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::UNREADABLE)->assertDontSee('No changes yet');
 }
 (clone $reminder)->where('id',$last->id)->update(['details'=>$last->details]);
-\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::settings()->where('settingable_id',$server)->delete();
+\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::accounts()->where('server_id',$server)->update(['reminder_revision'=>null]);
 $afterRemoval=TldFacts::accountHistory($server);
 same($reminderRows,array_values(array_filter($afterRemoval,fn($r)=>str_starts_with($r['change'],'Reminder '))),'Reminder events and their details survive schedule removal');
 same(['Synthetic newest','Reminder emails turned off','Synthetic oldest','Synthetic invalid'],array_column($selected,'change'),'Parsed event times sort newest first with invalid times last');

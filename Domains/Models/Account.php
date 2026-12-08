@@ -21,8 +21,13 @@ class Account extends Model
     protected $hidden = ['profile_index_key', 'account_fingerprint', 'stable_identity', 'identity_fingerprint', 'live_site', 'catalogue_defaults', 'balance_observation', ...self::CHECKPOINT];
     protected $casts = ['profile_index_key' => 'encrypted', 'stable_identity' => 'encrypted', 'processing_enabled' => 'boolean', 'balance_observation' => 'array'];
 
+    /** One account row per registrar, environment and canonical login. */
+    public static function identity(string $registrar, string $environment, #[\SensitiveParameter] string $identity): string
+    { return hash('sha256', json_encode([$registrar, $environment, $identity], JSON_THROW_ON_ERROR)); }
+
+    /** Staff call caps are a runaway guard, not account authority, so editing them never invalidates a review. */
     public function authorityStampAttributes(): array
-    { return array_diff_key($this->getRawOriginal(), array_fill_keys([...self::CHECKPOINT, 'balance_observation', 'updated_at'], true)); }
+    { return array_diff_key($this->getRawOriginal(), array_fill_keys([...self::CHECKPOINT, 'balance_observation', 'updated_at', 'call_limits'], true)); }
 
     /** @internal AccountBindings only, after provider verification, explicit OTE enrollment or site/processing guards.
      * This narrow synchronous scope is not exposed through native forms or mass assignment.
@@ -49,7 +54,7 @@ class Account extends Model
             $binding = new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding($account->registrar_key,
                 (int) $account->server_id, \Paymenter\Extensions\Servers\Domains\Data\Environment::from($account->environment), $account->stable_identity);
             $account->account_fingerprint = $binding->fingerprint;
-            $account->identity_fingerprint = hash('sha256', json_encode([$account->registrar_key, $account->environment, $account->stable_identity], JSON_THROW_ON_ERROR));
+            $account->identity_fingerprint = self::identity($account->registrar_key, $account->environment, $account->stable_identity);
             if ($account->processing_enabled || $account->live_site !== null) { throw new \DomainException('New account processing and live site must start disabled.'); }
         });
         static::updating(static function (self $account): void {

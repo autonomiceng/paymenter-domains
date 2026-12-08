@@ -1,18 +1,17 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Services\BusinessSetting;
 
 function fixtureBusinessSettings(): \Illuminate\Database\Query\Builder
-{ return DB::table('settings')->where('settingable_type', BusinessSetting::class)->where('settingable_id', 0); }
+{ return DB::table('domains_business_choices'); }
 
-/** Privileged fixture setup also permits damaged retained values, without invoking the staff writer. */
-function fixtureBusinessChoice(string $key,mixed $value,string $type='array',bool $encrypted=false): void
+/** Privileged fixture setup also permits unreadable saved bytes ($raw), without invoking the staff writer. */
+function fixtureBusinessChoice(string $key,mixed $value,bool $raw=false): void
 {
-    fixtureBusinessSettings()->updateOrInsert(['key' => $key, 'settingable_type' => BusinessSetting::class, 'settingable_id' => 0],
-        ['type' => $type, 'encrypted' => $encrypted, 'value' => $type==='array'&&!$encrypted ? json_encode($value, JSON_THROW_ON_ERROR) : $value]);
+    fixtureBusinessSettings()->insertOrIgnore(['id' => 1]);
+    fixtureBusinessSettings()->where('id', 1)->update([$key => $raw ? $value : json_encode($value, JSON_THROW_ON_ERROR)]);
 }
-function fixtureBusinessRaw(string $key): ?array
-{ $row = fixtureBusinessSettings()->where('key', $key)->first(['type','encrypted','value']); return $row === null ? null : (array) $row; }
+function fixtureBusinessRaw(string $key): ?string
+{ return fixtureBusinessSettings()->where('id', 1)->value($key); }
 function fixtureClearBusinessChoice(string $key): void
-{ fixtureBusinessSettings()->where('key', $key)->delete(); }
+{ fixtureBusinessSettings()->where('id', 1)->update([$key => null]); }

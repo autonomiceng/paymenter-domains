@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use App\Models\{Setting,User};
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
@@ -14,10 +14,10 @@ final class ComplimentaryAccounts
     public static function current(int $user,bool $lock=false):?array
     {
         if($lock&&DB::transactionLevel()<1){throw new \LogicException('Current funding requires the owner transaction.');}
-        return Setting::where(self::scope($user))->when($lock,fn($q)=>$q->lockForUpdate())->first()?->value;
+        $row=DB::table('domains_complimentary_accounts')->where('user_id',$user)->when($lock,fn($q)=>$q->lockForUpdate())->first();
+        return $row===null?null:['revision'=>(int)$row->revision,'user_id'=>(int)$row->user_id,'enabled'=>(bool)$row->enabled,
+            'actor'=>(int)$row->actor_id,'reason'=>$row->reason,'at'=>gmdate(DATE_ATOM,(int)$row->changed_at)];
     }
-    private static function scope(int $user):array
-    {return ['settingable_type'=>(new User)->getMorphClass(),'settingable_id'=>$user,'key'=>'domains_complimentary_account'];}
     public static function changes(?array $setting,bool $enabled):bool
     {return ($setting['enabled']??false)!==$enabled;}
     /** $seen is the setting revision shown at confirmation (0 when never set). */
@@ -32,8 +32,8 @@ final class ComplimentaryAccounts
             $current=self::current($user,true);$revision=$current['revision']??0;
             if($seen!==null&&$revision!==$seen){throw new ComplimentaryAccountChanged('Complimentary domains changed after this opened');}
             if(!self::changes($current,$enabled)){return;}
-            Setting::updateOrCreate(self::scope($user),['type'=>'array','encrypted'=>false,'value'=>['revision'=>$revision+1,'user_id'=>$user,'enabled'=>$enabled,
-                'actor'=>(int)$staff->id,'reason'=>$reason,'at'=>$clock->now()->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM)]]);
+            DB::table('domains_complimentary_accounts')->updateOrInsert(['user_id'=>$user],['revision'=>$revision+1,'enabled'=>$enabled,
+                'actor_id'=>(int)$staff->id,'reason'=>$reason,'changed_at'=>$clock->now()->getTimestamp()]);
             self::audit($users->firstWhere('id',$user),$enabled,$reason);
             // Dedicated audited transition. No core service price or funded operation is rewritten.
             Domain::where('user_id',$user)->update(['price_mode'=>$enabled?'complimentary':'standard']);

@@ -119,9 +119,9 @@ $readOnly=static function(Account $account,string $detail,string $hidden,\Paymen
     same([],$dns['links'],'A read-only New domains use row offers no Change');
     unset($dns,$page);gc_collect_cycles();gc_mem_caches();
 };
-fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$thirteen->id,'string');
+fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$thirteen->id);
 $readOnly($enom,'Enom takes 2 to 12 nameservers. '.SiteDnsDefault::ASK,'Update this DNS template or choose another one.',\Paymenter\Extensions\Servers\Domains\Presentation\State::NeedsReview);
-config(['domains.site_dns_default.nameservers'=>[]]);fixtureBusinessChoice(SiteDnsDefault::KEY,'','string');
+config(['domains.site_dns_default.nameservers'=>[]]);fixtureBusinessChoice(SiteDnsDefault::KEY,'');
 $readOnly($silo,'New registrations have no site-default nameservers. NameSilo needs explicit nameservers before an order can be sent. '.SiteDnsDefault::ASK,'Choose one in Domains > DNS templates.',\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet);
 $readOnly($enom,'New registrations have no site-default nameservers. '.SiteDnsDefault::ASK,'NameSilo needs explicit nameservers',\Paymenter\Extensions\Servers\Domains\Presentation\State::NotSet);
 $nativeSuccessful=true;echo "DNS default compatibility after registrar connection passed.\n";

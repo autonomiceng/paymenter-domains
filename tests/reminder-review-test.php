@@ -9,11 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ReminderSchedules,ReminderTem
 [$d]=$make(placeholderComFixtureName('disabled-alert-placeholder.com'),false);$d->update(['provider_expires_at'=>null]);
 same(false,$reminders->remind($d->id),'Disabled delivery still inspects');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','unknown_expiry')->exists(),'Disabled schedule gets expiry alert');
-$enable();[$d]=$make(placeholderComFixtureName('binding-drift-placeholder.com'));
-$old=fixtureReminderPolicy($d->server_id);fixtureReminderPolicy($d->server_id,['account_fingerprint'=>str_repeat('b',64)]);
-same(false,$reminders->remind($d->id),'Binding drift blocks customer notice');
-expect(DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','schedule_binding')->exists(),'Binding drift alerts staff');
-expect(in_array($d->id,iterator_to_array(ReminderSchedules::next($clock->now()->getTimestamp()),false),true),'Inspection cursor sees current holdings despite drift');fixtureReminderPolicy($d->server_id,['account_fingerprint'=>$old->account_fingerprint]);
+$enable();
 [$d]=$make(placeholderComFixtureName('complimentary-notice-placeholder.com'),false);DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'complimentary']);
 $clock->instant=new DateTimeImmutable('2027-09-18T12:00:00Z');expect($reminders->remind($d->id),'Complimentary month-out has no invoice promise');
 $clock->instant=new DateTimeImmutable('2027-10-05T12:00:00Z');same(false,$reminders->remind($d->id),'No false invoice alert for complimentary pricing');

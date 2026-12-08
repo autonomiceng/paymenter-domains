@@ -61,7 +61,6 @@ final class DomainDecisions
         'held_obligation'=>['Renewal','warning'],
         'invalid_invoice'=>['Renewal','warning'],
         'credit_notice_overdue'=>['Renewal','warning'],
-        'schedule_binding'=>['Renewal','warning'],
         'delivery_uncertain'=>['Renewal','warning'],
         'template_failed'=>['Renewal','warning'],
         'reminder_failed'=>['Renewal','warning'],

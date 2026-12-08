@@ -8,19 +8,18 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-/** New connections enroll with reminder delivery enabled. */
+/** New connections enroll with reminder delivery enabled. The schedule lives on the account row. */
 final class ReminderSchedules
 {
-    public const KEY='domains_reminder_schedule';
-    public static function settings(): \Illuminate\Database\Query\Builder
-    {return DB::table('settings')->where('settingable_type',(new Server)->getMorphClass())->where('key',self::KEY);}
+    /** Accounts enrolled in reminders. */
+    public static function accounts(): \Illuminate\Database\Query\Builder
+    {return DB::table('domains_accounts')->whereNotNull('reminder_revision');}
     public static function read(int $server,bool $lock=false): ?object
     {
-        $r=self::settings()->where('settingable_id',$server)->when($lock,fn($q)=>$q->lockForUpdate())->first();
-        if(!$r){return null;}
-        $v=json_decode((string)$r->value,true);
-        return (object)(is_array($v)&&is_string($v['account_fingerprint']??null)&&is_bool($v['enabled']??null)&&is_int($v['revision']??null)
-            &&is_string($v['before_days']??null)&&is_string($v['after_days']??null)?$v:['enabled'=>false,'account_fingerprint'=>null,'revision'=>null,'before_days'=>'','after_days'=>'']);
+        $r=self::accounts()->where('server_id',$server)->when($lock,fn($q)=>$q->lockForUpdate())
+            ->first(['reminder_revision','reminders_enabled','reminder_before_days','reminder_after_days']);
+        return $r?(object)['revision'=>(int)$r->reminder_revision,'enabled'=>(bool)$r->reminders_enabled,
+            'before_days'=>(string)$r->reminder_before_days,'after_days'=>(string)$r->reminder_after_days]:null;
     }
     public const DEFAULT_BEFORE = [1, 7, 30, 60];
     public const DEFAULT_AFTER = [3];
@@ -48,10 +47,8 @@ final class ReminderSchedules
         OperationClaims::outside();
         DB::transaction(function()use($serverId):void {
             Server::whereKey($serverId)->lockForUpdate()->firstOrFail();$a=Account::where('server_id',$serverId)->lockForUpdate()->firstOrFail();
-            $row=self::read($serverId,true);
-            if($row&&$row->account_fingerprint!==$a->account_fingerprint){throw new \DomainException('Reminder account changed.');}
-            if(!$row){DB::table('settings')->insert(['settingable_type'=>(new Server)->getMorphClass(),'settingable_id'=>$serverId,'key'=>self::KEY,'type'=>'string',
-                'value'=>json_encode(['account_fingerprint'=>$a->account_fingerprint,'revision'=>1,'enabled'=>true,'before_days'=>json_encode(self::DEFAULT_BEFORE),'after_days'=>json_encode(self::DEFAULT_AFTER)],JSON_THROW_ON_ERROR)]);}
+            if($a->reminder_revision===null){DB::table('domains_accounts')->where('id',$a->id)->update(['reminder_revision'=>1,'reminders_enabled'=>true,
+                'reminder_before_days'=>json_encode(self::DEFAULT_BEFORE),'reminder_after_days'=>json_encode(self::DEFAULT_AFTER)]);}
         });
     }
     public static function save(User $actor,int $serverId,int $revision,bool $enabled,string $before,string $after,string $reason):void
@@ -62,14 +59,15 @@ final class ReminderSchedules
             $u=User::whereKey($actor->id)->lockForUpdate()->firstOrFail();$role=$u->role()->lockForUpdate()->first();$u->setRelation('role',$role);
             if(!$u->hasPermission(Staff::VIEW)||!$u->hasPermission(Staff::POLICY)){throw new \DomainException('Reminder policy permission required.');}
             $s=Server::whereKey($serverId)->lockForUpdate()->firstOrFail();$account=Account::where('server_id',$serverId)->lockForUpdate()->firstOrFail();
-            $q=self::settings()->where('settingable_id',$serverId);$old=self::read($serverId,true);
-            if(!$old||$s->extension!=='Domains'||$old->account_fingerprint!==$account->account_fingerprint||(int)$old->revision!==$revision){throw new \DomainException('Reload the reminder schedule.');}
+            $old=self::read($serverId,true);
+            if(!$old||$s->extension!=='Domains'||$old->revision!==$revision){throw new \DomainException('Reload the reminder schedule.');}
             if(self::storedDays($old->before_days)===null||self::storedDays($old->after_days)===null){throw new \DomainException('Reload the reminder schedule.');}
             $next=['enabled'=>$enabled,'before_days'=>json_encode($b),'after_days'=>json_encode($a)];
             $entry=['actor_id'=>(int)$u->id,'reason'=>$reason,'at'=>now()->utc()->format(DATE_ATOM),'revision'=>$revision+1,
                 'before'=>['enabled'=>(bool)$old->enabled,'before_days'=>$old->before_days,'after_days'=>$old->after_days],'after'=>$next];
             Audit::append((int)$s->id,'reminders',$entry);
-            $q->update(['value'=>json_encode([...((array)$old),...$next,'revision'=>$revision+1],JSON_THROW_ON_ERROR)]);
+            DB::table('domains_accounts')->where('id',$account->id)->update(['reminder_revision'=>$revision+1,'reminders_enabled'=>$enabled,
+                'reminder_before_days'=>$next['before_days'],'reminder_after_days'=>$next['after_days']]);
         });
     }
     public static function next(int|\Paymenter\Extensions\Servers\Domains\Contracts\Clock $now,int $limit=25,int $accounts=1): \Generator

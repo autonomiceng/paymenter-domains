@@ -14,13 +14,13 @@ final class DnsTemplateWrites
 {
     public const VIEW='admin.domains.dns.view',MANAGE='admin.domains.dns.manage';
     public const UNREADABLE='Saved DNS records cannot be read. Ask your site admin to restore this template.';
-    public const INVENTORY='domains_dns_template_revision';
+    public const INVENTORY='dns_template_revision';
     public static function inventoryRevision(bool $lock=false): int
     {
         $row=BusinessSetting::row(self::INVENTORY,$lock);
         if(!$row){return 0;}
         $revision=filter_var($row->value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>PHP_INT_MAX-1]]);
-        return $row->type==='string' && !$row->encrypted && $revision!==false && $row->value===(string)$revision?$revision:-1;
+        return $revision!==false && $row->value===(string)$revision?$revision:-1;
     }
     public static function advanceInventory(?int $expected=null): void
     {

@@ -3,50 +3,42 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
-use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 
-/** Site-wide pricing, card fee and DNS choices share one native settings lock. */
+/** Site-wide pricing, card fee and DNS choices: one owned row, which is also their lock. Values are stored as JSON. */
 final class BusinessSetting
 {
-    private const SCOPE = ['settingable_type' => self::class, 'settingable_id' => 0];
-    public const LOCK = 'domains_business_choices';
+    private const CHOICES = ['pricing_rule', 'card_fee', 'site_dns_template', 'dns_template_revision'];
 
-    private static function settings(): \Illuminate\Database\Eloquent\Builder
-    { return Setting::where(self::SCOPE); }
+    private static function choices(): \Illuminate\Database\Query\Builder
+    { return DB::table('domains_business_choices')->where('id', 1); }
 
     public static function lock(): void
     {
         if (DB::transactionLevel() === 0) { throw new \LogicException('Global choices require a transaction.'); }
-        $anchor = self::settings()->where('key', self::LOCK);
-        if ($anchor->exists()) {
-            $anchor->lockForUpdate()->sole();
-        } else {
-            self::settings()->toBase()->upsert([self::SCOPE + ['key' => self::LOCK, 'type' => 'string', 'value' => '']],
-                ['key', 'settingable_id', 'settingable_type'], ['key']);
-        }
+        DB::table('domains_business_choices')->insertOrIgnore(['id' => 1]);
+        self::choices()->lockForUpdate()->sole();
     }
 
-    public static function row(string $key, bool $lock = false): ?Setting
+    /** Null when unset; otherwise the decoded value, which is null when the saved bytes cannot be read. */
+    public static function row(string $choice, bool $lock = false): ?object
     {
+        if (!in_array($choice, self::CHOICES, true)) { throw new \LogicException('Unknown business choice.'); }
         if ($lock) { self::lock(); }
-        return self::settings()->where('key', $key)->when($lock, fn ($q) => $q->lockForUpdate())->first();
+        $raw = self::choices()->value($choice);
+        return $raw === null ? null : (object) ['value' => json_decode((string) $raw, true)];
     }
 
-    public static function saveLocked(string $key, array|string $value): void
+    public static function saveLocked(string $choice, array|string $value): void
     {
-        $row = self::row($key, true) ?? new Setting(self::SCOPE + ['key' => $key]);
-        $row->encrypted = false;
-        $row->type = is_array($value) ? 'array' : 'string';
-        $row->value = $value;
-        $row->save();
+        self::row($choice, true);
+        self::choices()->update([$choice => json_encode($value, JSON_THROW_ON_ERROR)]);
     }
 
     /** DNS changes do not invalidate a pricing review. */
     public static function stamp(bool $lock = false): array
     {
         if ($lock) { self::lock(); }
-        return self::settings()->whereIn('key', [PricingRules::KEY, CardFee::KEY])->orderBy('key')
-            ->when($lock, fn ($q) => $q->lockForUpdate())->toBase()->get(['key', 'type', 'encrypted', 'value'])->all();
+        return (array) (self::choices()->first(['pricing_rule', 'card_fee']) ?? []);
     }
 }

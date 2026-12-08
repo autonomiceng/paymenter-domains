@@ -28,9 +28,9 @@ for($i=0;$i<28;$i++){
 }
 $missed=$newTransfer(placeholderComFixtureName('operation-missed-paid-placeholder.com'),0,false,true);
 DB::table('invoices')->where('id',$missed->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$missed->invoice_id,'amount'=>$missed->amount,'fee'=>'0.00','status'=>'succeeded']);
-Queue::fake();ReminderSchedules::settings()->delete();
+Queue::fake();ReminderSchedules::accounts()->update(['reminder_revision'=>null]);
 $tables=['domains_domains','domains_tlds','domains_prices','domains_observation_work','invoices','invoice_items','invoice_transactions','services','credits'];
-$snapshot=static fn()=>[...array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),$tables),ReminderSchedules::settings()->orderBy('id')->get()->toJson()];
+$snapshot=static fn()=>[...array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),$tables),ReminderSchedules::accounts()->orderBy('id')->get(['id','reminder_revision','reminders_enabled','reminder_before_days','reminder_after_days'])->toJson()];
 $before=$snapshot();$extra=0;$narrow=new RuntimePorts;$narrow->registerInitialManagedRecordObservations(static function()use(&$extra){$extra++;});
 $runtime=new RuntimeWork($clock,$narrow);$seen=static fn()=>Queue::pushed(RunOperation::class)->map(fn($job)=>$job->operationId)->unique()->values()->all();
 // The first reordered transfer enters dispatch; time then runs out while all lower IDs still await their visit.
@@ -50,7 +50,7 @@ same($before,$snapshot(),'Operation mode leaves domains, prices, native money an
 $writes=$state->calls;(new RunOperation($missed->id))->handle($worker);
 $worker->invoice($missed->invoice_id);(new RunOperation($missed->id))->handle($worker);
 same([...$writes,'TP_CreateOrder'],$state->calls,'Recovered native paid receipt and repeated hook/job use one physical send');
-$runtime->tick();same(1,ReminderSchedules::settings()->where('settingable_id',$domain->server_id)->count(),'Full runtime repairs missing reminder policy');
+$runtime->tick();same(1,ReminderSchedules::accounts()->where('server_id',$domain->server_id)->count(),'Full runtime repairs missing reminder policy');
 DB::table('domains_operations')->insert([...$original,'invoice_item_id'=>null,'operation_key'=>'unreadable-priority','state'=>'queued','policy'=>'unreadable']);
 foreach(['renewal_definitely_unsent','registration_correction_required'] as $code){
     $id=DB::table('domains_operations')->insertGetId([...$original,'invoice_item_id'=>null,'operation_key'=>$code,'action'=>$code==='renewal_definitely_unsent'?'renew':'register','state'=>$code==='renewal_definitely_unsent'?'held':'succeeded','safe_code'=>$code]);

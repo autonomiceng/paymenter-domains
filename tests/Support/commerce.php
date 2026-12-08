@@ -160,8 +160,9 @@ function activeCommerceCostObservations(DateTimeImmutable $now,DateTimeImmutable
 
 function fixtureReminderPolicy(int $server,?array $changes=null): ?object
 {
-    $q=\Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::settings()->where('settingable_id',$server);
-    if($changes!==null){$q->update(['value'=>json_encode([...json_decode($q->sole()->value,true),...$changes],JSON_THROW_ON_ERROR)]);}
+    $columns=['enabled'=>'reminders_enabled','revision'=>'reminder_revision','before_days'=>'reminder_before_days','after_days'=>'reminder_after_days'];
+    if($changes!==null){\Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$server)
+        ->update(array_combine(array_map(static fn($key)=>$columns[$key],array_keys($changes)),$changes));}
     return \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::read($server);
 }
 function fixtureNoticeEvents(?int $domain=null,?string $template=null): \Illuminate\Support\Collection
