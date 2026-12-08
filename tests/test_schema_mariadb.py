@@ -18,6 +18,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
 import native
+import php_suite
 
 # mariadb:11.4.5 by its registry digest; another local image under the same tag is refused, and nothing is pulled.
 IMAGE = 'mariadb@sha256:49117dcc565cf51aa57ac5fca59ab31213402ff0eae6ffc13c46a37b938f7e4b'
@@ -126,15 +127,19 @@ def run(*, exercise=None):
             receipt['skipped'] = 'Pinned MariaDB image or local Docker unavailable; no pull attempted.'; return receipt
         php = os.environ.get('CONVERSION_MARIADB_PHP')
         source = os.environ.get('PAYMENTER_TEST_APP')
-        if not php or not source:
-            raise ValueError('Set CONVERSION_MARIADB_PHP and PAYMENTER_TEST_APP.')
-        php = shutil.which(php, path='/usr/bin:/bin')
+        if not source:
+            raise ValueError('MariaDB runs read the pinned Paymenter release from PAYMENTER_TEST_APP: '+php_suite.RELEASE_FIX+'.')
+        php = shutil.which(php, path='/usr/bin:/bin') if php else None
         if not php:
-            raise ValueError('CONVERSION_MARIADB_PHP is not executable.')
+            raise ValueError('Set CONVERSION_MARIADB_PHP to an executable host PHP with pdo_mysql.')
         php = Path(php).resolve(strict=True)
         unshare = shutil.which('unshare')
         if not unshare:
             raise ValueError('Network namespace isolation requires unshare.')
+        # The PHP client reaches MariaDB through this socket, and the kernel caps a Unix socket path at 107 bytes.
+        sock = scratch/'sock'
+        if len(os.fsencode(sock/'mysqld.sock')) > 107:
+            raise ValueError(f'MariaDB socket path {sock}/mysqld.sock is over 107 bytes: set TMPDIR to a shorter scratch root.')
         command('netns', [unshare, '--user', '--map-root-user', '--net', 'true'])
         (scratch/'client-root').mkdir(mode=0o700)
         command('php-driver', php_command(unshare, php, scratch)+
@@ -151,7 +156,7 @@ def run(*, exercise=None):
             installed = app/'extensions/Servers'
             with zipfile.ZipFile(package/archive['archive']) as zipped:
                 zipped.extractall(installed)
-        sock = scratch/'sock'; sock.mkdir(mode=0o777); sock.chmod(0o777)
+        sock.mkdir(mode=0o777); sock.chmod(0o777)
         password = secrets.token_hex(24)
         docker_env.update(MARIADB_ROOT_PASSWORD=password, MYSQL_PWD=password)
         image_id = json.loads(image.stdout)[0]['Id']

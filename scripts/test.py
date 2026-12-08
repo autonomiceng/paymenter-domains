@@ -684,6 +684,8 @@ def main(*, launch=False):
         if 'mariadb' in selected and len(selected) > 1:
             raise ValueError('Run MariaDB separately from the pinned PHP suites.')
         test_workers.caller_settings(selected, args.only or [])
+        if any(suites[kind] for kind in FIXTURE_SUITES.intersection(selected)) and not os.environ.get('PAYMENTER_TEST_APP'):
+            raise ValueError('Native and UI suites require PAYMENTER_TEST_APP, the pinned Paymenter release: '+php_suite.RELEASE_FIX+'.')
     except BaseException as error:
         setup_failure(setup_output(), error)
         raise
@@ -713,9 +715,7 @@ def main(*, launch=False):
         php_files = lint_files(args.lint_base) if 'lint' in selected else []
         needs_fixture = bool(FIXTURE_SUITES.intersection(selected))
         if needs_fixture:
-            source = os.environ.get('PAYMENTER_TEST_APP')
-            if not source:
-                raise ValueError('Native and UI suites require PAYMENTER_TEST_APP.')
+            source = os.environ['PAYMENTER_TEST_APP']
             fixture = output/'paymenter'
             with timing("native_fixture", timings):
                 # Read-only mounted inputs can be shared even across workers.
