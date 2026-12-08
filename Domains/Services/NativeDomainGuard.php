@@ -60,7 +60,8 @@ final class NativeDomainGuard
                     if ($event === 'updating' && $dirty === [] && (int) $payment->is_credit_transaction === (int) $payment->getRawOriginal('is_credit_transaction')
                         && ($payment->status->value === $payment->getRawOriginal('status') || ($payment->getRawOriginal('status') !== 'succeeded'
                             && in_array($payment->status->value, ['processing', 'succeeded', 'failed'], true)))) { return; }
-                    throw new \DomainException('Domain financial evidence is retained; append an audited adjustment.');
+                    // Core refunds send before this write; the panel refuses the action before the send.
+                    throw new \DomainException('This transaction is on an invoice with a domain request and cannot be changed or deleted here. Money may already have moved. Do not refund again. Ask billing to reconcile the invoice and payment history.');
                 }
             });
         }
