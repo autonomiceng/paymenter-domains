@@ -28,7 +28,6 @@ final class FoundationSchema extends TableSchema
                 $t->string('tld', 63);
                 $t->string('status', 32);
                 $t->date('provider_expires_at')->nullable();
-                $t->string('provider_order_id', 128)->nullable();
                 $t->longText('snapshot')->nullable();
                 $t->timestamp('last_synced_at')->nullable();
                 $t->string('provider_domain_id', 128)->nullable();

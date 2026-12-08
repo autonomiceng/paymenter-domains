@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 
+use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HoldingObservationWork, ObservationProjection, RegistrationDns, RenewalStop, TransferInputs, WriteMoney};
@@ -35,9 +36,7 @@ final class AcquisitionSettlement
             !== Transition::Applied) {
             throw new \DomainException('Acquisition settlement authority changed.');
         }
-        $domain->update(['status' => 'active', 'provider_expires_at' => $proof['expiry'], 'provider_order_id' => $proof['order_reference'],
-            'provider_domain_id' => $proof['provider_domain_id'], 'confirmed_revision' => $domain->confirmed_revision + 1,
-            'renewal_policy' => [...($domain->renewal_policy ?? []), 'billing_anchor' => ['expiry' => $proof['expiry'], 'operation_key' => $op->operation_key]],
+        HoldingWriter::confirm($domain, $proof['expiry'], $op->operation_key, ['provider_domain_id' => $proof['provider_domain_id'],
             'observation' => ObservationProjection::acquired($domain, $op->operation_key, $nameservers), 'last_synced_at' => $now]);
         HoldingObservationWork::queueInitial($domain,$now);
         ComplimentaryInvoices::complete($op);

@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{MoneyDecisions, MoneyLockContext};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin};
+use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, ComplimentaryCosts, ComplimentaryInvoices, EnomBillZones, EnomTestCallLimit, EntryDeadline, FreshTransaction, HistoryResumption, HoldingLocks, HoldingObservationWork, MoneyOutcome, MoneyRequest, ObservationProjection, OperationClaims, ReadDeferred, ReconciliationEvidence, RegistrarCheck, RenewalBusy, RenewalFunding, Runtime, StaffOperationReview, StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
@@ -120,11 +121,8 @@ final readonly class RenewalCompletion
                 return $op;
             }
             $priorExpiry=$d->provider_expires_at;
-            $d->update(['status' => 'active', 'provider_expires_at' => $proof['expiry'], 'provider_order_id' => $proof['order_reference'],
-                'confirmed_revision' => $d->confirmed_revision + 1, 'last_synced_at' => $this->clock->now(),
-                'renewal_policy' => [...$d->renewal_policy, 'automatic_spend_paused' => $decision['pause'] || ($d->renewal_policy['automatic_spend_paused'] ?? false),
-                    'billing_anchor' => ['expiry' => $proof['expiry'], 'operation_key' => $op->operation_key,
-                        ...($l['identity_source']['kind'] === 'adoption' ? ['kind' => 'completed_operation', 'confirmed_revision' => $d->confirmed_revision + 1] : [])]]]);
+            HoldingWriter::confirm($d, $proof['expiry'], $op->operation_key, ['last_synced_at' => $this->clock->now()],
+                ['automatic_spend_paused' => $decision['pause'] || ($d->renewal_policy['automatic_spend_paused'] ?? false)]);
             if(ObservationProjection::renewed($d,$priorExpiry)){HoldingObservationWork::renewed($d,$this->clock->now());}
             ComplimentaryInvoices::complete($op);
             return $op;

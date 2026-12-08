@@ -312,7 +312,7 @@ final class OperationReconciliation
     {
         $this->bindings->requireReadableLocked($server, $account); $binding = AccountBindings::binding($account);
         if ($domain->status !== ($op->action === 'transfer' ? 'transfer_pending' : 'registration_pending') || !$domain->billing_managed || $domain->reservation_name !== $domain->domain
-            || $domain->provider_expires_at !== null || $domain->provider_domain_id !== null || $domain->provider_order_id !== null
+            || $domain->provider_expires_at !== null || $domain->provider_domain_id !== null
             || $op->confirmed_expires_at !== null || $op->authority_generation !== $domain->authority_generation
             || $op->account_fingerprint !== $binding->fingerprint || $domain->account_fingerprint !== $binding->fingerprint
             || $op->registrar_key !== $binding->registrarKey || $domain->registrar_key !== $binding->registrarKey

@@ -45,7 +45,7 @@ final readonly class AcquisitionAuthority
             || $domain->registrar_key !== $binding->registrarKey || (int) $domain->server_id !== $binding->serverId
             || !in_array($op->action, ['register', 'transfer'], true) || $domain->status !== ($op->action === 'transfer' ? 'transfer_pending' : 'registration_pending') || !$domain->billing_managed
             || $domain->reservation_name !== $domain->domain || $domain->provider_domain_id !== null
-            || $domain->provider_expires_at !== null || $domain->provider_order_id !== null || $op->provider_order_id !== null
+            || $domain->provider_expires_at !== null || $op->provider_order_id !== null
             || $op->confirmed_expires_at !== null
             || $all->contains(static fn ($other) => $other->id !== $op->id && (!self::resolvedOther($other, $domain)
                 || $other->account_fingerprint !== $op->account_fingerprint || $other->server_id !== $op->server_id

@@ -7,6 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Models;
 use App\Models\Service;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Services\HoldingIdentityLock;
 
 class Domain extends Model
@@ -147,11 +148,9 @@ class Domain extends Model
             'expiry' => $expiry, 'provider_domain_id' => $e['provider_domain_id'] ?? null];
         $d->attachingAdoption = true;
         try {
-            $d->fill(['authority_generation' => $e['resulting_generation'], 'provenance' => 'adopted', 'status' => 'active', 'billing_managed' => true,
-                'snapshot' => [...($d->snapshot ?? []), 'holding' => $holding], 'confirmed_revision' => $holding['confirmed_revision'],
-                'provider_expires_at' => $expiry, 'provider_domain_id' => $holding['provider_domain_id'],
-                'renewal_policy' => [...($d->renewal_policy ?? []), 'billing_anchor' => ['kind' => 'adoption',
-                    'expiry' => $expiry, 'confirmed_revision' => $holding['confirmed_revision']]]])->save();
+            // The writer's next confirmed revision is the reviewed resulting revision checked above.
+            HoldingWriter::confirm($d, $expiry, null, ['authority_generation' => $e['resulting_generation'], 'provenance' => 'adopted',
+                'billing_managed' => true, 'snapshot' => [...($d->snapshot ?? []), 'holding' => $holding], 'provider_domain_id' => $holding['provider_domain_id']]);
         } finally { $d->attachingAdoption = false; }
         return $this->refresh();
     }

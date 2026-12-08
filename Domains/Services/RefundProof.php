@@ -129,7 +129,7 @@ final class RefundProof
             || array_diff(array_keys($c), ['estimated', 'currency', 'unit'])
             || array_diff(array_keys($f), [...($purchase ? [] : ['claim', 'seal']), 'refund_authorization', 'refund', 'waiver_note', 'waiver_minor', 'dispute_holds', 'released', 'financial_adjustments', ...($lateCredits ? ['late_credits'] : [])])
             || array_key_exists('dispatch_attempted_at', $policy)) { throw new \DomainException('Refund lacks definitely-unsent proof.'); }
-        if (in_array($op->action, ['register', 'transfer'], true) && ($d->provider_domain_id !== null || $d->provider_order_id !== null || $d->provider_expires_at !== null
+        if (in_array($op->action, ['register', 'transfer'], true) && ($d->provider_domain_id !== null || $d->provider_expires_at !== null
             || !in_array($d->status, [...($op->action === 'transfer' ? ['transfer_pending', 'transfer_rejected'] : ['registration_pending', 'registration_rejected']), ...($closed ? ['cancelled'] : [])], true))) { throw new OperationRefused(OperationFailure::ProviderEvidence); }
         if (array_key_exists('financial_adjustments', $f) && (!is_array($f['financial_adjustments']) || !array_is_list($f['financial_adjustments']))) {
             throw new \DomainException('Unknown adjustment evidence.');

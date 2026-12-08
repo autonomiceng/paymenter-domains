@@ -231,7 +231,7 @@ if($phase==='server-delete'){
         $observeCompletedRenewal(2027,'902');
         $completed=$completeRenewal($renewal);
         $renewedHolding=$holding->fresh();
-        same(['902','902'],[$completed->provider_order_id,$renewedHolding->provider_order_id],'Exact history order identifies the completed renewal');
+        same('902',$completed->provider_order_id,'Exact history order identifies the completed renewal');
         same(['2028-10-18','2028-10-18'],[$completed->confirmed_expires_at?->format('Y-m-d'),$renewedHolding->provider_expires_at->format('Y-m-d')],
             'Owned expiry advances one year on the renewal and holding');
         $retained=renewalAttempt($completed);
