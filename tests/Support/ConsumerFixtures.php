@@ -138,7 +138,7 @@ final class ConsumerFixtures
             $domain = Domain::whereKey(self::id($holdingRef, 'holding'))->firstOrFail();
             if (!DemoData::is($domain)) { throw new \DomainException('Requests are seeded only on demo holdings.'); }
             HoldingLocks::take($domain);
-            $key = 'beco-demo:'.$domain->domain;
+            $key = 'demo-fixture:'.$domain->domain;
             if ($existing = Operation::where('operation_key', $key)->lockForUpdate()->first()) {
                 if ((int) $existing->domain_id !== (int) $domain->id || !DemoData::is($existing)) {
                     throw new \DomainException('Existing request is not this fixture.');
