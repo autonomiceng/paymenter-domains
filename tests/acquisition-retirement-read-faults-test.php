@@ -16,11 +16,13 @@ DB::connection()->beforeExecuting(static function($sql)use(&$lateFault,&$lateFau
 \Illuminate\Support\Facades\Log::listen(static function($event)use(&$lateLogs):void {
     if($event->message==='Domains acquisition late-money inspection deferred.'){$lateLogs[]=$event->context;}
 });
-foreach([false,true] as $paidFixture){
-    $isolated=$new(placeholderComFixtureName('late-fault-'.($paidFixture?'paid':'unpaid').'-placeholder.com'),paid:$paidFixture);$cancel($isolated);
+foreach([false,true] as $processing){
+    $isolated=$new(placeholderComFixtureName('late-fault-'.($processing?'processing':'unpaid').'-placeholder.com'),paid:false);
+    if($processing){App\Models\InvoiceTransaction::create(['invoice_id'=>$isolated->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'processing']);}
+    $cancel($isolated);
     $lateFault=true;$retirement->inspect($isolated->domain_id);expect(!$lateFault,'Late-money fault reached');
-    if(!$paidFixture){same('rejected',$isolated->fresh()->state,'Late-money failure still retires unpaid acquisition');same(null,$isolated->domain->fresh()->reservation_name,'Late-money failure releases unfunded reservation');}
-    else{expect(DB::table('domains_obligation_alerts')->where('domain_id',$isolated->domain_id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->exists(),'Late-money failure still records retirement proof refusal');expect($isolated->domain->fresh()->reservation_name!==null,'Paid acquisition stays reserved');}
+    if(!$processing){same('rejected',$isolated->fresh()->state,'Late-money failure still retires unpaid acquisition');same(null,$isolated->domain->fresh()->reservation_name,'Late-money failure releases unfunded reservation');}
+    else{expect(DB::table('domains_obligation_alerts')->where('domain_id',$isolated->domain_id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->exists(),'Late-money failure still records retirement proof refusal');expect($isolated->domain->fresh()->reservation_name!==null,'Processing payment keeps the reservation');}
     $retirement->inspect($isolated->domain_id);
     same(['domain_id'=>(int)$isolated->domain_id,'exception_class'=>RuntimeException::class],$lateLogs[array_key_last($lateLogs)],'Late-money diagnostic exposes class and owned ID only');
 }

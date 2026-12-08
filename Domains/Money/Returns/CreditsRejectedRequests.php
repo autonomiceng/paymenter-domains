@@ -30,7 +30,9 @@ trait CreditsRejectedRequests
             $purchase = in_array($op->action, ['register', 'transfer'], true);
             if($purchase&&$op->funding_basis==='paid_invoice'&&AcquisitionRetryProof::virgin($op)
                 &&$l['invoices']->firstWhere('id',$op->invoice_id)?->status==='cancelled'){
-                app(AcquisitionRetirement::class)->closeLocked($l,$op,$staffId,$reason,PayCheck::notice('cancelled'));
+                try{app(AcquisitionRetirement::class)->closeLocked($l,$op,$staffId,$reason,PayCheck::notice('cancelled'));}
+                catch(OperationRefused $e){throw $e;}
+                catch(\DomainException $e){throw new OperationRefused(OperationFailure::PaymentReview,'Order closure could not be verified. Review the request, service and invoice before retrying.',$e);}
                 $review?->record($l);
                 return true;
             }
