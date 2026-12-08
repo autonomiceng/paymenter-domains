@@ -35,8 +35,12 @@ final class NativeDomainGuard
         foreach ([InvoiceTransaction::class, AdjustmentNote::class] as $model) {
             $model::saving(static function ($row): void {
                 if (DB::transactionLevel() && !StripeGateway::paidGateBooted() && Operation::where('invoice_id',$row->invoice_id)->exists()) {
-                    // Lock before the child write; native settlement sees the current invoice, not the caller's relation.
-                    $row->setRelation('invoice', Invoice::whereKey($row->invoice_id)->lockForUpdate()->firstOrFail());
+                    // HoldingLocks takes owners, then invoices, then holdings and payment rows. Core joins at this invoice,
+                    // never taking owner or operation locks before commit; the Paid fence reads current funding under it.
+                    // A terminal read needs no lock: even an older view of Paid or Cancelled cannot become payable.
+                    $query = Invoice::whereKey($row->invoice_id)->useWritePdo();
+                    $invoice = $query->firstOrFail();
+                    $row->setRelation('invoice', in_array($invoice->status,['paid','cancelled'],true) ? $invoice : $query->lockForUpdate()->firstOrFail());
                 }
             });
         }
