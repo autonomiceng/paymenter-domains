@@ -118,10 +118,10 @@ final class NativeDomainGuard
             });
         }
         Invoice::updating(static function (Invoice $invoice): void {
+            if($invoice->isDirty('status')&&Operation::whereIn('invoice_id',self::ids($invoice))->where('funding_basis','complimentary')->exists()){throw new \DomainException('Complimentary receipts stay paid.');}
             if ($invoice->isDirty('status') && Operation::whereIn('invoice_id',self::ids($invoice))->exists()) {
                 self::fenceStatus($invoice);
             }
-            if($invoice->isDirty('status')&&Operation::whereIn('invoice_id',self::ids($invoice))->where('funding_basis','complimentary')->exists()){throw new \DomainException('Complimentary receipts stay paid.');}
             if ($invoice->isDirty(['id', 'user_id', 'currency_code', 'due_at']) && Operation::whereIn('invoice_id', self::ids($invoice))->exists()) {
                 throw new \DomainException('Issued domain invoice routing and calendar are immutable.');
             }
