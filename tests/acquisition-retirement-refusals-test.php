@@ -75,7 +75,7 @@ if($paired){
         if($request->method()==='POST'&&$path==='/v1/refunds'){
             $id='re_fixtureClosure'.(++$sends);$payment=$query['payment_intent'];
             $cardReturns[$id]=['id'=>$id,'payment_intent'=>$payment,'amount'=>(int)$query['amount'],'currency'=>'usd','status'=>'succeeded','metadata'=>$query['metadata'],'created'=>time()];
-            $intents[$payment]['latest_charge']=['id'=>'ch_fixtureClosure'.$sends,'amount_refunded'=>(int)$query['amount'],'disputed'=>false];
+            $intents[$payment]['latest_charge']['amount_refunded']=(int)$query['amount'];
             return Http::response($cardReturns[$id]);
         }
         throw new RuntimeException('Unexpected provider transport');
@@ -90,7 +90,8 @@ $deliver=function(string $type,array $object)use(&$gateway):void {
 $capture=function(Invoice $bill,int $amount,bool $card)use(&$intents,$deliver):int {
     if(!$card){return ExtensionHelper::addPayment($bill,null,PricingRule::decimal($amount),'0.00')->id;}
     $id='pi_fixtureClosure'.$bill->id;$intents[$id]=['id'=>$id,'status'=>'succeeded','customer'=>'cus_fixture','currency'=>'usd','amount'=>$amount,'amount_received'=>$amount,
-        'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
+        'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1'],
+        'latest_charge'=>['id'=>'ch_fixtureClosure'.$bill->id,'amount_refunded'=>0,'disputed'=>false]];
     $deliver('payment_intent.succeeded',$intents[$id]);return $bill->transactions()->where('amount','>',0)->sole()->id;
 };
 $account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);$query=new Query($binding,[$tlds[0]->tld],'register');
@@ -114,6 +115,7 @@ foreach(['view','cron','peer','note','held'] as $case){
     same(100.0,$bill->total,'Two issued charges total 100');
     $before=$cash();$priorSends=$sends;$priorInvoices=Invoice::count();
     $card=$paired;$deposit=$capture($bill,4000,$card);
+    same(['pending',4000],[$bill->fresh()->status,InvoiceMoney::project($bill->fresh())['N']],'A 40 deposit is not full payment');
     $lines=$bill->items()->orderBy('id')->get()->toJson();
     $withNote=in_array($case,['note','peer'],true);
     $note=$withNote?DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-20.00','description'=>'Previous credit note'])):null;
@@ -154,7 +156,7 @@ foreach(['view','cron','peer','note','held'] as $case){
         UnpaidAcquisitionProof::terminal($op,$op->domain->fresh())],'Never-claimed order closes with retained no-send evidence');
     same([$deposit],$audit['prior_payments']??null,'Terminal proof freezes deposits rather than live postings');
     $money=InvoiceMoney::project($bill->fresh());
-    same([0,0],[$money['T'],$money['N']],'Old invoice debt and net payment both zero');
+    same([0,0],[$money['T'],$money['N']],'Old invoice debt and net payment both zero: '.json_encode([$money['T'],$money['N'],$sends-$priorSends,array_column($money['ledger'],'state')]));
     same($lines,$bill->items()->orderBy('id')->get()->toJson(),'Issued lines remain untouched');
     $keep=$case!=='cron';
     same($priorInvoices+($keep?1:0),Invoice::count(),'Only kept services get a replacement invoice');

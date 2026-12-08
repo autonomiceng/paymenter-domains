@@ -98,17 +98,26 @@ final readonly class AcquisitionRetirement
                 $old->properties()->updateOrCreate(['key'=>'domains_pre_cancel_note_id'],['value'=>(string)($notes->max('id')??0)]);
             }else{$notes=$notes->where('id','<=',(int)$before);}
             $total=PricingRule::minor($old->total);
-            if($total!==0){$old->adjustmentNotes()->create(['type'=>$total>0?'credit':'debit','amount'=>PricingRule::decimal(-$total),'description'=>'Invoice cancellation']);}
+            if($total!==0&&!$old->adjustmentNotes()->create(['type'=>$total>0?'credit':'debit','amount'=>PricingRule::decimal(-$total),'description'=>'Invoice cancellation'])->exists){
+                throw new \DomainException('Invoice cancellation note could not be saved. Review the invoice before retrying.');
+            }
         }
         $waivers=$peers->map(fn($peer)=>InvoiceMoney::waiverNote($peer,$old))->filter();
         $rest=$old->items->whereNotIn('id',$peers->pluck('invoice_item_id'))->reject(fn($line)=>
             $line->reference_type===$l['service']->getMorphClass()&&$l['services']->firstWhere('id',$line->reference_id)?->status==='cancelled');
         if($rest->isEmpty()){return null;}
-        $new=new Invoice([...$old->only(['user_id','currency_code','due_at']),'status'=>'pending']);$new->send_create_email=false;$new->save();
-        foreach($rest as $line){$new->items()->create($line->only(['reference_id','reference_type','price','quantity','description']));}
+        $new=new Invoice([...$old->only(['user_id','currency_code','due_at']),'status'=>'pending']);$new->send_create_email=false;
+        if(!$new->save()){throw new \DomainException('Replacement invoice could not be saved. Review the invoice before retrying.');}
+        foreach($rest as $line){
+            if(!$new->items()->create($line->only(['reference_id','reference_type','price','quantity','description']))->exists){
+                throw new \DomainException('Replacement charge could not be saved. Review the invoice before retrying.');
+            }
+        }
         $kept=$rest->sum(fn($line)=>max(0,PricingRule::minor($line->price)*(int)$line->quantity));
         $share=InvoiceMoney::noteShare($old,$kept,$notes->whereNotIn('id',$waivers));
-        if($share!==0){$new->adjustmentNotes()->create(['type'=>$share<0?'credit':'debit','amount'=>PricingRule::decimal($share),'description'=>'Share of previous invoice adjustments']);}
+        if($share!==0&&!$new->adjustmentNotes()->create(['type'=>$share<0?'credit':'debit','amount'=>PricingRule::decimal($share),'description'=>'Share of previous invoice adjustments'])->exists){
+            throw new \DomainException('Replacement adjustment note could not be saved. Review the invoice before retrying.');
+        }
         return $new->id;
     }
     /** Caller owns full retirement locks and has checked any staff review. */
@@ -123,7 +132,7 @@ final readonly class AcquisitionRetirement
             'notice'=>$notice,'reissued_invoice'=>self::reissue($invoice,$l),
             'prior_payments'=>$l['transactions']->where('invoice_id',$invoice->id)->filter(UnpaidAcquisitionProof::deposit(...))->pluck('id')->all()];
         // Freeze the closure before projecting the cancelled service; it must never regain send authority.
-        if($invoice->status!=='cancelled'){$invoice->update(['status'=>'cancelled']);}
+        if($invoice->status!=='cancelled'&&!$invoice->update(['status'=>'cancelled'])){throw new \DomainException('Invoice could not be cancelled. Review the invoice before retrying.');}
         $op->policy=[...($op->policy??[]),'unpaid_retirement'=>$audit];
         if ((new OperationWriter($this->clock))->recordTerminal((int) $op->id, 'unpaid_closed',
             UnpaidAcquisitionProof::terminalEvidence($op)) !== Transition::Applied) {
@@ -133,8 +142,9 @@ final readonly class AcquisitionRetirement
         if(!$op->update(['state'=>'rejected','safe_code'=>UnpaidAcquisitionProof::CODE,'completed_at'=>$this->clock->now()])){
             throw new \DomainException('Order closure could not be saved. Review the request before retrying.');
         }
-        $d->update(['status'=>'cancelled']);
-        if($s->status!=='cancelled'){$s->update(['status'=>'cancelled']);}
+        if(!$d->update(['status'=>'cancelled'])||($s->status!=='cancelled'&&!$s->update(['status'=>'cancelled']))){
+            throw new \DomainException('Order status could not be saved. Review the request before retrying.');
+        }
         TransferInputs::clearTerminalCode($op);
         DomainReservations::releaseUnfunded($l);
         DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
