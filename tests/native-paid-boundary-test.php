@@ -60,7 +60,10 @@ foreach($paired?['native-funded','outside-return','late-closed']:['native-funded
             Livewire\Livewire::actingAs($staff)->test(App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager::class,['ownerRecord'=>$bill,'pageClass'=>EditInvoice::class])->callTableAction('create',data:['gateway'=>['name'=>$ae->id],'amount'=>$total/100,'fee'=>'0.00'])->assertHasNoTableActionErrors();
             if($bill->transactions()->exists()){same($ae->id,$bill->transactions()->sole()->gateway_id,'Staff selected the installed gateway');}
             same(['pending',0,$before,$events],[$bill->fresh()->status,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Unavailable owner refuses the staff receipt before peer processing');
-            auth()->login($user);App\Models\InvoiceTransaction::withoutEvents(fn()=>ExtensionHelper::addPayment($bill,'AeStripe',$total/100));}
+            auth()->login($user);DB::table('extensions')->where('id',$ae->id)->update(['deleted_at'=>now()]);
+            try{ExtensionHelper::addPayment($bill,null,$total/100);}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){}
+            same(['pending',0,$before,$events],[$bill->fresh()->status,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Deleted owner still prevents native-only Paid');
+            DB::table('extensions')->where('id',$ae->id)->update(['deleted_at'=>null]);App\Models\InvoiceTransaction::withoutEvents(fn()=>ExtensionHelper::addPayment($bill,'AeStripe',$total/100));}
         foreach([false,true] as $locked){try {$locked?DB::transaction(fn()=>$api($bill,'paid')):$api($bill,'paid');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){}
             same(['pending',$before,$events],[$bill->fresh()->status,$effects($host),count($paidEvents)],'Underfunded manual Paid must be refused without peer effects');}
         if($case==='ae-unavailable'){same(1,$bill->transactions()->count(),'Retained receipt remains recorded');echo "native case: AE unavailable refused\n";continue;}echo "native case: underfunded manual Paid refused\n";}

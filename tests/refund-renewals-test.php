@@ -274,14 +274,14 @@ same([false,$before+125,$sendsAfter,2],[$repair(),$credit(),MoneyReceiptGateway:
 same([[true,$before+25,5,$sends,[50]],[true,2,$before+25,[]]],[$overdraw,$mixed],
     'An overdrawn adoption and a failed marker before deferral each keep their repair and exact money: '.json_encode([$overdraw,$mixed]));
 // Actual sends and unknown replies cannot be refunded, even for cancelled or stale paid obligations.
-[$sent,$d,$b]=$makeRenewal(placeholderComFixtureName('refund-renew-sent-placeholder.com')); [$engine,$writer]=$compose($b); $state->lost=true;
+[$sent,$d,$b]=MoneyReceiptGateway::nativeFixture(fn()=>$makeRenewal(placeholderComFixtureName('refund-renew-sent-placeholder.com'))); [$engine,$writer]=$compose($b); $state->lost=true;
 same('uncertain',$engine->run($sent->id,$writer)->state,'Lost renewal reply remains uncertain');
 $sent->refresh()->update(['state'=>'held','safe_code'=>'renewal_definitely_unsent']);
 commerceReject(fn()=>$refunds->refundHeld($staff,$sent->id,'service_cancelled'));
 // Three delayed retries share the same paid invoice; each consumes only exact prewire proof.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
-[$retry,$retryDomain,$retryBinding,$retryInvoice]=$makeRenewal(placeholderComFixtureName('renew-unsent-retry-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
+[$retry,$retryDomain,$retryBinding,$retryInvoice]=MoneyReceiptGateway::nativeFixture(fn()=>$makeRenewal(placeholderComFixtureName('renew-unsent-retry-placeholder.com')));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
 $corrections->append($staff,$retry->id,'retry_reverse','-1.00','payment_correction');$corrections->append($staff,$retry->id,'retry_restore','1.00','payment_correction');
 [$engine,$writer]=$compose($retryBinding);$retryTarget=$retry->id;
 Operation::updated(static function($row)use(&$retryTarget,$retryDomain){if($row->id===$retryTarget&&$row->state==='running'){DB::table('services')->where('id',$retryDomain->service_id)->update(['status'=>'cancelled']);}});
@@ -316,7 +316,7 @@ DB::table('domains_operations')->where('id',$retry->id)->update(['attempt'=>'ret
 $refunds->refundHeld($staff,$retry->id,'service_cancelled');
 same(['rejected','refund_approved'],[$retry->fresh()->state,$retry->fresh()->safe_code],'A row-proved unsent renewal refunds past an unreadable retired attempt column');
 // Exact old credit settlement automatically authorizes an ordinary replacement invoice, with no staff step.
-[$returned,$returnedDomain]=$makeRenewal(placeholderComFixtureName('renew-credit-replace-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
+[$returned,$returnedDomain]=MoneyReceiptGateway::nativeFixture(fn()=>$makeRenewal(placeholderComFixtureName('renew-credit-replace-placeholder.com')));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
 $refunds->refundHeld($staff,$returned->id,'service_cancelled');
 $attempt=InvoiceTransaction::create(['invoice_id'=>$returned->invoice_id,'amount'=>$returned->amount,'fee'=>'0.00','status'=>'processing']);
 \Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::recoverDomain($returnedDomain,$clock);commerceReject(fn()=>$billing->requestOptions($returnedDomain));
