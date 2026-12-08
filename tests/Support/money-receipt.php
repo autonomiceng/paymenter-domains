@@ -114,8 +114,7 @@ app()->bind(\App\Listeners\InvoiceSettlementListener::class,static fn()=>new cla
         DB::transaction(function()use($event){
             $rows=DB::table('extensions')->whereIn('id',\App\Models\Gateway::withTrashed()->where('extension','AeStripe')->pluck('id'));
             $rows->update(['extension'=>'FixtureReceiptOwner']);
-            try{parent::handle($event);}
-            finally{$rows->update(['extension'=>'AeStripe']);}
+            try{parent::handle($event);}finally{$rows->update(['extension'=>'AeStripe']);}
         });
     }
 });
