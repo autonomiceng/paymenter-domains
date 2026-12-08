@@ -683,7 +683,7 @@ def main(*, launch=False):
                     else list(dict.fromkeys(args.suite or default_suites())))
         if 'mariadb' in selected and len(selected) > 1:
             raise ValueError('Run MariaDB separately from the pinned PHP suites.')
-        test_workers.test_options(args.only or [])
+        test_workers.caller_settings(selected, args.only or [])
     except BaseException as error:
         setup_failure(setup_output(), error)
         raise

@@ -375,6 +375,34 @@ class SchedulingTests(unittest.TestCase):
                 self.assertFalse(receipt['complete'])
                 self.assertEqual(receipt['phase'], 'setup')
 
+    def test_a_caller_setting_no_test_would_see_is_refused_before_anything_starts(self):
+        """A dropped DOMAINS_ value let tests pass without the setting; runs that outer runners start still start."""
+        class Started(Exception):
+            pass
+        recorded = json.dumps({'DOMAINS_PANEL_SETUP': '/skin.php'})
+        rows = [({'DOMAINS_PANEL_SETUP': '/skin.php'}, ['--suite', 'provider'],
+                 '  DOMAINS_PANEL_SETUP: unset it, or add it to RUNNER_ENV in scripts/test_workers.py'),
+                ({'DOMAINS_PANEL_SETUP': '/other.php', 'RUNNER_SET_ENV': recorded}, ['--suite', 'provider'], '  DOMAINS_PANEL_SETUP: '),
+                ({'DOMAINS_MARIADB_READ_COMMITTED': '1'}, ['--suite', 'provider'], 'DOMAINS_MARIADB_READ_COMMITTED: only --suite mariadb'),
+                # A wide run, a MariaDB suite run inside a full slot, and a run nested in a runner that recorded its value.
+                ({'DOMAINS_TEST_BUDGET': '/budget.py', 'DOMAINS_TEST_RECEIPTS': '/receipts', 'DOMAINS_TEST_JOBS': '10',
+                  'DOMAINS_TEST_CGROUP': '/cgroup', 'DOMAINS_HOSTED_RUNC': '/runc', 'PAYMENTER_TEST_APP': '/app'},
+                 ['--jobs', '10', '--memory-mib', '2048'], None),
+                ({'CONVERSION_MARIADB_PHP': '/php', 'PAYMENTER_TEST_APP': '/app', 'DOMAINS_MARIADB_READ_COMMITTED': '1',
+                  'DOMAINS_TEST_JOBS': '2', 'RUNNER_SET_ENV': json.dumps({'DOMAINS_TEST_JOBS': '2'})}, ['--jobs', '1', '--suite', 'mariadb'], None),
+                ({'DOMAINS_PANEL_SETUP': '/skin.php', 'RUNNER_SET_ENV': recorded}, ['--suite', 'provider'], None)]
+        caller = {name: value for name, value in os.environ.items() if not name.startswith(('DOMAINS_', 'PAYMENTER_', 'RUNNER_SET_ENV'))}
+        for env, arguments, refused in rows:
+            with self.subTest(env=env, arguments=arguments), tempfile.TemporaryDirectory() as temp, \
+                 mock.patch.dict(os.environ, {**caller, **env}, clear=True), mock.patch.object(tempfile, 'tempdir', temp), \
+                 mock.patch.object(runner.php_suite, 'RUNTIME', Path(temp)/'absent'), \
+                 mock.patch.object(runner.php_suite, 'domains', side_effect=Started('launched')), \
+                 mock.patch.object(runner, 'history', side_effect=Started('launched')), \
+                 mock.patch.object(runner.sys, 'argv', ['test.py', *arguments]), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises((ValueError, Started)) as raised:
+                    runner.main(launch=True)
+                self.assertIn(refused or 'launched', str(raised.exception))
+
     def test_only_syntax_lint_bypasses_supervisor_and_rss_measurement(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); (root/'Domains').mkdir()

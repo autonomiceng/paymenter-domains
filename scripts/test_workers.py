@@ -22,6 +22,11 @@ TEST_OPTIONS = {'DOMAINS_TEST_MONEY_SCALE_FULL_MATRIX': 'tests/money-lock-scale-
 # Runner controls and named test options that reach commands; other DOMAINS_TEST_ values stay with the caller.
 RUNNER_ENV = ['DOMAINS_TEST_CGROUP', 'DOMAINS_TEST_BUDGET', 'DOMAINS_TEST_LIMITS',
               'DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', *TEST_OPTIONS]
+# Caller inputs the runner reads itself, and the names it sets for its own commands, which a nested run inherits.
+RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY'}
+RUNNER_OUTPUTS = {'DOMAINS_TEST_RECEIPTS', *('PAYMENTER_TEST_'+name for name in (
+    'PHP CURL_EXTENSION FIXTURE NATIVE_EXTENSIONS SHARED_VENDOR DATABASE DATABASE_SHA256 COMMERCE_DATABASE '
+    'COMMERCE_SHA256 OPERATION_DATABASE OPERATION_SHA256 FUNDED_DATABASE FUNDED_SHA256').split())}
 # The only caller inputs a MariaDB command gets: the suite's scratch root, which keeps its socket path short, and the
 # pinned PHP and app; mariadb_environment adds the daemon it admitted as DOCKER_HOST. Its home and runtime
 # paths are private, and it seals its own Docker and PHP environments; it still runs unconfined.
@@ -41,6 +46,26 @@ def test_options(only=None):
     if only is not None and (refused := [name for name in options if only != [TEST_OPTIONS[name]]]):
         raise ValueError(', '.join(refused)+' applies only to --only '+', '.join(TEST_OPTIONS[name] for name in refused))
     return options
+
+
+def caller_settings(selected, only):
+    """Refuse, before anything starts, caller test settings this run would not honor: a named option outside its ONLY
+    test, or a DOMAINS_ or PAYMENTER_ value no command of the SELECTED suites would see, so tests never pass without a
+    setting the caller believes applied. Values an outer runner recorded unchanged in RUNNER_SET_ENV, a JSON object of
+    the test settings it gave its children, are not the caller's."""
+    test_options(only)
+    try:
+        marked = json.loads(os.environ.get('RUNNER_SET_ENV') or '{}')
+    except ValueError:
+        marked = {}
+    marked = marked if isinstance(marked, dict) else {}
+    seen = {*RUNNER_ENV, *RUNNER_INPUTS, *RUNNER_OUTPUTS, *(['DOMAINS_MARIADB_READ_COMMITTED'] if 'mariadb' in selected else [])}
+    fixes = {'DOMAINS_MARIADB_READ_COMMITTED': 'only --suite mariadb reads it; run that suite, or unset it'}
+    if dropped := sorted(name for name, value in os.environ.items() if name.startswith(('DOMAINS_', 'PAYMENTER_'))
+                         and name not in seen and marked.get(name) != value):
+        raise ValueError('\n'.join(['Refused before starting; no test would see these caller variables:', *(
+            f'  {name}: '+fixes.get(name, 'unset it, or add it to RUNNER_ENV in scripts/test_workers.py when tests must read it')
+            for name in dropped)]))
 
 
 def docker_daemon(environ):
