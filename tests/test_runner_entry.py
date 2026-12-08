@@ -38,8 +38,9 @@ class EntryTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertTrue(result.stderr.rstrip().endswith('Run: python3 scripts/test.py'+command), result.stderr)
 
-    def test_a_bare_pytest_run_is_refused_with_a_command_the_runner_accepts(self):
-        # pytest's arguments were echoed, so a directory or node ID gave a command the runner refuses as unregistered.
+    def test_a_bare_pytest_run_is_refused_with_commands_that_run_from_anywhere(self):
+        # The refusal translated pytest's selection, so a MariaDB file with another test, or a run from tests/, got a
+        # command the runner refuses or cannot find.
         spec = importlib.util.spec_from_file_location('entry_conftest', ROOT/'tests/conftest.py')
         conftest = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(conftest)
@@ -47,12 +48,15 @@ class EntryTests(unittest.TestCase):
             pass
         def exit(reason, returncode):
             raise Exit(reason, returncode)
-        for args, command in {('tests/',): '', (str(ROOT/'tests/test_runner_entry.py')+'::EntryTests',): ' --only tests/test_runner_entry.py'}.items():
-            config = types.SimpleNamespace(args=list(args), invocation_params=types.SimpleNamespace(dir=ROOT))
+        for args, where in ((['tests/'], ROOT), (['tests/test_schema_mariadb.py', 'tests/test_runner_entry.py'], ROOT),
+                            (['test_runner_entry.py::EntryTests'], ROOT/'tests')):
+            config = types.SimpleNamespace(args=args, invocation_params=types.SimpleNamespace(dir=where))
             with mock.patch.dict(sys.modules, {'pytest': types.SimpleNamespace(exit=exit)}), self.assertRaises(Exit) as raised:
                 conftest.pytest_configure(config)
-            self.assertEqual(raised.exception.args[1], 2)
-            self.assertTrue(raised.exception.args[0].endswith('Run: python3 scripts/test.py'+command), raised.exception.args[0])
+            reason, code = raised.exception.args
+            self.assertEqual(code, 2)
+            self.assertIn(f'From {ROOT}, run python3 scripts/test.py', reason)
+            self.assertNotIn('test_schema_mariadb', reason)
 
     def test_a_native_run_without_the_pinned_release_is_refused_before_the_image_starts(self):
         # The host started the image, and only the runner inside it refused the missing PAYMENTER_TEST_APP.
