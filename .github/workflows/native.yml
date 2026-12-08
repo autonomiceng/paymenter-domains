@@ -83,7 +83,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      PAYMENTER_TEST_APP: ${{ github.workspace }}/../paymenter-1.6.0
+      PAYMENTER_TEST_APP: ${{ github.workspace }}/../paymenter-1.6.1
     steps:
       # The offline container needs earlier blobs for upgrade tests.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

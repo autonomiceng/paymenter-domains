@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "roots": [
     "app",
     "routes",
@@ -136,19 +136,20 @@
     "extensions/Servers/DirectAdmin/DirectAdmin.php": "no identity write: Provisioning model properties at line 188 store provider identifiers, not the canonical domain key. Builder deletion of directadmin_username at line 286 bypasses events; excluded maintenance.",
     "extensions/Servers/Enhance/Enhance.php": "no identity write: Provisioning model properties at line 176 store provider identifiers, not the canonical domain key. Builder deletion of subscription_id at line 280 bypasses events; excluded maintenance.",
     "extensions/Servers/Plesk/Plesk.php": "no identity write: Provisioning model properties at line 164 store provider identifiers, not the canonical domain key. Builder deletion of domain_id at line 229 bypasses events; excluded maintenance.",
+    "extensions/Servers/Pterodactyl/Pterodactyl.php": "no identity write: Nest and egg configuration reads do not write Order or Service identity.",
     "extensions/Servers/Virtfusion/Virtfusion.php": "no identity write: Provisioning model properties at line 170 store provider identifiers, not the canonical domain key.",
     "extensions/Servers/Virtualizor/Virtualizor.php": "no identity write: Provisioning model properties at line 248 store provider identifiers, not the canonical domain key. Builder deletion of server_id at line 320 bypasses events; excluded maintenance.",
     "vendor/filament/actions/src/Concerns/CanFetchSelectedRecords.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
     "vendor/filament/actions/src/CreateAction.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
     "vendor/filament/actions/src/DeleteAction.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
     "vendor/filament/actions/src/DeleteBulkAction.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
-    "vendor/filament/actions/src/EditAction.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
+    "vendor/filament/actions/src/EditAction.php": "models: Saves records through model events. Default keyless pivot updates use the constrained relationship, a privileged-maintenance exclusion.",
     "vendor/filament/filament/src/Resources/Pages/CreateRecord.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
     "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
     "vendor/filament/forms/src/Components/Repeater.php": "models: Audited native form/action persistence uses save/delete on records; bulk default is fetched records. Dependency upgrade requires re-review.",
-    "vendor/filament/forms/src/Components/Select.php": "outside: Multiple relationship persistence lines 1424/1430 calls detach/sync without custom pivot model events; Product upgrades and ConfigOption products forms use this privileged-maintenance exclusion.",
-    "vendor/filament/tables/src/Columns/Concerns/CanUpdateState.php": "models: Audited native form/action persistence saves the resolved record (including related records); bulk default is fetched records."
+    "vendor/filament/forms/src/Components/Select.php": "outside: Multiple relationship persistence calls detach/sync without custom pivot model events; Product upgrades and ConfigOption products forms use this privileged-maintenance exclusion.",
+    "vendor/filament/tables/src/Columns/Concerns/CanUpdateState.php": "models: Saves the resolved record, including related records. Default keyless pivot updates use the constrained relationship, a privileged-maintenance exclusion."
   },
-  "commit": "50f196006b4d89327164c99fd055beb3669d1cb2",
+  "commit": "252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2",
   "hash_manifest": "native-identity-files.json"
 }

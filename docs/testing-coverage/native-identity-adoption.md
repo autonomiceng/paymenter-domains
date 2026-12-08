@@ -68,7 +68,7 @@ deadlock and continuing is unsupported. MariaDB transaction-status behavior is u
 
 ### A0 native write-path pinned-fixture tripwire
 
-`native-identity-inventory-test.php` pins Paymenter 1.6.0 files under `app`, `routes`,
+`native-identity-inventory-test.php` pins Paymenter 1.6.1 files under `app`, `routes`,
 `database/migrations`, `config` and bundled `extensions`, plus dependency/bootstrap files
 and Filament persistence actions. The manifests record hashes and each audited identity
 write path's model-event or exclusion disposition. Changed, missing and added files in

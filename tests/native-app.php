@@ -15,8 +15,8 @@ $fixture = (string) getenv('PAYMENTER_TEST_FIXTURE');
 expect($fixture !== '' && realpath($fixture) === $fixture && !file_exists($fixture.'/.env')
     && !file_exists($fixture.'/bootstrap/cache/config.php'), 'Runner-created clean fixture required');
 $marker = json_decode(file_get_contents($fixture.'/.domains-fixture.json'), true, 8, JSON_THROW_ON_ERROR);
-same('50f196006b4d89327164c99fd055beb3669d1cb2', $marker['commit'] ?? null, 'Pinned Paymenter source');
-same('06e59e631900956324a88072c642250811abd424b3d301d9e3b0b1d259fc2391',
+same('252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2', $marker['commit'] ?? null, 'Pinned Paymenter source');
+same('89c94866efab3e702f619098d8fc172d8279a577bba5077fd31e3921d880e6a4',
     hash_file('sha256', $fixture.'/composer.lock'), 'Pinned native dependency lock');
 foreach (['APP_ENV' => 'testing', 'APP_KEY' => 'base64:'.base64_encode(str_repeat('t', 32)),
     'APP_URL' => 'http://domains-tests.invalid', 'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => ':memory:',
