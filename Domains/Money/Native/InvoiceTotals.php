@@ -7,12 +7,14 @@ use App\Admin\Resources\AdjustmentNoteResource\Pages\{CreateAdjustmentNote, Edit
 use App\Admin\Resources\InvoiceResource\Pages\{EditInvoice, ListInvoices, ViewInvoice};
 use App\Admin\Resources\InvoiceResource\RelationManagers\{AdjustmentNotesRelationManager, TransactionsRelationManager};
 use App\Enums\AdjustmentNoteStatus;
-use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction};
+use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Service};
 use Filament\Actions\Action;
 use Filament\Actions\Events\ActionCalling;
 use Illuminate\Support\Facades\{DB, Event};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, PricingRule, RefundProof, RenewalRetries};
 
 final class InvoiceTotals
 {
@@ -63,8 +65,12 @@ final class InvoiceTotals
         $relation=$row instanceof AdjustmentNote?'adjustmentNotes':'items';
         $previous=$invoice->{$relation}->firstWhere('id',$row->getRawOriginal('id'));
         if ($row->exists && !$previous) { self::refuse('This invoice entry changed. Refresh the invoice before retrying.'); }
-        if ($row instanceof AdjustmentNote && $previous && Operation::where('invoice_id',$invoice->id)->where('funding->waiver_note',$previous->id)->lockForUpdate()->first('id')) {
-            self::refuse('This credit note closed a domain charge. Keep it and review the request on the Domains page.');
+        if ($row instanceof AdjustmentNote && $previous) {
+            foreach (Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(['id','funding']) as $peer) {
+                if (($peer->receiptFunding()['waiver_note']??null)===$previous->id) {
+                    self::refuse('This credit note closed a domain charge. Keep it and review the request on the Domains page.');
+                }
+            }
         }
         if ($row instanceof AdjustmentNote && !$row->exists && $row->status===null) { $row->status=AdjustmentNoteStatus::Active; }
         $rows=$invoice->{$relation}->reject(fn($entry)=>$previous && $entry->id===$previous->id);
@@ -75,6 +81,25 @@ final class InvoiceTotals
         $invoice->setRelation($relation,$rows);
         self::requireTotal($invoice);
         $row->setRelation('invoice',$invoice);
+    }
+
+    /** A proved unsent renewal owns its entire dedicated invoice, never a kept peer's charge. */
+    public static function returningRenewal(Invoice $invoice): bool
+    {
+        if ($invoice->items->count()!==1) { return false; }
+        $closed=Operation::where('invoice_id',$invoice->id)->where('safe_code',FundsWaits::RENEWAL_CLOSED)->first();
+        if (!$closed || $closed->action!=='renew') { return false; }
+        $service=Service::whereKey($closed->service_id)->lockForUpdate()->first();
+        $domain=Domain::whereKey($closed->domain_id)->lockForUpdate()->first();
+        $peers=Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get();
+        $op=$peers->firstWhere('id',$closed->id);
+        if (!$op || !$domain || !$service) { return false; }
+        try {
+            if (!FundsWaits::closedRenewal($op,$domain) || !RenewalAttempt::of($op)->closedBeforeSeal($op)) { return false; }
+            RefundProof::requireUnsent($op,$domain);
+            RefundPayment::requireLine($op,['domain'=>$domain,'service'=>$service,'invoices'=>collect([$invoice]),'items'=>$invoice->items]);
+            return $peers->every(fn($peer)=>$peer->id===$op->id || RenewalRetries::resolved($peer,$domain,$peers));
+        } catch (\DomainException|\Illuminate\Contracts\Encryption\DecryptException) { return false; }
     }
 
     public static function requireTotal(Invoice $invoice): void

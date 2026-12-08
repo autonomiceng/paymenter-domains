@@ -142,12 +142,12 @@ final class NativeDomainGuard
             || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
             return self::refuseStatus($invoice,'Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.',$current->status==='cancelled');
         }
-        if ($current->status==='paid' && $invoice->status==='cancelled') {
-            return self::refuseStatus($invoice,'This invoice is paid. Close the domain request on the Domains page to return its payment. Use a credit note for other charges.');
-        }
         if (!DB::transactionLevel()) { return self::refuseStatus($invoice,$invoice->status==='cancelled'?'Cancel Invoice must save the status and credit note together. Use Cancel Invoice on the invoice page.':'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
         if ($invoice->status==='cancelled') {
             InvoiceTotals::requireTotal(InvoiceTotals::lock($current));
+            if ($current->status==='paid' && !InvoiceTotals::returningRenewal($current)) {
+                return self::refuseStatus($invoice,'This invoice is paid. Close the domain request on the Domains page to return its payment. Use a credit note for other charges.');
+            }
             $invoice->setRelation('items',$current->items)->setRelation('adjustmentNotes',$current->adjustmentNotes);
             $invoice->properties()->updateOrCreate(['key'=>'domains_pre_cancel_note_id'],['value'=>(string)($current->adjustmentNotes->max('id')??0)]);
         }
