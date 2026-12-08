@@ -109,8 +109,11 @@ final readonly class AcquisitionRetirement
             }
         }
         $waivers=$peers->filter(fn($peer)=>InvoiceMoney::waiverNote($peer,$old)!==null)->pluck('invoice_item_id')->all();
+        // A committed immediate cancellation can precede the native worker's service status update.
+        $immediate=$l['cancel']->filter(fn($row)=>$row instanceof ServiceCancellation&&$row->type==='immediate')->pluck('service_id');
         $rest=$old->items->whereNotIn('id',$peers->pluck('invoice_item_id'))->reject(fn($line)=>
-            $line->reference_type===$l['service']->getMorphClass()&&$l['services']->firstWhere('id',$line->reference_id)?->status==='cancelled');
+            $line->reference_type===$l['service']->getMorphClass()&&($immediate->contains($line->reference_id)
+                ||$l['services']->firstWhere('id',$line->reference_id)?->status==='cancelled'));
         if($rest->isEmpty()){return null;}
         $new=new Invoice([...$old->only(['user_id','currency_code','due_at']),'status'=>'pending']);$new->send_create_email=false;
         if(!$new->save()){throw new \DomainException('Replacement invoice could not be saved. Review the invoice before retrying.');}
