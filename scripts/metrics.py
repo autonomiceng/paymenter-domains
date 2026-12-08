@@ -289,6 +289,109 @@ def model_writer(source, masked, model_source):
     return False
 
 
+# This ratchet deliberately recognizes ordinary code shapes, not PHP data flow.
+# Keep the original transition counters comparable; the guard also counts issue,
+# reasons, both revisions and the indirect writes that the metrics omit.
+OPERATION_REVISIONS = {'transition_revision', 'acquisition_revision'}
+OPERATION_RECEIVER = r'\$(?:op|operation|current)\b'
+OPERATION_FIELDS = {'state', 'safe_code'} | OPERATION_REVISIONS
+OPERATION_TABLE = r"\bDB::table\s*\(\s*['\"]domains_operations['\"]"
+OPERATION_QUERY = r"\bOperation::|" + OPERATION_TABLE
+
+
+def operation_write_sites(source):
+    source = code_only(source)
+    masked = without_strings(source)
+    sites = defaultdict(list)
+    model_variables = {m[1] or m[2] for m in re.finditer(
+        r'\bOperation\s+(\$\w+)|(\$\w+)\s*=\s*Operation::', masked)}
+    raw_variables = {m[1] for m in re.finditer(r'(\$\w+)\s*=\s*' + OPERATION_TABLE, source)
+                     if masked[m.start():m.start()+1].strip()}
+
+    def receiver_before(offset):
+        match = re.search(r'(\$\w+)\s*$', masked[:offset])
+        return match[1] if match else ''
+
+    def is_operation(receiver):
+        return receiver in model_variables or re.fullmatch(OPERATION_RECEIVER, receiver)
+
+    def add(kind, offset):
+        sites[kind].append(source.count('\n', 0, offset) + 1)
+
+    def query_before(offset, pattern=OPERATION_QUERY):
+        start = masked.rfind(';', 0, offset) + 1
+        return any(masked[m.start():m.start()+1].strip()
+                   for m in re.compile(pattern).finditer(source, start, offset))
+
+    # The same literal-array and comment/string handling as reset_metrics.
+    for match, fields, end in mutation_arrays(source, masked):
+        method = match[1]
+        keys = set(fields)
+        name = receiver_before(match.start())
+        raw = name in raw_variables or query_before(match.start(), OPERATION_TABLE) or (
+            query_before(match.start()) and '->toBase()' in masked[masked.rfind(';', 0, match.start())+1:match.start()])
+        operation = is_operation(name) or query_before(match.start())
+        if 'state' in keys or keys & OPERATION_REVISIONS or ('safe_code' in keys and (raw or operation)):
+            add(('raw ' if raw else 'ORM ') + method + ' ' +
+                '/'.join(sorted(keys & OPERATION_FIELDS)), match.start())
+        # Conditional spreads and forwarding an entire changes array are not
+        # top-level literal entries. Track the existing shape as its own kind.
+        if operation and not keys & OPERATION_FIELDS:
+            if re.search(r'\.\.\.\s*\(\s*\$op->state\b', masked[match.end():end]) or re.match(
+                    r'\s*\.\.\.\$changes\b', masked[match.end():end]):
+                add('ORM spread changes', match.start())
+
+    # Creation itself is a transition even when the attributes are forwarded.
+    for match in re.finditer(r'\b(?:Operation::(?:query\(\)->)?(?:create|insert|upsert|updateOrCreate|firstOrCreate)|new\s+Operation)\s*\(', masked):
+        add('issue', match.start())
+
+    for match in re.finditer(r'(\$\w+)->(state|safe_code|transition_revision|acquisition_revision)\b' + ASSIGN, masked):
+        receiver, field = match.groups()
+        if re.search(re.escape(receiver) + r'->(?:save|update)\s*\(', masked) or (
+                field in OPERATION_REVISIONS and is_operation(receiver)):
+            add('assignment ' + field, match.start())
+
+    for match in re.finditer(r'(?:->|::)(update|fill|forceFill)\s*\(\s*(?=[^\s\[])', masked):
+        name = receiver_before(match.start())
+        if name in raw_variables or query_before(match.start(), OPERATION_TABLE):
+            add('raw forwarded ' + match[1], match.start())
+        elif is_operation(name) or query_before(match.start()):
+            add('ORM forwarded ' + match[1], match.start())
+
+    for match in re.finditer(r"""\bDB::(?:update|statement|unprepared)\s*\(\s*['"]\s*update\s+[`"]?domains_operations\b""",
+                             source, re.I):
+        if masked[match.start():match.start()+1].strip():
+            add('raw SQL update', match.start())
+
+    # Calls with state attributes passed through a helper, not a model method.
+    for kind, pattern in (
+        ('financial disposition', r'\bContactRecovery::financialDisposition\s*\('),
+        ('captured charge completion', r"""\bself::save\s*\(\s*\$op\s*,\s*\[\s*['"]state['"]\s*=>"""),
+        ('transfer fee disposition', r'\bTransferRejections::saveFee\s*\('),
+    ):
+        for match in re.finditer(pattern, source):
+            if masked[match.start():match.start()+1].strip():
+                add(kind, match.start())
+
+    # Local expiry decisions, rather than read-only candidate selection.
+    # RenewalDecision and AcquisitionRetryProof are the pure decision helpers.
+    expiry = (r'->lease_expires_at\s*(?:<=?|>=?)|\bAcquisitionRetryProof::expiredClaim\s*\(')
+    if sites:
+        for match in re.finditer(expiry, masked):
+            add('local lease check', match.start())
+    for kind, pattern in (
+        ('renewal expiry decision', r'\$lease\s*<=\s*\$now'),
+        ('renewal expiry caller', r'\bRenewalDecision::admission\s*\('),
+        ('replaceable claim decision', r'->replaceablePreSeal\s*\(\$now\)'),
+        ('profile step expiry', r'\[\s*["\']lease_until["\']\s*\]\s*\)\s*<='),
+    ):
+        for match in re.finditer(pattern, source):
+            if masked[match.start():match.start()+1].strip():
+                add(kind, match.start())
+
+    return dict(sites)
+
+
 def reset_metrics(sources):
     metrics = Counter({name: 0 for name in INTERNAL_COUNTERS})
     keys = {field: set() for field in JSON_FIELDS}
