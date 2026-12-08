@@ -30,6 +30,7 @@ final class Runtime
         }
         if(EnomTestTransfer::deploymentEnabled()){$app->singletonIf(TransferPrecheck::class);}
         if(!$app->bound(Clock::class)){$app->singleton(Clock::class,SystemClock::class);}
+        $app->bindIf(\Paymenter\Extensions\Servers\Domains\Contracts\RenewalAuthority::class,\Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization::class);
         if(!$app->bound(ReadLimiter::class)){$app->singleton(ReadLimiter::class,fn($a)=>new AccountReadBudget($a->make(Clock::class),48));}
         if(!$app->bound(OwnerPorts::class)){$app->singleton(OwnerPorts::class,fn($a)=>new OwnerPorts(fn($binding)=>$a->make(RuntimePorts::class)->management($binding)));}
         // Record discovery shares the accepted account/processing authority; ordinary domain reads remain independent.
@@ -62,7 +63,7 @@ final class Runtime
         View::addNamespace('domains',dirname(__DIR__).'/resources/views');\Paymenter\Extensions\Servers\Domains\Admin\Support\ComplimentaryAccountSetting::boot();
         require dirname(__DIR__).'/routes/web.php';require dirname(__DIR__).'/routes/owned.php';
         app(NativeServerGuard::class)->boot();app(NativeDomainGuard::class)->boot();
-        NativeCancellation::boot();AcquisitionRetirement::boot();PayCheck::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\NativeEditorNotice::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\SellToolbar::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\TableMenus::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\PricingEditorNotice::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\DemoTag::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffStyles::boot();
+        NativeCancellation::boot();AcquisitionRetirement::boot();\Paymenter\Extensions\Servers\Domains\Contracts\Notices::boot();PayCheck::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\NativeEditorNotice::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\SellToolbar::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\TableMenus::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\PricingEditorNotice::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\DemoTag::boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffStyles::boot();
         \Illuminate\Console\Application::starting(static fn($console)=>$console->resolve(\Paymenter\Extensions\Servers\Domains\Console\ClearNativeExpiry::class));
         \Illuminate\Console\Application::starting(static fn($console)=>$console->resolve(\Paymenter\Extensions\Servers\Domains\Console\PriceMatch::class));
         app(CartAdmission::class)->boot();app(InvoiceBinding::class)->boot();\Paymenter\Extensions\Servers\Domains\Admin\Support\DialogFooter::boot();
