@@ -100,7 +100,7 @@ $run=static function()use($writes,$manager,$id,$action,$revision,&$error,&$code)
 };
 if($case==='late'){
     // The older read view comes first; the assignment commits while the write waits for the registration default.
-    DB::beginTransaction();
+    DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');DB::beginTransaction();
     $old=SiteDnsDefault::profile()?->id;
     file_put_contents($root.'/'.$name.'-connection',$connection);$signal('started');$signal('snapshot');$wait('assigned');
     $run();
