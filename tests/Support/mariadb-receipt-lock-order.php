@@ -1,8 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Two native connections, no provider calls.
-// A native receipt on a cancelled renewal pauses inside core's payment transaction while another customer's full decision,
-// or the same customer's checkout, runs. Domains takes no locks there, so both finish and the payment is always recorded;
-// after commit the renewal closes and the payment returns as account credit.
+// A native receipt pauses after insert beside another customer's full decision or the same customer's checkout.
+// Cancelled renewals take no Domains locks inside core's transaction and return the payment after commit;
+// pending renewals lock just their invoice before the insert, then settle normally with current funding.
 declare(strict_types=1);
 $runtime=getenv('RECEIPT_RUNTIME')?:dirname(__DIR__,2);
 $deferDomainsBootstrap=true;require $runtime.'/tests/Support/mariadb-bootstrap.php';
@@ -17,6 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction,FundsWaits,HoldingLocks,MoneyDecisions,PricingRule};
 $root=(string)getenv('RECEIPT_BARRIERS');expect(is_dir($root),'Private barriers required');
 $phase=getenv('RECEIPT_PHASE');$case=(string)getenv('RECEIPT_CASE');$name=(string)getenv('RECEIPT_NAME');$prefix=(string)getenv('SCHEMA_PREFIX');
+$pending=str_starts_with($case,'pending-');
 $signal=static fn(string $step)=>file_put_contents($root.'/'.$name.'-'.$step,'ready');
 $wait=static function(string $step)use($root,$name):void {
     $end=mariadbClock()+25;
@@ -33,13 +34,13 @@ if($phase==='seed'){
     require $runtime.'/tests/Support/mariadb-commerce.php';
     // The other-customer invoices are adjacent. Each race has a fresh renewal with no terminal history.
     require $runtime.'/tests/Support/receipt-renewal-seed.php';
-    foreach(['other-receipt','other-peer','checkout-receipt']as$kind){
+    foreach(['other-receipt','other-peer','checkout-receipt','pending-other-receipt','pending-other-peer','pending-checkout-receipt']as$kind){
         $customer=commerceUser();
         $cart=commerceCart($customer);commerceAdd($cart,$native->product($tlds[0],'register'),placeholderComFixtureName('receipt-'.$kind.'-placeholder.com'));
         commerceCheckout($customer,$cart)->assertHasNoErrors();
         $op=Domain::where('domain',placeholderComFixtureName('receipt-'.$kind.'-placeholder.com'))->sole()->operations()->sole();
         receiptRenewalSeed($op);
-        if($kind!=='other-peer'){DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'cancelled']);}
+        if(!str_starts_with($kind,'pending-')&&$kind!=='other-peer'){DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'cancelled']);}
         $ids[$kind]=(int)$op->id;
     }
     file_put_contents($root.'/ids.json',json_encode($ids,JSON_THROW_ON_ERROR));
@@ -69,12 +70,15 @@ $contention=static function(Throwable $e):int {
 };
 if($phase==='receipt'){
     $cash=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$seed->user_id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$cash();
-    $inCore=false;$ownerLocks=0;$domainsLocks=0;$armed=true;$waited=false;
-    DB::listen(static function($q)use(&$inCore,&$ownerLocks,&$domainsLocks,&$armed,&$waited,$prefix,$signal,$wait,$root,$name,$blocks):void{
+    $inCore=false;$ownerLocks=0;$domainsLocks=0;$armed=true;$waited=false;$lockTables=[];$beforeInsert=[];
+    DB::listen(static function($q)use(&$inCore,&$ownerLocks,&$domainsLocks,&$armed,&$waited,&$lockTables,&$beforeInsert,$prefix,$signal,$wait,$root,$name,$blocks):void{
         if($inCore&&preg_match('/\b(?:for update|lock in share mode|for share)\b/i',$q->sql)){
             if(str_contains($q->sql,'from `'.$prefix.'users`')){$ownerLocks++;}
             foreach(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)as$frame){
-                if(str_starts_with($frame['class']??'','Paymenter\\Extensions\\Servers\\Domains\\')){$domainsLocks++;break;}
+                if(str_starts_with($frame['class']??'','Paymenter\\Extensions\\Servers\\Domains\\')){
+                    $domainsLocks++;preg_match('/ from `'.preg_quote($prefix,'/').'([a-z_]+)`/i',$q->sql,$match);
+                    $lockTables[]=$match[1]??'unknown';if($armed){$beforeInsert[]=$match[1]??'unknown';}break;
+                }
             }
         }
         if(!$armed||!str_starts_with($q->sql,'insert into `'.$prefix.'invoice_transactions`')){return;}
@@ -89,9 +93,9 @@ if($phase==='receipt'){
     });
     $error=null;$inCore=true;
     // Core opens its own outermost payment transaction, as from a gateway callback.
-    try{ExtensionHelper::addPayment((int)$op->invoice_id,null,'1.00','0.00','receipt-lock-'.$name);}catch(Throwable $e){$error=$contention($e);}
+    try{ExtensionHelper::addPayment((int)$op->invoice_id,null,$pending?$op->amount:'1.00','0.00','receipt-lock-'.$name);}catch(Throwable $e){$error=$contention($e);}
     $receipts=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('status','succeeded')->count();
-    $closed=$op->fresh()->state==='rejected';$cancelled=Invoice::whereKey($op->invoice_id)->value('status')==='cancelled';$credited=$cash()-$before;
+    $state=$op->fresh()->state;$closed=$state==='rejected';$bill=Invoice::findOrFail($op->invoice_id);$status=$bill->status;$cancelled=$status==='cancelled';$credited=$cash()-$before;
     $repeatRefused=false;
     if($closed){
         try{
@@ -102,24 +106,29 @@ if($phase==='receipt'){
         }catch(DomainException){$repeatRefused=true;}
     }
     $terminalRows=DB::table(OperationSchema::EVIDENCE)->where(['operation_id'=>$op->id,'kind'=>'terminal'])->count();
-    $complete=!$armed&&$error===null&&$receipts===1&&$cancelled&&$closed&&$credited===100&&$repeatRefused&&$terminalRows===1
-        &&$ownerLocks===0&&$domainsLocks===0&&DB::transactionLevel()===0;
+    // The pending receipt is fully funded: the Paid check uses current invoice money and AE-owner evidence after insert.
+    $outcome=$pending
+        ? $status==='paid'&&(float)$bill->remaining===0.0&&$state==='awaiting_payment'&&$credited===0&&$terminalRows===0&&!$waited
+            &&$beforeInsert===['invoices']&&array_diff($lockTables,['invoices','invoice_items','adjustment_notes','invoice_transactions','extensions'])===[]
+        : $cancelled&&$closed&&$credited===100&&$repeatRefused&&$terminalRows===1&&$domainsLocks===0;
+    $complete=!$armed&&$error===null&&$receipts===1&&$ownerLocks===0&&DB::transactionLevel()===0&&$outcome;
     echo json_encode(['complete'=>$complete,'case'=>$case,'phase'=>$phase,'error'=>$error,'owner_locks'=>$ownerLocks,'domains_locks'=>$domainsLocks,
-        'receipts'=>$receipts,'cancelled'=>$cancelled,'closed'=>$closed,'credited'=>$credited,'terminal_rows'=>$terminalRows,
+        'receipts'=>$receipts,'status'=>$status,'cancelled'=>$cancelled,'closed'=>$closed,'credited'=>$credited,'terminal_rows'=>$terminalRows,
+        'lock_tables'=>$lockTables,'before_insert'=>$beforeInsert,
         'repeat_closure_refused'=>$repeatRefused,'runner_waited'=>$waited,'transaction_level'=>DB::transactionLevel()])."\n";
-    expect($complete,'The receipt is recorded, stays cancelled and returns once as account credit');$nativeSuccessful=true;return;
+    expect($complete,$pending?'Pending settles once without blocking the unrelated writer at insert':'The receipt is recorded, stays cancelled and returns once as account credit');$nativeSuccessful=true;return;
 }
 expect($phase==='runner','Known fixture phase');$wait('receipt-inserted');
 file_put_contents($root.'/'.$name.'-connection',(string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
 $signal('runner-started');$error=null;$value=false;
 try{
-    if($case==='other'){
+    if(str_ends_with($case,'other')){
         // A full decision for another customer on the same registrar server, in a Domains writer transaction.
-        $otherSeed=Operation::findOrFail($ids['other-peer'])->domain()->firstOrFail();
+        $otherSeed=Operation::findOrFail($ids[$case.'-peer'])->domain()->firstOrFail();
         expect((int)$otherSeed->user_id!==(int)$seed->user_id&&(int)$otherSeed->server_id===(int)$seed->server_id,'Another customer on the same server');
         $value=FreshTransaction::run(static fn():bool=>HoldingLocks::take($otherSeed)['domain']->id===$otherSeed->id);
     }else{
-        expect($case==='checkout','Known receipt case');
+        expect(str_ends_with($case,'checkout'),'Known receipt case');
         // The receipt's customer checks out a new domain: core locks the customer, then inserts the order and its invoice.
         $customer=User::findOrFail($seed->user_id);$domain=placeholderComFixtureName('receipt-checkout-'.substr(md5($name),0,8).'-placeholder.com');
         $cart=commerceCart($customer);commerceAdd($cart,$native->product(Tld::where('registrar_key','enom')->sole(),'register'),$domain);
