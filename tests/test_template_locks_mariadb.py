@@ -6,9 +6,9 @@ import subprocess
 import sys
 from test_schema_mariadb import ROOT, read_barrier, run, worker_logs
 
-# late: a new registration default commits while the writer waits, after the write's repeatable-read view began.
-# timeout and deadlock: the waiting write fails and rolls back with the template still on.
-CASES = [(case, action) for case in ('late', 'timeout', 'deadlock') for action in ('disable', 'delete')]
+# late: a new registration default, or another new template, commits while the writer waits, after the write's
+# repeatable-read view began. timeout and deadlock: the waiting write fails and rolls back with the template still on.
+CASES = [(case, action) for case in ('late', 'timeout', 'deadlock') for action in ('disable', 'delete')] + [('late', 'create')]
 
 
 def exercise(command, php_args, env, scratch):
@@ -37,9 +37,9 @@ def exercise(command, php_args, env, scratch):
         proof = json.loads(result.stdout.decode().splitlines()[-1])
         if not proof['complete'] or (proof['case'], proof['action']) != (case, action):
             raise AssertionError('Wrong template lock proof for '+name)
-        expected_table = 'settings' if case == 'late' else 'domains_dns_templates'
+        expected_table = 'domains_business_choices' if case == 'late' else 'domains_dns_templates'
         if read_barrier(barriers/(name+'-lock-wait')) != expected_table:
-            raise AssertionError('Registration settings lock wait was not observed for '+name)
+            raise AssertionError('Expected lock wait was not observed for '+name)
         proofs.append(proof)
     return {'complete': True, 'prefix': env['SCHEMA_PREFIX'], 'cases': proofs, 'real_provider_calls': 0}
 

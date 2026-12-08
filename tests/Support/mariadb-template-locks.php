@@ -1,6 +1,6 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Two native connections, no provider calls.
-// Staff disable and delete actions wait for the registration default or template row lock.
+// Staff disable, delete and create actions wait for the business choices or template row lock.
 declare(strict_types=1);
 require __DIR__.'/mariadb-bootstrap.php';
 require_once __DIR__.'/FakeRegistrar.php';
@@ -42,13 +42,14 @@ if($phase==='seed'){
     file_put_contents($root.'/ids.json',json_encode($ids,JSON_THROW_ON_ERROR));
     echo "Seeded DNS template lock fixtures.\n";$nativeSuccessful=true;return;
 }
-expect(in_array($case,['late','timeout','deadlock'],true)&&in_array($action,['disable','delete'],true),'Known lock case');
+expect(in_array($case,['late','timeout','deadlock'],true)&&in_array($action,['disable','delete'],true)||$name==='late-create','Known lock case');
 $ids=json_decode(file_get_contents($root.'/ids.json'),true,512,JSON_THROW_ON_ERROR);
-$id=$ids[$name];$manager=User::findOrFail($ids['manager']);
+$id=$ids[$name]??0;$manager=User::findOrFail($ids['manager']);
 $writes=new Writes;
+$create=static fn(string $which)=>['name'=>'Concurrent '.$which.' template','nameservers'=>"ns1.spare.test\nns2.spare.test"];
 if($phase==='hold'){
     // Verify the staff writer is blocked by this connection on the relevant row.
-    $table=$case==='late'?'settings':'domains_dns_templates';
+    $table=$case==='late'?'domains_business_choices':'domains_dns_templates';
     $lockTable='`'.DB::getDatabaseName().'`.`'.DB::getTablePrefix().$table.'`';
     $observe=static function()use($root,$name,$table,$lockTable,$wait):void {
         $wait('started');$writer=(int)file_get_contents($root.'/'.$name.'-connection');
@@ -62,9 +63,10 @@ if($phase==='hold'){
         file_put_contents($root.'/'.$name.'-lock-wait',$table);
     };
     if($case==='late'){
-        // Save the registration default while the other connection holds its prior read view.
+        // Save the registration default, or create the first template, while the other connection holds its prior read view.
         $wait('snapshot');DB::beginTransaction();
-        SiteDnsDefault::save($manager,$id);
+        if($action==='create'){$writes->run($manager,0,'save',Writes::inventoryRevision(),'Synthetic first template create',$create('first'));}
+        else{SiteDnsDefault::save($manager,$id);}
         $signal('assigned');$observe();DB::commit();$signal('committed');
     }else{
         DB::beginTransaction();
@@ -85,14 +87,27 @@ if($phase==='hold'){
     echo json_encode(['complete'=>true,'phase'=>$phase,'case'=>$case,'action'=>$action])."\n";$nativeSuccessful=true;return;
 }
 expect($phase==='mutate','Known fixture phase');
+$connection=(string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
+// With snapshot isolation on, a locking read of a row changed after the read view fails instead of reading it.
+same('OFF',DB::selectOne("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")?->Value??'OFF','Pinned MariaDB keeps repeatable-read locking reads');
+if($action==='create'){
+    // Two staff open Create DNS template at one revision; the second save waits for the first and is refused.
+    DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');DB::beginTransaction();
+    $names=static fn():array=>DB::table('domains_dns_templates')->orderBy('id')->pluck('name')->all();
+    $revision=Writes::inventoryRevision();$before=$names();$error=null;
+    file_put_contents($root.'/'.$name.'-connection',$connection);$signal('started');$signal('snapshot');$wait('assigned');
+    try{$writes->run($manager,0,'save',$revision,'Synthetic stale template create',$create('second'));}catch(DomainException $e){$error=$e->getMessage();}
+    DB::rollBack();$wait('committed');
+    same('The saved details changed. Reload and try again.',$error,'The second create at the earlier revision is refused');
+    same($revision+1,Writes::inventoryRevision(),'Only the first create advances the template revision');
+    same([...$before,'Concurrent first template'],$names(),'Only the first template is saved');
+    echo json_encode(['complete'=>true,'phase'=>$phase,'case'=>$case,'action'=>$action,'prefix'=>$prefix,'error'=>$error])."\n";$nativeSuccessful=true;return;
+}
 $state=static fn():array=>['template'=>(array)DB::table('domains_dns_templates')->where('id',$id)->first(),
     'audit'=>DB::table('domains_events')->where('subject_type','dns_profile')->where('subject_id',$id)->count(),
     'inventory'=>Writes::inventoryRevision()];
 $before=$state();same(1,(int)$before['template']['enabled'],'The template starts on');
 $revision=(int)$before['template']['revision'];
-$connection=(string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id;
-// With snapshot isolation on, a locking read of a row changed after the read view fails instead of reading it.
-same('OFF',DB::selectOne("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")?->Value??'OFF','Pinned MariaDB keeps repeatable-read locking reads');
 $error=$code=$old=$stale=null;
 $run=static function()use($writes,$manager,$id,$action,$revision,&$error,&$code):void {
     try{$writes->run($manager,$id,$action,$revision,'Synthetic contended template change');}

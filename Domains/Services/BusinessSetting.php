@@ -13,19 +13,19 @@ final class BusinessSetting
     private static function choices(): \Illuminate\Database\Query\Builder
     { return DB::table('domains_business_choices')->where('id', 1); }
 
-    public static function lock(): void
+    /** Returns the row as read under its lock: the current values, not the transaction's earlier snapshot. */
+    public static function lock(): object
     {
         if (DB::transactionLevel() === 0) { throw new \LogicException('Global choices require a transaction.'); }
         DB::table('domains_business_choices')->insertOrIgnore(['id' => 1]);
-        self::choices()->lockForUpdate()->sole();
+        return self::choices()->lockForUpdate()->sole();
     }
 
     /** Null when unset; otherwise the decoded value, which is null when the saved bytes cannot be read. */
     public static function row(string $choice, bool $lock = false): ?object
     {
         if (!in_array($choice, self::CHOICES, true)) { throw new \LogicException('Unknown business choice.'); }
-        if ($lock) { self::lock(); }
-        $raw = self::choices()->value($choice);
+        $raw = $lock ? self::lock()->{$choice} : self::choices()->value($choice);
         return $raw === null ? null : (object) ['value' => json_decode((string) $raw, true)];
     }
 
@@ -38,7 +38,7 @@ final class BusinessSetting
     /** DNS changes do not invalidate a pricing review. */
     public static function stamp(bool $lock = false): array
     {
-        if ($lock) { self::lock(); }
-        return (array) (self::choices()->first(['pricing_rule', 'card_fee']) ?? []);
+        $row = $lock ? self::lock() : self::choices()->first();
+        return $row === null ? [] : ['pricing_rule' => $row->pricing_rule, 'card_fee' => $row->card_fee];
     }
 }
