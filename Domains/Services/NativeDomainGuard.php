@@ -133,24 +133,23 @@ final class NativeDomainGuard
 
     private static function fenceStatus(Invoice $invoice): void
     {
-        if ($invoice->getRawOriginal('status') === 'cancelled') { self::refuseStatus('This invoice is cancelled. Reconcile its payment history or issue a new invoice for new charges.',true); }
-        if (!DB::transactionLevel()) { self::refuseStatus('Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
-        $current = Invoice::whereKey($invoice->getRawOriginal('id'))->lockForUpdate()->firstOrFail();
+        $current = Invoice::whereKey($invoice->getRawOriginal('id'))->useWritePdo()->when(DB::transactionLevel(),fn($q)=>$q->lockForUpdate())->firstOrFail();
         if ($current->status !== $invoice->getRawOriginal('status') || $current->status === 'cancelled'
             || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
             self::refuseStatus('Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.',$current->status==='cancelled');
         }
+        if ($invoice->status === 'paid' && !DB::transactionLevel()) { self::refuseStatus('Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
         if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return; }
         foreach (['items','adjustmentNotes','transactions'] as $relation) {
             $rows = $current->{$relation}()->orderBy('id')->lockForUpdate()->get(); $current->setRelation($relation,$rows); $invoice->setRelation($relation,$rows);
         }
-        if (StripeGateway::retainedReceipts($current)) { self::refuseStatus('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
+        if (StripeGateway::paidOwnerPresent($current)) { self::refuseStatus('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
         if ($current->remaining > 0) { self::refuseStatus('Payments do not cover this invoice. Record the remaining payment or reconcile its payment history.'); }
     }
 
     private static function refuseStatus(string $message,bool $closed=false): never
     {
-        if (\Livewire\Livewire::current() instanceof \App\Admin\Resources\InvoiceResource\Pages\EditInvoice) {
+        if (($page=\Livewire\Livewire::current()) instanceof \App\Admin\Resources\InvoiceResource\Pages\EditInvoice || $page instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager || $page instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\AdjustmentNotesRelationManager) {
             \Filament\Notifications\Notification::make()->title($closed?NativeServiceRefusal::CLOSED_INVOICE:'Change refused')->body($message)->danger()->send();
             throw (new \Filament\Support\Exceptions\Halt)->rollBackDatabaseTransaction();
         }

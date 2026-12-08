@@ -10,7 +10,7 @@ use App\Models\{Credit, Invoice, Service};
 use Illuminate\Support\Facades\{DB, Event, Http};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 $paired = defined('NATIVE_PAID_PAIR');if ($paired) { require __DIR__.'/Support/ae-pair.php'; $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']); } else { echo "boot mode: native-only\n"; }
-config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.invoices.viewAny','admin.invoices.view','admin.invoices.update']);$hosting=commerceHosting();
+config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create']);$hosting=commerceHosting();
 $mixed=function(string $name)use($user,$product,$hosting):array {
     $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName($name.'.com'));
     $cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
@@ -56,7 +56,11 @@ foreach($paired?['native-funded','outside-return','late-closed']:['native-funded
     [$bill,$host]=$mixed($case.'-paid-boundary-placeholder');$before=$effects($host);$events=count($paidEvents);
     $total=(int)round($bill->total*100);
     if(!$paired){
-        if($case==='ae-unavailable'){App\Models\Gateway::create(['name'=>'AE Stripe','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);App\Models\InvoiceTransaction::withoutEvents(fn()=>ExtensionHelper::addPayment($bill,'AeStripe',$total/100));}
+        if($case==='ae-unavailable'){$ae=App\Models\Gateway::create(['name'=>'AE Stripe','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
+            Livewire\Livewire::actingAs($staff)->test(App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager::class,['ownerRecord'=>$bill,'pageClass'=>EditInvoice::class])->callTableAction('create',data:['gateway'=>['name'=>$ae->id],'amount'=>$total/100,'fee'=>'0.00'])->assertHasNoTableActionErrors();
+            if($bill->transactions()->exists()){same($ae->id,$bill->transactions()->sole()->gateway_id,'Staff selected the installed gateway');}
+            same(['pending',0,$before,$events],[$bill->fresh()->status,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Unavailable owner refuses the staff receipt before peer processing');
+            auth()->login($user);App\Models\InvoiceTransaction::withoutEvents(fn()=>ExtensionHelper::addPayment($bill,'AeStripe',$total/100));}
         foreach([false,true] as $locked){try {$locked?DB::transaction(fn()=>$api($bill,'paid')):$api($bill,'paid');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){}
             same(['pending',$before,$events],[$bill->fresh()->status,$effects($host),count($paidEvents)],'Underfunded manual Paid must be refused without peer effects');}
         if($case==='ae-unavailable'){same(1,$bill->transactions()->count(),'Retained receipt remains recorded');echo "native case: AE unavailable refused\n";continue;}echo "native case: underfunded manual Paid refused\n";}
