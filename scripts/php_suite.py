@@ -14,6 +14,9 @@ RECIPE = SCRIPTS / 'php-suite.Dockerfile'
 RUNTIME = Path('/opt/php-suite/runtime')
 CGROUP = Path('/sys/fs/cgroup')
 SCOPE_OUTPUT_PREFIX = 'domains-tests-scope-'
+# How to restore the pinned Paymenter release that native and UI runs read from PAYMENTER_TEST_APP.
+RELEASE_FIX = ('prepare it with the download and Composer install steps in .github/workflows/native.yml, then set '
+               'PAYMENTER_TEST_APP to its canonical path')
 # Every suite process sees the same locale, zone and Git configuration, whatever the caller's.
 FIXED_INPUTS = {'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'TZ': 'UTC', 'GIT_CONFIG_NOSYSTEM': '1',
                 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_OPTIONAL_LOCKS': '0', 'PYTHONDONTWRITEBYTECODE': '1'}
@@ -48,8 +51,12 @@ def image_tag():
 
 
 def image_id():
-    return subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', image_tag()], text=True,
-                                   env=host_environment()).strip()
+    try:
+        return subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', image_tag()], text=True,
+                                       env=host_environment()).strip()
+    except subprocess.CalledProcessError:
+        raise RuntimeError('PHP suite image '+image_tag()+' could not be inspected (Docker error above): start Docker if '
+                           'it is down, otherwise run python3 scripts/bootstrap.py --download to build it.') from None
 
 
 def build():
@@ -268,16 +275,15 @@ def domains(root, arguments, *, coverage, history=None):
             mounts.update({path: path for path in git_inputs(root)})
         if source := os.environ.get('PAYMENTER_TEST_APP'):
             app = Path(source)
-            if not app.is_absolute() or app.resolve(strict=True) != app or (app/'.env').exists():
-                raise ValueError('Use a canonical pristine development dependency.')
+            if not app.is_absolute() or not app.is_dir() or app.resolve() != app or (app/'.env').exists():
+                raise ValueError('PAYMENTER_TEST_APP='+source+' is not a canonical pristine development dependency: '+RELEASE_FIX+'.')
             archive = app/'.paymenter-source.tar'
             if archive.is_symlink() or not archive.is_file():
-                raise ValueError('Pinned Paymenter release archive is required.')
+                raise ValueError('Pinned Paymenter release archive is required at '+str(archive)+': '+RELEASE_FIX+'.')
             mounts[app] = app
             env['PAYMENTER_TEST_APP'] = source
-        for key in ('DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', 'DOMAINS_TEST_MONEY_SCALE_FULL_MATRIX'):
-            if key in os.environ:
-                env[key] = os.environ[key]
+        import test_workers  # Imported here because it imports this module.
+        env.update({key: os.environ[key] for key in test_workers.TEST_SETTINGS if key in os.environ})
         if history:
             history = Path(history).resolve(strict=True)
             if not history.is_file():

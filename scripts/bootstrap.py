@@ -44,6 +44,6 @@ if __name__ == '__main__':
         php_suite.build()
     try:
         image = php_suite.image_id()
-    except subprocess.CalledProcessError:
-        raise SystemExit('PHP suite image unavailable. Run scripts/bootstrap.py --download to prepare it.') from None
+    except RuntimeError as error:
+        raise SystemExit(str(error)) from None
     print(f'PHP 8.4 suite image ready ({image}).')

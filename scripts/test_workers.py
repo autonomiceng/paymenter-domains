@@ -19,9 +19,10 @@ import php_suite
 
 # Named test options and the one registered test each applies to.
 TEST_OPTIONS = {'DOMAINS_TEST_MONEY_SCALE_FULL_MATRIX': 'tests/money-lock-scale-test.php'}
-# Runner controls and named test options that reach commands; other DOMAINS_TEST_ values stay with the caller.
-RUNNER_ENV = ['DOMAINS_TEST_CGROUP', 'DOMAINS_TEST_BUDGET', 'DOMAINS_TEST_LIMITS',
-              'DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', *TEST_OPTIONS]
+# Caller test settings every command receives unchanged; the image launcher forwards exactly these.
+TEST_SETTINGS = ['DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', *TEST_OPTIONS]
+# Runner controls and test settings that reach commands; other DOMAINS_TEST_ values stay with the caller.
+RUNNER_ENV = ['DOMAINS_TEST_CGROUP', 'DOMAINS_TEST_BUDGET', 'DOMAINS_TEST_LIMITS', *TEST_SETTINGS]
 # Caller inputs the runner reads itself, and the names it sets for its own commands, which a nested run inherits.
 RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY'}
 RUNNER_OUTPUTS = {'DOMAINS_TEST_RECEIPTS', *('PAYMENTER_TEST_'+name for name in (

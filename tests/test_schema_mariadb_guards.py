@@ -106,6 +106,22 @@ class MariaGuardTests(unittest.TestCase):
             self.assertIn('skipped', schema_harness.run())
         called.assert_not_called()
 
+    def test_a_scratch_root_too_long_for_the_socket_is_refused_before_any_container(self):
+        # PHP could not reach a socket path over 107 bytes, which failed only after the app copy and container start.
+        with tempfile.TemporaryDirectory() as directory:
+            daemon = Path(directory)/'docker.sock'; daemon.touch()
+            scratch = Path(directory)/('scratch-'+'x'*60); scratch.mkdir()
+            calls = []
+            def docker(argv, **options):
+                calls.append(argv[1])
+                return subprocess.CompletedProcess(argv, 0, json.dumps([{'Id': 'sha256:synthetic'}]).encode(), b'')
+            with mock.patch.dict(os.environ, self.environment(str(scratch), DOCKER_HOST='unix://'+str(daemon)), clear=True), \
+                 mock.patch('stat.S_ISSOCK', return_value=True), mock.patch.object(schema_harness.shutil, 'which', return_value='/bin/sh'), \
+                 mock.patch.object(schema_harness.subprocess, 'run', side_effect=docker), contextlib.redirect_stdout(io.StringIO()), \
+                 self.assertRaisesRegex(ValueError, 'over 107 bytes: set TMPDIR to a shorter scratch root'):
+                schema_harness.run()
+        self.assertEqual(calls, ['image'])
+
     def test_schema_remote_host_refuses_without_any_docker_call(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, self.environment(directory, DOCKER_HOST='tcp://remote.test'), clear=True), \
              mock.patch.object(schema_harness.shutil, 'which', return_value='/usr/bin/docker'), mock.patch.object(schema_harness.subprocess, 'run') as called, contextlib.redirect_stdout(io.StringIO()):

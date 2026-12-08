@@ -76,7 +76,8 @@
     "tests/test_runner_affected.py",
     "tests/test_metrics.py",
     "tests/test_runner_installed_schedule.py",
-    "tests/test_native_path.py"
+    "tests/test_native_path.py",
+    "tests/test_runner_entry.py"
   ],
   "package": [
     "tests/test_package.py"
