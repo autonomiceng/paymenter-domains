@@ -106,7 +106,7 @@ $otherHosting->plans()->sole()->prices()->sole()->update(['price'=>'10.00']);
 $returns=app(Refunds::class);
 $sweep=function()use($returns,$account):void {for($i=0;$i<3;$i++){$returns->creditRetired($account,false);}};
 $cash=static fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));
-$paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
+$paidEvents=$expectedPaid=[];Event::listen(App\Events\Invoice\Paid::class,function($event)use(&$paidEvents):void {$paidEvents[]=$event->invoice->id;});
 $matrix=[...($paired?['gap']:[]),'held','view','cron','peer','note','near-zero','penny'];
 foreach($matrix as $case){
     auth()->login($user);$name=placeholderComFixtureName('deposit-'.$case.'-placeholder.com');$cart=commerceCart($user);
@@ -133,6 +133,7 @@ foreach($matrix as $case){
         same([$host->id,100],[$replacement->items()->sole()->reference_id,PricingRule::minor($replacement->items()->sole()->price)],'Replacement keeps the issued hosting line');
         // The 10.00 domain has the larger remainder, so the 1.00 host gets zero of the single cent of debt.
         same(0,PricingRule::minor($replacement->total),'Kept share is zero, never negative');
+        $expectedPaid=[$replacement->id];same($expectedPaid,$paidEvents,'Only the zero-debt replacement emits Paid, never the cancelled domain invoice');
         $registrationPrice('30.00');continue;
     }
     same($case==='penny'?90.0:100.0,$bill->total,'Issued charges total');
@@ -226,7 +227,7 @@ foreach($matrix as $case){
         [Invoice::count(),$bill->adjustmentNotes()->count(),$bill->transactions()->count(),$cash()-$before,$sends-$priorSends],'Reruns and later receipts duplicate neither debt, return nor replacement');
     same($deposits,UnpaidAcquisitionProof::terminalEvidence($op->fresh())['transactions'],'Later receipt does not change terminal proof');
     expect(UnpaidAcquisitionProof::terminal($op->fresh(),$op->domain->fresh()),'No-send evidence still matches');
-    same(0,$paidEvents,'No false Paid event');
+    same($expectedPaid,$paidEvents,'No false Paid event');
     echo 'Deposit closure '.$case." passed.\n";
 }
 $nativeSuccessful=true;
