@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reconciliation-fixture.php';
 require_once __DIR__.'/Support/renewal-holding.php';
 require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalReservation};
 use App\Helpers\ExtensionHelper;
 use App\Models\{BillingAgreement, Credit, Gateway, Invoice, Notification, NotificationTemplate, ServiceCancellation};
