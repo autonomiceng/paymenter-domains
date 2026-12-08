@@ -99,10 +99,16 @@ DB::transaction(fn()=>HeldRelease::release($op->fresh(),HoldingLocks::take($op->
 Operation::updated(static function(Operation $row)use($op,$entry):void {
     if($row->id===$op->id&&$row->wasChanged('state')&&$row->state==='running'){DB::afterCommit(static fn()=>RetiredLossGateway::$ledger=[$entry]);}
 });
+$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
 $before=$state->writes;$result=$runRenewal($op,$binding);$clock->instant=$clock->now()->modify('+16 minutes');
 $next=RenewalRetries::recover($op->id,$clock);
 same([false,'renewal_definitely_unsent',0,$op->id,null],[$offered,$result->safe_code,$state->writes-$before,$next->id,RenewalRetries::successor($op)?->id],
     'Pending AE return bars both renewal release and bounded no-send successor');
+expect($clock->now()<$op->base_expires_at,'Recovery is tested before the base expiry');
+RetiredLossGateway::$ledger=[];$next=RenewalRetries::recover($op->id,$clock);
+expect($next->id!==$op->id,'Without the pending return the same request creates a successor');
+same(['queued','rejected',$op->invoice_id,$op->invoice_item_id,0],[$next->state,$op->fresh()->state,$next->invoice_id,$next->invoice_item_id,$state->writes-$before],
+    'Recovery retains the same paid debt without sending');
 auth()->login($user);
 // Run the first-loss hold last: it deliberately blocks later checkout for this owner.
 RetiredLossGateway::$ledger=[];

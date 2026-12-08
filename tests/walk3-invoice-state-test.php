@@ -4,6 +4,10 @@ require __DIR__.'/Support/staff-request-invoice-cases.php';
 $nativeSuccessful=false;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
+use Illuminate\Support\Facades\{Auth,DB};
 $assertRefundedInvoice=static function($op):void {
     $facts=RequestFacts::for($op->fresh());$sub='Auto Pay off';
     $value=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::invoice($facts['invoice'],$facts['invoice_state'],$sub);
@@ -129,4 +133,58 @@ $want(RequestFacts::refundLimit($op->fresh(),false)===null&&!str_contains((strin
 $lateOnly=RequestFacts::refundLimit($op->fresh(),false);
 expect($lateOnly!==null&&str_contains($lateOnly,'$5.00'),'A partial return kept only as a late credit says why it is smaller: '.json_encode($lateOnly));
 expect($followups===[],'Request money follow-ups: '.json_encode($followups,JSON_THROW_ON_ERROR));
+// A discount before payment reduces the actual line debt, not the original operation amount.
+$account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);$query=new Query($binding,[$tlds[0]->tld],'register');
+$ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
+    ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'10.00','renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
+foreach(['external','return','loss','shared-loss'] as $case){
+    $processing=$account->processing_enabled;
+    DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+    try{
+        if($case==='loss'){ // Prepare both carts before the first lost payment holds the owner.
+            $cart=commerceCart($user);$names=['shared-debit-a-placeholder.com','shared-debit-b-placeholder.com'];
+            foreach($names as $name){commerceAdd($cart,$product,$name);}
+            $runtime=app(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class);app()->offsetUnset($runtime::class);
+            try{commerceCheckout($user,$cart)->assertHasNoErrors();}finally{app()->instance($runtime::class,$runtime);}
+            $shared=Operation::whereHas('domain',fn($q)=>$q->whereIn('domain',$names))->orderBy('invoice_item_id')->get();same(2,$shared->count(),'Native two-domain cart');same(1,$shared->pluck('invoice_id')->unique()->count(),'Shared invoice');
+        }
+        if($case==='shared-loss'){$ops=$shared;$op=$ops->first();}else{$op=$new('adjusted-'.$case.'-placeholder.com',false);$ops=collect([$op]);}
+    }finally{DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]);}
+    $bill=App\Models\Invoice::findOrFail($op->invoice_id);
+    same(1000,PricingRule::minor($op->amount),'Issued domain price');$paid=match($case){'loss'=>900,'shared-loss'=>2000,default=>800};
+    if($case!=='shared-loss'){DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','description'=>'Invoice discount']));}
+    App\Helpers\ExtensionHelper::addPayment($bill,'AeStripe',PricingRule::decimal($paid),'0.00','synthetic-adjusted-'.$case);
+    if($case==='shared-loss'){DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'10.00','description'=>'Additional charge']));}
+    foreach($ops as $peer){$peer->refresh()->update(['state'=>'held','safe_code'=>'staff_review_required']);}
+    if($case==='external'){
+        $entry=['invoice_id'=>$bill->id,'user_id'=>$bill->user_id,'currency'=>'USD','payment_intent_id'=>'synthetic-adjusted-external',
+            'allocation_key'=>'stripe:refund:synthetic-external','refund_id'=>'synthetic-external','state'=>'refunded','amount_minor'=>$paid];
+        StaffInvoiceReversalGateway::$ledger[]=$entry;MoneyReceiptGateway::observe($entry);
+        StaffInvoiceReversalGateway::$observations['synthetic-adjusted-external']=[['kind'=>'refund','id'=>'synthetic-external','status'=>'refunded','needs_review'=>false,
+            'invoice_id'=>(int)$bill->id,'user_id'=>(int)$bill->user_id,'payment_intent_id'=>'synthetic-adjusted-external','currency'=>'usd','amount_minor'=>$paid,'credited_minor'=>0]];
+        $want($staffFacts($op)['invoice_state']==='Refunded','Full adjusted invoice-wide refund reads Refunded');
+        continue;
+    }
+    if(in_array($case,['loss','shared-loss'],true)){
+        $observeLoss($op,'synthetic-adjusted-'.$case,$paid);
+        StaffInvoiceReversalGateway::$observations['synthetic-adjusted-'.$case]=[['kind'=>'dispute','id'=>'synthetic_'.$op->id,'status'=>'lost','needs_review'=>false,
+            'invoice_id'=>(int)$bill->id,'user_id'=>(int)$bill->user_id,'payment_intent_id'=>'synthetic-adjusted-'.$case,'currency'=>'usd','amount_minor'=>$paid,'credited_minor'=>0]];
+    }
+    Auth::setUser($staff);
+    foreach($ops as $peer){
+        app(Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->refundHeld($staff,$peer->id,'customer_cancelled');
+        same($case==='shared-loss'?1500:800,$peer->refresh()->funding['waiver_minor'],'Adjusted line waived');
+    }
+    $op->refresh();
+    if($case==='return'){
+        MoneyReceiptGateway::complete($bill,array_key_last(MoneyReceiptGateway::$returns));
+        $want(RequestFacts::for($op)['invoice_state']==='Refunded','Full adjusted original payment reads Refunded');
+        $want(RequestFacts::refundLimit($op,false)===null,'Full adjusted original payment has no refund limit');
+    }else{foreach($ops as $peer){
+        $facts=$staffFacts($peer);
+        $want(str_contains((string)($facts['payment_reversed']['words']??''),'$'.number_format($paid/100,2))&&$invoiceLoss((string)($facts['refund_sub']??'')),
+            'Full adjusted invoice loss stays invoice-wide, without attributing a line amount: '.$case);
+    }}
+}
+expect($followups===[],'Adjusted money facts: '.json_encode($followups,JSON_THROW_ON_ERROR));
 $nativeSuccessful=true;

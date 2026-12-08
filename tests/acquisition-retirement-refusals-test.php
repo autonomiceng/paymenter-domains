@@ -98,25 +98,45 @@ $capture=function(Invoice $bill,int $amount,bool $card)use(&$intents,$deliver):i
     $deliver('payment_intent.succeeded',$intents[$id]);return $bill->transactions()->where('transaction_id',$id)->sole()->id;
 };
 $account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);$query=new Query($binding,[$tlds[0]->tld],'register');
-$ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
-    ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'30.00','renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
+$registrationPrice=fn(string $price)=>$ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
+    ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>$price,'renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
+$registrationPrice('30.00');
 $hosting=commerceHosting();$hosting->update(['slug'=>'hosting-kept']);$otherHosting=commerceHosting();
 $otherHosting->plans()->sole()->prices()->sole()->update(['price'=>'10.00']);
 $returns=app(Refunds::class);
 $sweep=function()use($returns,$account):void {for($i=0;$i<3;$i++){$returns->creditRetired($account,false);}};
 $cash=static fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));
-$paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
-$matrix=[...($paired?['gap']:[]),'held','view','cron','peer','note'];
+$paidEvents=$expectedPaid=[];Event::listen(App\Events\Invoice\Paid::class,function($event)use(&$paidEvents):void {$paidEvents[]=$event->invoice->id;});
+$matrix=[...($paired?['gap']:[]),'held','view','cron','peer','note','near-zero','penny'];
 foreach($matrix as $case){
     auth()->login($user);$name=placeholderComFixtureName('deposit-'.$case.'-placeholder.com');$cart=commerceCart($user);
-    $hosting->plans()->sole()->prices()->sole()->update(['price'=>match($case){'gap','peer'=>'60.00','held'=>'30.00',default=>'70.00'}]);
+    if($case==='near-zero'){$registrationPrice('10.00');}
+    $hosting->plans()->sole()->prices()->sole()->update(['price'=>match($case){'gap','peer'=>'60.00','held','penny'=>'30.00','near-zero'=>'1.00',default=>'70.00'}]);
     commerceAdd($cart,$product,$name);$cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
     if($case==='held'){commerceAdd($cart,$product,placeholderComFixtureName('deposit-held-peer-placeholder.com'));}
-    if(in_array($case,['gap','peer','held'],true)){$cart->items()->create(['product_id'=>$otherHosting->id,'plan_id'=>$otherHosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);}
+    if($case==='penny'){$otherHosting->plans()->sole()->prices()->sole()->update(['price'=>'30.00']);}
+    if(in_array($case,['gap','peer','held','penny'],true)){$cart->items()->create(['product_id'=>$otherHosting->id,'plan_id'=>$otherHosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);}
     commerceCheckout($user,$cart)->assertHasNoErrors();
     $op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);$sibling=$case==='held'?Operation::where('invoice_id',$bill->id)->where('id','!=',$op->id)->sole():null;
     $hostLines=$bill->items()->whereNotIn('reference_id',array_filter([$op->service_id,$sibling?->service_id]))->orderByDesc('price')->get();$host=$hostLines->first()->reference;
-    same(100.0,$bill->total,'Issued charges total 100');
+    if($case==='near-zero'){
+        same([1000,100,1100],[PricingRule::minor($op->amount),PricingRule::minor($hostLines->sole()->price),PricingRule::minor($bill->total)],'Issued domain and kept hosting prices');
+        DB::transaction(function()use($bill):void {
+            for($i=0;$i<12;$i++){$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'0.01','description'=>'Additional charge']);}
+            $bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-11.11','description'=>'Previous credit note']);
+        });
+        same(1,PricingRule::minor($bill->fresh()->total),'Exactly one cent of adjusted debt remains before cancellation');
+        $page=Livewire\Livewire::actingAs($staff)->test(ViewInvoice::class,['record'=>$bill->id])->assertSuccessful()->assertActionVisible('cancel')->mountAction('cancel');
+        submitStaffAction($page,['cancellation_reason'=>'Synthetic cancellation']);
+        $op->refresh();same(['cancelled',0,'rejected'],[$bill->fresh()->status,PricingRule::minor($bill->fresh()->total),$op->state],'Old invoice and domain order close at zero debt');
+        $replacement=Invoice::findOrFail($op->policy['unpaid_retirement']['reissued_invoice']);
+        same([$host->id,100],[$replacement->items()->sole()->reference_id,PricingRule::minor($replacement->items()->sole()->price)],'Replacement keeps the issued hosting line');
+        // The 10.00 domain has the larger remainder, so the 1.00 host gets zero of the single cent of debt.
+        same(0,PricingRule::minor($replacement->total),'Kept share is zero, never negative');
+        $expectedPaid=[$replacement->id];same($expectedPaid,$paidEvents,'Only the zero-debt replacement emits Paid, never the cancelled domain invoice');
+        $registrationPrice('30.00');continue;
+    }
+    same($case==='penny'?90.0:100.0,$bill->total,'Issued charges total');
     $priorSends=$sends;$priorInvoices=Invoice::count();
     $gap=$case==='gap';$card=$paired&&!$gap;
     if($gap){$user->credits()->updateOrCreate(['currency_code'=>'USD'],['amount'=>'40.00']);}
@@ -129,9 +149,9 @@ foreach($matrix as $case){
     $deposits=[$deposit];
     same(['pending',4000],[$bill->fresh()->status,InvoiceMoney::project($bill->fresh())['N']],'A 40 deposit is not full payment');
     $lines=$bill->items()->orderBy('id')->get()->toJson();
-    $withNote=in_array($case,['note','peer'],true);
-    $note=$withNote?DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-20.00','description'=>'Previous credit note'])):null;
-    if($case==='view'||$case==='note'){
+    $withNote=in_array($case,['note','peer','penny'],true);
+    $note=$withNote?DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>$case==='penny'?'-0.01':'-20.00','description'=>'Previous credit note'])):null;
+    if(in_array($case,['view','note','penny'],true)){
         $page=Livewire\Livewire::actingAs($staff)->test(ViewInvoice::class,['record'=>$bill->id])->assertSuccessful()->assertActionVisible('cancel')->mountAction('cancel');
         submitStaffAction($page,['cancellation_reason'=>'Synthetic cancellation']);
         same(['cancelled',0.0],[$bill->fresh()->status,$bill->fresh()->total],'Native View Cancel closes invoice and debt atomically');
@@ -157,7 +177,7 @@ foreach($matrix as $case){
         }elseif($case==='held'){
             // A worker had held the order before the native hosting peer cancellation.
             auth()->login($staff);expect(!\Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($op->fresh(),$clock->now()),'Cancelled invoice cannot release its hold');
-            try{$returns->refundHeld($staff,$op->id,'customer_cancelled');}catch(DomainException){}
+            $returns->refundHeld($staff,$op->id,'customer_cancelled');
             same('rejected',$op->fresh()->state,'Held refund closes the unclaimed order');
             $sweep();
             $returned=InvoiceMoney::project($bill->fresh());same([0,0],[$returned['T'],$returned['N']],'First order returns the invoice pool before its peer closes');
@@ -183,8 +203,14 @@ foreach($matrix as $case){
     same($priorInvoices+($keep?1:0),Invoice::count(),'Only kept services get a replacement invoice');
     if($keep){
         $replacement=Invoice::findOrFail($newId);
-        same([match($case){'gap','peer'=>'60.00','held'=>'30.00',default=>'70.00'},$host->id,match($case){'note'=>56.0,'gap'=>60.0,'peer'=>48.0,'held'=>30.0,default=>70.0}],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
-        same(match($case){'note'=>['-14.00'],'peer'=>['-12.00'],default=>[]},$replacement->adjustmentNotes()->pluck('amount')->all(),'One note carries the kept share');
+        if($case==='penny'){
+            same($hostLines->pluck('reference_id')->sort()->values()->all(),$replacement->items()->pluck('reference_id')->sort()->values()->all(),'Both retained equal lines are reissued');
+            same(59.99,$replacement->total,'Kept shares exclude the extra cent allocated to the lower domain item id');
+            same(['-0.01'],$replacement->adjustmentNotes()->pluck('amount')->all(),'Replacement retains one penny note');
+        }else{
+            same([match($case){'gap','peer'=>'60.00','held','penny'=>'30.00',default=>'70.00'},$host->id,match($case){'note'=>56.0,'gap'=>60.0,'peer'=>48.0,'held'=>30.0,default=>70.0}],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
+            same(match($case){'note'=>['-14.00'],'peer'=>['-12.00'],default=>[]},$replacement->adjustmentNotes()->pluck('amount')->all(),'One note carries the kept share');
+        }
     }else{same(null,$newId,'Cancelled hosting charge never becomes payable again');}
     same($gap?6000:($card?0:4000),$cash()-$before,'Exactly the deposit is returned to account credit for non-card payments');
     same($card||$gap?1:0,$sends-$priorSends,'Card deposit is returned once through its real gateway owner');
@@ -201,7 +227,7 @@ foreach($matrix as $case){
         [Invoice::count(),$bill->adjustmentNotes()->count(),$bill->transactions()->count(),$cash()-$before,$sends-$priorSends],'Reruns and later receipts duplicate neither debt, return nor replacement');
     same($deposits,UnpaidAcquisitionProof::terminalEvidence($op->fresh())['transactions'],'Later receipt does not change terminal proof');
     expect(UnpaidAcquisitionProof::terminal($op->fresh(),$op->domain->fresh()),'No-send evidence still matches');
-    same(0,$paidEvents,'No false Paid event');
+    same($expectedPaid,$paidEvents,'No false Paid event');
     echo 'Deposit closure '.$case." passed.\n";
 }
 $nativeSuccessful=true;

@@ -139,6 +139,28 @@ try{$refunds->refundHeld($staff,$op->id,'customer_cancelled');$refunds->creditRe
 catch(DomainException $e){$actual[]=$e->getMessage();}
 $expected[]=['rejected','rejected',PricingRule::minor($op->amount)];
 same($expected,$actual,'Discounted and overpaid lines return only their waiver; later debit does not stop proved-unsent paid closure: '.json_encode($actual));
+// Current debt is apportioned to open lines exactly, even when a note arrives after a closure.
+foreach (['forward'=>[0,1],'reverse'=>[1,0],'later'=>[0,1],'three'=>[0,1,2]] as $case=>$order) {
+    $cart=commerceCart($user);$names=[];
+    foreach($order as $i){$names[]="rounding-$case-$i-placeholder.com";commerceAdd($cart,$product,end($names));}
+    commerceCheckout($user,$cart);
+    $ops=Operation::whereHas('domain',fn($q)=>$q->whereIn('domain',$names))->orderBy('invoice_item_id')->get();
+    $bill=App\Models\Invoice::findOrFail($ops[0]->invoice_id);$line=PricingRule::minor($ops[0]->amount);
+    $note=fn(string $amount)=>DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>$amount,'description'=>'Invoice discount']));
+    if($case!=='later'){$note('-0.01');}
+    App\Helpers\ExtensionHelper::addPayment($bill,null,PricingRule::decimal(PricingRule::minor($bill->fresh()->total)));
+    $before=$credit();$actual=[];
+    foreach($order as $i){
+        $op=$ops[$i]->fresh();$op->update(['state'=>'held','safe_code'=>'staff_review']);
+        try{$refunds->refundHeld($staff,$op->id,'customer_cancelled');$refunds->creditRejected($op->id);$actual[$i]=$op->fresh()->funding['waiver_minor']??null;}
+        catch(DomainException $e){$actual[$i]=$e->getMessage();}
+        if($case==='later'&&$i===0){$note('-0.50');}
+    }
+    ksort($actual);$expected=array_fill(0,count($order),$line);$expected[count($order)-1]-=$case==='later'?50:1;
+    same($expected,array_values($actual),'Exact line waivers '.$case);
+    same(0,PricingRule::minor($bill->fresh()->total),'All closed lines leave no debt '.$case);
+    same(array_sum($expected),$credit()-$before,'Exactly the waived amount returned '.$case);
+}
 // Mixed native two-domain invoice: a refund/authorization freezes adjustments through every sibling.
 $cart=commerceCart($user); commerceAdd($cart,$product,placeholderComFixtureName('refund-peer-a-placeholder.com')); commerceAdd($cart,$product,placeholderComFixtureName('refund-peer-b-placeholder.com'));
 commerceCheckout($user,$cart);

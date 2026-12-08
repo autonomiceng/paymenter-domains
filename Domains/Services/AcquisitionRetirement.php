@@ -108,7 +108,7 @@ final readonly class AcquisitionRetirement
                 $old->setRelation('adjustmentNotes',$old->adjustmentNotes->concat([$repair]));
             }
         }
-        $waivers=$peers->map(fn($peer)=>InvoiceMoney::waiverNote($peer,$old))->filter();
+        $waivers=$peers->filter(fn($peer)=>InvoiceMoney::waiverNote($peer,$old)!==null)->pluck('invoice_item_id')->all();
         $rest=$old->items->whereNotIn('id',$peers->pluck('invoice_item_id'))->reject(fn($line)=>
             $line->reference_type===$l['service']->getMorphClass()&&$l['services']->firstWhere('id',$line->reference_id)?->status==='cancelled');
         if($rest->isEmpty()){return null;}
@@ -119,8 +119,9 @@ final readonly class AcquisitionRetirement
                 throw new \DomainException('Replacement charge could not be saved. Review the invoice before retrying.');
             }
         }
-        $kept=$rest->sum(fn($line)=>max(0,PricingRule::minor($line->price)*(int)$line->quantity));
-        $share=InvoiceMoney::noteShare($old,$kept,$notes->whereNotIn('id',$waivers));
+        $before=clone $old;$before->setRelation('adjustmentNotes',$notes);
+        $shares=InvoiceMoney::lineShares($before,PricingRule::minor($before->total),$waivers);
+        $share=array_sum(array_intersect_key($shares,array_flip($rest->pluck('id')->all())))-$rest->sum(fn($line)=>PricingRule::minor($line->price)*(int)$line->quantity);
         if($share!==0&&!$new->adjustmentNotes()->create(['type'=>$share<0?'credit':'debit','amount'=>PricingRule::decimal($share),'description'=>'Share of previous invoice adjustments'])->exists){
             throw new \DomainException('Replacement adjustment note could not be saved. Review the invoice before retrying.');
         }

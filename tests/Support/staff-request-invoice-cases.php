@@ -75,7 +75,7 @@ foreach(['gateway failure'=>'unreadable','missing amount'=>$row(['amount_minor'=
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSee('Could not read refunds and disputes. Check the invoice payments.')->assertDontSee('encryption key');
 }
 // A closed request with no credit says a lost dispute already returned its money only when the dispute took the whole payment
-// and the invoice money holds nothing more, and then names this request's own line. Otherwise the refund row keeps its next step.
+// and the invoice money holds nothing more. The payment row shows the amount; the refund row never attributes it to a line.
 $open=$op->only(['state','funding_basis']);$op->update(['state'=>'rejected','funding_basis'=>'paid_invoice']);
 // The dispute's account hold is open, as after any lost dispute, so the refund waits for it.
 $accountHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries::key('account_money_hold','dp_share'),
@@ -90,9 +90,10 @@ $lost=static function(int $minor)use($invoice):void {
 $own=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->fresh()->total);
 $returned=static function()use($op):array{$facts=RequestFacts::for($op->fresh());return [$facts['refund']??null,(string)($facts['refund_sub']??'')];};
 $waiting='The refund waits until the hold is released.';
+$invoiceLoss=static fn(string $sub):bool=>str_contains($sub,'invoice payment')&&str_contains($sub,'no money remains')&&!preg_match('/\$[0-9]/',$sub);
 $lost($own);[$refund,$sub]=$returned();
 same('No credit added',$refund,'A closed request with a lost dispute adds no credit');
-expect(str_contains($sub,'lost $'.number_format($own/100,2))&&!str_contains($sub,$waiting),'A dispute that took the whole payment identifies the loss: '.$sub);
+expect($invoiceLoss($sub)&&!str_contains($sub,$waiting),'A dispute that took the whole payment explains the invoice loss without attributing an amount: '.$sub);
 // Paid twice: the second payment is still held, so the refund still waits for the hold.
 $second=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->firstOrFail()->replicate();$second->transaction_id='pi_staff_second';$second->save();
 [,$sub]=$returned();
@@ -100,12 +101,13 @@ expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A re
 DB::table('invoice_transactions')->where('id',$second->id)->delete();
 // Cart invoice: another line joins the bill. A dispute for this request's line amount is still part of the payment.
 $other=DB::transaction(fn()=>\App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'description'=>'Other cart line','price'=>'20.00','quantity'=>1]));
+DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('amount','>',0)->update(['amount'=>number_format(($own+2000)/100,2,'.','')]);
 $lost($own);[,$sub]=$returned();
 expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A partial dispute on a cart invoice keeps the waiting words: '.$sub);
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format(($own+2000)/100,2,'.','')]);
 $lost($own+2000);[,$sub]=$returned();
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format($own/100,2,'.','')]);
-expect(str_contains($sub,'lost $'.number_format($own/100,2).' '),'A full dispute on a cart invoice names only this request\'s own line: '.$sub);
+expect($invoiceLoss($sub),'A full dispute on a cart invoice does not attribute a loss to its own line: '.$sub);
 // Tests that build on this file start from the held request with its single line.
 DB::table('invoice_items')->where('id',$other->id)->delete();$op->update($open);DB::table('domains_obligation_alerts')->where('id',$accountHold)->delete();
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('amount','<',0)->delete();

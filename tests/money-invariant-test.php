@@ -531,13 +531,18 @@ foreach([0,70,300] as $unused){
     ReminderSchedules::enroll((int)$op->server_id);
     $before=$balance();$service=DB::table('services')->find($op->service_id);$recovery->recover($entry);
     same($before-min(300,$unused),$balance(),'Loss removes exactly the available returned credit');
-    same(min(300,$unused),PricingRule::minor((string)InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->where('amount','>',0)->sum('amount')),'Actual recovery has one native positive transfer');
+    $removed=min(300,$unused);
+    $expectedTransfer=$removed>0?[[InvoiceMoney::transferKey($op->id,'recovery:'.DisputeRecoveries::key('0',DisputeRecoveries::dispute($entry)),$credit->id,[$payment->id=>$removed]),$removed]]:[];
+    $transfers=fn()=>InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->where('amount','>',0)->get()
+        ->map(fn($row)=>[$row->transaction_id,PricingRule::minor($row->amount)])->all();
+    same($expectedTransfer,$transfers(),'Exact native recovery transfer and key');
     $holds=$op->fresh()->funding['dispute_holds'];
     same([300,min(300,$unused),300-min(300,$unused)],[$holds[0]['owed_minor'],$holds[0]['removed_minor'],$holds[0]['remainder_minor']],'Unused credit and spent remainder are recorded once');
     expect(InvoiceMoney::ownerHeld((int)$user->id),'Loss holds the owner');
     same((array)$service,(array)DB::table('services')->find($op->service_id),'A money hold leaves paid service terms unchanged');
     $snapshot=[$balance(),$op->fresh()->funding];$recovery->recover($entry);
     same($snapshot,[$balance(),$op->fresh()->funding],'Recovery replay changes no money or evidence');
+    same($expectedTransfer,$transfers(),'Replay retains exact recovery transfer');
     same($unused>0?1:0,fixtureNoticeEvents($op->domain_id,'domains_credit_removed')->count(),'One notice only when credit was removed');
     $alert=DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',DisputeRecoveries::dispute($entry)))->sole();
     AccountMoneyHolds::release($staff,(int)$alert->id);$recovery->recover($entry);
