@@ -150,7 +150,7 @@ final class NativeDomainGuard
         if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return; }
         // The parent FK lock excludes new foreign children. Discover committed IDs and our uncommitted inserts
         // on a separate nonlocking read view; never take money values from it or trust an old core snapshot.
-        $db=DB::connection(); $read=in_array($db->getDriverName(),['mysql','mariadb'],true)?app('db.factory')->make([...$db->getConfig(),'options'=>array_replace($db->getConfig('options')??[],[\PDO::ATTR_PERSISTENT=>false]),'isolation_level'=>'READ COMMITTED']):null;
+        $db=DB::connection(); $read=!FreshTransaction::active()&&in_array($db->getDriverName(),['mysql','mariadb'],true)?app('db.factory')->make([...$db->getConfig(),'options'=>array_replace($db->getConfig('options')??[],[\PDO::ATTR_PERSISTENT=>false]),'isolation_level'=>'READ COMMITTED']):null;
         try {
             if (StripeGateway::paidOwnerPresent($current) || ($read && StripeGateway::paidOwnerPresent($current,$read))) { self::refuseStatus('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
             foreach (['items','adjustmentNotes','transactions'] as $name) {

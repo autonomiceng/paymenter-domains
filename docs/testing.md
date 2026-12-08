@@ -623,13 +623,17 @@ failure. `tests/test_schema_mariadb_guards.py` checks the harness refusals witho
 
 Lock order, as native checkout (Cart locks the customer before inserting its invoice):
 every Domains writer locks the customer, then invoices, then what hangs off them, and reads
-payment rows last (`HoldingNativeLocks::transactions`). Inside core's payment transaction
-Domains takes no row locks. A paid cancelled invoice with a still-sendable renewal stays cancelled
-(`NativeDomainGuard`); after commit that renewal closes and its payment, or a complimentary receipt's,
-returns as account credit (`Refunds::creditRenewalReceipts`, swept by `Refunds::creditRetired`).
-`tests/test_receipt_lock_order_mariadb.py` pauses a receipt inside core's transaction beside
-another customer's full decision and beside the same customer's checkout: both finish and
-the payment is recorded and credited once. `tests/test_checkout_lock_order_mariadb.py`
+payment rows last (`HoldingNativeLocks::transactions`). Native settlement without AE starts at the
+invoice PK before a payment or note write, with no customer, operation or extension locks. A terminal
+invoice needs no Domains lock; a Paid transition locks only its item, note and payment PKs. The locked
+invoice excludes new foreign children; committed and uncommitted keys are discovered without locks
+on a separate read view when core may have an older snapshot. Only the locked rows supply amounts;
+AE boot is fixed for the request; local and committed plain reads detect owner evidence, and the invoice lock
+excludes new claims on that invoice. Cancelled renewal invoices stay cancelled; an unsent renewal closes and
+its payment or a complimentary receipt returns as credit after commit (`Refunds::creditRenewalReceipts`,
+swept by `Refunds::creditRetired`).
+`tests/test_receipt_lock_order_mariadb.py` proves terminal and pending receipts beside the other
+customer's decision and the same customer's checkout, plus a Paid gate alongside checkout item insertion. `tests/test_checkout_lock_order_mariadb.py`
 holds a checkout on its customer row while Record answer and contact recovery wait on it.
 `tests/test_user_deletion_mariadb.py` holds a receipt's invoice: deletion waits, then
 refuses the retained customer. Both table prefixes are exercised.
