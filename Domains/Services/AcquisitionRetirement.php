@@ -121,7 +121,7 @@ final readonly class AcquisitionRetirement
             'before'=>['service'=>$s->status,'invoice'=>$invoice->status,'domain'=>$d->status,'operation'=>$op->state],
             'after'=>['service'=>'cancelled','invoice'=>'cancelled','domain'=>'cancelled','operation'=>'rejected'],
             'notice'=>$notice,'reissued_invoice'=>self::reissue($invoice,$l),
-            'prior_payments'=>$l['transactions']->where('invoice_id',$invoice->id)->whereStrict('status',PaymentStatus::Succeeded)->pluck('id')->all()];
+            'prior_payments'=>$l['transactions']->where('invoice_id',$invoice->id)->filter(UnpaidAcquisitionProof::deposit(...))->pluck('id')->all()];
         // Freeze the closure before projecting the cancelled service; it must never regain send authority.
         if($invoice->status!=='cancelled'){$invoice->update(['status'=>'cancelled']);}
         $op->policy=[...($op->policy??[]),'unpaid_retirement'=>$audit];

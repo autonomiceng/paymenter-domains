@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registration\Checkout;
+use App\Enums\InvoiceTransactionStatus;
+use App\Models\{Invoice,InvoiceTransaction};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -23,8 +25,7 @@ final class UnpaidAcquisitionProof
         }
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
         if(!$invoice||!$item||!in_array($invoice->status,['pending','cancelled'],true)
-            ||($invoice->status==='pending'?self::money($l,[$invoice->id]):$l['transactions']->where('invoice_id',$invoice->id)
-                ->whereInStrict('status',InvoiceMoney::MOVING)->contains(fn($t)=>$t->status!==\App\Enums\InvoiceTransactionStatus::Succeeded||$t->amount<=0))||($op->funding??[])!==[]){
+            ||!self::depositsOnly($l,$invoice)||($op->funding??[])!==[]){
             throw new \DomainException('This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
         }
         // Retained billing can tie other invoices to this service, and closing it would strand their money.
@@ -50,6 +51,23 @@ final class UnpaidAcquisitionProof
         }
         return $op;
     }
+    private static function depositsOnly(array $l,Invoice $invoice): bool
+    {
+        $moving=$l['transactions']->where('invoice_id',$invoice->id)->whereInStrict('status',InvoiceMoney::MOVING);
+        if($moving->isEmpty()){return true;}
+        if($invoice->status!=='cancelled'||$moving->contains('status',InvoiceTransactionStatus::Processing)
+            ||!$moving->contains(self::deposit(...))){return false;}
+        if($moving->every(self::deposit(...))){return true;}
+        // A peer can finish returning the pool before this order takes the invoice lock. Admit only reconciled signed
+        // movements in that case, never an unexplained debit or a reversal without an original deposit.
+        $peers=Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get();
+        if(!$peers->contains('safe_code',self::CODE)){return false;}
+        $money=InvoiceMoney::lockedRecord($l,$invoice->id,$peers);
+        return !$money['invalidDebt']&&!$money['overdrawn']&&$money['F']===0;
+    }
+    public static function deposit(InvoiceTransaction $t): bool
+    {return $t->status===InvoiceTransactionStatus::Succeeded&&$t->amount>0&&!str_starts_with($t->transaction_id??'','domains-credit:');}
+
     /** Staff unpaid retirement is offered only before any money or moving payment activity. */
     public static function paid(array $l): bool
     {

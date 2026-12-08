@@ -104,11 +104,13 @@ $cash=static fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));
 $paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
 foreach(['view','cron','peer','note','held'] as $case){
     auth()->login($user);$name=placeholderComFixtureName('deposit-'.$case.'-placeholder.com');$cart=commerceCart($user);
-    $hosting->plans()->sole()->prices()->sole()->update(['price'=>$case==='peer'?'60.00':'70.00']);
+    $hosting->plans()->sole()->prices()->sole()->update(['price'=>match($case){'peer'=>'60.00','held'=>'40.00',default=>'70.00'}]);
     commerceAdd($cart,$product,$name);$cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
+    if($case==='held'){commerceAdd($cart,$product,placeholderComFixtureName('deposit-held-peer-placeholder.com'));}
     if($case==='peer'){$cart->items()->create(['product_id'=>$otherHosting->id,'plan_id'=>$otherHosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);}
     commerceCheckout($user,$cart)->assertHasNoErrors();
-    $op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);$hostLines=$bill->items()->where('reference_id','!=',$op->service_id)->orderByDesc('price')->get();$host=$hostLines->first()->reference;
+    $op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);$sibling=$case==='held'?Operation::where('invoice_id',$bill->id)->where('id','!=',$op->id)->sole():null;
+    $hostLines=$bill->items()->whereNotIn('reference_id',array_filter([$op->service_id,$sibling?->service_id]))->orderByDesc('price')->get();$host=$hostLines->first()->reference;
     same(100.0,$bill->total,'Two issued charges total 100');
     $before=$cash();$priorSends=$sends;$priorInvoices=Invoice::count();
     $card=$paired;$deposit=$capture($bill,4000,$card);
@@ -138,6 +140,14 @@ foreach(['view','cron','peer','note','held'] as $case){
         DB::table('invoices')->where('id',$bill->id)->update(['status'=>'cancelled']);
         auth()->login($staff);expect(!\Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($op->fresh(),$clock->now()),'Cancelled invoice cannot release its hold');
         $returns->refundHeld($staff,$op->id,'customer_cancelled');
+        $sweep();
+        $returned=InvoiceMoney::project($bill->fresh());same([0,0],[$returned['T'],$returned['N']],'First order returns the invoice pool before its peer closes');
+        $retirement->inspect($sibling->domain_id);
+        $sibling->refresh();
+        same(['rejected',UnpaidAcquisitionProof::CODE,null,true],[$sibling->state,$sibling->safe_code,$sibling->domain->fresh()->reservation_name,
+            UnpaidAcquisitionProof::terminal($sibling,$sibling->domain->fresh())],'Second order closes after the signed return');
+        same($op->fresh()->policy['unpaid_retirement']['reissued_invoice'],$sibling->policy['unpaid_retirement']['reissued_invoice'],'Both orders retain one replacement');
+        same([$deposit],UnpaidAcquisitionProof::terminalEvidence($sibling)['transactions'],'Returned deposit is still the original payment evidence');
     }
     $sweep();$op->refresh();$audit=$op->policy['unpaid_retirement']??[];$newId=$audit['reissued_invoice']??null;
     same(['rejected',UnpaidAcquisitionProof::CODE,'cancelled',null,true],[$op->state,$op->safe_code,$op->domain->fresh()->status,$op->domain->fresh()->reservation_name,
@@ -150,7 +160,7 @@ foreach(['view','cron','peer','note','held'] as $case){
     same($priorInvoices+($keep?1:0),Invoice::count(),'Only kept services get a replacement invoice');
     if($keep){
         $replacement=Invoice::findOrFail($newId);
-        same([$case==='peer'?'60.00':'70.00',$host->id,match($case){'note'=>56.0,'peer'=>48.0,default=>70.0}],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
+        same([match($case){'peer'=>'60.00','held'=>'40.00',default=>'70.00'},$host->id,match($case){'note'=>56.0,'peer'=>48.0,'held'=>40.0,default=>70.0}],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
         same(match($case){'note'=>['-14.00'],'peer'=>['-12.00'],default=>[]},$replacement->adjustmentNotes()->pluck('amount')->all(),'One note carries the kept share');
     }else{same(null,$newId,'Cancelled hosting charge never becomes payable again');}
     same($card?0:4000,$cash()-$before,'Exactly the deposit is returned to account credit for non-card payments');
