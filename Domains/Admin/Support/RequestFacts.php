@@ -126,7 +126,6 @@ final class RequestFacts
                 try{$money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
                     [$out['refund'],$out['refund_sub']]=!\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::malformed($op)
                         &&\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($op)===0
-                        &&!\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::returnBlocked($money)
                         ?self::creditWords($f):self::CREDIT_CHECK;
                 }catch(\Throwable){[$out['refund'],$out['refund_sub']]=self::CREDIT_CHECK;}
             }
@@ -138,6 +137,7 @@ final class RequestFacts
                 // Only the closed unpaid order sweep returns these; a rejected transfer or a disposed request gets no refund.
                 $out['refund']='No credit added'; $waits=$op->state==='rejected'&&$op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE;
             }
+            if($closed&&isset($f['refund'])&&RefundCandidates::matches($op,$f)){$out['refund_fix']='credit';}
             $none=($out['refund']??null)==='No credit added';
             if(!$neverPaid&&(!$none||$waits)&&($limit=self::refundLimit($op,$none))!==null){$out['refund_sub']=trim(($out['refund_sub']??'').' '.$limit);}
             if($grants->costs&&(array_key_exists('refund',$f)||array_key_exists('late_credits',$f))){
@@ -151,9 +151,9 @@ final class RequestFacts
             if ($op->state==='rejected'&&($out['refund']??null)==='No credit added'&&is_array($reversals)
                 &&$invoice!==null
                 &&($total=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->total))>0
-                &&array_sum(array_map(fn($r)=>[$r['kind']??null,$r['status']??null]===['dispute','lost']&&is_int($r['amount_minor']??null)?$r['amount_minor']:0,$reversals))>=$total
+                &&array_sum(array_map(fn($r)=>[$r['kind']??null,$r['status']??null]===['dispute','lost']&&is_int($r['amount_minor']??null)?($r['actual_minor']??0):0,$reversals))>=$total
                 &&self::nothingLeft((int)$op->invoice_id)) {
-                $out['refund_sub']='The lost dispute already returned '.MoneyDisplay::charge(self::ownLineMinor($op,$invoice)).' to the customer’s bank.';
+                $out['refund_sub']='The payment lost '.MoneyDisplay::charge(self::ownLineMinor($op,$invoice)).' to a bank dispute. Check the dispute history; no money remains to return.';
             }
             if ($op->registrar_key==='namesilo' && $op->action==='transfer' && $closed
                 && ($op->safe_code==='transfer_provider_rejected' || ($p['reconciliation']['transfer_status']??null)==='rejected')) {
@@ -345,7 +345,7 @@ final class RequestFacts
     {
         if (!isset(self::PAID_MOVING[$op->state]) || $op->funding_basis!=='paid_invoice' || !$op->invoice_id) { return null; }
         // A queued transfer without a valid auth code waits on the customer (OperationActions::customerOwes), so it is not on its way.
-        if ($op->state==='queued' && $op->action==='transfer' && !\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::validCode($op->payload['epp']??null)) { return null; }
+        if ($op->state==='queued' && $op->action==='transfer' &&!\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::validCode($op->payload['epp']??null)) { return null; }
         return self::invoiceStatus($op)==='paid'?self::PAID_MOVING[$op->state]:null;
     }
     /** Local readiness shared by request pages and domain lists. It never releases a hold.
@@ -646,12 +646,12 @@ final class RequestFacts
             try{
                 $refund=$op->funding['refund']??null;$original=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::originalRefund($op);
                 // What actually went back: a share released after a lost dispute no longer counts as refunded.
-                $sent=($refund['to']??null)==='original_payment'?\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::amount(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::effective($original)[0]??null):null;
+                $sent=($refund['to']??null)==='original_payment'?\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::completedMinor($original,\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project($invoice)):null;
                 if((\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($original)[0]??null)==='Refunded'
                     &&$sent!==null&&$sent>0&&$sent>=self::ownLineMinor($op,$invoice)){return 'Refunded';}
                 $minor=0;foreach($reversals??[] as $row){
-                if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['amount_minor']??null)&&$row['amount_minor']>0){$minor+=$row['amount_minor'];}
-            }if($minor>0&&$minor>=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->total)){return 'Refunded';}}catch(\Throwable){}
+                if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['actual_minor']??null)&&$row['actual_minor']>0){$minor+=$row['actual_minor'];}
+            }if($minor>0&&$minor>=$invoice->items->sum(fn($item)=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($item->price)*(int)$item->quantity)){return 'Refunded';}}catch(\Throwable){}
         }
         return match($invoice?->status){'paid'=>'Paid','pending'=>'Not paid','cancelled'=>'Cancelled',default=>null};
     }
@@ -665,8 +665,9 @@ final class RequestFacts
                 // What actually went back: a share released after a lost dispute is not part of the return, and money
                 // returned later, such as account credit after a won dispute, is.
                 // A closed return can be kept only as a late credit, with no refund record, so every retained return counts.
-                $plans=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::effective($op);
-                $minor=$plans?array_sum(array_map(fn($p)=>(int)\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::amount($p),$plans)):null;
+                $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
+                if(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($op,$money)>0){return null;}
+                $minor=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::returnedMinor($op,$money);
                 // The request's price, but never more than its own invoice line: a refund of all the request paid is not capped.
                 $invoice=\App\Models\Invoice::find($op->invoice_id);
                 $line=$invoice?min(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$op->amount),self::ownLineMinor($op,$invoice)):0;
@@ -676,7 +677,7 @@ final class RequestFacts
             $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
         }catch(\Throwable){return null;}
         if($money['ownerHold']){return 'Account on hold: a payment was lost to a bank dispute. The refund waits until the hold is released.';}
-        if(array_filter($money['receipts'],fn($r)=>$r['hold'])){return 'A dispute or refund on this payment is still open. The refund waits until it settles. Automatic checks continue.';}
+        if(array_filter($money['receipts'],fn($r)=>$r['review'])){return 'A dispute or refund on this payment is still open. The refund waits until it settles. Automatic checks continue.';}
         // A return still reserved, sending or pending, or a payment still processing, is not yet lost or returned.
         if($money['pending']||array_filter($money['receipts'],fn($r)=>$r['reserved']>0)){return null;}
         return $money['held']===0?'Nothing left to return. The payment was lost to a dispute or already returned.':null;
@@ -696,7 +697,7 @@ final class RequestFacts
         $item=$op->invoice_item_id?\App\Models\InvoiceItem::whereKey($op->invoice_item_id)->where('invoice_id',$invoice->id)->first():null;
         if(!$item||!ctype_digit((string)$item->quantity)||(int)$item->quantity<1){return $total;}
         $own=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$item->price)*(int)$item->quantity;
-        return $own>0?min($own,$total):$total;
+        return $own>0?$own:$total;
     }
     private static function paymentReversed(?\App\Models\Invoice $invoice, ?array &$rows): ?array
     {
@@ -707,7 +708,7 @@ final class RequestFacts
         foreach ($rows as $r) {
             // Missing or invalid money is a payment read problem: never show it as zero.
             if (!is_int($r['amount_minor']??null) || $r['amount_minor']<0) { return ['words'=>null,'act'=>true]; }
-            $amount=MoneyDisplay::charge($r['amount_minor']);
+            $amount=MoneyDisplay::charge($r['actual_minor']??$r['amount_minor']);
             // A lost dispute holds the customer's account; staff releasing that hold is the one step, so it settles this row too.
             $lost=[$r['kind']??null,$r['status']??null]===['dispute','lost'];
             $held=$lost?self::disputeHold((string)($r['id']??'')):null;

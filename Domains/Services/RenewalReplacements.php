@@ -72,34 +72,33 @@ final class RenewalReplacements
     private static function settled(Operation $op,array $l): bool
     {
         try { RefundProof::requireReturnable($op,$l['domain']);$refund=$op->funding['refund']??[];
-            if(($refund['to']??null)==='original_payment'){return self::cardSettled($op,$l,$refund);}
-            $current=RefundPayment::requireCurrent($op,$l);
-            if(($refund['to']??null)!=='account_credit'||!$l['credit']||($refund['credit_id']??null)!==(int)$l['credit']->id
-                ||$current['invoice_total_minor']!==PricingRule::minor($op->amount)||$current['succeeded_net_minor']!==$current['invoice_total_minor']
-                ||count($current['payments'])!==self::moneyRows($l,(int)$op->invoice_id)->count()){return false;}
-            foreach($current as $key=>$value){if(!array_key_exists($key,$refund)||$refund[$key]!==$value){return false;}}return true;
+            if(!in_array($refund['to']??null,['original_payment','account_credit'],true)){return false;}
+            return self::returnSettled($op,$l,$refund);
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
     }
     /** A returned receipt is no longer spendable funding. Prove only the exact replacement settlement. */
-    private static function cardSettled(Operation $op,array $l,array $refund): bool
+    private static function returnSettled(Operation $op,array $l,array $refund): bool
     {
         [$invoice,$item]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);
-        $bridge=ReceiptReturns::bridge($refund);
+        $bridge=($refund['to']??null)==='account_credit'?PricingRule::minor($refund['amount']):ReceiptReturns::bridge($refund);
         if($invoice->status!=='paid'||$bridge===null||!empty($op->funding['late_credits'])
             ||($bridge>0&&!ReceiptReturns::ownsCredits($invoice,[$refund['credit_id']??null],$l['credit']??null))){return false;}
         $rows=$l['transactions']->where('invoice_id',$invoice->id);
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
-        $count=count($refund['allocations']);
+        $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
+        $note=$invoice->adjustmentNotes->firstWhere('id',$op->funding['waiver_note']??null);
+        if(!$note||$note->status!==\App\Enums\AdjustmentNoteStatus::Active||$note->type!=='credit'||PricingRule::minor($note->amount)!==-($op->funding['waiver_minor']??0)){return false;}
+        if(PricingRule::minor($invoice->total)!==0 || $money['N']!==0 || $money['F']!==0){return false;}
         if(!InvoiceMoney::settled($money)||$money['deficit']!==0||!empty($op->funding['dispute_holds'])
             ||array_sum(array_column($money['receipts'],'gross'))!==$total||array_sum(array_column($money['receipts'],'credit'))!==$bridge
-            ||self::moneyRows($l,(int)$invoice->id)->count()!==count($money['receipts'])+$count){return false;}
+            ){return false;}
         $proof=['invoice_id'=>(int)$invoice->id,'invoice_item_id'=>(int)$item->id,'amount'=>$op->amount,'currency'=>'USD',
-            'invoice_total_minor'=>$total,'succeeded_net_minor'=>$total,'payments'=>[]];
+            'invoice_total_minor'=>0,'succeeded_net_minor'=>$total,'payments'=>[]];
         foreach($money['receipts'] as $id=>$receipt){$proof['payments'][]=['id'=>(int)$id,'amount_minor'=>$receipt['gross']];}
         foreach($proof as $key=>$value){if(($refund[$key]??null)!==$value){return false;}}
         // The money record verifies the exact receipt, allocation amount and matched reversal.
         $credited=[];
-        foreach($refund['allocations'] as $a){
+        foreach($refund['allocations']??[] as $a){
             $entry=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key']);
             $receipt=$money['receipts'][$a['transaction_id']];
             if(!in_array($entry['state']??null,['refunded','credited'],true)||$receipt['gross']!==$a['amount_minor']||$receipt['completed']!==$a['amount_minor']
@@ -109,7 +108,4 @@ final class RenewalReplacements
         // A gateway fallback credit must still be the customer's own credit, like the bridge.
         return !$credited||ReceiptReturns::ownsCredits($invoice,$credited,$l['credit']??null);
     }
-    /** Invoice rows that are or may become money. A failed attempt is not; a processing row still counts and refuses. */
-    private static function moneyRows(array $l,int $invoice): \Illuminate\Support\Collection
-    { return $l['transactions']->where('invoice_id',$invoice)->reject(fn($row)=>$row->status===\App\Enums\InvoiceTransactionStatus::Failed); }
 }

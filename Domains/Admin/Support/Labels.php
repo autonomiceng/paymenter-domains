@@ -151,6 +151,8 @@ final class Labels
             'renewal_state_unconfirmed'=>RequestStatus::UNCONFIRMED,'renewal_term_refused'=>'Not sent: term not supported',
             'late_renewal_paused'=>'Not sent: Late renewal Off for this account','grace_capability_unaccepted'=>'Not sent: domain already expired','renewal_cost_unconfirmed'=>'Not sent: cost missing',
             'registrar_balance_insufficient_or_unknown'=>'Not sent: low registrar balance',
+            'invoice_unpaid'=>'Not sent: payment needs review. Check the invoice and pending returns',
+            'payment_review_required'=>'Payment records need review. Check the invoice',
             'balance_retry_funding_changed'=>'Not sent: payment records need review. Check the invoice',
             'balance_retry_authority_changed'=>'Not sent: order or registrar account changed. Check the order',
             'balance_retry_setup_changed'=>'Not sent: saved domain details need review. Check the order',

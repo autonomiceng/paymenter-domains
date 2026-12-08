@@ -174,10 +174,11 @@ final class HoldingDeparture
             $r=$invoice===null?null:$money($invoice);
             if($invoice!==null&&$r===null){$block(self::UNREADABLE,$invoice);continue;}
             if($r!==null){
+                if($r['invalidDebt']){$block(self::UNREADABLE,$invoice);}
                 if($r['ownerHold']){$block(self::OWNER_HOLD,$invoice);}
-                if(array_filter($r['receipts'],fn($x)=>$x['hold'])){$block(self::DISPUTE,$invoice);}
+                if(array_filter($r['receipts'],fn($x)=>$x['review'])){$block(self::DISPUTE,$invoice);}
                 if($r['overdrawn']){$block(self::OVERDRAWN,$invoice);}
-                if(array_sum(array_column($r['receipts'],'reserved'))>0){$block(self::RETURN_SENDING,$invoice);}
+                if($r['hold']||array_sum(array_column($r['receipts'],'reserved'))>0){$block(self::RETURN_SENDING,$invoice);}
                 if($r['pending']){$block(self::PAYMENT_PROCESSING,$invoice);}
             }
             $generation=$op->authority_generation===$d->authority_generation&&(int)$op->service_id===(int)$d->service_id;
