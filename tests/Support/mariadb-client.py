@@ -34,6 +34,9 @@ def launch(view, writable, argv):
             expose(view, source)
     for source in (ROOT/'tests', ROOT/'Domains', php):
         expose(view, source)
+    # Money fixtures read AE's contract from the pinned export that scripts/native.py ae_source verified, read only.
+    if (pair := ROOT/'.cache/ae-pair').is_dir() and not pair.is_symlink():
+        expose(view, pair)
     # The verified wrapper loads its modules and added libraries from its sibling runtime directory.
     runtime = php.parent/'runtime'
     if runtime.is_dir() and not runtime.is_symlink():

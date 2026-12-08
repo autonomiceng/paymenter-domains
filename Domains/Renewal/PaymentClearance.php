@@ -20,7 +20,7 @@ final class PaymentClearance
         $row = null;
         try {
             $row = StripeGateway::discover()[0] ?? null;
-            return new self($user, $row === null ? null : (int) $row->id, $row ? StripeGateway::clearing($row) : null);
+            return new self($user, $row === null ? null : (int) $row->id, $row ? StripeGateway::checked($row) : null);
         } catch (\Throwable $e) {
             if (MoneyDecisions::contention($e)) { throw $e; }
             return new self($user, $row === null ? null : (int) $row->id, null, $e);

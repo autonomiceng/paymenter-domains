@@ -396,7 +396,7 @@ class SchedulingTests(unittest.TestCase):
             with self.subTest(env=env, arguments=arguments), tempfile.TemporaryDirectory() as temp, \
                  mock.patch.dict(os.environ, {**caller, **env}, clear=True), mock.patch.object(tempfile, 'tempdir', temp), \
                  mock.patch.object(runner.php_suite, 'RUNTIME', Path(temp)/'absent'), \
-                 mock.patch.object(runner.php_suite, 'domains', side_effect=Started('launched')), \
+                 mock.patch.object(runner.php_suite, 'domains', side_effect=Started('launched')), mock.patch.object(runner.native, 'ae_source'), \
                  mock.patch.object(runner, 'history', side_effect=Started('launched')), \
                  mock.patch.object(runner.sys, 'argv', ['test.py', *arguments]), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises((ValueError, Started)) as raised:

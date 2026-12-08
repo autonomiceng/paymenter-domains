@@ -5,13 +5,13 @@ namespace Paymenter\Extensions\Servers\Domains\Money;
 use App\Helpers\ExtensionHelper;
 use App\Models\{Gateway, Invoice};
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Gateways\AeStripe\ReceiptPresence;
+use Paymenter\Extensions\Gateways\AeStripe\{Contracts\ReceiptOwner, ReceiptPresence};
 /** The configured receipt owner, not a gateway capability protocol. */
 final readonly class StripeGateway
 {
     /** AE install-history identities (ReceiptPresence::GATEWAY_EXTENSION, INSTALL_MIGRATION), read when AE source is missing. */
     public const EXTENSION='AeStripe', INSTALL_MIGRATION='2026_10_22_000001_create_ae_stripe_payment_fees';
-    private function __construct(private object $gateway) {}
+    private function __construct(private ReceiptOwner $gateway) {}
     public static function known(?Gateway $row): bool { return $row?->extension===self::EXTENSION; }
     public static function discover(bool $deleted=true): array
     { return Gateway::query()->when($deleted,fn($q)=>$q->withTrashed())->where('extension',self::EXTENSION)->orderBy('id')->with('settings')->limit(1)->get()->all(); }
@@ -40,40 +40,19 @@ final readonly class StripeGateway
             throw new \DomainException('Card payment records could not be read. Restore database access and reconcile the invoice before retrying.',0,$error);
         }
     }
-    private static function resolve(Gateway $row): object
-    { return self::known($row)?ExtensionHelper::getExtension('gateway',$row->extension,$row->settings):throw new \DomainException('Unknown receipt owner.'); }
+    /** The configured AE gateway, typed by AE's published contract. Any other gateway, or AE source missing, refuses. */
     public static function checked(Gateway $row): self
     {
-        $gateway=self::resolve($row);
-        foreach(['autoPayDefault','prepareReceiptReturn','withReceiptScope','allocateReceiptReturn',
-            'receiptPostingFacts','receiptLedger','receiptLedgerProjection','receiptReversalProjection','lostDisputes'] as $method){
-            if(!method_exists($gateway,$method)||!is_callable([$gateway,$method])){throw new \DomainException('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before retrying.');}
-        }
-        return new self($gateway);
-    }
-    /** Only renewal clearance needs these two methods, so receipt returns keep working without them. */
-    public static function clearing(Gateway $row): self
-    {
-        $gateway=self::resolve($row);
-        foreach(['withReceiptScope','cancelInvoicePayments','invoicePaymentOpen'] as $method){
-            if(!method_exists($gateway,$method)||!is_callable([$gateway,$method])){throw new \DomainException('Stripe payment owner needs review.');}
-        }
-        return new self($gateway);
-    }
-    /** Only the renewal owner needs the consent epoch and retained-debt command. */
-    public static function renewal(Gateway $row): self
-    {
-        $gateway=self::resolve($row);
-        foreach(['autoPayGeneration','chargeDomainsRenewal'] as $method){
-            if(!method_exists($gateway,$method)||!is_callable([$gateway,$method])){throw new \DomainException('Stripe renewal owner needs review.');}
-        }
-        return new self($gateway);
+        // Without AE's source Paymenter would throw its own "not found" error, so check the contract first and refuse with the fix.
+        $gateway=self::known($row)&&interface_exists(ReceiptOwner::class)?ExtensionHelper::getExtension('gateway',$row->extension,$row->settings):null;
+        return $gateway instanceof ReceiptOwner ? new self($gateway)
+            : throw new \DomainException('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before retrying.');
     }
     public function generation($user,bool $lock): int { return $this->gateway->autoPayGeneration($user,$lock); }
     public function dispatch($invoice): void { $this->gateway->chargeDomainsRenewal($invoice); }
     /** Outside transactions: true only when no payment remains open on the invoice. False defers, even after a success. */
-    public function cancel($invoice): bool { return $this->gateway->cancelInvoicePayments($invoice)===true; }
-    public function open($invoice): bool { return (bool)$this->gateway->invoicePaymentOpen($invoice); }
+    public function cancel($invoice): bool { return $this->gateway->cancelInvoicePayments($invoice); }
+    public function open($invoice): bool { return $this->gateway->invoicePaymentOpen($invoice); }
     public function consent($user): bool { return (bool)$this->gateway->autoPayDefault($user); }
     public function prepare($invoice,$receipt): mixed { return $this->gateway->prepareReceiptReturn($invoice,$receipt); }
     public function scope($owner,$work): mixed { return $this->gateway->withReceiptScope($owner,$work); }
@@ -81,5 +60,5 @@ final readonly class StripeGateway
     public function facts($invoice,bool $locked): array { return $this->gateway->receiptPostingFacts($invoice,$locked); }
     public function ledger($invoice,bool $locked): mixed { return $locked?$this->gateway->receiptLedger($invoice):$this->gateway->receiptLedgerProjection($invoice); }
     public function reversals($invoice,$receipt): mixed { return $this->gateway->receiptReversalProjection($invoice,$receipt); }
-    public static function losses(Gateway $row,int $at,string $key): array { return self::resolve($row)->lostDisputes($at,$key,100); }
+    public static function losses(Gateway $row,int $at,string $key): array { return self::checked($row)->gateway->lostDisputes($at,$key,100); }
 }

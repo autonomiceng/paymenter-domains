@@ -24,7 +24,7 @@ TEST_SETTINGS = ['DOMAINS_TEST_JOBS', 'DOMAINS_TEST_FIXTURE_COSTS', *TEST_OPTION
 # Runner controls and test settings that reach commands; other DOMAINS_TEST_ values stay with the caller.
 RUNNER_ENV = ['DOMAINS_TEST_CGROUP', 'DOMAINS_TEST_BUDGET', 'DOMAINS_TEST_LIMITS', *TEST_SETTINGS]
 # Caller inputs the runner reads itself, and the names it sets for its own commands, which a nested run inherits.
-RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY'}
+RUNNER_INPUTS = {'PAYMENTER_TEST_APP', 'DOMAINS_TEST_AE', 'DOMAINS_HOSTED_RUNC', 'DOMAINS_TEST_OVERLAY'}
 RUNNER_OUTPUTS = {'DOMAINS_TEST_RECEIPTS', *('PAYMENTER_TEST_'+name for name in (
     'PHP CURL_EXTENSION FIXTURE NATIVE_EXTENSIONS SHARED_VENDOR DATABASE DATABASE_SHA256 COMMERCE_DATABASE '
     'COMMERCE_SHA256 OPERATION_DATABASE OPERATION_SHA256 FUNDED_DATABASE FUNDED_SHA256').split())}
@@ -67,6 +67,15 @@ def caller_settings(selected, only):
         raise ValueError('\n'.join(['Refused before starting; no test would see these caller variables:', *(
             f'  {name}: '+fixes.get(name, 'unset it, or add it to RUNNER_ENV in scripts/test_workers.py when tests must read it')
             for name in dropped)]))
+
+
+def pinned_inputs(root, fixture, mariadb):
+    """Refuse a FIXTURE (native or UI) run without the pinned Paymenter release, and a fixture or MARIADB run without
+    the pinned AE Stripe export, before anything starts."""
+    if fixture and not os.environ.get('PAYMENTER_TEST_APP'):
+        raise ValueError('Native and UI suites require PAYMENTER_TEST_APP, the pinned Paymenter release: '+php_suite.RELEASE_FIX+'.')
+    if fixture or mariadb:
+        native.ae_source(root)
 
 
 def docker_daemon(environ):

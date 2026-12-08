@@ -7,10 +7,11 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, InvoiceMoney, ReminderSchema};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\DisputeRecoveries;
 
-class ReadDisputeGateway extends \App\Classes\Extension\Gateway {
+require __DIR__.'/Support/money-receipt.php';
+class ReadDisputeGateway extends MoneyReceiptGateway {
     public static array $loss=[];
-    public function pay(\App\Models\Invoice $invoice,$total){return '';}
     public function lostDisputes(int $afterAt,string $afterKey,int $limit):array{return $afterAt<1?[self::$loss]:[];}
+    public function receiptPostingFacts(\App\Models\Invoice $invoice,bool $locked=false):array{throw new DomainException('Synthetic money read unavailable');}
 }
 class_alias(ReadDisputeGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 ReminderSchema::install();
@@ -23,7 +24,7 @@ $before=$nativeMoney();
 commerceReject(fn()=>InvoiceMoney::project((int)$op->invoice_id));
 commerceReject(fn()=>DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain),(int)$op->invoice_id)));
 $recovery=new DisputeRecoveries($clock);$recovery->sweep();$recovery->sweep();
-expect(InvoiceMoney::ownerHeld((int)$user->id),'A readable loss holds the account even without the money contract');
-same(1,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','dispute_recovery')->whereNull('resolved_at')->count(),'Incomplete gateway retains retry evidence');
-same($before,$nativeMoney(),'Incomplete gateway authorizes no change to native money');
+expect(InvoiceMoney::ownerHeld((int)$user->id),'A readable loss holds the account even when money reads fail');
+same(1,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','dispute_recovery')->whereNull('resolved_at')->count(),'Failed money reads retain retry evidence');
+same($before,$nativeMoney(),'Failed money reads authorize no change to native money');
 $nativeSuccessful=true;echo "Readable lost dispute checks passed.\n";

@@ -75,6 +75,25 @@ class NativeGuardTests(unittest.TestCase):
                 self.assertIn('development', (Path(temp)/'copy/config/app.php').read_text())
                 self.assertTrue((Path(temp)/'copy/.domains-fixture.json').is_file())
 
+    def test_ae_export_is_the_pinned_tree_and_refuses_missing_or_changed_source(self):
+        with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ):
+            ae, root = Path(temp)/'ae', Path(temp)/'domains'
+            for name, text in {'extension/AeStripe/AeStripe.php': '<?php', 'extension/AeStripe/run.sh': '',
+                               '.github/workflows/ci.yml': 'codeload.github.com/Paymenter/Paymenter/tar.gz/'+native.COMMIT}.items():
+                (ae/name).parent.mkdir(parents=True, exist_ok=True); (ae/name).write_text(text)
+            (ae/'extension/AeStripe/run.sh').chmod(0o755); root.mkdir()
+            git = lambda *args: subprocess.run(['git', '-C', str(ae), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
+                                                '-c', 'commit.gpgsign=false', *args], check=True, capture_output=True, text=True).stdout.strip()
+            git('init', '-q'); git('add', '.'); git('commit', '-qm', 'Synthetic AE')
+            os.environ.pop('DOMAINS_TEST_AE', None)
+            with mock.patch.object(native, 'AE_COMMIT', git('rev-parse', 'HEAD')):
+                with self.assertRaisesRegex(ValueError, r'^Native tests need AE Stripe .*DOMAINS_TEST_AE'): native.ae_source(root)
+                os.environ['DOMAINS_TEST_AE'] = str(ae)
+                self.assertEqual(native.ae_source(root), {'ae_sha': native.AE_COMMIT, 'ae_tree': git('rev-parse', 'HEAD:extension/AeStripe'),
+                                                          'paymenter_pin': native.COMMIT})
+                (root/'.cache/ae-pair/extension/AeStripe/AeStripe.php').write_text('<?php // changed')
+                with self.assertRaisesRegex(ValueError, r'not the tree of pinned AE'): native.ae_source(root)
+
     def test_installed_modified_missing_linked_and_wrong_vendor_rejected(self):
         for failure in ['env', 'cache', 'source', 'missing', 'symlink', 'vendor', 'archive_missing', 'archive_link', 'archive_digest', 'lock']:
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temp:

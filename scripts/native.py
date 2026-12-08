@@ -7,9 +7,12 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
+import subprocess
 import tarfile
+import tempfile
 import threading
 # Callers may load this helper by file path, outside the scripts import path.
 _watch_spec = importlib.util.spec_from_file_location('domains_fixture_watch', Path(__file__).with_name('fixture_watch.py'))
@@ -20,6 +23,10 @@ UnchangedTree = _watch.UnchangedTree
 COMMIT = '252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2'
 ARCHIVE_SHA256 = '6b57464a641af8d2f023065ec4c06ab4af061100f4d2f0b4022b793bbbd9b1e6'
 LOCK_SHA256 = '89c94866efab3e702f619098d8fc172d8279a577bba5077fd31e3921d880e6a4'
+# The AE Stripe commit whose published contracts native tests load. This line is the only AE pin.
+AE_COMMIT = '2ba0a2eff605324f52f7d7f45bc94b5239ab882a'
+AE_FIX = ('set DOMAINS_TEST_AE to a paymenter-stripe checkout that has AE_COMMIT in scripts/native.py, as '
+          '.github/workflows/native.yml does, and delete a .cache/ae-pair export of another commit')
 
 
 def hashes(root):
@@ -250,3 +257,52 @@ def prepare(source, destination, *, share_vendor=False):
     if verify(source)[1] != before:
         raise RuntimeError('Dependency changed while copying the fixture.')
     return before
+
+
+def git_tree(directory):
+    """Git's tree identity of regular files, so exported bytes prove the commit they came from."""
+    entries = {}
+    for entry in os.scandir(directory):
+        if entry.is_symlink() or not (entry.is_dir() or entry.is_file()):
+            raise ValueError('Linked or special AE source entry: '+entry.path)
+        name = entry.name.encode()
+        if entry.is_dir():
+            entries[name+b'/'] = b'40000 '+name+b'\0'+bytes.fromhex(git_tree(entry.path))
+        else:
+            data = Path(entry.path).read_bytes()
+            mode = b'100755' if entry.stat().st_mode & 0o100 else b'100644'
+            entries[name] = mode+b' '+name+b'\0'+hashlib.sha1(b'blob %d\0' % len(data)+data).digest()
+    body = b''.join(entries[key] for key in sorted(entries))
+    return hashlib.sha1(b'tree %d\0' % len(body)+body).hexdigest()
+
+
+def ae_source(root):
+    """Verify the AE export native tests read, first exporting AE_COMMIT from DOMAINS_TEST_AE when it is missing."""
+    pair = Path(root)/'.cache/ae-pair'
+    if not pair.exists() and not pair.is_symlink() and (checkout := os.environ.get('DOMAINS_TEST_AE')):
+        def git(*args):
+            return subprocess.run(['git', '-C', checkout, *args], check=True, capture_output=True, timeout=60,
+                                  env=dict(os.environ, GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1')).stdout
+        try:
+            archive, tree = git('archive', '--format=tar', AE_COMMIT, 'extension/AeStripe'), git('rev-parse', AE_COMMIT+':extension/AeStripe')
+            pins = set(re.findall(r'codeload\.github\.com/Paymenter/Paymenter/tar\.gz/([a-f0-9]{40})\b',
+                                  git('show', AE_COMMIT+':.github/workflows/ci.yml').decode()))
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError('Cannot export AE '+AE_COMMIT+' from DOMAINS_TEST_AE='+checkout+': '+AE_FIX+'.') from error
+        pair.parent.mkdir(exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix='ae-pair.', dir=pair.parent))
+        with tarfile.open(fileobj=io.BytesIO(archive)) as package:
+            package.extractall(staging, filter='data')
+        (staging/'manifest.json').write_text(json.dumps(dict(ae_sha=AE_COMMIT, ae_tree=tree.decode().strip(),
+            paymenter_pin=next(iter(pins)) if len(pins) == 1 else None), sort_keys=True)+'\n')
+        staging.rename(pair)
+    try:
+        if pair.is_symlink() or pair.resolve() != pair.absolute():
+            raise ValueError('linked export')
+        manifest = json.loads((pair/'manifest.json').read_text())
+        tree = git_tree(pair/'extension/AeStripe')
+    except (OSError, ValueError) as error:
+        raise ValueError('Native tests need AE Stripe '+AE_COMMIT+' in '+str(pair)+': '+AE_FIX+'.') from error
+    if manifest.get('ae_sha') != AE_COMMIT or manifest.get('ae_tree') != tree:
+        raise ValueError(str(pair)+' holds AE '+str(manifest.get('ae_sha'))+', not the tree of pinned AE '+AE_COMMIT+': '+AE_FIX+'.')
+    return manifest

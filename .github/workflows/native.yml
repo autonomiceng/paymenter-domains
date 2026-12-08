@@ -84,6 +84,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       PAYMENTER_TEST_APP: ${{ github.workspace }}/../paymenter-1.6.1
+      DOMAINS_TEST_AE: ${{ github.workspace }}/.cache/ae-stripe
     steps:
       # The offline container needs earlier blobs for upgrade tests.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,7 +94,7 @@ jobs:
       - id: pin
         name: Read the pinned Paymenter release
         run: |
-          python3 -c 'import sys; sys.path.insert(0, "scripts"); import native; print(f"commit={native.COMMIT}\nlock={native.LOCK_SHA256}\narchive={native.ARCHIVE_SHA256}")' >> "$GITHUB_OUTPUT"
+          python3 -c 'import sys; sys.path.insert(0, "scripts"); import native; print(f"commit={native.COMMIT}\nlock={native.LOCK_SHA256}\narchive={native.ARCHIVE_SHA256}\nae={native.AE_COMMIT}")' >> "$GITHUB_OUTPUT"
           echo "PAYMENTER_TEST_APP=$(realpath -m "$PAYMENTER_TEST_APP")" >> "$GITHUB_ENV"
       - id: app
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -114,6 +115,13 @@ jobs:
           tar -xf "$PAYMENTER_TEST_APP/.paymenter-source.tar" --strip-components=1 -C "$PAYMENTER_TEST_APP"
           composer install --working-dir="$PAYMENTER_TEST_APP" --no-scripts --no-plugins --no-interaction \
             --prefer-dist --no-progress --ignore-platform-reqs
+      # Native tests load AE Stripe's published contracts from its pinned commit; scripts/test.py exports it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: autonomiceng/paymenter-stripe
+          ref: ${{ steps.pin.outputs.ae }}
+          path: .cache/ae-stripe
+          persist-credentials: false
       - run: python3 scripts/bootstrap.py --download --native
       - name: Run native tests
         id: suite
@@ -130,7 +138,7 @@ jobs:
           os.execvp('sudo', ['sudo', 'systemd-run', '--wait', '--pipe', '--collect',
               '--uid='+pwd.getpwuid(os.getuid()).pw_name, '-p', 'Delegate=yes',
               '-p', 'MemoryMax=8G', '-p', 'MemorySwapMax=0', '--working-directory='+os.getcwd(),
-              *['--setenv='+key+'='+os.environ[key] for key in ('PAYMENTER_TEST_APP', 'DOMAINS_TEST_JOBS', 'PATH', 'DOMAINS_HOSTED_RUNC')],
+              *['--setenv='+key+'='+os.environ[key] for key in ('PAYMENTER_TEST_APP', 'DOMAINS_TEST_AE', 'DOMAINS_TEST_JOBS', 'PATH', 'DOMAINS_HOSTED_RUNC')],
               sys.executable, 'scripts/test.py', '--memory-mib', '8192', '--only', *tests])
           EOF
       - name: Show namespace audit records
