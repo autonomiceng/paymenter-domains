@@ -8,9 +8,9 @@ declare(strict_types=1);
     if (get_cfg_var('domains_test_runner') !== false || !str_ends_with($entry, '-test.php')) {
         return;
     }
-    $root = dirname(__DIR__, 2).'/';
-    $test = str_starts_with($entry, $root) ? substr($entry, strlen($root)) : $entry;
-    fwrite(STDERR, $test.' runs only through the test runner, which applies its sandbox and fixtures. Run: '
-        .'python3 scripts/test.py --only '.$test.PHP_EOL);
+    $root = dirname(__DIR__, 2);
+    $test = str_starts_with($entry, $root.'/') ? substr($entry, strlen($root) + 1) : $entry;
+    fwrite(STDERR, $test.' runs only through the test runner, which applies its sandbox and fixtures. From '.$root
+        .', run python3 scripts/test.py --only '.$test.PHP_EOL);
     exit(2);
 })();

@@ -23,9 +23,11 @@ class EntryTests(unittest.TestCase):
     def test_a_test_file_run_directly_stops_and_names_the_runner_command(self):
         # Run directly, a provider test passed without the runner's sandbox.
         test = 'tests/transfer-rdap-test.php'
-        bare = subprocess.run([os.environ['PAYMENTER_TEST_PHP'], '-n', test], cwd=ROOT, capture_output=True, text=True, timeout=30)
-        self.assertEqual((bare.returncode, bare.stdout), (2, ''))
-        self.assertIn('Run: python3 scripts/test.py --only '+test, bare.stderr)
+        # Started from tests/, the command must still say where to run it.
+        for path, where in ((test, ROOT), ('transfer-rdap-test.php', ROOT/'tests')):
+            bare = subprocess.run([os.environ['PAYMENTER_TEST_PHP'], '-n', path], cwd=where, capture_output=True, text=True, timeout=30)
+            self.assertEqual((bare.returncode, bare.stdout), (2, ''))
+            self.assertIn(f'From {ROOT}, run python3 scripts/test.py --only {test}', bare.stderr)
         wrapped = subprocess.run([str(ROOT/'scripts/php-test'), test], cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(wrapped.returncode, 0, wrapped.stderr)
 
