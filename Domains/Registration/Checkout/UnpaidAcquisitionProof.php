@@ -23,11 +23,12 @@ final class UnpaidAcquisitionProof
         }
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
         if(!$invoice||!$item||!in_array($invoice->status,['pending','cancelled'],true)
-            ||self::money($l,[$invoice->id])||($op->funding??[])!==[]){
+            ||($invoice->status==='pending'?self::money($l,[$invoice->id]):$l['transactions']->where('invoice_id',$invoice->id)
+                ->whereInStrict('status',InvoiceMoney::MOVING)->contains(fn($t)=>$t->status!==\App\Enums\InvoiceTransactionStatus::Succeeded||$t->amount<=0))||($op->funding??[])!==[]){
             throw new \DomainException('This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
         }
         // Retained billing can tie other invoices to this service, and closing it would strand their money.
-        $billed=$l['items']->where('reference_type',$s->getMorphClass())->where('reference_id',$s->id)->pluck('invoice_id');
+        $billed=$l['items']->where('reference_type',$s->getMorphClass())->where('reference_id',$s->id)->pluck('invoice_id')->reject(fn($id)=>$id===$invoice->id);
         if($l['invoices']->whereIn('id',$billed)->contains('status','paid')||self::money($l,$billed)){
             throw new \DomainException('This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
         }
@@ -49,7 +50,7 @@ final class UnpaidAcquisitionProof
         }
         return $op;
     }
-    /** The payment half of require(), so a page can hide what the writer would refuse. */
+    /** Staff unpaid retirement is offered only before any money or moving payment activity. */
     public static function paid(array $l): bool
     {
         InvoiceScope::requireFull($l);
@@ -82,6 +83,6 @@ final class UnpaidAcquisitionProof
     }
     public static function terminalEvidence(Operation $op): array
     {
-        return ['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'invoice_id'=>$op->invoice_id,'transactions'=>[],'unfunded'=>true];
+        return ['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'invoice_id'=>$op->invoice_id,'transactions'=>$op->policy['unpaid_retirement']['prior_payments']??[],'unfunded'=>true];
     }
 }

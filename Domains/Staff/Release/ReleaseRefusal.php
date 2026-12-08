@@ -15,7 +15,7 @@ enum ReleaseRefusal: string
     public function message(ReleaseFacts $facts): string
     {
         return match($this){
-            self::OriginalRecovery=>'This hold requires its original recovery or evidence path.',
+            self::OriginalRecovery=>$facts->code==='invoice_unpaid'?'Check the invoice and any payment returns. The invoice recheck resumes an open order automatically when payment is ready. If cancelled, check the payment return on the Domains page.':'This hold requires its original recovery or evidence path.',
             self::PurchaseProof=>'Original purchase proof still needs review.',
             self::ContactStep=>(string)$facts->contactBlocked,
         };

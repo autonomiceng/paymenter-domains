@@ -6,9 +6,10 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use App\Models\{Credit, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
-    OperationClaims, OperationFailure, OperationRefused, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RenewalRetries,
+    OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RenewalRetries,
     StaffFinancialRights, StaffOperationReview, StaffReviewRefused, TransferInputs, TransferRejections};
 
 trait CreditsRejectedRequests
@@ -16,17 +17,23 @@ trait CreditsRejectedRequests
     public function refundHeld(User $actor, int $id, string $reason, ?StaffOperationReview $review = null): ?array
     {
         OperationClaims::outside(); $seed = Operation::findOrFail($id)->domain()->firstOrFail();
-        FreshTransaction::run(function () use ($seed, $actor, $id, $reason, $review): void {
-            $l = HoldingLocks::take($seed, (int) $actor->id); $review?->check($l); $staffId = StaffFinancialRights::require($l, $reason);
+        $closed = FreshTransaction::run(function () use ($seed, $actor, $id, $reason, $review): bool {
+            $l = HoldingLocks::take($seed, (int) $actor->id, foreignInvoices:true); $review?->check($l); $staffId = StaffFinancialRights::require($l, $reason);
             $op = $l['operations']->firstWhere('id', $id);
             if (!$op) { throw new \DomainException('Missing refund obligation.'); }
             if (array_key_exists('refund_authorization', $op->funding ?? [])) {
                 if ($review || $op->state !== 'rejected') { throw new \DomainException('Invalid retained refund disposition.'); }
-                return;
+                return false;
             }
             if ($op->state !== 'held' || array_key_exists('refund', $op->funding ?? [])) { throw new \DomainException('Only held unpaid-to-provider requests may be closed.'); }
             $now = $this->clock->now();
             $purchase = in_array($op->action, ['register', 'transfer'], true);
+            if($purchase&&$op->funding_basis==='paid_invoice'&&AcquisitionRetryProof::virgin($op)
+                &&$l['invoices']->firstWhere('id',$op->invoice_id)?->status==='cancelled'){
+                app(AcquisitionRetirement::class)->closeLocked($l,$op,$staffId,$reason,PayCheck::notice('cancelled'));
+                $review?->record($l);
+                return true;
+            }
             $prior = $purchase ? OperationTerminalProof::requireClosable($op, $l['domain'], $l['operations'], $now)
                 : RefundProof::requireUnsent($op, $l['domain']);
             RefundPayment::requireCurrent($op, $l, closing:true);
@@ -51,8 +58,9 @@ trait CreditsRejectedRequests
             }
             elseif ($op->funding_basis==='paid_invoice') { InvoiceMoney::waive($op,$l); }
             $review?->record($l);
+            return false;
         });
-        return $this->creditRejected($id);
+        return $closed?$this->creditClosed(Operation::findOrFail($id)):$this->creditRejected($id);
     }
 
     public function creditRejected(int $id, ?StaffOperationReview $review = null): ?array

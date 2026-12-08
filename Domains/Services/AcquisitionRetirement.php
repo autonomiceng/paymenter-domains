@@ -27,13 +27,13 @@ final readonly class AcquisitionRetirement
             $l=HoldingLocks::take($seed,$actor?(int)$actor->id:null,foreignInvoices:true);$d=$l['domain'];$s=$l['service'];
             if($actor){$this->review($l,$actor,$ticket,$reason);}
             $op=UnpaidAcquisitionProof::require($l);$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
-            if(!$actor&&($s->status!=='cancelled'||$invoice->status!=='cancelled')){
+            if(!$actor&&$invoice->status!=='cancelled'){
                 if($s->status==='cancelled'){throw new \DomainException('The service is cancelled but its invoice is still open. Review the order and invoice; the name stays reserved.');}return;
             }
             if($invoice->status==='pending'&&$l['items']->where('invoice_id',$invoice->id)->count()!==1){
                 throw new \DomainException('This unpaid invoice also contains other items. Cancel it through the native billing workflow before retiring this order.');
             }
-            $this->close($l,$op,$actor?(int)$l['staff']->id:null,$reason??'Native unpaid cancellation');
+            $this->closeLocked($l,$op,$actor?(int)$l['staff']->id:null,$reason??'Native unpaid cancellation',PayCheck::notice('cancelled'));
         });
     }
     /** Closes every unsent order on one unpaid invoice. Issued lines cannot change, so any other items move to a new invoice.
@@ -44,14 +44,14 @@ final readonly class AcquisitionRetirement
         foreach(Operation::where('invoice_id',$invoiceId)->whereIn('action',['register','transfer'])->orderBy('id')->pluck('domain_id') as $id){
             $seed=Domain::findOrFail($id);
             try{
-                $moved=FreshTransaction::run(function()use($seed,$notice,$reissued,$catalogueGuard):?int {
-                    $l=HoldingLocks::take($seed,null,foreignInvoices:true,beforeCatalogue:$catalogueGuard);$op=UnpaidAcquisitionProof::require($l);
-                    $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
-                    $new=$invoice->status==='pending'?self::reissue($invoice,$l)?->id:$reissued;
-                    $this->close($l,$op,null,$notice['text'].' '.$notice['link'],['notice'=>$notice,'reissued_invoice'=>$new]);
-                    return $new;
+                $moved=FreshTransaction::run(function()use($seed,$notice,$catalogueGuard):?int {
+                    $l=HoldingLocks::take($seed,null,foreignInvoices:true,beforeCatalogue:$catalogueGuard);
+                    $op=$l['operations']->first();
+                    if($op&&UnpaidAcquisitionProof::terminal($op,$l['domain'])){return $op->policy['unpaid_retirement']['reissued_invoice']??null;}
+                    $op=UnpaidAcquisitionProof::require($l);
+                    return $this->closeLocked($l,$op,null,$notice['text'].' '.$notice['link'],$notice);
                 });
-                $reissued=$moved;
+                $reissued=$moved??$reissued;
                 $names[]=$seed->domain;
             }catch(\DomainException){$this->askStaff($seed);}
         }
@@ -82,35 +82,62 @@ final readonly class AcquisitionRetirement
         foreach(FairDueScan::rows('retirement_review',(int)$a->server_id,$q,25) as $d){$diagnostics->attempt('acquisition_retirement',fn()=>$this->askStaff($d,false),(int)$d->id);}
     }
     /** The rest of a closed invoice stays payable. Lines bound to an order stay as history; the customer's old invoice keeps them. */
-    private static function reissue(Invoice $old,array $l): ?Invoice
+    private static function reissue(Invoice $old,array $l): ?int
     {
-        InvoiceScope::cover($l,(int)$old->id);$bound=Operation::where('invoice_id',$old->id)->pluck('invoice_item_id')->all();
-        $rest=$l['items']->where('invoice_id',$old->id)->whereNotIn('id',$bound);
+        InvoiceScope::cover($l,(int)$old->id);
+        $peers=Operation::where('invoice_id',$old->id)->orderBy('id')->get();
+        foreach($peers as $peer){
+            $audit=$peer->policy['unpaid_retirement']??[];
+            if(array_key_exists('reissued_invoice',$audit)){return $audit['reissued_invoice'];}
+        }
+        $old->setRelation('items',$l['items']->where('invoice_id',$old->id));
+        $notes=$old->adjustmentNotes;
+        if($old->status==='cancelled'){
+            $before=$old->properties()->where('key','domains_pre_cancel_note_id')->value('value');
+            if($before===null){
+                $old->properties()->updateOrCreate(['key'=>'domains_pre_cancel_note_id'],['value'=>(string)($notes->max('id')??0)]);
+            }else{$notes=$notes->where('id','<=',(int)$before);}
+            $total=PricingRule::minor($old->total);
+            if($total!==0){$old->adjustmentNotes()->create(['type'=>$total>0?'credit':'debit','amount'=>PricingRule::decimal(-$total),'description'=>'Invoice cancellation']);}
+        }
+        $waivers=$peers->map(fn($peer)=>InvoiceMoney::waiverNote($peer,$old))->filter();
+        $rest=$old->items->whereNotIn('id',$peers->pluck('invoice_item_id'))->reject(fn($line)=>
+            $line->reference_type===$l['service']->getMorphClass()&&$l['services']->firstWhere('id',$line->reference_id)?->status==='cancelled');
         if($rest->isEmpty()){return null;}
         $new=new Invoice([...$old->only(['user_id','currency_code','due_at']),'status'=>'pending']);$new->send_create_email=false;$new->save();
         foreach($rest as $line){$new->items()->create($line->only(['reference_id','reference_type','price','quantity','description']));}
-        return $new;
+        $kept=$rest->sum(fn($line)=>max(0,PricingRule::minor($line->price)*(int)$line->quantity));
+        $share=InvoiceMoney::noteShare($old,$kept,$notes->whereNotIn('id',$waivers));
+        if($share!==0){$new->adjustmentNotes()->create(['type'=>$share<0?'credit':'debit','amount'=>PricingRule::decimal($share),'description'=>'Share of previous invoice adjustments']);}
+        return $new->id;
     }
-    private function close(array $l,Operation $op,?int $actor,string $reason,array $facts=[]): void
+    /** Caller owns full retirement locks and has checked any staff review. */
+    public function closeLocked(array $l,Operation $op,?int $actor,string $reason,array $notice): ?int
     {
+        if(UnpaidAcquisitionProof::require($l)!==$op){throw new \DomainException('Order changed. Review the request before cancelling.');}
         $d=$l['domain'];$s=$l['service'];$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
         $audit=['actor_id'=>$actor,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
             'before'=>['service'=>$s->status,'invoice'=>$invoice->status,'domain'=>$d->status,'operation'=>$op->state],
-            'after'=>['service'=>'cancelled','invoice'=>'cancelled','domain'=>'cancelled','operation'=>'rejected'],...$facts];
-        // Intent fencing precedes the native SQL. Retain it after closure; no resend becomes possible.
-        if($s->status!=='cancelled'){$s->update(['status'=>'cancelled']);}
+            'after'=>['service'=>'cancelled','invoice'=>'cancelled','domain'=>'cancelled','operation'=>'rejected'],
+            'notice'=>$notice,'reissued_invoice'=>self::reissue($invoice,$l),
+            'prior_payments'=>$l['transactions']->where('invoice_id',$invoice->id)->whereStrict('status',PaymentStatus::Succeeded)->pluck('id')->all()];
+        // Freeze the closure before projecting the cancelled service; it must never regain send authority.
         if($invoice->status!=='cancelled'){$invoice->update(['status'=>'cancelled']);}
+        $op->policy=[...($op->policy??[]),'unpaid_retirement'=>$audit];
         if ((new OperationWriter($this->clock))->recordTerminal((int) $op->id, 'unpaid_closed',
             UnpaidAcquisitionProof::terminalEvidence($op)) !== Transition::Applied) {
             throw new \DomainException('Terminal proof already recorded.');
         }
         $op->reloadAcquisitionAttempt();
-        $op->update(['state'=>'rejected','safe_code'=>UnpaidAcquisitionProof::CODE,'completed_at'=>$this->clock->now(),
-            'policy'=>[...($op->policy??[]),'unpaid_retirement'=>$audit]]);
+        if(!$op->update(['state'=>'rejected','safe_code'=>UnpaidAcquisitionProof::CODE,'completed_at'=>$this->clock->now()])){
+            throw new \DomainException('Order closure could not be saved. Review the request before retrying.');
+        }
         $d->update(['status'=>'cancelled']);
+        if($s->status!=='cancelled'){$s->update(['status'=>'cancelled']);}
         TransferInputs::clearTerminalCode($op);
         DomainReservations::releaseUnfunded($l);
         DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->update(['resolved_at'=>$this->clock->now()->getTimestamp()]);
+        return $audit['reissued_invoice'];
     }
     private function askStaff(Domain $d,bool $raise=true): void
     {
@@ -204,7 +231,8 @@ final readonly class AcquisitionRetirement
             if($d->operations()->where('safe_code',UnpaidAcquisitionProof::CODE)->exists()){return;}
             $service=Service::find($d->service_id);
             if($d->reservation_name===null||!in_array($d->status,['registration_pending','transfer_pending'],true)||!$service
-                ||($service->status!=='cancelled'&&!($service->status==='pending'&&$service->created_at<$this->clock->now()->modify('-'.max(0,(int)config('settings.cronjob_order_cancel',7)).' days')))){return;}
+                ||(!$d->operations()->whereIn('action',['register','transfer'])->whereIn('invoice_id',Invoice::select('id')->where('status','cancelled'))->exists()
+                    &&$service->status!=='cancelled'&&!($service->status==='pending'&&$service->created_at<$this->clock->now()->modify('-'.max(0,(int)config('settings.cronjob_order_cancel',7)).' days')))){return;}
             try{$this->retire($id);}catch(\DomainException){$this->askStaff($d);}
         }catch(\Throwable $e){Log::warning('Domains acquisition retirement deferred.',['domain_id'=>$id,'exception_class'=>$e::class]);}
     }
@@ -335,6 +363,14 @@ final readonly class AcquisitionRetirement
         InvoiceTransaction::created(static function(InvoiceTransaction $payment):void {
             $invoice=Invoice::find($payment->invoice_id);
             if($invoice?->status==='cancelled'&&self::closedOrder($invoice)){NativeServiceRefusal::notifyClosedInvoice($invoice);}
+        });
+        Invoice::updated(static function(Invoice $invoice):void {
+            if(!$invoice->wasChanged('status')||$invoice->status!=='cancelled'){return;}
+            $id=(int)$invoice->id;
+            DB::afterCommit(static function()use($id):void {
+                try{app(self::class)->closeUnpaid($id,PayCheck::notice('cancelled'));}
+                catch(\Throwable $e){Log::warning('Domains invoice closure deferred.',['invoice_id'=>$id,'exception_class'=>$e::class]);}
+            });
         });
         Service::updated(static function(Service $s):void {
             if(!$s->wasChanged('status')){return;}$id=(int)$s->id;

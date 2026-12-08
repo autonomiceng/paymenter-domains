@@ -56,7 +56,8 @@ class PayCheck
             self::CHANGED=>['text'=>"The price of {$name} changed.",'link'=>'Search again to see the new price.'],
             self::TERM=>['text'=>"{$name} can no longer be registered for this many years. You have not been charged.",'link'=>'Search again'],
             'expired'=>['text'=>'This order expired.','link'=>'Search again'],
-            'paid_late'=>['text'=>'This order had closed before your payment arrived. What you paid goes to your account credit.','link'=>'Search again'],
+            'cancelled'=>['text'=>'This order was cancelled.','link'=>'Search again'],
+            'paid_late'=>['text'=>'This order was cancelled. Check your payment return on the Domains page, or contact support.','link'=>'Search again'],
         }];
     }
     /** Stops payment for a temporary Live opt-out; closes an unavailable name. Null lets payment go. */

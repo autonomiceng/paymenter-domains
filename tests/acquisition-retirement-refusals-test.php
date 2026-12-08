@@ -6,15 +6,22 @@ require __DIR__.'/Support/acquisition-retirement.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Artisan,DB,Event,Http,Queue};
+use App\Admin\Resources\InvoiceResource\Pages\ViewInvoice;
+use App\Helpers\ExtensionHelper;
+use App\Models\{Invoice,Service,ServiceCancellation};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionRetirement,HolderPricing,InvoiceMoney,NativeDomainGuard,PayCheck,PricingRule,Refunds};
 // No event, raw cancelled fixtures model missed wake-ups and privileged bulk changes.
 // Money, send and sibling refusals, then age and native cancellation cases, share one retirement fixture;
 // each case makes its own unpaid order and the reset restores rows, config, clock and the retirement service after it.
 $fixture=compact('new','retirement','staff','ticket','cancel','clock');
-foreach(['partial','processing','reversed','sent','null_execution','claim','provider','sibling'] as $case){
+foreach(['processing','reversed','sent','null_execution','claim','provider','sibling'] as $case){
 $cases[$case]=static function()use($fixture,$case):void{extract($fixture);
     $op=$new(placeholderComFixtureName('unpaid-'.str_replace('_','-',$case).'-placeholder.com'),paid:false);
-    if(in_array($case,['partial','processing','reversed'],true)){
+    if(in_array($case,['processing','reversed'],true)){
         App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$case==='reversed'?'-1.00':'1.00','fee'=>'0.00','status'=>$case==='processing'?'processing':'succeeded']);
     }elseif($case==='sent'){fixturePurchaseAttempt($op,$clock->now());}
     elseif($case==='null_execution'){$op->update(['attempt'=>['execution'=>null]]);}
@@ -45,4 +52,113 @@ $cases['configured-age']=static function()use($fixture):void{extract($fixture);
     $cancelDays=config('settings.cronjob_order_cancel',7);config(['settings.cronjob_order_cancel'=>10]);$retirement->inspect($configured->domain_id);same(0,DB::table('domains_obligation_alerts')->where('domain_id',$configured->domain_id)->count(),'Configured native cancellation delay is respected');config(['settings.cronjob_order_cancel'=>4]);$retirement->inspect($configured->domain_id);same(1,DB::table('domains_obligation_alerts')->where('domain_id',$configured->domain_id)->count(),'Configured shorter delay reviews old partial money');config(['settings.cronjob_order_cancel'=>$cancelDays]);
 };
 nativeFixtureCases($cases, compact('clock', 'retirement', 'staff', 'user'));
-echo "Unpaid retirement money, send, sibling and age refusals passed.\n";$nativeSuccessful=true;
+echo "Unpaid retirement money, send, sibling and age refusals passed.\n";
+
+// Actual native billing paths, with the same witness on the native and real gateway owner exports.
+require __DIR__.'/Support/installed.php';
+config(['settings.immutable_invoices_enabled'=>true]);
+App\Models\Setting::updateOrCreate(['key'=>'immutable_invoices_enabled'],['value'=>true,'type'=>'boolean']);
+installedPanel();(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();AcquisitionRetirement::boot();Queue::fake();
+$staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.domains.operations.credit','admin.domains.operations.disposition']]);$staff->refresh();
+$paired=is_file(dirname(__DIR__).'/.cache/ae-pair/manifest.json');
+$intents=$cardReturns=[];$sends=0;
+if($paired){
+    require __DIR__.'/Support/ae-pair.php';
+    $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
+    Http::preventStrayRequests();
+    Http::fake(function($request)use(&$intents,&$cardReturns,&$sends){
+        $path=parse_url($request->url(),PHP_URL_PATH);$query=$request->data();
+        if(!$query){parse_str(parse_url($request->url(),PHP_URL_QUERY)??'',$query);}
+        if($request->method()==='GET'&&str_starts_with($path,'/v1/payment_intents/')){return Http::response($intents[basename($path)]);}
+        if($request->method()==='GET'&&str_starts_with($path,'/v1/refunds/')){return Http::response($cardReturns[basename($path)]);}
+        if($request->method()==='GET'&&$path==='/v1/refunds'){return Http::response(['data'=>array_values(array_filter($cardReturns,fn($r)=>$r['payment_intent']===$query['payment_intent'])),'has_more'=>false]);}
+        if($request->method()==='POST'&&$path==='/v1/refunds'){
+            $id='re_fixtureClosure'.(++$sends);$payment=$query['payment_intent'];
+            $cardReturns[$id]=['id'=>$id,'payment_intent'=>$payment,'amount'=>(int)$query['amount'],'currency'=>'usd','status'=>'succeeded','metadata'=>$query['metadata'],'created'=>time()];
+            $intents[$payment]['latest_charge']=['id'=>'ch_fixtureClosure'.$sends,'amount_refunded'=>(int)$query['amount'],'disputed'=>false];
+            return Http::response($cardReturns[$id]);
+        }
+        throw new RuntimeException('Unexpected provider transport');
+    });
+}
+$deliver=function(string $type,array $object)use(&$gateway):void {
+    $body=json_encode(['api_version'=>Paymenter\Extensions\Gateways\AeStripe\StripeRequest::API_VERSION,'type'=>$type,'data'=>['object'=>$object]],JSON_THROW_ON_ERROR);
+    $time=time();$signature=hash_hmac('sha256',$time.'.'.$body,'synthetic-pair-signature');
+    $request=Illuminate\Http\Request::create('/extensions/ae-stripe/webhook','POST',[],[],[],['HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.$signature],$body);
+    same(200,$gateway->webhook($request)->getStatusCode(),'Real gateway accepts synthetic event');
+};
+$capture=function(Invoice $bill,int $amount,bool $card)use(&$intents,$deliver):int {
+    if(!$card){return ExtensionHelper::addPayment($bill,null,PricingRule::decimal($amount),'0.00')->id;}
+    $id='pi_fixtureClosure'.$bill->id;$intents[$id]=['id'=>$id,'status'=>'succeeded','customer'=>'cus_fixture','currency'=>'usd','amount'=>$amount,'amount_received'=>$amount,
+        'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
+    $deliver('payment_intent.succeeded',$intents[$id]);return $bill->transactions()->where('amount','>',0)->sole()->id;
+};
+$account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);$query=new Query($binding,[$tlds[0]->tld],'register');
+$ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
+    ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'30.00','renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
+$hosting=commerceHosting();$hosting->plans()->sole()->prices()->sole()->update(['price'=>'70.00']);
+$returns=app(Refunds::class);
+$sweep=function()use($returns,$account):void {for($i=0;$i<3;$i++){$returns->creditRetired($account,false);}};
+$cash=static fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));
+$paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
+foreach(['view','cron','peer','note','held'] as $case){
+    auth()->login($user);$name=placeholderComFixtureName('deposit-'.$case.'-placeholder.com');$cart=commerceCart($user);
+    commerceAdd($cart,$product,$name);$cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
+    commerceCheckout($user,$cart)->assertHasNoErrors();
+    $op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);$host=$bill->items()->where('reference_id','!=',$op->service_id)->sole()->reference;
+    same(100.0,$bill->total,'Two issued charges total 100');
+    $before=$cash();$priorSends=$sends;$priorInvoices=Invoice::count();
+    $card=$paired&&in_array($case,['view','note'],true);$deposit=$capture($bill,4000,$card);
+    $lines=$bill->items()->orderBy('id')->get()->toJson();
+    if($case==='note'){DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-20.00','description'=>'Previous credit note']));}
+    if($case==='view'||$case==='note'){
+        $page=Livewire\Livewire::actingAs($staff)->test(ViewInvoice::class,['record'=>$bill->id])->assertSuccessful()->assertActionVisible('cancel')->mountAction('cancel');
+        submitStaffAction($page,['cancellation_reason'=>'Synthetic cancellation']);
+        same('rejected',$op->fresh()->state,'View Cancel closes after its outer commit');
+    }elseif($case==='cron'){
+        DB::table('services')->where('status','pending')->update(['created_at'=>$clock->now()]);
+        DB::table('services')->whereIn('id',[$op->service_id,$host->id])->update(['created_at'=>$clock->now()->modify('-8 days')]);
+        same(0,Artisan::call('app:cron-job'),'Part-paid cancellation does not roll back cron');
+        same('rejected',$op->fresh()->state,'Cron closes after its outer commit');
+    }elseif($case==='peer'){
+        $cancellation=ServiceCancellation::create(['service_id'=>$host->id,'type'=>'immediate','reason'=>'Synthetic hosting closure']);
+        (new App\Listeners\CancellationCreatedListener)->handle(new App\Events\ServiceCancellation\Created($cancellation));
+        same('cancelled',$bill->fresh()->status,'Hosting cancellation bulk-closes invoice');
+        same(100.0,$bill->fresh()->total,'Bulk cancellation skips its note');
+        $retirement->inspect($op->domain_id);
+    }else{
+        // Missed wake, worker had held the order before settlement. Staff's refund must take the same closure.
+        $op->update(['state'=>'held','safe_code'=>'invoice_unpaid']);
+        DB::table('invoices')->whereKey($bill->id)->update(['status'=>'cancelled']);
+        $returns->refundHeld($staff,$op->id,'customer_cancelled');
+    }
+    $sweep();$op->refresh();$audit=$op->policy['unpaid_retirement']??[];$newId=$audit['reissued_invoice']??null;
+    same(['rejected',UnpaidAcquisitionProof::CODE,'cancelled',null,true],[$op->state,$op->safe_code,$op->domain->fresh()->status,$op->domain->fresh()->reservation_name,
+        UnpaidAcquisitionProof::terminal($op,$op->domain->fresh())],'Never-claimed order closes with retained no-send evidence');
+    same([$deposit],$audit['prior_payments']??null,'Terminal proof freezes deposits rather than live postings');
+    $money=InvoiceMoney::project($bill->fresh());
+    same([0,0],[$money['T'],$money['N']],'Old invoice debt and net payment both zero');
+    same($lines,$bill->items()->orderBy('id')->get()->toJson(),'Issued lines remain untouched');
+    $keep=!in_array($case,['cron','peer'],true);
+    same($priorInvoices+($keep?1:0),Invoice::count(),'Only kept services get a replacement invoice');
+    if($keep){
+        $replacement=Invoice::findOrFail($newId);
+        same(['70.00',$host->id,$case==='note'?56.0:70.0],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
+        same($case==='note'?['-14.00']:[],$replacement->adjustmentNotes()->pluck('amount')->all(),'One note carries the kept share');
+    }else{same(null,$newId,'Cancelled hosting charge never becomes payable again');}
+    same($card?0:4000,$cash()-$before,'Exactly the deposit is returned to account credit for non-card payments');
+    same($card?1:0,$sends-$priorSends,'Card deposit is returned once through its real gateway owner');
+    if($card){same(4000,end($cardReturns)['amount'],'Card return covers the deposit');}
+    $retirement->closeUnpaid($bill->id,PayCheck::notice('cancelled'));$retirement->inspect($op->domain_id);$sweep();
+    $receiptCount=$bill->transactions()->count();$noteCount=$bill->adjustmentNotes()->count();
+    // Later money is another receipt, not a reason to rewrite or invalidate the closure.
+    ExtensionHelper::addPayment($bill,null,'1.00','0.00');
+    $sweep();$sweep();$retirement->closeUnpaid($bill->id,PayCheck::notice('cancelled'));
+    same([$priorInvoices+($keep?1:0),$noteCount,$receiptCount+2,$card?100:4100,$card?1:0],
+        [Invoice::count(),$bill->adjustmentNotes()->count(),$bill->transactions()->count(),$cash()-$before,$sends-$priorSends],'Reruns and later receipts duplicate neither debt, return nor replacement');
+    same([$deposit],UnpaidAcquisitionProof::terminalEvidence($op->fresh())['transactions'],'Later receipt does not change terminal proof');
+    expect(UnpaidAcquisitionProof::terminal($op->fresh(),$op->domain->fresh()),'No-send evidence still matches');
+    same(0,$paidEvents,'No false Paid event');
+    echo 'Deposit closure '.$case." passed.\n";
+}
+$nativeSuccessful=true;

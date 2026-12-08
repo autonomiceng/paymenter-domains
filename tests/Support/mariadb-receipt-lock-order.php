@@ -12,13 +12,14 @@ PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Bui
 use App\Helpers\ExtensionHelper;
 use App\Models\{AdjustmentNote,Credit,Invoice,InvoiceTransaction,User};
 use Illuminate\Support\Facades\{Artisan,DB,Event,Queue,Schema};
-use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction,FundsWaits,HoldingLocks,MoneyDecisions,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,FreshTransaction,FundsWaits,HoldingLocks,InvoiceMoney,MoneyDecisions,PayCheck,PricingRule,Refunds};
 $root=(string)getenv('RECEIPT_BARRIERS');expect(is_dir($root),'Private barriers required');
 $phase=getenv('RECEIPT_PHASE');$case=(string)getenv('RECEIPT_CASE');$name=(string)getenv('RECEIPT_NAME');$prefix=(string)getenv('SCHEMA_PREFIX');
-$gate=$case==='gate-checkout';
+$gate=$case==='gate-checkout';$closure=$case==='closure';
 $signal=static fn(string $step)=>file_put_contents($root.'/'.$name.'-'.$step,'ready');
 $wait=static function(string $step)use($root,$name):void {
     $end=mariadbClock()+25;
@@ -35,12 +36,12 @@ if($phase==='seed'){
     require $runtime.'/tests/Support/mariadb-commerce.php';
     // The other-customer invoices are adjacent. Each race has a fresh renewal with no terminal history.
     require $runtime.'/tests/Support/receipt-renewal-seed.php';
-    foreach(['other-receipt','other-peer','checkout-receipt','gate-checkout-receipt']as$kind){
+    foreach(['closure-receipt','other-receipt','other-peer','checkout-receipt','gate-checkout-receipt']as$kind){
         $customer=commerceUser();
         $cart=commerceCart($customer);commerceAdd($cart,$native->product($tlds[0],'register'),placeholderComFixtureName('receipt-'.$kind.'-placeholder.com'));
         commerceCheckout($customer,$cart)->assertHasNoErrors();
         $op=Domain::where('domain',placeholderComFixtureName('receipt-'.$kind.'-placeholder.com'))->sole()->operations()->sole();
-        receiptRenewalSeed($op);
+        if($kind!=='closure-receipt'){receiptRenewalSeed($op);}
         if(in_array($kind,['other-receipt','checkout-receipt'],true)){DB::transaction(fn()=>Invoice::findOrFail($op->invoice_id)->update(['status'=>'cancelled']));}
         $ids[$kind]=(int)$op->id;
     }
@@ -115,10 +116,16 @@ if($phase==='receipt'){
     try{$payment=ExtensionHelper::addPayment((int)$op->invoice_id,null,$amount,'0.00','receipt-lock-'.$name);if($gate&&$rc){DB::commit();}}
     catch(Throwable $e){if($gate&&$rc&&DB::transactionLevel()){DB::rollBack();}$error=$contention($e);}
     finally{if($gate){$signal('gate-done');}}
+    if($closure){$wait('runner-done');}
     $receipts=InvoiceTransaction::where('invoice_id',$op->invoice_id)->whereKey($payment?->id)->where('status','succeeded')->where('transaction_id','receipt-lock-'.$name)->count();
     $state=$op->fresh()->state;$closed=$state==='rejected';$bill=Invoice::findOrFail($op->invoice_id);$status=$bill->status;$cancelled=$status==='cancelled';$credited=$cash()-$before;
     $repeatRefused=false;
-    if($closed){
+    if($closure){
+        $beforeRepeat=[$bill->adjustmentNotes()->count(),$bill->transactions()->count(),Invoice::count()];
+        app(AcquisitionRetirement::class)->closeUnpaid($bill->id,PayCheck::notice('cancelled'));
+        app(Refunds::class)->creditRetired(Account::where('server_id',$op->server_id)->sole(),false);
+        $repeatRefused=$beforeRepeat===[$bill->adjustmentNotes()->count(),$bill->transactions()->count(),Invoice::count()];
+    }elseif($closed){
         try{
             FreshTransaction::run(static function()use($seed,$op,$clock):void{
                 $locks=HoldingLocks::take($seed);
@@ -131,6 +138,11 @@ if($phase==='receipt'){
         ? $status==='paid'&&(float)$bill->remaining===0.0&&$state==='awaiting_payment'&&$credited===0&&$terminalRows===0&&!$waited
             &&$lockTables===['invoices']&&(!$rc||$paidRemaining===0.0)&&is_file($root.'/'.$name.'-gate-item')
         : $cancelled&&$closed&&$credited===100&&$repeatRefused&&$terminalRows===1&&$domainsLocks===0;
+    if($closure){
+        $money=InvoiceMoney::project($bill->fresh());
+        $outcome=$outcome&&$waited&&[$money['T'],$money['N']] === [0,0]
+            &&UnpaidAcquisitionProof::terminal($op->fresh(),$seed->fresh())&&UnpaidAcquisitionProof::terminalEvidence($op->fresh())['transactions']===[$payment?->id];
+    }
     $return=$gate||!$payment?null:MoneyReceiptGateway::signedCredit($op,'late:0',[$payment->id=>100]);
     $ids=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->pluck('id')->all();
     $complete=!$armed&&$error===null&&$receipts===1&&$ids===($gate?[$payment?->id]:[$payment?->id,$return?->id])&&$ownerLocks===0&&$connections===0&&$spy->opened===0&&DB::transactionLevel()===0&&$outcome;
@@ -146,7 +158,13 @@ $wait('receipt-inserted');
 file_put_contents($root.'/'.$name.'-connection',(string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
 $signal('runner-started');$error=null;$value=false;
 try{
-    if($case==='other'){
+    if($closure){
+        // The receipt owns the invoice first. The native Cancel must wait, then the full closure reads the committed deposit.
+        DB::transaction(fn()=>Invoice::whereKey($op->invoice_id)->lockForUpdate()->firstOrFail()->update(['status'=>'cancelled']));
+        app(AcquisitionRetirement::class)->inspect($seed->id);
+        app(Refunds::class)->creditRetired(Account::where('server_id',$op->server_id)->sole(),false);
+        $value=UnpaidAcquisitionProof::terminal($op->fresh(),$seed->fresh());
+    }elseif($case==='other'){
         // A full decision for another customer on the same registrar server, in a Domains writer transaction.
         $otherSeed=Operation::findOrFail($ids['other-peer'])->domain()->firstOrFail();
         expect((int)$otherSeed->user_id!==(int)$seed->user_id&&(int)$otherSeed->server_id===(int)$seed->server_id,'Another customer on the same server');

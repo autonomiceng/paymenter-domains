@@ -24,7 +24,7 @@ final class NativeServiceRefusal
         $key = 'domains.closed_invoice_notice.'.(int)$record->getKey();
         if(!$open?->is($record)||request()->attributes->get($key)){return;}
         request()->attributes->set($key,true);
-        Notification::make()->warning()->title(self::CLOSED_INVOICE)->body("This domain order already closed. Any payment on it goes to the customer's account credit.")->send();
+        Notification::make()->warning()->title(self::CLOSED_INVOICE)->body("This domain order is closed. Check the payment return on the Domains page.")->send();
     }
     public static function notify(Service $record,string $operation,string $reason='identity'): void
     {
