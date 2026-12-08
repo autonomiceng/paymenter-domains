@@ -97,7 +97,7 @@ function installedFreshRetention(AccountBindings $bindings, NativeCatalogue $nat
     App\Models\Gateway::create(['extension'=>'AeStripe', 'name'=>'Synthetic replay gateway', 'type'=>'gateway', 'enabled'=>true]);
     App\Helpers\ExtensionHelper::addPayment($returned->invoice_id, 'AeStripe', '2.00', '0.00', 'first-retained-card');
     App\Helpers\ExtensionHelper::addPayment($returned->invoice_id, 'AeStripe', PricingRule::decimal(PricingRule::minor($returned->amount)-300), '0.00', 'second-retained-card');
-    MoneyReceiptGateway::nativePayment($returned->invoice_id, null, '1.00', '0.00', 'retained-bridge');
+    App\Helpers\ExtensionHelper::addPayment($returned->invoice_id, null, '1.00', '0.00', 'retained-bridge');
     $returned->fresh()->update(['state'=>'held', 'safe_code'=>'staff_review']);
     $staff = commerceUser();
     $staff->update(['role_id'=>App\Models\Role::create(['name'=>'Retention reviewer',
@@ -124,7 +124,7 @@ function installedFreshRetention(AccountBindings $bindings, NativeCatalogue $nat
     $product = $native->product($tld->fresh(), 'register');
     expect($product !== null, 'Reviewed annual renewal allows the NameSilo registration product');
     $op = $checkout($product, reservedFixtureName('example.net'));
-    MoneyReceiptGateway::nativePayment($op->invoice_id, null, $op->amount, '0.00', 'retained-profile-payment');
+    App\Helpers\ExtensionHelper::addPayment($op->invoice_id, null, $op->amount, '0.00', 'retained-profile-payment');
     $claims = new OperationClaims($bindings, $clock);
     $claim = $claims->claim($op->id);
     expect($claim !== null, 'Native funding authorizes the NameSilo contact claim');

@@ -200,7 +200,7 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
         same($replacement->id, $billing->invoice($holding->id, $user)->id, 'Replay keeps one replacement invoice');
         same(2, $holding->operations()->where('action', 'renew')->count(), 'Exactly one new renewal request');
         same($closedRecord, renewalRecord($early), 'Issuance preserves the closed request');
-        MoneyReceiptGateway::nativePayment($replacement, null, $replacement->total);
+        ExtensionHelper::addPayment($replacement, null, $replacement->total);
         DB::transaction(function () use ($replacement, $holding): void {
             $locks = HoldingLocks::take($holding);
             RenewalFunding::requireCurrent($locks['operations']->firstWhere('invoice_id', $replacement->id), $locks);
@@ -256,7 +256,7 @@ for($i=0;$i<101;$i++){
 $cycles->retireUnpaid($long->id);
 same(['cancelled','rejected'],[$longInvoice->fresh()->status,$long->fresh()->state],'Retirement reads the full history and needs no cancellation when nothing is open');
 [$payable,,,$payableInvoice]=$makeRenewal(placeholderComFixtureName('clearance-payable-placeholder.com'),false);
-MoneyReceiptGateway::nativePayment($payableInvoice,null,$payable->amount,'0.00','clearance-payable');
+ExtensionHelper::addPayment($payableInvoice,null,$payable->amount,'0.00','clearance-payable');
 same($closing,array_values(array_unique(MoneyReceiptGateway::$cancelledInvoices)),'AE cancels payments only on debt being closed or replaced');
 same([],array_filter(MoneyReceiptGateway::$openChecks,static fn($c)=>$c[1]!==1||$c[2]!==(int)$user->id),'Every recheck runs inside the owner scope at the HoldingLocks level');
 

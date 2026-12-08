@@ -50,7 +50,7 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         if($case==='transaction'){InvoiceTransaction::create(['invoice_id'=>$unpaidInvoice->id,'amount'=>'0.01','fee'=>'0.00','status'=>'processing']);}
         if($case==='sent'){$unpaid->update(['started_at'=>$clock->now()]);}
         if($case==='collecting'){
-            $collectingGateway=\App\Models\Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
+            \App\Models\Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
             MoneyReceiptGateway::$openPayments[$unpaidInvoice->id]='kept';
         }
         if(in_array($case,['pending','uncertain'],true)){$unpaid->update(['state'=>$case]);}
@@ -67,7 +67,7 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         }else{same($before,$snapshot(),'Expiry skips '.$case);}
         $after=$snapshot();$cycles->expireUnpaid($expiredDomain->id);same($after,$snapshot(),'Repeated expiry cleanup is a no-op: '.$case);
         same([$calls,$writes],[$state->calls,$state->writes],'Cancellation makes no registrar calls');
-        if($case==='collecting'){unset(MoneyReceiptGateway::$openPayments[$unpaidInvoice->id]);DB::table('extensions')->where('id',$collectingGateway->id)->delete();} // Owner exists only in the synthetic collection case.
+        if($case==='collecting'){unset(MoneyReceiptGateway::$openPayments[$unpaidInvoice->id]);}
         if($case==='manual_on'){
             $expiredDomain->update(['provider_expires_at'=>'2027-11-18']);$clock->instant=new DateTimeImmutable('2027-10-19T12:00:00Z');
             foreach([1,2] as $pass){

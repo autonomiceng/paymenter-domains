@@ -200,7 +200,7 @@ same([$writes, $before], [$state->writes, $credit()], 'No second renewal and no 
 // 5. Paid by a gateway that can refund the card: Not processed still returns the payment as account credit, once.
 require_once __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe'); MoneyReceiptGateway::$lost = false; MoneyReceiptGateway::$sends = 0;
 \App\Models\Gateway::create(['extension' => 'AeStripe', 'name' => 'Money receipt fixture', 'type' => 'gateway', 'enabled' => true]);
-$byCard = static fn ($invoice, $op) => MoneyReceiptGateway::nativePayment($invoice, 'AeStripe', $op->amount, null, 'receipt_unproven');
+$byCard = static fn ($invoice, $op) => \App\Helpers\ExtensionHelper::addPayment($invoice, 'AeStripe', $op->amount, null, 'receipt_unproven');
 [$op, $engine, $writer, $completion] = $sent('renew-unproven-card-placeholder.com', '2027-10-18', 'another order', $byCard);
 $readUntilStopped($op, $completion, 'card');
 $before = $credit(); $writes = $state->writes;
