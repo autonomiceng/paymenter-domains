@@ -57,15 +57,16 @@ const MONEY_SCALE_STATEMENTS = 100;
 const MONEY_SCALE_PAGE_STATEMENTS = 20;
 const MONEY_SCALE_ROW_STATEMENTS = 10;
 // Measured per decision, per cursor page (excluding position SQL), and per nonempty inspection page.
+// Without AE source, proving AE never installed reads its gateway row and its migration (one more than a table probe).
 const MONEY_SCALE_SQL_CEILINGS = [
-    'refund:fresh' => [75, 1, 0], // Locked debt, one numbered credit note, signed transfer, native settlement events.
-    'refund:settled' => [44, 1, 0], // Current note, peer postings, owner hold and gateway availability proof.
-    'closed:fresh' => [46, 2, 0], // Current note and gateway availability, signed transfer and native settlement.
-    'closed:settled' => [50, 2, 9], // Current note and gateway availability; batched inspection reads item/note evidence.
+    'refund:fresh' => [76, 1, 0], // Locked debt, one numbered credit note, signed transfer, native settlement events.
+    'refund:settled' => [45, 1, 0], // Current note, peer postings, owner hold and gateway availability proof.
+    'closed:fresh' => [47, 2, 0], // Current note and gateway availability, signed transfer and native settlement.
+    'closed:settled' => [51, 2, 9], // Current note and gateway availability; batched inspection reads item/note evidence.
 ];
 const MONEY_SCALE_HISTORY_CEILINGS = [
-    'refund:fixed-target' => [[44, 1, 1, 2], [44]], // original payment and its signed local credit
-    'closed:fixed-target' => [[50, 1, 1, 2], [50]],
+    'refund:fixed-target' => [[45, 1, 1, 2], [45]], // original payment and its signed local credit
+    'closed:fixed-target' => [[51, 1, 1, 2], [51]],
 ];
 final class MoneyScaleMeter
 {
