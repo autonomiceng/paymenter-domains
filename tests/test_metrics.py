@@ -324,6 +324,7 @@ final class WidgetSchema {
             alternate = root / 'Domains/Alternate.php'
             alternate.write_text(r"""<?php
                 $op->state = 'held'; $op->save();
+                $op->update(['safe_code' => $ok ? 'confirmed' : 'stale_claim']);
                 $credit->update(['amount' => 11]);
                 $domain->provider_expires_at = $expiry; $domain->save();
                 $setting = $server->settings()->firstOrNew(['key' => 'domains_cursor']);
@@ -347,7 +348,7 @@ final class WidgetSchema {
             result = subprocess.check_output([*command, '--json'], text=True)
             counts = {
                 'Authority/state writer files': 2,
-                'Authority/stale claim reason writer files': 1,
+                'Authority/stale claim reason writer files': 2,
                 'Money/credit writer files': 2,
                 'Holding/expiry writer files': 2,
                 'Ownership/settings writer files': 2,

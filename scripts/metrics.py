@@ -481,7 +481,7 @@ def reset_metrics(sources):
         if any('state' in fields and match[1] in {'update', 'fill', 'forceFill'}
                for match, fields, _ in mutations) or saved_property_write(masked, 'state'):
             metrics['Authority/state writer files'] += 1
-        if any('safe_code' in fields and re.match(r"""\s*(?:[^,;]*?\?\s*)?['"]stale_claim['"]""",
+        if any('safe_code' in fields and re.match(r"""\s*(?:[^,;]*?\?(?:[^,;:]*:)?\s*)?['"]stale_claim['"]""",
                    source[fields['safe_code']:end]) for _, fields, end in mutations):
             metrics['Authority/stale claim reason writer files'] += 1
         if model_writer(source, masked, CREDIT_SOURCE) or property_write(masked, 'amount', 'credit') or any(
