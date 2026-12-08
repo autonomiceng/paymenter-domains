@@ -20,7 +20,7 @@ def exercise(command, php_args, env, scratch):
     script = str(ROOT/'tests/Support/mariadb-receipt-lock-order.php')
     command('receipt-seed', php_args+[script], env=dict(env, RECEIPT_PHASE='seed'), timeout=180)
     proofs = []
-    for case in ('gate-checkout', 'other', 'checkout'):
+    for case in ('gate-checkout', 'other', 'checkout', 'closure'):
         cell = dict(env, RECEIPT_CASE=case, RECEIPT_NAME=case)
         with (logs/(case+'.stdout')).open('xb') as stdout, (logs/(case+'.stderr')).open('xb') as stderr:
             receipt = subprocess.Popen(php_args+[script], cwd=ROOT, env=dict(cell, RECEIPT_PHASE='receipt'), stdout=stdout, stderr=stderr)

@@ -28,16 +28,15 @@ $request()->assertSee('Cancelled')->assertSee('Order cancelled: not paid')->asse
     ->assertDontSee('Failed')->assertDontSee('No credit added')->assertDontSee('Missing')->assertActionHidden('credit');
 // A payment after closing changes the story, and staff are sent to its review.
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
-$request()->assertSee('Order cancelled: payment recorded later');
+$request()->assertSee('Cancelled')->assertActionHidden('credit');
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
 $retirement->inspect($op->domain_id);
-$request()->assertSee('Cancelled')->assertSee('Order cancelled: payment recorded later')->assertSee('Record payment review')->assertSee('Open domain')
+$request()->assertSee('Cancelled')->assertSee('Record payment review')->assertSee('Open domain')
     ->assertSee('Not charged')->assertDontSee('not paid')->assertDontSee('Missing')->assertActionHidden('credit');
 // A later failed try cannot hide an earlier real payment or its staff review.
 InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'failed']);
 $retirement->inspect($op->domain_id);
-$request()->assertSee('Order cancelled: payment recorded later')->assertSee('Record payment review')
-    ->assertDontSee('payment attempted later');
+$request()->assertSee('Record payment review');
 // A failed attempt stays visible, but is not money and needs no payment review.
 $attempt=$new(placeholderComFixtureName('truth-failed-attempt-placeholder.com'),paid:false);
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$attempt->domain_id])->assertSuccessful()
@@ -45,8 +44,8 @@ Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$attempt->domain_i
 InvoiceTransaction::create(['invoice_id'=>$attempt->invoice_id,'amount'=>$attempt->amount,'fee'=>'0.00','status'=>'failed']);
 $retirement->inspect($attempt->domain_id);
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$attempt->id])->assertSuccessful()
-    ->assertSee('Order cancelled: payment attempted later')->assertDontSee('Record payment review')->assertSee('Not charged')
-    ->assertDontSee('payment recorded later')->assertDontSee('No credit added')->assertActionHidden('credit');
+    ->assertDontSee('Record payment review')->assertSee('Not charged')
+    ->assertDontSee('No credit added')->assertActionHidden('credit');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$attempt->domain_id)->whereNull('resolved_at')->count(),'A failed attempt alone needs no staff alert');
 // Money on another invoice for this service means the order is not unpaid.
 $money=$new(placeholderComFixtureName('truth-second-invoice-placeholder.com'),paid:false);

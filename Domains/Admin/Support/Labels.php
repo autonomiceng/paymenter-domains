@@ -52,8 +52,8 @@ final class Labels
         }
         // Money can still arrive after the order closes, so "not paid" may no longer be true.
         if ($op->safe_code===UnpaidAcquisitionProof::CODE) {
-            if (!UnpaidAcquisitionProof::neverPaid($op)) { return 'Order cancelled: payment recorded later'; }
-            if (\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->exists()) { return 'Order cancelled: payment attempted later'; }
+            if (!UnpaidAcquisitionProof::neverPaid($op)) { return 'Order cancelled: payment recorded'; }
+            if (\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->exists()) { return 'Order cancelled: payment attempted'; }
         }
         if (\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::legacyHold($op)) {
             return \Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::pending($op) ? self::LEGACY_BALANCE_RECHECK : 'Not sent: reason not saved';

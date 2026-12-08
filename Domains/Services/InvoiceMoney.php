@@ -77,13 +77,8 @@ final class InvoiceMoney
             $waivers[$id]=true;
         }
         // Other Domains waivers belong to their own lines. Unlinked active notes share the issued positive line prices.
-        $line=$minor=PricingRule::minor($op->amount);
-        $issued=$invoice->items->sum(fn($row)=>max(0,PricingRule::minor($row->price)*(int)$row->quantity));
-        foreach($invoice->adjustmentNotes as $note){
-            if($note->status===\App\Enums\AdjustmentNoteStatus::Active&&!isset($waivers[$note->id])){
-                $minor+=intdiv(PricingRule::minor($note->amount)*$line,$issued);
-            }
-        }
+        $line=PricingRule::minor($op->amount);
+        $minor=$line+self::noteShare($invoice,$line,$invoice->adjustmentNotes->whereNotIn('id',array_keys($waivers)));
         if ($minor<=0 || PricingRule::minor($invoice->total) < $minor) {
             throw new OperationRefused(OperationFailure::PaymentReview,'The line debt cannot be waived. Review the invoice and adjustment notes before returning payment.');
         }
@@ -94,7 +89,17 @@ final class InvoiceMoney
         $invoice->adjustmentNotes->push($note);
     }
 
-    private static function waiverNote(Operation $op,Invoice $invoice): ?int
+    /** Unlinked active notes share the issued positive line prices. */
+    public static function noteShare(Invoice $invoice,int $line,iterable $notes): int
+    {
+        $issued=$invoice->items->sum(fn($row)=>max(0,PricingRule::minor($row->price)*(int)$row->quantity));$share=0;
+        foreach($notes as $note){
+            if($issued>0&&$note->status===\App\Enums\AdjustmentNoteStatus::Active){$share+=intdiv(PricingRule::minor($note->amount)*$line,$issued);}
+        }
+        return $share;
+    }
+
+    public static function waiverNote(Operation $op,Invoice $invoice): ?int
     {
         $f=$op->funding??[];if(!array_key_exists('waiver_note',$f)&&!array_key_exists('waiver_minor',$f)){return null;}
         $id=$f['waiver_note']??null;$minor=$f['waiver_minor']??null;$note=$invoice->adjustmentNotes->firstWhere('id',$id);

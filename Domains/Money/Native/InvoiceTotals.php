@@ -33,7 +33,7 @@ final class InvoiceTotals
         Event::listen(ActionCalling::class,static function (Action $action): void {
             if ($action instanceof DeleteBulkAction && (($page=$action->getLivewire()) instanceof ListAdjustmentNotes || $page instanceof AdjustmentNotesRelationManager)
                 && Operation::whereIn('invoice_id',$action->getSelectedRecordsQuery()->reorder()->select('invoice_id'))->exists()) {
-                self::refuse('The selection includes adjustment notes on a domain invoice. Delete notes individually from the invoice.');
+                self::refuse('The selection includes adjustment notes on a domain invoice. Open each note separately on the Adjustment Notes page to review or void it.');
             }
             if (self::cancelAction($action) && !auth()->user()?->hasPermission('admin.invoices.update')) {
                 self::refuse('You cannot cancel this invoice. Ask billing staff to cancel it.');
@@ -69,7 +69,7 @@ final class InvoiceTotals
     private static function guard(AdjustmentNote|InvoiceItem $row,bool $delete): void
     {
         if (!Operation::whereIn('invoice_id',[$row->invoice_id,$row->getRawOriginal('invoice_id')])->exists()) { return; }
-        if (!self::inTransaction()) { self::refuse('This invoice change must be saved together with its total. Open the invoice in the panel and retry.'); }
+        if (!self::inTransaction()) { self::refuse('This invoice change must be saved together with its total. Open the invoice in the panel; correct issued charges with an adjustment note.'); }
         if ($row->exists && $row->isDirty(['id','invoice_id'])) { self::refuse('Issued invoice entries cannot be moved. Correct the invoice with an adjustment note instead.'); }
         $invoice=self::lock(Invoice::whereKey($row->invoice_id)->lockForUpdate()->firstOrFail());
         $relation=$row instanceof AdjustmentNote?'adjustmentNotes':'items';
