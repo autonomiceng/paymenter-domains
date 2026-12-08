@@ -671,7 +671,7 @@ final class RequestFacts
                 $minor=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::returnedMinor($op,$money);
                 $line=ReceiptReturns::lineDebt($op);
                 return $minor!==null&&$minor>0&&$minor<$line
-                    ?'Only '.MoneyDisplay::charge($minor).' was still held. The rest was lost to a dispute or already returned.':null;
+                    ?'Only '.MoneyDisplay::charge($minor).' was returned for this charge.':null;
             }
             $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
         }catch(\Throwable){return null;}
