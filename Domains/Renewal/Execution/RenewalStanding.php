@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\{Money\Allocations\RenewalReservation, 
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, RenewalCode};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLateRenewal, InvoiceMoney, LateRenewalQuote, RenewalAcceptance, RenewalFunding, RenewalHold, RenewalRefused, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EnomLateRenewal, LateRenewalQuote, RenewalAcceptance, RenewalFunding, RenewalHold, RenewalRefused, WriteFeatures};
 /** Current settings, spend pause and funding of one renewal under its holding locks. Returns the funding facts or throws. */
 final class RenewalStanding
 {
@@ -24,13 +24,6 @@ final class RenewalStanding
         }
         if ($l['domain']->renewal_policy['automatic_spend_paused'] ?? false) { throw new RenewalHold('renewal_spend_paused', 'Renewal spending paused.'); }
         if (TermSupport::beyondHorizon($op->expected_expires_at, $this->clock->now())) { throw new \DomainException('Renewal term too long.'); }
-        $funding = RenewalFunding::requireCurrent($op, $l);
-        if ($funding instanceof RenewalReservation) {
-            // A gateway refund can reduce available money without changing any reserved native posting.
-            $peers = Operation::where('invoice_id', $op->invoice_id)->orderBy('id')->lockForUpdate()->get();
-            $money = InvoiceMoney::lockedRecord($l, $op->invoice_id, $peers);
-            RenewalDecision::requireFunding($funding->invoiceTotalMinor(), InvoiceMoney::held($money));
-        }
-        return $funding;
+        return RenewalFunding::requireCurrent($op, $l);
     }
 }

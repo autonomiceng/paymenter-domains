@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
-use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HookRegistration, InvoiceBinding, NativeDomainGuard, PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HookRegistration, InvoiceMoney, OperationFailure, OperationRefused, InvoiceBinding, NativeDomainGuard, PricingRule};
 
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Invoice, InvoiceItem, Product, Service};
@@ -18,7 +18,7 @@ final class InvoiceFunding
 {
     private static ?\WeakMap $contexts = null;
     private bool $active = true;
-    private ?Collection $transactions = null;
+    private ?Collection $transactions = null, $peers = null;
     private function __construct(private readonly \Illuminate\Database\Connection $connection,
         private readonly ReceiptLocks $receipt) {}
 
@@ -52,20 +52,35 @@ final class InvoiceFunding
     public function lockPayments(): void
     {
         $this->requireLive();
+        $this->peers ??= Operation::where('invoice_id',$this->receipt->invoice->id)->orderBy('id')->lockForUpdate()->get();
         $this->transactions ??= HoldingNativeLocks::transactions([$this->receipt->invoice->id]);
     }
 
     /** Acquisition lifecycle under the same native prefix; renewal/complimentary authority is separate. */
-    public function requireInitial(Operation $op, Domain $domain): array
+    public function requireInitial(Operation $op, Domain $domain,bool $spending=false): array
     {
-        return self::requireInitialFacts($op,$this->facts($domain));
+        $facts=$this->facts($domain);
+        return self::requireInitialFacts($op,$facts,$spending?$this->peers:null,spending:$spending);
     }
 
-    public static function requireInitialFacts(Operation $op,array $l): array
+    public static function requireInitialFacts(Operation $op,array $l,?Collection $spendingPeers=null,bool $spending=false): array
     {
-        $paid=$op->funding_basis==='complimentary'?ComplimentaryInvoices::require($op,$l):self::requirePaidFacts($op,$l);
+        $paid=$op->funding_basis==='complimentary'?ComplimentaryInvoices::require($op,$l):self::requirePaidFacts($op,$l,$spendingPeers,$spending);
         self::requireLifecycle($op, $l);
         return $paid;
+    }
+
+    /** Live coverage is checked independently. The original record remains immutable funding evidence. */
+    public static function sameFunding(?array $saved,array $live): bool
+    {
+        if ($saved===null) { return false; }
+        if (($live['basis']??null)==='complimentary') { return $saved===$live; }
+        $identity=array_flip(['invoice_id','invoice_item_id','currency']);
+        if (array_diff_key($saved,$live)||array_intersect_key($saved,$identity)!==array_intersect_key($live,$identity)) { return false; }
+        $total=$saved['invoice_total_minor']??null;$net=$saved['succeeded_net_minor']??null;$ids=$saved['transaction_ids']??null;
+        return is_int($total)&&$total>0&&is_int($net)&&$net>=$total&&is_array($ids)&&$ids&&array_is_list($ids)
+            &&!array_filter($ids,fn($id)=>!is_int($id))&&count(array_unique($ids))===count($ids)
+            &&!array_diff($ids,$live['transaction_ids']);
     }
 
     private static function requireLifecycle(Operation $op, array $l): void
@@ -139,7 +154,11 @@ final class InvoiceFunding
     public function initialFacts(Domain $domain): array
     {
         $copy=static function($row){
-            $snapshot=$row->withoutRelations();$snapshot->setRawAttributes($row->getAttributes(),true);return $snapshot;
+            $snapshot=$row->withoutRelations();$snapshot->setRawAttributes($row->getAttributes(),true);
+            if($row instanceof Invoice && $row->relationLoaded('adjustmentNotes')) {
+                $snapshot->setRelation('adjustmentNotes',$row->adjustmentNotes->map(fn($note)=>$note->withoutRelations()));
+            }
+            return $snapshot;
         };
         return array_map(static fn($value)=>$value instanceof Collection?$value->map($copy):($value===null?null:$copy($value)),$this->facts($domain));
     }
@@ -171,29 +190,36 @@ final class InvoiceFunding
         $order = $l['orders']->firstWhere('id',$service->order_id);
         if (!$order || (int) $order->user_id !== (int) $service->user_id) { throw new \DomainException('Holding native authority changed.'); }
         $item = $items->firstWhere('id', $op->invoice_item_id);
-        if (!$item instanceof InvoiceItem || $op->funding_basis !== 'paid_invoice' || $invoice->status !== Invoice::STATUS_PAID
+        if (!$item instanceof InvoiceItem || $op->funding_basis !== 'paid_invoice'
             || $service->status === Service::STATUS_CANCELLED || PricingRule::minor($op->amount) <= 0) {
             throw new \DomainException('Domain invoice binding is not funded.');
         }
         $product = $l['product'];
         if (!$product) { throw new \DomainException('Missing locked native product.'); }
         InvoiceBinding::requireIdentity($op, $domain, $service, $invoice, $item, $product);
+        if ($invoice->status !== Invoice::STATUS_PAID) { throw new OperationRefused(OperationFailure::FundingChanged); }
         return [$invoice, $item, $items, $transactions];
     }
 
-    public static function requirePaidFacts(Operation $op,array $l): array
+    public static function requirePaidFacts(Operation $op,array $l,?Collection $spendingPeers=null,bool $spending=false): array
     {
         [$invoice, $item, $items, $transactions] = self::paidIdentity($op, $l);
-        $total = $paid = 0; $transactionIds = [];
+        $invoice->setRelation('items', $items);
+        try {
+            $locked=DB::transactionLevel()>0&&!($l['advisory']??false);
+            if ($spending&&$locked) { $spendingPeers??=Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(); }
+            $money=$spending?InvoiceMoney::project($invoice,$transactions,$spendingPeers,locked:$locked):InvoiceMoney::nativeEvidence($invoice,$transactions);
+            if ($spending) { InvoiceMoney::requireCoverage($money); }
+        } catch (\PDOException $e) { throw $e; } catch (\Throwable $e) { throw new OperationRefused(OperationFailure::FundingChanged); }
+        $total=$money['T'];$paid=$money['N'];$transactionIds=[];
         foreach ($items as $row) {
             if ((int) $row->invoice_id !== (int) $invoice->id || !ctype_digit((string) $row->quantity) || (int) $row->quantity < 1) { throw new \DomainException('Invalid native invoice line.'); }
-            $total += PricingRule::minor($row->price) * (int) $row->quantity;
         }
         foreach ($transactions as $row) {
             if ((int) $row->invoice_id !== (int) $invoice->id) { throw new \DomainException('Foreign native payment.'); }
-            if ($row->status === InvoiceTransactionStatus::Succeeded) { $paid += PricingRule::minor($row->amount); $transactionIds[] = $row->id; }
+            if ($row->status === InvoiceTransactionStatus::Succeeded) { $transactionIds[] = $row->id; }
         }
-        if ($total <= 0 || $paid < $total) { throw new \DomainException('The full invoice must remain paid.'); }
+        if (!$spending && ($total<=0 || $paid<$total)) { throw new OperationRefused(OperationFailure::FundingChanged); }
         return ['invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'invoice_total_minor' => $total,
             'succeeded_net_minor' => $paid, 'transaction_ids' => $transactionIds, 'currency' => 'USD'];
     }

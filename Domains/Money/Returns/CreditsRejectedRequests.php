@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
-    OperationClaims, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RenewalRetries,
+    OperationClaims, OperationFailure, OperationRefused, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RenewalRetries,
     StaffFinancialRights, StaffOperationReview, StaffReviewRefused, TransferInputs, TransferRejections};
 
 trait CreditsRejectedRequests
@@ -29,7 +29,7 @@ trait CreditsRejectedRequests
             $purchase = in_array($op->action, ['register', 'transfer'], true);
             $prior = $purchase ? OperationTerminalProof::requireClosable($op, $l['domain'], $l['operations'], $now)
                 : RefundProof::requireUnsent($op, $l['domain']);
-            RefundPayment::requireCurrent($op, $l);
+            RefundPayment::requireCurrent($op, $l, closing:true);
             if ($purchase) { OperationTerminalProof::recordUnsent($op, $prior, $now); }
             $audit = ['actor_id' => $staffId, 'reason' => $reason, 'at' => $now->format(DATE_ATOM),
                 'operation_key' => $op->operation_key, 'generation' => $op->authority_generation];
@@ -49,6 +49,7 @@ trait CreditsRejectedRequests
                 $l['domain']->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']);
                 NativeDomainGuard::terminal($l, $op);
             }
+            elseif ($op->funding_basis==='paid_invoice') { InvoiceMoney::waive($op,$l); }
             $review?->record($l);
         });
         return $this->creditRejected($id);
@@ -67,7 +68,7 @@ trait CreditsRejectedRequests
             $returned = ReceiptReturns::release($id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred) { return $returned; }
             $seen->refresh();
-            if (ReceiptReturns::malformed($seen) || ReceiptReturns::outstanding($seen)>0 || (!RefundProof::retired($seen, $seen->domain)&&!FundsWaits::closedRenewal($seen,$seen->domain))) { return $returned; }
+            if (ReceiptReturns::malformed($seen) || ReceiptReturns::outstanding($seen)>0) { return $returned; }
         }
         // A staff review is answered now on the full scope; automatic work locks only the order's invoice.
         $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
@@ -77,7 +78,7 @@ trait CreditsRejectedRequests
                 return $value;
             });
         if ($decision->outcome === MoneyOutcome::Deferred) { if ($staff) { throw new StaffReviewRefused(MoneyDecisions::BUSY); } return $returned ?? null; }
-        if ($decision->error) { if(!$decision->error instanceof StaffReviewRefused){RefundRepairs::failed($id,$this->clock->now()->getTimestamp());} throw $decision->error; }
+        if ($decision->error) { if(!$decision->error instanceof StaffReviewRefused){RefundRepairs::failed($id,$this->clock->now()->getTimestamp());} if($staff&&$decision->error instanceof OperationRefused){throw new StaffReviewRefused($decision->error->getMessage());} throw $decision->error; }
         return $decision->value ?? $returned ?? null;
     }
 
@@ -89,13 +90,18 @@ trait CreditsRejectedRequests
             || ((isset($op->funding['refund'])||self::closedReceipts($op)!==null)&&FundsWaits::closedRenewal($op,$l['domain'])))) {
             $value=$this->creditLate($op,$l,$review,prepared:$prepared);$overdrawn=false;return $value;
         }
-        if (!$op || $op->state !== 'rejected' || array_key_exists('refund', $op->funding ?? [])) { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} $release=$op?->state==='rejected';return null; }
+        if (!$op || $op->state !== 'rejected') { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} $release=$op?->state==='rejected';return null; }
+        $existing=array_key_exists('refund',$op->funding??[]);
+        if($existing){
+            $priorMoney=InvoiceMoney::load($l,(int)$op->invoice_id);
+            if(ReceiptReturns::remainingLine($op,$priorMoney)===0||$priorMoney['returnable']===0){$release=true;$review?->record($l);return null;}
+        }
         if(RenewalRetries::resolved($op,$l['domain'])){$review?->record($l);return null;} // Its paid debt belongs to the proved retry, not a refund.
         RefundProof::requireReturnable($op, $l['domain'], $sentReason);
         $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
             && in_array($op->action, ['register', 'transfer'], true);
         // Existing receipt plans resume above. A registrar answer alone never starts a paid purchase return.
-        if ($staffRequired && !$review) { return null; }
+        if ($staffRequired && !$review && !$existing) { return null; }
         $approved = $op->funding['refund_authorization'] ?? null;
         if (array_key_exists('refund_authorization', $op->funding ?? []) && (!is_array($approved)
             || array_keys($approved) !== ['actor_id', 'reason', 'at', 'operation_key', 'generation']
@@ -122,15 +128,22 @@ trait CreditsRejectedRequests
             }
             $review?->record($l);return null;
         }
-        $payment = RefundPayment::requireCurrent($op, $l);
+        // Recording a final registrar answer is independent of today's funding; moving money is not.
+        if($sentReason!==null&&!in_array($l['invoices']->firstWhere('id',$op->invoice_id)?->status,['paid','cancelled'],true)){
+            throw new OperationRefused(OperationFailure::PaymentReview,'The invoice is not paid or proven closed. Review its current payment status before returning money.');
+        }
+        $payment = $sentReason!==null?RefundPayment::requireSent($op,$l):RefundPayment::requireCurrent($op,$l,closing:true);
         if (in_array($op->action, ['register', 'transfer'], true)) {
             $l['domain']->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']);
             NativeDomainGuard::terminal($l, $op);
         }
+        else { InvoiceMoney::waive($op, $l); }
         $money = InvoiceMoney::load($l, (int)$op->invoice_id);$overdrawn=$money['overdrawn'];
-        $left = min(PricingRule::minor($payment['amount']), InvoiceMoney::held($money));
+        InvoiceMoney::requireDebt($money);
+        $left = min(ReceiptReturns::remainingLine($op,$money), $money['returnable']);
         if ($left === 0) { $review?->record($l); return null; }
         $payment['amount'] = PricingRule::decimal($left); $payment['payments'] = [];
+        $payment['invoice_total_minor']=$money['T'];
         foreach ($money['receipts'] as $receiptId => $receipt) {
             $minor = min($left, array_sum(InvoiceMoney::heldFor($money, $receiptId)));
             if ($minor > 0) { $payment['payments'][] = ['id'=>$receiptId, 'amount_minor'=>$minor]; $left -= $minor; }
@@ -142,10 +155,11 @@ trait CreditsRejectedRequests
         $credit = $l['credit'] ?? new Credit(['user_id' => $l['user']->id, 'currency_code' => 'USD', 'amount' => '0.00']);
         $credit->amount = PricingRule::decimal(PricingRule::minor((string) $credit->amount) + PricingRule::minor($payment['amount']));
         $credit->save();
+        InvoiceMoney::transfer($op,$l,ReceiptReturns::increment($op),-PricingRule::minor($payment['amount']),$credit,array_column($payment['payments'],'amount_minor','id'));
         $refund = [...$payment, 'to' => 'account_credit', 'bridge_reason' => $chosen ? 'account_credit_chosen' : 'gateway_return_unavailable', 'credit_id' => (int) $credit->id,
-            'at' => $this->clock->now()->format(DATE_ATOM), 'actor_id' => $staffRequired ? $review->actorId : ($approved['actor_id'] ?? null),
+            'at' => $this->clock->now()->format(DATE_ATOM), 'actor_id' => $staffRequired ? ($review?->actorId??$op->funding['refund']['actor_id']??null) : ($approved['actor_id'] ?? null),
             'reason' => $approved['reason'] ?? $sentReason ?? (RefundProof::transferTimeout($op, $l['domain']) ? 'transfer_code_timeout' : (RefundProof::retired($op, $l['domain']) || PrivacyRetirement::safe($op, $l['domain']) ? 'late_retired_payment' : 'terminal_unsent'))];
-        $op->update(['funding' => [...($op->funding ?? []), 'refund' => $refund]]);
+        ReceiptReturns::retain($op,$refund);
         $review?->record($l);
         return ['amount' => $payment['amount'], 'currency' => 'USD'];
     }

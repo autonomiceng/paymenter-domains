@@ -177,9 +177,10 @@ final class OperationClaims
                 self::recordHold($op, $now);
                 return null;
             }
-            $holdInvalidAuthority = static function () use ($op): null {
-                $op->update(['state' => 'held', 'safe_code' => 'claim_authority_invalid']);
-                AcquisitionResult::schedule($op, null, null);
+            $holdInvalidAuthority = static function () use ($op,$failure,$now): null {
+                $op->update(['state' => 'held', 'safe_code' => self::fundingHold($op,$failure,'claim_authority_invalid')]);
+                if ($op->safe_code==='balance_retry_funding_changed') { self::recordHold($op, $now); }
+                else { AcquisitionResult::schedule($op, null, null); }
                 return null;
             };
             if ($failure !== null) { return $holdInvalidAuthority(); }
@@ -195,7 +196,7 @@ final class OperationClaims
                 $this->expireWindow($op, $window, $now);
                 return null;
             }
-            if ($prior->hasOriginalClaim() && ($op->request_fingerprint !== $digest || $prior->claimFunding() !== $paid)) {
+            if ($prior->hasOriginalClaim() && ($op->request_fingerprint !== $digest || !InvoiceFunding::sameFunding($prior->claimFunding(), $paid))) {
                 return $holdInvalidAuthority();
             }
             $this->startWorker($op, $prior, $digest, $paid, $now, ContactProfileHold::savedForRecovery($op, true) !== null, $window);
@@ -216,7 +217,7 @@ final class OperationClaims
             [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account);
             ContactSetup::requireReady($op);
             $digest = self::digest($op, $domain);
-            if ($op->request_fingerprint !== $digest || $prior->claimFunding() !== $paid) {
+            if ($op->request_fingerprint !== $digest || !InvoiceFunding::sameFunding($prior->claimFunding(), $paid)) {
                 throw new \DomainException('Recovered acquisition authority changed.');
             }
         } catch (\DomainException $failure) {}
@@ -242,9 +243,10 @@ final class OperationClaims
             return null;
         }
         if ($failure !== null) {
-            if (AcquisitionRetryProof::expiredClaim($op, $now)) {
+            $money=self::fundingHold($op,$failure);
+            if (AcquisitionRetryProof::expiredClaim($op,$now) || $money!==null&&$money!==$op->safe_code) {
                 $reason = $failure instanceof RuntimeIneligible && $failure->reason === RuntimeReason::ProcessingOff
-                    ? 'processing' : 'claim_authority_invalid';
+                    ? 'processing' : ($money??'claim_authority_invalid');
                 $this->holdRecovered($op, $prior, $reason, $now);
             }
             return null;
@@ -279,6 +281,12 @@ final class OperationClaims
             if (BalanceRetries::pending($op)) { return; }
         }
         self::recordHold($op, $now);
+    }
+
+    public static function fundingHold(Operation $op, ?\Throwable $failure, ?string $fallback=null): ?string
+    {
+        return $failure instanceof OperationRefused && $failure->reason===OperationFailure::FundingChanged
+            ? (BalanceRetries::owns($op)?'balance_retry_funding_changed':'invoice_unpaid') : $fallback;
     }
 
     /** Record the outcome once the operation and attempt reflect the new hold. Orders changes only its display. */
@@ -516,7 +524,7 @@ final class OperationClaims
             $expired = AcquisitionRetryProof::expiredClaim($op, $now);
             if ($continuation && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $expired ? $prior?->facts : null)
                 !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
-            if ($expired || AcquisitionRetryProof::interruptedHold($op)) {
+            if ($expired || AcquisitionRetryProof::interruptedHold($op,$now)) {
                 $prior ??= AcquisitionAttempt::of((int) $op->id, $op->action, true);
                 if ($prior) {
                     $this->holdRecovered($op, $prior, ExecutionWindow::pastTransferCutoff($op, $now) ? 'transfer_setup_review_required' : $reason, $now);

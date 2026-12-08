@@ -31,7 +31,7 @@ final readonly class AcquisitionAuthority
     public function validate(Operation $op, Domain $domain, $all, InvoiceFunding $funding, Server $server, Account $account): array
     {
         $binding=self::requireAcquisitionAuthority($op,$domain,$all,$account,$this->clock->now());
-        $paid=$funding->requireInitial($op,$domain);
+        $paid=$funding->requireInitial($op,$domain,true);
         $this->bindings->requireProcessingLocked($server,$account);
         $op->setRelation('domain', $domain); // Contact validation consumes the already locked holding.
         return [$binding,$paid];

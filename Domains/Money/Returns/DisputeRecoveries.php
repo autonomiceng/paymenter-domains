@@ -125,7 +125,8 @@ final readonly class DisputeRecoveries
             if($hold['dispute_id']!==$id){continue;}
             $recorded+=$hold['owed_minor'];if($hold['payment_id']===$receiptId){$own+=$hold['removed_minor'];}
         }}
-        return [min($lost,max(0,$r['completed']+$r['credit']-($r['recovered']-$own)+$r['external']-$r['gross'])),$recorded];
+        return [min($lost,max(0,$r['credit']+$r['gatewayCredit']-($r['recovered']-$own)),
+            max(0,$r['completed']+$r['external']+max(0,$lost-($r['disputeLosses']['stripe:dispute:'.$id]['amount_minor']??0))+$r['credit']-($r['recovered']-$own)-$r['gross'])),$recorded];
     }
     /** Reuses the caller's locks. No runner, remote sends or notices; load() uses this for a newly observed owed loss. */
     public static function locked(array $l,int $invoiceId,array $entry,\DateTimeImmutable $now,?array $money=null): void
@@ -142,25 +143,15 @@ final readonly class DisputeRecoveries
         self::alert($op,'account_money_hold',$id,$now->getTimestamp());
         $receiptId=null;
         foreach($money['receipts'] as $pid=>$r){if($r['receipt']===$entry['payment_intent_id']&&$r['gateway_id']===$lost['gateway_id']){$receiptId=$pid;break;}}
-        if($receiptId===null){throw new \DomainException('Dispute receipt missing.');}
+        if($receiptId===null){throw new \DomainException('Original disputed payment is missing. Reconcile the invoice before retrying.');}
         $r=$money['receipts'][$receiptId];[$owed,$recorded]=self::obligation($peers,$id,$receiptId,$r,(int)$entry['amount_minor']);
         $left=max(0,$owed-$recorded);$credit=$l['credit'];$unused=$credit?PricingRule::minor($credit->amount):0;
         foreach($peers as $peer){
             $f=$peer->funding??[];$share=0;
-            foreach(ReceiptReturns::effective($peer) as $plan){
-                $split=[];
-                foreach($plan['payments'] as $p){if($p['amount_minor']>0){$split[$p['id']]=($split[$p['id']]??0)+$p['amount_minor'];}}
-                foreach($plan['allocations']??[] as $a){
-                    $split[$a['transaction_id']]=($split[$a['transaction_id']]??0)-$a['amount_minor'];
-                    if($a['transaction_id']!==$receiptId){continue;}
-                    $e = InvoiceMoney::ledgerAllocation($money, $a, $a['gateway_key'] ?? $a['key']);
-                    $state=$e['state']??null; // record() already refused a plan allocation missing from the ledger.
-                    if(in_array($state,['refunded','credited'],true)){$share+=$a['amount_minor'];}
-                }
-                $minor=($plan['to']??null)==='original_payment'?ReceiptReturns::bridge($plan):PricingRule::minor($plan['amount']);
-                $split=array_filter($split,fn($v)=>$v>0);
-                if(count($split)===1&&reset($split)>=$minor){$split=[array_key_first($split)=>$minor];}
-                if(array_sum($split)===$minor){$share+=$split[$receiptId]??0;}
+            $shares=ReceiptReturns::creditShares($peer,$money)[$receiptId]??[];
+            $share=array_sum($shares);
+            if($credit&&array_diff(array_keys($shares),[$credit->id])&&$share>0&&$left>0){
+                throw new \DomainException('The returned credit account changed. Review the invoice and credit history before recovering credit.');
             }
             $prior=0;foreach($f['dispute_holds']??[] as $hold){if($hold['dispute_id']===$id){$prior+=$hold['owed_minor'];}}
             $amount=min($left,max(0,$share-$prior));if($amount===0){continue;}
@@ -169,6 +160,7 @@ final readonly class DisputeRecoveries
             $increment=count(array_filter($f['dispute_holds']??[],fn($h)=>$h['dispute_id']===$id));
             $hold=['dispute_id'=>$id,'increment'=>$increment,'payment_id'=>$receiptId,'lost_minor'=>(int)$entry['amount_minor'],'owed_minor'=>$amount,
                 'removed_minor'=>$removed,'remainder_minor'=>$amount-$removed,'credit_id'=>$credit?->id,'at'=>$now->format(DATE_ATOM)];
+            InvoiceMoney::transfer($peer,$l,'recovery:'.self::key((string)$increment,$id),$removed,$credit,[$receiptId=>$removed]);
             $peer->update(['funding'=>[...$f,'dispute_holds'=>[...($f['dispute_holds']??[]),$hold]]]);
         }
         if($left>0){throw new \DomainException('Returned dispute shares need review.');}

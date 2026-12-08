@@ -41,6 +41,11 @@ final class NativeDomainGuard
                 catch(\Throwable $e){\Illuminate\Support\Facades\Log::warning('Domains renewal receipt credit deferred to scheduler.',['invoice_id'=>$invoice,'exception_class'=>$e::class]);}
             });
         });
+        InvoiceTransaction::creating(static function (InvoiceTransaction $payment): void {
+            if (str_starts_with($payment->transaction_id??'','domains-credit:') && !InvoiceMoney::ownsTransfer($payment)) {
+                throw new \DomainException('This transaction key belongs to a domain payment return. Return payment from the request instead.');
+            }
+        });
         foreach (['updating', 'deleting'] as $event) {
             InvoiceTransaction::$event(static function (InvoiceTransaction $payment) use ($event): void {
                 if (Operation::whereIn('invoice_id', [$payment->invoice_id, $payment->getRawOriginal('invoice_id')])->exists()) {
@@ -244,13 +249,13 @@ final class NativeDomainGuard
         self::persist($service, ['status' => Service::STATUS_ACTIVE, 'expires_at' => null]);
     }
 
-    /** Proven failed order and full-funding checks remain mandatory for owned terminal projections. */
+    /** Proven failed order and exact native invoice checks remain mandatory for owned terminal projections. */
     public static function terminal(array $locked, Operation $op): void
     {
         if (($locked['advisory'] ?? true) || $op->state !== 'rejected' || !in_array($op->action, ['register', 'transfer'], true)
             || !$locked['operations']->contains(static fn ($row) => $row === $op)) { throw new \DomainException('No retained refund disposition.'); }
-        RefundProof::requireReturnable($op, $locked['domain']);
-        if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$locked);}else{RefundPayment::requireCurrent($op, $locked);}
+        RefundProof::requireReturnable($op, $locked['domain'],$sentReason);
+        if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$locked);}else{$sentReason!==null?RefundPayment::requireSent($op,$locked):RefundPayment::requireCurrent($op,$locked,closing:true);InvoiceMoney::waive($op,$locked);}
         $service = $locked['service'];
         self::persist($service, ['status' => Service::STATUS_CANCELLED, 'expires_at' => null]);
     }

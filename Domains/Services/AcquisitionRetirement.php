@@ -143,7 +143,7 @@ final readonly class AcquisitionRetirement
         $paid=InvoiceFunding::requireInitialFacts($op,$l);$binding=AccountBindings::binding($l['account']);
         $attempt = $op->acquisitionAttempt();
         foreach ([$attempt?->claimFunding(), $attempt?->sealFunding()] as $saved) {
-            if ($saved !== null && $saved !== $paid) { return false; }
+            if ($saved !== null && !InvoiceFunding::sameFunding($saved,$paid)) { return false; }
         }
         if($op->state==='succeeded'){
             return in_array($d->status,['active','expired','grace'],true)&&RenewalAuthority::completed($op,$d,$binding);
@@ -155,7 +155,7 @@ final readonly class AcquisitionRetirement
         if(!$attempt?->sealed()){RefundProof::requireUnsent($op,$d);return true;}
         // Only a normal funded send makes unpaid closure obsolete.
         $reply=$attempt->reply()['evidence']??[];$execution=$reply['execution']??null;
-        if($op->hasInlineAttempt()||$attempt->claimFunding()!==$paid||$attempt->sealFunding()!==$paid
+        if($op->hasInlineAttempt()||!InvoiceFunding::sameFunding($attempt->claimFunding(),$paid)||!InvoiceFunding::sameFunding($attempt->sealFunding(),$paid)
             ||$attempt->facts->sendState===SendState::DefinitelyUnsent||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')
             ||array_diff(array_keys($reply),['reason','execution','evidence','charge','order_candidates'])
             ||array_diff(array_keys($attempt->decision()['evidence']??[]),['registration','corrections'])

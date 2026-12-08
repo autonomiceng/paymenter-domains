@@ -56,7 +56,7 @@ final class FundsWaits
             $receipts=$rows->pluck('id')->all();
         }
         if(!$complimentary){
-            if($receipts===null){RefundPayment::requireCurrent($op,$l);}else{RefundPayment::requireLine($op,$l);}
+            if($receipts===null){RefundPayment::requireCurrent($op,$l,closing:true);}else{RefundPayment::requireLine($op,$l);}
             PaymentClearance::requireClear($l,[$op->invoice_id]);
         }
         // The closure proof is the terminal row alone.

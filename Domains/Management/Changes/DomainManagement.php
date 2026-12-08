@@ -61,7 +61,7 @@ final class DomainManagement
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
                 if (!ManagementEvidence::retryable($op) && ($op->payload??[]) !== ($op->policy['management']['input']??null)) { throw new \DomainException('Management desired state changed.'); }
                 if ((($op->attempt ?? []) !== []&&!ManagementEvidence::retryable($op)) || !in_array($op->state, ['queued', 'awaiting_payment'], true)) { throw new \DomainException('Management attempt already exists.'); }
-                if ($op->funding_basis === 'paid_invoice') { RefundPayment::requireCurrent($op, $l); $this->noInflight($op); }
+                if ($op->funding_basis === 'paid_invoice') { RefundPayment::requireCurrent($op, $l,spending:true); $this->noInflight($op); }
                 if(Cache::has('domains-write-slot:'.$op->account_fingerprint)){throw new WriteHeld('write_rate_limited');}
                 $now = $this->clock->now(); $until = $now->modify('+360 seconds');
                 $token = $this->attempts->claim($op, $until);
@@ -155,7 +155,7 @@ final class DomainManagement
                 || $op->state !== 'running' || ($op->attempt['seal'] ?? null) !== 'absent') { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
             if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->attempt['dispatch_attempted_at']??null;if($peer->id!==$op->id&&$peer->action===$op->action&&is_string($at)&&new \DateTimeImmutable($at)>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
-            $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l):[];
+            $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
             return $this->attempts->seal($op, $g->attempt, $ctx, $funding);
         });
