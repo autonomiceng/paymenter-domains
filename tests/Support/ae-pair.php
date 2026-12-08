@@ -1,7 +1,8 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
-use Paymenter\Extensions\Gateways\AeStripe\AeStripe;
+use Paymenter\Extensions\Gateways\AeStripe\{AeStripe, ReceiptPresence as Presence};
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway as Owner;
 // Reconstruct the Git tree identity from the regular exported bytes and modes.
 function pairTree(string $dir): string
 {
@@ -24,7 +25,9 @@ same($manifest['ae_tree'] ?? null, pairTree($ae), 'Paired AE tree identity');
 foreach (glob($ae.'/database/migrations/*.php') as $migration) { (require $migration)->up(); }
 require_once $ae.'/AeStripe.php'; App\Models\Gateway::create(['name'=>'AE Stripe','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
 $gateway = new AeStripe(['stripe_webhook_secret'=>'synthetic-pair-signature','stripe_secret_key'=>'synthetic-pair-key']);
-$gateway->boot(); $listener = app(App\Listeners\InvoiceSettlementListener::class);
-same($ae.'/NativeMoneyGuard.php', (new ReflectionClass($listener))->getFileName(), 'Real AE settlement guard is booted');
+// Domains reads AE only through its published contract; a rename or signature change fails here.
+same([Presence::GATEWAY_EXTENSION, Presence::INSTALL_MIGRATION], [Owner::EXTENSION, Owner::INSTALL_MIGRATION], 'Domains reads AE install history by AE identities');
+expect(is_file($ae.'/database/migrations/'.Owner::INSTALL_MIGRATION.'.php') && !Owner::paidGateBooted(), 'AE settlement guard is inactive before boot');
+$gateway->boot(); expect(Owner::paidGateBooted(), 'Real AE settlement guard is booted');
 expect(!app()->bound(App\Services\Invoice\ProcessPaidInvoiceService::class), 'Native Paid processor remains unbound');
 echo 'boot mode: paired AE '.$manifest['ae_sha'].' tree '.$manifest['ae_tree']."\n";

@@ -162,7 +162,7 @@ final class NativeDomainGuard
             $invoice->properties()->updateOrCreate(['key'=>'domains_pre_cancel_note_id'],['value'=>(string)($current->adjustmentNotes->max('id')??0)]);
         }
         if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return null; }
-        if (StripeGateway::paidOwnerPresent($current)) { return self::refuseStatus($invoice,'Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
+        if (($held=StripeGateway::paidOwnerRefusal($current))!==null) { return self::refuseStatus($invoice,$held); }
         if ($current->remaining > 0) { return self::refuseStatus($invoice,'Payments do not cover this invoice. Record the remaining payment or reconcile its payment history.'); }
         return null;
     }

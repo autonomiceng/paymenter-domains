@@ -3,30 +3,41 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money;
 use App\Helpers\ExtensionHelper;
-use App\Models\Gateway;
+use App\Models\{Gateway, Invoice};
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Gateways\AeStripe\ReceiptPresence;
 /** The configured receipt owner, not a gateway capability protocol. */
 final readonly class StripeGateway
 {
+    /** AE install-history identities (ReceiptPresence::GATEWAY_EXTENSION, INSTALL_MIGRATION), read when AE source is missing. */
+    public const EXTENSION='AeStripe', INSTALL_MIGRATION='2026_10_22_000001_create_ae_stripe_payment_fees';
     private function __construct(private object $gateway) {}
-    public static function known(?Gateway $row): bool { return $row?->extension==='AeStripe'; }
+    public static function known(?Gateway $row): bool { return $row?->extension===self::EXTENSION; }
     public static function discover(bool $deleted=true): array
-    { return Gateway::query()->when($deleted,fn($q)=>$q->withTrashed())->where('extension','AeStripe')->orderBy('id')->with('settings')->limit(1)->get()->all(); }
-    /** Detect the installed money guard, not merely a configured gateway or an autoloadable class. */
+    { return Gateway::query()->when($deleted,fn($q)=>$q->withTrashed())->where('extension',self::EXTENSION)->orderBy('id')->with('settings')->limit(1)->get()->all(); }
+    /** AE's own check of its live settlement listener and invoice hook. False when AE source is missing. */
     public static function paidGateBooted(): bool
+    { return class_exists(ReceiptPresence::class) && ReceiptPresence::settlementGuardActive(); }
+    /** Why native-only Paid must wait for AE, or null when no AE gateway or receipt exists. */
+    public static function paidOwnerRefusal(Invoice $invoice): ?string
     {
-        $guard = \Paymenter\Extensions\Gateways\AeStripe\NativeMoneyGuard::class; $listener = \App\Listeners\InvoiceSettlementListener::class;
-        if (!class_exists($guard,false) || !app()->bound($listener)) { return false; }
-        $file = (new \ReflectionClass($guard))->getFileName();
-        if ((new \ReflectionClass(app($listener)))->getFileName() !== $file) { return false; }
-        foreach (app('events')->getRawListeners()['eloquent.updating: '.\App\Models\Invoice::class] ?? [] as $hook) {
-            if ($hook instanceof \Closure && (new \ReflectionFunction($hook))->getFileName() === $file) { return true; }
-        }
-        return false;
+        try { return Gateway::withTrashed()->where('extension',self::EXTENSION)->useWritePdo()->exists() || self::receipts($invoice)
+            ? 'Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.' : null; }
+        catch (\DomainException $refused) { return $refused->getMessage(); }
     }
-    public static function paidOwnerPresent(\App\Models\Invoice $invoice): bool
-    { return Gateway::withTrashed()->where('extension','AeStripe')->useWritePdo()->exists()
-        || (\Illuminate\Support\Facades\Schema::hasTable('ae_stripe_receipts')
-            && \Illuminate\Support\Facades\DB::table('ae_stripe_receipts')->useWritePdo()->where('invoice_id',$invoice->id)->exists()); }
+    /** AE receipts on the invoice. False only when AE holds none or was provably never installed; missing or unreadable AE refuses. */
+    public static function receipts(Invoice $invoice, bool $locked=false): bool
+    {
+        try {
+            if (class_exists(ReceiptPresence::class)) { return ReceiptPresence::hasForInvoice($invoice,$locked); }
+            $installed = Gateway::withTrashed()->where('extension',self::EXTENSION)->useWritePdo()->exists()
+                || DB::table('migrations')->useWritePdo()->where('migration',self::INSTALL_MIGRATION)->exists();
+        } catch (\Illuminate\Database\QueryException|\PDOException $error) {
+            throw new \DomainException('Card payment records could not be read. Restore database access and reconcile the invoice before retrying.',0,$error);
+        }
+        return $installed ? throw new \DomainException(
+            "Card payment records can't be read because the card gateway is missing. Restore it, then reconcile the invoice before retrying.") : false;
+    }
     private static function resolve(Gateway $row): object
     { return self::known($row)?ExtensionHelper::getExtension('gateway',$row->extension,$row->settings):throw new \DomainException('Unknown receipt owner.'); }
     public static function checked(Gateway $row): self
