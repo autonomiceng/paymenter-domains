@@ -23,7 +23,7 @@ foreach(['Staff-owned wording','',null]as$text){$product->fresh()->update(['emai
 $transferProduct=$native->product($tlds[0],'transfer');$transferProduct->update(['email_template'=>'Existing staff information']);
 $transferProduct->settings()->where('key','domains_activation_information_initialized')->delete();activeFixtureRepublish($fixturePorts,$fixtureClock,$tlds[0]->id,$clock->now());same('Existing staff information',$transferProduct->fresh()->email_template,'First publication preserves existing custom text');
 $host=Service::where('product_id',$hosting->id)->sole();
-$invoice->items()->create(['reference_type'=>Credit::class,'reference_id'=>null,'description'=>'Account credit','price'=>'3.00','quantity'=>1]);
+DB::transaction(fn()=>$invoice->items()->create(['reference_type'=>Credit::class,'reference_id'=>null,'description'=>'Account credit','price'=>'3.00','quantity'=>1]));
 $early=[];Service::updating(static function($s)use(&$early,$mixed,$writer):void {if($s->id===$mixed->service_id&&$s->status==='active'){$early[]=['stored'=>Service::find($s->id)->status,'writes'=>$writer->calls];}});
 // An early manual/sync job before payment can only wake the retained unpaid operation.
 (new App\Jobs\Server\UnsuspendJob($mixed->domain->service))->handle();$manual($mixed);same(0,$writer->calls,'Unpaid early job cannot send');$paid($mixed);
@@ -37,8 +37,8 @@ same($nativeBeforeReplay,nativeFinancialSnapshot($mixed),'Duplicate Paid/manual/
 // Queue/wake failure cannot interrupt unrelated native siblings.
 $wakeFailure=$new(placeholderComFixtureName('paid-wake-failure-placeholder.com'),paid:false);
 $wakeInvoice=Invoice::find($wakeFailure->invoice_id);
-$wakeInvoice->items()->create(['reference_type'=>Service::class,'reference_id'=>$host->id,'description'=>'Hosting','price'=>'5.00','quantity'=>1]);
-$wakeInvoice->items()->create(['reference_type'=>Credit::class,'description'=>'Account credit','price'=>'2.00','quantity'=>1]);
+DB::transaction(fn()=>$wakeInvoice->items()->create(['reference_type'=>Service::class,'reference_id'=>$host->id,'description'=>'Hosting','price'=>'5.00','quantity'=>1]));
+DB::transaction(fn()=>$wakeInvoice->items()->create(['reference_type'=>Credit::class,'description'=>'Account credit','price'=>'2.00','quantity'=>1]));
 $dispatch=app(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class);
 app()->bind(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class,static fn()=>throw new RuntimeException('Synthetic unavailable queue'));
 $manual($wakeFailure);$paid($wakeFailure);

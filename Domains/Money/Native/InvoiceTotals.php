@@ -10,6 +10,7 @@ use App\Enums\AdjustmentNoteStatus;
 use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Service};
 use Filament\Actions\Action;
 use Filament\Actions\Events\ActionCalling;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -26,7 +27,9 @@ final class InvoiceTotals
                 $action->databaseTransaction(fn()=>($page=$action->getLivewire()) instanceof AdjustmentNotesRelationManager || $page instanceof EditAdjustmentNote || $page instanceof ListAdjustmentNotes);
             }
         });
-        \Filament\Facades\Filament::getPanel('admin')?->databaseTransactions(fn()=>($page=\Livewire\Livewire::current()) instanceof EditInvoice || $page instanceof CreateAdjustmentNote || $page instanceof EditAdjustmentNote);
+        $pageTransaction=fn()=>($page=\Livewire\Livewire::current()) instanceof EditInvoice || $page instanceof CreateAdjustmentNote || $page instanceof EditAdjustmentNote;
+        // Other payment extensions may configure EditInvoice during boot; retain the note-page scope at panel boot.
+        \Filament\Facades\Filament::getPanel('admin')?->databaseTransactions($pageTransaction)->bootUsing(fn($panel)=>$panel->databaseTransactions($pageTransaction));
         Event::listen(ActionCalling::class,static function (Action $action): void {
             if (self::cancelAction($action) && !auth()->user()?->hasPermission('admin.invoices.update')) {
                 self::refuse('You cannot cancel this invoice. Ask billing staff to cancel it.');
@@ -67,15 +70,21 @@ final class InvoiceTotals
         if ($row->exists && !$previous) { self::refuse('This invoice entry changed. Refresh the invoice before retrying.'); }
         if ($row instanceof AdjustmentNote && $previous) {
             foreach (Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(['id','funding']) as $peer) {
-                if (($peer->receiptFunding()['waiver_note']??null)===$previous->id) {
+                try { $waiver=$peer->receiptFunding()['waiver_note']??null; }
+                catch (DecryptException) { self::refuse('The domain credit notes cannot be checked. Review the requests on the Domains page before changing the invoice.'); }
+                if ($waiver===$previous->id) {
                     self::refuse('This credit note closed a domain charge. Keep it and review the request on the Domains page.');
                 }
             }
         }
         if ($row instanceof AdjustmentNote && !$row->exists && $row->status===null) { $row->status=AdjustmentNoteStatus::Active; }
+        if ($row instanceof InvoiceItem && !$row->exists && $row->quantity===null) { $row->quantity=1; }
         $rows=$invoice->{$relation}->reject(fn($entry)=>$previous && $entry->id===$previous->id);
         if (!$delete) {
             $next=(new ($row::class))->setRawAttributes($previous?array_replace($previous->getAttributes(),$row->getDirty()):$row->getAttributes());
+            if ($next instanceof InvoiceItem && (!is_numeric($next->quantity) || (int)$next->quantity!=$next->quantity)) {
+                self::refuse('Invoice quantity must be a whole number. Correct the line quantity before saving.');
+            }
             $rows->push($next);
         }
         $invoice->setRelation($relation,$rows);
@@ -99,7 +108,7 @@ final class InvoiceTotals
             RefundProof::requireUnsent($op,$domain);
             RefundPayment::requireLine($op,['domain'=>$domain,'service'=>$service,'invoices'=>collect([$invoice]),'items'=>$invoice->items]);
             return $peers->every(fn($peer)=>$peer->id===$op->id || RenewalRetries::resolved($peer,$domain,$peers));
-        } catch (\DomainException|\Illuminate\Contracts\Encryption\DecryptException) { return false; }
+        } catch (\DomainException|DecryptException) { return false; }
     }
 
     public static function requireTotal(Invoice $invoice): void

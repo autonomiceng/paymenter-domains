@@ -9,7 +9,7 @@ use App\Helpers\ExtensionHelper;
 use App\Http\Requests\Api\Admin\Invoices\UpdateInvoiceRequest;
 use App\Models\{AdjustmentNote, Credit, Gateway, Invoice, InvoiceTransaction, Service};
 use Illuminate\Support\Facades\{DB, Event, Http};
-use Paymenter\Extensions\Servers\Domains\Models\Domain;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 $paired = defined('NATIVE_PAID_PAIR');if ($paired) { require __DIR__.'/Support/ae-pair.php'; $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']); } else { echo "boot mode: native-only\n"; }
 config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.domains.view','admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create','admin.invoice_transactions.update']);$hosting=commerceHosting();
 $mixed=function(string $name)use($user,$product,$hosting):array {
@@ -81,8 +81,12 @@ $check([$bill->fresh()->status,$bill->fresh()->total,$bill->adjustmentNotes()->c
 
 [$bill,$host]=$mixed('cancel-note-placeholder');
 $note=DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','description'=>'Additional charge']));
+DB::transaction(fn()=>$note->update(['status'=>'voided']));
+same(App\Enums\AdjustmentNoteStatus::Voided,$note->fresh()->status,'An ordinary live debit note can be voided');
+DB::transaction(fn()=>$note->update(['status'=>'active']));
 $cancel($bill,ListInvoices::class);
 same(['cancelled',0.0,2],[$bill->fresh()->status,$bill->fresh()->total,$bill->adjustmentNotes()->count()],'Stock List Cancel produces exact zero');
+$check((int)$bill->properties()->where('key','domains_pre_cancel_note_id')->value('value')===$note->id,'Cancel retains the last pre-cancel note id');
 $offset=$bill->adjustmentNotes()->latest('id')->firstOrFail();
 $refuse(fn()=>$offset->update(['status'=>'voided']));
 $check($offset->fresh()->status===App\Enums\AdjustmentNoteStatus::Active&&$bill->fresh()->total===0.0,'Cannot void the cancellation note');
@@ -90,6 +94,19 @@ $line=$bill->items()->where('reference_type',Service::class)->where('reference_i
 $original=$line->price;
 $refuse(fn()=>$line->update(['price'=>'99.00']));
 $check($line->fresh()->price===$original,'Cannot change cancelled hosting line debt');
+
+[$bill,$host]=$mixed('waiver-guard-placeholder');$op=Operation::where('invoice_id',$bill->id)->sole();
+$waiver=DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-1.00','description'=>'Waived domain line #'.$op->invoice_item_id]));
+$op->update(['funding'=>[...$op->receiptFunding(),'waiver_note'=>$waiver->id,'waiver_minor'=>100]]);
+$refuse(fn()=>$waiver->update(['status'=>'voided']));$active=$waiver->fresh()->status===App\Enums\AdjustmentNoteStatus::Active;
+$refuse(fn()=>$waiver->delete());
+$check($active&&$bill->adjustmentNotes()->whereKey($waiver->id)->exists(),'Live recorded domain waiver cannot be voided or deleted');
+[$bill,$host]=$mixed('negative-debt-placeholder');$total=$bill->total;
+$refuse(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>-$total-1,'description'=>'Excess credit']));
+$check($bill->fresh()->total===$total&&$bill->adjustmentNotes()->count()===0,'Note cannot make live invoice debt negative');
+[$bill,$host]=$mixed('unlocked-cancel-placeholder');
+try{$bill->update(['status'=>'cancelled']);}catch(Symfony\Component\HttpKernel\Exception\HttpException){}
+$check($bill->fresh()->status==='pending'&&$bill->adjustmentNotes()->count()===0,'Unwrapped managed cancellation is refused');
 
 [$bill,$host]=$mixed('paid-cancel-placeholder');ExtensionHelper::addPayment($bill,null,$bill->total);
 $before=$effects($host);
