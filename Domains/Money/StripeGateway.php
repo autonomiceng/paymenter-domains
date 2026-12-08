@@ -29,7 +29,7 @@ final readonly class StripeGateway
     public static function receipts(Invoice $invoice, bool $locked=false): bool
     {
         try {
-            if (class_exists(ReceiptPresence::class)) { return ReceiptPresence::hasForInvoice($invoice,$locked); }
+            if (class_exists(ReceiptPresence::class)) { return ReceiptPresence::hasForInvoice($invoice,locked: $locked); }
             $installed = Gateway::withTrashed()->where('extension',self::EXTENSION)->useWritePdo()->exists()
                 || DB::table('migrations')->useWritePdo()->where('migration',self::INSTALL_MIGRATION)->exists();
         } catch (\Illuminate\Database\QueryException|\PDOException $error) {
