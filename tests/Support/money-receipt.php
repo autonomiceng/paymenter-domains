@@ -8,17 +8,6 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     public static array $claimed=[];private static ?int $scope=null;
     /** Payments AE holds with no native row yet, by invoice: 'cancellable' clears on request, 'kept' stays open. */
     public static array $openPayments=[],$cancelledInvoices=[],$openChecks=[];public static ?\Closure $afterCancel=null;
-    /** Receipt-owner doubles do not install a payment gate. Preserve their rows outside native settlement. */
-    public static function nativeFixture(callable $work): mixed {
-        expect(is_a('Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe',self::class,true)
-            && !class_exists('Paymenter\\Extensions\\Gateways\\AeStripe\\NativeMoneyGuard',false),'Synthetic receipt owner only');
-        $ids=\App\Models\Gateway::withTrashed()->where('extension','AeStripe')->pluck('id');
-        return DB::transaction(function()use($ids,$work){
-            DB::table('extensions')->whereIn('id',$ids)->update(['extension'=>'FixtureReceiptOwner']);
-            try{return $work();}
-            finally{DB::table('extensions')->whereIn('id',$ids)->update(['extension'=>'AeStripe']);}
-        });
-    }
     public function pay(\App\Models\Invoice $invoice,$total){return '';}
     public function receiptLedgerProjection(\App\Models\Invoice $invoice):array {self::$projectionCalls++;return $this->receiptLedger($invoice);}
     public function receiptLedger(\App\Models\Invoice $invoice):array {
@@ -117,13 +106,16 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     }
 }
 
-
-// Only synthetic receipt-port fixtures use this native settlement adapter. Keep the real observer, money and status guard;
-// restore the synthetic owner before after-commit processing so refund and Auto Pay authority remain visible.
+// Synthetic receipt owners only: restore their rows before native after-commit and Auto Pay processing.
 expect(!class_exists('Paymenter\\Extensions\\Gateways\\AeStripe\\NativeMoneyGuard',false),'Do not replace the real payment gate');
 app()->bind(\App\Listeners\InvoiceSettlementListener::class,static fn()=>new class extends \App\Listeners\InvoiceSettlementListener {
     public function handle($event):void {
         if(!is_a('Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe',MoneyReceiptGateway::class,true)){parent::handle($event);return;}
-        MoneyReceiptGateway::nativeFixture(fn()=>parent::handle($event));
+        DB::transaction(function()use($event){
+            $rows=DB::table('extensions')->whereIn('id',\App\Models\Gateway::withTrashed()->where('extension','AeStripe')->pluck('id'));
+            $rows->update(['extension'=>'FixtureReceiptOwner']);
+            try{parent::handle($event);}
+            finally{$rows->update(['extension'=>'AeStripe']);}
+        });
     }
 });

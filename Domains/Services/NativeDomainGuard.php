@@ -126,7 +126,7 @@ final class NativeDomainGuard
             }
             // Claim an unlocked terminal transition before the native save can emit its cancellation note.
             if ($managedStatus && !DB::transactionLevel()
-                && Invoice::whereKey($invoice->getKey())->where('status',$invoice->getRawOriginal('status'))->update(['status'=>$invoice->status]) !== 1) {
+                && Invoice::whereKey($invoice->getKey())->where('status',$invoice->getRawOriginal('status'))->update($invoice->getDirty()) !== 1) {
                 self::refuseStatus('Invoice status changed. Refresh the invoice and review its payments before cancelling.');
             }
         });
@@ -153,7 +153,7 @@ final class NativeDomainGuard
 
     private static function refuseStatus(string $message,bool $closed=false): never
     {
-        if (($page=\Livewire\Livewire::current()) instanceof \App\Admin\Resources\InvoiceResource\Pages\EditInvoice || $page instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager || $page instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\AdjustmentNotesRelationManager) {
+        if (($page=\Livewire\Livewire::current()) instanceof \App\Admin\Resources\InvoiceResource\Pages\EditInvoice || $page instanceof \App\Admin\Resources\InvoiceResource\Pages\ListInvoices || $page instanceof \App\Admin\Resources\InvoiceResource\Pages\ViewInvoice || $page instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager || $page instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\AdjustmentNotesRelationManager) {
             \Filament\Notifications\Notification::make()->title($closed?NativeServiceRefusal::CLOSED_INVOICE:'Change refused')->body($message)->danger()->send();
             throw (new \Filament\Support\Exceptions\Halt)->rollBackDatabaseTransaction();
         }
