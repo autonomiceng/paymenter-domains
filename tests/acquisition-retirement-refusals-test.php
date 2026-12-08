@@ -186,7 +186,7 @@ foreach($matrix as $case){
         $replacement=Invoice::findOrFail($newId);
         if($case==='penny'){
             same($hostLines->pluck('reference_id')->sort()->values()->all(),$replacement->items()->pluck('reference_id')->sort()->values()->all(),'Both retained equal lines are reissued');
-            same(59.99,$replacement->total,'Kept shares include the cent not allocated to the lower domain item id');
+            same(59.99,$replacement->total,'Kept shares exclude the extra cent allocated to the lower domain item id');
             same(['-0.01'],$replacement->adjustmentNotes()->pluck('amount')->all(),'Replacement retains one penny note');
         }else{
             same([match($case){'gap','peer'=>'60.00','held','penny'=>'30.00',default=>'70.00'},$host->id,match($case){'note'=>56.0,'gap'=>60.0,'peer'=>48.0,'held'=>30.0,default=>70.0}],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');

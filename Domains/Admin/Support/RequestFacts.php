@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\{HeldRelease,ReleaseDecision};
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, StaffOperationReview, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
@@ -148,13 +148,14 @@ final class RequestFacts
             // A closed request whose payment a lost dispute already took back: nothing was left to credit, and that is no staff step.
             // Only when the disputes took the whole payment and the invoice money holds nothing more for it: no money left on any
             // receipt, no return still on its way, no open dispute or refund (the reads refundLimit uses). Otherwise the refund row
-            // keeps its next step. The amount is this request's own line, not the invoice's.
+            // keeps its next step. Name the line's loss only if the whole adjusted bill was covered.
             if ($op->state==='rejected'&&($out['refund']??null)==='No credit added'&&is_array($reversals)
                 &&$invoice!==null
                 &&$projected!==null&&($total=array_sum(array_column($projected['receipts'],'gross')))>0
                 &&array_sum(array_map(fn($r)=>[$r['kind']??null,$r['status']??null]===['dispute','lost']&&is_int($r['amount_minor']??null)?($r['actual_minor']??0):0,$reversals))>=$total
                 &&self::nothingLeft($projected)) {
-                $out['refund_sub']='The payment lost '.MoneyDisplay::charge(min(ReceiptReturns::lineDebt($op),$total)).' to a bank dispute. Check the dispute history; no money remains to return.';
+                $line=self::fullLossLine($op,$invoice,$projected,$total);
+                $out['refund_sub']=($line===null?'The invoice payment was lost':'The payment lost '.MoneyDisplay::charge($line)).' to a bank dispute. Check the dispute history; no money remains to return.';
             }
             if ($op->registrar_key==='namesilo' && $op->action==='transfer' && $closed
                 && ($op->safe_code==='transfer_provider_rejected' || ($p['reconciliation']['transfer_status']??null)==='rejected')) {
@@ -681,11 +682,22 @@ final class RequestFacts
         if($money['pending']||array_filter($money['receipts'],fn($r)=>$r['reserved']>0)){return null;}
         return $money['held']===0?'Nothing left to return. The payment was lost to a dispute or already returned.':null;
     }
+    /** Attribute a loss only when the adjusted bill, including retained waivers, was fully paid. */
+    private static function fullLossLine(Operation $op,\App\Models\Invoice $invoice,array $money,int $gross): ?int
+    {
+        if($invoice->status!=='paid'||$money['invalidDebt']){return null;} // Cancelled invoices can have only a deposit.
+        try{
+            $waivers=InvoiceMoney::peers([(int)$invoice->id])->filter(fn($peer)=>InvoiceMoney::waiverNote($peer,$invoice)!==null);
+            $line=ReceiptReturns::lineDebt($op);
+            if($gross<$money['T']+$waivers->sum(ReceiptReturns::lineDebt(...))||$line<=0){return null;}
+            return $waivers->contains('id',$op->id)||($line===(InvoiceMoney::lineShares($invoice,$money['T'],$waivers->pluck('invoice_item_id')->all())[$op->invoice_item_id]??null))?$line:null;
+        }catch(\Throwable){return null;}
+    }
     /** True when the invoice money holds nothing more to return: no money left on any receipt, nothing pending or reserved,
      * no open dispute or refund. */
     private static function nothingLeft(array $money): bool
     {
-        return $money['pool']<=0&&!$money['pending']&&!array_filter($money['receipts'],fn($r)=>$r['reserved']>0||$r['hold']);
+        return $money['pool']<=0&&!$money['pending']&&!array_filter($money['receipts'],fn($r)=>$r['reserved']>0||$r['hold']||$r['review']);
     }
     private static function paymentReversed(?\App\Models\Invoice $invoice, ?array &$rows): ?array
     {
