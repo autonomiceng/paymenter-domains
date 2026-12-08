@@ -138,7 +138,7 @@ final class NativeDomainGuard
             || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
             self::refuseStatus('Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.',$current->status==='cancelled');
         }
-        if ($invoice->status === 'paid' && !DB::transactionLevel()) { self::refuseStatus('Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
+        if ($invoice->status !== 'cancelled' && !DB::transactionLevel()) { self::refuseStatus('Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
         if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return; }
         foreach (['items','adjustmentNotes','transactions'] as $relation) {
             $rows = $current->{$relation}()->orderBy('id')->lockForUpdate()->get(); $current->setRelation($relation,$rows); $invoice->setRelation($relation,$rows);
