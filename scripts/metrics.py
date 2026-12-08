@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 # MIT, Copyright (c) 2026 Autonomic Engineering.
-"""Measure a Domains source tree without loading PHP or connecting to a database."""
+"""Measure a Domains source tree without loading PHP or connecting to a database.
+
+Equivalent decisions (including money outcomes and identity drift guards) and
+the distinction between historical evidence and copied state require review.
+"""
 
 import argparse
 from collections import Counter, defaultdict
 import json
+import os
 from pathlib import Path
 import re
 
@@ -25,21 +30,37 @@ PROVIDER = r"""['"](?:enom|namesilo)['"]"""
 COMPARE = r'(?:===|!==|==|!=|<=>)'
 
 
-TARGETS = (
-    ('Registered tables', 'Schema/tables', '7'),
-    ('Logical columns', 'Schema/columns', '<= 63'),
-    ('Production PHP lines', 'Production PHP/lines', '<= 65,007'),
-    ('Folders over 40 direct PHP files', 'Directories over 40 direct PHP files/', 'no growth'),
-    ('Classes over 350 lines', 'Classes over 350 lines/', 'no growth'),
-    ('Provider-name comparisons outside Registrars',
-     'Registrar boundary/provider name comparisons outside Registrars', 'no growth'),
-    ('Provider class references outside Registrars',
-     'Registrar boundary/provider references outside Registrars', 'no growth'),
-    ('Registrar files importing feature code',
-     'Registrar boundary/Registrars files importing other Domains code', 'no growth'),
-    ('class_alias calls', 'Types/class_alias calls', '0'),
-    ('Duplicated type basenames', 'Types/duplicated basenames', '0'),
+# These counters are source-level tripwires, not a PHP type or data-flow analysis.
+# Keep retired names so dangling references still count after a schema removal.
+DOMAINS_TABLES = {
+    'domains_accounts', 'domains_dns_templates', 'domains_domains', 'domains_enom_live_calls',
+    'domains_events', 'domains_native_intents', 'domains_obligation_alerts', 'domains_observation_work',
+    'domains_operation_attempts', 'domains_operation_evidence', 'domains_operation_steps', 'domains_operations',
+    'domains_prices', 'domains_public_read_pool', 'domains_read_budgets', 'domains_runtime_turns',
+    'domains_sales_policies', 'domains_tlds', 'domains_user_deletions',
+}
+JSON_FIELDS = ('funding', 'policy', 'cost', 'attempt')
+INTERNAL_COUNTERS = (
+    'Authority/state writer files',
+    'Authority/stale claim reason writer files',
+    'Money/credit writer files',
+    'Holding/expiry writer files',
+    'Ownership/settings writer files',
+    'Ownership/external table reader files',
+    *(f'JSON keys/{field}' for field in JSON_FIELDS),
 )
+EXTERNAL_COUNTERS = (
+    'Landing/production table reference files',
+    'Landing/files naming Domains internals',
+    'AE Stripe/dynamic Domains references',
+)
+RESET_COUNTERS = INTERNAL_COUNTERS + EXTERNAL_COUNTERS
+MUTATIONS = r'(?:update|fill|forceFill|create|insert|upsert|updateOrCreate|firstOrCreate)'
+ASSIGN = r'\s*(?:[+\-*/.]?=)(?!=|>)'
+EXTERNAL_TABLE = re.compile(r"""(?:\bDB::table|->(?:join|leftJoin|rightJoin|from))\s*\(\s*['"]ae_stripe_\w+['"]""")
+SETTINGS_SOURCE = r"""(?:\bSetting::|\bnew\s+Setting\b|(?:->|::)settings\s*\(|\bDB::table\s*\(\s*['"]settings['"])"""
+CREDIT_SOURCE = r"""(?:\bCredit::|\bnew\s+Credit\b|\bDB::table\s*\(\s*['"]credits['"])"""
+SOURCE_SUFFIXES = {'.php', '.py', '.js', '.mjs', '.cjs', '.ts', '.sh', '.sql'}
 
 
 def blank(match):
@@ -196,7 +217,162 @@ def schema_metrics(sources, namespaces, scopes, constants):
     return tables
 
 
-def measure(root):
+def array_entries(source, start, end, nested=False):
+    """Yield literal keys and their value offsets, optionally inside nested expressions."""
+    depth = 0
+    for token in re.finditer(STRING + r'|[\[\](){}]', source[start:end]):
+        value = token[0]
+        if value in '[({':
+            depth += 1
+        elif value in '])}':
+            depth -= 1
+        elif nested or depth == 0:
+            arrow = re.match(r'\s*=>', source[start + token.end():end])
+            if arrow and re.fullmatch(r"\w+", value[1:-1]):
+                yield value[1:-1], start + token.end() + arrow.end()
+
+
+def mutation_arrays(source, masked):
+    for match in re.finditer(r'(?:->|::)(' + MUTATIONS + r')\s*\(\s*\[', masked):
+        end = closing_delimiter(masked, match.end(), '[', ']')
+        yield match, dict(array_entries(source, match.end(), end)), end
+
+
+def property_write(masked, field, receiver=r'\w+'):
+    return re.search(r'\$' + receiver + r'->' + field + r'\b' + ASSIGN, masked)
+
+
+def saved_property_write(masked, field):
+    """Avoid counting purely in-memory changes when no save is named on the receiver."""
+    return any(re.search(re.escape(m[1]) + r'->save\s*\(', masked)
+               for m in re.finditer(r'(\$\w+)->' + field + r'\b' + ASSIGN, masked))
+
+
+def json_keys(source, masked, field):
+    """Literal keys reached through field access, file-local aliases and inline array values."""
+    prop = r'->' + field + r'\b'
+    aliases = re.findall(r'(\$\w+)\s*=\s*\$\w+' + prop, masked)
+    for m in re.finditer(r"""(\$\w+)\s*=\s*\$\w+->(?:getOriginal|getAttribute)\s*\(\s*['"]"""
+                         + field + r"""['"]""", source):
+        if masked[m.start():m.start() + 1].strip():
+            aliases.append(m[1])
+    access = prop + ''.join(r'|' + re.escape(alias) + r'\b' for alias in sorted(set(aliases)))
+    keys = set()
+    for match in re.finditer(r'(?:' + access + r')((?:\s*\[\s*[\'"]\w+[\'"]\s*\])+)', source):
+        # A matching access inside a quoted example is not code.
+        if masked[match.start():match.start() + 1].strip():
+            keys.update(re.findall(r"""['"](\w+)['"]""", match[1]))
+    for match in re.finditer(r"""\barray_key_exists\s*\(\s*['"](\w+)['"]\s*,\s*(?:\$\w+)?(?:"""
+                             + access + r')', source):
+        if masked[match.start():match.start() + 1].strip():
+            keys.add(match[1])
+    for match in re.finditer(r"""(?:['"]""" + field + r"""['"]\s*=>|""" + prop + ASSIGN + r')\s*\[', source):
+        if masked[match.end() - 1] == '[':
+            end = closing_delimiter(masked, match.end(), '[', ']')
+            keys.update(key for key, _ in array_entries(source, match.end(), end, nested=True))
+    return keys
+
+
+def model_writer(source, masked, model_source):
+    """Direct model/query writes and writes on variables bound to a named source."""
+    writes = r'(?:->|::)(?:save|delete|update|insert|upsert|create|updateOrCreate|firstOrCreate|increment|decrement)\s*\('
+    for match in re.finditer(model_source, source):
+        if not masked[match.start():match.start() + 1].strip():
+            continue
+        end = masked.find(';', match.end())
+        if re.search(writes, masked[match.start():end if end != -1 else len(masked)]):
+            return True
+        prefix = masked[masked.rfind(';', 0, match.start()) + 1:match.start()]
+        if alias := re.search(r'(\$\w+)\s*=\s*[^;]*$', prefix):
+            if re.search(re.escape(alias[1]) + writes, masked):
+                return True
+    return False
+
+
+def reset_metrics(sources):
+    metrics = Counter({name: 0 for name in INTERNAL_COUNTERS})
+    keys = {field: set() for field in JSON_FIELDS}
+    for source in sources.values():
+        masked = without_strings(source)
+        mutations = list(mutation_arrays(source, masked))
+        # State transitions, not initial state in create() or mutations of display-only clones.
+        if any('state' in fields and match[1] in {'update', 'fill', 'forceFill'}
+               for match, fields, _ in mutations) or saved_property_write(masked, 'state'):
+            metrics['Authority/state writer files'] += 1
+        if any('safe_code' in fields and re.match(r"""\s*(?:[^,;]*?\?\s*)?['"]stale_claim['"]""",
+                   source[fields['safe_code']:end]) for _, fields, end in mutations):
+            metrics['Authority/stale claim reason writer files'] += 1
+        if model_writer(source, masked, CREDIT_SOURCE) or property_write(masked, 'amount', 'credit') or any(
+                'amount' in fields and re.search(r'\$credit$', masked[:match.start()])
+                for match, fields, _ in mutations):
+            metrics['Money/credit writer files'] += 1
+        if any('provider_expires_at' in fields for _, fields, _ in mutations) or saved_property_write(masked, 'provider_expires_at'):
+            metrics['Holding/expiry writer files'] += 1
+        if model_writer(source, masked, SETTINGS_SOURCE):
+            metrics['Ownership/settings writer files'] += 1
+        if any(masked[m.start():m.start() + 1].strip() for m in EXTERNAL_TABLE.finditer(source)):
+            metrics['Ownership/external table reader files'] += 1
+        for field in JSON_FIELDS:
+            keys[field].update(json_keys(source, masked, field))
+    metrics.update({f'JSON keys/{field}': len(values) for field, values in keys.items()})
+    return metrics
+
+
+def source_files(root):
+    """External source trees only; never follow vendor, local configuration or generated trees."""
+    for directory, folders, files in os.walk(root):
+        folders[:] = sorted(name for name in folders if not name.startswith('.')
+                            and name not in {'node_modules', 'storage', 'local-config', 'test-results'}
+                            and (name != 'vendor' or Path(directory).name == 'views'))
+        for name in sorted(files):
+            path = Path(directory) / name
+            if path.suffix in SOURCE_SUFFIXES and not path.is_symlink():
+                yield path, path.read_text(encoding='utf-8')
+
+
+def external_metrics(landing_root, stripe_root, tables):
+    result = dict.fromkeys(EXTERNAL_COUNTERS)
+    namespace = r'Paymenter\\+Extensions\\+Servers\\+Domains\\+'
+    table_names = re.compile(r'\b(?:' + '|'.join(sorted(DOMAINS_TABLES | tables)) + r')\b')
+    if landing_root is not None:
+        app = landing_root / 'apps/paymenter'
+        if not (app / 'extensions').is_dir():
+            raise ValueError(f'Missing Landing extensions in {app}')
+        production = total = 0
+        for folder in ('extensions', 'theme', 'scripts', 'tests', 'ops'):
+            for path, raw in source_files(app / folder):
+                source = code_only(raw) if path.suffix == '.php' else raw
+                has_table = bool(table_names.search(source))
+                total += has_table or bool(re.search(namespace, source))
+                production += has_table and folder in {'extensions', 'theme'}
+        result['Landing/production table reference files'] = production
+        result['Landing/files naming Domains internals'] = total
+    if stripe_root is not None:
+        extension = stripe_root / 'extension/AeStripe'
+        if not extension.is_dir():
+            raise ValueError(f'Missing AE Stripe extension in {stripe_root}')
+        count = 0
+        for path, raw in source_files(extension):
+            if path.suffix != '.php':
+                continue
+            source = code_only(raw)
+            class_name = re.compile(r"""['"]\\*""" + namespace + r"""\w+(?:\\+\w+)*['"]""")
+            literals = [m for m in re.finditer(STRING, source) if class_name.fullmatch(m[0])]
+            count += len(literals)
+            # A constant holding a class-name string can be used at several lookup sites.
+            constants = {m[1] for m in re.finditer(r'\bconst\s+(\w+)\s*=\s*(' + STRING + r')', source)
+                         if class_name.fullmatch(m[2])}
+            for m in re.finditer(r'\b(?:class_exists|app|ReflectionClass|ReflectionMethod)\s*\(\s*self::(\w+)', without_strings(source)):
+                count += m[1] in constants
+            scope = {'': ''} | dict(imports(source))
+            for m in re.finditer(r'\bReflection(?:Class|Method)\s*\(\s*([\w\\]+)::class', without_strings(source)):
+                count += relative_class(m[1], scope).startswith(NAMESPACE)
+        result['AE Stripe/dynamic Domains references'] = count
+    return result
+
+
+
+def measure(root, landing_root=None, stripe_root=None):
     metrics = Counter({
         'Registrar boundary/provider references outside Registrars': 0,
         'Registrar boundary/provider name comparisons outside Registrars': 0,
@@ -275,12 +451,18 @@ def measure(root):
     for path in (root / 'tests').rglob('*'):
         if path.is_file() and path.suffix in {'.php', '.py', '.js', '.mjs', '.cjs', '.ts'}:
             metrics['Tests/lines'] += len(path.read_text(encoding='utf-8').splitlines())
-    return dict(metrics) | duplicates
+    return dict(metrics) | duplicates | reset_metrics(sources) | external_metrics(landing_root, stripe_root, set(tables))
+
+
+def display(value):
+    if value is None:
+        return 'unavailable'
+    return ', '.join(value) if isinstance(value, list) else str(value)
 
 
 def report(current, base=None):
     if base is None:
-        return '\n'.join(f'{name}: {", ".join(value) if isinstance(value, list) else value}'
+        return '\n'.join(f'{name}: {display(value)}'
                          for name, value in sorted(current.items()))
     lines = []
     for name in sorted(current.keys() | base.keys()):
@@ -289,6 +471,9 @@ def report(current, base=None):
             before, after = set(old or []), set(new or [])
             lines.extend(f'{name}: - {item}' for item in sorted(before - after))
             lines.extend(f'{name}: + {item}' for item in sorted(after - before))
+        elif name in RESET_COUNTERS:
+            delta = f' ({new-old:+d})' if old is not None and new is not None else ''
+            lines.append(f'{name}: {display(old)} -> {display(new)}{delta}')
         elif old != new:
             delta = (new or 0) - (old or 0)
             before = old if old is not None else 'absent'
@@ -297,28 +482,22 @@ def report(current, base=None):
     return '\n'.join(lines) or 'No metric changes.'
 
 
-def report_targets(current):
-    lines = ['Design targets (end of Phase 2)']
-    for label, key, target in TARGETS:
-        measured = sum(name.startswith(key) for name in current) if key.endswith('/') else current[key]
-        lines.append(f'{label}: {measured:,} (target {target})')
-    return '\n'.join(lines)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT, help='tree to measure (default: script checkout)')
+    parser.add_argument('--landing-root', type=Path, help='optional Landing repository checkout')
+    parser.add_argument('--stripe-root', type=Path, help='optional AE Stripe repository checkout')
     output = parser.add_mutually_exclusive_group()
     output.add_argument('--json', action='store_true', help='emit the report as JSON')
     output.add_argument('--compare', type=Path, metavar='BASE_JSON', help='report changes from a saved JSON report')
     args = parser.parse_args()
     try:
-        current = measure(args.root)
+        current = measure(args.root, args.landing_root, args.stripe_root)
         if args.json:
             print(json.dumps(current, indent=2, sort_keys=True))
         else:
             base = json.loads(args.compare.read_text(encoding='utf-8')) if args.compare else None
-            print(report_targets(current), report(current, base), sep="\n\n")
+            print(report(current, base))
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f'metrics: {error}\n')
 
