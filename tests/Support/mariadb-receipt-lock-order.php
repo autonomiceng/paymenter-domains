@@ -141,7 +141,7 @@ if($phase==='receipt'){
     expect($complete,$gate?'Pending settles once without blocking the unrelated writer at insert':'The receipt is recorded, stays cancelled and returns once as account credit');$nativeSuccessful=true;return;
 }
 expect($phase==='runner','Known fixture phase');
-if($gate&&$rc){$wait('old-view');AdjustmentNote::create(['invoice_id'=>$op->invoice_id,'amount'=>'1.00','type'=>'debit','status'=>'active']);$signal('late-note');}
+if($gate&&$rc){$wait('old-view');DB::transaction(fn()=>AdjustmentNote::create(['invoice_id'=>$op->invoice_id,'amount'=>'1.00','type'=>'debit','status'=>'active']));$signal('late-note');}
 $wait('receipt-inserted');
 file_put_contents($root.'/'.$name.'-connection',(string)DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
 $signal('runner-started');$error=null;$value=false;

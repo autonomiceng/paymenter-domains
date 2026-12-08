@@ -99,7 +99,7 @@ $second=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->
 expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A request paid twice keeps the waiting words after one payment is lost: '.$sub);
 DB::table('invoice_transactions')->where('id',$second->id)->delete();
 // Cart invoice: another line joins the bill. A dispute for this request's line amount is still part of the payment.
-$other=\App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'description'=>'Other cart line','price'=>'20.00','quantity'=>1]);
+$other=DB::transaction(fn()=>\App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'description'=>'Other cart line','price'=>'20.00','quantity'=>1]));
 $lost($own);[,$sub]=$returned();
 expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A partial dispute on a cart invoice keeps the waiting words: '.$sub);
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format(($own+2000)/100,2,'.','')]);

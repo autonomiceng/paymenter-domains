@@ -3,20 +3,21 @@
 declare(strict_types=1);
 const NATIVE_PAID_LIFECYCLE=true;
 require __DIR__.'/Support/native-paid-fixture.php';
-use App\Admin\Resources\InvoiceResource\Pages\EditInvoice;
+use App\Admin\Resources\InvoiceResource\Pages\{EditInvoice,ListInvoices,ViewInvoice};
+use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager;
 use App\Helpers\ExtensionHelper;
 use App\Http\Requests\Api\Admin\Invoices\UpdateInvoiceRequest;
-use App\Models\{Credit, Invoice, Service};
+use App\Models\{AdjustmentNote, Credit, Gateway, Invoice, InvoiceTransaction, Service};
 use Illuminate\Support\Facades\{DB, Event, Http};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 $paired = defined('NATIVE_PAID_PAIR');if ($paired) { require __DIR__.'/Support/ae-pair.php'; $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']); } else { echo "boot mode: native-only\n"; }
-config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.domains.view','admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create']);$hosting=commerceHosting();
+config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.domains.view','admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create','admin.invoice_transactions.update']);$hosting=commerceHosting();
 $mixed=function(string $name)use($user,$product,$hosting):array {
     $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName($name.'.com'));
     $cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
     commerceCheckout($user,$cart)->assertHasNoErrors();$op=Domain::where('domain',$name.'.com')->sole()->operations()->sole();
     $invoice=Invoice::findOrFail($op->invoice_id);
-    $invoice->items()->create(['reference_type'=>Credit::class,'description'=>'Account credit','price'=>'3.00','quantity'=>1]);
+    DB::transaction(fn()=>$invoice->items()->create(['reference_type'=>Credit::class,'description'=>'Account credit','price'=>'3.00','quantity'=>1]));
     $host=$invoice->items()->where('reference_type',Service::class)->where('reference_id','!=',$op->service_id)->sole()->reference;
     // Normalize the native date field so this fixture tests status, not a date edit.
     DB::table('invoices')->where('id',$invoice->id)->update(['due_at'=>$invoice->due_at->toDateString().' 00:00:00']);
@@ -53,23 +54,76 @@ $capture=function(Invoice $bill,int $amount)use(&$intents,$deliver):string {
         'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
     $deliver('payment_intent.succeeded',$intents[$id]);return $id;
 };
-// Interleave a committed writer after an unlocked cancellation has read its preimage.
-$overlaps=[];
-foreach(['payment','cancel'] as $winner){
-    [$bill,$host]=$mixed('overlap-'.$winner.'-placeholder');$other=$bill->fresh();$armed=true;$events=count($paidEvents);
-    Invoice::retrieved(function(Invoice $row)use($bill,$other,$winner,&$armed):void {
-        if(!$armed||$row->id!==$bill->id||DB::transactionLevel()){return;}
-        $armed=false;
-        if($winner==='payment'){ExtensionHelper::addPayment($other,null,$other->total);}
-        else{$other->update(['status'=>'cancelled','cancellation_reason'=>'First cancellation']);}
-    });
-    try{$bill->update(['status'=>'cancelled','cancellation_reason'=>'Stale cancellation']);}
-    catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(409,$e->getStatusCode(),'Conflicting status write refused');}
-    expect(!$armed,'Interleaving reached the unlocked preimage read');
-    $overlaps[$winner]=[$bill->fresh()->status,$bill->adjustmentNotes()->count(),count($paidEvents)-$events,$host->fresh()->status];
+// Stock cancel must commit both status and note, or neither; one failed case must not hide another.
+$failures=[];$check=function(bool $ok,string $case)use(&$failures):void {
+    echo ($ok?'PASS ':'FAIL ').$case."\n";if(!$ok){$failures[]=$case;}
+};
+$refuse=function(callable $write):void {
+    try{DB::transaction($write);}catch(DomainException|Symfony\Component\HttpKernel\Exception\HttpException){}
+};
+$cancel=function($bill,$page)use($staff):void {
+    $view=$page===ViewInvoice::class;
+    $action=$view?'cancel':\Filament\Actions\Testing\TestAction::make('cancel')->table($bill);
+    $form=Livewire\Livewire::actingAs($staff)->test($page,$view?['record'=>$bill->id]:[]);
+    $form->assertActionVisible($action)->mountAction($action);
+    submitStaffAction($form,['cancellation_reason'=>'Synthetic cancellation']);
+};
+[$bill,$host]=$mixed('cancel-rollback-placeholder');$total=$bill->total;$rejectNote=$bill->id;
+AdjustmentNote::creating(static function(AdjustmentNote $note)use(&$rejectNote):void {
+    if($note->invoice_id===$rejectNote){throw (new Filament\Support\Exceptions\Halt)->rollBackDatabaseTransaction();}
+});
+config(['settings.immutable_invoices_enabled'=>true]);
+App\Models\Setting::updateOrCreate(['key'=>'immutable_invoices_enabled'],['value'=>true,'type'=>'boolean']);
+$cancel($bill,ViewInvoice::class);$rejectNote=null;
+App\Models\Setting::where('key','immutable_invoices_enabled')->update(['value'=>false]);
+config(['settings.immutable_invoices_enabled'=>false]);
+$check([$bill->fresh()->status,$bill->fresh()->total,$bill->adjustmentNotes()->count()]===['pending',$total,0],'Failed cancellation note rolls back invoice status');
+
+[$bill,$host]=$mixed('cancel-note-placeholder');
+$note=DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','description'=>'Additional charge']));
+DB::transaction(fn()=>$note->update(['status'=>'voided']));
+same(App\Enums\AdjustmentNoteStatus::Voided,$note->fresh()->status,'An ordinary live debit note can be voided');
+DB::transaction(fn()=>$note->update(['status'=>'active']));
+$cancel($bill,ListInvoices::class);
+same(['cancelled',0.0,2],[$bill->fresh()->status,$bill->fresh()->total,$bill->adjustmentNotes()->count()],'Stock List Cancel produces exact zero');
+$check((int)$bill->properties()->where('key','domains_pre_cancel_note_id')->value('value')===$note->id,'Cancel retains the last pre-cancel note id');
+$offset=$bill->adjustmentNotes()->latest('id')->firstOrFail();
+$refuse(fn()=>$offset->update(['status'=>'voided']));
+$check($offset->fresh()->status===App\Enums\AdjustmentNoteStatus::Active&&$bill->fresh()->total===0.0,'Cannot void the cancellation note');
+$line=$bill->items()->where('reference_type',Service::class)->where('reference_id',$host->id)->sole();
+$original=$line->price;
+$refuse(fn()=>$line->update(['price'=>'99.00']));
+$check($line->fresh()->price===$original,'Cannot change cancelled hosting line debt');
+
+[$bill,$host]=$mixed('negative-debt-placeholder');$total=$bill->total;
+$refuse(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>-$total-1,'description'=>'Excess credit']));
+$check($bill->fresh()->total===$total&&$bill->adjustmentNotes()->count()===0,'Note cannot make live invoice debt negative');
+[$bill,$host]=$mixed('unlocked-cancel-placeholder');
+try{$bill->update(['status'=>'cancelled']);}catch(Symfony\Component\HttpKernel\Exception\HttpException){}
+$check($bill->fresh()->status==='pending'&&$bill->adjustmentNotes()->count()===0,'Unwrapped managed cancellation is refused');
+
+[$bill,$host]=$mixed('paid-cancel-placeholder');ExtensionHelper::addPayment($bill,null,$bill->total);
+$before=$effects($host);
+Livewire\Livewire::actingAs($staff)->test(EditInvoice::class,['record'=>$bill->id])->set('data.status','cancelled')->call('save');
+$check([$bill->fresh()->status,$bill->adjustmentNotes()->count(),$effects($host)]===['paid',0,$before],'Paid mixed invoice cannot be cancelled');
+
+if(!$paired){
+    class CancelGuardGateway extends \App\Classes\Extension\Gateway {
+        public static int $sends=0;
+        public function pay(Invoice $invoice,$total){return '';}
+        public function supportsRefunds():bool{return true;}
+        public function refund(InvoiceTransaction $payment,$amount):bool{self::$sends++;return true;}
+    }
+    class_alias(CancelGuardGateway::class,'Paymenter\\Extensions\\Gateways\\CancelGuardGateway\\CancelGuardGateway');
+    Gateway::create(['name'=>'Synthetic refund gateway','extension'=>'CancelGuardGateway','type'=>'gateway','enabled'=>true]);
+    [$bill,$host]=$mixed('native-refund-placeholder');
+    $payment=ExtensionHelper::addPayment($bill,'CancelGuardGateway',$bill->total,null,'synthetic-refund-payment');
+    $page=Livewire\Livewire::actingAs($staff)->test(TransactionsRelationManager::class,['ownerRecord'=>$bill,'pageClass'=>ViewInvoice::class]);
+    $page->mountAction(\Filament\Actions\Testing\TestAction::make('refund')->table($payment));
+    submitStaffAction($page,['amount'=>1,'refund_via_gateway'=>true]);
+    $check(CancelGuardGateway::$sends===0&&(float)$payment->fresh()->refunded_amount===0.0&&$bill->adjustmentNotes()->count()===0,'Native Refund sends nothing and records nothing');
 }
-echo 'overlapping status writes: '.json_encode($overlaps)."\n";
-same(['payment'=>['paid',0,1,'active'],'cancel'=>['cancelled',1,0,'pending']],$overlaps,'Only the first committed status write reaches native observers');
+expect($failures===[],implode('; ',$failures));
 foreach($paired?['native-funded','outside-return','late-closed']:['native-funded','ae-unavailable'] as $case){
     [$bill,$host]=$mixed($case.'-paid-boundary-placeholder');$before=$effects($host);$events=count($paidEvents);
     $total=(int)round($bill->total*100);

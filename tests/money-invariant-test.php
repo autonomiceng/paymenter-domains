@@ -719,7 +719,9 @@ $refunds->creditRejected((int)$otherOut->id);
 same($before+PricingRule::minor($otherOut->amount),$balance(),'Releasing the hold permits money out on other invoices');
 // G10: a recorded loss blocks a void before discovery, then only the undisputed share returns.
 foreach([100,300] as $lost){$regression('G10 void residual '.$lost,static function()use($new,$loss,$recovery,$balance,$credit,$receiptGateway,$staff,$clock,$lost,$movement):void{
-    $op=$new('recovery-residual-'.$lost.'-placeholder.com');DB::transaction(fn()=>Invoice::findOrFail($op->invoice_id)->update(['status'=>'cancelled']));$id='synthetic_residual_'.$lost;$entry=$loss($op,$lost,$id);
+    $op=$new('recovery-residual-'.$lost.'-placeholder.com',false);DB::transaction(fn()=>Invoice::findOrFail($op->invoice_id)->update(['status'=>'cancelled']));
+    // A payment already in flight can settle after the unpaid invoice closes.
+    \App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount,'0.00');$id='synthetic_residual_'.$lost;$entry=$loss($op,$lost,$id);
     $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
     DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'3.00','gateway_id'=>$receiptGateway->id]);
     $a=['transaction_id'=>(int)$payment->id,'gateway_id'=>(int)$receiptGateway->id,'receipt'=>$payment->transaction_id,'key'=>$id.'_return','amount_minor'=>300];

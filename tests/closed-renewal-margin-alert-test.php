@@ -64,7 +64,7 @@ foreach([['rejected','renewal_cancelled_unpaid'],['rejected','renewal_term_refus
     [$closed,$domain,,$bill]=$makeRenewal(placeholderComFixtureName('closed-margin-'.$i.'-placeholder.com'),false,beforeBill:$belowCost);
     $seen=$clock->now()->getTimestamp()-300;
     ObligationAlerts::record($domain,'below_cost',$seen,(int)$closed->id);
-    $bill->update(['status'=>'cancelled']);
+    DB::transaction(fn()=>$bill->update(['status'=>'cancelled']));
     $closed->update(['state'=>$status,'safe_code'=>$code]);
     $sweep();$row=$alert($closed)->sole();
     same($clock->now()->getTimestamp(),$row->resolved_at,'Normal sweep resolves the closed request margin alert: '.$status.' '.$code);

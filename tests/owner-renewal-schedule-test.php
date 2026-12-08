@@ -87,7 +87,7 @@ expect(str_contains($staffRenewal(),$issue),'A refunded renewal authorized for r
 // A late payment on an early renewal closed unpaid becomes credit, not funding for this cycle.
 $closedInvoice=$billing->invoice($d->id,$user,1);
 $closedRenewal=Operation::where('invoice_id',$closedInvoice->id)->sole();
-$closedInvoice->update(['status'=>'cancelled']);$cycles->closeEarlyUnpaid($d->id);
+DB::transaction(fn()=>$closedInvoice->update(['status'=>'cancelled']));$cycles->closeEarlyUnpaid($d->id);
 same('renewal_cancelled_unpaid',$closedRenewal->fresh()->safe_code,'The cancelled early renewal closes unpaid');
 App\Helpers\ExtensionHelper::addPayment($closedInvoice->id,null,$closedRenewal->amount);
 (new Paymenter\Extensions\Servers\Domains\Services\Refunds($clock))->creditRejected($closedRenewal->id);

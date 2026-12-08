@@ -10,7 +10,7 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 $foreign=commerceUser();
 foreach(['awaiting_payment','queued','held','rejected'] as $renewalState){
     [$op,$domain,,$invoice]=$makeRenewal(placeholderComFixtureName('receipt-owner-'.str_replace('_','-',$renewalState).'-placeholder.com'),false);
-    $invoice->update(['status'=>'cancelled']);
+    DB::transaction(fn()=>$invoice->update(['status'=>'cancelled']));
     if($renewalState==='rejected'){$cycles->retireUnpaid((int)$op->id);}
     else{DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$renewalState]);}
     // Model events forbid this routing change; simulate retained damage without changing native guards.

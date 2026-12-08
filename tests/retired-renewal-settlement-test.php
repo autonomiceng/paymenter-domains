@@ -82,7 +82,7 @@ if ($blocked) {
     $clock->instant = new DateTimeImmutable('2027-09-20T12:00:00Z');
 });
 $clock->instant = new DateTimeImmutable('2027-09-21T12:00:00Z');
-$lostInvoice->update(['status'=>'cancelled']);
+DB::transaction(fn()=>$lostInvoice->update(['status'=>'cancelled']));
 $cycles->closeEarlyUnpaid($lostDomain->id);
 expect(RenewalCycles::closedEarly($lost->fresh()), 'This is an early unpaid closure');
 $clock->instant = new DateTimeImmutable('2027-10-17T12:00:00Z');
