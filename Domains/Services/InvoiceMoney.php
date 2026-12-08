@@ -221,14 +221,15 @@ final class InvoiceMoney
         $held=DB::table('domains_obligation_alerts')->join('domains_domains','domains_domains.id','=','domains_obligation_alerts.domain_id')
             ->whereIn('domains_domains.user_id',$invoices->pluck('user_id')->unique())->where('code','account_money_hold')->whereNull('resolved_at')
             ->distinct()->pluck('domains_domains.user_id')->all();
-        $out=[];$invoiceGateways=StripeGateway::discover();
+        $out=[];$invoiceGateways=StripeGateway::discover();$receipts=null;
+        if(!$invoiceGateways){try{$receipts=StripeGateway::receiptReader();}catch(\DomainException $refused){$receipts=fn()=>throw $refused;}}
         foreach($invoices as $invoice){
-            try{$out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$peers->get($invoice->id,collect()),in_array((int)$invoice->user_id,$held),invoiceGateways:$invoiceGateways);}
+            try{$out[$invoice->id]=self::readRecord($invoice,$rows->get($invoice->id,collect()),$peers->get($invoice->id,collect()),in_array((int)$invoice->user_id,$held),invoiceGateways:$invoiceGateways,receipts:$receipts);}
             catch(\Throwable){$out[$invoice->id]=null;}
         }
         return $out;
     }
-    private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,bool $locked=false,?array $invoiceGateways=null,?MoneyLockContext $context=null): array
+    private static function readRecord($invoice,iterable $transactions,iterable $peers,bool $ownerHold,bool $locked=false,?array $invoiceGateways=null,?MoneyLockContext $context=null,?\Closure $receipts=null): array
     {
         if(!$invoice){throw new OperationRefused(OperationFailure::PaymentReview,'Invoice missing. Find the original invoice before retrying.');}
         $rows = []; $ledger = []; $facts = []; $gateways = []; $gatewayHold=false;
@@ -243,7 +244,7 @@ final class InvoiceMoney
         }
         // Prefer the posted AE gateway when present; its ledger already covers the whole invoice.
         if (!$gateways) { $gateways=$invoiceGateways??$context?->receiptGateways(StripeGateway::discover(...))??StripeGateway::discover(); }
-        if (!$gateways && StripeGateway::receipts($invoice,$locked)) { throw self::unbound(); }
+        if (!$gateways && ($receipts??StripeGateway::receipts(...))($invoice,$locked)) { throw self::unbound(); }
         foreach (array_slice($gateways,0,1) as $gateway) {
             if($locked&&DB::transactionLevel()<1){throw new \LogicException('Money reads require holding locks.');}
             $owner=StripeGateway::checked($gateway);
