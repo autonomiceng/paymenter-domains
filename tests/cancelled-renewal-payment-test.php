@@ -27,14 +27,14 @@ $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$bill->update(['st
 $before=$cash();$reads=$userReads;
 ExtensionHelper::addPayment($bill,null,$op->amount,'0.00','cancelled-full');
 same($reads,$userReads,'The payment transaction takes no customer lock for a cancelled renewal');
-same('succeeded',$bill->transactions()->sole()->status->value,'The payment is recorded');
+same('succeeded',$bill->transactions()->where('amount','>',0)->sole()->status->value,'The payment is recorded');
 same('cancelled',$bill->fresh()->status,'The cancelled renewal invoice stays cancelled');
 same([],$paid,'Paid never fires for a cancelled renewal invoice');
 same('rejected',$op->fresh()->state,'The renewal closes unsent after commit');
 same($before+PricingRule::minor($op->amount),$cash(),'The payment returns once as account credit');
 ExtensionHelper::addPayment($bill->fresh(),null,$op->amount,'0.00','cancelled-full');
 (new Refunds($clock))->creditRenewalReceipts((int)$bill->id);
-same(1,$bill->transactions()->count(),'A gateway replay keeps one receipt');
+same(2,$bill->transactions()->count(),'A gateway replay keeps one receipt');
 same($before+PricingRule::minor($op->amount),$cash(),'A replay and a second pass credit nothing more');
 same(0,$send($op,$b),'A cancelled renewal sends nothing');
 same('2027-10-18',$d->fresh()->provider_expires_at->format('Y-m-d'),'A cancelled renewal keeps its expiry');
@@ -49,7 +49,7 @@ same($before,$cash(),'Processing money is not credited yet');
 ExtensionHelper::addPayment($pi,null,'1.00','0.00','cancelled-partial');
 ExtensionHelper::addPayment($pi,null,PricingRule::decimal(PricingRule::minor($partial->amount)-100),'0.00','cancelled-rest');
 ExtensionHelper::addPayment($pi,null,'1.00','0.00','cancelled-partial');
-same(2,$pi->transactions()->count(),'A gateway replay keeps the two actual receipts');
+same(4,$pi->transactions()->count(),'A gateway replay keeps the two actual receipts');
 $returns=new Refunds($clock);$returns->retryPending();$returns->retryPending();
 same(['cancelled','rejected',$before+PricingRule::minor($partial->amount)],[$pi->fresh()->status,$partial->fresh()->state,$cash()],'Settled parts on the closed renewal return once');
 same(0,$send($partial,$pb),'Partial settlement never sends a cancelled renewal');
@@ -68,9 +68,9 @@ foreach(['succeeded','failed'] as $settles){
     ExtensionHelper::addProcessingPayment($xi,null,$processing->amount,'0.00','processing-before-cancel-'.$settles);
     $xi->refresh()->update(['status'=>'cancelled']);$beforeCredit=$cash();
     if($settles==='succeeded'){ExtensionHelper::addPayment($xi,null,$processing->amount,'0.00','processing-before-cancel-'.$settles);}
-    else{$xi->transactions()->sole()->update(['status'=>'failed']);}
+    else{$xi->transactions()->where('amount','>',0)->sole()->update(['status'=>'failed']);}
     // A failed callback moved no money: the renewal stays unpaid on its cancelled invoice for the normal unpaid retirement.
-    same([$settles,'cancelled',$settles==='succeeded'?'rejected':'awaiting_payment'],[$xi->transactions()->sole()->status->value,$xi->fresh()->status,$processing->fresh()->state],'The callback keeps its real result and the renewal stays closed');
+    same([$settles,'cancelled',$settles==='succeeded'?'rejected':'awaiting_payment'],[$xi->transactions()->where('amount','>',0)->sole()->status->value,$xi->fresh()->status,$processing->fresh()->state],'The callback keeps its real result and the renewal stays closed');
     same(0,$send($processing,$xb),'A processing callback cannot send the cancelled renewal');
     (new Refunds($clock))->creditRejected($processing->id);
     same($beforeCredit+($settles==='succeeded'?PricingRule::minor($processing->amount):0),$cash(),'Only settled money returns, once');

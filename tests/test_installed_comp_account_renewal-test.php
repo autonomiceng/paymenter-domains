@@ -5,6 +5,7 @@ require_once __DIR__.'/bootstrap.php';
 expect(is_file(__DIR__.'/../Domains/Services/ComplimentaryAccounts.php'),'Account complimentary renewal must be implemented');
 // Native checkout, invoice observers and retained financial locks require the real Paymenter fixture.
 require __DIR__.'/Support/renewal-execution.php';
+require_once __DIR__.'/Support/money-receipt.php';
 use App\Models\{Invoice,Role};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -21,11 +22,13 @@ $disable();same('standard',$d->fresh()->price_mode,'Switch off changes new terms
 app()->instance(Clock::class,$clock);
 $cash=static fn()=>PricingRule::minor((string)($user->credits()->where('currency_code','USD')->value('amount')??'0.00'));
 $before=$cash();
-App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'1.00','0.00','complimentary-late');
-same([1,'paid',$before+100],[$invoice->transactions()->count(),$invoice->fresh()->status,$cash()],'A zero receipt records a payment and returns it as account credit after commit');
+$history=fn()=>$invoice->transactions()->orderBy('id')->get()->map->getRawOriginal()->all();
+$payment=DB::transaction(fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'1.00','0.00','complimentary-late')->fresh()->getRawOriginal());
+$return=MoneyReceiptGateway::signedCredit($op,'late:0',[$payment['id']=>100])->getRawOriginal();$late=$op->fresh()->funding['late_credits'];
+same([[$payment,$return],'paid',$before+100],[$history(),$invoice->fresh()->status,$cash()],'A zero invoice records the original payment and signed account credit after commit');
 App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'1.00','0.00','complimentary-late');
 (new Refunds($clock))->creditRenewalReceipts((int)$invoice->id);
-same([1,$before+100,1],[$invoice->transactions()->count(),$cash(),count($op->fresh()->funding['late_credits'])],'Receipt replay and recovery leave one credit');
+same([[$payment,$return],$before+100,1,$late],[$history(),$cash(),count($op->fresh()->funding['late_credits']),$op->fresh()->funding['late_credits']],'Payment replay and recovery leave one exact credit');
 // The account may have spent its credit by the time the worker checks the receipt.
 $user->credits()->where('currency_code','USD')->sole()->update(['amount'=>PricingRule::decimal($before)]);
 DB::transaction(function()use($op,$d){$l=HoldingLocks::take($d->fresh());same('complimentary',RenewalFunding::requireCurrent($op->fresh(),$l)['basis'],'Issued complimentary term survives switch off');});
@@ -39,9 +42,11 @@ $completion->run($op->id);same(2,$invoice->items()->count(),'Repeated confirmati
 commerceReject(fn()=>$invoice->items()->orderByDesc('id')->first()->update(['price'=>'-7.99']));
 commerceReject(fn()=>$invoice->fresh()->update(['status'=>'pending']));
 same($before,$cash(),'Confirmation does not recreate spent credit');
-App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'1.00','0.00','complimentary-after-success');
+$second=DB::transaction(fn()=>App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,'1.00','0.00','complimentary-after-success')->fresh()->getRawOriginal());
 (new Refunds($clock))->creditRenewalReceipts((int)$invoice->id);
-same([2,'paid',$before+100,2],[$invoice->transactions()->count(),$invoice->fresh()->status,$cash(),count($op->fresh()->funding['late_credits'])],'The completed charge and offset receipt still returns a new payment once');
+$secondReturn=MoneyReceiptGateway::signedCredit($op,'late:1',[$second['id']=>100])->getRawOriginal();$late=$op->fresh()->funding['late_credits'];
+(new Refunds($clock))->creditRenewalReceipts((int)$invoice->id);
+same([[$payment,$return,$second,$secondReturn],'paid',$before+100,2,$late],[$history(),$invoice->fresh()->status,$cash(),count($op->fresh()->funding['late_credits']),$op->fresh()->funding['late_credits']],'The completed invoice returns the new payment once and retains both signed returns on replay');
 $runRenewal($op,$b);same($writes+1,$state->writes,'Completed work cannot send again after another returned receipt');
 $clock->instant=new DateTimeImmutable('2028-09-27T12:00:00Z');activeCommerceFacts($clock->now(),$clock->now()->modify('+30 days'),$ports);$observeRenewalCost($b);
 $next=$billing->invoice($d->id,$user);same('pending',$next->status,'After switch off the next term asks for payment');expect((float)$next->total>0,'Next term charges standard pricing');

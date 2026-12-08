@@ -5,15 +5,15 @@ $fixtureReadyRegistration = true;
 require __DIR__.'/Support/operation-claims.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
-use App\Models\Credit;
-use Illuminate\Support\Facades\{Cache, Crypt, DB};
-use Paymenter\Extensions\Servers\Domains\Data\{Disposition, Money};
+use App\Models\{AdjustmentNote, Credit, Invoice};
+use Illuminate\Support\Facades\{Auth, Cache, Crypt, DB};
+use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, Money, RegistrationRefusal, RejectionBasis, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionResult, OperationAttempts, OperationSchema, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, PricingRule, RefundProof, Refunds, WriteAcceptance, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationSchema, StepKey};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, PricingRule, RefundProof, Refunds, RuntimeCandidates, StaffOperationReview, StaffOperations, WriteAcceptance, WriteHeld};
 // Claim, seal, funds cutoff and send outcome cases share the one prepared claim fixture and clock. Each makes
 // its own paid native checkout; the reset restores rows, payments, attempts, listeners, cache and fakes after it.
-$cases['claims'] = static function () use ($new, $engine, $writer, $assertNoSend): void {
+$cases['claims'] = static function () use ($new, $engine, $writer, $assertNoSend, $clock): void {
     $assertNoSend($new('unpaid.example.com', false)); $assertNoSend($new('setup.example.com', true, false));
     $op = $new('ordinary.example.com'); $result = $engine->execute($op->id);
     same('uncertain', $result->state, 'Unknown response holds obligation'); same('ordinary.example.com', $result->domain->reservation_name, 'Unknown holds name');
@@ -24,6 +24,56 @@ $cases['claims'] = static function () use ($new, $engine, $writer, $assertNoSend
     foreach (['execution', 'dispatch_attempted_at', 'claim_key', 'seal'] as $key) {
         $attempt = $result->acquisitionAttempt()?->attempt(); unset($attempt[$key]); commerceReject(fn () => $result->fresh()->update(['attempt' => $attempt]));
     }
+};
+$cases['money-readmission'] = static function () use ($new,$engine,$claims,$writer,$preflight,$clock,$user): void {
+    $actual=[];
+    $staff=commerceUser(); $staff->update(['role_id'=>App\Models\Role::create(['name'=>'Release invoice hold','permissions'=>['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.domains.operations.credit','admin.invoices.update']])->id]); Auth::setUser($staff);
+    $offered=fn($op)=>Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($op->fresh(),$clock->now());
+    $wake=static function($op)use($claims,$engine,$clock):void {
+        if(AcquisitionRetryProof::ordersOffHold($op->fresh())){$claims->readmitOrdersOff($op->id);}
+        if(RuntimeCandidates::handler($op->fresh(),$clock->now(),true,true)==='acquisition'){$engine->execute($op->id);}
+    };
+    foreach(['virgin','seal','added-payment'] as $phase){
+        $op=$new('money-'.$phase.'.example.com');$bill=Invoice::findOrFail($op->invoice_id);$before=$writer->calls;$note=null;
+        $debit=static function()use($bill,&$note):void {$note=$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']);};
+        if($phase==='seal'){$preflight->during=$debit;}
+        elseif($phase==='added-payment'){
+            [$worker]=$claims->claim($op->id);$claims->finish($worker,holdReason:'write_disabled');
+            $debit();App\Helpers\ExtensionHelper::addPayment($bill->fresh(),null,1);
+        }else{$debit();}
+        if($phase!=='added-payment'){$engine->execute($op->id);}
+        $preflight->during=null;Auth::setUser($staff);$held=$op->fresh();$saved=$held->acquisitionAttempt()?->claimFunding();
+        $record=[$held->safe_code,$writer->calls-$before];if($phase!=='added-payment'){$record[]=$offered($held);}
+        if($phase!=='added-payment'){$note->update(['status'=>'voided']);}
+        if($phase!=='added-payment'){$record[]=$offered($held);}$wake($held);$wake($held);
+        $result=$op->fresh();$record[]=$writer->calls-$before;
+        $record[]=$saved===null||$saved===$result->acquisitionAttempt()?->sealFunding();
+        $actual[$phase]=$record;
+    }
+    $op=$new('expired-staff-money.example.com');[$worker]=$claims->claim($op->id);$claims->finish($worker,holdReason:'staff_review_required');
+    $claims->locked($op->id,static function($held)use($clock){AcquisitionResult::admit($held,AcquisitionAdmission::StaffRelease,AcquisitionResult::revision($held),
+        $held->acquisitionAttemptFacts()->token,$clock,static fn()=>$held->update(['state'=>'queued','safe_code'=>null]))->requireApplied();});
+    $bill=Invoice::findOrFail($op->invoice_id);$note=$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']);
+    $held=$engine->execute($op->id);Auth::setUser($staff);$original=$clock->now();$clock->instant=AcquisitionResult::window($held)->end->modify('+1 second');$note->update(['status'=>'voided']);
+    $actual['expired-staff']=[$held->safe_code,RuntimeCandidates::handler($held->fresh(),$clock->now(),true,true),$offered($held)];
+    if($actual['expired-staff'][2]){DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::release($held->fresh(),HoldingLocks::take($held->domain),$clock)->requireApplied());}
+    $actual['expired-staff'][]=$held->fresh()->state;
+    $clock->instant=$original;
+    $op=$new('discounted-purchase.example.com',false);$bill=Invoice::findOrFail($op->invoice_id);
+    $bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','status'=>'active','description'=>'Order discount']);
+    App\Helpers\ExtensionHelper::addPayment($bill->fresh(),null,$bill->fresh()->total);
+    $writer->during=static fn()=>new DriverResult($writer->last->binding,Disposition::Rejected,SendState::Sent,ResultReason::ProvenRejected,
+        new Evidence(registrationRefusal:RegistrationRefusal::enom($writer->last,['err_count'=>1,'rrp_code'=>'541','text'=>'Validation error. Failed to create order.','order_id'=>null,'done'=>true])),rejectionBasis:RejectionBasis::ProviderProof);
+    $credit=fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));$before=[$writer->calls,$credit()];
+    $result=$engine->execute($op->id);$writer->during=null;
+    if($result->state==='rejected'){
+        $refunds=new Refunds($clock);Auth::setUser($staff);$ticket=StaffOperationReview::ticket($staff->id,$result->domain_id,$result->id,'credit',StaffOperationReview::stamp($result,$result->domain),$clock);
+        $review=new StaffOperationReview($staff->id,$result->domain_id,$result->id,'credit',$ticket,'Return confirmed refusal',$clock);$refunds->creditRejected($op->id,$review);$refunds->creditRejected($op->id);
+    }
+    $actual['discount']=[$writer->calls-$before[0],$result->state,$credit()-$before[1]];
+    same(['virgin'=>['invoice_unpaid',0,false,false,1,true],'seal'=>['invoice_unpaid',0,false,false,1,true],
+        'added-payment'=>['write_disabled',0,1,true],'expired-staff'=>['invoice_unpaid',null,true,'queued'],'discount'=>[1,'rejected',PricingRule::minor($op->amount)-200]],$actual,
+        'Paid note corrections resume existing authority, retained money remains evidence, discounted rejection returns adjusted debt: '.json_encode($actual));
 };
 $cases['attempt-authority'] = static function () use ($new, $engine, $writer): void {
     foreach (['register', 'transfer'] as $action) {

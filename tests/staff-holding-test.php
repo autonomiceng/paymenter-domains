@@ -8,6 +8,7 @@ $fixtureReadyRegistration = true;
 $reuseRenewalHolding = true;
 require __DIR__.'/Support/renewal-execution.php';
 require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/money-receipt.php';
 use App\Models\ServiceCancellation;
 use Illuminate\Support\Facades\{Auth,DB,View};
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,NativeCancellation,NativeIdentity,NativeIntentSchema,StaffHoldingReview};
@@ -75,9 +76,10 @@ foreach(['immediate','suspended']as$mutation){
     same('pending',$sentEngine->run($sent->id,$sentWriter)->state,'Original renewal sent once before native lifecycle change');$sentWrites=$state->writes;$state->expiry='2028-10-18';
     if($mutation==='immediate'){$row=ServiceCancellation::create(['service_id'=>$sentDomain->service_id,'type'=>'immediate','reason'=>'Native cancellation after send']);(new App\Listeners\CancellationCreatedListener)->handle(new App\Events\ServiceCancellation\Created($row));}
     else{$sentDomain->service->update(['status'=>'suspended']);}
-    if($mutation==='immediate'){$tx=DB::table('invoice_transactions')->where('invoice_id',$sent->invoice_id)->first();DB::table('invoice_transactions')->where('id',$tx->id)->update(['amount'=>'0.00']);same('pending',$sentCompletion->run($sent->id)->state,'Post-send reconciliation still requires full signed funds');DB::table('invoice_transactions')->where('id',$tx->id)->update(['amount'=>$tx->amount]);}
+    if($mutation==='immediate'){$tx=App\Models\InvoiceTransaction::where('invoice_id',$sent->invoice_id)->sole();MoneyReceiptGateway::observe(['invoice_id'=>$sent->invoice_id,'payment_intent_id'=>$tx->transaction_id,'allocation_key'=>'stripe:refund:synthetic','state'=>'refunded','amount_minor'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($tx->amount)]);}
     $sentDomain->fresh()->update(['status'=>'redemption']);same('pending',$sentCompletion->run($sent->id)->state,'Sent reconciliation retains registrar status eligibility');$sentDomain->fresh()->update(['status'=>'active']);
     $state->expiry='2028-10-18';same('succeeded',$sentCompletion->run($sent->id)->state,'Post-send original proof reconciles despite cancellation or suspension');
+    if($mutation==='immediate'){same([$tx->amount,$tx->amount],[$tx->fresh()->amount,$tx->fresh()->refunded_amount],'Sent completion preserves original payment and subsequent refund');}
     same($sentWrites,$state->writes,'Reconciliation sends nothing');same($mutation==='immediate'?'cancelled':'suspended',$sentDomain->service->fresh()->status,'Registrar completion never rewrites native billing status');
 }
 // Customer renewal labels use the same stop policy, including native end-of-period rows.

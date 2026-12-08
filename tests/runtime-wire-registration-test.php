@@ -84,8 +84,8 @@ $policy=\Paymenter\Extensions\Servers\Domains\Models\SalesPolicy::where('tld','c
 $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),'capacity-profile-placeholder.com');commerceCheckout($user,$cart);$profile=\Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','capacity-profile-placeholder.com')->sole()->operations()->sole();
 Illuminate\Support\Facades\DB::table('invoices')->where('id',$profile->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$profile->invoice_id,'amount'=>$profile->amount,'fee'=>'0.00','status'=>'succeeded']);
 require_once __DIR__.'/Support/namesilo-account-guard.php';nameSiloGuardExpected($bindingFor(1),'expected@example.com');
-$profileCalls=[];$createdContact=[];
-$makeEngine($bindingFor(1),function($origin,$command,$params)use(&$profileCalls,&$createdContact){
+$profileCalls=[];$createdContact=[];$note=null;$blockMoney=false;
+$makeEngine($bindingFor(1),function($origin,$command,$params)use(&$profileCalls,&$createdContact,&$note,&$blockMoney,$profile){
     if($command==='contactList'&&$params===[]){return nameSiloDefaultContactReply();}
     $reply=match($command){
         'contactAdd'=>['code'=>300,'contact_id'=>'101'],
@@ -93,6 +93,9 @@ $makeEngine($bindingFor(1),function($origin,$command,$params)use(&$profileCalls,
         'registerDomain'=>['code'=>300,'domain'=>$params['domain'],'order_amount'=>'6.00'],
         'getDomainInfo'=>['code'=>280],
     };
+    if($command==='contactList'&&$blockMoney){
+        $blockMoney=false;$note=App\Models\Invoice::findOrFail($profile->invoice_id)->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']);
+    }
     if($command==='contactAdd'){
         $fields=['first_name','last_name','company','address','address2','city','state','zip','country','email','phone'];
         $createdContact=array_combine($fields,array_values($params));
@@ -105,8 +108,12 @@ $profile=$runRegistration($profile);
 same(2,$limit->calls,'One contact creation consumes capacity and its readback is refused');
 same('held',$profile->state,'Created contact awaiting readback holds');
 same([['contactAdd']],$profileCalls,'Readback capacity refusal follows one contact creation');
-$limit->allowed=100;Illuminate\Support\Facades\Cache::flush();
+$limit->allowed=100;Illuminate\Support\Facades\Cache::flush();$blockMoney=true;
+$profile=$runRegistration($profile);
+same(['held','invoice_unpaid',[['contactAdd'],['contactList',['contact_id'=>'101']]]],[$profile->state,$profile->safe_code,$profileCalls],
+    'NameSilo readback money refusal retains the created contact and holds payment');
+$note->update(['status'=>'voided']);Illuminate\Support\Facades\Cache::flush();
 $profile=$runRegistration($profile);
 same('verified',Operation::findOrFail($profile->id)->contact_step['state'],'Recovery verifies the saved contact');
-same([['contactAdd'],['contactList',['contact_id'=>'101']],['registerDomain']],$profileCalls,'Recovery reads the saved ID before the one purchase');
+same([['contactAdd'],['contactList',['contact_id'=>'101']],['contactList',['contact_id'=>'101']],['registerDomain']],$profileCalls,'Recovery reads the saved ID before the one purchase');
 echo "Installed physical registration capacity refusal and recovery passed.\n";$nativeSuccessful=true;

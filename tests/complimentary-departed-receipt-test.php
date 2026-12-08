@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/operation-fixture.php';
+require_once __DIR__.'/Support/money-receipt.php';
 use App\Helpers\ExtensionHelper;
 use App\Models\{Invoice, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\DB;
@@ -39,14 +40,26 @@ foreach (['register', 'transfer'] as $action) {
         $invoice = Invoice::findOrFail($op->invoice_id);
         same(['complimentary', 'paid', 0], [$op->funding_basis, $invoice->status, $invoice->transactions()->count()], 'Acquisition starts with a paid zero invoice');
         $depart($op); $before = $credit(); $reference = 'comp-departed-'.$action.'-'.$path;
-        $pay = static fn () => ExtensionHelper::addPayment($invoice, null, '1.00', '0.00', $reference);
-        if ($path === 'sweep') { InvoiceTransaction::withoutEvents($pay); same($before, $credit(), 'The missed receipt handler has not credited money'); $sweep($op); }
-        else { DB::transaction($pay); }
+        $pay = static function () use ($invoice, $reference, $nativeMoney): array {
+            ExtensionHelper::addPayment($invoice, null, '1.00', '0.00', $reference);
+            return $nativeMoney(); // Snapshot before the outer commit can return the payment.
+        };
+        if ($path === 'sweep') { $original = InvoiceTransaction::withoutEvents($pay); same($before, $credit(), 'The missed receipt handler has not credited money'); $sweep($op); }
+        else { $original = DB::transaction($pay); }
         $first = $credit() - $before;
+        $settled = $nativeMoney(); $history = $settled;
+        $payment = collect($original['invoice_transactions'])->where('invoice_id', $invoice->id)->sole();
+        $return = MoneyReceiptGateway::signedCredit($op,'late:0',[$payment['id']=>100]);
+        $history['invoice_transactions']=array_values(array_filter($history['invoice_transactions'],fn($row)=>$row['id']!==$return->id));
+        foreach (['invoices', 'invoice_items', 'invoice_transactions'] as $table) { same($original[$table], $history[$table], 'Original history unchanged: '.$table); }
+        $late = $op->fresh()->funding['late_credits']; same(1,count($late),'One retained return');
         $sweep($op); $sweep($op);
+        $after = $nativeMoney();
+        foreach (['invoices', 'invoice_items', 'invoice_transactions', 'credits'] as $table) { same($settled[$table], $after[$table], 'Replay preserves '.$table); }
+        same($late, $op->fresh()->funding['late_credits'], 'Replay preserves the exact return record');
         $d = Domain::findOrFail($op->domain_id);
         $results[$action.':'.$path] = [$first, $credit() - $before, $invoice->transactions()->count(), $d->status, DepartureProof::verified($d), $openRepair($op)];
-        $expected[$action.':'.$path] = [100, 100, 1, 'departed', true, 0];
+        $expected[$action.':'.$path] = [100, 100, 2, 'departed', true, 0];
     }
 }
 same($expected, $results, 'A departed complimentary receipt returns once to its old owner through commit or sweep: '.json_encode($results));

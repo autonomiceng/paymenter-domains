@@ -59,7 +59,7 @@ foreach (['register', 'transfer'] as $action) {
         $results[$key] = [$first, $credit() - $before, $invoice->transactions()->count(), $invoice->fresh()->status,
             $fresh->state, Service::findOrFail($fresh->service_id)->status, $fresh->funding_basis, (float) $invoice->fresh()->total,
             count($fresh->funding['late_credits'] ?? [])];
-        $expected[$key] = [100, 100, 1, 'paid', $priorState, $priorService, 'complimentary', 0.0, 1];
+        $expected[$key] = [100, 100, 2, 'paid', $priorState, $priorService, 'complimentary', 0.0, 1];
 
         try {
             if ($action === 'register') {
@@ -113,7 +113,7 @@ $before = $credit();
 InvoiceTransaction::withoutEvents(static fn () => ExtensionHelper::addPayment($invoice, 'AeStripe', '10.00', '0.00', $reference));
 MoneyReceiptGateway::automatic($invoice, $reference, 400, 'pending');
 app(Refunds::class)->creditRenewalReceipts((int) $invoice->id);
-same($before + 600, $credit(), 'Sweep credits only the portion available outside the pending return');
+same($before, $credit(), 'A pending return holds all new credit until it settles');
 DB::transaction(static function () use ($split, &$inputFailures): void {
     $locked = HoldingLocks::take($split->domain);
     try {

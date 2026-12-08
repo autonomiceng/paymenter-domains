@@ -7,6 +7,7 @@ expect(is_file(__DIR__.'/../Domains/Services/ComplimentaryAccounts.php'),'Accoun
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
+require_once __DIR__.'/Support/money-receipt.php';
 use App\Models\{Invoice,InvoiceTransaction,Role,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
@@ -81,14 +82,18 @@ same([true,false,$staff->id],[$op->fresh()->policy['account_complimentary']['ena
 // account credit: after commit, or through the sweep when that handler was missed.
 $refundsClass=\Paymenter\Extensions\Servers\Domains\Services\Refunds::class;
 $cash=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)(App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$cash();
-App\Helpers\ExtensionHelper::addPayment($gift->fresh(),null,'1.00','0.00','gift-late');
-same([1,'paid',$before+100],[$gift->transactions()->count(),$gift->fresh()->status,$cash()],'A gift registration receipt records a payment and returns it after commit');
+$history=fn()=>$gift->transactions()->orderBy('id')->get()->map->getRawOriginal()->all();
+$payment=DB::transaction(fn()=>App\Helpers\ExtensionHelper::addPayment($gift->fresh(),null,'1.00','0.00','gift-late')->fresh()->getRawOriginal());
+$return=MoneyReceiptGateway::signedCredit($op,'late:0',[$payment['id']=>100])->getRawOriginal();
+same([[$payment,$return],'paid',$before+100],[$history(),$gift->fresh()->status,$cash()],'A gift registration records and returns the original payment after commit');
 app()->bind($refundsClass,static fn()=>throw new RuntimeException('Synthetic lost worker'));
-App\Helpers\ExtensionHelper::addPayment($gift->fresh(),null,'2.00','0.00','gift-late-missed');app()->offsetUnset($refundsClass);
-same([2,$before+100],[$gift->transactions()->count(),$cash()],'A missed handler leaves the second payment recorded and uncredited');
+$missed=App\Helpers\ExtensionHelper::addPayment($gift->fresh(),null,'2.00','0.00','gift-late-missed')->fresh()->getRawOriginal();app()->offsetUnset($refundsClass);
+same([[$payment,$return,$missed],$before+100],[$history(),$cash()],'A missed handler leaves the second payment recorded and uncredited');
 $returns=new $refundsClass($clock);$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
-$returns->creditRetired($account);$returns->creditRetired($account);
-same([$before+300,'paid'],[$cash(),$gift->fresh()->status],'The sweep returns the missed payment exactly once');
+$returns->creditRetired($account);
+$second=MoneyReceiptGateway::signedCredit($op,'late:1',[$missed['id']=>200])->getRawOriginal();$late=$op->fresh()->funding['late_credits'];
+$returns->creditRetired($account);
+same([[$payment,$return,$missed,$second],$late,2,$before+300,'paid'],[$history(),$op->fresh()->funding['late_credits'],count($late),$cash(),$gift->fresh()->status],'The sweep returns the missed payment exactly once, retaining each signed row on replay');
 $cart=commerceCart($other);commerceAdd($cart,$product,placeholderComFixtureName('ordinary-account-placeholder.com'));commerceCheckout($other,$cart);
 $ordinary=Domain::where('domain','ordinary-account-placeholder.com')->sole()->operations()->sole();same('paid_invoice',$ordinary->funding_basis,'Other accounts retain paid invoice funding');expect((float)$ordinary->amount>0,'Other accounts still pay');
 $coupon=App\Models\Coupon::create(['code'=>'FREE-DOMAIN-REFUSED','type'=>'percentage','value'=>100,'applies_to'=>'price','recurring'=>0]);

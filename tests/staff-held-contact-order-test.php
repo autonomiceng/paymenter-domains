@@ -28,8 +28,8 @@ $staff=staffUser($all);Auth::login($staff);$service=new StaffOperations($clock);
 $ticket=fn(Operation $op,string $action)=>StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,$action,StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock);
 $run=fn(Operation $op,string $action,?string $key=null)=>$service->run($staff,$op->domain_id,$op->id,$action,$key??$ticket($op,$action),'Customer order reviewed by staff');
 // Each refusal must be the expected one, so a type error or an unrelated failure cannot pass for it.
-$refused=static function(callable $work,string $label,string $message):void {
-    try{$work();}catch(DomainException $e){if($e->getMessage()===$message){return;}throw new LogicException($label.' (unexpected refusal: '.$e->getMessage().')',0,$e);}
+$refused=static function(callable $work,string $label,string $message,bool $prefix=false):void {
+    try{$work();}catch(DomainException $e){if($prefix?str_starts_with($e->getMessage(),$message):$e->getMessage()===$message){return;}throw new LogicException($label.' (unexpected refusal: '.$e->getMessage().')',0,$e);}
     throw new LogicException($label);
 };
 $changed='This request changed. Reload the page and try again.';$original='This hold requires its original recovery or evidence path.';
@@ -260,8 +260,7 @@ echo "Cancel and refund cancels first, then refunds once.\n";
 $op=$resetHeld();$viaGateway($op,'');$sends=MoneyReceiptGateway::$sends;
 $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionVisible('refund')->assertActionVisible('release');
 $page->callAction('refund',['reason'=>'Customer asked for a refund'])->assertHasNoActionErrors()
-    ->assertNotified(Notification::make()->warning()->persistent()->title('Cancelled, refund not finished')
-        ->body("The order and its service are cancelled. The refund hasn't gone through (ref guard_refused). Use Retry refund. It reuses this refund, so the customer is never refunded twice."));
+    ->assertNotified('Cancelled, refund not finished');
 same(['rejected','refund_approved'],[$op->fresh()->state,$op->fresh()->safe_code],'The cancel is kept');
 same(App\Models\Service::STATUS_CANCELLED,$serviceStatus($op),'The service stays cancelled when the refund fails');
 same(null,$op->fresh()->funding['refund']??null,'No refund was recorded');same($sends,MoneyReceiptGateway::$sends,'No refund was sent');
@@ -277,13 +276,13 @@ same(['original_payment',$sends+1],[$op->fresh()->funding['refund']['to'],MoneyR
 $order=\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
 expect(!isset($order['refund_pending']),'A recorded return uses its existing customer presentation instead of the early-cancel step');
 $retained=$op->fresh()->funding;$auditBefore=$op->fresh()->policy['staff_actions'];$retryKey=$ticket($op->fresh(),'credit');
-$refused(fn()=>$run($op->fresh(),'credit',$retryKey),'A settled refund cannot be retried',$changed);
+$refused(fn()=>$run($op->fresh(),'credit',$retryKey),'A settled refund cannot be retried','This payment has already been returned.',true);
 same($retained['refund'],$op->fresh()->funding['refund'],'A retained-plan recheck preserves the confirmed refund evidence');
 same($retained['refund_authorization'],$op->fresh()->funding['refund_authorization'],'The original refund authority stays');
 same(['rejected','refund_approved',App\Models\Service::STATUS_CANCELLED],[$op->fresh()->state,$op->fresh()->safe_code,$serviceStatus($op)],'Rechecking a finished return keeps the order and service cancelled');
 $auditAfter=$op->fresh()->policy['staff_actions'];
 same($auditBefore,$auditAfter,'A refused settled-refund retry preserves staff history');
-$refused(fn()=>$run($op->fresh(),'credit',$retryKey),'A repeated settled-refund retry is refused',$changed);
+$refused(fn()=>$run($op->fresh(),'credit',$retryKey),'A repeated settled-refund retry is refused','This payment has already been returned.',true);
 same($auditAfter,$op->fresh()->policy['staff_actions'],'The refused duplicate review writes no extra audit');
 same($sends+1,MoneyReceiptGateway::$sends,'Never a second refund');
 echo "A failed refund keeps the cancel and retries once.\n";

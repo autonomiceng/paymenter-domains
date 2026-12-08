@@ -19,7 +19,7 @@ use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, NativeServiceRefusal, OwnedDomains, PayCheck, PricingRule, Refunds, Reminders, RuntimePorts, RuntimeSchema, RuntimeWork, UnpaidHoldSetting, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, InvoiceMoney, NativeServiceRefusal, OwnedDomains, PayCheck, PricingRule, Refunds, Reminders, RuntimePorts, RuntimeSchema, RuntimeWork, UnpaidHoldSetting, WriteHeld};
 
 require dirname(__DIR__).'/Domains/routes/web.php';app('router')->getRoutes()->refreshNameLookups();
 if(class_exists(RuntimeSchema::class)){RuntimeSchema::install();}
@@ -162,14 +162,15 @@ $refunds=app(Refunds::class);$account=Account::where('server_id',$serverId)->sol
 $raw=static fn(string $table,$id):array=>(array)DB::table($table)->find($id);$lateOp=$late->fresh();$creditId=(int)Credit::where('user_id',$user->id)->where('currency_code','USD')->value('id');
 $copy=['domains_domains'=>$raw('domains_domains',$late->domain_id),'services'=>$raw('services',$late->service_id),'invoices'=>$raw('invoices',$late->invoice_id),'invoice_items'=>$raw('invoice_items',$late->invoice_item_id),'domains_operations'=>$raw('domains_operations',$late->id)];
 $properties=DB::table('properties')->where('model_type',(new Service)->getMorphClass())->where('model_id',$late->service_id)->orderBy('id')->get()->map(static fn($p)=>array_diff_key((array)$p,['id'=>1]));
+$notes=DB::table('adjustment_notes')->where('invoice_id',$late->invoice_id)->get()->map(static fn($n)=>array_diff_key((array)$n,['id'=>1]));
 $tables=['domains_domains','services','invoices','invoice_items','invoice_transactions','domains_operations'];$ids=array_map(static fn(string $table):int=>(int)DB::table($table)->max('id'),$tables);
-$batch=array_fill_keys([...$tables,'properties'],[]);$settled=[];
+$batch=array_fill_keys([...$tables,'properties','adjustment_notes'],[]);$settled=[];
 $copiedHolding=clone $lateOp->domain;
 $copiedOperation=clone $lateOp;
 $snapshot=$copiedHolding->snapshot;
 $policy=$copiedOperation->policy;
 for($i=1;$i<=110;$i++){
-    [$domainId,$serviceId,$invoiceId,$itemId,$paidId,$opId]=array_map(static fn(int $max)=>$max+$i,$ids);$name=placeholderComFixtureName('settled-'.$i.'-placeholder.com');$settled[]=$domainId;
+    [$domainId,$serviceId,$invoiceId,$itemId,$paidId,$opId]=array_map(static fn(int $max)=>$max+$i,$ids);$paidId=$ids[4]+2*$i-1;$name=placeholderComFixtureName('settled-'.$i.'-placeholder.com');$settled[]=$domainId;
     $checkout=[...$snapshot['checkout'],'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,'name'=>$name];
     $copiedHolding->id=$domainId;
     $copiedHolding->snapshot=[...$snapshot,'checkout'=>$checkout];
@@ -178,7 +179,10 @@ for($i=1;$i<=110;$i++){
     foreach($properties as $p){$batch['properties'][]=[...$p,'model_id'=>$serviceId,...($p['key']==='domain'?['value'=>$name]:[])];}
     $batch['invoices'][]=[...$copy['invoices'],'id'=>$invoiceId,'number'=>null];
     $batch['invoice_items'][]=[...$copy['invoice_items'],'id'=>$itemId,'invoice_id'=>$invoiceId,'reference_id'=>$serviceId];
-    $batch['invoice_transactions'][]=['id'=>$paidId,'invoice_id'=>$invoiceId,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded'];
+    foreach($notes as $note){$batch['adjustment_notes'][]=[...$note,'invoice_id'=>$invoiceId,'number'=>null];}
+    $batch['invoice_transactions'][]=['id'=>$paidId,'invoice_id'=>$invoiceId,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','transaction_id'=>null,'is_credit_transaction'=>false];
+    $batch['invoice_transactions'][]=['id'=>$paidId+1,'invoice_id'=>$invoiceId,'amount'=>'-1.00','fee'=>'0.00','status'=>'succeeded',
+        'transaction_id'=>InvoiceMoney::transferKey($opId,'late:0',$creditId,[$paidId=>100]),'is_credit_transaction'=>true];
     $key='invoice-item:'.$itemId;
     $copiedOperation->policy=[...$policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($copiedHolding,$checkout)];
     $batch['domains_operations'][]=[...$copy['domains_operations'],'id'=>$opId,'operation_key'=>$key,'domain_id'=>$domainId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,

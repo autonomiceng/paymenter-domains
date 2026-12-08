@@ -36,7 +36,6 @@ app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditReject
 same(false,ReceiptReturns::settled($card->fresh()),'The late return is still pending for retry settlement');
 same('Refunded',$refundEvent($card)[0]['event']??null,'A pending late return retains the earlier completed refund');
 // Settle the later receipt as credit to prove it cannot change the earlier refund destination label.
-MoneyReceiptGateway::complete($invoice,'synthetic-late-activity:excess');
 MoneyReceiptGateway::credit($invoice,'synthetic-late-activity:excess');
 app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($card->id);
 same(true,ReceiptReturns::settled($card->fresh()),'The later return has settled');

@@ -90,7 +90,7 @@ $receipt = 'synthetic_late_lost';
 $minor = PricingRule::minor($lost->amount);
 InvoiceTransaction::create(['invoice_id'=>$lostInvoice->id, 'amount'=>$lost->amount, 'fee'=>'0.00', 'status'=>'succeeded',
     'gateway_id'=>$gateway->id, 'transaction_id'=>$receipt]);
-MoneyReceiptGateway::automatic($lostInvoice, $receipt, $minor);
+MoneyReceiptGateway::automatic($lostInvoice, $receipt, $minor,'pending');
 MoneyReceiptGateway::credit($lostInvoice, $receipt.':excess');
 $refunds->creditRejected($lost->id);
 expect(RefundPayment::retiredSettled($lost->fresh(), HoldingLocks::take($lostDomain->fresh(), advisory:true)),
@@ -98,8 +98,9 @@ expect(RefundPayment::retiredSettled($lost->fresh(), HoldingLocks::take($lostDom
 Credit::where('user_id',$user->id)->where('currency_code','USD')->update(['amount'=>'0.00']);
 MoneyReceiptGateway::$returns['stripe:dispute:synthetic_late_lost'] = ['receipt'=>$receipt, 'invoice_id'=>(int)$lostInvoice->id,
     'state'=>'lost', 'amount_minor'=>$minor, 'key'=>null];
+MoneyReceiptGateway::observe(['invoice_id'=>$lostInvoice->id,'payment_intent_id'=>$receipt,'allocation_key'=>'stripe:dispute:synthetic_late_lost','state'=>'lost','amount_minor'=>$minor]);
 $money = InvoiceMoney::project((int)$lostInvoice->id);
-same([-$minor,false], [$money['pool'],$money['ownerHold']], 'The loss creates a negative pool before discovery sets the owner hold');
+same([-$minor,true], [$money['pool'],$money['ownerHold']], 'The owner projection blocks new money immediately on a recorded loss before discovery');
 $check(!RefundPayment::retiredSettled($lost->fresh(), HoldingLocks::take($lostDomain->fresh(), advisory:true)),
     'Negative pool alone blocks retired settlement');
 DB::transaction(function() use ($lost, $lostDomain, $lostInvoice, $minor, $check): void {

@@ -18,8 +18,32 @@ $presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(
     new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices));
 $role=Role::create(['name'=>'Renewal refunds','permissions'=>['admin.domains.manage','admin.invoices.update','admin.invoice_transactions.create']]); $staff->update(['role_id'=>$role->id]);
 $credit=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
+$proofFailures=[];
+try {
+// A native cancelled bill already owns its one debt waiver.
+[$cancelledDeposit,$cancelledDomain,,$cancelledBill]=$makeRenewal(placeholderComFixtureName('refund-native-cancelled-deposit-placeholder.com'),false);
+DB::transaction(fn()=>$cancelledBill->update(['status'=>'cancelled']));
+InvoiceTransaction::create(['invoice_id'=>$cancelledBill->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);
+$refunds->creditCancelledRenewal($cancelledDeposit->id);
+$refunds->creditCancelledRenewal($cancelledDeposit->id);
+same([0.0,0.0,1],[$cancelledBill->fresh()->total,$cancelledBill->fresh()->remaining,$cancelledBill->adjustmentNotes()->count()],'Cancelled deposit returns once without a second waiver');
+
+} catch(\Throwable $e) { $proofFailures[]='Cancelled deposit: '.$e->getMessage(); }
 // Corrections do not constitute an attempt: restored signed funding may execute once with its audit retained.
 [$corrected,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-corrected-funding-placeholder.com')); $corrections=new FinancialAdjustments($clock);
+$receipt=InvoiceTransaction::where('invoice_id',$corrected->invoice_id)->sole();
+DB::beginTransaction();
+try {
+    InvoiceTransaction::create(['invoice_id'=>$corrected->invoice_id,'amount'=>'1.00','fee'=>0,'status'=>'succeeded']);
+    $beforeSeal=RenewalFunding::requireCurrent($corrected->fresh(),HoldingLocks::take($d))->seal();
+    DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'0.50']);
+    $afterSeal=RenewalFunding::requireCurrent($corrected->fresh(),HoldingLocks::take($d))->seal();
+    expect($beforeSeal!==$afterSeal,'A receipt loss invalidates a renewal seal even if the bill remains funded');
+} catch(\Throwable $e) { $proofFailures[]='Renewal seal: '.$e->getMessage(); } finally {DB::rollBack();}
+expect(!$proofFailures,implode('; ',$proofFailures));
+DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'1.00']);
+commerceReject(fn()=>DB::transaction(fn()=>RenewalFunding::requireCurrent($corrected->fresh(),HoldingLocks::take($d))));
+DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'0.00']);
 $corrections->append($staff,$corrected->id,'renew_reverse','-1.00','payment_correction');
 commerceReject(fn()=>DB::transaction(fn()=>RenewalFunding::requireCurrent($corrected->fresh(),HoldingLocks::take($d))));
 $corrections->append($staff,$corrected->id,'renew_restore','1.00','payment_correction');
@@ -347,8 +371,8 @@ foreach(['owner','gift'] as $kind){
 // Even cleared retired debt may not be replaced if staff have made its old invoice payable again.
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
 [$retired,$retiredDomain,,$retiredInvoice]=$makeRenewal(placeholderComFixtureName('renew-reopened-retired-placeholder.com'),false,1,false,static function()use($clock,$earlyTime):void{$clock->instant=$earlyTime;});
-$clock->instant=$earlyTime;$retiredInvoice->update(['status'=>'cancelled']);$cycles->closeEarlyUnpaid($retiredDomain->id);
-$reopened=$retiredInvoice->fresh();DB::table('invoices')->where('id',$reopened->id)->update(['status'=>'pending']); // Retained inconsistent predecessor, not an admitted native reopen.
+$clock->instant=$earlyTime;DB::transaction(fn()=>$retiredInvoice->update(['status'=>'cancelled']));$cycles->closeEarlyUnpaid($retiredDomain->id);
+$reopened=$retiredInvoice->fresh();DB::table('invoices')->where('id',$reopened->id)->update(['status'=>'pending']);
 commerceReject(fn()=>$billing->invoice($retiredDomain->id,$user));
 same(['pending',1],[$reopened->fresh()->status,$retiredDomain->operations()->where('action','renew')->count()],'A payable predecessor cannot be replaced');
 // An exact original-method return releases the same cycle only after its matched reversal settles.
@@ -374,8 +398,8 @@ foreach(['credited','pending','review','credit_row','partial_return','changed_re
     DB::beginTransaction();
     try {
         if(in_array($change,['credited','pending','review'],true)){ReplacementReceiptGateway::$ledger[0]['state']=$change;}
-        elseif($change==='credit_row'){DB::table('invoice_transactions')->where('transaction_id',MoneyReceiptGateway::$returns[$key]['key'])->update(['is_credit_transaction'=>true]);}
-        elseif($change==='partial_return'){DB::table('invoice_transactions')->where('transaction_id',MoneyReceiptGateway::$returns[$key]['key'])->update(['amount'=>'-0.50']);}
+        elseif($change==='credit_row'){DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'0.00']);}
+        elseif($change==='partial_return'){DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'0.50']);}
         elseif($change==='changed_receipt'){DB::table('invoice_transactions')->where('id',$receipt->id)->update(['transaction_id'=>'changed_receipt']);}
         else{InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);}
         $locks=ReplacementReceiptGateway::$locks;commerceReject(fn()=>$billing->requestOptions($returnedDomain));
@@ -402,7 +426,7 @@ $review=static function($op,$domain)use($staff,$clock):void {
     (new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$domain->id,$op->id,'replacement',$ticket,'Review full returned renewal');
 };
 commerceReject(fn()=>$review($returned,$returnedDomain));
-MoneyReceiptGateway::complete($returnedInvoice,$key);MoneyReceiptGateway::credit($returnedInvoice,$key);MoneyReceiptGateway::$outcome='refunded';
+MoneyReceiptGateway::credit($returnedInvoice,$key);MoneyReceiptGateway::$outcome='refunded';
 same($before+PricingRule::minor($returned->amount),$credit(),'All mixed shares have returned as credit');
 $finance=nativeFinancialSnapshot($returned);$review($returned,$returnedDomain);
 same($staff->id,$returned->fresh()->policy['renewal_replacement']['actor_id'],'Staff approves the full mixed return');
@@ -414,7 +438,7 @@ same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Mixed re
 [$fallback,$fallbackDomain,,$fallbackInvoice]=$makeRenewal(placeholderComFixtureName('renew-fallback-replace-placeholder.com'),false);
 InvoiceTransaction::create(['invoice_id'=>$fallbackInvoice->id,'amount'=>$fallback->amount,'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_fallback_replacement']);
 $fallback->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);MoneyReceiptGateway::$outcome='pending';$refunds->refundHeld($staff,$fallback->id,'service_cancelled');
-$key=$fallback->fresh()->funding['refund']['allocations'][0]['key'];MoneyReceiptGateway::complete($fallbackInvoice,$key);MoneyReceiptGateway::credit($fallbackInvoice,$key);MoneyReceiptGateway::$outcome='refunded';
+$key=$fallback->fresh()->funding['refund']['allocations'][0]['key'];MoneyReceiptGateway::credit($fallbackInvoice,$key);MoneyReceiptGateway::$outcome='refunded';
 $owned=\App\Models\Credit::where('user_id',$fallbackInvoice->user_id)->where('currency_code','USD')->sole();$owned->update(['currency_code'=>'EUR']);
 commerceReject(fn()=>$review($fallback,$fallbackDomain));$owned->update(['currency_code'=>'USD']);$review($fallback,$fallbackDomain);
 same($staff->id,$fallback->fresh()->policy['renewal_replacement']['actor_id'],'Only the customer\'s own fallback credit permits replacement');
@@ -436,6 +460,7 @@ $dispute=['kind'=>'dispute','id'=>'dp_domains','status'=>'lost','needs_review'=>
     'amount_minor'=>100,'credited_minor'=>0,'credit_balance_minor'=>0,'next_step'=>'Review the invoice and credit history.'];
 // AE keeps the earlier failed refunds; the same dispute observed twice appears once.
 ReplacementReceiptGateway::$observations['pi_domains_reversed'][]=$dispute;ReplacementReceiptGateway::$observations['pi_domains_reversed'][]=$dispute;
+MoneyReceiptGateway::observe([...$dispute,'allocation_key'=>'stripe:dispute:'.$dispute['id'],'state'=>'lost']);
 $before=$nativeMoney();$services=\App\Models\Service::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all();$operations=Operation::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all();
 $reversals=array_values(array_filter(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($reversedInvoice),fn($r)=>$r['kind']==='dispute'));
 same(1,count($reversals),'Repeated receipt observations appear once in staff context');

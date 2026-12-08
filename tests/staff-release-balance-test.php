@@ -240,10 +240,18 @@ $cases = [
             if($fault==='configuration'){App\Models\Server::whereKey($changed->server_id)->update(['enabled'=>false]);}
             if($fault==='setup'){\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$changed->update(['payload'=>[...$savedPayload,'setup_required'=>true]]));}
             $changed=$changed->fresh();
+            if($fault==='payment'){
+                $advance(900);$registrar->funds='100.00';
+                expect(BalanceRetries::candidate($changed),'Additional payment preserves covered balance readmission');
+                $reviewWork->operation((int)$changed->id);
+                $sent=$lowEngine->execute($changed->id);$lowEngine->execute($changed->id);
+                same([$before+1,$saved,$saved],[$writer->calls,$sent->acquisitionAttempt()->claimFunding(),$sent->acquisitionAttempt()->sealFunding()],'Covered changed money sends once with original claim and seal');
+                $registrar->funds='1.00';continue;
+            }
             expect(!\Paymenter\Extensions\Servers\Domains\Services\BalanceRetries::candidate($changed),'Changed '.$fault.' proof is not an automatic-send candidate');
             $advance(900);
             $reads=count(FakeRegistrar::$readClaims);$reviewWork->operation((int)$changed->id);$changed=$changed->fresh();
-            $code=match($fault){'payment','missing_claim'=>'balance_retry_funding_changed','authority','legacy_authority','configuration'=>'balance_retry_authority_changed','setup'=>'balance_retry_setup_changed'};
+            $code=match($fault){'missing_claim'=>'balance_retry_funding_changed','authority','legacy_authority','configuration'=>'balance_retry_authority_changed','setup'=>'balance_retry_setup_changed'};
             same($code,$changed->safe_code,'Changed '.$fault.' has an actionable hold');
             $retryDue=\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult::continuation($changed)->dueAt;
             expect($retryDue>$clock->now()->getTimestamp()&&$retryDue<=$clock->now()->getTimestamp()+21600,'Refused proof has a bounded later local check');
@@ -253,7 +261,7 @@ $cases = [
             if($fault!=='missing_claim'){same($saved,$changed->acquisitionAttempt()->claimFunding(),'Review never replaces original funding proof');}
             Auth::setUser($staff);$notice=RequestFacts::notice($changed);expect(!str_contains(json_encode($notice),'automatically'),'Review never promises an automatic send');
             $open($changed)->assertActionHidden('release')->assertActionVisible('refund')->assertDontSee('It will send automatically');
-            if($fault==='payment'||$fault==='missing_claim'){
+            if($fault==='missing_claim'){
                 same('invoice',$notice['link'],'Payment review opens the invoice');
                 $refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);$balanceBefore=$credit();
                 $refunds->refundHeld($staff,(int)$changed->id,'changed_payment_proof');

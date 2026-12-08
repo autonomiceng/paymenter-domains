@@ -50,6 +50,7 @@ DB::table('invoice_transactions')->where('invoice_id',$pendingOp->invoice_id)->u
 $pendingInvoice=Invoice::findOrFail($pendingOp->invoice_id);
 LostHoldGateway::$ledger=[['invoice_id'=>(int)$pendingInvoice->id,'user_id'=>(int)$pendingInvoice->user_id,'currency'=>$pendingInvoice->currency_code,
     'payment_intent_id'=>'synthetic_pending_hold','allocation_key'=>'stripe:dispute:synthetic_pending','state'=>'lost','amount_minor'=>100]];
+MoneyReceiptGateway::observe(LostHoldGateway::$ledger[0]);
 foreach(['account_money_hold','dispute_recovery'] as $code){DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key($code,'synthetic_pending'),
     'domain_id'=>$pendingOp->domain_id,'operation_id'=>$pendingOp->id,'generation'=>$pendingOp->authority_generation,'code'=>$code,'first_seen'=>1,'last_seen'=>1]);}
 $holdKey=DisputeRecoveries::key('account_money_hold','synthetic_pending');$holdEvidence=new ReflectionMethod(AccountMoneyHolds::class,'evidence');
@@ -100,5 +101,5 @@ $lostAct=static function()use($pendingOp,$staff):bool {
 };
 same(true,$lostAct(),'A lost dispute needs review while its account hold is open');
 LostHoldGateway::$locks=0; AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',$holdKey)->value('id'));
-same([false,1],[$lostAct(),LostHoldGateway::$locks],'Release reads the locked ledger once and the subsequent request needs no dispute review');
+same([false,2],[$lostAct(),LostHoldGateway::$locks],'Release reads the locked posting facts and ledger once each and the subsequent request needs no dispute review');
 $nativeSuccessful=true;

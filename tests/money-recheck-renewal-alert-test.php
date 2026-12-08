@@ -63,7 +63,7 @@ $op=$op->fresh();
 same(['rejected','refund_approved',true],[$op->state,$op->safe_code,RegistrarAnswers::unprocessed($op,$domain->fresh())],'Audited final no-order answer closes renewal');
 same(true,OperationTerminalProof::safe($op,$domain->fresh()),'Terminal proof independently accepts the final answer');
 $rows=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->get();
-same([PricingRule::minor($op->amount),-PricingRule::minor($op->amount)],$rows->map(fn($r)=>PricingRule::minor($r->amount))->all(),'No later payment exists');
+same([PricingRule::minor($op->amount)],[...$rows->map(fn($r)=>PricingRule::minor($r->refunded_amount))],'No later payment exists');
 $record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($domain->fresh()),(int)$op->invoice_id));
 same([0,true,['refunded']],[$record['pool'],$record['settled'],array_column($record['ledger'],'state')],'Invoice money record proves fully settled return');
 $money=$nativeMoney();$scan();$first=$open()->count();$scan();$second=$open()->count();

@@ -13,6 +13,12 @@ $role = Role::create(['name'=>'Refund staff','permissions'=>['admin.domains.mana
 $staff = commerceUser(); $staff->update(['role_id'=>$role->id]);
 $credit = static fn () => PricingRule::minor((string) (Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount') ?? '0.00'));
 $ledger = static fn () => array_map(static fn ($t) => DB::table($t)->orderBy('id')->get()->map(static fn ($row) => (array) $row)->all(), ['invoices','invoice_items','invoice_transactions']);
+$returnedHistory=static function($old,$op)use($ledger):void {
+    $actual=$ledger();$transfer=array_pop($actual[2]);
+    same($old,$actual,'Original native invoice, items and payments retained');
+    same([-PricingRule::minor($op->amount),true],[PricingRule::minor($transfer['amount']),(bool)$transfer['is_credit_transaction']],'Signed credit movement');
+    same(-PricingRule::minor($op->amount),PricingRule::minor(App\Models\Invoice::findOrFail($op->invoice_id)->adjustmentNotes()->sole()->amount),'Exact debt waiver');
+};
 $held = static function (string $name, bool $paid = true) use ($new) { $op=$new($name,$paid); $op->update(['state'=>'held','safe_code'=>'staff_review']); return $op->fresh(); };
 $op=$held('refund-held-placeholder.com'); $before=$credit(); $history=$ledger();
 foreach ([[],['admin.domains.manage'],['admin.invoices.update']] as $permissions) {
@@ -26,7 +32,7 @@ commerceReject(fn () => $adjustments->append($staff,$op->id,'native_right','-1.0
 commerceReject(fn () => $refunds->refundHeld($user,$op->id,'customer_cancelled'));
 commerceReject(fn () => $refunds->refundHeld($staff,$op->id,'no'));
 same(['amount'=>$op->amount,'currency'=>'USD'],$refunds->refundHeld($staff,$op->id,'customer_cancelled'),'Exact held paid line credit');
-same($before+PricingRule::minor($op->amount),$credit(),'Account credit exact'); same($history,$ledger(),'Native financial history unchanged');
+same($before+PricingRule::minor($op->amount),$credit(),'Account credit exact'); $returnedHistory($history,$op);
 same('cancelled',Service::find($op->service_id)->status,'Unsent acquisition cancels only its service');
 same($op->domain->domain,$op->domain->fresh()->reservation_name,'Refund retains name reservation');
 same($staff->id,$op->fresh()->funding['refund']['actor_id'],'Staff audit retained');
@@ -107,7 +113,25 @@ App\Models\InvoiceItem::withoutEvents(fn () => App\Models\InvoiceItem::create(['
 commerceReject(fn () => $refunds->refundHeld($staff,$mixed->id,'customer_cancelled'));
 InvoiceTransaction::create(['invoice_id'=>$mixed->invoice_id,'amount'=>'12.00','fee'=>'0.00','status'=>'succeeded']);
 $before=$credit();$history=$ledger(); $refunds->refundHeld($staff,$mixed->id,'customer_cancelled');
-same($before+PricingRule::minor($mixed->amount),$credit(),'Overpayment/mixed invoice credits only own line'); same($history,$ledger(),'Mixed invoice preserved');
+same($before+PricingRule::minor($mixed->amount),$credit(),'Overpayment/mixed invoice credits only own line'); $returnedHistory($history,$mixed);
+// Active invoice-level notes reduce each line proportionally, including a single adjusted line.
+$actual=$expected=[];
+foreach([false,true] as $mixedNote){
+    $op=$held('refund-note-'.(int)$mixedNote.'-placeholder.com',false); $bill=App\Models\Invoice::findOrFail($op->invoice_id); $line=PricingRule::minor($op->amount);
+    if($mixedNote){$bill->items()->create(['quantity'=>1,'price'=>$op->amount,'description'=>'Kept charge']);}
+    $bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','status'=>'active','description'=>'Invoice discount']);
+    $waiver=$line-($mixedNote?100:200); App\Helpers\ExtensionHelper::addPayment($bill,null,($mixedNote?2*$line:PricingRule::minor($bill->fresh()->total))/100); $before=$credit();
+    try{$refunds->refundHeld($staff,$op->id,'customer_cancelled'); $funding=$op->fresh()->funding; $refunds->creditRejected($op->id);
+        $actual[]=[ $credit()-$before,$funding['waiver_minor']??null,PricingRule::minor($bill->adjustmentNotes()->findOrFail($funding['waiver_note'])->amount),PricingRule::minor($bill->fresh()->total),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),$funding===$op->fresh()->funding];
+    }catch(DomainException $e){$actual[]=$e->getMessage();}
+    $expected[]=[$waiver,$waiver,-$waiver,$mixedNote?$waiver:0,$mixedNote?-200:0,2,true];
+}
+$op=$held('refund-paid-debit-placeholder.com',true);$bill=App\Models\Invoice::findOrFail($op->invoice_id);$before=$credit();
+$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']);
+try{$refunds->refundHeld($staff,$op->id,'customer_cancelled');$refunds->creditRejected($op->id);$actual[]=['rejected',$op->fresh()->state,$credit()-$before];}
+catch(DomainException $e){$actual[]=$e->getMessage();}
+$expected[]=['rejected','rejected',PricingRule::minor($op->amount)];
+same($expected,$actual,'Discounted and overpaid lines return only their waiver; later debit does not stop proved-unsent paid closure: '.json_encode($actual));
 // Mixed native two-domain invoice: a refund/authorization freezes adjustments through every sibling.
 $cart=commerceCart($user); commerceAdd($cart,$product,placeholderComFixtureName('refund-peer-a-placeholder.com')); commerceAdd($cart,$product,placeholderComFixtureName('refund-peer-b-placeholder.com'));
 commerceCheckout($user,$cart);
@@ -147,10 +171,12 @@ $key=array_key_last(MoneyReceiptGateway::$returns);$sends=MoneyReceiptGateway::$
 MoneyReceiptGateway::$returns[$key]['state']='review';
 $returnState=static fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::allocations($original->fresh())[0][1]['state'];
 $refunds->creditRejected($original->id);same('review',$returnState(),'Disputed late failure remains visible without another payment');
-$negative=InvoiceTransaction::where('transaction_id',MoneyReceiptGateway::$returns[$key]['key'])->sole();$nativeReturn=$negative->getAttributes();
-commerceReject(fn()=>$negative->update(['is_credit_transaction'=>true]));
+$receipt=InvoiceTransaction::where('transaction_id','receipt_synthetic_original')->sole();
+same(PricingRule::minor($original->amount),PricingRule::minor($receipt->refunded_amount),'Confirmed cash is projected on the receipt');
+commerceReject(fn()=>$receipt->update(['refunded_amount'=>'0.00']));
 MoneyReceiptGateway::credit(App\Models\Invoice::findOrFail($original->invoice_id),$key);
-$afterReturn=$negative->fresh()->getAttributes();same($nativeReturn,array_replace($afterReturn,['is_credit_transaction'=>$nativeReturn['is_credit_transaction']]),'Owned event-free reclassification changes only its flag while the general financial guard remains active');
+$negative=InvoiceTransaction::where('transaction_id',MoneyReceiptGateway::$returns[$key]['key'])->sole();
+same([0,-PricingRule::minor($original->amount),true],[PricingRule::minor($receipt->fresh()->refunded_amount),PricingRule::minor($negative->amount),(bool)$negative->is_credit_transaction],'Failed cash return becomes one signed credit transfer');
 $refunds->creditRejected($original->id);same('credited',$returnState(),'Gateway credit replaces the refunded outcome without a new payment');
 same($sends,MoneyReceiptGateway::$sends,'Late refund failure never allocates another return');
 $before+=PricingRule::minor($original->amount);$refunds->creditRejected($original->id);same($before,$credit(),'Gateway fallback is retained once, without a Domains credit');

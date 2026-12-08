@@ -7,6 +7,7 @@ declare(strict_types=1);
 $runtime=getenv('RECEIPT_RUNTIME')?:dirname(__DIR__,2);
 $deferDomainsBootstrap=true;require $runtime.'/tests/Support/mariadb-bootstrap.php';
 require $runtime.'/tests/Support/commerce.php';require $runtime.'/tests/Support/native-commerce.php';
+require_once $runtime.'/tests/Support/money-receipt.php';
 PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
 use App\Helpers\ExtensionHelper;
 use App\Models\{AdjustmentNote,Credit,Invoice,InvoiceTransaction,User};
@@ -40,7 +41,7 @@ if($phase==='seed'){
         commerceCheckout($customer,$cart)->assertHasNoErrors();
         $op=Domain::where('domain',placeholderComFixtureName('receipt-'.$kind.'-placeholder.com'))->sole()->operations()->sole();
         receiptRenewalSeed($op);
-        if(in_array($kind,['other-receipt','checkout-receipt'],true)){DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'cancelled']);}
+        if(in_array($kind,['other-receipt','checkout-receipt'],true)){DB::transaction(fn()=>Invoice::findOrFail($op->invoice_id)->update(['status'=>'cancelled']));}
         $ids[$kind]=(int)$op->id;
     }
     file_put_contents($root.'/ids.json',json_encode($ids,JSON_THROW_ON_ERROR));
@@ -103,7 +104,7 @@ if($phase==='receipt'){
             if(mariadbClock()>$end){throw new RuntimeException('The other writer neither waited nor finished.');}usleep(100000);
         }
     });
-    $error=null;$inCore=true;$amount=$gate?$op->amount:'1.00';
+    $error=null;$payment=null;$inCore=true;$amount=$gate?$op->amount:'1.00';
     if($gate){same((int)$op->invoice_id,(int)Invoice::max('id'),'Gate receipt starts on the latest invoice');}
     if($gate&&$rc){
         // At READ COMMITTED the core view must include a debit committed after its first read.
@@ -111,10 +112,10 @@ if($phase==='receipt'){
         $amount=PricingRule::decimal(PricingRule::minor($op->amount)+100);
         Event::listen(\App\Events\Invoice\Paid::class,static function($e)use(&$paidRemaining):void{$paidRemaining=(float)$e->invoice->remaining;});
     }
-    try{ExtensionHelper::addPayment((int)$op->invoice_id,null,$amount,'0.00','receipt-lock-'.$name);if($gate&&$rc){DB::commit();}}
+    try{$payment=ExtensionHelper::addPayment((int)$op->invoice_id,null,$amount,'0.00','receipt-lock-'.$name);if($gate&&$rc){DB::commit();}}
     catch(Throwable $e){if($gate&&$rc&&DB::transactionLevel()){DB::rollBack();}$error=$contention($e);}
     finally{if($gate){$signal('gate-done');}}
-    $receipts=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('status','succeeded')->count();
+    $receipts=InvoiceTransaction::where('invoice_id',$op->invoice_id)->whereKey($payment?->id)->where('status','succeeded')->where('transaction_id','receipt-lock-'.$name)->count();
     $state=$op->fresh()->state;$closed=$state==='rejected';$bill=Invoice::findOrFail($op->invoice_id);$status=$bill->status;$cancelled=$status==='cancelled';$credited=$cash()-$before;
     $repeatRefused=false;
     if($closed){
@@ -130,7 +131,9 @@ if($phase==='receipt'){
         ? $status==='paid'&&(float)$bill->remaining===0.0&&$state==='awaiting_payment'&&$credited===0&&$terminalRows===0&&!$waited
             &&$lockTables===['invoices']&&(!$rc||$paidRemaining===0.0)&&is_file($root.'/'.$name.'-gate-item')
         : $cancelled&&$closed&&$credited===100&&$repeatRefused&&$terminalRows===1&&$domainsLocks===0;
-    $complete=!$armed&&$error===null&&$receipts===1&&$ownerLocks===0&&$connections===0&&$spy->opened===0&&DB::transactionLevel()===0&&$outcome;
+    $return=$gate||!$payment?null:MoneyReceiptGateway::signedCredit($op,'late:0',[$payment->id=>100]);
+    $ids=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->pluck('id')->all();
+    $complete=!$armed&&$error===null&&$receipts===1&&$ids===($gate?[$payment?->id]:[$payment?->id,$return?->id])&&$ownerLocks===0&&$connections===0&&$spy->opened===0&&DB::transactionLevel()===0&&$outcome;
     echo json_encode(['complete'=>$complete,'case'=>$case,'phase'=>$phase,'error'=>$error,'owner_locks'=>$ownerLocks,'domains_locks'=>$domainsLocks,
         'receipts'=>$receipts,'status'=>$status,'cancelled'=>$cancelled,'closed'=>$closed,'credited'=>$credited,'terminal_rows'=>$terminalRows,
         'lock_tables'=>$lockTables,'paid_remaining'=>$paidRemaining,'connections'=>$connections+$spy->opened,'read_committed'=>$rc,

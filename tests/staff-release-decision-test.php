@@ -33,6 +33,7 @@ $rows=[
     'queued request'=>[$row('staff_review_required',['state'=>'queued']),ReleaseRefusal::OriginalRecovery],
     'privacy purchase'=>[$row('staff_review_required',[],'privacy_purchase'),ReleaseRefusal::OriginalRecovery],
     'changed balance retry proof'=>[$row('balance_retry_funding_changed',['balanceReview'=>'balance_retry_funding_changed','balanceRetry'=>true]),ReleaseRefusal::PurchaseProof],
+    'expired money hold with exact unsent proof'=>[$row('invoice_unpaid',['purchaseRefused'=>true]),ReleaseProof::Unsent],
     'matching balance retry proof'=>[$row('balance_retry_funding_changed',['balanceRetry'=>true]),ReleaseProof::BalanceRetry],
     'balance retry after a shortfall'=>[$row('registrar_balance_insufficient',['balanceRetry'=>true,'testCallRetry'=>true]),ReleaseProof::BalanceRetry],
     'blocked contact step'=>[$row('processing',['contactBlocked'=>'Contact creation is off.','contactRetry'=>true]),ReleaseRefusal::ContactStep],
