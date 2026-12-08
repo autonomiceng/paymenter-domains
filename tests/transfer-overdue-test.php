@@ -101,8 +101,9 @@ $r = $restart->run($op->id);
 $now = $clock->now()->getTimestamp();
 same($expected($now, 'incomplete', $now+86400, null), $view($r, $now), 'A partial pass spends the day and retries automatically');
 $clock->instant = $clock->now()->modify('+1 day');
+App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-1.00','fee'=>'0.00','status'=>'succeeded']);
 $r = $restart->run($op->id);
-same('succeeded', $r->state, 'Late completion requires matching ownership, term and charge');
+same('succeeded', $r->state, 'Late completion after loss requires matching ownership, term and charge');
 same($sent, $state->calls, 'Follow-up never resends a transfer');
 
 $op = $pending('overdue-outage');
@@ -113,9 +114,11 @@ same($expected($clock->now()->getTimestamp(), 'unavailable', null, 'transfer_sta
 same(null, $refunds->creditRejected($r->id), 'An outage cannot authorize credit');
 
 $op = $pending('overdue-funding');
-DB::table('invoice_transactions')->where('invoice_id', $op->invoice_id)->increment('amount', 1);
+$payment = App\Models\InvoiceTransaction::where('invoice_id', $op->invoice_id)->sole();
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['status'=>'failed']);
+App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$payment->amount,'fee'=>'0.00','status'=>'succeeded']);
 $r = $restart->run($op->id);
-same([], $observe->calls, 'A still-paid invoice with a changed funding receipt cannot authorize an overdue read');
+same([], $observe->calls, 'A fully funded invoice with a replaced original payment cannot authorize an overdue read');
 same('transfer_authority_changed', $view($r, $clock->now()->getTimestamp())['stop_reason'], 'Changed funding stops the timer');
 
 $op = $pending('overdue-rejection');
