@@ -35,9 +35,8 @@ final class NativeDomainGuard
         foreach ([InvoiceTransaction::class, AdjustmentNote::class] as $model) {
             $model::saving(static function ($row): void {
                 if (DB::transactionLevel() && !StripeGateway::paidGateBooted() && Operation::where('invoice_id',$row->invoice_id)->exists()) {
-                    // HoldingLocks: customer, invoices/items, holdings/operations, payments last. Core joins at this invoice
-                    // before the child write, never locking customer or operation rows. Only Paid also locks current items,
-                    // notes, transactions and gateway evidence under the invoice lock (core may have an older snapshot).
+                    // HoldingLocks: customer, invoices/items, holdings/operations, payments last. Core joins at invoices PK
+                    // before child write; Paid then locks invoice_items, adjustment_notes, invoice_transactions PKs, never shared rows.
                     // A terminal read needs no lock: even an older view of Paid or Cancelled cannot become payable.
                     $query = Invoice::whereKey($row->invoice_id)->useWritePdo();
                     $invoice = $query->firstOrFail();
@@ -149,10 +148,21 @@ final class NativeDomainGuard
         }
         if ($invoice->status !== 'cancelled' && !DB::transactionLevel()) { self::refuseStatus('Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
         if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return; }
-        foreach (['items','adjustmentNotes','transactions'] as $relation) {
-            $rows = $current->{$relation}()->orderBy('id')->lockForUpdate()->get(); $current->setRelation($relation,$rows); $invoice->setRelation($relation,$rows);
-        }
-        if (StripeGateway::paidOwnerPresent($current)) { self::refuseStatus('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
+        // The parent FK lock excludes new foreign children. Discover committed IDs and our uncommitted inserts
+        // on a separate nonlocking read view; never take money values from it or trust an old core snapshot.
+        $db=DB::connection(); $read=in_array($db->getDriverName(),['mysql','mariadb'],true)?app('db.factory')->make([...$db->getConfig(),'options'=>array_replace($db->getConfig('options')??[],[\PDO::ATTR_PERSISTENT=>false]),'isolation_level'=>'READ COMMITTED']):null;
+        try {
+            if (StripeGateway::paidOwnerPresent($current) || ($read && StripeGateway::paidOwnerPresent($current,$read))) { self::refuseStatus('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
+            foreach (['items','adjustmentNotes','transactions'] as $name) {
+                $relation=$current->{$name}(); $ids=$read?collect():$relation->pluck('id');
+                if($read){foreach(['READ COMMITTED','READ UNCOMMITTED'] as $level){
+                    $read->statement('SET SESSION TRANSACTION ISOLATION LEVEL '.$level); $ids=$ids->merge($read->table($relation->getRelated()->getTable())->useWritePdo()->where('invoice_id',$current->id)->pluck('id'));
+                }}
+                $rows=$relation->getRelated()->newCollection();
+                foreach($ids->unique()->sort() as $id){$row=$relation->getRelated()->newQuery()->whereKey($id)->lockForUpdate()->first();if($row && (int)$row->invoice_id===(int)$current->id){$rows->push($row);}}
+                $current->setRelation($name,$rows);$invoice->setRelation($name,$rows);
+            }
+        } finally { $read?->disconnect(); }
         if ($current->remaining > 0) { self::refuseStatus('Payments do not cover this invoice. Record the remaining payment or reconcile its payment history.'); }
     }
 
