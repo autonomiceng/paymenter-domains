@@ -26,17 +26,18 @@ $make=static function(int $owner,string $mode)use($rows,$seed,$seedDomain,$inser
  $orderId=$insert('orders',$rows['orders'],['user_id'=>$owner]);
  $serviceId=$insert('services',$rows['services'],['user_id'=>$owner,'order_id'=>$orderId,'status'=>$closed?'cancelled':'pending']);
  $insert('properties',$rows['property'],['model_id'=>$serviceId,'value'=>$name]);
- $invoiceId=$insert('invoices',$rows['invoices'],['user_id'=>$owner,'number'=>null,'status'=>$closed?'cancelled':'paid']);
+ $invoiceId=$insert('invoices',$rows['invoices'],['user_id'=>$owner,'number'=>null,'status'=>$closed?'pending':'paid']);
  $itemId=$insert('invoice_items',$rows['items'],['invoice_id'=>$invoiceId,'reference_id'=>$serviceId]);
+ if($closed){DB::transaction(fn()=>Invoice::findOrFail($invoiceId)->update(['status'=>'cancelled']));}
  $c=[...$seedDomain->snapshot['checkout'],'user_id'=>$owner,'order_id'=>$orderId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,'name'=>$name];
  $d=clone $seedDomain;$d->setRawAttributes($rows['domains']);
  $d->forceFill(['user_id'=>$owner,'service_id'=>$serviceId,'domain'=>$name,'reservation_name'=>$closed?null:$name,'status'=>$closed?'cancelled':'registration_pending','snapshot'=>[...$seedDomain->snapshot,'checkout'=>$c]]);
  $domainId=$insert('domains_domains',$d->getAttributes());
  $d->id=$domainId;
- $paymentId=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$invoiceId,'amount'=>$seed->amount,'fee'=>'0.00','status'=>'succeeded']);
+ DB::table('invoice_transactions')->insert(['invoice_id'=>$invoiceId,'amount'=>$seed->amount,'fee'=>'0.00','status'=>'succeeded']);
  $op=clone $seed;$op->setRawAttributes($rows['operations']);
  $op->forceFill(['operation_key'=>$key,'domain_id'=>$domainId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,'state'=>'rejected','safe_code'=>$closed?UnpaidAcquisitionProof::CODE:'refund_approved','completed_at'=>$clock->now(),'policy'=>[...$seed->policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($d,$c)]]);
- $op->forceFill(['funding'=>$mode==='closed_settled'?['late_credits'=>[['payments'=>[['id'=>$paymentId,'amount_minor'=>PricingRule::minor($op->amount)]],'amount'=>$op->amount,'currency'=>'USD','to'=>'account_credit','credit_id'=>null,'at'=>$clock->now()->format(DATE_ATOM)]]]:[]]);
+ $op->forceFill(['funding'=>[]]);
  $persisted=Operation::findOrFail($insert('domains_operations',$op->getAttributes()));
  DB::transaction(static function () use ($closed, $persisted, $clock): void {
      if (!$closed) {
@@ -55,53 +56,16 @@ const MONEY_SCALE_ROWS = 4;
 const MONEY_SCALE_STATEMENTS = 100;
 const MONEY_SCALE_PAGE_STATEMENTS = 20;
 const MONEY_SCALE_ROW_STATEMENTS = 10;
-// Frozen complete-pass and per-decision SQL ceilings, originally measured at 11ed0dd8.
-// The optional research matrix uses the same process: only the first N5/C1 refund is cold.
+// Measured per decision, per cursor page (excluding position SQL), and per nonempty inspection page.
 const MONEY_SCALE_SQL_CEILINGS = [
-    'refund:fresh:N5:C1' => [298, 61], // re-frozen at 1f6e4bc9: #584 added one statement to the cold first refund
-    'refund:settled:N5:C1' => [201, 40],
-    'closed:fresh:N5:C1' => [225, 44],
-    'closed:settled:N5:C1' => [269, 53],
-    'refund:fresh:N15:C1' => [886, 59],
-    'refund:settled:N15:C1' => [601, 40],
-    'closed:fresh:N15:C1' => [665, 44],
-    'closed:settled:N15:C1' => [799, 53],
-    'refund:fresh:N5:C2' => [591, 59],
-    'refund:settled:N5:C2' => [401, 40],
-    'closed:fresh:N5:C2' => [445, 44],
-    'closed:settled:N5:C2' => [534, 53],
-    'refund:fresh:N5:C4' => [1181, 59],
-    'refund:settled:N5:C4' => [801, 40],
-    'closed:fresh:N5:C4' => [884, 44],
-    'closed:settled:N5:C4' => [1064, 53],
-    'refund:fresh:N20:C1' => [1181, 59],
-    'refund:settled:N20:C1' => [801, 40],
-    'closed:fresh:N20:C1' => [884, 44],
-    'closed:settled:N20:C1' => [1064, 53],
-    'refund:fresh:N20:C2' => [2361, 59],
-    'refund:settled:N20:C2' => [1601, 40],
-    'closed:fresh:N20:C2' => [1764, 44],
-    'closed:settled:N20:C2' => [2124, 53],
-    'refund:fresh:N20:C4' => [4721, 59],
-    'refund:settled:N20:C4' => [3201, 40],
-    'closed:fresh:N20:C4' => [3524, 44],
-    'closed:settled:N20:C4' => [4244, 53],
-    'refund:fresh:N50:C1' => [2951, 59],
-    'refund:settled:N50:C1' => [2001, 40],
-    'closed:fresh:N50:C1' => [2204, 44],
-    'closed:settled:N50:C1' => [2654, 53],
-    'refund:fresh:N50:C2' => [5901, 59],
-    'refund:settled:N50:C2' => [4001, 40],
-    'closed:fresh:N50:C2' => [4408, 44],
-    'closed:settled:N50:C2' => [5308, 53],
-    'refund:fresh:N50:C4' => [11802, 59],
-    'refund:settled:N50:C4' => [8002, 40],
-    'closed:fresh:N50:C4' => [8812, 44],
-    'closed:settled:N50:C4' => [10612, 53],
+    'refund:fresh' => [75, 1, 0], // Locked debt, one numbered credit note, signed transfer, native settlement events.
+    'refund:settled' => [44, 1, 0], // Current note, peer postings, owner hold and gateway availability proof.
+    'closed:fresh' => [46, 2, 0], // Current note and gateway availability, signed transfer and native settlement.
+    'closed:settled' => [50, 2, 9], // Current note and gateway availability; batched inspection reads item/note evidence.
 ];
 const MONEY_SCALE_HISTORY_CEILINGS = [
-    'refund:fixed-target' => [[40, 1, 1, 1], [40]],
-    'closed:fixed-target' => [[53, 1, 1, 2], [53]],
+    'refund:fixed-target' => [[44, 1, 1, 2], [44]], // original payment and its signed local credit
+    'closed:fixed-target' => [[50, 1, 1, 2], [50]],
 ];
 final class MoneyScaleMeter
 {
@@ -158,9 +122,8 @@ $measure = static function(string $label, array $ops, array $required, Closure $
     try { [$result, $pages] = $run(); }
     finally { MoneyScaleMeter::$active = false; }
     $counts = MoneyScaleMeter::$total; $decisions = MoneyScaleMeter::$decisions;
-    [$passCeiling, $decisionCeiling] = MONEY_SCALE_SQL_CEILINGS[$label];
-    // Fresh refund and closed decisions discover the AE gateway once per decision, not per history row.
-    if (str_contains($label, ':fresh:')) { $passCeiling += count($ops); $decisionCeiling++; }
+    [$decisionCeiling,$pageSql,$inspectionSql] = MONEY_SCALE_SQL_CEILINGS[explode(':N',$label,2)[0]];
+    $passCeiling = $decisionCeiling*count($ops) + $pageSql*$pages + $inspectionSql*(int)ceil(count($ops)/100);
     $bound(MoneyScaleMeter::$positionSql<=5*$pages+count($ops)+1,$label.':scan:sql',['actual'=>MoneyScaleMeter::$positionSql,'limit'=>5*$pages+count($ops)+1]);
     $bound($counts['sql']-MoneyScaleMeter::$positionSql <= $passCeiling, $label.':pass:sql', ['actual'=>$counts['sql'],'scan'=>MoneyScaleMeter::$positionSql,'ceiling'=>$passCeiling]);
     $seconds = (hrtime(true)-$start)/1e9;
@@ -194,7 +157,7 @@ $requiredFor = static function(array $ops): array {
             'InvoiceItem'=>DB::table('invoice_items')->where('invoice_id',$op->invoice_id)->count(),
             'InvoiceTransaction'=>DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->count()];
         same(1,$required[$op->id]['InvoiceItem'],'One exact fixture line');
-        same(1,$required[$op->id]['InvoiceTransaction'],'One exact fixture receipt');
+        same(1,DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('amount','>',0)->count(),'One exact original payment');
     }
     return $required;
 };
@@ -227,7 +190,7 @@ $checkMoney = static function(array $ops, array $owners, bool $closed, array $be
         same(1,count($plans),'Exactly one retained credit plan'); $plan = $plans[0];
         same($op->amount,$plan['amount'],'Plan amount exact'); same('USD',$plan['currency'],'Plan currency exact');
         same('account_credit',$plan['to'],'Receipt returns as account credit');
-        $receipt = DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->sole();
+        $receipt = DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
         same([['id'=>$receipt->id,'amount_minor'=>PricingRule::minor($op->amount)]],$plan['payments'],'Plan covers the exact native receipt identity');
         same(PricingRule::minor($op->amount),PricingRule::minor((string)$receipt->amount),'Native receipt remains unchanged'); same('succeeded',$receipt->status,'Native receipt stays successful');
         same('cancelled',Service::findOrFail($op->service_id)->status,'Credited native service is closed');
@@ -242,8 +205,8 @@ foreach ($moneyScaleCells as [$n,$customers]) { foreach ([false,true] as $closed
         Credit::create(['user_id'=>$owner->id,'currency_code'=>'USD','amount'=>'0.00']);
         for ($j=0;$j<$n;$j++) { $ops[] = $make($owner->id,$closed ? 'closed_fresh' : 'refund_fresh'); }
     }
-    $required = $requiredFor($ops);
     foreach (['fresh','settled'] as $phase) {
+        $required=$requiredFor($ops);
         $label = ($closed ? 'closed' : 'refund').':'.$phase.':N'.$n.':C'.$customers;
         $done = $measure($label,$ops,$required,static fn()=>$pass($ops,$closed));
         same($phase === 'fresh' ? count($ops) : 0,$done,'Complete pass returns each fresh payment exactly once');
