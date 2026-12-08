@@ -17,9 +17,9 @@ _watch = importlib.util.module_from_spec(_watch_spec)
 _watch_spec.loader.exec_module(_watch)
 UnchangedTree = _watch.UnchangedTree
 
-COMMIT = '50f196006b4d89327164c99fd055beb3669d1cb2'
-ARCHIVE_SHA256 = '3fd64e0b318bfa3d29032bb718a80c403a0528a1ab3c4113bd055d4d9848ce30'
-LOCK_SHA256 = '06e59e631900956324a88072c642250811abd424b3d301d9e3b0b1d259fc2391'
+COMMIT = '252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2'
+ARCHIVE_SHA256 = '6b57464a641af8d2f023065ec4c06ab4af061100f4d2f0b4022b793bbbd9b1e6'
+LOCK_SHA256 = '89c94866efab3e702f619098d8fc172d8279a577bba5077fd31e3921d880e6a4'
 
 
 def hashes(root):

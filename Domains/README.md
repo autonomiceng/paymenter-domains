@@ -24,7 +24,7 @@ IDN and premium/EAP offerings are excluded. Renewal builders are draft parameter
 all purchase dispatch awaits a separate admitted write workflow; renewal also needs its flag and
 restoration questions resolved. Availability premium=null means unknown, not ordinary eligibility.
 
-Run the [offline tests](../docs/testing.md). Provider/sandbox acceptance and Paymenter 1.6.0
+Run the [offline tests](../docs/testing.md). Provider/sandbox acceptance and Paymenter 1.6.1
 compatibility remain unverified. The distributable license is [MIT](LICENSE).
 
 ## What you sell

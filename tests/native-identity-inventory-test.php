@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/identity-inventory.php';
 $inventory=json_decode(file_get_contents(__DIR__.'/fixtures/native-identity-inventory.json'),true,512,JSON_THROW_ON_ERROR);
-same('1.6.0',$inventory['version'],'Inventory must name its audited native version');
+same('1.6.1',$inventory['version'],'Inventory must name its audited native version');
 same($marker['commit'],$inventory['commit'],'Inventory pins the runner fixture commit');
 $inventory['files']=json_decode(file_get_contents(__DIR__.'/fixtures/'.$inventory['hash_manifest']),true,512,JSON_THROW_ON_ERROR);
 $problems=identityInventory(base_path(),$inventory);

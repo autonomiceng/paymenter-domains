@@ -1,6 +1,6 @@
 {
-  "1.6.0": {
-    "upstream_commit": "50f196006b4d89327164c99fd055beb3669d1cb2",
+  "1.6.1": {
+    "upstream_commit": "252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2",
     "contracts": {
       "checkout": {
         "consumers": [
@@ -150,7 +150,7 @@
           "app/Providers/SettingsProvider.php": "6367143d189761adee048a996239ceaaa81df2b84cc51f114e30aa8a1360dd9d",
           "app/Services/Extensions/UploadExtensionService.php": "0e8a2cfb00406820b1d99c90102b678d4a48e05a9c8da3089e501c653cae9f0b",
           "bootstrap/app.php": "aab270c926f30f809a0eeb4537a707f828f91ffa669c204daf59c9e24e59a8c3",
-          "composer.lock": "06e59e631900956324a88072c642250811abd424b3d301d9e3b0b1d259fc2391",
+          "composer.lock": "89c94866efab3e702f619098d8fc172d8279a577bba5077fd31e3921d880e6a4",
           "routes/console.php": "dafb0ac2ef2590482351b04f069e2f18139071d97d506a21ea5e104f3e226a7c",
           "config/app.php": "0051ccbf4a68b136216e13971dc54896efd910a2b966c1f01f9c6f64c97c0ac8",
           "app/Events/Setting/Saving.php": "d6b25c0291392a1ae600078afa466c853dfcef1decb0915712340c4d361a3990",
@@ -208,14 +208,14 @@
           "app/Admin/Resources/ServiceResource/Widgets/CancellationOverview.php": "016545c1758333620dfdd082c8620c859a17215ebd298b14f2eb417be51bf0b2",
           "app/Providers/Filament/AdminPanelProvider.php": "ad41f06cf2a0aceaea423b925bc4787faa94d473a836f8fc77a3067c373d6532",
           "routes/web.php": "047168ca3c4c69dc7775594a7221d29ddb5c42d387a3b71a170e2c7034c6d4f7",
-          "vendor/filament/actions/src/Action.php": "ba82cbe4dc0aa081dbad47a0df78966f6d7d16d665c0e55d7ae0eb41bf554dfd",
+          "vendor/filament/actions/src/Action.php": "b3948cfd9cefaf0ec067805fe9498fd640cf121b4bb0cfbca3cca8f88cefda0a",
           "vendor/filament/actions/src/DeleteAction.php": "bd1fa348090d7e8f778ebce582ef03c18810291bec11d4d64bc66aa93a9e4556",
-          "vendor/filament/actions/src/Concerns/InteractsWithActions.php": "76d529e07cf6d8c0464d975553bc8fc1bdfde4ea182f4688956b15e20548f8b7",
+          "vendor/filament/actions/src/Concerns/InteractsWithActions.php": "fb3f545603428c68499f6bbb661c19481edc42c83ab46ace2c69e601b74d0062",
           "vendor/filament/support/src/Exceptions/Halt.php": "d65bbbe5f1fcca9f7384e9f8544d33bc1ebe93670a35f6134b205d8e3f27459e",
           "vendor/filament/actions/src/Concerns/CanUseDatabaseTransactions.php": "556402622570342c3cc5ac8b54a074948a53e0235573f106341b201a04fb57c5",
           "vendor/filament/filament/src/Pages/Concerns/CanUseDatabaseTransactions.php": "66436f3b2b8a8ad18d53e3e642b0f4a1bf2f6d925df8c729ce592b0c8a2ca681",
-          "vendor/filament/filament/src/Resources/Pages/CreateRecord.php": "4445f8a543782c5dc4a2743b39ede1e74c43370945b77427a53c58d7fd2f52ba",
-          "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "862dc44d1f846daedf049e4406d8d09a951e17b67dd8ccb7f1fc77d447eeec29"
+          "vendor/filament/filament/src/Resources/Pages/CreateRecord.php": "3d39027bacf7075b0c860f8aff7f476a75d1b06084eb903ac9933f7dfe3ba85b",
+          "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "19b07f1f6f68175c09c1717179ab9f68ee5168032b8b9ee2660a4bea9129979c"
         }
       },
       "request-input": {
@@ -248,7 +248,7 @@
           "vendor/laravel/framework/src/Illuminate/Database/Query/Builder.php": "8e3418e3944fdb86165d85a97ec5e611a7c1473add47705124ae4132d96411a3",
           "vendor/filament/support/src/View/ViewManager.php": "c1138283b1f90dc6139e8d511e9b1e1b28e156202fdeb8db1cb49430084f994c",
           "vendor/filament/filament/src/Pages/Page.php": "1ce72efa72f731de9c681f6cb428586fe703f75cb0db71779d79645bb014e3e5",
-          "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "862dc44d1f846daedf049e4406d8d09a951e17b67dd8ccb7f1fc77d447eeec29",
+          "vendor/filament/filament/src/Resources/Pages/EditRecord.php": "19b07f1f6f68175c09c1717179ab9f68ee5168032b8b9ee2660a4bea9129979c",
           "app/Observers/ServiceCancellationObserver.php": "abb269a032901b848ce1d7bd89a67179eb2e13f33bcc3b413592baf0d86830df",
           "app/Listeners/CancellationCreatedListener.php": "364decc929ba15a3f7c82ee80573548f5a4b5bdc1902b5394edc78a9f4761ed9",
           "app/Admin/Resources/ServiceResource/Pages/EditService.php": "19ff63c0287738a9d89d58f2cc0d5c0799453493818ac04395549103d12a13e5",
@@ -264,7 +264,7 @@
         "files": {
           "vendor/livewire/livewire/src/LivewireManager.php": "fc947ef755ae2c8fb8c11fa9cbee8f171460e38e0a4f1dd07881cbbd82f4af7f",
           "vendor/filament/filament/src/Resources/Pages/Concerns/InteractsWithRecord.php": "802bbfd809d032266a7e535dd2d087f7ca9aaf623ce91247239fc1bec76f9978",
-          "vendor/filament/notifications/src/Notification.php": "99c8483b19da6b80d1bdb0f4b487e753ce65c0ebfd7e1f11199979dbaa4fe54e",
+          "vendor/filament/notifications/src/Notification.php": "41a8bd26b6d8cd913a50d86e21a01bec0928efd657ece3d453238a843ef75536",
           "vendor/filament/notifications/src/Concerns/HasTitle.php": "1c5fecb6fd997d187efa79e512a9c87fe4e0b7853b52ba6b602bcd85533ac349",
           "vendor/filament/notifications/src/Concerns/HasBody.php": "ce6a0c19f2c90bb55eb38346bb8029a199941f1c6f9ad89f6d9e016d564363d5",
           "app/Helpers/ExtensionHelper.php": "c194c00b7d53cb1de8053de6b96458b96911fae8f31ed59196c537020ccc164e",

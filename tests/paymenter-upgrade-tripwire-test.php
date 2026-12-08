@@ -6,7 +6,7 @@ require __DIR__.'/Support/upgrade-tripwire.php';
 // Optional arguments inspect a copied candidate directly, independently of the pristine fixture guard.
 $root = rtrim($argv[1] ?? (string) getenv('PAYMENTER_TEST_FIXTURE'), '/');
 expect($root !== '' && is_dir($root), 'A Paymenter checkout with vendor is required.');
-$version = $argv[2] ?? '1.6.0';
+$version = $argv[2] ?? '1.6.1';
 $changes = paymenterUpgradeChanges($root, $version);
 if ($changes) { fwrite(STDERR, implode("\n", $changes)."\n"); exit(1); }
 // Small synthetic trees prove changed/missing/added diagnostics without writing the dependency.

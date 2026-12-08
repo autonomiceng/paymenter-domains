@@ -1,6 +1,6 @@
 # Native tests in CI
 
-`.github/workflows/native.yml` caches the pinned Paymenter v1.6.0 app, keyed on the commit, source tar hash and lock hash in
+`.github/workflows/native.yml` caches the pinned Paymenter v1.6.1 app, keyed on the commit, source tar hash and lock hash in
 `scripts/native.py`. On a miss it downloads and verifies the official archive and runs `composer install` from its lock. It then runs
 `scripts/test.py --only` over parallel shards.
 Pull requests run the native tests `scripts/affected.py` picks for their change. A push runs them for what it
