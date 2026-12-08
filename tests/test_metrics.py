@@ -10,7 +10,161 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+sys.path.insert(0, str(ROOT / 'scripts'))
+from metrics import operation_write_sites
+
+# Existing operation writes and local lease decisions. Counts may only decrease;
+# remove a kind (and then the file) when its last site moves to the owner.
+# Forwarded/spread/assignment entries include sites not counted by the original
+# metrics; the local lease counts conservatively include nearby send/read fences.
+FROZEN_OPERATION_WRITES = {
+    'Management/Changes/DomainManagement.php': {
+        'ORM update state': 1, 'ORM update safe_code/state': 4,
+        'local lease check': 2,
+    },
+    'Management/Changes/ManagementAuthority.php': {'ORM update safe_code/state': 1},
+    'Management/Changes/ManagementReadback.php': {
+        'ORM update safe_code/state': 1, 'local lease check': 1,
+    },
+    'Management/Changes/ManagementSequence.php': {'issue': 3},
+    'Models/GuardsOperation.php': {'assignment transition_revision': 2},
+    'Money/Returns/CreditsRejectedRequests.php': {'financial disposition': 1},
+    'Operations/Authority/AcquisitionAuthority.php': {
+        'ORM update safe_code/state': 1, 'local lease check': 2,
+    },
+    'Operations/Authority/AcquisitionDispatch.php': {
+        'ORM update transition_revision': 1, 'local lease check': 3,
+    },
+    'Operations/Authority/AcquisitionResult.php': {
+        'ORM update safe_code/state': 1, 'raw forwarded update': 1,
+        'ORM forwarded forceFill': 1, 'replaceable claim decision': 1,
+    },
+    'Operations/Authority/AcquisitionRetryProof.php': {'replaceable claim decision': 1},
+    'Operations/Reconciliation/AcquisitionSettlement.php': {'ORM update safe_code/state': 1},
+    'Operations/Reconciliation/OperationReconciliation.php': {
+        'ORM update safe_code/state': 2, 'assignment safe_code': 3,
+        'local lease check': 2,
+    },
+    'Operations/Reconciliation/OperationTerminalProof.php': {'ORM update state': 1},
+    'Renewal/Execution/RenewalCompletion.php': {
+        'ORM update state': 1, 'ORM update safe_code': 1,
+        'ORM update safe_code/state': 1, 'local lease check': 1,
+    },
+    'Renewal/Execution/RenewalDecision.php': {'renewal expiry decision': 1},
+    'Renewal/Execution/RenewalExecution.php': {
+        'ORM update safe_code/state': 2, 'ORM update transition_revision': 2,
+        'ORM update state': 1, 'renewal expiry caller': 1,
+    },
+    'Services/AccountComplimentaryRenewals.php': {
+        'ORM create state': 1, 'issue': 1,
+    },
+    'Services/AcquisitionRetirement.php': {'ORM update safe_code/state': 1},
+    'Services/BalanceRetries.php': {'ORM update safe_code': 1},
+    'Services/CapturedChargeReview.php': {
+        'ORM forwarded update': 1, 'captured charge completion': 1,
+    },
+    'Services/ComplimentaryCosts.php': {'ORM update safe_code/state': 1},
+    'Services/ContactProfileHold.php': {'replaceable claim decision': 1},
+    'Services/ContactRecovery.php': {
+        'ORM update safe_code/state': 3, 'ORM forwarded update': 1,
+    },
+    'Services/ContactStepRetries.php': {'ORM update safe_code/state': 1},
+    'Services/DomainBilling.php': {
+        'ORM create state': 1, 'issue': 1,
+    },
+    'Services/FundsWaits.php': {'ORM update safe_code/state': 2},
+    'Services/InvoiceBinding.php': {
+        'ORM create state': 1, 'issue': 1,
+    },
+    'Services/ManagementEvidence.php': {'ORM update safe_code/state': 1},
+    'Services/OperationClaims.php': {
+        'ORM update safe_code': 2, 'ORM update safe_code/state': 11,
+        'ORM forwarded update': 1, 'local lease check': 6,
+        'replaceable claim decision': 1,
+    },
+    'Services/ProfileContactOperations.php': {'profile step expiry': 2},
+    'Services/Refunds.php': {'ORM update safe_code/state': 1},
+    'Services/RegistrarAnswers.php': {
+        'ORM forwarded update': 1, 'transfer fee disposition': 1,
+        'local lease check': 1,
+    },
+    'Services/RenewalCycles.php': {
+        'ORM update safe_code/state': 1, 'ORM create state': 1,
+        'issue': 1,
+    },
+    'Services/RenewalRetries.php': {
+        'ORM create state': 1, 'ORM update state': 1,
+        'issue': 1,
+    },
+    'Services/StaffOperationWrites.php': {'ORM update safe_code/state': 2},
+    'Services/TransferInputs.php': {
+        'ORM update safe_code/state': 3, 'ORM spread changes': 1,
+    },
+    'Services/TransferRejections.php': {'ORM spread changes': 1},
+    'Staff/Release/HeldRelease.php': {'ORM update safe_code/state': 2},
+    'Transfer/Execution/TransferObservation.php': {
+        'ORM update safe_code/state': 2, 'ORM update state': 1,
+    },
+}
+
+
+def operation_write_refusals(root, frozen):
+    actual = {str(path.relative_to(root)): sites for path in sorted(root.rglob('*.php'))
+              if (sites := operation_write_sites(path.read_text()))}
+    problems = []
+    for file in sorted(actual.keys() | frozen.keys()):
+        found, allowed = actual.get(file, {}), frozen.get(file, {})
+        if file in frozen and not allowed:
+            problems.append(f'{file}: no frozen kinds; remove the file entry.')
+        for kind in sorted(found.keys() | allowed.keys()):
+            lines, count = found.get(kind, []), allowed.get(kind, 0)
+            if kind in allowed and count <= 0:
+                problems.append(f'{file}: {kind}: remove the empty frozen entry.')
+            elif len(lines) > count:
+                problems.append(f'{file}:{",".join(map(str, lines))}: {kind}: '
+                                f'{len(lines)} writes, {count} frozen; call the operation owner instead.')
+            elif len(lines) < count:
+                problems.append(f'{file}: {kind}: {len(lines)} writes, {count} frozen; shrink the frozen list.')
+    return problems
+
+
 class MetricsTest(unittest.TestCase):
+    def test_operation_write_boundary(self):
+        self.assertEqual([], operation_write_refusals(ROOT / 'Domains', FROZEN_OPERATION_WRITES))
+
+    def test_operation_write_ratchet(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            path = root / 'Writer.php'
+            frozen = {'Writer.php': {'ORM update state': 1}}
+            writer = "<?php $op->update(['state' => 'queued']);"
+            path.write_text(writer)
+            self.assertEqual([], operation_write_refusals(root, frozen))
+            # Add a new file and also try expanding an existing frozen writer.
+            extra = root / 'Extra.php'
+            for source, kind in [
+                (writer, 'ORM update state'),
+                ("<?php DB::table('domains_operations')->where('id', 1)->update(['state' => 'held']);",
+                 'raw update state'),
+                ("<?php $op->fill(['safe_code' => 'held']);", 'ORM fill safe_code'),
+                ("<?php $op->transition_revision = 2; $op->save();", 'assignment transition_revision'),
+                ("<?php Operation::create($data);", 'issue'),
+                ("<?php $op->update($changes);", 'ORM forwarded update'),
+            ]:
+                with self.subTest(kind=kind):
+                    extra.write_text(source)
+                    problems = operation_write_refusals(root, frozen)
+                    self.assertTrue(any('Extra.php' in problem and kind in problem for problem in problems), problems)
+            extra.unlink()
+            path.write_text(writer + "\n" + writer.removeprefix('<?php '))
+            self.assertTrue(operation_write_refusals(root, frozen))
+            # Moving the last direct write also invalidates the old entry.
+            path.write_text("<?php $op->state === 'queued'; // $op->update(['state' => 'held']);")
+            self.assertTrue(operation_write_refusals(root, frozen))
+            self.assertTrue(operation_write_refusals(root, {'Writer.php': {'ORM update state': 0}}))
+            self.assertTrue(operation_write_refusals(root, {'Writer.php': {}}))
+            self.assertEqual([], operation_write_refusals(root, {}))
+
     def test_schema_and_comparison(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
