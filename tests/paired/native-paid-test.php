@@ -22,7 +22,7 @@ Illuminate\Support\Facades\Queue::fake();
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.invoices.update']);
 $prepareMoneyCase=function(string $name)use($new,$capture,$clock):array {
     $op=$new($name.'.com',false);$bill=Invoice::findOrFail($op->invoice_id);
-    $bill->items()->create(['description'=>'Kept charges','price'=>PricingRule::decimal(9000-PricingRule::minor($op->amount)),'quantity'=>1]);
+    DB::transaction(fn()=>$bill->items()->create(['description'=>'Kept charges','price'=>PricingRule::decimal(9000-PricingRule::minor($op->amount)),'quantity'=>1]));
     $id=$capture($bill,9000);same('paid',$bill->fresh()->status,'Actual AE capture funds invoice before outside return');
     return [$op->fresh(),$bill->fresh(),$id];
 };

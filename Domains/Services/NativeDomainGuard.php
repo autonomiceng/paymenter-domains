@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
 use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceConfig, User};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
@@ -32,6 +33,7 @@ final class NativeDomainGuard
                 || $action->getLivewire() instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\AdjustmentNotesRelationManager)
                 && Operation::where('invoice_id',$action->getLivewire()->getOwnerRecord()->getKey())->exists()));
         }
+        InvoiceTotals::boot();
         // Receipt return processing remains after commit.
         InvoiceTransaction::saved(static function(InvoiceTransaction $payment):void {
             $invoice=(int)$payment->invoice_id;
@@ -114,7 +116,6 @@ final class NativeDomainGuard
                 }
             });
         }
-        // Domains locks nothing here beyond the invoice row the status UPDATE would lock.
         Invoice::updating(static function (Invoice $invoice): ?bool {
             if($invoice->isDirty('status')&&Operation::whereIn('invoice_id',self::ids($invoice))->where('funding_basis','complimentary')->exists()){throw new \DomainException('Complimentary receipts stay paid.');}
             $managedStatus = $invoice->isDirty('status') && Operation::whereIn('invoice_id',self::ids($invoice))->exists();
@@ -122,12 +123,12 @@ final class NativeDomainGuard
             if ($invoice->isDirty(['id', 'user_id', 'currency_code', 'due_at']) && Operation::whereIn('invoice_id', self::ids($invoice))->exists()) {
                 throw new \DomainException('Issued domain invoice routing and calendar are immutable.');
             }
-            // Claim an unlocked terminal transition before the native save can emit its cancellation note.
-            if ($managedStatus && !DB::transactionLevel()
-                && Invoice::whereKey($invoice->getKey())->where('status',$invoice->getRawOriginal('status'))->update($invoice->getDirty()) !== 1) {
-                return self::refuseStatus($invoice,'Invoice status changed. Refresh the invoice and review its payments before cancelling.');
-            }
             return null;
+        });
+        Invoice::saved(static function (Invoice $invoice): void {
+            if ($invoice->wasChanged('status') && $invoice->status==='cancelled' && Operation::where('invoice_id',$invoice->id)->exists()) {
+                InvoiceTotals::requireTotal(InvoiceTotals::lock($invoice));
+            }
         });
         Invoice::deleting(static function (Invoice $invoice): void {
             if (Operation::whereIn('invoice_id', self::ids($invoice))->exists()) { throw new \DomainException('Issued domain invoices are retained.'); }
@@ -141,7 +142,15 @@ final class NativeDomainGuard
             || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
             return self::refuseStatus($invoice,'Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.',$current->status==='cancelled');
         }
-        if ($invoice->status !== 'cancelled' && !DB::transactionLevel()) { return self::refuseStatus($invoice,'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
+        if ($current->status==='paid' && $invoice->status==='cancelled') {
+            return self::refuseStatus($invoice,'This invoice is paid. Close the domain request on the Domains page to return its payment. Use a credit note for other charges.');
+        }
+        if (!DB::transactionLevel()) { return self::refuseStatus($invoice,$invoice->status==='cancelled'?'Cancel Invoice must save the status and credit note together. Use Cancel Invoice on the invoice page.':'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
+        if ($invoice->status==='cancelled') {
+            InvoiceTotals::requireTotal(InvoiceTotals::lock($current));
+            $invoice->setRelation('items',$current->items)->setRelation('adjustmentNotes',$current->adjustmentNotes);
+            $invoice->properties()->updateOrCreate(['key'=>'domains_pre_cancel_note_id'],['value'=>(string)($current->adjustmentNotes->max('id')??0)]);
+        }
         if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return null; }
         if (StripeGateway::paidOwnerPresent($current)) { return self::refuseStatus($invoice,'Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
         if ($current->remaining > 0) { return self::refuseStatus($invoice,'Payments do not cover this invoice. Record the remaining payment or reconcile its payment history.'); }
