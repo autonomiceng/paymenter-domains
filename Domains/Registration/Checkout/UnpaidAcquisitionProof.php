@@ -21,17 +21,17 @@ final class UnpaidAcquisitionProof
             ||$d->provider_expires_at!==null||$d->provider_domain_id!==null||$d->provider_order_id!==null
             ||!in_array($d->status,$terminal?['cancelled']:['registration_pending','transfer_pending'],true)
             ||!in_array($s->status,['pending','cancelled'],true)){
-            throw new OperationRefused(OperationFailure::ProviderEvidence,'Only an unpaid order with no other requests or registrar evidence can be retired. Review the request and service before retrying.');
+            throw new OperationRefused(OperationFailure::ProviderEvidence,'Only an unpaid order with no other requests or registrar evidence can be retired.');
         }
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
         if(!$invoice||!$item||!in_array($invoice->status,['pending','cancelled'],true)
             ||!self::depositsOnly($l,$invoice)||($op->funding??[])!==[]){
-            throw new OperationRefused(OperationFailure::PaymentReview,'The payment evidence does not allow this order to close. Check the invoice and pending returns before retrying. The name stays reserved.');
+            throw new OperationRefused(OperationFailure::PaymentReview,'This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
         }
         // Retained billing can tie other invoices to this service, and closing it would strand their money.
         $billed=$l['items']->where('reference_type',$s->getMorphClass())->where('reference_id',$s->id)->pluck('invoice_id')->reject(fn($id)=>$id===$invoice->id);
         if($l['invoices']->whereIn('id',$billed)->contains('status','paid')||self::money($l,$billed)){
-            throw new OperationRefused(OperationFailure::PaymentReview,'Another invoice for this service has payment activity. Check its payments before retrying. The name stays reserved.');
+            throw new OperationRefused(OperationFailure::PaymentReview,'This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
         }
         InvoiceBinding::requireIdentity($op,$d,$s,$invoice,$item,$l['product']);
         if(OperationAttempts::purchaseSend($op)->state!==PurchaseSendState::NeverClaimed
@@ -41,7 +41,7 @@ final class UnpaidAcquisitionProof
             throw new OperationRefused(OperationFailure::ProviderEvidence,'A registrar request may have started. Review its outcome; the name stays reserved.');
         }
         if($terminal){
-            if(!self::terminal($op,$d)){throw new OperationRefused(OperationFailure::ProviderEvidence,'Order closure proof is unavailable. Review the request before retrying.');}
+            if(!self::terminal($op,$d)){throw new OperationRefused(OperationFailure::ProviderEvidence,'Unpaid terminal proof is unavailable.');}
         }else{
             // 'cancelled' is an old cleanup state that left the order open; nothing was sent, which the rest of this proof checks.
             if(!in_array($op->state,['awaiting_payment','awaiting_code','queued','held','cancelled'],true)){

@@ -32,9 +32,13 @@ trait CreditsRejectedRequests
                 &&$l['invoices']->firstWhere('id',$op->invoice_id)?->status==='cancelled'){
                 try{app(AcquisitionRetirement::class)->closeLocked($l,$op,$staffId,$reason,PayCheck::notice('cancelled'));}
                 catch(OperationRefused $e){
-                    if($e->reason===OperationFailure::ProviderEvidence&&$e->getMessage()===$e->reason->message()){
-                        throw new OperationRefused($e->reason,'The registrar may have received this request. Review its outcome before retrying.',$e);
-                    }
+                    $next=match($e->getMessage()){
+                        'Only an unpaid order with no other requests or registrar evidence can be retired.','Unpaid terminal proof is unavailable.'=>' Review the order and registrar request before retrying.',
+                        'This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.'=>' Check the invoice and pending payments before retrying.',
+                        'The registrar may have received this request.'=>' Review its outcome before retrying.',
+                        default=>null,
+                    };
+                    if($next!==null){throw new OperationRefused($e->reason,$e->getMessage().$next,$e);}
                     throw $e;
                 }
                 catch(\DomainException $e){throw new OperationRefused(OperationFailure::PaymentReview,'Order closure could not be verified. Review the request, service and invoice before retrying.',$e);}
