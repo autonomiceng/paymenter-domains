@@ -42,13 +42,19 @@ foreach (['sent','unsent'] as $mode) {
     $deliver('charge.dispute.closed', $disputes[$dispute]);
     same($total-100, (int) round($bill->transactions()->sum('amount')*100), 'AE posts native signed bank loss');
     if ($mode === 'unsent') {
+        same(null, $claims->claim($op->id), 'Loss refuses a new claim');
         $engine->execute($op->id); same($before, $writer->calls, 'Unsent order cannot spend after loss'); continue;
     }
     $payment = $bill->transactions()->where('amount','>',0)->sole();
-    DB::table('invoice_transactions')->where('id',$payment->id)->update(['status'=>'failed']);
+    // Replace the native payment identity without changing the signed balance.
+    $original = DB::table('invoice_transactions')->where('id',$payment->id);
+    (clone $original)->update(['status'=>'failed']);
+    $replacement = DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$bill->id,'amount'=>$payment->amount,'fee'=>0,'status'=>'succeeded']);
+    same($total-100, (int) round($bill->transactions()->where('status','succeeded')->sum('amount')*100), 'Replacement has the same net funding');
     same('uncertain', $reconcile->run($op->id)->state, 'Changed original payment binding refuses');
     same([], $observation->calls, 'Wrong payment binding permits no registrar read');
-    DB::table('invoice_transactions')->where('id',$payment->id)->update(['status'=>'succeeded']);
+    DB::table('invoice_transactions')->where('id',$replacement)->delete();
+    $original->update(['status'=>'succeeded']);
     $money = $nativeMoney(); $result = $reconcile->run($op->id);
     same(['succeeded','active'], [$result->state,$result->domain->status], 'Exact result recorded despite post-send bank loss');
     $reads = $observation->calls; $reconcile->run($op->id); $engine->execute($op->id);
