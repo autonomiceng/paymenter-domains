@@ -96,24 +96,29 @@ $capture=function(Invoice $bill,int $amount,bool $card)use(&$intents,$deliver):i
 $account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);$query=new Query($binding,[$tlds[0]->tld],'register');
 $ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
     ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'30.00','renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
-$hosting=commerceHosting();$hosting->plans()->sole()->prices()->sole()->update(['price'=>'70.00']);
+$hosting=commerceHosting();$hosting->update(['slug'=>'hosting-kept']);$otherHosting=commerceHosting();
+$otherHosting->plans()->sole()->prices()->sole()->update(['price'=>'10.00']);
 $returns=app(Refunds::class);
 $sweep=function()use($returns,$account):void {for($i=0;$i<3;$i++){$returns->creditRetired($account,false);}};
 $cash=static fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));
 $paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
 foreach(['view','cron','peer','note','held'] as $case){
     auth()->login($user);$name=placeholderComFixtureName('deposit-'.$case.'-placeholder.com');$cart=commerceCart($user);
+    $hosting->plans()->sole()->prices()->sole()->update(['price'=>$case==='peer'?'60.00':'70.00']);
     commerceAdd($cart,$product,$name);$cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
+    if($case==='peer'){$cart->items()->create(['product_id'=>$otherHosting->id,'plan_id'=>$otherHosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);}
     commerceCheckout($user,$cart)->assertHasNoErrors();
-    $op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);$host=$bill->items()->where('reference_id','!=',$op->service_id)->sole()->reference;
+    $op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);$hostLines=$bill->items()->where('reference_id','!=',$op->service_id)->orderByDesc('price')->get();$host=$hostLines->first()->reference;
     same(100.0,$bill->total,'Two issued charges total 100');
     $before=$cash();$priorSends=$sends;$priorInvoices=Invoice::count();
-    $card=$paired&&in_array($case,['view','note'],true);$deposit=$capture($bill,4000,$card);
+    $card=$paired;$deposit=$capture($bill,4000,$card);
     $lines=$bill->items()->orderBy('id')->get()->toJson();
-    if($case==='note'){DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-20.00','description'=>'Previous credit note']));}
+    $withNote=in_array($case,['note','peer'],true);
+    $note=$withNote?DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-20.00','description'=>'Previous credit note'])):null;
     if($case==='view'||$case==='note'){
         $page=Livewire\Livewire::actingAs($staff)->test(ViewInvoice::class,['record'=>$bill->id])->assertSuccessful()->assertActionVisible('cancel')->mountAction('cancel');
         submitStaffAction($page,['cancellation_reason'=>'Synthetic cancellation']);
+        same(['cancelled',0.0],[$bill->fresh()->status,$bill->fresh()->total],'Native View Cancel closes invoice and debt atomically');
         same('rejected',$op->fresh()->state,'View Cancel closes after its outer commit');
     }elseif($case==='cron'){
         DB::table('services')->where('status','pending')->update(['created_at'=>$clock->now()]);
@@ -121,15 +126,17 @@ foreach(['view','cron','peer','note','held'] as $case){
         same(0,Artisan::call('app:cron-job'),'Part-paid cancellation does not roll back cron');
         same('rejected',$op->fresh()->state,'Cron closes after its outer commit');
     }elseif($case==='peer'){
-        $cancellation=ServiceCancellation::create(['service_id'=>$host->id,'type'=>'immediate','reason'=>'Synthetic hosting closure']);
+        $cancellation=ServiceCancellation::create(['service_id'=>$hostLines->last()->reference_id,'type'=>'immediate','reason'=>'Synthetic hosting closure']);
         (new App\Listeners\CancellationCreatedListener)->handle(new App\Events\ServiceCancellation\Created($cancellation));
         same('cancelled',$bill->fresh()->status,'Hosting cancellation bulk-closes invoice');
-        same(100.0,$bill->fresh()->total,'Bulk cancellation skips its note');
+        same(80.0,$bill->fresh()->total,'Bulk cancellation skips its note');
         $retirement->inspect($op->domain_id);
+        same([$note->id,'-80.00'],[(int)$bill->properties()->where('key','domains_pre_cancel_note_id')->value('value'),$bill->adjustmentNotes()->latest('id')->firstOrFail()->amount],'Repair records preimage and one exact cancellation note');
     }else{
         // Missed wake, worker had held the order before settlement. Staff's refund must take the same closure.
         $op->update(['state'=>'held','safe_code'=>'invoice_unpaid']);
-        DB::table('invoices')->whereKey($bill->id)->update(['status'=>'cancelled']);
+        DB::table('invoices')->where('id',$bill->id)->update(['status'=>'cancelled']);
+        auth()->login($staff);expect(!\Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($op->fresh(),$clock->now()),'Cancelled invoice cannot release its hold');
         $returns->refundHeld($staff,$op->id,'customer_cancelled');
     }
     $sweep();$op->refresh();$audit=$op->policy['unpaid_retirement']??[];$newId=$audit['reissued_invoice']??null;
@@ -139,12 +146,12 @@ foreach(['view','cron','peer','note','held'] as $case){
     $money=InvoiceMoney::project($bill->fresh());
     same([0,0],[$money['T'],$money['N']],'Old invoice debt and net payment both zero');
     same($lines,$bill->items()->orderBy('id')->get()->toJson(),'Issued lines remain untouched');
-    $keep=!in_array($case,['cron','peer'],true);
+    $keep=$case!=='cron';
     same($priorInvoices+($keep?1:0),Invoice::count(),'Only kept services get a replacement invoice');
     if($keep){
         $replacement=Invoice::findOrFail($newId);
-        same(['70.00',$host->id,$case==='note'?56.0:70.0],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
-        same($case==='note'?['-14.00']:[],$replacement->adjustmentNotes()->pluck('amount')->all(),'One note carries the kept share');
+        same([$case==='peer'?'60.00':'70.00',$host->id,match($case){'note'=>56.0,'peer'=>48.0,default=>70.0}],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
+        same(match($case){'note'=>['-14.00'],'peer'=>['-12.00'],default=>[]},$replacement->adjustmentNotes()->pluck('amount')->all(),'One note carries the kept share');
     }else{same(null,$newId,'Cancelled hosting charge never becomes payable again');}
     same($card?0:4000,$cash()-$before,'Exactly the deposit is returned to account credit for non-card payments');
     same($card?1:0,$sends-$priorSends,'Card deposit is returned once through its real gateway owner');

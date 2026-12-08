@@ -114,6 +114,7 @@ final readonly class AcquisitionRetirement
     /** Caller owns full retirement locks and has checked any staff review. */
     public function closeLocked(array $l,Operation $op,?int $actor,string $reason,array $notice): ?int
     {
+        if(DB::transactionLevel()!==1||!DB::connection()->getPdo()->inTransaction()||($l['advisory']??true)){throw new \LogicException('Order closure requires retirement locks.');}
         if(UnpaidAcquisitionProof::require($l)!==$op){throw new \DomainException('Order changed. Review the request before cancelling.');}
         $d=$l['domain'];$s=$l['service'];$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
         $audit=['actor_id'=>$actor,'reason'=>$reason,'at'=>$this->clock->now()->format(DATE_ATOM),
