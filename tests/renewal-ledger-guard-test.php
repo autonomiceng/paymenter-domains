@@ -61,7 +61,7 @@ foreach (['admission', 'reserved'] as $when) {
     RetiredLossGateway::$ledger = [];
     [$op, , $binding, $invoice] = $makeRenewal(placeholderComFixtureName("refunded-$when-placeholder.com"), false);
     $receipt = "synthetic_refunded_$when";
-    ExtensionHelper::addPayment($invoice, 'AeStripe', $op->amount, '0.00', $receipt);
+    MoneyReceiptGateway::nativePayment($invoice, 'AeStripe', $op->amount, '0.00', $receipt);
     $payment = $invoice->transactions()->sole()->getRawOriginal();
     $refund = static function () use ($op, $invoice, $receipt): void {
         RetiredLossGateway::$ledger = [['invoice_id' => $invoice->id, 'user_id' => $invoice->user_id, 'currency' => 'USD',

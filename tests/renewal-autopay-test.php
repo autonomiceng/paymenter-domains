@@ -51,7 +51,7 @@ class DomainRenewalGateway extends MoneyReceiptGateway
             return false;
         }
         if (self::$mode === 'pending') { self::$openPayments[$invoice->id]='kept'; }
-        if (self::$mode === 'paid') { ExtensionHelper::addPayment($invoice, null, $amount); }
+        if (self::$mode === 'paid') { self::nativePayment($invoice, null, $amount); }
         return true;
     }
 }
@@ -164,7 +164,7 @@ commerceReject(fn () => $op->fresh()->update(['policy'=>[...$op->policy,'renewal
 $manual = $holder('manual'); $mi = $billing->invoice($manual->id, $user); $mo = $operation($mi);
 same(null,DomainRenewalGateway::authority()->renewalAutoPayContext($mi->id),'Manual debt grants no collection authority');
 same($mi->id, $billing->invoice($manual->id)->id, 'Scheduled re-fetch cannot charge a manual invoice');
-ExtensionHelper::addPayment($mi, null, $mo->amount);
+MoneyReceiptGateway::nativePayment($mi, null, $mo->amount);
 $manualProof = $paidProof($mo); $autoProof = $paidProof($op);
 same([$manualProof->invoiceTotalMinor(), array_sum($manualProof->postings(PostingSource::Payment))],
     [$autoProof->invoiceTotalMinor(), array_sum($autoProof->postings(PostingSource::Payment))],
@@ -173,7 +173,7 @@ same(1, count(DomainRenewalGateway::$calls), 'Manual invoice paid interactively'
 \Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($mo->fresh(), $manual);
 \Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($op->fresh(), $d);
 
-$full = $holder('credit'); $credit->update(['amount'=>'100.00']); $fi = $billing->invoice($full->id);
+$full = $holder('credit'); $credit->update(['amount'=>'100.00']); $fi = MoneyReceiptGateway::nativeFixture(fn()=>$billing->invoice($full->id));
 same('paid', $fi->fresh()->status, 'Full account credit settles invoice');
 same(1, count(DomainRenewalGateway::$calls), 'Full credit makes no gateway call');
 $credit->update(['amount'=>'0.00']); $partial = $holder('small-credit'); $credit->update(['amount'=>'2.00']); $pi = $billing->invoice($partial->id);
@@ -201,7 +201,7 @@ expect($warnings && !str_contains(serialize($warnings),'private gateway details'
 same('Not paid',RequestFacts::for($failOp,$grants)['invoice_state'],'Unresolved payment remains unpaid to staff');
 commerceReject(fn () => $cycles->retireUnpaid($failOp->id));
 same('pending', $failInvoice->fresh()->status, 'Unknown charge cannot retire unpaid debt');
-ExtensionHelper::addPayment($failInvoice, null, $failOp->amount, transactionId:'late-unknown');
+MoneyReceiptGateway::nativePayment($failInvoice, null, $failOp->amount, transactionId:'late-unknown');
 same($failOp->invoice_id, $paidProof($failOp)->invoiceId, 'Late lost-response settlement funds the original invoice');
 unset(DomainRenewalGateway::$openPayments[$failInvoice->id]);
 commerceReject(fn () => $cycles->retireUnpaid($failOp->id));
@@ -233,7 +233,7 @@ same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Turning off schedule
 $server->settings()->updateOrCreate(['key'=>'domains_billing_enabled'],['value'=>true,'type'=>'boolean']);
 $ctxDomain->service->update(['billing_agreement_id'=>null]);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Changed selected method cannot reuse authority');$ctxDomain->service->update(['billing_agreement_id'=>$agreement->id]);
 $contextTime=$clock->instant;$clock->instant=(new DateTimeImmutable('@'.$context['cutoff']));same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Cutoff equality refuses collection');$clock->instant=$contextTime;
-ExtensionHelper::addPayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');
+MoneyReceiptGateway::nativePayment($ctxInvoice,null,$ctxOp->amount);same(null,$autopay->renewalAutoPayContext($ctxInvoice->id),'Settled invoice withdraws collection authority');
 
 $cycles->retireUnpaid($operation($missedInvoice)->id);
 same('cancelled',$missedInvoice->fresh()->status,'No AE reservation permits unpaid retirement');
@@ -260,12 +260,12 @@ same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Pro
 ExtensionHelper::addFailedPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Failed native transaction is not settlement');
 commerceReject(fn () => $cycles->retireUnpaid($submittedOp->id));
-$si->refresh()->update(['status'=>'cancelled']);
+$restorePending=nativeFixtureCheckpoint();$si->refresh()->update(['status'=>'cancelled']);
 same('Cancelled', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Cancelled invoice state is current');
 commerceReject(fn () => $billing->invoice($submitted->id, $user));
-$si->refresh()->update(['status'=>'pending']);
-ExtensionHelper::addPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
-ExtensionHelper::addPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
+$restorePending();$si->refresh(); // Continue the still-payable branch rather than reopening a cancelled invoice.
+MoneyReceiptGateway::nativePayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
+MoneyReceiptGateway::nativePayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Late success updates staff invoice state');
 unset(DomainRenewalGateway::$openPayments[$si->id]);
 same($submittedOp->invoice_id, $paidProof($submittedOp)->invoiceId, 'Asynchronous payment reaches native funding');
@@ -291,7 +291,7 @@ foreach (['no_agreement','foreign_agreement','gateway_disabled','gateway_missing
                 'renewal_off' => $held->update(['renewal_policy'=>[...$held->renewal_policy,'renewals_stopped'=>true]]),
                 'owner_auto_renew_off' => $held->update(['renewal_policy'=>[...$held->renewal_policy,'owner_auto_renew'=>false]]),
                 'currency' => DB::table('invoices')->where('id',$op->invoice_id)->update(['currency_code'=>'EUR']),
-                'invoice_settled' => ExtensionHelper::addPayment($op->invoice_id,null,$op->amount),
+                'invoice_settled' => MoneyReceiptGateway::nativePayment($op->invoice_id,null,$op->amount),
             };
         };
     }

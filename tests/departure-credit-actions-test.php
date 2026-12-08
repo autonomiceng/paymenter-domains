@@ -40,7 +40,7 @@ $cases['card-credit']=static function()use($fixed):void {extract($fixed);
     $stranger=User::create(['first_name'=>'Other','last_name'=>'Customer','email'=>'other-customer@example.test','password'=>'synthetic-password']);Credit::create(['user_id'=>$stranger->id,'currency_code'=>'USD','amount'=>'3.00']);
     $before=$cash($owner);
     // The renewal is paid in full while the holding is under review, so it is never sent.
-    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-paid-unsent');
+    MoneyReceiptGateway::nativePayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-paid-unsent');
     $receipt=$invoice->transactions()->where('transaction_id','departure-paid-unsent')->sole();
     same($amount,InvoiceMoney::heldFor(InvoiceMoney::project((int)$invoice->id),(int)$receipt->id)['card'],'The paid share is return-capable card money');
     same(['paid',true],[$invoice->fresh()->status,RenewalCycles::registrarVirgin($renewal->fresh())],'The renewal is paid and never sent');
@@ -63,7 +63,7 @@ $cases['card-credit']=static function()use($fixed):void {extract($fixed);
 $cases['card-reservation']=static function()use($fixed):void {extract($fixed);
     $pin();
     Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
-    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-local-return');
+    MoneyReceiptGateway::nativePayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-local-return');
     MoneyReceiptGateway::$outcome='pending';MoneyReceiptGateway::$lost=false;$gateway=new MoneyReceiptGateway;$prepared=['departure-local-return'=>$gateway->prepareReceiptReturn($invoice->fresh(),'departure-local-return')];
     $closed=MoneyDecisions::run(new MoneyRequest($d->fresh()),function(array $l)use($renewal,$clock,$prepared):bool{
         $op=$l['operations']->firstWhere('id',$renewal->id);

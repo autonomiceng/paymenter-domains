@@ -332,7 +332,7 @@ $role->update(['permissions'=>[...$role->permissions,'admin.domains.fund']]);
 foreach(['owner','gift'] as $kind){
     [$returned,$returnedDomain,,$returnedInvoice]=$makeRenewal(placeholderComFixtureName('renew-open-return-'.$kind.'-placeholder.com'),false);
     MoneyReceiptGateway::$openPayments[$returnedInvoice->id]='kept';
-    \App\Helpers\ExtensionHelper::addPayment($returnedInvoice,null,$returned->amount,'0.00','offline-full-'.$kind);
+    MoneyReceiptGateway::nativePayment($returnedInvoice,null,$returned->amount,'0.00','offline-full-'.$kind);
     $clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->refresh()->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
     $refunds->refundHeld($staff,$returned->id,'service_cancelled');
     same('paid',$returnedInvoice->fresh()->status,'The offline receipt paid the old invoice');
@@ -348,14 +348,13 @@ foreach(['owner','gift'] as $kind){
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
 [$retired,$retiredDomain,,$retiredInvoice]=$makeRenewal(placeholderComFixtureName('renew-reopened-retired-placeholder.com'),false,1,false,static function()use($clock,$earlyTime):void{$clock->instant=$earlyTime;});
 $clock->instant=$earlyTime;$retiredInvoice->update(['status'=>'cancelled']);$cycles->closeEarlyUnpaid($retiredDomain->id);
-$reopened=$retiredInvoice->fresh();$reopened->update(['status'=>'pending']);
+$reopened=$retiredInvoice->fresh();DB::table('invoices')->where('id',$reopened->id)->update(['status'=>'pending']); // Retained inconsistent predecessor, not an admitted native reopen.
 commerceReject(fn()=>$billing->invoice($retiredDomain->id,$user));
 same(['pending',1],[$reopened->fresh()->status,$retiredDomain->operations()->where('action','renew')->count()],'A payable predecessor cannot be replaced');
 // An exact original-method return releases the same cycle only after its matched reversal settles.
 $replacementGateway=$gateway;
 [$returned,$returnedDomain,,$returnedInvoice]=$makeRenewal(placeholderComFixtureName('renew-card-replace-placeholder.com'),false);
-$receipt=InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>$returned->amount,'fee'=>'0.00','status'=>'succeeded',
-    'gateway_id'=>$replacementGateway->id,'transaction_id'=>'receipt_renewal_replacement']);
+$receipt=MoneyReceiptGateway::nativePayment($returnedInvoice,$replacementGateway->id,$returned->amount,'0.00','receipt_renewal_replacement');
 $clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
 MoneyReceiptGateway::$outcome='pending';$refunds->refundHeld($staff,$returned->id,'service_cancelled');
 $key=$returned->fresh()->funding['refund']['allocations'][0]['key'];
@@ -390,8 +389,7 @@ same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Repeated
 // Staff may replace a fully returned mixed payment, including the gateway's fallback credit.
 [$returned,$returnedDomain,,$returnedInvoice]=$makeRenewal(placeholderComFixtureName('renew-mixed-replace-placeholder.com'),false);
 InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);
-InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>PricingRule::decimal(PricingRule::minor($returned->amount)-25),'fee'=>'0.00','status'=>'succeeded',
-    'gateway_id'=>$gateway->id,'transaction_id'=>'receipt_mixed_replacement']);
+MoneyReceiptGateway::nativePayment($returnedInvoice,$gateway->id,PricingRule::decimal(PricingRule::minor($returned->amount)-25),'0.00','receipt_mixed_replacement');
 $clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
 $before=$credit();MoneyReceiptGateway::$outcome='pending';$refunds->refundHeld($staff,$returned->id,'service_cancelled');
 $key=$returned->fresh()->funding['refund']['allocations'][0]['key'];same($before+25,$credit(),'The bridge returned only its own share');
@@ -412,7 +410,7 @@ expect($replacement->id!==$returnedInvoice->id,'Full mixed return permits a new 
 same($replacement->id,$billing->invoice($returnedDomain->id,$user)->id,'Mixed return permits only one replacement');
 // A card-only fallback credit must still be the customer's own credit.
 [$fallback,$fallbackDomain,,$fallbackInvoice]=$makeRenewal(placeholderComFixtureName('renew-fallback-replace-placeholder.com'),false);
-InvoiceTransaction::create(['invoice_id'=>$fallbackInvoice->id,'amount'=>$fallback->amount,'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_fallback_replacement']);
+MoneyReceiptGateway::nativePayment($fallbackInvoice,$gateway->id,$fallback->amount,'0.00','receipt_fallback_replacement');
 $fallback->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);MoneyReceiptGateway::$outcome='pending';$refunds->refundHeld($staff,$fallback->id,'service_cancelled');
 $key=$fallback->fresh()->funding['refund']['allocations'][0]['key'];MoneyReceiptGateway::complete($fallbackInvoice,$key);MoneyReceiptGateway::credit($fallbackInvoice,$key);MoneyReceiptGateway::$outcome='refunded';
 $owned=\App\Models\Credit::where('user_id',$fallbackInvoice->user_id)->where('currency_code','USD')->sole();$owned->update(['currency_code'=>'EUR']);
