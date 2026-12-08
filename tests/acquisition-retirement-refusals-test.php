@@ -107,6 +107,41 @@ $returns=app(Refunds::class);
 $sweep=function()use($returns,$account):void {for($i=0;$i<3;$i++){$returns->creditRetired($account,false);}};
 $cash=static fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));
 $paidEvents=$expectedPaid=[];Event::listen(App\Events\Invoice\Paid::class,function($event)use(&$paidEvents):void {$paidEvents[]=$event->invoice->id;});
+// Acceptance commits the cancellation and closes the mixed invoice before the queued worker changes the host status.
+auth()->login($user);
+$hosting->plans()->sole()->prices()->sole()->update(['price'=>'60.00']);
+$cart=commerceCart($user);$name=placeholderComFixtureName('cancel-before-worker-placeholder.com');
+commerceAdd($cart,$product,$name);
+foreach([$hosting,$otherHosting] as $hostProduct){
+    $cart->items()->create(['product_id'=>$hostProduct->id,'plan_id'=>$hostProduct->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
+}
+commerceCheckout($user,$cart)->assertHasNoErrors();
+$op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);
+$hosts=$bill->items()->where('reference_id','!=',$op->service_id)->orderByDesc('price')->get();
+$kept=$hosts->first()->reference;$stopped=$hosts->last()->reference;
+foreach([$kept,$stopped] as $hostService){$hostService->update(['status'=>'active']);}
+DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-20.00','description'=>'Previous credit note']));
+same(80.0,$bill->fresh()->total,'Adjusted mixed invoice before hosting cancellation');
+$priorInvoices=Invoice::count();
+$cancellation=DB::transaction(function()use($stopped,$bill){
+    $row=ServiceCancellation::create(['service_id'=>$stopped->id,'type'=>'immediate','reason'=>'Synthetic hosting closure']);
+    $bill->update(['status'=>'cancelled']);
+    return $row;
+});
+same('active',$stopped->fresh()->status,'Committed cancellation has not yet changed service status');
+$op->refresh();
+same(['cancelled',0.0,'rejected',null,true],[$bill->fresh()->status,$bill->fresh()->total,$op->state,$op->domain->fresh()->reservation_name,
+    UnpaidAcquisitionProof::terminal($op,$op->domain->fresh())],'Mixed invoice and unsent domain order close at acceptance');
+$newId=$op->policy['unpaid_retirement']['reissued_invoice'];
+$replacement=Invoice::findOrFail($newId);
+same([$kept->id],$replacement->items()->pluck('reference_id')->all(),'Committed immediate cancellation excludes the still-active host from replacement');
+same(['60.00',48.0, $priorInvoices+1],[$replacement->items()->sole()->price,$replacement->total,Invoice::count()],'Only the kept host and its adjusted share are reissued once');
+same($newId,$retirement->closeUnpaid($bill->id,PayCheck::notice('cancelled'))['invoice'],'Replay before the worker reuses the replacement');
+(new App\Listeners\CancellationCreatedListener)->handle(new App\Events\ServiceCancellation\Created($cancellation));
+same($newId,$retirement->closeUnpaid($bill->id,PayCheck::notice('cancelled'))['invoice'],'Replay after the worker reuses the replacement');
+same(['cancelled','active','pending',48.0,$priorInvoices+1,[]],[$stopped->fresh()->status,$kept->fresh()->status,$replacement->fresh()->status,
+    $replacement->fresh()->total,Invoice::count(),$paidEvents],'Worker and replay leave only the retained debt, without Paid events');
+
 $matrix=[...($paired?['gap']:[]),'held','view','cron','peer','note','near-zero','penny'];
 foreach($matrix as $case){
     auth()->login($user);$name=placeholderComFixtureName('deposit-'.$case.'-placeholder.com');$cart=commerceCart($user);
