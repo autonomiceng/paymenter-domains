@@ -100,6 +100,7 @@ expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A re
 DB::table('invoice_transactions')->where('id',$second->id)->delete();
 // Cart invoice: another line joins the bill. A dispute for this request's line amount is still part of the payment.
 $other=DB::transaction(fn()=>\App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'description'=>'Other cart line','price'=>'20.00','quantity'=>1]));
+DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('amount','>',0)->update(['amount'=>number_format(($own+2000)/100,2,'.','')]);
 $lost($own);[,$sub]=$returned();
 expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A partial dispute on a cart invoice keeps the waiting words: '.$sub);
 DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format(($own+2000)/100,2,'.','')]);

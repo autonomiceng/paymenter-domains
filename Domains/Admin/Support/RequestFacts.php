@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
@@ -87,14 +87,15 @@ final class RequestFacts
                     $out['registrar_reply']=$reply->words();
                 }
             }
-            $paid=$op->invoice_id||in_array($op->action,self::PAID_ACTIONS,true);$reversals=[];$invoice=null;
+            $paid=$op->invoice_id||in_array($op->action,self::PAID_ACTIONS,true);$reversals=[];$invoice=null;$projected=null;
             if ($paid) {
                 $out['invoice']=$op->invoice_id ? Facts::invoiceName((int)$op->invoice_id) : null;
                 if ($op->invoice_id) {
                     // The preloaded invoice has only id and status. Amount and reversal reads need the full row.
                     $invoice = \App\Models\Invoice::find($op->invoice_id);
                     $out['payment_reversed'] = self::paymentReversed($invoice, $reversals);
-                    $out['invoice_state'] = self::invoiceState($op, $invoice, $reversals);
+                    try{if($invoice){$projected=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project($invoice);}}catch(\Throwable){}
+                    $out['invoice_state'] = self::invoiceState($op, $invoice, $reversals, $projected);
                 }
                 $out['invoice_sub']=$op->invoice_id ? null : 'No invoice linked. No action needed.';
             }
@@ -150,10 +151,10 @@ final class RequestFacts
             // keeps its next step. The amount is this request's own line, not the invoice's.
             if ($op->state==='rejected'&&($out['refund']??null)==='No credit added'&&is_array($reversals)
                 &&$invoice!==null
-                &&($total=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->total))>0
+                &&$projected!==null&&($total=array_sum(array_column($projected['receipts'],'gross')))>0
                 &&array_sum(array_map(fn($r)=>[$r['kind']??null,$r['status']??null]===['dispute','lost']&&is_int($r['amount_minor']??null)?($r['actual_minor']??0):0,$reversals))>=$total
-                &&self::nothingLeft((int)$op->invoice_id)) {
-                $out['refund_sub']='The payment lost '.MoneyDisplay::charge(self::ownLineMinor($op,$invoice)).' to a bank dispute. Check the dispute history; no money remains to return.';
+                &&self::nothingLeft($projected)) {
+                $out['refund_sub']='The payment lost '.MoneyDisplay::charge(min(ReceiptReturns::lineDebt($op),$total)).' to a bank dispute. Check the dispute history; no money remains to return.';
             }
             if ($op->registrar_key==='namesilo' && $op->action==='transfer' && $closed
                 && ($op->safe_code==='transfer_provider_rejected' || ($p['reconciliation']['transfer_status']??null)==='rejected')) {
@@ -640,18 +641,18 @@ final class RequestFacts
     /** Refunds and disputes the gateway recorded on the request's own invoice, so staff see money we no longer hold.
      * Null when there are none; ['words'=>null] when they could not be read. */
     /** The invoice's current state in a word. A refund or dispute after payment has its own Payment row. */
-    private static function invoiceState(Operation $op, ?\App\Models\Invoice $invoice, ?array $reversals): ?string
+    private static function invoiceState(Operation $op, ?\App\Models\Invoice $invoice, ?array $reversals, ?array $money): ?string
     {
-        if($invoice?->status==='paid'){
+        if($invoice?->status==='paid'&&$money!==null){
             try{
                 $refund=$op->funding['refund']??null;$original=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::originalRefund($op);
                 // What actually went back: a share released after a lost dispute no longer counts as refunded.
-                $sent=($refund['to']??null)==='original_payment'?\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::completedMinor($original,\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project($invoice)):null;
-                if((\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($original)[0]??null)==='Refunded'
-                    &&$sent!==null&&$sent>0&&$sent>=self::ownLineMinor($op,$invoice)){return 'Refunded';}
+                $sent=($refund['to']??null)==='original_payment'?\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::completedMinor($original,$money):null;
+                if((\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($original,$money)[0]??null)==='Refunded'
+                    &&$sent!==null&&$sent>0&&$sent>=ReceiptReturns::lineDebt($op)){return 'Refunded';}
                 $minor=0;foreach($reversals??[] as $row){
                 if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['actual_minor']??null)&&$row['actual_minor']>0){$minor+=$row['actual_minor'];}
-            }if($minor>0&&$minor>=$invoice->items->sum(fn($item)=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($item->price)*(int)$item->quantity)){return 'Refunded';}}catch(\Throwable){}
+            }if($minor>0&&$minor>=array_sum(array_column($money['receipts'],'gross'))){return 'Refunded';}}catch(\Throwable){}
         }
         return match($invoice?->status){'paid'=>'Paid','pending'=>'Not paid','cancelled'=>'Cancelled',default=>null};
     }
@@ -668,9 +669,7 @@ final class RequestFacts
                 $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
                 if(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($op,$money)>0){return null;}
                 $minor=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::returnedMinor($op,$money);
-                // The request's price, but never more than its own invoice line: a refund of all the request paid is not capped.
-                $invoice=\App\Models\Invoice::find($op->invoice_id);
-                $line=$invoice?min(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$op->amount),self::ownLineMinor($op,$invoice)):0;
+                $line=ReceiptReturns::lineDebt($op);
                 return $minor!==null&&$minor>0&&$minor<$line
                     ?'Only '.MoneyDisplay::charge($minor).' was still held. The rest was lost to a dispute or already returned.':null;
             }
@@ -683,21 +682,10 @@ final class RequestFacts
         return $money['held']===0?'Nothing left to return. The payment was lost to a dispute or already returned.':null;
     }
     /** True when the invoice money holds nothing more to return: no money left on any receipt, nothing pending or reserved,
-     * no open dispute or refund. False when the money cannot be read. */
-    private static function nothingLeft(int $invoiceId): bool
+     * no open dispute or refund. */
+    private static function nothingLeft(array $money): bool
     {
-        try{$money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project($invoiceId);}catch(\Throwable){return false;}
         return $money['pool']<=0&&!$money['pending']&&!array_filter($money['receipts'],fn($r)=>$r['reserved']>0||$r['hold']);
-    }
-    /** What this request paid on its invoice: its own line, so one domain refunded in a cart reads as refunded. A line that
-     * cannot be read falls back to the invoice total, which never claims a refund that did not happen. */
-    private static function ownLineMinor(Operation $op, \App\Models\Invoice $invoice): int
-    {
-        $total=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->total);
-        $item=$op->invoice_item_id?\App\Models\InvoiceItem::whereKey($op->invoice_item_id)->where('invoice_id',$invoice->id)->first():null;
-        if(!$item||!ctype_digit((string)$item->quantity)||(int)$item->quantity<1){return $total;}
-        $own=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$item->price)*(int)$item->quantity;
-        return $own>0?$own:$total;
     }
     private static function paymentReversed(?\App\Models\Invoice $invoice, ?array &$rows): ?array
     {

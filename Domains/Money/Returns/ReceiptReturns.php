@@ -114,10 +114,13 @@ final class ReceiptReturns
         $op->update(['funding'=>$f]);
     }
 
+    public static function lineDebt(Operation $op): int
+    { return $op->funding['waiver_minor']??PricingRule::minor($op->amount); }
+
     /** A completed earlier return does not extinguish the rest of an issued line. */
     public static function remainingLine(Operation $op,array $money): int
     {
-        return self::outstanding($op,$money)>0?0:max(0,($op->funding['waiver_minor']??PricingRule::minor($op->amount))-self::returnedMinor($op,$money));
+        return self::outstanding($op,$money)>0?0:max(0,self::lineDebt($op)-self::returnedMinor($op,$money));
     }
 
     public static function returnedMinor(Operation $op,array $money): int
@@ -374,11 +377,11 @@ final class ReceiptReturns
     /** Inside close(): the plan just saved matches the owner's current ledger by exact key and amount. */
     private static function requireLedger(Operation $op,array $l): void
     { InvoiceMoney::lockedRecord($l,(int)$op->invoice_id,Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->get()); }
-    public static function summary(Operation $op): ?array
+    public static function summary(Operation $op,?array $money=null): ?array
     {
         $plans=self::plans($op);if(!$plans){return null;}$states=[];$bridge=0;$card=0;
         if(self::malformed($op)){return self::REVIEW;}
-        try{$money=InvoiceMoney::project((int)$op->invoice_id);}
+        try{$money??=InvoiceMoney::project((int)$op->invoice_id);}
         catch(\Throwable){return self::REVIEW;}
         if($money['N']<0){return self::REVIEW;}
         try{$effective=self::effective($op);$allocations=self::allocations($op,$money);}catch(\DomainException){return self::REVIEW;}

@@ -106,17 +106,18 @@ $returns=app(Refunds::class);
 $sweep=function()use($returns,$account):void {for($i=0;$i<3;$i++){$returns->creditRetired($account,false);}};
 $cash=static fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));
 $paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
-$matrix=[...($paired?['gap']:[]),'held','view','cron','peer','note'];
+$matrix=[...($paired?['gap']:[]),'held','view','cron','peer','note','penny'];
 foreach($matrix as $case){
     auth()->login($user);$name=placeholderComFixtureName('deposit-'.$case.'-placeholder.com');$cart=commerceCart($user);
-    $hosting->plans()->sole()->prices()->sole()->update(['price'=>match($case){'gap','peer'=>'60.00','held'=>'30.00',default=>'70.00'}]);
+    $hosting->plans()->sole()->prices()->sole()->update(['price'=>match($case){'gap','peer'=>'60.00','held','penny'=>'30.00',default=>'70.00'}]);
     commerceAdd($cart,$product,$name);$cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
     if($case==='held'){commerceAdd($cart,$product,placeholderComFixtureName('deposit-held-peer-placeholder.com'));}
-    if(in_array($case,['gap','peer','held'],true)){$cart->items()->create(['product_id'=>$otherHosting->id,'plan_id'=>$otherHosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);}
+    if($case==='penny'){$otherHosting->plans()->sole()->prices()->sole()->update(['price'=>'30.00']);}
+    if(in_array($case,['gap','peer','held','penny'],true)){$cart->items()->create(['product_id'=>$otherHosting->id,'plan_id'=>$otherHosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);}
     commerceCheckout($user,$cart)->assertHasNoErrors();
     $op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);$sibling=$case==='held'?Operation::where('invoice_id',$bill->id)->where('id','!=',$op->id)->sole():null;
     $hostLines=$bill->items()->whereNotIn('reference_id',array_filter([$op->service_id,$sibling?->service_id]))->orderByDesc('price')->get();$host=$hostLines->first()->reference;
-    same(100.0,$bill->total,'Issued charges total 100');
+    same($case==='penny'?90.0:100.0,$bill->total,'Issued charges total');
     $priorSends=$sends;$priorInvoices=Invoice::count();
     $gap=$case==='gap';$card=$paired&&!$gap;
     if($gap){$user->credits()->updateOrCreate(['currency_code'=>'USD'],['amount'=>'40.00']);}
@@ -129,9 +130,9 @@ foreach($matrix as $case){
     $deposits=[$deposit];
     same(['pending',4000],[$bill->fresh()->status,InvoiceMoney::project($bill->fresh())['N']],'A 40 deposit is not full payment');
     $lines=$bill->items()->orderBy('id')->get()->toJson();
-    $withNote=in_array($case,['note','peer'],true);
-    $note=$withNote?DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-20.00','description'=>'Previous credit note'])):null;
-    if($case==='view'||$case==='note'){
+    $withNote=in_array($case,['note','peer','penny'],true);
+    $note=$withNote?DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>$case==='penny'?'-0.01':'-20.00','description'=>'Previous credit note'])):null;
+    if(in_array($case,['view','note','penny'],true)){
         $page=Livewire\Livewire::actingAs($staff)->test(ViewInvoice::class,['record'=>$bill->id])->assertSuccessful()->assertActionVisible('cancel')->mountAction('cancel');
         submitStaffAction($page,['cancellation_reason'=>'Synthetic cancellation']);
         same(['cancelled',0.0],[$bill->fresh()->status,$bill->fresh()->total],'Native View Cancel closes invoice and debt atomically');
@@ -183,8 +184,14 @@ foreach($matrix as $case){
     same($priorInvoices+($keep?1:0),Invoice::count(),'Only kept services get a replacement invoice');
     if($keep){
         $replacement=Invoice::findOrFail($newId);
-        same([match($case){'gap','peer'=>'60.00','held'=>'30.00',default=>'70.00'},$host->id,match($case){'note'=>56.0,'gap'=>60.0,'peer'=>48.0,'held'=>30.0,default=>70.0}],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
-        same(match($case){'note'=>['-14.00'],'peer'=>['-12.00'],default=>[]},$replacement->adjustmentNotes()->pluck('amount')->all(),'One note carries the kept share');
+        if($case==='penny'){
+            same($hostLines->pluck('reference_id')->sort()->values()->all(),$replacement->items()->pluck('reference_id')->sort()->values()->all(),'Both retained equal lines are reissued');
+            same(59.99,$replacement->total,'Kept shares include the cent not allocated to the lower domain item id');
+            same(['-0.01'],$replacement->adjustmentNotes()->pluck('amount')->all(),'Replacement retains one penny note');
+        }else{
+            same([match($case){'gap','peer'=>'60.00','held','penny'=>'30.00',default=>'70.00'},$host->id,match($case){'note'=>56.0,'gap'=>60.0,'peer'=>48.0,'held'=>30.0,default=>70.0}],[$replacement->items()->sole()->price,$replacement->items()->sole()->reference_id,$replacement->total],'Kept host price and share of earlier credit are reissued');
+            same(match($case){'note'=>['-14.00'],'peer'=>['-12.00'],default=>[]},$replacement->adjustmentNotes()->pluck('amount')->all(),'One note carries the kept share');
+        }
     }else{same(null,$newId,'Cancelled hosting charge never becomes payable again');}
     same($gap?6000:($card?0:4000),$cash()-$before,'Exactly the deposit is returned to account credit for non-card payments');
     same($card||$gap?1:0,$sends-$priorSends,'Card deposit is returned once through its real gateway owner');

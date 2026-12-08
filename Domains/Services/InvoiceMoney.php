@@ -74,11 +74,9 @@ final class InvoiceMoney
         foreach(Operation::where('invoice_id',$invoice->id)->where('id','!=',$op->id)->orderBy('id')->lockForUpdate()->get() as $peer){
             if(($id=self::waiverNote($peer,$invoice))===null){continue;}
             if($peer->invoice_item_id===$op->invoice_item_id||isset($waivers[$id])){throw new OperationRefused(OperationFailure::PaymentReview,'The domain line already has a credit note. Review the earlier request before returning payment.');}
-            $waivers[$id]=true;
+            $waivers[$id]=$peer->invoice_item_id;
         }
-        // Other Domains waivers belong to their own lines. Unlinked active notes share the issued positive line prices.
-        $line=PricingRule::minor($op->amount);
-        $minor=$line+self::noteShare($invoice,$line,$invoice->adjustmentNotes->whereNotIn('id',array_keys($waivers)));
+        $minor=self::lineShares($invoice,PricingRule::minor($invoice->total),$waivers)[$op->invoice_item_id]??0;
         if ($minor<=0 || PricingRule::minor($invoice->total) < $minor) {
             throw new OperationRefused(OperationFailure::PaymentReview,'The line debt cannot be waived. Review the invoice and adjustment notes before returning payment.');
         }
@@ -89,14 +87,20 @@ final class InvoiceMoney
         $invoice->adjustmentNotes->push($note);
     }
 
-    /** Unlinked active notes share the issued positive line prices. */
-    public static function noteShare(Invoice $invoice,int $line,iterable $notes): int
+    /** Allocate current debt over open positive lines; largest remainders first, then lower line id. */
+    public static function lineShares(Invoice $invoice,int $debt,array $waived): array
     {
-        $issued=$invoice->items->sum(fn($row)=>max(0,PricingRule::minor($row->price)*(int)$row->quantity));$share=0;
-        foreach($notes as $note){
-            if($issued>0&&$note->status===\App\Enums\AdjustmentNoteStatus::Active){$share+=intdiv(PricingRule::minor($note->amount)*$line,$issued);}
+        $prices=$invoice->items->whereNotIn('id',$waived)->sortBy('id')->mapWithKeys(fn($row)=>[$row->id=>PricingRule::minor($row->price)*(int)$row->quantity])->filter(fn($minor)=>$minor>0)->all();
+        $issued=array_sum($prices);$shares=$remainders=[];
+        if($debt<0||(!$issued&&$debt!==0)){throw new OperationRefused(OperationFailure::PaymentReview,'The line debt cannot be allocated. Review the invoice and adjustment notes before retrying.');}
+        foreach($prices as $id=>$price){
+            $weighted=bcmul((string)$debt,(string)$price,0);
+            $shares[$id]=(int)bcdiv($weighted,(string)$issued,0);
+            $remainders[$id]=(int)bcmod($weighted,(string)$issued,0);
         }
-        return $share;
+        arsort($remainders,SORT_NUMERIC);
+        foreach(array_slice(array_keys($remainders),0,$debt-array_sum($shares)) as $id){$shares[$id]++;}
+        return $shares;
     }
 
     public static function waiverNote(Operation $op,Invoice $invoice): ?int
