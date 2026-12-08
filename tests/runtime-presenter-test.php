@@ -84,7 +84,15 @@ same([[$demoServer->id,'net']],array_values(array_filter(array_map(fn($o)=>[$o['
 // Paused-site check: unpaid never-sent work is contained only while the digest still matches.
 $scope=['servers'=>[(int)$d->server_id]];$ref='request:'.$op->id;
 \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'awaiting_payment','safe_code'=>null]));
-$snapshot=Fixtures::lifecycleSnapshot($scope);
+// The public read pool is global: an active lease in it is running work, whatever servers the scope names.
+$dns=new \Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicDnsQuota();$lease=$dns->acquire($clock->now()->getTimestamp());
+expect($lease!==null&&!Fixtures::lifecycleSnapshot($scope)['paused'],'An active public read lease is not paused');$dns->release($lease);
+$snapshot=Fixtures::lifecycleSnapshot($scope);expect($snapshot['paused'],'A released lease is paused again');
+// A staff change to any protected holding column after the plan refuses the containment.
+$mode=DB::table('domains_domains')->where('id',$d->id)->value('price_mode');
+DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode==='complimentary'?'standard':'complimentary']);
+try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));expect(false,'A changed holding price mode refuses the plan');}catch(DomainException){}
+DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode]);
 expect(in_array(['request'=>$ref,'state'=>'awaiting_payment','safe_code'=>null,'invoice_id'=>(int)$op->invoice_id,'never_sent'=>true],$snapshot['requests'],true),'Unpaid checkout request is never-sent open work');
 try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,hash('sha256','stale'),[$ref]));expect(false,'Stale digest refused');}catch(DomainException){}
 $contained=DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));

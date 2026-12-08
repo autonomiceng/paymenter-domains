@@ -36,8 +36,6 @@ final class ConsumerFixtures
     private const TERMINAL = ['succeeded', 'rejected', 'cancelled'];
     private const OPEN = ['awaiting_payment', 'held'];
     private const LEDGER_COLUMNS = ['turn', 'due_at', 'leases', 'claim', 'offer_claim'];
-    private const REQUEST_COLUMNS = ['id', 'domain_id', 'server_id', 'action', 'state', 'safe_code', 'started_at',
-        'lease_expires_at', 'completed_at', 'invoice_id', 'retry_lane', 'transition_revision'];
 
     /** Demo registrar account on a native Domains server. Credentials are the consumer's demo verifier input. */
     public static function seedAccount(int $serverId, string $scenario, #[\SensitiveParameter] array $credentials): array
@@ -243,8 +241,9 @@ final class ConsumerFixtures
     }
 
     /**
-     * The Domains part of the paused-site check: one digest over requests, holdings and producer ledgers on the scope's
-     * servers, whether nothing is running, and the open requests with whether each was never sent.
+     * The Domains part of the paused-site check: one digest over whole request and holding rows and producer ledgers on
+     * the scope's servers plus the global ledgers, whether nothing is running, and the open requests with whether each
+     * was never sent. Whole rows are hashed here and never returned.
      */
     public static function lifecycleSnapshot(array $scope): array
     {
@@ -288,13 +287,14 @@ final class ConsumerFixtures
     {
         $servers = array_map('intval', $scope['servers'] ?? []);
         if (!$servers) { throw new \DomainException('Lifecycle scope needs the Domains servers.'); }
-        $read = static function (string $table, array $columns, string $order = 'id') use ($servers, $lock): array {
-            $query = DB::table($table)->useWritePdo()->select($columns)->whereIn('server_id', $servers)->orderBy($order);
+        $read = static function (string $table, array $columns, string $order = 'id', bool $global = false) use ($servers, $lock): array {
+            $query = DB::table($table)->useWritePdo()->select($columns)->orderBy($order)
+                ->when(!$global, static fn ($q) => $q->whereIn('server_id', $servers));
             return array_map(static fn ($row) => (array) $row, ($lock ? $query->lockForUpdate() : $query)->get()->all());
         };
         // Holdings before requests, the Domains lock order.
-        $holdings = $read('domains_domains', ['id', 'service_id', 'user_id', 'status', 'authority_generation', 'provider_expires_at']);
-        $requests = $read('domains_operations', self::REQUEST_COLUMNS);
+        $holdings = $read('domains_domains', ['*']);
+        $requests = $read('domains_operations', ['*']);
         $starts = OperationAttempts::latestAcquisitions(array_map('intval', array_column($requests, 'id')), $lock);
         foreach ($requests as &$row) {
             $row['never_sent'] = $row['started_at'] === null && $row['lease_expires_at'] === null && $row['completed_at'] === null
@@ -304,12 +304,13 @@ final class ConsumerFixtures
         $ledgers = [];
         foreach (Registry::tables() as $table) {
             $columns = Schema::getColumnListing($table);
-            if (!array_intersect($columns, self::LEDGER_COLUMNS) || !in_array('server_id', $columns, true)) { continue; }
+            // A ledger without server_id, such as the public read pool, is global and read whole.
+            if (!array_intersect($columns, self::LEDGER_COLUMNS)) { continue; }
             if ($table === 'domains_accounts') {
                 // Account identity secrets are not producer state.
                 $columns = array_values(array_filter($columns, static fn ($c) => in_array($c, ['id', 'server_id'], true) || str_starts_with($c, 'offer_')));
             }
-            $ledgers[$table] = $read($table, $columns, $columns[0]);
+            $ledgers[$table] = $read($table, $columns, $columns[0], !in_array('server_id', $columns, true));
         }
         return compact('requests', 'holdings', 'ledgers');
     }
@@ -321,7 +322,7 @@ final class ConsumerFixtures
                 foreach ($row as $key => $value) {
                     if ((in_array($key, ['claim', 'offer_claim'], true) && $value !== null)
                         || (in_array($key, ['lease_until', 'offer_lease'], true) && $value !== null && (int) $value !== 0)
-                        || ($key === 'leases' && $value !== null && json_decode((string) $value, true) !== [])) {
+                        || (in_array($key, ['leases', 'active'], true) && $value !== null && json_decode((string) $value, true) !== [])) {
                         return true;
                     }
                 }
