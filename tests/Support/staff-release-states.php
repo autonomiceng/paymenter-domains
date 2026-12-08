@@ -61,7 +61,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     if($fault==='contact-cutoff'){$clock->instant=\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::deadline($row,$clock->now());$row->payload=[...$row->payload,'epp'=>null];DB::table('domains_operations')->where('id',$row->id)->update(['payload'=>$row->getAttributes()['payload']]);}
     if($fault==='cancel'){App\Models\ServiceCancellation::create(['service_id'=>$row->service_id,'type'=>'immediate','reason'=>'Customer cancels current service']);}
     if($fault==='status'){$row->domain->service->update(['status'=>'suspended']);}
-    if($fault==='mixed-invoice'){App\Models\InvoiceItem::create(['invoice_id'=>$row->invoice_id,'price'=>'10.00','quantity'=>1,'description'=>'Unfunded unrelated line']);}
+    if($fault==='mixed-invoice'){DB::transaction(fn()=>App\Models\InvoiceItem::create(['invoice_id'=>$row->invoice_id,'price'=>'10.00','quantity'=>1,'description'=>'Unfunded unrelated line']));}
     if(in_array($fault,['missing-code','invalid-code','missing-paid-at','invalid-paid-at'],true)){
         // Retained legacy inputs can be incomplete even though current entry guards reject them.
         $attrs=[];

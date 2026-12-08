@@ -23,7 +23,7 @@ $userReads=0;DB::listen(static function($q)use(&$userReads):void {
 
 // A full receipt on a cancelled renewal: recorded, the invoice stays cancelled, credited once after commit.
 [$op,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('cancelled-renewal-payment-placeholder.com'),false);
-$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$bill->update(['status'=>'cancelled']);
+$clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');DB::transaction(fn()=>$bill->update(['status'=>'cancelled']));
 $before=$cash();$reads=$userReads;
 ExtensionHelper::addPayment($bill,null,$op->amount,'0.00','cancelled-full');
 same($reads,$userReads,'The payment transaction takes no customer lock for a cancelled renewal');
@@ -42,7 +42,7 @@ same('2027-10-18',$d->fresh()->provider_expires_at->format('Y-m-d'),'A cancelled
 // Processing then settled parts: the invoice stays cancelled and the refund sweep returns each settled part once;
 // none revives the renewal.
 [$partial,$pd,$pb,$pi]=$makeRenewal(placeholderComFixtureName('cancelled-partial-payment-placeholder.com'),false);
-$pi->update(['status'=>'cancelled']);$before=$cash();
+DB::transaction(fn()=>$pi->update(['status'=>'cancelled']));$before=$cash();
 ExtensionHelper::addProcessingPayment($pi,null,'1.00','0.00','cancelled-partial');
 same('rejected',$partial->fresh()->state,'A processing receipt closes the cancelled renewal');
 same($before,$cash(),'Processing money is not credited yet');
@@ -66,7 +66,7 @@ require __DIR__.'/Support/reminder-mail.php';
 foreach(['succeeded','failed'] as $settles){
     [$processing,$xd,$xb,$xi]=$makeRenewal(placeholderComFixtureName('cancelled-processing-'.$settles.'-placeholder.com'),false);
     ExtensionHelper::addProcessingPayment($xi,null,$processing->amount,'0.00','processing-before-cancel-'.$settles);
-    $xi->refresh()->update(['status'=>'cancelled']);$beforeCredit=$cash();
+    DB::transaction(fn()=>$xi->refresh()->update(['status'=>'cancelled']));$beforeCredit=$cash();
     if($settles==='succeeded'){ExtensionHelper::addPayment($xi,null,$processing->amount,'0.00','processing-before-cancel-'.$settles);}
     else{$xi->transactions()->where('amount','>',0)->sole()->update(['status'=>'failed']);}
     // A failed callback moved no money: the renewal stays unpaid on its cancelled invoice for the normal unpaid retirement.
@@ -87,7 +87,7 @@ foreach(['succeeded','failed'] as $settles){
 // the scheduled sweep returns the money exactly once.
 foreach(['failed','missed'] as $case){
     [$late,$ld,$lb,$li]=$makeRenewal(placeholderComFixtureName('cancelled-handler-'.$case.'-placeholder.com'),false);
-    $li->update(['status'=>'cancelled']);$before=$cash();
+    DB::transaction(fn()=>$li->update(['status'=>'cancelled']));$before=$cash();
     if($case==='failed'){$abort=true;DB::listen(static function($q)use(&$abort):void {if($abort&&str_contains($q->sql,'from "users"')&&in_array('creditRenewalReceipts',array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS),'function'),true)){$abort=false;throw new \Illuminate\Database\DeadlockException('Deadlock found when trying to get lock; try restarting transaction');}});}
     else{app()->bind(Refunds::class,static fn()=>throw new RuntimeException('Synthetic lost worker'));}
     ExtensionHelper::addPayment($li,null,$late->amount,'0.00','handler-'.$case);
@@ -134,7 +134,7 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
     if ($case === 'processing-before-cancel') {
         $receipt = ExtensionHelper::addProcessingPayment($original, null, $amount, '0.00', $reference);
     }
-    $original->refresh()->update(['status' => 'cancelled']);
+    DB::transaction(fn()=>$original->refresh()->update(['status' => 'cancelled']));
     if ($case === 'after-cancel') {
         $receipt = ExtensionHelper::addPayment($original, null, '1.00', '0.00', $reference);
     } elseif ($case === 'late-observation') {
@@ -218,7 +218,7 @@ foreach(['retire'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','earl
     [$open,$od,,$oi]=$makeRenewal(placeholderComFixtureName('clearance-'.$path.'-placeholder.com'),false,1,false,
         $path==='early'?static function()use($clock,$time):void{$clock->instant=new DateTimeImmutable($time);}:null);
     $clock->instant=new DateTimeImmutable($time);$closing[]=(int)$oi->id;
-    if($path==='early'){$oi->refresh()->update(['status'=>'cancelled']);}
+    if($path==='early'){DB::transaction(fn()=>$oi->refresh()->update(['status'=>'cancelled']));}
     $run=match($path){'retire'=>static function()use($cycles,$open):void{try{$cycles->retireUnpaid($open->id);}catch(DomainException){}},
         'expire'=>static fn()=>$cycles->expireUnpaid($od->id),'early'=>static fn()=>$cycles->closeEarlyUnpaid($od->id)};
     $seen=static fn()=>serialize([$open->fresh()->getRawOriginal(),$oi->fresh()->status]);
@@ -231,7 +231,7 @@ foreach(['retire'=>'2027-09-27T12:00:00Z','expire'=>'2027-10-18T11:59:00Z','earl
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
 [$early,$holding,,$original]=$makeRenewal(placeholderComFixtureName('clearance-race-placeholder.com'),false,1,false,static function()use($clock,$earlyTime):void{$clock->instant=$earlyTime;});
 $clock->instant=$earlyTime;$closing[]=(int)$original->id;$sweep=new Refunds($clock);$account=Account::where('server_id',$early->server_id)->sole();
-MoneyReceiptGateway::$openPayments[$original->id]='kept';$original->refresh()->update(['status'=>'cancelled']);$before=$cash();
+MoneyReceiptGateway::$openPayments[$original->id]='kept';DB::transaction(fn()=>$original->refresh()->update(['status'=>'cancelled']));$before=$cash();
 ExtensionHelper::addPayment($original,null,'1.00','0.00','clearance-race');$sweep->creditRetired($account);
 same(['awaiting_payment',$before],[$early->fresh()->state,$cash()],'An open AE payment keeps the receipt close waiting');
 MoneyReceiptGateway::$openPayments[$original->id]='cancellable';$sweep->creditRetired($account);
@@ -272,7 +272,7 @@ try{
 
 // Rejected receipt rerouting must not close the target invoice as a side effect.
 [$target,$td,$tb,$ti]=$makeRenewal(placeholderComFixtureName('cancelled-payment-rerouting-placeholder.com'),false);
-$ti->update(['status'=>'cancelled']);$routed=$ni->transactions()->sole();$routed->invoice_id=$ti->id;
+DB::transaction(fn()=>$ti->update(['status'=>'cancelled']));$routed=$ni->transactions()->sole();$routed->invoice_id=$ti->id;
 commerceReject(fn()=>$routed->save());
 same('awaiting_payment',$target->fresh()->state,'Immutable routing refuses the move');
 same(0,$ti->transactions()->count(),'Receipt rerouting adds no payment to the target invoice');

@@ -261,7 +261,7 @@ same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Pro
 ExtensionHelper::addFailedPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Failed native transaction is not settlement');
 commerceReject(fn () => $cycles->retireUnpaid($submittedOp->id));
-$restorePending=nativeFixtureCheckpoint();$si->refresh()->update(['status'=>'cancelled']);
+$restorePending=nativeFixtureCheckpoint();DB::transaction(fn()=>$si->refresh()->update(['status'=>'cancelled']));
 same('Cancelled', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Cancelled invoice state is current');
 commerceReject(fn () => $billing->invoice($submitted->id, $user));
 $restorePending();$si->refresh(); // Continue the still-payable branch rather than reopening a cancelled invoice.

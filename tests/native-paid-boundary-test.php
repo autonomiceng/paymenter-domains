@@ -9,7 +9,7 @@ use App\Helpers\ExtensionHelper;
 use App\Http\Requests\Api\Admin\Invoices\UpdateInvoiceRequest;
 use App\Models\{AdjustmentNote, Credit, Gateway, Invoice, InvoiceTransaction, Service};
 use Illuminate\Support\Facades\{DB, Event, Http};
-use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Models\Domain;
 $paired = defined('NATIVE_PAID_PAIR');if ($paired) { require __DIR__.'/Support/ae-pair.php'; $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']); } else { echo "boot mode: native-only\n"; }
 config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.domains.view','admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create','admin.invoice_transactions.update']);$hosting=commerceHosting();
 $mixed=function(string $name)use($user,$product,$hosting):array {
@@ -95,12 +95,6 @@ $original=$line->price;
 $refuse(fn()=>$line->update(['price'=>'99.00']));
 $check($line->fresh()->price===$original,'Cannot change cancelled hosting line debt');
 
-[$bill,$host]=$mixed('waiver-guard-placeholder');$op=Operation::where('invoice_id',$bill->id)->sole();
-$waiver=DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-1.00','description'=>'Waived domain line #'.$op->invoice_item_id]));
-$op->update(['funding'=>[...$op->receiptFunding(),'waiver_note'=>$waiver->id,'waiver_minor'=>100]]);
-$refuse(fn()=>$waiver->update(['status'=>'voided']));$active=$waiver->fresh()->status===App\Enums\AdjustmentNoteStatus::Active;
-$refuse(fn()=>$waiver->delete());
-$check($active&&$bill->adjustmentNotes()->whereKey($waiver->id)->exists(),'Live recorded domain waiver cannot be voided or deleted');
 [$bill,$host]=$mixed('negative-debt-placeholder');$total=$bill->total;
 $refuse(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>-$total-1,'description'=>'Excess credit']));
 $check($bill->fresh()->total===$total&&$bill->adjustmentNotes()->count()===0,'Note cannot make live invoice debt negative');

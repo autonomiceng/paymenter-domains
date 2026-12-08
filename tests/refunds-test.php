@@ -109,7 +109,7 @@ $refunds->refundHeld($staff,$reverse->id,'customer_cancelled');
 commerceReject(fn () => $adjustments->append($staff,$reverse->id,'after_refund','1.00','payment_correction'));
 // Mixed invoices refund just the discounted native domain line, preserving hosting and other lines.
 $mixed=$held('refund-mixed-placeholder.com');
-App\Models\InvoiceItem::withoutEvents(fn () => App\Models\InvoiceItem::create(['invoice_id'=>$mixed->invoice_id,'quantity'=>1,'price'=>'10.00','description'=>'Hosting']));
+DB::transaction(fn()=>App\Models\InvoiceItem::create(['invoice_id'=>$mixed->invoice_id,'quantity'=>1,'price'=>'10.00','description'=>'Hosting']));
 commerceReject(fn () => $refunds->refundHeld($staff,$mixed->id,'customer_cancelled'));
 InvoiceTransaction::create(['invoice_id'=>$mixed->invoice_id,'amount'=>'12.00','fee'=>'0.00','status'=>'succeeded']);
 $before=$credit();$history=$ledger(); $refunds->refundHeld($staff,$mixed->id,'customer_cancelled');
@@ -118,16 +118,23 @@ same($before+PricingRule::minor($mixed->amount),$credit(),'Overpayment/mixed inv
 $actual=$expected=[];
 foreach([false,true] as $mixedNote){
     $op=$held('refund-note-'.(int)$mixedNote.'-placeholder.com',false); $bill=App\Models\Invoice::findOrFail($op->invoice_id); $line=PricingRule::minor($op->amount);
-    if($mixedNote){$bill->items()->create(['quantity'=>1,'price'=>$op->amount,'description'=>'Kept charge']);}
-    $bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','status'=>'active','description'=>'Invoice discount']);
+    if($mixedNote){DB::transaction(fn()=>$bill->items()->create(['quantity'=>1,'price'=>$op->amount,'description'=>'Kept charge']));}
+    DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','status'=>'active','description'=>'Invoice discount']));
     $waiver=$line-($mixedNote?100:200); App\Helpers\ExtensionHelper::addPayment($bill,null,($mixedNote?2*$line:PricingRule::minor($bill->fresh()->total))/100); $before=$credit();
     try{$refunds->refundHeld($staff,$op->id,'customer_cancelled'); $funding=$op->fresh()->funding; $refunds->creditRejected($op->id);
         $actual[]=[ $credit()-$before,$funding['waiver_minor']??null,PricingRule::minor($bill->adjustmentNotes()->findOrFail($funding['waiver_note'])->amount),PricingRule::minor($bill->fresh()->total),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),$funding===$op->fresh()->funding];
+        if ($mixedNote) {
+            same(['paid','rejected'],[$bill->fresh()->status,$op->fresh()->state],'Actual paid order returns only its rejected line');
+            $note=$bill->adjustmentNotes()->findOrFail($funding['waiver_note']);$retained=$note->getRawOriginal();
+            commerceReject(fn()=>DB::transaction(fn()=>$note->update(['status'=>'voided'])));
+            commerceReject(fn()=>DB::transaction(fn()=>$note->delete()));
+            same($retained,$note->fresh()->getRawOriginal(),'Real returned line keeps its retained credit note active');
+        }
     }catch(DomainException $e){$actual[]=$e->getMessage();}
     $expected[]=[$waiver,$waiver,-$waiver,$mixedNote?$waiver:0,$mixedNote?-200:0,2,true];
 }
 $op=$held('refund-paid-debit-placeholder.com',true);$bill=App\Models\Invoice::findOrFail($op->invoice_id);$before=$credit();
-$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']);
+DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
 try{$refunds->refundHeld($staff,$op->id,'customer_cancelled');$refunds->creditRejected($op->id);$actual[]=['rejected',$op->fresh()->state,$credit()-$before];}
 catch(DomainException $e){$actual[]=$e->getMessage();}
 $expected[]=['rejected','rejected',PricingRule::minor($op->amount)];
