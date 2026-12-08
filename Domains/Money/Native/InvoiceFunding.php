@@ -10,6 +10,8 @@ use App\Models\{Invoice, InvoiceItem, Product, Service};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
 
 /** Funding evidence only, never a spending grant. Engine19 must hold native prefix BEFORE domain/operation locks. */
 final class InvoiceFunding
@@ -62,14 +64,55 @@ final class InvoiceFunding
     public static function requireInitialFacts(Operation $op,array $l): array
     {
         $paid=$op->funding_basis==='complimentary'?ComplimentaryInvoices::require($op,$l):self::requirePaidFacts($op,$l);
+        self::requireLifecycle($op, $l);
+        return $paid;
+    }
+
+    private static function requireLifecycle(Operation $op, array $l): void
+    {
         if($op->funding_basis==='complimentary'){InvoiceBinding::requireIdentity($op,$l['domain'],$l['service'],$l['invoices']->firstWhere('id',$op->invoice_id),$l['items']->firstWhere('id',$op->invoice_item_id),$l['product']);}$service=$l['service'];$plan=$l['plan'];
         if (!in_array($service->status, [Service::STATUS_PENDING, Service::STATUS_ACTIVE], true)
             || $l['cancel']->contains('service_id', $service->id) || !$plan
             || $plan->priceable_type !== (new Product)->getMorphClass() || (int) $plan->priceable_id !== (int) $service->product_id
             || $plan->type !== 'recurring' || $plan->billing_unit !== 'year' || (int) $plan->billing_period !== 1) {
-            throw new \DomainException('Acquisition lifecycle changed.');
+            throw new \DomainException('The domain service or billing plan changed. Review the original order before continuing.');
         }
-        return $paid;
+    }
+
+    /** A sealed purchase may be observed and recorded, not funded for another send. */
+    public function requireSent(Operation $op, Domain $domain): array
+    {
+        $l = $this->facts($domain);
+        $attempt = AcquisitionAttempt::of((int) $op->id, $op->action, true);
+        $saved = $attempt?->sealFunding();
+        $refuse = static fn () => new \DomainException('The original domain order payment or registrar attempt cannot be verified. Review its invoice and original registrar request before retrying the check.');
+        if (!$attempt?->facts->current || $attempt->facts->sendState === SendState::DefinitelyUnsent
+            || AcquisitionAttempt::conflicts($op) || $saved === null || $saved !== $attempt->claimFunding()) {
+            throw $refuse();
+        }
+        if ($op->funding_basis === 'complimentary') {
+            if ($saved !== ComplimentaryInvoices::require($op, $l)) { throw $refuse(); }
+            self::requireLifecycle($op, $l);
+            return $saved;
+        }
+        [$invoice, $item, , $transactions] = self::paidIdentity($op, $l);
+        self::requireLifecycle($op, $l);
+        $ids = $saved['transaction_ids'] ?? null;
+        if (($saved['invoice_id'] ?? null) !== $invoice->id || ($saved['invoice_item_id'] ?? null) !== $item->id
+            || ($saved['currency'] ?? null) !== 'USD' || !is_int($saved['invoice_total_minor'] ?? null)
+            || $saved['invoice_total_minor'] <= 0 || !is_int($saved['succeeded_net_minor'] ?? null)
+            || $saved['succeeded_net_minor'] < $saved['invoice_total_minor']
+            || !is_array($ids) || !$ids || !array_is_list($ids)) { throw $refuse(); }
+        $seen = [];
+        foreach ($ids as $id) {
+            if (!is_int($id) || isset($seen[$id])) { throw $refuse(); }
+            $seen[$id] = true;
+            $payment = $transactions->firstWhere('id', $id);
+            if (!$payment || $payment->id !== $id || $payment->status !== InvoiceTransactionStatus::Succeeded) {
+                throw $refuse();
+            }
+        }
+        return $saved;
     }
 
     public function completeInitial(Operation $op, Domain $domain): void
@@ -80,7 +123,7 @@ final class InvoiceFunding
     /** The live context owns this exact locked object, including its expected prior state. */
     public function initialService(Operation $op, Domain $domain): Service
     {
-        $this->requireInitial($op, $domain);
+        $this->requireSent($op, $domain);
         $service = $this->receipt->checkout->services->firstWhere('id', $op->service_id);
         if ($service->isDirty()) { throw new \DomainException('Acquisition lifecycle changed.'); }
         return $service;
@@ -118,7 +161,7 @@ final class InvoiceFunding
 
     private function payments(): Collection { $this->lockPayments(); return $this->transactions; }
 
-    public static function requirePaidFacts(Operation $op,array $l): array
+    private static function paidIdentity(Operation $op, array $l): array
     {
         $domain=$l['domain'];$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
         if(!$invoice){throw new \DomainException('Missing native invoice.');}
@@ -135,6 +178,12 @@ final class InvoiceFunding
         $product = $l['product'];
         if (!$product) { throw new \DomainException('Missing locked native product.'); }
         InvoiceBinding::requireIdentity($op, $domain, $service, $invoice, $item, $product);
+        return [$invoice, $item, $items, $transactions];
+    }
+
+    public static function requirePaidFacts(Operation $op,array $l): array
+    {
+        [$invoice, $item, $items, $transactions] = self::paidIdentity($op, $l);
         $total = $paid = 0; $transactionIds = [];
         foreach ($items as $row) {
             if ((int) $row->invoice_id !== (int) $invoice->id || !ctype_digit((string) $row->quantity) || (int) $row->quantity < 1) { throw new \DomainException('Invalid native invoice line.'); }

@@ -23,8 +23,9 @@ foreach (['generation', 'cancelled', 'reversal', 'changed', 'paused'] as $race) 
         if ($race === 'paused') { $readBindings->setProcessing($binding->serverId, false); }
     };
     $result = $reconcile->run($op->id);
-    same($race === 'paused' ? 'succeeded' : 'pending', $result->state, 'Fresh authority blocks stale reads; spending pause allows observation');
-    if ($race !== 'paused') { same(null, $result->domain->provider_expires_at, 'No resurrection or anchoring after authority change'); }
+    $allowsCompletion = in_array($race, ['paused', 'reversal'], true);
+    same($allowsCompletion ? 'succeeded' : 'pending', $result->state, 'Fresh authority blocks stale reads; pause and post-send loss allow completion');
+    if (!$allowsCompletion) { same(null, $result->domain->provider_expires_at, 'No resurrection or anchoring after authority change'); }
     if ($race === 'paused') { $readBindings->setProcessing($binding->serverId, true, syntheticActivation()); }
 }
 // Re-enabling processing advanced the publication revision. Refresh before the next checkout.

@@ -321,7 +321,7 @@ final class OperationReconciliation
                 && !ManagementCorrections::resolvedFor($other, $op, $domain))) {
             throw new \DomainException('Reconciliation authority changed.');
         }
-        $paid = $funding->requireInitial($op, $domain);
+        $paid = $funding->requireSent($op, $domain);
         if ($followup) { TransferFollowup::requireClaim($op, $domain, $paid); }
         return $binding;
     }
