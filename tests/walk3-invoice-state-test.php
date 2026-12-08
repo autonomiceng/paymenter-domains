@@ -180,14 +180,11 @@ foreach(['external','return','loss','shared-loss'] as $case){
         MoneyReceiptGateway::complete($bill,array_key_last(MoneyReceiptGateway::$returns));
         $want(RequestFacts::for($op)['invoice_state']==='Refunded','Full adjusted original payment reads Refunded');
         $want(RequestFacts::refundLimit($op,false)===null,'Full adjusted original payment has no refund limit');
-    }else{
-        $facts=$staffFacts($op);
-        if($case==='loss'){$want(str_contains((string)($facts['refund_sub']??''),'$8.00'),'Full adjusted loss identifies the 8.00 line, not the 9.00 paid or 10.00 issued');}
-        else{foreach($ops as $peer){
-            $facts=$staffFacts($peer);
-            $want(str_contains((string)($facts['payment_reversed']['words']??''),'$20.00')&&str_contains((string)($facts['refund_sub']??''),'no money remains')&&!preg_match('/\$[0-9]/',(string)($facts['refund_sub']??'')),'Shared underfunded loss names invoice payment, not a per-line loss');
-        }}
-    }
+    }else{foreach($ops as $peer){
+        $facts=$staffFacts($peer);
+        $want(str_contains((string)($facts['payment_reversed']['words']??''),'$'.number_format($paid/100,2))&&$invoiceLoss((string)($facts['refund_sub']??'')),
+            'Full adjusted invoice loss stays invoice-wide, without attributing a line amount: '.$case);
+    }}
 }
 expect($followups===[],'Adjusted money facts: '.json_encode($followups,JSON_THROW_ON_ERROR));
 $nativeSuccessful=true;
