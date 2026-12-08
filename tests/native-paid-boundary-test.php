@@ -52,6 +52,23 @@ $capture=function(Invoice $bill,int $amount)use(&$intents,$deliver):string {
         'metadata'=>['invoice_id'=>(string)$bill->id,'ae_stripe_gateway'=>'1']];
     $deliver('payment_intent.succeeded',$intents[$id]);return $id;
 };
+// Interleave a committed writer after an unlocked cancellation has read its preimage.
+$overlaps=[];
+foreach(['payment','cancel'] as $winner){
+    [$bill,$host]=$mixed('overlap-'.$winner.'-placeholder');$other=$bill->fresh();$armed=true;$events=count($paidEvents);
+    Invoice::retrieved(function(Invoice $row)use($bill,$other,$winner,&$armed):void {
+        if(!$armed||$row->id!==$bill->id||DB::transactionLevel()){return;}
+        $armed=false;
+        if($winner==='payment'){ExtensionHelper::addPayment($other,null,$other->total);}
+        else{$other->update(['status'=>'cancelled','cancellation_reason'=>'First cancellation']);}
+    });
+    try{$bill->update(['status'=>'cancelled','cancellation_reason'=>'Stale cancellation']);}
+    catch(Symfony\Component\HttpKernel\Exception\HttpException $e){same(409,$e->getStatusCode(),'Conflicting status write refused');}
+    expect(!$armed,'Interleaving reached the unlocked preimage read');
+    $overlaps[$winner]=[$bill->fresh()->status,$bill->adjustmentNotes()->count(),count($paidEvents)-$events,$host->fresh()->status];
+}
+echo 'overlapping status writes: '.json_encode($overlaps)."\n";
+same(['payment'=>['paid',0,1,'active'],'cancel'=>['cancelled',1,0,'pending']],$overlaps,'Only the first committed status write reaches native observers');
 foreach($paired?['native-funded','outside-return','late-closed']:['native-funded','ae-unavailable'] as $case){
     [$bill,$host]=$mixed($case.'-paid-boundary-placeholder');$before=$effects($host);$events=count($paidEvents);
     $total=(int)round($bill->total*100);

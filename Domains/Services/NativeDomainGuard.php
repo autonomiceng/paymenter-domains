@@ -119,11 +119,11 @@ final class NativeDomainGuard
         }
         Invoice::updating(static function (Invoice $invoice): void {
             if($invoice->isDirty('status')&&Operation::whereIn('invoice_id',self::ids($invoice))->where('funding_basis','complimentary')->exists()){throw new \DomainException('Complimentary receipts stay paid.');}
-            if ($invoice->isDirty('status') && Operation::whereIn('invoice_id',self::ids($invoice))->exists()) {
-                self::fenceStatus($invoice);
-            }
             if ($invoice->isDirty(['id', 'user_id', 'currency_code', 'due_at']) && Operation::whereIn('invoice_id', self::ids($invoice))->exists()) {
                 throw new \DomainException('Issued domain invoice routing and calendar are immutable.');
+            }
+            if ($invoice->isDirty('status') && Operation::whereIn('invoice_id',self::ids($invoice))->exists()) {
+                self::fenceStatus($invoice);
             }
         });
         Invoice::deleting(static function (Invoice $invoice): void {
@@ -138,7 +138,13 @@ final class NativeDomainGuard
             || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
             self::refuseStatus('Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.',$current->status==='cancelled');
         }
-        if ($invoice->status !== 'cancelled' && !DB::transactionLevel()) { self::refuseStatus('Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
+        if (!DB::transactionLevel()) {
+            if ($invoice->status !== 'cancelled') { self::refuseStatus('Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
+            // Claim the terminal transition atomically before the native save can emit its cancellation note.
+            if (Invoice::whereKey($current->id)->where('status',$current->status)->update(['status'=>'cancelled']) !== 1) {
+                self::refuseStatus('Invoice status changed. Refresh the invoice and review its payments before cancelling.');
+            }
+        }
         if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return; }
         foreach (['items','adjustmentNotes','transactions'] as $relation) {
             $rows = $current->{$relation}()->orderBy('id')->lockForUpdate()->get(); $current->setRelation($relation,$rows); $invoice->setRelation($relation,$rows);
