@@ -16,6 +16,8 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 /** Dormant native adapters; boot once in 39, before checkout/binding. No financial/provider execution. */
 final class NativeDomainGuard
 {
+    private const PAID_CANCEL_REFUSAL = 'This invoice is paid. Close the domain request on the Domains page to return its payment. Use a credit note for other charges.';
+
     /** Exact-object, synchronous grants; never exposed to native forms or persisted. */
     private static ?\WeakMap $projections = null;
     public function __construct(private readonly HolderPricing $pricing, private readonly Clock $clock) {}
@@ -142,11 +144,17 @@ final class NativeDomainGuard
             || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
             return self::refuseStatus($invoice,'Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.',$current->status==='cancelled');
         }
-        if (!DB::transactionLevel()) { return self::refuseStatus($invoice,$invoice->status==='cancelled'?'Cancel Invoice must save the status and credit note together. Use Cancel Invoice on the invoice page.':'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
+        if (!DB::transactionLevel()) {
+            return self::refuseStatus($invoice,match (true) {
+                $invoice->status !== 'cancelled' => 'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.',
+                $current->status === 'paid' => self::PAID_CANCEL_REFUSAL,
+                default => 'Cancel Invoice must save the status and credit note together. Use Cancel Invoice on the invoice page.',
+            });
+        }
         if ($invoice->status==='cancelled') {
             InvoiceTotals::requireTotal(InvoiceTotals::lock($current));
             if ($current->status==='paid' && !InvoiceTotals::returningRenewal($current)) {
-                return self::refuseStatus($invoice,'This invoice is paid. Close the domain request on the Domains page to return its payment. Use a credit note for other charges.');
+                return self::refuseStatus($invoice,self::PAID_CANCEL_REFUSAL);
             }
             $invoice->setRelation('items',$current->items)->setRelation('adjustmentNotes',$current->adjustmentNotes);
             $invoice->properties()->updateOrCreate(['key'=>'domains_pre_cancel_note_id'],['value'=>(string)($current->adjustmentNotes->max('id')??0)]);

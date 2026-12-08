@@ -56,8 +56,8 @@ expect(HeldRelease::offered($op->fresh(),$clock->now()),'Cleared return restores
 echo "paired case: release shares the live AE spend gate\n";
 
 [$auto,$bill]=$prepareMoneyCase('money-tick-placeholder');
-$note=$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']);
-$before=$writer->calls;$claims->claim($auto->id);$held=$auto->fresh()->safe_code;$note->update(['status'=>'voided']);
+$note=DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
+$before=$writer->calls;$claims->claim($auto->id);$held=$auto->fresh()->safe_code;DB::transaction(fn()=>$note->update(['status'=>'voided']));
 $clock->instant=$clock->now()->modify('+61 seconds');Illuminate\Support\Facades\Cache::flush();Illuminate\Support\Facades\Queue::fake();
 $work->tickOperations();$job=Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->first(fn($job)=>$job->operationId===$auto->id);
 $job?->handle($work);$work->operation($auto->id);
