@@ -145,9 +145,14 @@ final class NativeCancellation
                 $d=$domains->firstWhere('id',$op->domain_id);$account=$d?Account::where('server_id',$d->server_id)->first():null;
                 $terminal=$d&&$account&&RenewalAuthority::resolved($op,$d,AccountBindings::binding($account));
                 $allTerminal=$allTerminal&&$terminal;
-                $paid=$invoices->firstWhere('id',$op->invoice_id)?->status==='paid'
+                $status=$invoices->firstWhere('id',$op->invoice_id)?->status;
+                $paid=$status==='paid'
                     ||$money->where('invoice_id',$op->invoice_id)->whereInStrict('status',InvoiceMoney::MOVING)->isNotEmpty();
                 $attempted=!AcquisitionRetryProof::virgin($op)||($op->state==='rejected'&&$op->acquisitionTerminalProof(true)!==[]);
+                if(!$terminal&&$paid&&!$attempted&&$op->state!=='uncertain'){
+                    if($status==='cancelled'){$paid=false;}
+                    elseif($status==='pending'){self::refuse("This order has a payment, so it can't be cancelled here. Ask billing to cancel its invoice; the payment is then returned.",(int)$seed->id,$kind);}
+                }
                 if(!$terminal&&($paid||$attempted)){self::refuse(self::MESSAGE,(int)$seed->id,$kind);}
             }
             if($acquisitions->isEmpty()&&!$allTerminal

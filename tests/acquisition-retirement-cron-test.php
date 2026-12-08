@@ -5,9 +5,12 @@ require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Illuminate\Support\Facades\{Auth,DB};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,DomainReservations,HoldingLocks,NativeCancellation,NativeIdentity,NativeIntentSchema,ReminderSchema,StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement,DomainReservations,HoldingLocks,HolderPricing,NativeCancellation,NativeDomainGuard,NativeIdentity,NativeIntentSchema,ReminderSchema,StaffHoldingReview};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionActions;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
+use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();
 // Native full cron, shared hosting invoice, cancellation events and all-null stock.
 $cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('unpaid-mixed-placeholder.com'));$hosting=commerceHosting();
 $cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);commerceCheckout($user,$cart);
@@ -16,12 +19,35 @@ $shared=App\Models\Invoice::findOrFail($mixed->invoice_id);same(2,$shared->items
 commerceReject(fn()=>$retirement->retire($mixed->domain_id,$staff,$ticket($mixed),'Shared pending invoice refuses'));same('pending',$shared->fresh()->status,'Staff shared-invoice refusal changes no invoice');same('pending',$mixed->domain->service->fresh()->status,'Staff shared-invoice refusal changes no service');
 $soloCron=$new(placeholderComFixtureName('unpaid-solo-cron-placeholder.com'),paid:false);DB::table('services')->where('id',$soloCron->service_id)->update(['created_at'=>$clock->now()->modify('-8 days')]);
 DB::table('services')->whereIn('id',$shared->items()->pluck('reference_id'))->update(['created_at'=>$clock->now()->modify('-8 days')]);
+// A partial payment on a never-claimed mixed order must not roll back the daily cron.
+$binding=AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$mixed->server_id)->sole());
+$query=new Query($binding,[$tlds[0]->tld],'register');
+$ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
+    ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'30.00','renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
+$hosting->plans()->sole()->prices()->sole()->update(['price'=>'70.00']);
+$cart=commerceCart($user);commerceAdd($cart,$product,placeholderComFixtureName('partial-mixed-cron-placeholder.com'));
+$cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);commerceCheckout($user,$cart)->assertHasNoErrors();
+$partial=Domain::where('domain','partial-mixed-cron-placeholder.com')->sole()->operations()->sole();
+$deposit=App\Models\Invoice::findOrFail($partial->invoice_id);
+same('30.00',$partial->amount,'Domain invoice share');
+same(100.0,(float)$deposit->total,'Mixed invoice total');
+App\Helpers\ExtensionHelper::addPayment($deposit,null,'40.00','0.00');
+same('pending',$deposit->fresh()->status,'Partial payment leaves invoice pending');
 // Hide other intentionally adversarial fixtures from this real upstream cron qualification.
 DB::table('services')->whereNotIn('id',[$mixed->service_id,$soloCron->service_id])->where('status','pending')->update(['created_at'=>$clock->now()]);
+$depositServices=$deposit->items()->pluck('reference_id');
+DB::table('services')->whereIn('id',$depositServices)->update(['created_at'=>$clock->now()->modify('-8 days')]);
 $invoiceEvents=0;App\Models\Invoice::updated(function()use(&$invoiceEvents):void {$invoiceEvents++;});
-Illuminate\Support\Facades\Artisan::call('app:cron-job');
+try{same(0,Illuminate\Support\Facades\Artisan::call('app:cron-job'),'Daily cron completes');}
+catch(\Illuminate\Validation\ValidationException $e){same('pending',$deposit->fresh()->status,'Failed cron rolls back invoice cancellation');throw $e;}
+same('cancelled',$deposit->fresh()->status,'Cron cancels the part-paid invoice');
+same(['credit','-100.00'],[$deposit->adjustmentNotes()->sole()->type,$deposit->adjustmentNotes()->sole()->amount],'Native cancellation offsets the full invoice');
+same(2,Service::whereIn('id',$depositServices)->where('status','cancelled')->count(),'Cron cancels both services on the part-paid invoice');
+same('40.00',$deposit->transactions()->sole()->amount,'Deposit remains recorded');
+same('awaiting_payment',$partial->fresh()->state,'Order remains open for retirement');
+same($partial->domain->domain,$partial->domain->fresh()->reservation_name,'Name remains reserved');
 same('cancelled',$shared->fresh()->status,'Vanilla cron cancels the whole shared invoice');same('cancelled',$mixed->domain->service->fresh()->status,'Vanilla cron cancels managed service');
-same(2,$invoiceEvents,'Vanilla cron emits an Invoice update event for each cancelled invoice');
+same(3,$invoiceEvents,'Vanilla cron emits an Invoice update event for each cancelled invoice');
 foreach([$shared->id,$soloCron->invoice_id] as $invoiceId){
     same('credit',App\Models\Invoice::findOrFail($invoiceId)->adjustmentNotes()->sole()->type,'Native cancellation creates one credit note');
 }
