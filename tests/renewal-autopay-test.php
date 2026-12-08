@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reconciliation-fixture.php';
 require_once __DIR__.'/Support/renewal-holding.php';
 require __DIR__.'/Support/staff-panel.php';
+require_once __DIR__.'/Support/fixture-checkpoint.php';
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalReservation};
 use App\Helpers\ExtensionHelper;
 use App\Models\{BillingAgreement, Credit, Gateway, Invoice, Notification, NotificationTemplate, ServiceCancellation};
@@ -260,10 +261,10 @@ same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Pro
 ExtensionHelper::addFailedPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Not paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Failed native transaction is not settlement');
 commerceReject(fn () => $cycles->retireUnpaid($submittedOp->id));
-$si->refresh()->update(['status'=>'cancelled']);
+$restorePending=nativeFixtureCheckpoint();$si->refresh()->update(['status'=>'cancelled']);
 same('Cancelled', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Cancelled invoice state is current');
 commerceReject(fn () => $billing->invoice($submitted->id, $user));
-$si->refresh()->update(['status'=>'pending']);
+$restorePending();$si->refresh(); // Continue the still-payable branch rather than reopening a cancelled invoice.
 ExtensionHelper::addPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 ExtensionHelper::addPayment($si, null, $submittedOp->amount, transactionId:'asynchronous-charge');
 same('Paid', RequestFacts::for($submittedOp, $grants)['invoice_state'], 'Late success updates staff invoice state');

@@ -34,7 +34,7 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
     same($op->operation_key.':replacement:1', $replacement->operation_key, 'Terminal unpaid debt receives distinct replacement key');
     same($replacementInvoice->id, $billing->invoice($d->id, $user)->id, 'Exactly one current debt');
     same($retired, $op->fresh()->getRawOriginal(), 'Original cycle evidence retained'); same($debt, $invoice->fresh()->getRawOriginal(), 'Original debt retained');
-    InvoiceTransaction::create(['invoice_id' => $replacementInvoice->id, 'amount' => $replacement->amount, 'fee' => '0.00', 'status' => 'succeeded']); $replacementInvoice->refresh()->update(['status'=>'paid']);
+    \App\Helpers\ExtensionHelper::addPayment($replacementInvoice,null,$replacement->amount,'0.00');
     commerceReject(fn () => $cycles->retireUnpaid($replacement->id));
     $clock->instant = new DateTimeImmutable('2027-10-18T11:59:00Z');
     same('pending', $runRenewal($replacement, $b)->state, 'Replacement paid obligation executes once');

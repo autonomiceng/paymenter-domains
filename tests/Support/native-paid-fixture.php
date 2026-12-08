@@ -44,8 +44,7 @@ $runtimePorts->register($b->fingerprint,static function()use($composition,$runti
 $paid=static function($op)use($clock):void {
     $clock->instant=$clock->now()->modify('+61 seconds');Illuminate\Support\Facades\Cache::flush();
     $invoice=App\Models\Invoice::findOrFail($op->invoice_id);
-    App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>$invoice->total,'fee'=>'0.00','status'=>'succeeded']);
-    Illuminate\Support\Facades\DB::transaction(fn()=>$invoice->fresh()->update(['status'=>'paid']));
+    App\Helpers\ExtensionHelper::addPayment($invoice,null,$invoice->total,'0.00');
 };
 $manual=static function($op)use($clock):void {$clock->instant=$clock->now()->modify('+61 seconds');Illuminate\Support\Facades\Cache::flush();(new App\Jobs\Server\CreateJob(App\Models\Service::findOrFail($op->service_id),false))->handle();};
 $alerts=static fn($op)=>Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','acquisition_late_money')->whereNull('resolved_at');

@@ -105,3 +105,16 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
         self::$returns[$key]['state']='refunded';
     }
 }
+
+// Synthetic receipt owners only: restore their rows before native after-commit and Auto Pay processing.
+expect(!class_exists('Paymenter\\Extensions\\Gateways\\AeStripe\\NativeMoneyGuard',false),'Do not replace the real payment gate');
+app()->bind(\App\Listeners\InvoiceSettlementListener::class,static fn()=>new class extends \App\Listeners\InvoiceSettlementListener {
+    public function handle($event):void {
+        if(!is_a('Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe',MoneyReceiptGateway::class,true)){parent::handle($event);return;}
+        DB::transaction(function()use($event){
+            $rows=DB::table('extensions')->whereIn('id',\App\Models\Gateway::withTrashed()->where('extension','AeStripe')->pluck('id'));
+            $rows->update(['extension'=>'FixtureReceiptOwner']);
+            try{parent::handle($event);}finally{$rows->update(['extension'=>'AeStripe']);}
+        });
+    }
+});

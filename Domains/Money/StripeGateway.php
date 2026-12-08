@@ -11,6 +11,22 @@ final readonly class StripeGateway
     public static function known(?Gateway $row): bool { return $row?->extension==='AeStripe'; }
     public static function discover(bool $deleted=true): array
     { return Gateway::query()->when($deleted,fn($q)=>$q->withTrashed())->where('extension','AeStripe')->orderBy('id')->with('settings')->limit(1)->get()->all(); }
+    /** Detect the installed money guard, not merely a configured gateway or an autoloadable class. */
+    public static function paidGateBooted(): bool
+    {
+        $guard = \Paymenter\Extensions\Gateways\AeStripe\NativeMoneyGuard::class; $listener = \App\Listeners\InvoiceSettlementListener::class;
+        if (!class_exists($guard,false) || !app()->bound($listener)) { return false; }
+        $file = (new \ReflectionClass($guard))->getFileName();
+        if ((new \ReflectionClass(app($listener)))->getFileName() !== $file) { return false; }
+        foreach (app('events')->getRawListeners()['eloquent.updating: '.\App\Models\Invoice::class] ?? [] as $hook) {
+            if ($hook instanceof \Closure && (new \ReflectionFunction($hook))->getFileName() === $file) { return true; }
+        }
+        return false;
+    }
+    public static function paidOwnerPresent(\App\Models\Invoice $invoice): bool
+    { return Gateway::withTrashed()->where('extension','AeStripe')->useWritePdo()->exists()
+        || (\Illuminate\Support\Facades\Schema::hasTable('ae_stripe_receipts')
+            && \Illuminate\Support\Facades\DB::table('ae_stripe_receipts')->useWritePdo()->where('invoice_id',$invoice->id)->exists()); }
     private static function resolve(Gateway $row): object
     { return self::known($row)?ExtensionHelper::getExtension('gateway',$row->extension,$row->settings):throw new \DomainException('Unknown receipt owner.'); }
     public static function checked(Gateway $row): self

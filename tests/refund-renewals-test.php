@@ -348,7 +348,7 @@ foreach(['owner','gift'] as $kind){
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
 [$retired,$retiredDomain,,$retiredInvoice]=$makeRenewal(placeholderComFixtureName('renew-reopened-retired-placeholder.com'),false,1,false,static function()use($clock,$earlyTime):void{$clock->instant=$earlyTime;});
 $clock->instant=$earlyTime;$retiredInvoice->update(['status'=>'cancelled']);$cycles->closeEarlyUnpaid($retiredDomain->id);
-$reopened=$retiredInvoice->fresh();$reopened->update(['status'=>'pending']);
+$reopened=$retiredInvoice->fresh();DB::table('invoices')->where('id',$reopened->id)->update(['status'=>'pending']); // Retained inconsistent predecessor, not an admitted native reopen.
 commerceReject(fn()=>$billing->invoice($retiredDomain->id,$user));
 same(['pending',1],[$reopened->fresh()->status,$retiredDomain->operations()->where('action','renew')->count()],'A payable predecessor cannot be replaced');
 // An exact original-method return releases the same cycle only after its matched reversal settles.

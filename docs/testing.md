@@ -624,12 +624,17 @@ failure. `tests/test_schema_mariadb_guards.py` checks the harness refusals witho
 Lock order, as native checkout (Cart locks the customer before inserting its invoice):
 every Domains writer locks the customer, then invoices, then what hangs off them, and reads
 payment rows last (`HoldingNativeLocks::transactions`). Inside core's payment transaction
-Domains takes no row locks. A paid cancelled invoice with a still-sendable renewal stays cancelled
+Domains only locks the invoice for status changes, reads native remaining and owner evidence plainly on the
+same connection (AE owns funding when booted). While AE is not booted, it vetoes an unverified Paid update (remaining
+above zero, or an AE owner present) without losing the payment.
+A paid cancelled invoice with a still-sendable renewal stays cancelled
 (`NativeDomainGuard`); after commit that renewal closes and its payment, or a complimentary receipt's,
 returns as account credit (`Refunds::creditRenewalReceipts`, swept by `Refunds::creditRetired`).
 `tests/test_receipt_lock_order_mariadb.py` pauses a receipt inside core's transaction beside
-another customer's full decision and beside the same customer's checkout: both finish and
-the payment is recorded and credited once. `tests/test_checkout_lock_order_mariadb.py`
+another customer's full decision and beside the same customer's checkout, including the actual Paid gate.
+Set `DOMAINS_MARIADB_READ_COMMITTED=1` for the READ COMMITTED server proof (default REPEATABLE READ);
+only the former checks a debit after the first core read. Domains does not check isolation; registrar spend
+is separately verified. `tests/test_checkout_lock_order_mariadb.py`
 holds a checkout on its customer row while Record answer and contact recovery wait on it.
 `tests/test_user_deletion_mariadb.py` holds a receipt's invoice: deletion waits, then
 refuses the retained customer. Both table prefixes are exercised.

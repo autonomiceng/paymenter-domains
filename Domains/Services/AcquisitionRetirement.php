@@ -331,11 +331,7 @@ final readonly class AcquisitionRetirement
     public static function boot(): void
     {
         if(!HookRegistration::claim(Service::getEventDispatcher(),self::class)){return;}
-        // A stale pay form can pay a closed order. Marked Paid, core would start its services and mail a receipt; Refunds::creditRetired turns the money into credit instead.
-        Invoice::updating(static function(Invoice $invoice):void {
-            if($invoice->status==='paid'&&$invoice->getRawOriginal('status')==='cancelled'&&self::closedOrder($invoice)){$invoice->status='cancelled';NativeServiceRefusal::notifyClosedInvoice($invoice);}
-        });
-        // Core only saves the invoice once its balance clears, so a smaller payment on a closed order never reaches the hook above.
+        // A receipt on a closed order still needs staff notification.
         InvoiceTransaction::created(static function(InvoiceTransaction $payment):void {
             $invoice=Invoice::find($payment->invoice_id);
             if($invoice?->status==='cancelled'&&self::closedOrder($invoice)){NativeServiceRefusal::notifyClosedInvoice($invoice);}

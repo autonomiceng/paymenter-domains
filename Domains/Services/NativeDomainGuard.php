@@ -5,8 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
-use App\Models\{Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceConfig, User};
-use Illuminate\Contracts\Encryption\DecryptException;
+use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceConfig, User};
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -25,8 +25,14 @@ final class NativeDomainGuard
         Domain::updating(static function (Domain $d): void {
             if ($d->isDirty('price_mode') || (!$d->attachingAdoption() && $d->isDirty('billing_managed'))) { throw new \DomainException('Managed pricing authority requires a dedicated audited transition.'); }
         });
-        // Core records every receipt. Domains takes no locks inside its payment transaction: a cancelled renewal invoice stays
-        // cancelled (Invoice::updating below), and the money returns as account credit after commit (Refunds::creditRenewalReceipts).
+        // Native staff receipt/note actions need the same transaction as gateway settlement.
+        foreach ([\Filament\Actions\CreateAction::class, \Filament\Actions\EditAction::class] as $action) {
+            $action::configureUsing(static fn ($action) => $action->databaseTransaction(static fn () =>
+                ($action->getLivewire() instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager
+                || $action->getLivewire() instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\AdjustmentNotesRelationManager)
+                && Operation::where('invoice_id',$action->getLivewire()->getOwnerRecord()->getKey())->exists()));
+        }
+        // Receipt return processing remains after commit.
         InvoiceTransaction::saved(static function(InvoiceTransaction $payment):void {
             $invoice=(int)$payment->invoice_id;
             if(!Operation::where('invoice_id',$invoice)->where(static fn($q)=>$q->where('action','renew')->orWhere('funding_basis','complimentary'))->exists()){return;}
@@ -103,30 +109,54 @@ final class NativeDomainGuard
                 }
             });
         }
-        Invoice::updating(static function (Invoice $invoice): void {
-            // Keep cancellation while receipts settle. The legacy unpaid retirement still uses native late payment.
-            if ($invoice->status === 'paid' && $invoice->getRawOriginal('status') === 'cancelled' && self::keepsCancelledRenewal($invoice)) {
-                $invoice->status='cancelled';NativeServiceRefusal::notifyClosedInvoice($invoice);
-            }
+        // Domains locks nothing here beyond the invoice row the status UPDATE would lock.
+        Invoice::updating(static function (Invoice $invoice): ?bool {
             if($invoice->isDirty('status')&&Operation::whereIn('invoice_id',self::ids($invoice))->where('funding_basis','complimentary')->exists()){throw new \DomainException('Complimentary receipts stay paid.');}
+            $managedStatus = $invoice->isDirty('status') && Operation::whereIn('invoice_id',self::ids($invoice))->exists();
+            if ($managedStatus && self::fenceStatus($invoice) === false) { return false; }
             if ($invoice->isDirty(['id', 'user_id', 'currency_code', 'due_at']) && Operation::whereIn('invoice_id', self::ids($invoice))->exists()) {
                 throw new \DomainException('Issued domain invoice routing and calendar are immutable.');
             }
+            // Claim an unlocked terminal transition before the native save can emit its cancellation note.
+            if ($managedStatus && !DB::transactionLevel()
+                && Invoice::whereKey($invoice->getKey())->where('status',$invoice->getRawOriginal('status'))->update($invoice->getDirty()) !== 1) {
+                return self::refuseStatus($invoice,'Invoice status changed. Refresh the invoice and review its payments before cancelling.');
+            }
+            return null;
         });
         Invoice::deleting(static function (Invoice $invoice): void {
             if (Operation::whereIn('invoice_id', self::ids($invoice))->exists()) { throw new \DomainException('Issued domain invoices are retained.'); }
         });
     }
 
-    private static function keepsCancelledRenewal(Invoice $invoice): bool
+    private static function fenceStatus(Invoice $invoice): ?bool
     {
-        $operations = Operation::whereIn('invoice_id', self::ids($invoice))->where('action', 'renew');
-        if ((clone $operations)->whereIn('state', Refunds::OPEN)->exists()) { return true; }
-        return $operations->where('state', 'rejected')->where('safe_code', FundsWaits::RENEWAL_CLOSED)
-            ->get(['action', 'safe_code', 'policy'])->contains(static function (Operation $op): bool {
-                try { return RenewalCycles::receiptRetired($op); }
-                catch (DecryptException) { return false; } // An unreadable policy must not prevent recording a native payment.
-            });
+        $current = Invoice::whereKey($invoice->getRawOriginal('id'))->useWritePdo()->when(DB::transactionLevel(),fn($q)=>$q->lockForUpdate())->firstOrFail();
+        if ($current->status !== $invoice->getRawOriginal('status') || $current->status === 'cancelled'
+            || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
+            return self::refuseStatus($invoice,'Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.',$current->status==='cancelled');
+        }
+        if ($invoice->status !== 'cancelled' && !DB::transactionLevel()) { return self::refuseStatus($invoice,'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.'); }
+        if ($invoice->status !== 'paid' || StripeGateway::paidGateBooted()) { return null; }
+        if (StripeGateway::paidOwnerPresent($current)) { return self::refuseStatus($invoice,'Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before trying again.'); }
+        if ($current->remaining > 0) { return self::refuseStatus($invoice,'Payments do not cover this invoice. Record the remaining payment or reconcile its payment history.'); }
+        return null;
+    }
+
+    private static function refuseStatus(Invoice $invoice,string $message,bool $closed=false): false
+    {
+        if (($page=\Livewire\Livewire::current()) instanceof \App\Admin\Resources\InvoiceResource\Pages\EditInvoice || $page instanceof \App\Admin\Resources\InvoiceResource\Pages\ListInvoices || $page instanceof \App\Admin\Resources\InvoiceResource\Pages\ViewInvoice || $page instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager || $page instanceof \App\Admin\Resources\InvoiceResource\RelationManagers\AdjustmentNotesRelationManager) {
+            \Filament\Notifications\Notification::make()->title($closed?NativeServiceRefusal::CLOSED_INVOICE:'Change refused')->body($message)->danger()->send();
+            throw (new \Filament\Support\Exceptions\Halt)->rollBackDatabaseTransaction();
+        }
+        if (!DB::transactionLevel() || $invoice->status !== 'paid') { abort(409,$message); }
+        // Stop the save, not the payment transaction. No Updated or Paid event runs for this veto.
+        $id=(int)$invoice->getKey();$invoice->status=$invoice->getRawOriginal('status');
+        DB::afterCommit(static function()use($id,$message):void {
+            try{logger()->warning('Invoice status not changed. '.$message,['invoice_id'=>$id]);}catch(\Throwable){}
+            try{\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert::send('Invoice not marked Paid',$message,'filament.admin.resources.invoices.view','admin.invoices.view',parameters:['record'=>$id]);}catch(\Throwable){}
+        });
+        return false;
     }
 
     /** Eloquent deletion targets the original primary key even if the in-memory key was changed. */
