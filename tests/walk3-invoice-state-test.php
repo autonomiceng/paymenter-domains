@@ -4,6 +4,10 @@ require __DIR__.'/Support/staff-request-invoice-cases.php';
 $nativeSuccessful=false;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Illuminate\Support\Facades\{Auth,DB};
 $assertRefundedInvoice=static function($op):void {
     $facts=RequestFacts::for($op->fresh());$sub='Auto Pay off';
     $value=Paymenter\Extensions\Servers\Domains\Admin\Support\RequestRows::invoice($facts['invoice'],$facts['invoice_state'],$sub);
@@ -130,21 +134,33 @@ $lateOnly=RequestFacts::refundLimit($op->fresh(),false);
 expect($lateOnly!==null&&str_contains($lateOnly,'$5.00'),'A partial return kept only as a late credit says why it is smaller: '.json_encode($lateOnly));
 expect($followups===[],'Request money follow-ups: '.json_encode($followups,JSON_THROW_ON_ERROR));
 // A discount before payment reduces the actual line debt, not the original operation amount.
-foreach(['return','loss'] as $case){
-    $account=Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole();$processing=$account->processing_enabled;
-    Illuminate\Support\Facades\DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
-    try{$op=$new('adjusted-'.$case.'-placeholder.com',false);}finally{Illuminate\Support\Facades\DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]);}
+$account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);$query=new Query($binding,[$tlds[0]->tld],'register');
+$ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
+    ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'10.00','renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
+foreach(['external','return','loss'] as $case){
+    $processing=$account->processing_enabled;
+    DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
+    try{$op=$new('adjusted-'.$case.'-placeholder.com',false);}finally{DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]);}
     $bill=App\Models\Invoice::findOrFail($op->invoice_id);
-    $paid=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount)-200;
-    Illuminate\Support\Facades\DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','description'=>'Invoice discount']));
-    App\Helpers\ExtensionHelper::addPayment($bill,'AeStripe',Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($paid),'0.00','synthetic-adjusted-'.$case);
+    same(1000,PricingRule::minor($op->amount),'Issued domain price');$paid=800;
+    DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','description'=>'Invoice discount']));
+    App\Helpers\ExtensionHelper::addPayment($bill,'AeStripe',PricingRule::decimal($paid),'0.00','synthetic-adjusted-'.$case);
     $op->refresh()->update(['state'=>'held','safe_code'=>'staff_review_required']);
+    if($case==='external'){
+        $entry=['invoice_id'=>$bill->id,'user_id'=>$bill->user_id,'currency'=>'USD','payment_intent_id'=>'synthetic-adjusted-external',
+            'allocation_key'=>'stripe:refund:synthetic-external','refund_id'=>'synthetic-external','state'=>'refunded','amount_minor'=>$paid];
+        StaffInvoiceReversalGateway::$ledger[]=$entry;MoneyReceiptGateway::observe($entry);
+        StaffInvoiceReversalGateway::$observations['synthetic-adjusted-external']=[['kind'=>'refund','id'=>'synthetic-external','status'=>'refunded','needs_review'=>false,
+            'invoice_id'=>(int)$bill->id,'user_id'=>(int)$bill->user_id,'payment_intent_id'=>'synthetic-adjusted-external','currency'=>'usd','amount_minor'=>$paid,'credited_minor'=>0]];
+        $want($staffFacts($op)['invoice_state']==='Refunded','Full adjusted invoice-wide refund reads Refunded');
+        continue;
+    }
     if($case==='loss'){
         $observeLoss($op,'synthetic-adjusted-'.$case,$paid);
         StaffInvoiceReversalGateway::$observations['synthetic-adjusted-'.$case]=[['kind'=>'dispute','id'=>'synthetic_'.$op->id,'status'=>'lost','needs_review'=>false,
             'invoice_id'=>(int)$bill->id,'user_id'=>(int)$bill->user_id,'payment_intent_id'=>'synthetic-adjusted-'.$case,'currency'=>'usd','amount_minor'=>$paid,'credited_minor'=>0]];
     }
-    Illuminate\Support\Facades\Auth::setUser($staff);
+    Auth::setUser($staff);
     app(Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->refundHeld($staff,$op->id,'customer_cancelled');
     $op->refresh();same($paid,$op->funding['waiver_minor'],'Adjusted line waived');
     if($case==='return'){
