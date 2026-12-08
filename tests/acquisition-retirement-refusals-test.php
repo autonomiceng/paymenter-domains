@@ -98,18 +98,20 @@ $capture=function(Invoice $bill,int $amount,bool $card)use(&$intents,$deliver):i
     $deliver('payment_intent.succeeded',$intents[$id]);return $bill->transactions()->where('transaction_id',$id)->sole()->id;
 };
 $account=Account::where('server_id',$tlds[0]->server_id)->sole();$binding=AccountBindings::binding($account);$query=new Query($binding,[$tlds[0]->tld],'register');
-$ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
-    ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>'30.00','renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
+$registrationPrice=fn(string $price)=>$ports->apply(Edit::override($binding,$tlds[0]->tld,new Intent(sell:true,longest:3,transfers:true),
+    ['mode'=>'fixed','round_up'=>'none','fixed'=>['register'=>$price,'renew'=>'14.00','transfer'=>'13.00']]),$ports->readOffers($query,Context::Staff)[0]->revision);
+$registrationPrice('30.00');
 $hosting=commerceHosting();$hosting->update(['slug'=>'hosting-kept']);$otherHosting=commerceHosting();
 $otherHosting->plans()->sole()->prices()->sole()->update(['price'=>'10.00']);
 $returns=app(Refunds::class);
 $sweep=function()use($returns,$account):void {for($i=0;$i<3;$i++){$returns->creditRetired($account,false);}};
 $cash=static fn()=>PricingRule::minor((string)$user->credits()->sum('amount'));
 $paidEvents=0;Event::listen(App\Events\Invoice\Paid::class,function()use(&$paidEvents):void {$paidEvents++;});
-$matrix=[...($paired?['gap']:[]),'held','view','cron','peer','note','penny'];
+$matrix=[...($paired?['gap']:[]),'held','view','cron','peer','note','near-zero','penny'];
 foreach($matrix as $case){
     auth()->login($user);$name=placeholderComFixtureName('deposit-'.$case.'-placeholder.com');$cart=commerceCart($user);
-    $hosting->plans()->sole()->prices()->sole()->update(['price'=>match($case){'gap','peer'=>'60.00','held','penny'=>'30.00',default=>'70.00'}]);
+    if($case==='near-zero'){$registrationPrice('10.00');}
+    $hosting->plans()->sole()->prices()->sole()->update(['price'=>match($case){'gap','peer'=>'60.00','held','penny'=>'30.00','near-zero'=>'1.00',default=>'70.00'}]);
     commerceAdd($cart,$product,$name);$cart->items()->create(['product_id'=>$hosting->id,'plan_id'=>$hosting->plans()->sole()->id,'quantity'=>1,'config_options'=>[],'checkout_config'=>[]]);
     if($case==='held'){commerceAdd($cart,$product,placeholderComFixtureName('deposit-held-peer-placeholder.com'));}
     if($case==='penny'){$otherHosting->plans()->sole()->prices()->sole()->update(['price'=>'30.00']);}
@@ -117,6 +119,22 @@ foreach($matrix as $case){
     commerceCheckout($user,$cart)->assertHasNoErrors();
     $op=Domain::where('domain',$name)->sole()->operations()->sole();$bill=Invoice::findOrFail($op->invoice_id);$sibling=$case==='held'?Operation::where('invoice_id',$bill->id)->where('id','!=',$op->id)->sole():null;
     $hostLines=$bill->items()->whereNotIn('reference_id',array_filter([$op->service_id,$sibling?->service_id]))->orderByDesc('price')->get();$host=$hostLines->first()->reference;
+    if($case==='near-zero'){
+        same([1000,100,1100],[PricingRule::minor($op->amount),PricingRule::minor($hostLines->sole()->price),PricingRule::minor($bill->total)],'Issued domain and kept hosting prices');
+        DB::transaction(function()use($bill):void {
+            for($i=0;$i<12;$i++){$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'0.01','description'=>'Additional charge']);}
+            $bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-11.11','description'=>'Previous credit note']);
+        });
+        same(1,PricingRule::minor($bill->fresh()->total),'Exactly one cent of adjusted debt remains before cancellation');
+        $page=Livewire\Livewire::actingAs($staff)->test(ViewInvoice::class,['record'=>$bill->id])->assertSuccessful()->assertActionVisible('cancel')->mountAction('cancel');
+        submitStaffAction($page,['cancellation_reason'=>'Synthetic cancellation']);
+        $op->refresh();same(['cancelled',0,'rejected'],[$bill->fresh()->status,PricingRule::minor($bill->fresh()->total),$op->state],'Old invoice and domain order close at zero debt');
+        $replacement=Invoice::findOrFail($op->policy['unpaid_retirement']['reissued_invoice']);
+        same([$host->id,100],[$replacement->items()->sole()->reference_id,PricingRule::minor($replacement->items()->sole()->price)],'Replacement keeps the issued hosting line');
+        // The 10.00 domain has the larger remainder, so the 1.00 host gets zero of the single cent of debt.
+        same(0,PricingRule::minor($replacement->total),'Kept share is zero, never negative');
+        $registrationPrice('30.00');continue;
+    }
     same($case==='penny'?90.0:100.0,$bill->total,'Issued charges total');
     $priorSends=$sends;$priorInvoices=Invoice::count();
     $gap=$case==='gap';$card=$paired&&!$gap;
@@ -158,7 +176,7 @@ foreach($matrix as $case){
         }elseif($case==='held'){
             // A worker had held the order before the native hosting peer cancellation.
             auth()->login($staff);expect(!\Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($op->fresh(),$clock->now()),'Cancelled invoice cannot release its hold');
-            try{$returns->refundHeld($staff,$op->id,'customer_cancelled');}catch(DomainException){}
+            $returns->refundHeld($staff,$op->id,'customer_cancelled');
             same('rejected',$op->fresh()->state,'Held refund closes the unclaimed order');
             $sweep();
             $returned=InvoiceMoney::project($bill->fresh());same([0,0],[$returned['T'],$returned['N']],'First order returns the invoice pool before its peer closes');
