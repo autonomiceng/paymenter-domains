@@ -55,8 +55,8 @@ def image_id():
         return subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', image_tag()], text=True,
                                        env=host_environment()).strip()
     except subprocess.CalledProcessError:
-        raise RuntimeError('PHP suite image '+image_tag()+' is unavailable: run python3 scripts/bootstrap.py --download '
-                           'to build it.') from None
+        raise RuntimeError('PHP suite image '+image_tag()+' could not be inspected (Docker error above): start Docker if '
+                           'it is down, otherwise run python3 scripts/bootstrap.py --download to build it.') from None
 
 
 def build():

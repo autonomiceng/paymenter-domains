@@ -124,7 +124,7 @@ def run(*, exercise=None):
         docker_env = sealed_environment(scratch, DOCKER_HOST=daemon, DOCKER_CONFIG=str(scratch/'docker'))
         image = command('image', [docker, 'image', 'inspect', IMAGE], timeout=20, check=False)
         if image.returncode:
-            receipt['skipped'] = 'Pinned MariaDB image or local Docker unavailable; no pull attempted.'; return receipt
+            receipt['skipped'] = 'Pinned MariaDB image or local Docker unavailable; no pull attempted. Start Docker and run: docker pull '+IMAGE; return receipt
         php = os.environ.get('CONVERSION_MARIADB_PHP')
         source = os.environ.get('PAYMENTER_TEST_APP')
         if not source:

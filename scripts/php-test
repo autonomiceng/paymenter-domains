@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Adapted from Paymenter Enom, MIT, Copyright (c) 2026 Autonomic Engineering.
 set -euo pipefail
-: "${PAYMENTER_TEST_PHP:?is set by the test runner. Run: python3 scripts/test.py --only ${*: -1}}"
-: "${PAYMENTER_TEST_CURL_EXTENSION:?is set by the test runner. Run: python3 scripts/test.py --only ${*: -1}}"
+# Outside the runner, name the test file given, or every default suite when there is none.
+run='python3 scripts/test.py'
+for arg in "$@"; do if [[ $arg == tests/*-test.php ]]; then run+=" --only $arg"; break; fi; done
+: "${PAYMENTER_TEST_PHP:?is set by the test runner. Run: $run}"
+: "${PAYMENTER_TEST_CURL_EXTENSION:?is set by the test runner. Run: $run}"
 export PHP_INI_SCAN_DIR=''
 extra=()
 if [[ -n "${PAYMENTER_TEST_NATIVE_EXTENSIONS:-}" ]]; then
