@@ -23,6 +23,15 @@ final class InvoiceTotals
     {
         Action::configureUsing(static function (Action $action): void {
             if ($action->getName()==='cancel') { $action->databaseTransaction(fn()=>self::cancelAction($action)); }
+            if ($action->getName()==='refund') {
+                // Refuse before validation and before other extensions' ActionCalling listeners.
+                $action->beforeFormValidated(static function () use ($action): void {
+                    if ($action->getLivewire() instanceof TransactionsRelationManager
+                        && ($payment=$action->getRecord()) instanceof InvoiceTransaction && Operation::where('invoice_id',$payment->invoice_id)->exists()) {
+                        self::refuse('No refund was sent or recorded. Return domain payments from the request on the Domains page. For other charges, or if the request has no refund action, ask billing to review the invoice.');
+                    }
+                });
+            }
             if (in_array($action->getName(),['delete','deleteBulk','void'],true)) {
                 $action->databaseTransaction(fn()=>($page=$action->getLivewire()) instanceof AdjustmentNotesRelationManager || $page instanceof EditAdjustmentNote || $page instanceof ListAdjustmentNotes);
             }
@@ -37,10 +46,6 @@ final class InvoiceTotals
             }
             if (self::cancelAction($action) && !auth()->user()?->hasPermission('admin.invoices.update')) {
                 self::refuse('You cannot cancel this invoice. Ask billing staff to cancel it.');
-            }
-            if ($action->getName()==='refund' && $action->getLivewire() instanceof TransactionsRelationManager
-                && ($payment=$action->getRecord()) instanceof InvoiceTransaction && Operation::where('invoice_id',$payment->invoice_id)->exists()) {
-                self::refuse('This invoice includes a domain request. Return payment from the request on the Domains page.');
             }
         });
         foreach ([AdjustmentNote::class, InvoiceItem::class] as $model) {

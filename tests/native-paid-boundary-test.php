@@ -107,22 +107,36 @@ $before=$effects($host);
 Livewire\Livewire::actingAs($staff)->test(EditInvoice::class,['record'=>$bill->id])->set('data.status','cancelled')->call('save');
 $check([$bill->fresh()->status,$bill->adjustmentNotes()->count(),$effects($host)]===['paid',0,$before],'Paid mixed invoice cannot be cancelled');
 
-if(!$paired){
-    class CancelGuardGateway extends \App\Classes\Extension\Gateway {
-        public static int $sends=0;
-        public function pay(Invoice $invoice,$total){return '';}
-        public function supportsRefunds():bool{return true;}
-        public function refund(InvoiceTransaction $payment,$amount):bool{self::$sends++;return true;}
-    }
-    class_alias(CancelGuardGateway::class,'Paymenter\\Extensions\\Gateways\\CancelGuardGateway\\CancelGuardGateway');
-    Gateway::create(['name'=>'Synthetic refund gateway','extension'=>'CancelGuardGateway','type'=>'gateway','enabled'=>true]);
-    [$bill,$host]=$mixed('native-refund-placeholder');
-    $payment=ExtensionHelper::addPayment($bill,'CancelGuardGateway',$bill->total,null,'synthetic-refund-payment');
-    $page=Livewire\Livewire::actingAs($staff)->test(TransactionsRelationManager::class,['ownerRecord'=>$bill,'pageClass'=>ViewInvoice::class]);
-    $page->mountAction(\Filament\Actions\Testing\TestAction::make('refund')->table($payment));
-    submitStaffAction($page,['amount'=>1,'refund_via_gateway'=>true]);
-    $check(CancelGuardGateway::$sends===0&&(float)$payment->fresh()->refunded_amount===0.0&&$bill->adjustmentNotes()->count()===0,'Native Refund sends nothing and records nothing');
+class CancelGuardGateway extends \App\Classes\Extension\Gateway {
+    public static int $sends=0;
+    public function pay(Invoice $invoice,$total){return '';}
+    public function supportsRefunds():bool{return true;}
+    public function refund(InvoiceTransaction $payment,$amount):bool{self::$sends++;return true;}
 }
+class_alias(CancelGuardGateway::class,'Paymenter\\Extensions\\Gateways\\CancelGuardGateway\\CancelGuardGateway');
+Gateway::create(['name'=>'Synthetic refund gateway','extension'=>'CancelGuardGateway','type'=>'gateway','enabled'=>true]);
+[$bill,$host]=$mixed('native-refund-placeholder');
+$payment=ExtensionHelper::addPayment($bill,'CancelGuardGateway',$bill->total,null,'synthetic-refund-payment');
+$refundPage=function(Invoice $bill,InvoiceTransaction $payment)use($staff){
+    $action=\Filament\Actions\Testing\TestAction::make('refund')->table($payment);
+    return Livewire\Livewire::actingAs($staff)->test(TransactionsRelationManager::class,['ownerRecord'=>$bill,'pageClass'=>ViewInvoice::class])
+        ->assertActionVisible($action)->mountAction($action);
+};
+$creditBefore=$credit();
+foreach([true,false] as $viaGateway){
+    foreach([1,''] as $amount){
+        $page=$refundPage($bill,$payment);
+        submitStaffAction($page,['amount'=>$amount,'refund_via_gateway'=>$viaGateway])->assertHasNoActionErrors()->assertNotified();
+        $check([CancelGuardGateway::$sends,(float)$payment->fresh()->refunded_amount,$bill->adjustmentNotes()->count(),$credit()]=== [0,0.0,0,$creditBefore],
+            'Managed Refund sends and records nothing ('.($viaGateway?'gateway':'local').', '.($amount===''?'empty':'valid').' amount)');
+    }
+}
+$ordinary=Invoice::create(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]);
+$ordinary->items()->create(['description'=>'Hosting','price'=>'5.00','quantity'=>1]);
+$ordinaryPayment=ExtensionHelper::addPayment($ordinary,'CancelGuardGateway',5,null,'synthetic-ordinary-payment');
+submitStaffAction($refundPage($ordinary,$ordinaryPayment),['amount'=>1,'refund_via_gateway'=>false])->assertHasNoActionErrors();
+$check([CancelGuardGateway::$sends,(float)$ordinaryPayment->fresh()->refunded_amount,(float)$ordinary->adjustmentNotes()->sole()->amount,$credit()]=== [0,1.0,-1.0,$creditBefore],
+    'Unmanaged local Refund records the refund and credit note without a gateway send');
 expect($failures===[],implode('; ',$failures));
 foreach($paired?['native-funded','outside-return','late-closed']:['native-funded','ae-unavailable'] as $case){
     [$bill,$host]=$mixed($case.'-paid-boundary-placeholder');$before=$effects($host);$events=count($paidEvents);
