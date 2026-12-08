@@ -20,7 +20,7 @@ $staffCredit=static function($op,?string $ticket=null)use($staff,$staffOps,$cloc
     $ticket??=StaffOperationReview::ticket($staff->id,$d->id,$op->id,'credit',StaffOperationReview::stamp($op,$d),$clock);
     $staffOps->run($staff,$d->id,$op->id,'credit',$ticket,'Reviewed late privacy payment');return $ticket;};
 $balance=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)(Credit::where('user_id',$user->id)->value('amount')??'0.00'));
-$payment=static fn($op,$amount=null,$status='succeeded')=>InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$amount??$op->amount,'fee'=>'0.00','status'=>$status]);
+$payment=static fn($op,$amount=null,$status='succeeded')=>\App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$amount??$op->amount,'0.00',status:\App\Enums\InvoiceTransactionStatus::from($status));
 $seq=0;
 $seedCredit=static fn()=>Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'3.00']);
 $visible=static function($op){
@@ -117,6 +117,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     foreach(['partial','failed','reversed'] as $kind){
         [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$visible($op);
         if($kind==='partial'){$payment($op,'1.00');}elseif($kind==='failed'){$payment($op,null,'failed');}else{$payment($op);$payment($op,'-1.00');}
+        // Retained inconsistent status: the refusal must depend on money, not the historical Paid label.
         DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);$before=$balance();$calls=count($state->calls);
         commerceReject(fn()=>$refunds->creditRejected($op->id));commerceReject(fn()=>$staffCredit($op));same($before,$balance(),'Partial/failed/reversed funding cannot credit');same($calls,count($state->calls),'Funding refusal is local');
         expect(!array_key_exists('refund',$op->fresh()->funding??[]),'Funding refusal retains uncredited request');$visible($op);

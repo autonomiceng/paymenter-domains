@@ -12,17 +12,18 @@ use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HolderPricing,
 $guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot(); $guard->boot();
 $billing = new DomainBilling($bindings, $guard, $clock,catalogue: $GLOBALS['caps']??null); Queue::fake();
 // Boot guards BEFORE a real checkout: initial same-product annual projection remains admitted.
-[$original] = $prepare(placeholderComFixtureName('billing-held-placeholder.com'));
+$name=placeholderComFixtureName('billing-held-placeholder.com');$original=$fundedRegistration=$new($name,paid:false);
 Queue::fake();
 $d = $original->domain()->firstOrFail(); $s = $d->service;
 $nativeInvoice = Invoice::findOrFail($original->invoice_id);
 $ownedBefore=serialize([$original->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()]);
-$nativeInvoice->update(['status' => 'pending']); $nativeInvoice->update(['status' => 'paid']);
+\App\Helpers\ExtensionHelper::addPayment($nativeInvoice,null,$original->amount,'0.00');
 same('active', $s->fresh()->status, 'Native Active means paid before registration confirmation');
 same(null, $s->fresh()->expires_at, 'Native payment cannot annualize the purchased term');
 same($ownedBefore,serialize([$original->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal()]),'Native payment does not complete or rewrite owned registration');
 Queue::assertPushed(App\Jobs\Server\CreateJob::class,1);
 Queue::assertNotPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class); Queue::fake();
+[$original]=$prepare($name); // Consume the already funded fixture for the registrar attempt.
 same('succeeded', $reconcile->run($original->id)->state, 'Provider evidence alone confirms owned registration');
 $d->refresh(); same('active', $s->fresh()->status, 'Confirmed registration active');
 same(['expiry' => '2027-10-18', 'issue' => '2027-09-27', 'due' => '2027-10-11'], BillingCalendar::dates($d->provider_expires_at), '21/7 calendar uses confirmed expiry');
@@ -124,7 +125,7 @@ commerceReject(fn () => $op->fresh()->update(['base_expires_at' => '2028-10-18']
 commerceReject(fn () => $op->fresh()->update(['expected_expires_at' => '2031-10-18']));
 commerceReject(fn () => $op->update(['policy' => [...$op->policy, 'calendar' => []]]));
 $renewal = $renewal->fresh(); $op = $op->fresh();
-$renewal->update(['status' => 'paid']);
+\App\Helpers\ExtensionHelper::addPayment($renewal,null,$renewal->total,'0.00');
 same('awaiting_payment', $op->fresh()->state, 'Payment does not dispatch or grant renewal authority');
 same('2027-10-18', $d->fresh()->provider_expires_at->format('Y-m-d'), 'Payment cannot advance confirmed provider expiry');
 same(null, $s->fresh()->expires_at, 'Renewal payment leaves native expiry null');

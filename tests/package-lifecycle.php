@@ -258,7 +258,7 @@ if($phase==='server-delete'){
     commerceCheckout($user,$cart)->assertHasNoErrors();
     $op=Operation::sole();$op->update(['state'=>'uncertain','safe_code'=>'staff_review_required']);
     fixturePurchaseAttempt($op, $now, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution' => null]));
-    App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','transaction_id'=>'package-payment']);
+    App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount,'0.00','package-payment');
     App\Models\Credit::create(['user_id'=>$user->id,'currency_code'=>'USD','amount'=>'4.25']);
     installedFreshRetention($bindings,$native,$clock,$user,$native->product($tlds[0],'register'),$receipt);
     foreach($tlds as $t){$bindings->setProcessing($t->server_id,false);}
