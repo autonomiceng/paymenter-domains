@@ -61,15 +61,17 @@ App\Models\Setting::updateOrCreate(['key'=>'immutable_invoices_enabled'],['value
 installedPanel();(new NativeDomainGuard(new HolderPricing($prices),$clock))->boot();AcquisitionRetirement::boot();Queue::fake();
 $staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.domains.operations.credit','admin.domains.operations.disposition']]);$staff->refresh();
 $paired=is_file(dirname(__DIR__).'/.cache/ae-pair/manifest.json');
-$intents=$cardReturns=[];$sends=0;
+$intents=$cardReturns=[];$sends=0;$reads=0;
 if($paired){
     require __DIR__.'/Support/ae-pair.php';
     $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
+    App\Models\Gateway::where('extension','AeStripe')->sole()->settings()->create(['key'=>'stripe_secret_key','value'=>'synthetic-pair-key']);
+    Http::swap(new class extends Illuminate\Http\Client\Factory { protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));} });
     Http::preventStrayRequests();
-    Http::fake(function($request)use(&$intents,&$cardReturns,&$sends){
+    Http::fake(function($request)use(&$intents,&$cardReturns,&$sends,&$reads){
         $path=parse_url($request->url(),PHP_URL_PATH);$query=$request->data();
         if(!$query){parse_str(parse_url($request->url(),PHP_URL_QUERY)??'',$query);}
-        if($request->method()==='GET'&&str_starts_with($path,'/v1/payment_intents/')){return Http::response($intents[basename($path)]);}
+        if($request->method()==='GET'&&str_starts_with($path,'/v1/payment_intents/')){++$reads;return Http::response($intents[basename($path)]);}
         if($request->method()==='GET'&&str_starts_with($path,'/v1/refunds/')){return Http::response($cardReturns[basename($path)]);}
         if($request->method()==='GET'&&$path==='/v1/refunds'){return Http::response(['data'=>array_values(array_filter($cardReturns,fn($r)=>$r['payment_intent']===$query['payment_intent'])),'has_more'=>false]);}
         if($request->method()==='POST'&&$path==='/v1/refunds'){
@@ -156,7 +158,7 @@ foreach(['view','cron','peer','note','held'] as $case){
         UnpaidAcquisitionProof::terminal($op,$op->domain->fresh())],'Never-claimed order closes with retained no-send evidence');
     same([$deposit],$audit['prior_payments']??null,'Terminal proof freezes deposits rather than live postings');
     $money=InvoiceMoney::project($bill->fresh());
-    same([0,0],[$money['T'],$money['N']],'Old invoice debt and net payment both zero: '.json_encode([$money['T'],$money['N'],$sends-$priorSends,array_column($money['ledger'],'state')]));
+    same([0,0],[$money['T'],$money['N']],'Old invoice debt and net payment both zero: '.json_encode([$money['T'],$money['N'],$sends-$priorSends,$reads,array_column($money['ledger'],'state')]));
     same($lines,$bill->items()->orderBy('id')->get()->toJson(),'Issued lines remain untouched');
     $keep=$case!=='cron';
     same($priorInvoices+($keep?1:0),Invoice::count(),'Only kept services get a replacement invoice');
