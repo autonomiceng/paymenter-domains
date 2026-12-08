@@ -8,7 +8,7 @@ use App\Admin\Resources\InvoiceResource\Pages\{EditInvoice, ListInvoices, ViewIn
 use App\Admin\Resources\InvoiceResource\RelationManagers\{AdjustmentNotesRelationManager, TransactionsRelationManager};
 use App\Enums\AdjustmentNoteStatus;
 use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Service};
-use Filament\Actions\Action;
+use Filament\Actions\{Action, DeleteBulkAction};
 use Filament\Actions\Events\ActionCalling;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\{DB, Event};
@@ -31,6 +31,10 @@ final class InvoiceTotals
         // Other payment extensions may configure EditInvoice during boot; retain the note-page scope at panel boot.
         \Filament\Facades\Filament::getPanel('admin')?->databaseTransactions($pageTransaction)->bootUsing(fn($panel)=>$panel->databaseTransactions($pageTransaction));
         Event::listen(ActionCalling::class,static function (Action $action): void {
+            if ($action instanceof DeleteBulkAction && (($page=$action->getLivewire()) instanceof ListAdjustmentNotes || $page instanceof AdjustmentNotesRelationManager)
+                && Operation::whereIn('invoice_id',$action->getSelectedRecordsQuery()->reorder()->select('invoice_id'))->exists()) {
+                self::refuse('The selection includes adjustment notes on a domain invoice. Delete notes individually from the invoice.');
+            }
             if (self::cancelAction($action) && !auth()->user()?->hasPermission('admin.invoices.update')) {
                 self::refuse('You cannot cancel this invoice. Ask billing staff to cancel it.');
             }
@@ -51,6 +55,9 @@ final class InvoiceTotals
             && ($invoice=$action->getRecord()) instanceof Invoice && Operation::where('invoice_id',$invoice->id)->exists();
     }
 
+    public static function inTransaction(): bool
+    { return DB::transactionLevel()>0 && DB::connection()->getPdo()->inTransaction(); }
+
     public static function lock(Invoice $invoice): Invoice
     {
         foreach (['items','adjustmentNotes'] as $relation) {
@@ -62,7 +69,7 @@ final class InvoiceTotals
     private static function guard(AdjustmentNote|InvoiceItem $row,bool $delete): void
     {
         if (!Operation::whereIn('invoice_id',[$row->invoice_id,$row->getRawOriginal('invoice_id')])->exists()) { return; }
-        if (!DB::transactionLevel()) { self::refuse('This invoice change must be saved together with its total. Open the invoice in the panel and retry.'); }
+        if (!self::inTransaction()) { self::refuse('This invoice change must be saved together with its total. Open the invoice in the panel and retry.'); }
         if ($row->exists && $row->isDirty(['id','invoice_id'])) { self::refuse('Issued invoice entries cannot be moved. Correct the invoice with an adjustment note instead.'); }
         $invoice=self::lock(Invoice::whereKey($row->invoice_id)->lockForUpdate()->firstOrFail());
         $relation=$row instanceof AdjustmentNote?'adjustmentNotes':'items';
@@ -126,6 +133,7 @@ final class InvoiceTotals
             \Filament\Notifications\Notification::make()->danger()->title('Change refused')->body($message)->send();
             throw (new \Filament\Support\Exceptions\Halt)->rollBackDatabaseTransaction();
         }
+        if (request()->routeIs('api.v1.admin.*')) { abort(409,$message); }
         throw new \DomainException($message);
     }
 }

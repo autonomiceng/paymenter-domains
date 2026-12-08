@@ -139,12 +139,13 @@ final class NativeDomainGuard
 
     private static function fenceStatus(Invoice $invoice): ?bool
     {
-        $current = Invoice::whereKey($invoice->getRawOriginal('id'))->useWritePdo()->when(DB::transactionLevel(),fn($q)=>$q->lockForUpdate())->firstOrFail();
+        $locked=InvoiceTotals::inTransaction();
+        $current = Invoice::whereKey($invoice->getRawOriginal('id'))->useWritePdo()->when($locked,fn($q)=>$q->lockForUpdate())->firstOrFail();
         if ($current->status !== $invoice->getRawOriginal('status') || $current->status === 'cancelled'
             || ($current->status === 'paid' && $invoice->status !== 'cancelled')) {
             return self::refuseStatus($invoice,'Invoice status changed or is closed. Refresh and reconcile the invoice; issue a new invoice for new charges.',$current->status==='cancelled');
         }
-        if (!DB::transactionLevel()) {
+        if (!$locked) {
             return self::refuseStatus($invoice,match (true) {
                 $invoice->status !== 'cancelled' => 'Invoice status cannot be changed here. Record the payment or reconcile the invoice before retrying.',
                 $current->status === 'paid' => self::PAID_CANCEL_REFUSAL,
@@ -171,7 +172,7 @@ final class NativeDomainGuard
             \Filament\Notifications\Notification::make()->title($closed?NativeServiceRefusal::CLOSED_INVOICE:'Change refused')->body($message)->danger()->send();
             throw (new \Filament\Support\Exceptions\Halt)->rollBackDatabaseTransaction();
         }
-        if (!DB::transactionLevel() || $invoice->status !== 'paid') { abort(409,$message); }
+        if (!InvoiceTotals::inTransaction() || $invoice->status !== 'paid') { abort(409,$message); }
         // Stop the save, not the payment transaction. No Updated or Paid event runs for this veto.
         $id=(int)$invoice->getKey();$invoice->status=$invoice->getRawOriginal('status');
         DB::afterCommit(static function()use($id,$message):void {
