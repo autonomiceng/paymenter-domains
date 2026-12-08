@@ -102,7 +102,8 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         same(null,$refunds->creditRejected($op->id),'Repeat automatic credit is inert');commerceReject(fn()=>$staffCredit($op));$refunds->retryPending();same($after,$balance(),'Staff/automatic retries never credit twice');
         $op=$op->fresh();same('rejected',$op->state,'Retirement stays rejected');same('management_retired',$op->safe_code,'Retirement reason retained');same($attempt,$op->attempt,'Complete claim/deferral/retirement history retained');
         same($itemBytes,$item->fresh()->getRawOriginal(),'Issued invoice line retained byte-for-byte');same($serviceBytes,$d->service->fresh()->getRawOriginal(),'Acquired native service retained');
-        same($tx->id,InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole()->id,'Native payment history retained');same('late_retired_payment',$op->funding['refund']['reason'],'Plain retained credit reason');
+        same($tx->id,InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole()->id,'Native payment history retained');
+        same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('late_retired_payment',$op->funding['refund']['reason'],'Plain retained credit reason');
         same($op->id,$management->run($op->id,$driver)->id,'Retired operation never reopens');same(true,ManagementEvidence::resolved($op,$d),'Retirement remains peer-resolved');same($calls,count($state->calls),'Retirement/payment/credit/retries never call registrar');
         commerceReject(fn()=>$op->update(['attempt'=>array_replace($op->attempt,['management_terminal'=>null])]));
         commerceReject(fn()=>$op->update(['policy'=>array_replace($op->policy,['privacy'=>[]])]));

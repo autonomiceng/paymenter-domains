@@ -5,6 +5,6 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 /** Typed source guard; retains DomainException compatibility outside staff review. */
 final class OperationRefused extends \DomainException
 {
-    public function __construct(public readonly OperationFailure $reason)
-    { parent::__construct($reason->message()); }
+    public function __construct(public readonly OperationFailure $reason, ?string $message=null, ?\Throwable $previous=null)
+    { parent::__construct($message??$reason->message(),0,$previous); }
 }

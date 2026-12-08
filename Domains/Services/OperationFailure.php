@@ -7,12 +7,15 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 /** Closed staff diagnostics; raw exception messages never cross the UI or log boundary. */
 enum OperationFailure: string
 {
+    case FundingChanged = 'invoice_unpaid';
+    case PaymentReview = 'payment_review_required';
     case ProviderEvidence = 'acquisition_provider_evidence';
     case NoPaidLine = 'no_eligible_paid_line';
     case InvoiceMissing = 'original_invoice_missing';
     public function message(): string
     {
         return match($this){
+            self::FundingChanged,self::PaymentReview=>'Payment records need review. Check the invoice and pending returns before retrying.',
             self::ProviderEvidence=>"The registrar may have received this request.",
             self::NoPaidLine=>"This request has no paid invoice.",
             self::InvoiceMissing=>"Invoice not found.",

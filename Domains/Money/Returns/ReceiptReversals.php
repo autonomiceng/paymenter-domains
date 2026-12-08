@@ -12,27 +12,15 @@ final class ReceiptReversals
 {
     public static function forInvoice(Invoice $seen): array
     {
-        $invoice=Invoice::findOrFail($seen->id);$credits=[];$unattributed=0;
+        $invoice=Invoice::findOrFail($seen->id);$credits=[];
         $ops=Operation::where('invoice_id',$invoice->id)->where('currency',$invoice->currency_code)
             ->whereHas('domain',fn($q)=>$q->where('user_id',$invoice->user_id)->whereHas('service',fn($q)=>$q->where('user_id',$invoice->user_id)))
             ->orderBy('id')->limit(251)->get();
         if($ops->isEmpty()){return [];}
         if($ops->count()>250){throw new \DomainException('Invoice domain history needs review.');}
+        $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project($invoice);
         foreach($ops as $op){
-            if(ReceiptReturns::malformed($op)){throw new \DomainException('Retained return plan needs review.');}
-            foreach(ReceiptReturns::effective($op) as $p){
-                $minor=($p['to']??null)==='account_credit'?PricingRule::minor($p['amount']):(int)ReceiptReturns::bridge($p);
-                if($minor<=0){continue;}
-                $payments=[];
-                foreach($p['payments'] as $payment){if($payment['amount_minor']>0){$payments[$payment['id']]=$payment['amount_minor'];}}
-                // Gateway fallback credits already appear in credited_minor; bridge credit covers only its other receipts.
-                foreach($p['allocations']??[] as $a){$payments[$a['transaction_id']]=($payments[$a['transaction_id']]??0)-$a['amount_minor'];}
-                $payments=array_filter($payments,fn($v)=>$v>0);
-                if(count($payments)===1&&reset($payments)>=$minor){$payments=[array_key_first($payments)=>$minor];}
-                // Older fixed-line refunds stored a whole-invoice snapshot, not a per-receipt allocation. Do not invent one.
-                if(array_sum($payments)!==$minor){$unattributed+=$minor;continue;}
-                foreach($payments as $id=>$amount){$credits[$id]=($credits[$id]??0)+$amount;}
-            }
+            foreach(ReceiptReturns::creditShares($op,$money,false) as $id=>$shares){$credits[$id]=($credits[$id]??0)+array_sum($shares);}
         }
         $balance=PricingRule::minor((string)(Credit::where('user_id',$invoice->user_id)->where('currency_code',$invoice->currency_code)->value('amount')??'0.00'));
         $result=[];$observed=[];
@@ -46,7 +34,13 @@ final class ReceiptReversals
                 }
                 $key=json_encode([$payment->gateway_id,$payment->transaction_id,$r['kind'],$r['id']],JSON_THROW_ON_ERROR);
                 if(isset($observed[$key])){continue;}$observed[$key]=true;
-                $result[]=[...$r,'domains_credited_minor'=>$credits[$payment->id]??0,'domains_unattributed_minor'=>$unattributed,'credit_balance_minor'=>$balance];
+                $receipt=$money['receipts'][$payment->id];
+                $actual=match([$r['kind'],$r['status']]){
+                    ['refund','refunded']=>$receipt['confirmedRefunds']['refund:'.$r['id']]??null,
+                    ['dispute','lost']=>$receipt['disputeLosses']['stripe:dispute:'.$r['id']]['amount_minor']??null,
+                    default=>null,
+                };
+                $result[]=[...$r,'actual_minor'=>$actual,'domains_credited_minor'=>$credits[$payment->id]??0,'domains_unattributed_minor'=>0,'credit_balance_minor'=>$balance];
             }
         }
         return $result;

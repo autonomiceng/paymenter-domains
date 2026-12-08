@@ -4,7 +4,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
-use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, SealPreflight, WriteGate};
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DispatchReadiness, RequestContext, SendState};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
@@ -36,7 +36,7 @@ final readonly class AcquisitionDispatch
                 if ($op->registrar_key === 'namesilo' && $op->contactRecheckSince() !== null && !$savedContact) {
                     throw new WriteHeld(ContactProfileHold::CODE);
                 }
-                if ($op->acquisitionAttempt()?->claimFunding() !== $paid) {
+                if (!InvoiceFunding::sameFunding($op->acquisitionAttempt()?->claimFunding(), $paid)) {
                     throw new \DomainException('Acquisition claim funding changed.');
                 }
                 ContactSetup::requireReady($op);
@@ -75,13 +75,13 @@ final readonly class AcquisitionDispatch
             } catch (ReadDeferred $error) {throw $error;} catch (\Throwable $error) {
                 $reason ??= $error instanceof WriteHeld ? $error->reason :
                     ($error instanceof RuntimeIneligible && $error->reason === RuntimeReason::ProcessingOff
-                        ? 'processing' : 'seal_authority_invalid');
+                        ? 'processing' : OperationClaims::fundingHold($op,$error,'seal_authority_invalid'));
                 if (AcquisitionResult::holdPreSeal($op, $attempt, $reason, OperationWriter::at($now))) {
                     OperationClaims::recordHold($op, $now);
                 }
                 return null;
             }
-            $this->persistSeal($op, $claimed, $ready, min($dispatchUntil, $op->lease_expires_at), $paid, $window);
+            $this->persistSeal($op, $claimed, $ready, min($dispatchUntil, $op->lease_expires_at), $op->acquisitionAttempt()->claimFunding(), $window);
             return $op;
         });
     }
@@ -115,7 +115,7 @@ final readonly class AcquisitionDispatch
         return $this->authority->locked((int) $claimed->id, function ($op, $domain, $all, $funding, $server, $account) use ($claimed,$work): mixed {
             [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account);
             if ($op->action !== $claimed->action || !self::sameEvidence($op, $claimed)
-                || $op->acquisitionAttempt()?->claimFunding() !== $paid
+                || !InvoiceFunding::sameFunding($op->acquisitionAttempt()?->claimFunding(), $paid)
                 || $op->authority_generation !== $claimed->authority_generation || $op->authority_generation !== $domain->authority_generation
                 || ($claimed->relationLoaded('domain') && $claimed->domain->user_id !== $domain->user_id)) {
                 throw new ProfileAuthorityMismatch('Operation evidence changed.');
@@ -148,7 +148,7 @@ final readonly class AcquisitionDispatch
                 || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain) || $op->operation_key !== $admitted->operationKey
                 || $attempt->claimKey() !== $admitted->claimKey || $op->authority_generation !== $admitted->authorityGeneration
                 || $admitted->fundingEvidenceKey !== 'operation:'.$op->id.':seal' || !AcquisitionAuthority::query($op, $domain)->matches($admitted->query)
-                || AcquisitionAuthority::payloadDigest($op) !== $admitted->desiredStateDigest || $attempt->sealFunding() !== $paid
+                || AcquisitionAuthority::payloadDigest($op) !== $admitted->desiredStateDigest || !InvoiceFunding::sameFunding($attempt->sealFunding(), $paid)
                 || $attempt->authorizedCost() !== ['amount' => $admitted->authorizedCost->amount, 'currency' => $admitted->authorizedCost->currency]) {
                 throw new \DomainException('Sealed dispatch authority changed.');
             }

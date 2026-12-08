@@ -40,6 +40,7 @@ foreach ([0 => 1000, 400 => 600, 1000 => 0] as $refunded => $owed) {
     }
     ComplimentaryRefundGateway::$ledger[$invoice->id] = [['invoice_id' => (int) $invoice->id, 'user_id' => (int) $user->id,
         'currency' => 'USD', 'payment_intent_id' => $reference, 'allocation_key' => 'stripe:refund:re_'.$refunded, 'state' => $refunded===0?'failed':'refunded', 'amount_minor' => $refunded?:1000]];
+    MoneyReceiptGateway::observe(ComplimentaryRefundGateway::$ledger[$invoice->id][0]);
     $refunds->creditRetired($account); $first = $credit() - $before;
     if ($refunded === 1000) {
         same(false, $repair(), 'The next sweep resolves a fully returned complimentary receipt repair');

@@ -249,7 +249,12 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     $first=$pay::addPayment($frozenInvoice->id,null,$frozen->amount);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);
     $refund=['amount'=>$frozen->amount,'payments'=>[['id'=>(int)$first->id,'amount_minor'=>PricingRule::minor($frozen->amount)]],'to'=>'account_credit'];$frozen=$frozen->fresh();$frozen->update(['funding'=>[...($frozen->funding??[]),'refund'=>$refund]]);
     $pay::addPayment($frozenInvoice->id,null,'2.00');$refunds->retryPending();
-    same([200,$refund],[$cash(),$frozen->fresh()->funding['refund']],'A later payment is credited and the frozen credit stays as it was');
+    same([0,$refund],[$cash(),$frozen->fresh()->funding['refund']],'Unposted frozen return refuses new money');
+    $credit=App\Models\Credit::firstOrCreate(['user_id'=>$frozen->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00']);
+    $credit->update(['amount'=>$frozen->amount]);$refund['credit_id']=$credit->id;
+    MoneyReceiptGateway::local($frozen,'refund',-PricingRule::minor($frozen->amount),[$first->id=>PricingRule::minor($frozen->amount)],$credit->id);
+    $frozen->refresh()->forceFill(['funding'=>[...$frozen->funding,'refund'=>$refund]])->saveQuietly();$refunds->retryPending();
+    same([200+PricingRule::minor($frozen->amount),$refund],[$cash(),$frozen->fresh()->funding['refund']],'A later payment is credited and the frozen credit stays as it was');
     // A card declined after the close leaves the scheduled renewal free to issue.
     [$declined,$declinedDomain,,$declinedInvoice]=$closed('renew-late-declined-placeholder.com');
     $pay::addFailedPayment($declinedInvoice->id,null,$declined->amount);same('cancelled',$declinedInvoice->fresh()->status,'A failed payment keeps the invoice closed');

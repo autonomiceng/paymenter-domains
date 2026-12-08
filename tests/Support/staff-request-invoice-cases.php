@@ -85,26 +85,30 @@ $lost=static function(int $minor)use($invoice):void {
     StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[['kind'=>'dispute','id'=>'dp_share','status'=>'lost','needs_review'=>true,...$who,
         'currency'=>strtolower($invoice->currency_code),'amount_minor'=>$minor,'credited_minor'=>0,'credit_balance_minor'=>0]];
     StaffInvoiceReversalGateway::$ledger=[[...$who,'currency'=>$invoice->currency_code,'allocation_key'=>'stripe:dispute:dp_share','state'=>'lost','amount_minor'=>$minor]];
+    MoneyReceiptGateway::observe(StaffInvoiceReversalGateway::$ledger[0]);
 };
 $own=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$invoice->fresh()->total);
 $returned=static function()use($op):array{$facts=RequestFacts::for($op->fresh());return [$facts['refund']??null,(string)($facts['refund_sub']??'')];};
 $waiting='The refund waits until the hold is released.';
 $lost($own);[$refund,$sub]=$returned();
 same('No credit added',$refund,'A closed request with a lost dispute adds no credit');
-expect(str_contains($sub,'already returned $'.number_format($own/100,2))&&!str_contains($sub,$waiting),'A dispute that took the whole payment returned this request\'s money: '.$sub);
+expect(str_contains($sub,'lost $'.number_format($own/100,2))&&!str_contains($sub,$waiting),'A dispute that took the whole payment identifies the loss: '.$sub);
 // Paid twice: the second payment is still held, so the refund still waits for the hold.
 $second=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->firstOrFail()->replicate();$second->transaction_id='pi_staff_second';$second->save();
 [,$sub]=$returned();
-expect(!str_contains($sub,'already returned')&&str_contains($sub,$waiting),'A request paid twice keeps the waiting words after one payment is lost: '.$sub);
+expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A request paid twice keeps the waiting words after one payment is lost: '.$sub);
 DB::table('invoice_transactions')->where('id',$second->id)->delete();
 // Cart invoice: another line joins the bill. A dispute for this request's line amount is still part of the payment.
 $other=\App\Models\InvoiceItem::create(['invoice_id'=>$invoice->id,'description'=>'Other cart line','price'=>'20.00','quantity'=>1]);
 $lost($own);[,$sub]=$returned();
-expect(!str_contains($sub,'already returned')&&str_contains($sub,$waiting),'A partial dispute on a cart invoice keeps the waiting words: '.$sub);
+expect(!str_contains($sub,'no money remains')&&str_contains($sub,$waiting),'A partial dispute on a cart invoice keeps the waiting words: '.$sub);
+DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format(($own+2000)/100,2,'.','')]);
 $lost($own+2000);[,$sub]=$returned();
-expect(str_contains($sub,'already returned $'.number_format($own/100,2).' '),'A full dispute on a cart invoice names only this request\'s own line: '.$sub);
+DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->where('amount','>',0)->update(['amount'=>number_format($own/100,2,'.','')]);
+expect(str_contains($sub,'lost $'.number_format($own/100,2).' '),'A full dispute on a cart invoice names only this request\'s own line: '.$sub);
 // Tests that build on this file start from the held request with its single line.
 DB::table('invoice_items')->where('id',$other->id)->delete();$op->update($open);DB::table('domains_obligation_alerts')->where('id',$accountHold)->delete();
+DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->where('amount','<',0)->delete();
 InvoiceTransaction::where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id]);
 StaffInvoiceReversalGateway::$observations['pi_staff_invoice']=[];StaffInvoiceReversalGateway::$ledger=[];
 echo "Request invoice name and reversal passed.\n";

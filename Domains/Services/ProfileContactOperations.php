@@ -60,7 +60,9 @@ final class ProfileContactOperations
     private function cause(\Throwable $e,Operation $op,?string $worker): \Throwable
     {
         if($e instanceof WriteHeld){return $e;}
-        if($worker!==null||($op->fresh()->contact_step['state']??null)!=='ready'){return new WriteHeld('contact_profile_proof_required');}
+        $state=$op->fresh()->contact_step['state']??null;
+        if($e instanceof OperationRefused&&$e->reason===OperationFailure::FundingChanged&&in_array($state,['ready','created','verified'],true)){return $e;}
+        if($worker!==null||$state!=='ready'){return new WriteHeld('contact_profile_proof_required');}
         if(!Account::where('server_id',$this->binding->serverId)->value('processing_enabled')){return new WriteHeld('processing');}
         // Local limits hold as rate limited, outside the quick requeue, so ContactStepRetries paces and bounds every retry.
         if($e instanceof ReadDeferred||$e instanceof LiveReservationLimit

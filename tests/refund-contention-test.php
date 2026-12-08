@@ -58,7 +58,7 @@ $rejected = static function(string $name) use ($new, $gateway, $refunds, $staff)
 };
 $closed = static function(string $name) use ($new, $gateway, $retirement): Operation {
     $op = $new($name, false);
-    DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'cancelled']);
+    DB::transaction(fn()=>\App\Models\Invoice::findOrFail($op->invoice_id)->update(['status'=>'cancelled']));
     DB::table('services')->where('id',$op->service_id)->update(['status'=>'cancelled']);
     $retirement->retire($op->domain_id);
     InvoiceTransaction::create(['invoice_id'=>$op->invoice_id, 'amount'=>'3.00', 'fee'=>'0.00', 'status'=>'succeeded', 'gateway_id'=>$gateway->id, 'transaction_id'=>'synthetic_closed_'.$op->id]);

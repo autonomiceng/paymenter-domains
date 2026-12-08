@@ -50,7 +50,7 @@ final readonly class OwnedDomains
         $kind=$op->action==='transfer'?'transfer':'registration';
         if($op->state==='rejected'){
             try{$return=ReceiptReturns::customerSummary($op);$returned=$return&&$return!==ReceiptReturns::REVIEW&&!ReceiptReturns::malformed($op)&&ReceiptReturns::outstanding($op)===0
-                &&!InvoiceMoney::returnBlocked(InvoiceMoney::project((int)$op->invoice_id));}
+                &&InvoiceMoney::project((int)$op->invoice_id)['N']>=0;}
             catch(\Throwable){$return=ReceiptReturns::REVIEW;$returned=false;}
             if($return){return ['state'=>'cancelled','kind'=>$kind,'return'=>$return[1],'returned'=>$returned];}
         }
@@ -89,7 +89,7 @@ final readonly class OwnedDomains
     {
         // A credit recorded without an invoice has no invoice money to check; order() reads its recorded amount.
         // Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal.
-        try{return DisputeRecoveries::creditRemoved($op)||$op->invoice_id!==null&&InvoiceMoney::returnBlocked(InvoiceMoney::project((int)$op->invoice_id));}
+        try{return DisputeRecoveries::creditRemoved($op)||$op->invoice_id!==null&&InvoiceMoney::project((int)$op->invoice_id)['N']<0;}
         catch(\Throwable){return true;}
     }
     private static function defaultNameservers(Operation $op): bool

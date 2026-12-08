@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Native;
 
 use Paymenter\Extensions\Servers\Domains\Services\{FreshTransaction, MoneyScopeChanged, NativeCancellation, NativeUserDeletion};
 
-use App\Models\{Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceCancellation, TaxRate, User};
+use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceCancellation, TaxRate, User};
 use Illuminate\Database\Eloquent\{Builder, ModelNotFoundException};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +43,8 @@ final class HoldingNativeLocks
         if ($invoice !== null && (int) $invoices->first()?->user_id !== (int) $user->id) { throw new MoneyScopeChanged('The scoped invoice changed owner.'); }
         $itemQuery = InvoiceItem::where(fn ($q) => $q->whereIn('invoice_id', $ids)->when($adoption, fn ($q) => $q->orWhere(fn ($q) => $q->where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId))))->when($advisory&&!$completeInvoices,fn($q)=>$q->where(fn ($q) => $q->whereIn('id', $itemIds)->when($adoption, fn ($q) => $q->orWhere(fn ($q) => $q->where('reference_type', (new Service)->getMorphClass())->where('reference_id', $serviceId)))));
         $items = self::rows($itemQuery, $advisory);
+        $notes=$ids->isEmpty()?collect():AdjustmentNote::whereIn('invoice_id',$ids)->orderBy('invoice_id')->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get()->groupBy('invoice_id');
+        foreach ($invoices as $bill) { $bill->setRelation('adjustmentNotes',$notes->get($bill->id,collect())); }
         // A current item read must cover discovery, even if an older read view hid a foreign invoice.
         // Missing invoice locks abort here, before any order/service/ledger locks; never acquire them late.
         if ($adoption && $items->pluck('invoice_id')->diff($ids)->isNotEmpty()) { throw new \DomainException('Adoption invoice coverage changed. Verify again.'); }
@@ -68,7 +70,13 @@ final class HoldingNativeLocks
         $invoice = self::rows(Invoice::whereKey($invoiceId))->first()
             ?? throw (new ModelNotFoundException)->setModel(Invoice::class, [$invoiceId]);
         $items = self::rows(InvoiceItem::where('invoice_id', $invoiceId));
+        self::notes($invoice);
         return new ReceiptLocks($invoice, $items, self::checkout($items));
+    }
+
+    private static function notes(Invoice $invoice, bool $advisory = false): void
+    {
+        $invoice->setRelation('adjustmentNotes', self::rows($invoice->adjustmentNotes()->getQuery(), $advisory));
     }
 
     public static function rows(Builder $query, bool $advisory = false): Collection

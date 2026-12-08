@@ -31,11 +31,12 @@ $api=function(Invoice $invoice,string $status) {
     return app('router')->getRoutes()->getByName('api.v1.admin.invoices.update')->getController()->update($request,$invoice);
 };
 // Real AE owner with synthetic Stripe HTTP responses; no replacement of native payment events.
-$intents=[];$refunds=[];if ($paired) {
+$intents=[];$refunds=[];$disputes=[];if ($paired) {
     Http::swap(new class extends Illuminate\Http\Client\Factory { protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));} });
-    Http::preventStrayRequests();Http::fake(function($request)use(&$intents,&$refunds){
+    Http::preventStrayRequests();Http::fake(function($request)use(&$intents,&$refunds,&$disputes){
     $path=parse_url($request->url(),PHP_URL_PATH);$query=$request->data();if(!$query){parse_str(parse_url($request->url(),PHP_URL_QUERY)??'',$query);}
     if($request->method()==='GET'&&str_starts_with($path,'/v1/payment_intents/')){return Http::response($intents[basename($path)]);}
+    if($request->method()==='GET'&&str_starts_with($path,'/v1/disputes/')){return Http::response($disputes[basename($path)]);}
     if($request->method()==='GET'&&$path==='/v1/refunds'){return Http::response(['data'=>array_values(array_filter($refunds,fn($r)=>$r['payment_intent']===$query['payment_intent'])),'has_more'=>false]);}
     if($request->method()==='GET'&&str_starts_with($path,'/v1/refunds/')){return Http::response($refunds[basename($path)]);}
     if($request->method()==='POST'&&$path==='/v1/refunds'){return Http::response(['id'=>'re_fixtureReturn','payment_intent'=>$query['payment_intent'],'amount'=>(int)$query['amount'],'currency'=>'usd','status'=>'pending','metadata'=>$query['metadata']]);}

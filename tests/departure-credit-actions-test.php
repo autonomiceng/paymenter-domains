@@ -42,10 +42,10 @@ $cases['card-credit']=static function()use($fixed):void {extract($fixed);
     // The renewal is paid in full while the holding is under review, so it is never sent.
     App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',$renewal->amount,'0.00','departure-paid-unsent');
     $receipt=$invoice->transactions()->where('transaction_id','departure-paid-unsent')->sole();
-    same($amount,InvoiceMoney::heldFor(InvoiceMoney::project((int)$invoice->id),(int)$receipt->id)['card'],'The paid share is return-capable card money');
+    same(0,InvoiceMoney::heldFor(InvoiceMoney::project((int)$invoice->id),(int)$receipt->id)['card'],'Kept debt protects the card payment before closure');
     same(['paid',true],[$invoice->fresh()->status,RenewalCycles::registrarVirgin($renewal->fresh())],'The renewal is paid and never sent');
     $preview=HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp());
-    same(null,$preview['block'],'A paid unsent renewal does not block confirmation');
+    same(null,$preview['block'],'A paid unsent renewal does not block confirmation');same([$invoice->id=>$amount],$preview['credit_minor'],'Preview shows prospective whole-closure credit');
     same([[],[(int)$renewal->id]],[$preview['close'],$preview['credit']??null],'The preview returns the paid unsent renewal as credit');
     $result=$confirm();
     same([MoneyOutcome::Applied,null],[$result->outcome,$result->error?->getMessage()],'Confirmation closes the paid unsent renewal');

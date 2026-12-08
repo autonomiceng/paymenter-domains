@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-input-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
+require_once __DIR__.'/Support/money-receipt.php';
 use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -70,7 +71,7 @@ nativeFixtureCases([
         commerceReject(fn()=>$inputs->submitCode($post($user,'too-late'),$timeout->id));
         commerceReject(fn()=>$inputs->submitCode($post($user,'too-late'),$op->id));
         same(null,$inputs->expireMissingCode($op->id),'Saved code prevents automatic credit');
-        $ledger=DB::table('invoice_transactions')->orderBy('id')->get()->toJson();
+        $ledger=DB::table('invoice_transactions')->orderBy('id')->get()->toJson(); $payment=App\Models\InvoiceTransaction::where('invoice_id',$timeout->invoice_id)->sole();
         $result=$inputs->expireMissingCode($timeout->id); same(['amount'=>$timeout->amount,'currency'=>'USD'],$result,'Exact cutoff native account credit');
         same('transfer_code_timeout',$timeout->fresh()->funding['refund']['reason'],'Action-specific credit audit reason');
         same('transfer_code_timeout',$timeout->fresh()->safe_code,'Timeout disposition retained');
@@ -81,8 +82,9 @@ nativeFixtureCases([
         same('cancelled',Service::find($timeout->service_id)->status,'Unsent transfer service cancelled');
         same('transfer_rejected',$timeout->domain->fresh()->status,'Transfer lifecycle rejected');
         same($timeout->domain->domain,$timeout->domain->fresh()->reservation_name,'Reservation retained after refund');
-        same($ledger,DB::table('invoice_transactions')->orderBy('id')->get()->toJson(),'Native history preserved');
-        same(null,$inputs->expireMissingCode($timeout->id),'No repeated credit');
+        $return=MoneyReceiptGateway::signedCredit($timeout,'refund',[$payment->id=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($timeout->amount)]);
+        same($ledger,DB::table('invoice_transactions')->where('id','!=',$return->id)->orderBy('id')->get()->toJson(),'Native history preserved'); $settled=nativeFinancialSnapshot($timeout);
+        same(null,$inputs->expireMissingCode($timeout->id),'No repeated credit'); same($settled,nativeFinancialSnapshot($timeout),'Replay leaves signed history and credit unchanged');
         commerceReject(fn()=>$inputs->submitCode($post($user,'after-refund'),$timeout->id));
     },
     'refund-retry' => static function () use ($pin, $new, $inputs, $post, $user, $other, $now, $clock, $product, $refunds): void {

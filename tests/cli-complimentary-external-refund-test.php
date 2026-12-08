@@ -37,7 +37,7 @@ foreach ([400, 1000] as $returned) {
     $receipt = InvoiceTransaction::withoutEvents(static fn () => ExtensionHelper::addPayment($invoice, 'AeStripe', '10.00', '0.00', $reference));
     InvoiceTransaction::withoutEvents(static fn () => MoneyReceiptGateway::automatic($invoice, $reference, $returned));
     same($before, $cash(), 'The missed handler and external card refund add no account credit');
-    $transactions = $invoice->transactions()->orderBy('id')->get()->map(static fn ($row) => $row->getRawOriginal())->all();
+    $transactions = $invoice->transactions()->where('amount','>',0)->orderBy('id')->get()->map(static fn ($row) => $row->getRawOriginal())->all();
     $sends = MoneyReceiptGateway::$sends;
     Cache::flush(); $refunds->creditRetired($account);
     $first = $cash() - $before;
@@ -49,7 +49,8 @@ foreach ([400, 1000] as $returned) {
         }
     }
     $actual[$returned] = [$first, $cash() - $before, $credited, $stateOf($op, $invoice),
-        $invoice->transactions()->orderBy('id')->get()->map(static fn ($row) => $row->getRawOriginal())->all(), MoneyReceiptGateway::$sends - $sends];
+        $invoice->transactions()->where('amount','>',0)->orderBy('id')->get()->map(static fn ($row) => $row->getRawOriginal())->all(), MoneyReceiptGateway::$sends - $sends];
+    same(1000-$returned,-(int)round(100*$invoice->transactions()->where('amount','<',0)->sum('amount')),'A signed account credit backs exactly the new return');
     $expected[$returned] = [1000 - $returned, 1000 - $returned, 1000 - $returned, $prior, $transactions, 0];
 }
 same($expected, $actual, 'Sweep credits only unrefunded complimentary money once and preserves receipt and acquisition state: '.json_encode($actual));

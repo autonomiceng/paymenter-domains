@@ -10,7 +10,8 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, Renew
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, SealTerms, StepKey, Transition};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule};
+use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule,RenewalRetries};
+use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 require __DIR__.'/Support/money-receipt.php';
 class RetiredLossGateway extends MoneyReceiptGateway
@@ -67,6 +68,7 @@ foreach (['admission', 'reserved'] as $when) {
         RetiredLossGateway::$ledger = [['invoice_id' => $invoice->id, 'user_id' => $invoice->user_id, 'currency' => 'USD',
             'payment_intent_id' => $receipt, 'allocation_key' => 'stripe:refund:synthetic', 'state' => 'refunded',
             'amount_minor' => PricingRule::minor($op->amount)]];
+        MoneyReceiptGateway::observe(RetiredLossGateway::$ledger[0]);
     };
     if ($when === 'admission') {
         $refund();
@@ -77,20 +79,43 @@ foreach (['admission', 'reserved'] as $when) {
     }
     $before = $state->writes;
     $result = $runRenewal($op, $binding);
-    same($payment, $invoice->transactions()->sole()->getRawOriginal(), 'The native receipt stays unchanged');
+    $actual=$invoice->transactions()->sole();same(PricingRule::minor($op->amount),PricingRule::minor($actual->refunded_amount),'Exact cash refund on the original payment');
+    same(array_diff_key($payment,['refunded_amount'=>true]),array_diff_key($actual->getRawOriginal(),['refunded_amount'=>true]),'Other original payment facts stay unchanged');
     $results[$when] = [$result->safe_code, $state->writes - $before];
 }
 same(['admission' => ['renewal_invoice_unpaid', 0], 'reserved' => ['renewal_definitely_unsent', 0]], $results,
     'A fully refunded card payment cannot fund a registrar send: '.json_encode($results));
+RetiredLossGateway::$ledger=[];
+[$op, , $binding,$invoice]=$makeRenewal('renewal-pending-return-placeholder.com',false);
+$receipt='synthetic_pending_renewal';ExtensionHelper::addPayment($invoice,'AeStripe',$op->amount,'0.00',$receipt);
+$entry=['invoice_id'=>$invoice->id,'user_id'=>$invoice->user_id,'currency'=>'USD','payment_intent_id'=>$receipt,
+    'allocation_key'=>'stripe:refund:pending','state'=>'pending','amount_minor'=>100];
+$staff=commerceUser();$staff->update(['role_id'=>App\Models\Role::create(['name'=>'Review renewal','permissions'=>['admin.domains.view','admin.domains.manage','admin.domains.operations.release']])->id]);auth()->login($staff);
+$op->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
+expect(HeldRelease::offered($op->fresh(),$clock->now()),'Covered renewal review offers release');
+RetiredLossGateway::$ledger=[$entry];$offered=HeldRelease::offered($op->fresh(),$clock->now());
+RetiredLossGateway::$ledger=[];
+DB::transaction(fn()=>HeldRelease::release($op->fresh(),HoldingLocks::take($op->domain),$clock)->requireApplied());
+Operation::updated(static function(Operation $row)use($op,$entry):void {
+    if($row->id===$op->id&&$row->wasChanged('state')&&$row->state==='running'){DB::afterCommit(static fn()=>RetiredLossGateway::$ledger=[$entry]);}
+});
+$before=$state->writes;$result=$runRenewal($op,$binding);$clock->instant=$clock->now()->modify('+16 minutes');
+$next=RenewalRetries::recover($op->id,$clock);
+same([false,'renewal_definitely_unsent',0,$op->id,null],[$offered,$result->safe_code,$state->writes-$before,$next->id,RenewalRetries::successor($op)?->id],
+    'Pending AE return bars both renewal release and bounded no-send successor');
+auth()->login($user);
 // Run the first-loss hold last: it deliberately blocks later checkout for this owner.
 RetiredLossGateway::$ledger=[];
 [$op,$d,,$invoice]=$makeRenewal('retired-loss-guard-placeholder.com',false);
 $cycles->retireUnpaid($op->id);
 $payment=InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_retired_loss']);
-$op->update(['funding'=>[...$op->funding,'late_credits'=>[['to'=>'account_credit','amount'=>$op->amount,'payments'=>[['id'=>(int)$payment->id,'amount_minor'=>PricingRule::minor($op->amount)]]]],
-    'dispute_holds'=>[['dispute_id'=>'synthetic_retired_loss','payment_id'=>(int)$payment->id,'owed_minor'=>300,'removed_minor'=>100,'remainder_minor'=>200]]]]);
+$cid=MoneyReceiptGateway::local($op,'late:0',-PricingRule::minor($op->amount),[$payment->id=>PricingRule::minor($op->amount)]);
+MoneyReceiptGateway::local($op,'recovery:'.hash('sha256','0:synthetic_retired_loss'),100,[$payment->id=>100],$cid);
+$op->update(['funding'=>[...$op->funding,'late_credits'=>[['to'=>'account_credit','credit_id'=>$cid,'amount'=>$op->amount,'payments'=>[['id'=>(int)$payment->id,'amount_minor'=>PricingRule::minor($op->amount)]]]],
+    'dispute_holds'=>[['dispute_id'=>'synthetic_retired_loss','credit_id'=>$cid,'payment_id'=>(int)$payment->id,'owed_minor'=>300,'removed_minor'=>100,'remainder_minor'=>200]]]]);
 RetiredLossGateway::$ledger=[['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$user->id,'currency'=>'USD','payment_intent_id'=>$payment->transaction_id,
     'allocation_key'=>'stripe:dispute:synthetic_retired_loss','state'=>'lost','amount_minor'=>300]];
+MoneyReceiptGateway::observe(RetiredLossGateway::$ledger[0]);
 $beforeLocks=RetiredLossGateway::$locks;
 same([false,$beforeLocks],[\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::outdated((object)['code'=>'operation_review'],$op->fresh(),$d->operations()->get(),$d->fresh()),RetiredLossGateway::$locks],'An unsettled terminal renewal keeps its review alert without locking its receipt ledger');
 foreach([false,true] as $advisory){

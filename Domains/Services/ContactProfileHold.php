@@ -15,7 +15,7 @@ final class ContactProfileHold
     public const HOLDS=[self::CODE,'processing','write_rate_limited'];
     public const RECOVERY_HOLDS = [
         self::CODE, 'write_rate_limited', 'processing', 'namesilo_account_guard', 'write_acceptance_required',
-        'pre_send_interrupted', 'registrar_read_failed', 'registrar_price_missing',
+        'pre_send_interrupted', 'registrar_read_failed', 'registrar_price_missing','invoice_unpaid',
     ];
     public const RETRY_BLOCKED='The contact step cannot be retried with these order details. Cancel and refund this order.';
     public const RETRY_ENDED='This contact step has ended and cannot be retried. Cancel and refund this order.';
@@ -37,7 +37,8 @@ final class ContactProfileHold
     public static function forReadmission(Operation $op, \DateTimeImmutable $now, bool $lock = false): ?array
     {
         if (!OperationAttempts::purchaseSend($op)->replaceablePreSeal($now)) { return null; }
-        if ($op->state === 'held' && !in_array($op->safe_code, self::RECOVERY_HOLDS, true)) { return null; }
+        if ($op->state === 'held' && (!in_array($op->safe_code, self::RECOVERY_HOLDS, true)
+            || AcquisitionRetryProof::moneyRelease($op,$now))) { return null; }
         if ($op->state === 'held' && $op->safe_code === 'registrar_read_failed'
             && ($op->policy['read_retries'] ?? 0) >= BalanceRetries::READ_LIMIT) { return null; }
         return self::savedForRecovery($op, $lock);

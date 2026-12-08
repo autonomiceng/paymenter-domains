@@ -72,6 +72,6 @@ final class RefundCandidates
     {
         return $op->state==='rejected' && ($op->funding_basis==='paid_invoice'||($op->funding_basis==='complimentary'&&(($op->action==='register'&&in_array($op->safe_code,[RegistrationRefusals::CODE,'refund_approved'],true))
                 ||($op->action==='transfer'&&$op->safe_code===TransferRejections::CODE)) &&\App\Models\Service::whereKey($op->service_id)->where(fn($q)=>$q->where('status','!=','cancelled')->orWhereNotNull('expires_at'))->exists())) && in_array($op->action,self::ACTIONS,true)
-            && !in_array($op->safe_code,self::SKIPPED,true) && !array_key_exists('refund',$funding);
+            && !in_array($op->safe_code,self::SKIPPED,true) && (!array_key_exists('refund',$funding)||ReceiptReturns::retryableLine($op));
     }
 }

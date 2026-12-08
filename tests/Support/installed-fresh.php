@@ -159,8 +159,8 @@ function assertInstalledPartialReturn(Operation $op): void
     $money = null; [[, $settled], [, $pending]] = ReceiptReturns::allocations($op, $money);
     same(['refunded','pending'], [$settled['state'], $pending['state']], 'One gateway share reversed and one still outstanding');
     same(PricingRule::minor($op->amount)-300, ReceiptReturns::outstanding($op), 'The exact pending share remains reserved');
-    $reversal = App\Models\InvoiceTransaction::where('invoice_id', $op->invoice_id)->where('transaction_id', $settled['return_key'])->sole();
-    same([200, -200], [ReceiptReturns::completedMinor($op, $money), PricingRule::minor((string) $reversal->amount)], 'One exact signed native reversal backs the gateway result');
+    $reversal = App\Models\InvoiceTransaction::where('invoice_id', $op->invoice_id)->whereKey($plan['allocations'][0]['transaction_id'])->sole();
+    same([200, 200], [ReceiptReturns::completedMinor($op, $money), PricingRule::minor((string) $reversal->refunded_amount)], 'One exact signed native reversal backs the gateway result');
 }
 
 function verifyInstalledFreshRetention(string $receipt): void

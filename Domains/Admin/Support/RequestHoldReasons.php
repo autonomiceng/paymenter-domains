@@ -20,7 +20,7 @@ final class RequestHoldReasons
             'configuration_unavailable','configuration_unverified','transfer_setup_review_required','enom_test_transfer_setup_required','enom_test_setup_required','namesilo_account_guard','binding_mismatch','account_unavailable'],
         'contact'=>['contact_details_required','registration_correction_required','registration_evidence_required'],
         'profile'=>[ContactProfileHold::CODE],
-        'invoice'=>['renewal_invoice_unpaid','balance_retry_funding_changed'],
+        'invoice'=>['invoice_unpaid','renewal_invoice_unpaid','balance_retry_funding_changed'],
         'domain'=>['renewal_funding_or_authority','automatic_spend_paused','renewal_spend_paused','renewal_anchor_changed','balance_retry_authority_changed','balance_retry_setup_changed','nameservers_required'],
         'price'=>['cost','renewal_cost_unconfirmed','registrar_price_missing'],
         'increase'=>['registrar_price_increased','renewal_cost_overrun'],

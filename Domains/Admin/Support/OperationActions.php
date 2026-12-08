@@ -12,7 +12,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\{Auth,Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, ManagementEvidence, ObservationWork, OperationFailure, RefundProof, StaffOperationReview, StaffOperations, StaffOperationWrites, StaffReviewRefused, StaffSyncReview, TransferInputs, TransferPolling};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestRegistration, ManagementEvidence, ObservationWork, OperationFailure, OperationRefused, RefundProof, StaffOperationReview, StaffOperations, StaffOperationWrites, StaffReviewRefused, StaffSyncReview, TransferInputs, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -79,9 +79,9 @@ final class OperationActions
                 }catch(\Throwable $error){
                     $code=OperationFailure::code($error);
                     Log::warning('Domains staff operation refused.',['reason'=>$code,'action'=>$name,'operation_id'=>(int)$op->id]);
-                    $why=OperationFailure::known($error)?->message() ?? 'Reload the page and try again. Ref '.$code.'.';
+                    $why=$error instanceof OperationRefused?$error->getMessage():(OperationFailure::known($error)?->message() ?? 'Reload the page and try again. Ref '.$code.'.');
                     $cancelled=null;
-                    try{$cancelled=$name==='refund'?self::refundPending($op->fresh(),$code):null;}catch(\Throwable){}
+                    try{$cancelled=$name==='refund'?self::refundPending($op->fresh(),$code,$error instanceof OperationRefused?$why:null):null;}catch(\Throwable){}
                     // A failure stays on screen until staff close it.
                     ($cancelled??Notification::make()->danger()->title(self::FAILED)->body($why))->persistent()->send();}
             });
@@ -146,7 +146,7 @@ final class OperationActions
                 && self::refundOffered($op),
             // A closed unpaid order released its name, so Refunds can never credit it. Late money goes through the payment review.
             // Complimentary orders have no payment for the refund sweep; retry only their unfinished closure.
-            'credit'=>$op->state==='rejected'&&!ReceiptReturns::plans($op)&&!ReceiptReturns::settled($op)&&!ReceiptReturns::releasedUnreadable($op)&&(($op->funding_basis==='paid_invoice'&&$op->safe_code!==UnpaidAcquisitionProof::CODE
+            'credit'=>$op->state==='rejected'&&ReceiptReturns::retryableLine($op)&&!ReceiptReturns::releasedUnreadable($op)&&(($op->funding_basis==='paid_invoice'&&$op->safe_code!==UnpaidAcquisitionProof::CODE
                     &&(!\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::waitsForStaff($op)
                         || \Paymenter\Extensions\Servers\Domains\Services\RefundProof::purchaseReturn($op, $op->domain) !== null))
                 ||($op->funding_basis==='complimentary'&&in_array($op->action,['register','transfer'],true)&&($d=$op->domain)
@@ -218,16 +218,16 @@ final class OperationActions
     }
     /** Cancel and refund commits the cancel before any money moves. When the refund then fails, say both facts and the
      * retry, which reuses the same refund. Null when the cancel did not commit or the refund has finished. */
-    public static function refundPending(?Operation $op,string $code): ?Notification
+    public static function refundPending(?Operation $op,string $code,?string $detail=null): ?Notification
     {
         if($op?->state!=='rejected'||!isset($op->funding['refund_authorization'])){return null;}
         try{$settled=ReceiptReturns::settled($op);}catch(\Throwable){$settled=false;}
-        try{if($settled&&!\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::returnBlocked(\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id))){return null;}}catch(\Throwable){}
+        try{if($settled&&\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id)['N']>=0){return null;}}catch(\Throwable){}
         $ended=in_array($op->action,['register','transfer'],true)?'The order and its service are cancelled.':'The request is cancelled.';
         // The open question is the invoice money, not the finished refund.
         if($settled){return Notification::make()->warning()->title('Refund finished, invoice needs a check')
             ->body($ended.' The refund finished, but the invoice money is short or cannot be read, for example after a bank dispute. Check the invoice payments.');}
-        $where=isset($op->funding['refund'])?" The payment provider hasn't confirmed the refund.":" The refund hasn't gone through (ref {$code}).";
+        $where=isset($op->funding['refund'])?" The payment provider hasn't confirmed the refund.":($detail===null?" The refund hasn't gone through (ref {$code}).":" ".$detail);
         return Notification::make()->warning()->title('Cancelled, refund not finished')
             ->body($ended.$where.(ReceiptReturns::plans($op)?'':' Use Retry refund. It reuses this refund, so the customer is never refunded twice.'));
     }

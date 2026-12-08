@@ -113,7 +113,7 @@ final class AcquisitionResult
             || !self::ownsAttempt($operation, $window, $prior, $lock)
             || !ContactProfileHold::allowsPurchaseDisposition($operation, $lock)) { return false; }
         return $operation->safe_code === null
-            || $operation->safe_code === 'processing'
+            || in_array($operation->safe_code,['processing','invoice_unpaid'],true)
             || ($operation->safe_code === 'write_rate_limited' && AcquisitionRetryProof::deferred($prior, $lock));
     }
 
@@ -130,6 +130,14 @@ final class AcquisitionResult
         $claim = OperationAttempts::evidence($token->operationId, $token->attemptId, 'claim', $lock);
         return ($claim['evidence']['identity'] ?? null) === $token->claimKey
             && ($claim['evidence']['admission_id'] ?? null) === $window->authorityId;
+    }
+
+    public static function workerRecoveryWindow(Operation $op, AcquisitionWindow $window, bool $savedContact): bool
+    {
+        $origin = AcquisitionAdmission::tryFrom($window->origin);
+        return in_array($origin,[AcquisitionAdmission::FirstClaim,AcquisitionAdmission::WorkerRecovery],true)
+            || $savedContact && in_array($origin,[AcquisitionAdmission::ContactRetry,AcquisitionAdmission::SavedContactRecovery],true)
+            || AcquisitionRetryProof::catalogueRetry($op);
     }
 
     /**
@@ -184,10 +192,7 @@ final class AcquisitionResult
                 || !$send->replaceablePreSeal($now) || !self::ownsAttempt($operation, $window, $latest, true) || !$eligible) {
                 throw new \DomainException('The acquisition worker cannot be recovered.');
             }
-            $origin = AcquisitionAdmission::tryFrom($window->origin);
-            $ordinaryOrigin = in_array($origin, [AcquisitionAdmission::FirstClaim, AcquisitionAdmission::WorkerRecovery], true);
-            $contactOrigin = $recoveringContact && in_array($origin, [AcquisitionAdmission::ContactRetry, AcquisitionAdmission::SavedContactRecovery], true);
-            if (!$ordinaryOrigin && !$contactOrigin && !AcquisitionRetryProof::catalogueRetry($operation)) { return AcquisitionAdmissionOutcome::Unavailable; }
+            if (!self::workerRecoveryWindow($operation,$window,$recoveringContact)) { return AcquisitionAdmissionOutcome::Unavailable; }
             $proof['contact_operation_id'] = $contact['claim_key'] ?? null;
         } elseif ($admission === AcquisitionAdmission::ContactCorrection) {
             if ($operation->state !== 'held' || $hold !== 'contact_details_required'

@@ -50,10 +50,15 @@ final class RefundPayment
             RefundProof::requireUnsent($op, $l['domain']);
             self::requireLine($op, $l);
             // Incremental returns do not grant replacement authority or resolve an unseen Auto Pay attempt.
-            $net=$l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->sum(fn($row)=>PricingRule::minor($row->amount));
             // Owner choices read the plain ledger; billing rechecks it under locks.
             $money=($l['advisory'] ?? false) ? InvoiceMoney::project((int)$op->invoice_id) : InvoiceMoney::load($l, (int)$op->invoice_id);
-            return (RenewalCycles::closedEarly($op)||$net+ReceiptReturns::completedMinor($op,$money)===PricingRule::minor($op->amount))&&InvoiceMoney::settledWithoutHold($money);
+            // A lost payment is not a returned payment, even after staff release the account hold.
+            foreach ($money['receipts'] as $r) {
+                if ($r['gross']!==$r['cashRefunded']+$r['gatewayCredit']+$r['credit']-$r['recovered']) { return false; }
+            }
+            return $money['N']===0 && $money['F']===0 && $money['U']===0
+                && (RenewalCycles::closedEarly($op)||array_sum(array_column($money['receipts'],'gross'))===PricingRule::minor($op->amount))
+                && InvoiceMoney::settledWithoutHold($money);
         } catch (\PDOException $e) { throw $e; } catch (\Throwable) { return false; }
     }
     /** A closed new order shares its invoice's payments with other orders, maybe on another account, so it reads what any of them credited.
@@ -63,10 +68,14 @@ final class RefundPayment
         if ($observedPeers !== null && DB::transactionLevel() > 0) { throw new \LogicException('Observed credits are only for unlocked inspection.'); }
         $ops = $op->safe_code === UnpaidAcquisitionProof::CODE
             ? ($observedPeers ?? Operation::where('invoice_id', $op->invoice_id)->orderBy('id')->when(DB::transactionLevel() > 0, fn ($q) => $q->lockForUpdate())->get()) : [$op];
+        return self::creditedShares($ops);
+    }
+    public static function creditedShares(iterable $ops): array
+    {
         $done = [];
         foreach ($ops as $row) {
             // An unreadable retained return stays with staff before its coverage is read.
-            if (ReceiptReturns::malformed($row)) { throw new \DomainException('Retained return plan needs review.'); }
+            if (ReceiptReturns::malformed($row)) { throw new OperationRefused(OperationFailure::PaymentReview,'Payment return history is invalid. Review the invoice and credit history before retrying.'); }
             foreach (ReceiptReturns::effective($row) as $credit) {
                 foreach ($credit['payments'] as $payment) { $done[$payment['id']] = ($done[$payment['id']] ?? 0) + $payment['amount_minor']; }
             }
@@ -76,36 +85,75 @@ final class RefundPayment
     /** Succeeded payments not credited yet. A failed row is not money; a processing row counts once it succeeds. */
     public static function lateUncredited(Operation $op, array $l): array
     {
-        $money = InvoiceMoney::load($l, (int)$op->invoice_id); $new = [];
-        if ($money['overdrawn']) { throw new \DomainException('Returned credit exceeds current settled funds. Review the reversal.'); }
+        return self::uncreditedShares(InvoiceMoney::load($l, (int)$op->invoice_id));
+    }
+    public static function uncreditedShares(array $money): array
+    {
+        $new = [];
+        InvoiceMoney::requireDebt($money);
+        if ($money['overdrawn']) { throw new OperationRefused(OperationFailure::PaymentReview,'Returned credit exceeds current settled funds. Review the reversal.'); }
         foreach ($money['receipts'] as $id=>$receipt) {
             $minor = array_sum(InvoiceMoney::heldFor($money, $id));
             if ($minor > 0) { $new[] = ['id'=>$id, 'amount_minor'=>$minor]; }
         }
         return $new;
     }
-    public static function requireCurrent(Operation $op, array $l): array
+    public static function requireSent(Operation $op,array $l): array
+    {
+        [$invoice,$item]=self::requireLine($op,$l);
+        $rows=$l['transactions']->where('invoice_id',$invoice->id);
+        if($op->action==='renew'){
+            $reservation=\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op)->reservation($op);
+            $payments=$reservation?->postings(\Paymenter\Extensions\Servers\Domains\Money\Allocations\PostingSource::Payment)??[];$ids=array_keys($payments);$originalNet=array_sum($payments);
+            $valid=$reservation?->covers(PricingRule::minor($op->amount));
+        }else{
+            $attempt=$op->acquisitionAttempt();$saved=$attempt?->sealFunding();$ids=$saved['transaction_ids']??[];$originalNet=$saved['succeeded_net_minor']??0;
+            $valid=$saved!==null&&$attempt->facts->current&&$saved===$attempt->claimFunding()&&($saved['invoice_id']??null)===$invoice->id&&($saved['invoice_item_id']??null)===$item->id
+                &&($saved['currency']??null)===$invoice->currency_code&&is_int($saved['invoice_total_minor']??null)&&$saved['invoice_total_minor']>0
+                &&is_int($originalNet)&&$originalNet>=$saved['invoice_total_minor'];
+        }
+        if(!$valid||!is_array($ids)||!$ids||array_filter($ids,fn($id)=>!is_int($id))||count(array_unique($ids))!==count($ids)||array_diff($ids,$rows->where('status',InvoiceTransactionStatus::Succeeded)->pluck('id')->all())){
+            throw new OperationRefused(OperationFailure::PaymentReview,'The original payment or registrar attempt cannot be verified. Review the invoice and saved registrar request before recording the answer.');
+        }
+        $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
+        return ['invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'amount'=>$op->amount,'currency'=>$invoice->currency_code,
+            'invoice_total_minor'=>PricingRule::minor($invoice->total),'succeeded_net_minor'=>$originalNet,'payments'=>[]];
+    }
+
+    public static function requireCurrent(Operation $op, array $l, bool $closing = false,bool $spending=false): array
     {
         [$invoice, $item] = self::requireLine($op, $l);
-        if ($invoice->status !== 'paid' && !($invoice->status === 'cancelled' && (RefundProof::retired($op, $l['domain']) || FundsWaits::closedRenewal($op,$l['domain']) || PrivacyRetirement::safe($op, $l['domain'])))) {
-            throw new \DomainException('Native invoice must be paid or proven retired.');
+        if ($invoice->status !== 'paid' && !($invoice->status === 'cancelled' && ($closing || RefundProof::retired($op, $l['domain']) || FundsWaits::closedRenewal($op,$l['domain']) || PrivacyRetirement::safe($op, $l['domain'])))) {
+            throw new OperationRefused(OperationFailure::PaymentReview,'The invoice is not paid or proven closed. Check the invoice and request before returning payment.');
         }
-        $total = $net = 0; $payments = [];
+        $payments = [];
         foreach ($l['items']->where('invoice_id', $invoice->id) as $row) {
-            if (!ctype_digit((string) $row->quantity) || (int) $row->quantity < 1) { throw new \DomainException('Invalid native line.'); }
-            $total += PricingRule::minor($row->price) * (int) $row->quantity;
+            if (!ctype_digit((string) $row->quantity) || (int) $row->quantity < 1) { throw new OperationRefused(OperationFailure::PaymentReview,'Invoice line is invalid. Review the invoice before retrying.'); }
         }
         foreach ($l['transactions']->where('invoice_id', $invoice->id) as $row) {
             if ($row->status === InvoiceTransactionStatus::Succeeded) {
-                $minor = PricingRule::minor($row->amount); $net += $minor;
-                $payments[] = ['id' => (int) $row->id, 'amount_minor' => $minor];
+                $payments[] = ['id' => (int) $row->id, 'amount_minor' => InvoiceMoney::net($row)];
             }
         }
-        // Only a peer's original-payment plan reads the owner ledger (locked for writers); others are shape-checked, so an unreadable ledger never undoes an approval.
-        $advisory=$l['advisory']??false;$money=null;$returned=0;
-        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->when(!$advisory,fn($q)=>$q->lockForUpdate())->get() as $peer){if(!ReceiptReturns::plans($peer)){ReceiptReturns::effective($peer);continue;}
-            $money??=$advisory?InvoiceMoney::project((int)$invoice->id):InvoiceMoney::load($l,(int)$invoice->id);$returned+=ReceiptReturns::completedMinor($peer,$money);}
-        if ($total <= 0 || $net <= 0 || $net+$returned < $total) { throw new \DomainException('Full net succeeded native funding required.'); }
+        $advisory=$l['advisory']??false;
+        if(!$advisory){$invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));}
+        $read=fn()=> $advisory?InvoiceMoney::project((int)$invoice->id):
+            InvoiceMoney::lockedRecord($l,(int)$invoice->id,Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get());
+        // Approval and sent evidence need native facts even if the gateway ledger is unreadable.
+        $money=$spending?$read():InvoiceMoney::nativeEvidence($invoice,$l['transactions']->where('invoice_id',$invoice->id));
+        $net=$money['N'];$total=$money['T'];
+        if($spending){InvoiceMoney::requireCoverage($money);}
+        elseif ($net <= 0 || $net < $total) {
+            // Gross proves previous funding, never a new return. Proved unsent acquisitions can waive later debit notes.
+            $debt=$total;
+            if($closing&&in_array($op->action,['register','transfer'],true)){
+                InvoiceMoney::requireDebt($money);
+                $debt-=$invoice->adjustmentNotes->where('status',\App\Enums\AdjustmentNoteStatus::Active)->where('type','debit')->sum(fn($note)=>PricingRule::minor($note->amount));
+            }
+            if (!$closing || $invoice->status !== 'cancelled' && array_sum(array_column(($full=$read())['receipts'],'gross'))-$full['F'] < $debt) {
+                throw new OperationRefused(OperationFailure::PaymentReview,'The invoice is not fully funded. Review its payments and adjustment notes before returning money.');
+            }
+        }
         return ['invoice_id' => (int) $invoice->id, 'invoice_item_id' => (int) $item->id, 'amount' => $op->amount, 'currency' => 'USD',
             'invoice_total_minor' => $total, 'succeeded_net_minor' => $net, 'payments' => $payments];
     }

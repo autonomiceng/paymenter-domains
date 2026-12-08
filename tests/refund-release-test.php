@@ -62,6 +62,7 @@ $make=static function(string $suffix,string $action='register')use($new,$gateway
 $observe=static function(Operation $op,string $state,int $minor,?string $receipt=null):void{
     ReleaseGateway::$observations[$op->invoice_id]=[['invoice_id'=>$op->invoice_id,'user_id'=>$op->domain->user_id,'currency'=>'USD',
         'payment_intent_id'=>$receipt??'synthetic_receipt_'.$op->id,'allocation_key'=>'stripe:dispute:synthetic_'.$op->id,'state'=>$state,'amount_minor'=>$minor]];
+    MoneyReceiptGateway::observe(ReleaseGateway::$observations[$op->invoice_id][0]);
 };
 $reserve=static function(Operation $op)use($refunds,$staff):array{$refunds->refundHeld($staff,$op->id,'customer_cancelled');return $op->fresh()->funding['refund']['allocations'][0];};
 // AE owns the exact reservation and its unsent void; Domains reads the ledger and releases a void's remaining share.
@@ -104,8 +105,8 @@ $case('replaced refund id',function()use($make,$refunds,$staff,$equal,$repaired)
     try{$refunds->refundHeld($staff,$op->id,'customer_cancelled');}finally{MoneyReceiptGateway::$outcome='refunded';}
     $a=$op->fresh()->funding['refund']['allocations'][0];MoneyReceiptGateway::$returns[$a['key']]['refund_id']='synthetic-outside-refund';
     MoneyReceiptGateway::complete(Invoice::findOrFail($op->invoice_id),$a['key']);try{$refunds->creditRejected($op->id);}catch(DomainException){}
-    $native=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('transaction_id',MoneyReceiptGateway::$returns[$a['key']]['key'])->count();
-    $equal([1,0,'Refunded',false],[$native,ReceiptReturns::outstanding($op->fresh()),ReceiptReturns::summary($op->fresh())[0]??null,$repaired($op)],
+    $native=InvoiceTransaction::findOrFail($a['transaction_id'])->refunded_amount;
+    $equal([$op->amount,0,'Refunded',false],[$native,ReceiptReturns::outstanding($op->fresh()),ReceiptReturns::summary($op->fresh())[0]??null,$repaired($op)],
         'The owner ledger and its one native reversal finish the return and its repair after the refund ID changes');
 });
 // Release postings are money decisions on the order's invoice: contention retries once, then queues the order with no repair.
@@ -173,7 +174,12 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
     if($mode==='retained'){EventRetention::tick($clock->now()->modify('+14 months')->getTimestamp());
         $equal([0,true],[fixtureNoticeEvents($op->domain_id)->count(),\Paymenter\Extensions\Servers\Domains\Audit\Audit::used(hash('sha256',$op->domain_id.':refund:'.$op->id))],'Retained bridge identity survives removal of active delivery');}
     if($mode==='removed'){$observe($op,'lost',100,$second->transaction_id);$void($first);$poll($op);$equal($before,$balance(),'Bridge removal precedes the released credit');$releaseHold($op);$equal(true,$reminders->remind($op->domain_id),'Recovery notice precedes surviving refund notice');}
-    foreach($allocations as $i=>$a){$void($a);$poll($op);
+    if($sequential){
+        $void($allocations[0]);$poll($op);$equal($before,$balance(),'A second pending return holds the first void');
+        $void($allocations[1]);$stop=true;$last=$allocations[1]['key'];
+        Operation::updating(static function($row)use($op,$last,&$stop){if($stop&&$row->id===$op->id&&isset($row->funding['released'][$last])){throw new DomainException('Synthetic second release interruption');}});
+    }
+    foreach($allocations as $i=>$a){$void($a);try{$poll($op);}catch(DomainException $e){if(!$sequential||$i!==0){throw $e;}}if($sequential){$stop=false;}
         $equal($a['amount_minor'],$op->fresh()->funding['released'][$a['key']]['credit_minor']??null,'Each release commits its own credit');
         if($sequential&&$i===0){$equal(false,$offers($op->fresh()),'An unfinished return does not offer staff retry');}
         if($mode==='released-removed'&&$i===0){$observe($op,'lost',200,$a['receipt']);DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($op->domain,released:$op->domain->reservation_name===null),$op->invoice_id));$releaseHold($op);
@@ -187,7 +193,7 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
 });}
 $prefix=['on'=>false,'takes'=>0,'begins'=>0];
 DB::listen(static function($q)use(&$prefix):void{if($prefix['on']&&preg_match('/from "users" where "users"\."id" in \(.*\) order by "id" asc/',$q->sql)){$prefix['takes']++;}});
-\Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\TransactionBeginning::class,static function()use(&$prefix):void{if($prefix['on']){$prefix['begins']++;}});
+\Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\TransactionBeginning::class,static function($event)use(&$prefix):void{if($prefix['on']&&$event->connection->transactionLevel()===1){$prefix['begins']++;}});
 $case('released receipt coverage',function()use($make,$pending,$void,$poll,$observe,$releaseHold,$equal,$check,$balance,$present,$locked,&$prefix):void{
     $op=$make('coverage');$a=$pending($op);$before=$balance();$sends=MoneyReceiptGateway::$sends;$minor=$a['amount_minor']-100;
     $observe($op,'lost',100);$void($a);$poll($op);$releaseHold($op);

@@ -117,7 +117,7 @@ $writer = new class($clock,$caps??null) implements AdmittedRegistrarDriver, \Pay
         $saved = Operation::where('operation_key', $op->operationKey)->sole();
         same('sealed', ($saved->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Seal durably committed before writer');
         expect($saved->acquisitionAttempt()?->sealFunding() !== null, 'Native funding checked again at seal');
-        if ($this->during) { ($this->during)($saved); }
+        if ($this->during && ($answer=($this->during)($saved)) instanceof DriverResult) { return $answer; }
         if ($this->fail) { throw new RuntimeException('Synthetic response lost after send'); }
         $binding = $this->wrongBinding ? new Paymenter\Extensions\Servers\Domains\Data\AccountBinding($op->binding->registrarKey, $op->binding->serverId + 999, $op->binding->environment, 'synthetic-other') : $op->binding;
         return new DriverResult($binding, $this->disposition, $this->disposition === Disposition::Unknown ? SendState::PossiblySent : SendState::Sent,

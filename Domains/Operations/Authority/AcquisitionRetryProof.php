@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 /** Evidence needed for local readmission or return, without any authority to spend. */
 final class AcquisitionRetryProof
 {
-    public const INTERRUPTED_HOLDS = ['processing', 'write_disabled', 'namesilo_account_guard', 'write_acceptance_required'];
+    public const INTERRUPTED_HOLDS = ['processing', 'write_disabled', 'namesilo_account_guard', 'write_acceptance_required','invoice_unpaid'];
 
     /** An expired worker without a purchase seal belongs to admission. A retired seal still has its own proof. */
     public static function expiredClaim(Operation $op, \DateTimeImmutable $now): bool
@@ -24,16 +24,31 @@ final class AcquisitionRetryProof
     }
 
     /** These feature and account holds can be checked again after the worker was fenced. */
-    public static function interruptedHold(Operation $op): bool
+    public static function interruptedHold(Operation $op, ?\DateTimeImmutable $now=null): bool
     {
         return $op->state === 'held' && in_array($op->safe_code, self::INTERRUPTED_HOLDS, true)
             && $op->completed_at === null && $op->lease_expires_at === null
-            && ($send = OperationAttempts::purchaseSend($op))->state === PurchaseSendState::Released && !$send->latest->sealed();
+            && ($send = OperationAttempts::purchaseSend($op))->state === PurchaseSendState::Released && !$send->latest->sealed()
+            && !self::moneyRelease($op,$now??app(Clock::class)->now());
     }
 
     public static function localRecovery(Operation $op, \DateTimeImmutable $now): bool
     {
-        return self::expiredClaim($op, $now) || self::interruptedHold($op);
+        return self::expiredClaim($op, $now) || self::interruptedHold($op,$now);
+    }
+
+    /** Staff can open a new window only for a retained refusal outside existing automatic authority. */
+    public static function moneyRelease(Operation $op, \DateTimeImmutable $now): bool
+    {
+        if ($op->safe_code!=='invoice_unpaid'||$op->state!=='held'||$op->completed_at!==null||$op->lease_expires_at!==null||BalanceRetries::owns($op)) { return false; }
+        $lock=DB::transactionLevel()>0;
+        $send=OperationAttempts::purchaseSend($op,$lock);$prior=$send->latest;
+        if (!$prior||!in_array($send->state,[PurchaseSendState::Released,PurchaseSendState::LocalRefusal],true)) { return false; }
+        if ($send->state===PurchaseSendState::LocalRefusal) { return true; }
+        $window=AcquisitionResult::window($op,$lock);
+        if (!$window||$window->fits($now)||!AcquisitionResult::ownsAttempt($op,$window,$prior,$lock)) { return false; }
+        if ($prior->sealed()) { return true; }
+        return !AcquisitionResult::workerRecoveryWindow($op,$window,ContactProfileHold::savedForRecovery($op,$lock)!==null);
     }
 
     public static function releasedForReadmission(Operation $op, ?AttemptFacts $prior = null, ?bool $lock = null): bool
@@ -43,9 +58,9 @@ final class AcquisitionRetryProof
     }
 
     /** Orders paused before a first claim or suspended a continuing purchase admission. */
-    public static function ordersOffHold(Operation $op): bool
+    public static function ordersOffHold(Operation $op,?\DateTimeImmutable $now=null): bool
     {
-        if ($op->state !== 'held' || $op->safe_code !== 'processing' || AcquisitionAttempt::key($op->action) === null
+        if ($op->state !== 'held' || !in_array($op->safe_code,['processing','invoice_unpaid'],true) || AcquisitionAttempt::key($op->action) === null
             || ($op->action === 'transfer' && !TransferInputs::validCode($op->payload['epp'] ?? null))) { return false; }
         $lock = DB::transactionLevel() > 0;
         $continuation = AcquisitionResult::continuation($op, $lock);
@@ -53,6 +68,7 @@ final class AcquisitionRetryProof
             && !in_array($continuation->lane, [AcquisitionLane::Purchase, AcquisitionLane::BalancePurchase], true)) { return false; }
         if (self::virgin($op)) { return true; }
         $prior = $op->acquisitionAttemptFacts();
+        if ($op->safe_code==='invoice_unpaid' && (!$prior?->sealed() || !$continuation?->window?->fits($now??app(Clock::class)->now()))) { return false; }
         return $prior !== null && $continuation?->window !== null
             && AcquisitionResult::continues($op, $continuation->window, $prior, $lock);
     }
@@ -60,7 +76,7 @@ final class AcquisitionRetryProof
     public static function ordersOffReturns(Operation $op,?\Closure $facts=null): bool
     {
         if(!self::ordersOffHold($op)){return false;}
-        try{InvoiceFunding::requireInitialFacts($op,$facts?$facts():HoldingLocks::take($op->domain,advisory:true,completeInvoices:true));}catch(\Throwable){return false;}
+        try{InvoiceFunding::requireInitialFacts($op,$facts?$facts():HoldingLocks::take($op->domain,advisory:true,completeInvoices:true),spending:true);}catch(\Throwable){return false;}
         return true;
     }
     /** Bounded local timestamps. They prove nothing was sent and nothing about the registrar. */
@@ -241,9 +257,9 @@ final class AcquisitionRetryProof
             $domain=$facts['domain'];AcquisitionAuthority::requireAcquisitionAuthority($op,$domain,$facts['operations'],$facts['account'],app(Clock::class)->now());
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_authority_changed';}
         try {
-            $paid=InvoiceFunding::requireInitialFacts($op,$facts);
+            $paid=InvoiceFunding::requireInitialFacts($op,$facts,spending:true);
             $attempt = $op->acquisitionAttempt();
-            if ($attempt?->claimKey() !== null && $attempt->claimFunding() !== $paid) { return 'balance_retry_funding_changed'; }
+            if ($attempt?->claimKey() !== null && !InvoiceFunding::sameFunding($attempt->claimFunding(),$paid)) { return 'balance_retry_funding_changed'; }
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_funding_changed';}
         $op->setRelation('domain',$domain);
         try{ContactSetup::requireReady($op);}catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_setup_changed';}

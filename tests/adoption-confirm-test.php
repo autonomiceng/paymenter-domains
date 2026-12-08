@@ -104,7 +104,7 @@ DB::table('domains_operations')->where('id', $op->id)->update(['invoice_item_id'
 same(2, count($presenter->present($d->fresh(), false)->history), 'The renewal invoice is excluded if its exact item is not on it');
 DB::table('domains_operations')->where('id', $op->id)->update(['invoice_item_id' => $line->id]);
 $l = DB::transaction(fn () => HoldingLocks::take($d));
-$counterfactual = $l; $counterfactual['domain'] = clone $d; $counterfactual['domain']->snapshot = ['holding' => [...$d->snapshot['holding'], 'do_not_renew' => false]]; $counterfactual['cancel'] = collect();
+$counterfactual = $l; $counterfactual['advisory']=true; $counterfactual['domain'] = clone $d; $counterfactual['domain']->snapshot = ['holding' => [...$d->snapshot['holding'], 'do_not_renew' => false]]; $counterfactual['cancel'] = collect();
 $reservation = RenewalFunding::requireCurrent($op, $counterfactual);
 expect($reservation instanceof RenewalReservation, 'Funded fixture has no independent funding refusal masking DNR');
 same($op->fresh()->retry_number, $reservation->retryNumber, 'New paid renewal uses its stored attempt number');

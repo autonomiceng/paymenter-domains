@@ -81,8 +81,20 @@ final class RenewalFunding
         foreach (self::payments($op, $l) as $id => $amount) {
             $allocations[] = new RenewalAllocation(PostingSource::Payment, $id, $amount);
         }
+        if (!$sent) {
+            $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
+            if (PricingRule::minor($invoice->total)!==PricingRule::minor($op->amount)) {
+                throw new OperationRefused(OperationFailure::PaymentReview,'Renewal debt changed. Review the invoice and credit notes before retrying.');
+            }
+        }
         $reservation = RenewalReservation::forOperation($op, $allocations);
-        RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), array_sum($reservation->postings(PostingSource::Payment)));
+        if (!$sent) {
+            RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), array_sum($reservation->postings(PostingSource::Payment)));
+            $advisory=$l['advisory']??false;
+            $money=$advisory?InvoiceMoney::project((int)$invoice->id):
+                InvoiceMoney::lockedRecord($l,(int)$invoice->id,Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get());
+            RenewalDecision::requireFunding($reservation->invoiceTotalMinor(), InvoiceMoney::held($money));
+        }
         return $reservation;
     }
 
@@ -92,7 +104,7 @@ final class RenewalFunding
         $payments = [];
         foreach ($l['transactions']->where('invoice_id', $op->invoice_id) as $row) {
             if ($row->status === InvoiceTransactionStatus::Succeeded) {
-                $payments[(int) $row->id] = PricingRule::minor($row->amount);
+                $payments[(int) $row->id] = InvoiceMoney::net($row);
             }
         }
         return $payments;

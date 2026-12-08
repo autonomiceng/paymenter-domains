@@ -61,10 +61,12 @@ foreach (['register', 'transfer'] as $action) {
         $key = $action.':'.$path;
         $results[$key] = [$first, $cash((int) $user->id) - $before, $cash((int) $other->id) - $otherBefore];
         $expected[$key] = [100, 100, 0];
-        same(['succeeded', 'departed', null, 'cancelled', 'paid', 0.0, 1, (int) $user->id],
+        same(['succeeded', 'departed', null, 'cancelled', 'paid', 0.0, 2, (int) $user->id],
             [$op->fresh()->state, $d->fresh()->status, $d->fresh()->reservation_name, Service::findOrFail($op->service_id)->status,
                 $invoice->fresh()->status, (float) $invoice->fresh()->total, $invoice->transactions()->count(), (int) $invoice->fresh()->user_id],
             'Late receipt preserves completed acquisition, departure and native invoice state: '.$key);
+        $paid=$invoice->transactions()->where('transaction_id',$reference)->sole();$creditRow=$invoice->transactions()->where('is_credit_transaction',true)->sole();
+        same([100,-100],[PricingRule::minor($paid->amount),PricingRule::minor($creditRow->amount)],'Original payment and signed credit are retained once');
         same($record, $d->fresh()->renewal_policy['departure'], 'Receipt recovery preserves the confirmed departure');
         same($items, $invoice->items()->orderBy('id')->get()->map->getAttributes()->all(), 'Receipt recovery preserves invoice items');
     }

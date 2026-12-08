@@ -303,7 +303,7 @@ final class RegistrarAnswers
         if($transfer){$answer=[...$answer,...TransferRejections::evidence($op,$l,$input,$money)];}
         if($outcome==='not_processed'){
             if(!self::canRecordNotProcessed($l['staff'])){throw new \DomainException('Refund permission required.');}
-            if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l);}
+            if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireSent($op,$l);}
         }
         return [$op, $d, $attempt, $answer, $facts, $prior, $now];
     }

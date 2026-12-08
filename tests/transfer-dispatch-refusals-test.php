@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
+require_once __DIR__.'/Support/money-receipt.php';
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts,Staff};
 use Illuminate\Support\Facades\{Auth, Cache, Queue};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
@@ -59,6 +60,7 @@ foreach (['premium','unknown','funds','reverse','rules','profile','rdap404','cha
         $invoiceBefore = App\Models\Invoice::findOrFail($op->invoice_id)->getRawOriginal();
         $itemsBefore = Illuminate\Support\Facades\DB::table('invoice_items')->orderBy('id')->get()->toJson();
         $transactionsBefore = Illuminate\Support\Facades\DB::table('invoice_transactions')->orderBy('id')->get()->toJson();
+        $payment=App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();
         same(0, App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->count(), 'No pre-existing credit hides a missing refund');
         $act($r,'refund');$terminal=$r->fresh();same('rejected',$terminal->state,'Cancel closes a claimed, unsealed, unsent transfer');
         expect(OperationTerminalProof::safe($terminal,$terminal->domain),'Cancel ends on the locked terminal proof');
@@ -68,10 +70,11 @@ foreach (['premium','unknown','funds','reverse','rules','profile','rdap404','cha
         $credit = App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->sole();
         same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount), \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$credit->amount), 'One exact retained account credit');
         same('paid', App\Models\Invoice::findOrFail($op->invoice_id)->status, 'Refund retains paid invoice status');
-        same(App\Enums\InvoiceTransactionStatus::Succeeded, App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole()->status, 'Original successful payment remains');
+        same(App\Enums\InvoiceTransactionStatus::Succeeded, $payment->fresh()->status, 'Original successful payment remains');
         same($invoiceBefore, App\Models\Invoice::findOrFail($op->invoice_id)->getRawOriginal(), 'Refund retains invoice bytes');
         same($itemsBefore, Illuminate\Support\Facades\DB::table('invoice_items')->orderBy('id')->get()->toJson(), 'Refund retains issued item bytes');
-        same($transactionsBefore, Illuminate\Support\Facades\DB::table('invoice_transactions')->orderBy('id')->get()->toJson(), 'Refund retains transaction bytes');
+        $return=MoneyReceiptGateway::signedCredit($terminal,'refund',[$payment->id=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount)]);
+        same($transactionsBefore, Illuminate\Support\Facades\DB::table('invoice_transactions')->where('id','!=',$return->id)->orderBy('id')->get()->toJson(), 'Refund retains transaction bytes');
         $afterCredit = nativeFinancialSnapshot($r);
         Illuminate\Support\Facades\DB::beginTransaction();
         try {

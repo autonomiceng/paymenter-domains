@@ -60,7 +60,7 @@ final readonly class RuntimeDispatch
             return null;
         }
         $recovering = AcquisitionRetryProof::expiredClaim($op, $instant)
-            || AcquisitionRetryProof::interruptedHold($op) && !BalanceRetries::pending($op);
+            || AcquisitionRetryProof::interruptedHold($op,$instant) && !BalanceRetries::pending($op);
         if ($recovering && ExecutionWindow::pastTransferCutoff($op, $instant)) {
             app(OperationClaims::class)->holdUnclaimed($id, 'transfer_setup_review_required');
             return null;
@@ -85,7 +85,7 @@ final readonly class RuntimeDispatch
             ContactRecovery::retryAccount($id, $this->clock);
             $op->refresh();
         }
-        if ($op->state === 'held' && AcquisitionRetryProof::ordersOffHold($op)) {
+        if ($op->state === 'held' && AcquisitionRetryProof::ordersOffHold($op,$instant)) {
             if (!app(OperationClaims::class)->readmitOrdersOff($id)) { return null; }
             $op->refresh();
         }

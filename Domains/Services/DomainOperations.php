@@ -54,7 +54,7 @@ final class DomainOperations
         OperationClaims::outside();
         $route = Operation::findOrFail($id);
         $expired = AcquisitionRetryProof::expiredClaim($route, $entry);
-        if (ExecutionWindow::pastTransferCutoff($route, $entry) && ($expired || AcquisitionRetryProof::interruptedHold($route))) {
+        if (ExecutionWindow::pastTransferCutoff($route, $entry) && ($expired || AcquisitionRetryProof::interruptedHold($route,$entry))) {
             return $this->claims->holdUnclaimed($id, 'transfer_setup_review_required');
         }
         if ($route->action === 'transfer' && !TransferInputs::validCode($route->payload['epp'] ?? null)) {
@@ -176,9 +176,9 @@ final class DomainOperations
                 $error->reason === RuntimeReason::ProcessingOff ? 'processing' : null);
         } catch (\Paymenter\Extensions\Servers\Domains\Data\SendFailure $error) {
             return $this->interrupted($op,$binding,$result,failure:$error);
-        } catch (\Throwable) {
+        } catch (\Throwable $error) {
             // Never chain a provider/input exception or expose raw evidence through diagnostic traces.
-            return $this->interrupted($op,$binding,$result); // Completion never repeats a send.
+            return $this->interrupted($op,$binding,$result,OperationClaims::fundingHold($op,$error)); // Completion never repeats a send.
         }
     }
     private function interrupted(Operation $op,AccountBinding $binding,?DriverResult $result,?string $reason=null,?Money $cost=null,?\Paymenter\Extensions\Servers\Domains\Data\SendFailure $failure=null): Operation

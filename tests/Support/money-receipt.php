@@ -2,6 +2,7 @@
 // Offline gateway port fixture; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Services\PricingRule as FixturePrice;
 class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
     public static array $returns=[];public static bool $lost=true;public static int $sends=0;public static ?\Closure $onAllocated=null;
     public static string $outcome='refunded';public static int $ledgerCalls=0,$projectionCalls=0;
@@ -20,6 +21,73 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
                 'payment_intent_id'=>$receipt,'allocation_key'=>$excess?'excess':$key,'return_key'=>$result['key']];
         }
         return $ledger;
+    }
+    public function receiptPostingFacts(\App\Models\Invoice $invoice,bool $locked=false):array {
+        $rows=$invoice->transactions()->get()->map(fn($row)=>['id'=>(int)$row->id,'transaction_id'=>$row->transaction_id,'status'=>$row->status->value,
+            'amount'=>$row->amount,'refunded_amount'=>$row->refunded_amount,'cardOk'=>$row->gateway?->extension==='AeStripe','creditTransfer'=>(bool)$row->is_credit_transaction])->all();
+        $facts=self::fixtureFacts($rows,$locked?$this->receiptLedger($invoice):$this->receiptLedgerProjection($invoice));
+        return ['authoritative'=>$locked,'invalid'=>(bool)array_filter($facts,fn($f)=>$f['invalid']),'hold'=>(bool)array_filter($facts,fn($f)=>$f['hold']),
+            'receipts'=>array_column($facts,null,'intent')];
+    }
+    public static function fixtureFacts(array $rows,array $ledger):array {
+        $facts=[];$byKey=array_column($rows,null,'transaction_id');$ledger=array_unique($ledger,SORT_REGULAR);
+        foreach($rows as $row){
+            if(!$row['cardOk']||$row['status']!=='succeeded'||($gross=FixturePrice::minor($row['amount']))<=0){continue;}
+            $intent=$row['transaction_id'];$refunded=FixturePrice::minor($row['refunded_amount']??'0.00');
+            $credit=$loss=$reservation=0;$hold=$invalid=false;$movements=$confirmed_refunds=$dispute_losses=$credit_allocations=[];
+            foreach($ledger as $entry){
+                if(($entry['payment_intent_id']??null)!==$intent){continue;}
+                $key=$entry['allocation_key'];$state=$entry['state'];$minor=(int)$entry['amount_minor'];
+                if($state==='refunded'||($entry['cash_status']??null)==='confirmed'){
+                    $refund='refund:'.($entry['refund_id']??substr($key,14));
+                    $invalid=$invalid||isset($confirmed_refunds[$refund])&&$confirmed_refunds[$refund]!==$minor;
+                    $confirmed_refunds[$refund]=$minor;
+                }
+                if($state==='credited'){$movements[$entry['return_key']]=[-$minor,true];$credit+=$minor;$credit_allocations[$key]=['key'=>$entry['return_key'],'credit_id'=>(int)$entry['credit_id'],'amount_minor'=>$minor];}
+                if(str_starts_with($key,'stripe:dispute:')){
+                    $movement='ae-loss-'.hash('sha256',$intent.':'.$key);$posted=FixturePrice::minor($byKey[$movement]['amount']??'0.00');
+                    if($state==='lost'){$invalid=$invalid||$posted!==-($entry['posted_minor']??$minor);$movements[$movement]=[$posted,false];$loss-=$posted;$dispute_losses[$key]=['amount_minor'=>-$posted];}
+                    else{if(isset($byKey[$movement])){$movements[$movement]=[0,false];}}
+                }
+                if(in_array($state,['reserved','pending','review','open','inquiry','warning'],true)){
+                    $hold=true;if(($entry['cash_status']??null)!=='confirmed'){$reservation+=($entry['reservation_minor']??$minor);}
+                }
+            }
+            $invalid=$invalid||$refunded!==array_sum($confirmed_refunds);
+            $actual=$refunded+$loss+$credit;$facts[$row['id']]=compact('intent','gross','refunded','credit','loss','actual','reservation','hold','invalid','movements','confirmed_refunds','dispute_losses','credit_allocations')+['receipt_id'=>$row['id']];
+        }
+        return $facts;
+    }
+    /** A synthetic reversal is recorded at the fixture's observation step, not when reading money. */
+    public static function observe(array $entry):void {
+        $row=\App\Models\InvoiceTransaction::where('invoice_id',$entry['invoice_id'])->where('transaction_id',$entry['payment_intent_id'])->sole();
+        $key=$entry['allocation_key'];$minor=(int)($entry['posted_minor']??$entry['amount_minor']);
+        if(str_starts_with($key,'stripe:refund:')&&$entry['state']==='refunded'){
+            DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>FixturePrice::decimal($minor)]);
+        }elseif(str_starts_with($key,'stripe:dispute:')){
+            $id='ae-loss-'.hash('sha256',$row->transaction_id.':'.$key);
+            if($entry['state']==='lost'||DB::table('invoice_transactions')->where('transaction_id',$id)->exists()){
+                DB::table('invoice_transactions')->updateOrInsert(['invoice_id'=>$row->invoice_id,'transaction_id'=>$id],['amount'=>FixturePrice::decimal($entry['state']==='lost'?-$minor:0),'gateway_id'=>$row->gateway_id,'fee'=>0,'status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
+            }
+        }
+    }
+    public static function local($op,string $increment,int $minor,array $split,?int $creditId=null): int {
+        $creditId??=\App\Models\Credit::firstOrCreate(['user_id'=>$op->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00'])->id;
+        $key=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::transferKey($op->id,$increment,$creditId,$split);
+        DB::table('invoice_transactions')->insert(['invoice_id'=>$op->invoice_id,'transaction_id'=>$key,'amount'=>FixturePrice::decimal($minor),'is_credit_transaction'=>true,
+            'fee'=>0,'status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
+        return $creditId;
+    }
+    /** Prove one signed account-credit movement by its original payment split and actual Credit owner. */
+    public static function signedCredit($op,string $increment,array $split): \App\Models\InvoiceTransaction {
+        $op=$op->fresh();$bill=\App\Models\Invoice::findOrFail($op->invoice_id);
+        $creditId=(int)\App\Models\Credit::where('user_id',$bill->user_id)->where('currency_code',$bill->currency_code)->sole()->id;
+        $plan=$increment==='refund'?$op->funding['refund']:$op->funding['late_credits'][(int)substr($increment,5)];
+        same([$creditId,$split,array_sum($split)],[$plan['credit_id'],array_column($plan['payments'],'amount_minor','id'),FixturePrice::minor($plan['amount'])],'Return binds actual Credit and original payments');
+        $key=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::transferKey($op->id,$increment,$creditId,$split);
+        $row=$bill->transactions()->where('transaction_id',$key)->sole();
+        same([-array_sum($split),0,0,'succeeded',true,null],[FixturePrice::minor($row->amount),FixturePrice::minor($row->refunded_amount),FixturePrice::minor($row->fee),$row->status->value,(bool)$row->is_credit_transaction,$row->gateway_id],'Exact signed credit transaction');
+        return $row;
     }
     public static array $renewalDispatches=[];
     public function autoPayGeneration(\App\Models\User $user,bool $lock=false):int {return 0;}
@@ -92,17 +160,21 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
         $credit=DB::transaction(function()use($invoice,$key):\App\Models\Credit {
             $credit=\App\Models\Credit::firstOrCreate(['user_id'=>$invoice->user_id,'currency_code'=>$invoice->currency_code],['amount'=>'0.00']);
             $credit->update(['amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($credit->amount)+self::$returns[$key]['amount_minor'])]);
-            $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['key'])->lockForUpdate()->firstOrFail();
-            DB::table('invoice_transactions')->where('id',$row->id)->update(['is_credit_transaction'=>true]);
+            $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['receipt']??substr($key,0,-7))->lockForUpdate()->firstOrFail();
+            if((self::$returns[$key]['cash_status']??null)==='confirmed'){DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>FixturePrice::decimal(FixturePrice::minor($row->refunded_amount)-self::$returns[$key]['amount_minor'])]);}
+            $invoice->transactions()->create(['amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(-self::$returns[$key]['amount_minor']),
+                'fee'=>0,'status'=>'succeeded','transaction_id'=>self::$returns[$key]['key'],'gateway_id'=>$row->gateway_id,'is_credit_transaction'=>true]);
             return $credit;
         });
-        self::$returns[$key]['state']='credited';self::$returns[$key]['credit_id']=(int)$credit->id;
+        self::$returns[$key]['state']='credited';self::$returns[$key]['cash_status']='failed';self::$returns[$key]['credit_id']=(int)$credit->id;
     }
     public static function complete(\App\Models\Invoice $invoice,string $key):void {
-        if(!$invoice->transactions()->where('transaction_id',self::$returns[$key]['key'])->exists()){
-            \App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal(-self::$returns[$key]['amount_minor']),'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$invoice->transactions()->where('transaction_id',self::$returns[$key]['receipt']??substr($key,0,-7))->sole()->gateway_id,'transaction_id'=>self::$returns[$key]['key']]);
-        }
-        self::$returns[$key]['state']='refunded';
+        if((self::$returns[$key]['cash_status']??null)==='confirmed'){return;}
+        $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['receipt']??substr($key,0,-7))->sole();
+        $minor=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($row->refunded_amount)+self::$returns[$key]['amount_minor'];
+        DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor)]);
+        self::$returns[$key]['refund_id']??='synthetic-return:'.$key;
+        self::$returns[$key]['state']='refunded';self::$returns[$key]['cash_status']='confirmed';
     }
 }
 

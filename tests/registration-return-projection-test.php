@@ -55,7 +55,7 @@ $reviewed=static function(Operation $saved,string $label)use($owners,$user,$cloc
         expect($row!==null,$label.': customer list projects the order');
         expect(StatusPill::key($row->statusState)!=='cancelled',$label.': default customer list keeps the order in view');
         try{ReceiptReversals::forInvoice(App\Models\Invoice::findOrFail($saved->invoice_id));$failures[]=$label.': staff credit context attributes a malformed plan';}
-        catch(DomainException $e){same('Retained return plan needs review.',$e->getMessage(),$label.': staff credit context asks for review');}
+        catch(DomainException $e){expect(str_contains(strtolower($e->getMessage()),'invoice'),$label.': staff credit context points to payment history for review');}
     },$label);
 };
 // Every projection runs with unrelated orders in the same customer's list and money history.

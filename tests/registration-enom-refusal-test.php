@@ -3,13 +3,14 @@
 declare(strict_types=1);
 $fixtureEnding='example.com';
 require __DIR__.'/Support/registration-fixture.php';
+require_once __DIR__.'/Support/money-receipt.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
-use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema, RefundProof, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{ObservationSchema, PricingRule, RefundProof, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ListOperations;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\NavigationCount;
@@ -165,12 +166,20 @@ same($result->amount, $result->fresh()->funding['refund']['amount'] ?? null, 'St
 same([true, false, 1], [$listed, $listedAfter, $count - $countAfter], 'The needs-action list and badge include the sent refusal until Staff Credit returns it');
 same($creditBefore+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($result->amount),
     \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)App\Models\Credit::sum('amount')),'One exact native account credit');
-$after=$nativeMoney(); foreach(['invoices','invoice_items','invoice_transactions'] as $table){same($money[$table],$after[$table],'Original invoice history stays unchanged: '.$table);}
+$after=$nativeMoney(); $history=$after;
+$payment=collect($money['invoice_transactions'])->where('invoice_id',$result->invoice_id)->sole();
+$return=MoneyReceiptGateway::signedCredit($result,'refund',[$payment['id']=>PricingRule::minor($result->amount)]);
+$history['invoice_transactions']=array_values(array_filter($history['invoice_transactions'],fn($row)=>$row['id']!==$return->id));
+foreach(['invoices','invoice_items','invoice_transactions'] as $table){same($money[$table],$history[$table],'Original invoice history stays unchanged: '.$table);}
+$refund=$result->fresh()->funding['refund'];
 same(null,$refunds->creditRejected($result->id),'Repeated recovery cannot credit twice');
 $beforeCallback=$result->fresh()->acquisitionAttempt()?->attempt(); $claims->finish($result);
 same($beforeCallback,$result->fresh()->acquisitionAttempt()?->attempt(),'A repeated completion callback cannot replace the refusal');
 same(null,$refunds->creditRejected($result->id),'Callback retry cannot create another credit');
 $engine->execute($result->id);same(['Purchase'],$calls,'Terminal refusal never replays the original Purchase');
+$replayed=$nativeMoney();
+foreach(['invoices','invoice_items','invoice_transactions','credits'] as $table){same($after[$table],$replayed[$table],'Replay preserves '.$table);}
+same($refund,$result->fresh()->funding['refund'],'Replay preserves the exact return record');
 same('registration_rejected',$result->domain->fresh()->status,'Existing credit recovery retains the rejected registration');
 expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($result->fresh(),$result->domain->fresh()),'Terminal provider proof stays bound to its original holding');
 \Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($result->domain->domain);

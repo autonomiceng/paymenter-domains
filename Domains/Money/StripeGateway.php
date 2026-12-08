@@ -33,8 +33,8 @@ final readonly class StripeGateway
     {
         $gateway=self::resolve($row);
         foreach(['autoPayDefault','prepareReceiptReturn','withReceiptScope','allocateReceiptReturn',
-            'receiptLedger','receiptLedgerProjection','receiptReversalProjection','lostDisputes'] as $method){
-            if(!method_exists($gateway,$method)||!is_callable([$gateway,$method])){throw new \DomainException('Stripe receipt owner needs review.');}
+            'receiptPostingFacts','receiptLedger','receiptLedgerProjection','receiptReversalProjection','lostDisputes'] as $method){
+            if(!method_exists($gateway,$method)||!is_callable([$gateway,$method])){throw new \DomainException('Payment return checks are unavailable. Restore the payment gateway and reconcile the invoice before retrying.');}
         }
         return new self($gateway);
     }
@@ -65,6 +65,7 @@ final readonly class StripeGateway
     public function prepare($invoice,$receipt): mixed { return $this->gateway->prepareReceiptReturn($invoice,$receipt); }
     public function scope($owner,$work): mixed { return $this->gateway->withReceiptScope($owner,$work); }
     public function allocate($invoice,$receipt,$key,$minor,$proof): mixed { return $this->gateway->allocateReceiptReturn($invoice,$receipt,$key,$minor,$proof); }
+    public function facts($invoice,bool $locked): array { return $this->gateway->receiptPostingFacts($invoice,$locked); }
     public function ledger($invoice,bool $locked): mixed { return $locked?$this->gateway->receiptLedger($invoice):$this->gateway->receiptLedgerProjection($invoice); }
     public function reversals($invoice,$receipt): mixed { return $this->gateway->receiptReversalProjection($invoice,$receipt); }
     public static function losses(Gateway $row,int $at,string $key): array { return self::resolve($row)->lostDisputes($at,$key,100); }

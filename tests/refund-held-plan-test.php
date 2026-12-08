@@ -52,6 +52,10 @@ $pay = static fn($invoice, $gateway, int $minor, string $receipt) => InvoiceTran
     'invoice_id'=>$invoice->id,'amount'=>PricingRule::decimal($minor),'fee'=>'0.00',
     'status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>$receipt]);
 $observe = static function($invoice, string $receipt, string $state, int $minor): void {
+    if($state==='lost'){DB::table('invoice_transactions')->updateOrInsert(['invoice_id'=>$invoice->id,'transaction_id'=>'ae-loss-'.hash('sha256',$receipt.':stripe:dispute:synthetic_'.$invoice->id)],['amount'=>PricingRule::decimal(-$minor),
+        'gateway_id'=>$invoice->transactions()->where('transaction_id',$receipt)->value('gateway_id'),'fee'=>0,'status'=>'succeeded',
+        'created_at'=>now(),'updated_at'=>now()]);}
+    if($state==='won'){DB::table('invoice_transactions')->where('transaction_id','ae-loss-'.hash('sha256',$receipt.':stripe:dispute:synthetic_'.$invoice->id))->update(['amount'=>0]);}
     HeldPlanGateway::$observations[$invoice->id] = [['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,
         'currency'=>'USD','payment_intent_id'=>$receipt,'allocation_key'=>'stripe:dispute:synthetic_'.$invoice->id,
         'state'=>$state,'amount_minor'=>$minor]];
@@ -75,7 +79,7 @@ foreach ([[$card,'open'],[$card,'lost']] as [$gateway,$state]) {
     $equal($before,$balance(),'Zero held creates no account credit');
     $equal($writes,$creditWrites,'Zero held never saves a Credit row');
     $equal($sends,MoneyReceiptGateway::$sends,'Zero held sends no card allocation');
-    $equal(1,InvoiceTransaction::where('invoice_id',$invoice->id)->count(),'Zero held leaves native receipts unchanged');
+    $equal($state==='lost'?2:1,InvoiceTransaction::where('invoice_id',$invoice->id)->count(),'Zero held adds no return movement');
     if ($state === 'open') {
         $observe($invoice,'synthetic_'.$state,'won',$minor);
         $refunds->creditRejected($op->id); $refunds->creditRejected($op->id);
@@ -151,7 +155,7 @@ $equal($before+$gross,$balance(),'Readable ledger recovers the pending credit on
 // Closed-order coverage by ID can be partial; every pass must see current gateway facts.
 NativeIntentSchema::install();$retirement=new AcquisitionRetirement($clock);app()->instance(AcquisitionRetirement::class,$retirement);
 $op=$new('held-plan-closed-partial-placeholder.com',false);
-DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'cancelled']);
+DB::transaction(fn()=> Invoice::findOrFail($op->invoice_id)->update(['status'=>'cancelled']));
 DB::table('services')->where('id',$op->service_id)->update(['status'=>'cancelled']);
 $retirement->retire($op->domain_id);$op->refresh();$invoice=Invoice::findOrFail($op->invoice_id);
 $receipt=$pay($invoice,$card,300,'synthetic_closed_credit');$account=Account::where('server_id',$op->server_id)->sole();
@@ -164,6 +168,7 @@ $observe($invoice,'synthetic_closed_credit','won',100);
 $refunds->creditRetired($account);$refunds->creditRetired($account);
 $equal($before+300,$balance(),'Closed cursor processes remaining coverage on the same payment ID once');
 $equal([$receipt->id=>300],RefundPayment::lateCredited($op->fresh()),'Closed coverage now equals the full receipt');
+DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'1.00']);
 HeldPlanGateway::$observations[$invoice->id]=[['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$invoice->user_id,'currency'=>'USD',
     'payment_intent_id'=>'synthetic_closed_credit','allocation_key'=>'stripe:refund:synthetic_external','state'=>'refunded','amount_minor'=>100]];
 $refunds->creditRetired($account);

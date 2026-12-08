@@ -28,7 +28,7 @@ same('original_payment',$op->funding['refund']['to'],'Refund used original payme
 same(false,isset($op->policy['native_acquisition_closure']),'Ordinary refund has no native closure snapshot');
 same(false,isset($op->funding['refund']['allocations'][0]['gateway_key']),'Ordinary refund is not a gateway-owned excess return');
 $rows=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->get();
-same([PricingRule::minor($op->amount),-PricingRule::minor($op->amount)],$rows->map(fn($r)=>PricingRule::minor($r->amount))->all(),'Only original payment and its exact reversal exist');
+same([PricingRule::minor($op->amount)],[...$rows->map(fn($r)=>PricingRule::minor($r->refunded_amount))],'Only original payment and its exact reversal exist');
 $record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($domain),(int)$op->invoice_id));
 same([0,true,['refunded']],[$record['pool'],$record['settled'],array_column($record['ledger'],'state')],'Independent money record proves zero unsettled money');
 $money=$nativeMoney();
@@ -77,7 +77,9 @@ DB::table('domains_obligation_alerts')->where('id',$hold)->update(['resolved_at'
 $retired=$new('recheck-retired-placeholder.com');$retiredPayment=InvoiceTransaction::where('invoice_id',$retired->invoice_id)->where('amount','>','0')->sole();
 DB::table('invoice_transactions')->where('id',$retiredPayment->id)->update(['amount'=>'1.00']);
 DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rejected','safe_code'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE]);
-$retired->refresh()->update(['funding'=>['late_credits'=>[['to'=>'account_credit','amount'=>'1.00','currency'=>'USD','payments'=>[['id'=>(int)$retiredPayment->id,'amount_minor'=>100]]]]]]);
+$cid=MoneyReceiptGateway::local($retired,'late:0',-100,[$retiredPayment->id=>100]);
+DB::transaction(fn()=>Invoice::findOrFail($retired->invoice_id)->update(['status'=>'cancelled']));
+$retired->refresh()->update(['funding'=>['late_credits'=>[['to'=>'account_credit','amount'=>'1.00','currency'=>'USD','credit_id'=>$cid,'payments'=>[['id'=>(int)$retiredPayment->id,'amount_minor'=>100]]]]]]);
 $activity=new ReflectionMethod(AcquisitionRetirement::class,'activity');
 $retiredActivity=static fn()=>$activity->invoke(null,$retired->fresh(),'cancelled','cancelled',
     InvoiceMoney::postings($retired->invoice_id)->orderBy('id')->get(),InvoiceMoney::project((int)$retired->invoice_id));

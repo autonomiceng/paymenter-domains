@@ -156,7 +156,7 @@ trait GuardsOperation
     {
         $before = $operation->getOriginal('funding') ?? [];
         $after = $operation->funding ?? [];
-        foreach (['claim', 'seal', 'refund_authorization', 'refund'] as $key) {
+        foreach (['claim', 'seal', 'refund_authorization', 'refund', 'waiver_note', 'waiver_minor'] as $key) {
             if (array_key_exists($key, $before) && (!array_key_exists($key, $after) || $after[$key] !== $before[$key])) {
                 throw new \DomainException('Claim funding evidence is frozen.');
             }
