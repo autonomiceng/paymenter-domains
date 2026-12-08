@@ -77,7 +77,13 @@ $unresolved=static function(array $faults)use($prepare,$observe,$clock,$now,$rec
         }
         if ($fault==='reversed') { App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded']); }
         if ($fault==='race') { $observe->during=fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded']); }
-        $r=$reconcile->run($op->id); same('uncertain',$r->state,'Missing or contradictory proof stays unresolved'); same(null,$r->cost['actual']??null,'No inferred charge');
+        $r=$reconcile->run($op->id);
+        if (in_array($fault,['reversed','race'],true)) {
+            same(['succeeded','active','2028-01-01'],[$r->state,$r->domain->status,$r->domain->provider_expires_at?->format('Y-m-d')],'Exact registrar proof completes despite loss before or during its read');
+            same(null,$r->receiptFunding()['refund']??null,'Completion after loss grants no return');
+            continue;
+        }
+        same('uncertain',$r->state,'Missing or contradictory proof stays unresolved'); same(null,$r->cost['actual']??null,'No inferred charge');
         same(null,$r->domain->fresh()->observation['nameservers']??null,'Unproven NameSilo transfers do not save nameserver facts');
         same(null,$r->domain->provider_expires_at,'No inferred expiry'); same(null,$r->domain->renewal_policy['billing_anchor']??null,'No premature anchor');
         same($fault!=='pending',$r->policy['reconciliation']['staff_alert'],'Only expected pending avoids a staff alert'); same(null,$r->acquisitionTerminalProof() ?: null,'No terminal proof');

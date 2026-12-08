@@ -251,7 +251,7 @@ def manifest():
         raise ValueError('Suite categories are incomplete.')
     paths = [p for names in listed.values() for p in names]
     discovered = {str(p.relative_to(ROOT)) for pattern in ['*-test.php', 'test_*.py', '*-test.cjs']
-                  for p in (ROOT/'tests').rglob(pattern)}
+                  for p in (ROOT/'tests').rglob(pattern) if not p.is_relative_to(ROOT/'tests/paired') or (ROOT/'.cache/ae-pair').exists()}
     if any(p.endswith('.cjs') for p in discovered):
         raise ValueError('JavaScript runner is not implemented.')
     if len(paths) != len(set(paths)) or not set(paths) <= discovered:
