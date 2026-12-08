@@ -6,6 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, Renew
 use App\Enums\InvoiceTransactionStatus;
 use Paymenter\Extensions\Servers\Domains\{Models\Operation, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
+use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
+use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 /** Caller owns HoldingLocks. No snapshot or status label grants spending authority. */
 final class RenewalFunding
@@ -24,7 +26,6 @@ final class RenewalFunding
         }
         $d = $l['domain']; $s = $l['service']; $r = $op->policy['renewal'] ?? [];
         $binding = AccountBindings::binding($l['account']);
-        $anchor = HoldingAnchor::resolve($l);
         if ($op->action !== 'renew' || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
             || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
@@ -35,12 +36,9 @@ final class RenewalFunding
             || ($r['term'] ?? null) !== (int) $op->term || ($r['product_id'] ?? null) !== (int) $s->product_id
             || ($r['annual_plan_id'] ?? null) !== (int) $s->plan_id || ($r['user_id'] ?? null) !== (int) $s->user_id
             || ($r['order_id'] ?? null) !== (int) $s->order_id
+            || array_key_exists('refund', $op->funding ?? [])
             // Original sent-attempt reconciliation retains identity/funding checks, not send eligibility.
-            || !in_array($d->status, ['active', 'expired', 'grace'], true)
-            || (!$sent && ($s->status !== 'active' || RenewalStop::blocksRenewal($l)))
-            || ($d->renewal_policy['billing_anchor']['expiry'] ?? null) !== $d->provider_expires_at?->format('Y-m-d')
-            || $l['operations']->contains(fn ($other) => $other->id !== $op->id && RenewalAuthority::blocksRenewal($other, $l))
-            || array_key_exists('refund', $op->funding ?? [])) { throw new \DomainException('Renewal obligation authority changed.'); }
+            || RenewalEligibility::decide($l, $sent ? RenewalPhase::Settlement : RenewalPhase::Collection, $op) instanceof RenewalCode) { throw new \DomainException('Renewal obligation authority changed.'); }
         foreach ($l['operations'] as $other) {
             if (!$sent && $other->base_expires_at == $op->base_expires_at && $other->authority_generation === $op->authority_generation
                 && RenewalCycles::receiptRetired($other)) {

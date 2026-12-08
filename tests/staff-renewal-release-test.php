@@ -28,9 +28,9 @@ $baseline=$op->fresh()->getRawOriginal();
 // Raw fixture writes model retained/adversarial evidence without manufacturing a new obligation.
 $restore=static fn()=>DB::table('domains_operations')->where('id',$op->id)->update($baseline);
 $set=static function(array $attributes)use($op):void {Operation::withoutEvents(fn()=>$op->fresh()->update($attributes));};
-$refuse=static function(string $why)use($op,$d,$release):void {
+$refuse=static function(string $why,?string $words=null)use($op,$d,$release):void {
     $before=[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal(),DB::table('invoices')->get()->map(fn($row)=>(array)$row)->all(),DB::table('invoice_transactions')->get()->map(fn($row)=>(array)$row)->all()];
-    try{$release($op);throw new RuntimeException('Release incorrectly accepted: '.$why);}catch(DomainException){}
+    try{$release($op);throw new RuntimeException('Release incorrectly accepted: '.$why);}catch(DomainException $e){if($words!==null){same($words,$e->getMessage(),'Refusal says the cause and next step: '.$why);}}
     same($before,[$op->fresh()->getRawOriginal(),$d->fresh()->getRawOriginal(),DB::table('invoices')->get()->map(fn($row)=>(array)$row)->all(),DB::table('invoice_transactions')->get()->map(fn($row)=>(array)$row)->all()],'Refusal changes no retained state: '.$why);
 };
 $included=[RenewalCode::State,RenewalCode::Cost,RenewalCode::Owner,RenewalCode::AutoRenew,RenewalCode::Term,RenewalCode::Authority];
@@ -69,7 +69,7 @@ $restore();$payment=DB::table('invoice_transactions')->where('invoice_id',$invoi
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'0.00']);$refuse('stale payment despite paid label');
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>$payment->amount]);
 $set(['funding'=>[...($op->fresh()->funding??[]),'refund'=>['amount'=>$op->amount]]]);$refuse('refunded funding');
-$restore();$d->service->update(['status'=>'cancelled']);$refuse('cancelled lifecycle');DB::table('services')->where('id',$op->service_id)->update(['status'=>'active']);
+$restore();$d->service->update(['status'=>'cancelled']);$refuse('cancelled lifecycle',"This renewal can't be released because its domain or service was cancelled or stopped. Use Cancel and refund instead.");DB::table('services')->where('id',$op->service_id)->update(['status'=>'active']);
 $restore();$cancel=App\Models\ServiceCancellation::create(['service_id'=>$op->service_id,'type'=>'immediate','reason'=>'Synthetic renewal stop']);$refuse('immediate cancellation');$cancel->delete();
 $restore();
 DB::transaction(static fn()=>(new Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter($clock))->claim((int)$op->id,Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(),$clock->now()->modify('+360 seconds')));

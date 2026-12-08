@@ -9,6 +9,8 @@ use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
+use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
+use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 
 /** Native renewal debts and collection. Late debt requires fresh reads; only execution can dispatch. */
 final class DomainBilling
@@ -152,19 +154,18 @@ final class DomainBilling
     /** Read-only eligibility shared by billing, owner previews and notices; writer callers hold HoldingLocks. */
     public static function requireAuthority(array $l,AccountBindings $bindings,bool $manual=false):void
     {
-        $d=$l['domain'];$s=$l['service'];
+        $d=$l['domain'];
         if (RenewalOwnership::blocked($d)) { throw new RuntimeIneligible(RuntimeReason::LifecycleNotReady); }
         AdoptionRenewalEligibility::requireBilling($d);
         if($l['advisory']??false){$bindings->requireProcessing(AccountBindings::binding($l['account']));}
         else{$bindings->requireProcessingLocked($l['server'],$l['account']);}
-        if($d->renewal_policy['automatic_spend_paused']??false){throw new RuntimeIneligible(RuntimeReason::SpendingPaused);}
-        if ($s->status !== 'active' || !in_array($d->status, ['active', 'expired', 'grace'], true)
-            || ($manual ? RenewalStop::blocked($l) : RenewalStop::stopped($l)) || !($d->price_mode==='standard'||($d->price_mode==='complimentary'&&ComplimentaryAccounts::authorization((int)$d->user_id)))) { throw new RuntimeIneligible(RuntimeReason::LifecycleNotReady); }
-        $anchor = HoldingAnchor::resolve($l); $prior = $anchor->operation;
-        if ($prior) { RenewalAuthority::requireCostAnchor($prior); }
-        if ($l['operations']->contains(fn ($op) => $op->id !== $prior?->id && RenewalAuthority::blocksRenewal($op, $l))) {
-            throw new \DomainException('Confirmed renewal anchor or prior outcome requires review.');
-        }
+        match (RenewalEligibility::decide($l, RenewalPhase::Issue, manual: $manual)) {
+            RenewalCode::Paused => throw new RuntimeIneligible(RuntimeReason::SpendingPaused),
+            RenewalCode::Prior => throw new \DomainException('Confirmed renewal anchor or prior outcome requires review.'),
+            RenewalCode::Cost => throw new RenewalRefused(RenewalCode::Cost),
+            RenewalCode::Authority => throw new RuntimeIneligible(RuntimeReason::LifecycleNotReady),
+            default => null,
+        };
     }
 
     /** Validate retained debt without changing the invoice or operation. Writers pass their locked rows. */

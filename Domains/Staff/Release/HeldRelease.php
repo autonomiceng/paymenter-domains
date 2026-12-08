@@ -6,8 +6,10 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,ComplimentaryInvoices,ContactDetails,ContactProfileHold,ContactRecovery,ContactSetup,ContactStepRetries,EnomTestRegistration,EnomTestRenewal,EnomTestTransfer,FinancialAdjustments,HoldingLocks,OperationFailure,OperationRefused,RefundProof,RenewalFunding,RenewalStop,StaffOperationReview,StaffOperationWrites,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,ComplimentaryInvoices,ContactDetails,ContactProfileHold,ContactRecovery,ContactSetup,ContactStepRetries,EnomTestRegistration,EnomTestRenewal,EnomTestTransfer,FinancialAdjustments,HoldingLocks,OperationFailure,OperationRefused,RefundProof,RenewalFunding,StaffOperationReview,StaffOperationWrites,TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
+use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility,RenewalPhase};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission,AcquisitionAdmissionOutcome,AcquisitionAttempt,AcquisitionLane,AcquisitionResult,AcquisitionRetryProof,OperationAttempts,OperationWriter,PurchaseSendState,StepKey};
 /** Releases a held request back to the queue. The offer and the locked writer run the same check over complete native facts. */
 final class HeldRelease
@@ -72,9 +74,15 @@ final class HeldRelease
         } elseif ($proof === ReleaseProof::Unattempted) {
             StaffOperationWrites::requireUnattempted($op,$l);
         }
-        if(($op->action==='renew'?RenewalStop::blocksRenewal($l):$l['cancel']->contains('service_id',$op->service_id))||!in_array($l['service']->status,['pending','active'],true)) { throw new \DomainException('Service lifecycle changed.'); }
-        if($op->action==='renew'){RenewalFunding::requireCurrent($op,$l);}
-        else { if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l,spending:true);}ContactSetup::validate($op);
+        // A renewal's service and stops are part of its collection eligibility; staff get the cause and the next step first.
+        if($op->action==='renew'){
+            if(RenewalEligibility::decide($l,RenewalPhase::Collection,$op)===RenewalCode::Authority){
+                throw new \DomainException("This renewal can't be released because its domain or service was cancelled or stopped. Use Cancel and refund instead.");
+            }
+            RenewalFunding::requireCurrent($op,$l);
+        }
+        else { if($l['cancel']->contains('service_id',$op->service_id)||!in_array($l['service']->status,['pending','active'],true)) { throw new \DomainException('Service lifecycle changed.'); }
+            if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l,spending:true);}ContactSetup::validate($op);
             if($op->action==='transfer'&&(!TransferInputs::validCode($op->payload['epp']??null)||!($deadline=TransferInputs::deadline($op,$now))||$now>=$deadline)) {
                 throw new \DomainException('Verified transfer payment and saved code required.'); } }
     }
