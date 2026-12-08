@@ -625,8 +625,8 @@ Lock order, as native checkout (Cart locks the customer before inserting its inv
 every Domains writer locks the customer, then invoices, then what hangs off them, and reads
 payment rows last (`HoldingNativeLocks::transactions`). Inside core's payment transaction
 Domains only locks the invoice for status changes, reads native remaining and owner evidence plainly on the
-same connection (AE owns funding when booted), and vetoes an unverified Paid update (remaining above zero, or an AE
-owner while AE is not booted) without losing the payment.
+same connection (AE owns funding when booted). While AE is not booted, it vetoes an unverified Paid update (remaining
+above zero, or an AE owner present) without losing the payment.
 A paid cancelled invoice with a still-sendable renewal stays cancelled
 (`NativeDomainGuard`); after commit that renewal closes and its payment, or a complimentary receipt's,
 returns as account credit (`Refunds::creditRenewalReceipts`, swept by `Refunds::creditRetired`).
