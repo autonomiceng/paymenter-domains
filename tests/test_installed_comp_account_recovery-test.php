@@ -157,7 +157,7 @@ $check('ordinary paid transfer timeout still adds its exact account credit once'
     $transfers->paymentAccepted($paid->id);$clock->instant=$now->modify('+30 days');
     same(['amount'=>$paid->amount,'currency'=>'USD'],$transfers->expireMissingCode($paid->id),'Paid timeout returns the actual paid amount');
     same('cancelled',Service::findOrFail($paid->service_id)->status,'Paid timeout still cancels its native service');
-    same('transfer_code_timeout',MoneyFacts::returnOf($paid->fresh())['reason'],'Paid credit retains its timeout audit');
+    same('transfer_code_timeout',$paid->fresh()->safe_code,'Paid credit retains its timeout reason');
     same(1,Credit::count(),'Only the paid transfer receives account credit');
     same(Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($paid->amount),Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)Credit::sole()->amount),'Credit equals the paid transfer line');
     $closed=$money();same(null,$transfers->expireMissingCode($paid->id),'Paid timeout cannot credit twice');

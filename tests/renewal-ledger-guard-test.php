@@ -161,7 +161,7 @@ same(['pending',true,false],$onWire,'A sealed renewal its worker holds is not a 
 $cycles->retireUnpaid($op->id);
 $payment=InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_retired_loss']);
 $cid=MoneyReceiptGateway::local($op,'late:0',-PricingRule::minor($op->amount),[$payment->id=>PricingRule::minor($op->amount)]);
-MoneyReceiptGateway::local($op,'recovery:'.hash('sha256','0:synthetic_retired_loss'),100,[$payment->id=>100],$cid);
+MoneyReceiptGateway::local($op,MoneyFacts::recovery('synthetic_retired_loss'),100,[$payment->id=>100],$cid);
 MoneyFacts::retainLate($op,MoneyFacts::credit($cid,[(int)$payment->id=>PricingRule::minor($op->amount)]));
 MoneyFacts::hold($op,MoneyFacts::loss('synthetic_retired_loss',(int)$payment->id,300,300,100,$cid,$clock->now()->format(DATE_ATOM)));
 RetiredLossGateway::$ledger=[['invoice_id'=>(int)$invoice->id,'user_id'=>(int)$user->id,'currency'=>'USD','payment_intent_id'=>$payment->transaction_id,

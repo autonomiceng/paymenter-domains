@@ -190,10 +190,10 @@ final class MoneyFacts
         return ['funding' => ($return === null ? [] : ['refund' => $return]) + ($late === [] ? [] : ['late_credits' => $late])];
     }
 
-    /** The stored column value of attributes built by returned(), for a raw bulk insert. */
-    public static function storedForm(array $attributes): string
+    /** The stored columns of attributes built by returned(), for a raw bulk insert. */
+    public static function storedForm(array $attributes): array
     {
-        return Crypt::encryptString(json_encode($attributes['funding'], JSON_THROW_ON_ERROR));
+        return ['funding' => Crypt::encryptString(json_encode($attributes['funding'], JSON_THROW_ON_ERROR))];
     }
 
     /** Record later returns built by credit() or card(), after any already recorded. The caller posts their native rows. */
@@ -207,12 +207,6 @@ final class MoneyFacts
     public static function retainQuietly(Operation $op, array $return): void
     {
         $op->refresh()->forceFill(['funding' => [...$op->receiptFunding(), 'refund' => $return]])->saveQuietly();
-    }
-
-    /** The stored form of the money record, without the separate attempt ledger. */
-    public static function inlined(Operation $op): string
-    {
-        return Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR));
     }
 
     /** The staff user who closed the retained return, or null. */
@@ -294,6 +288,12 @@ final class MoneyFacts
     public static function creditKey(int $op, string $increment, int $credit, array $split): string
     {
         return InvoiceMoney::transferKey($op, $increment, $credit, $split);
+    }
+
+    /** The increment of the credit a lost dispute removed, for creditKey() and the native row helpers. */
+    public static function recovery(string $dispute, int $increment = 0): string
+    {
+        return 'recovery:'.hash('sha256', $increment.':'.$dispute);
     }
 
     /** The native account credit movements Domains posted on an invoice. */

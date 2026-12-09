@@ -379,10 +379,10 @@ foreach (['open', 'refunded', 'failed'] as $state) {
     $assertMoney($rows, [], [$observation('stripe:refund:external', $state, 100)], false, 500-$loss-($state==='open'?100:0), $state === 'open' ? 0 : 500-$loss, false);
 }
 $recovery = [MoneyFacts::peer(1, MoneyFacts::credit(1, [10=>300]), [MoneyFacts::loss('synthetic_dispute', 10, 300, 100, 100, 1, gmdate(DATE_ATOM, 1))])];
-$r = $assertMoney([...$base,$lossRow(300),$localRow(31,-300),$localRow(32,100,1,'recovery:'.hash('sha256','0:synthetic_dispute'))], $recovery, [$observation('stripe:dispute:synthetic_dispute','lost',300)], false, 0, 0, true);
+$r = $assertMoney([...$base,$lossRow(300),$localRow(31,-300),$localRow(32,100,1,MoneyFacts::recovery('synthetic_dispute'))], $recovery, [$observation('stripe:dispute:synthetic_dispute','lost',300)], false, 0, 0, true);
 same(100, $r['receipts'][10]['recovered'], 'Removed credit restores only its exact receipt');
 $sharedRecovery = static fn(int $id) => MoneyFacts::peer($id, MoneyFacts::credit(1, [10=>150]), [MoneyFacts::loss('synthetic_dispute', 10, 300, 50, 50, 1, gmdate(DATE_ATOM, 1))]);
-$r = $assertMoney([...$base,$lossRow(300),$localRow(31,-150),$localRow(32,-150,2),$localRow(33,50,1,'recovery:'.hash('sha256','0:synthetic_dispute')),$localRow(34,50,2,'recovery:'.hash('sha256','0:synthetic_dispute'))], [$sharedRecovery(1), $sharedRecovery(2)], [$observation('stripe:dispute:synthetic_dispute','lost',300)], false, 0, 0, true);
+$r = $assertMoney([...$base,$lossRow(300),$localRow(31,-150),$localRow(32,-150,2),$localRow(33,50,1,MoneyFacts::recovery('synthetic_dispute')),$localRow(34,50,2,MoneyFacts::recovery('synthetic_dispute'))], [$sharedRecovery(1), $sharedRecovery(2)], [$observation('stripe:dispute:synthetic_dispute','lost',300)], false, 0, 0, true);
 same(100, $r['receipts'][10]['recovered'], 'Different operations can each recover their own credited share of one dispute');
 $legacy = [MoneyFacts::peer(1, MoneyFacts::credit(1, [10=>300, 20=>200], minor: 100))];
 try{fixtureMoneyRecord([...$base,$localRow(31,-100)],$legacy,[]);throw new RuntimeException('Ambiguous credit splits must be refused');}catch(DomainException){}
@@ -526,7 +526,7 @@ foreach([0,70,300] as $unused){
     $before=$balance();$service=DB::table('services')->find($op->service_id);$recovery->recover($entry);
     same($before-min(300,$unused),$balance(),'Loss removes exactly the available returned credit');
     $removed=min(300,$unused);
-    $expectedTransfer=$removed>0?[[MoneyFacts::creditKey($op->id,'recovery:'.DisputeRecoveries::key('0',DisputeRecoveries::dispute($entry)),$credit->id,[$payment->id=>$removed]),$removed]]:[];
+    $expectedTransfer=$removed>0?[[MoneyFacts::creditKey($op->id,MoneyFacts::recovery('synthetic_recovery_'.$unused),$credit->id,[$payment->id=>$removed]),$removed]]:[];
     $transfers=fn()=>InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->where('amount','>',0)->get()
         ->map(fn($row)=>[$row->transaction_id,PricingRule::minor($row->amount)])->all();
     same($expectedTransfer,$transfers(),'Exact native recovery transfer and key');
