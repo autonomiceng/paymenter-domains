@@ -358,6 +358,10 @@ class MetricsTest(unittest.TestCase):
         # Operations saves every operation row and checks its invariants; a save hook on the model would be a second writer.
         sources = {path.relative_to(ROOT).as_posix(): path.read_text() for path in sorted((ROOT / 'Domains').rglob('*.php'))}
         self.assertEqual(1, reset_metrics(sources)['Authority/operation writer files'])
+        # A model whose own hooks serve other rows still counts when it writes an operation row directly.
+        sources['Domains/Models/Hooked.php'] = ("<?php class Hooked { protected static function booted() { static::saving(fn () => null); }"
+                                                " function finish(Operation $op) { $op->update(['provider_order_id' => 'x']); } }")
+        self.assertEqual(2, reset_metrics(sources)['Authority/operation writer files'])
 
     def test_operation_write_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:

@@ -557,7 +557,10 @@ def operation_writer(path, source, sources):
     masked = without_strings(source)
     if path.startswith('Domains/Models/') and re.search(MODEL_HOOK, masked):
         user = re.compile(r'\buse\s+[^;{]*\b' + Path(path).stem + r'\s*[,;]')
-        return path == OPERATION_MODEL or [other for other, text in sources.items() if user.search(text)] == [OPERATION_MODEL]
+        users = [other for other, text in sources.items()
+                 if other.startswith('Domains/Models/') and user.search(without_strings(code_only(text)))]
+        if path == OPERATION_MODEL or users == [OPERATION_MODEL]:
+            return True
     variables = {m[1] or m[2] for m in re.finditer(r'\bOperation\s+(\$\w+)|(\$\w+)\s*=\s*Operation::', masked)}
     for match in re.finditer(r'(\$\w+)->(?:update|save|saveQuietly|fill|forceFill|delete)\s*\(', masked):
         if path != OPERATION_MODEL and (match[1] in variables or re.fullmatch(OPERATION_RECEIVER, match[1])):
