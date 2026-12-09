@@ -21,6 +21,8 @@ $phase=getenv('RECEIPT_PHASE');$case=(string)getenv('RECEIPT_CASE');$name=(strin
 $gate=$case==='gate-checkout';$closure=$case==='closure';
 // Every race runs inside the renewal window, at the instant the renewals were billed.
 $raceAt=new DateTimeImmutable('2027-09-27T12:00:00Z');
+// Native timestamps follow the Domains clock wherever this fixture moves it.
+$freeze=static function($clock,DateTimeImmutable $at):void {$clock->instant=$at;Carbon\Carbon::setTestNow($at);Carbon\CarbonImmutable::setTestNow($at);};
 $signal=static fn(string $step)=>file_put_contents($root.'/'.$name.'-'.$step,'ready');
 $wait=static function(string $step)use($root,$name):void {
     $end=mariadbClock()+25;
@@ -35,22 +37,29 @@ Queue::fake();
 if($phase==='seed'){
     // The installed operation stack confirms each registration against registrar history, then bills its renewal natively.
     $installedFixture=true;$fixtureRegistrars=['enom'];require $runtime.'/tests/Support/renewal-execution.php';
-    $toRace=static function()use($clock,$ports,$raceAt):void {
-        $clock->instant=$raceAt;Carbon\Carbon::setTestNow($raceAt);Carbon\CarbonImmutable::setTestNow($raceAt);
+    $atBilling=static fn()=>$freeze($clock,$clock->now());
+    $toRace=static function()use($clock,$ports,$raceAt,$freeze):void {
+        $freeze($clock,$raceAt);
         activeCommerceFacts($raceAt,$raceAt->modify('+30 days'),$ports);activeCommerceCostObservations($raceAt,$raceAt->modify('+30 days'),$ports);
     };
     $fixtureName=static fn(string $kind):string=>placeholderComFixtureName('receipt-'.$kind.'-placeholder.com');
     $ids=[];$bills=[];
-    foreach(['other-receipt','checkout-receipt']as$kind){[$op,,,$bills[$kind]]=$makeRenewal($fixtureName($kind),false);$ids[$kind]=(int)$op->id;}
-    // Another customer on the same server, and a real unpaid registration for the closure race.
-    $toRace();
-    foreach(['closure-receipt','other-peer']as$kind){
-        $customer=commerceUser();$cart=commerceCart($customer);commerceAdd($cart,$product,$fixtureName($kind));
-        commerceCheckout($customer,$cart)->assertHasNoErrors();
-        $ids[$kind]=(int)Domain::where('domain',$fixtureName($kind))->sole()->operations()->sole()->id;
-    }
+    // Another customer on the same server pays natively for a registration, which the fixture's funded-order entry confirms,
+    // then renews it.
+    $freeze($clock,$clock->now());$peer=commerceUser();$cart=commerceCart($peer);commerceAdd($cart,$product,$fixtureName('other-peer'));
+    commerceCheckout($peer,$cart)->assertHasNoErrors();
+    $fundedRegistration=Domain::where('domain',$fixtureName('other-peer'))->sole()->operations()->sole();
+    ExtensionHelper::addPayment((int)$fundedRegistration->invoice_id,null,$fundedRegistration->amount);
+    [$holding]=$acquireRenewalHolding($fixtureName('other-peer'));
+    $toRace();$product->server->settings()->updateOrCreate(['key'=>'domains_manual_renewals_enabled'],['value'=>true,'type'=>'boolean']);
+    $ids['other-peer']=(int)Operation::where('invoice_id',$billing->invoice((int)$holding->domain_id,$peer,1)->id)->sole()->id;
+    foreach(['other-receipt','checkout-receipt']as$kind){[$op,,,$bills[$kind]]=$makeRenewal($fixtureName($kind),false,beforeBill:$atBilling);$ids[$kind]=(int)$op->id;}
+    // A real unpaid registration for the closure race.
+    $toRace();$customer=commerceUser();$cart=commerceCart($customer);commerceAdd($cart,$product,$fixtureName('closure-receipt'));
+    commerceCheckout($customer,$cart)->assertHasNoErrors();
+    $ids['closure-receipt']=(int)Domain::where('domain',$fixtureName('closure-receipt'))->sole()->operations()->sole()->id;
     // The gate renewal is billed last, so its invoice is the newest.
-    [$op]=$makeRenewal($fixtureName('gate-checkout-receipt'),false);$ids['gate-checkout-receipt']=(int)$op->id;
+    [$op]=$makeRenewal($fixtureName('gate-checkout-receipt'),false,beforeBill:$atBilling);$ids['gate-checkout-receipt']=(int)$op->id;
     $toRace();
     foreach($bills as$bill){DB::transaction(fn()=>$bill->fresh()->update(['status'=>'cancelled']));}
     file_put_contents($root.'/ids.json',json_encode($ids,JSON_THROW_ON_ERROR));
@@ -59,7 +68,7 @@ if($phase==='seed'){
 require $runtime.'/tests/Support/commerce.php';require $runtime.'/tests/Support/native-commerce.php';
 $ids=json_decode(file_get_contents($root.'/ids.json'),true,512,JSON_THROW_ON_ERROR);
 $op=Operation::findOrFail($ids[$case.'-receipt']);$seed=$op->domain()->firstOrFail();
-require $runtime.'/tests/Support/mariadb-commerce.php';$clock->instant=$raceAt;
+require $runtime.'/tests/Support/mariadb-commerce.php';$freeze($clock,$raceAt);
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\ReadLimiter::class,new Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock));
 app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 // Checkout subclasses arrange synthetic offers; locking reads verify the installed adapters instead.
