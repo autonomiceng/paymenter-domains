@@ -100,8 +100,24 @@ try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,hash('sha256','stale
 $status=DB::table('invoices')->where('id',$op->invoice_id)->value('status');DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
 try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));expect(false,'A paid invoice refuses containment');}catch(DomainException $e){expect(str_contains($e->getMessage(),'has a payment'),'The refusal names the payment');}
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$status]);
-$contained=DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));
-same(['cancelled',$contained['digest']],[$op->fresh()->state,Fixtures::lifecycleSnapshot($scope)['digest']],'Contained request is cancelled and the new digest matches');
+// An unnamed open request on the same unpaid invoice refuses the plan before anything changes: cancelling the invoice closes it too.
+$peer=(int)substr($request['request'],strlen('request:'));$peerRow=(array)DB::table('domains_operations')->where('id',$peer)->first(['invoice_id','state']);
+DB::table('domains_operations')->where('id',$peer)->update(['invoice_id'=>$op->invoice_id,'state'=>'held']);
+try{$shared=Fixtures::lifecycleSnapshot($scope);DB::transaction(fn()=>Fixtures::containNeverSent($scope,$shared['digest'],[$ref]));expect(false,'An unnamed open request on the shared invoice refuses containment');}
+catch(DomainException $e){expect(str_contains($e->getMessage(),'open request:'.$peer),'The refusal names the other open request on the invoice');}
+expect(DB::table('invoices')->where('id',$op->invoice_id)->value('status')===$status&&$op->fresh()->state==='awaiting_payment','A refused shared invoice plan changes nothing');
+DB::table('domains_operations')->where('id',$peer)->update($peerRow);
+$contained=DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));$op=$op->fresh();
+same(['rejected',Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE,'cancelled','cancelled',null,$contained['digest']],
+    [$op->state,$op->safe_code,DB::table('invoices')->where('id',$op->invoice_id)->value('status'),$d->fresh()->status,$d->fresh()->reservation_name,Fixtures::lifecycleSnapshot($scope)['digest']],
+    'Containment closes the order through unpaid retirement and the new digest matches');
+// A payment recorded in a second transaction, after the containment's paid check, finds the order closed and is returned once.
+$credit=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)(\App\Models\Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$credit();
+DB::transaction(fn()=>\App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,amount:$op->amount));
+$refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
+\Illuminate\Support\Facades\Cache::flush();$refunds->creditRetired($account);$refunds->creditRetired($account);$op=$op->fresh();
+same(['rejected','cancelled',$before+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$op->amount),1],
+    [$op->state,DB::table('invoices')->where('id',$op->invoice_id)->value('status'),$credit(),count($op->funding['late_credits']??[])],'The late payment returns once as account credit and the order stays closed');
 try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-placeholder.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
 $removed=DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$user->id],'names'=>['consumer-placeholder.com']]));
 same([1,1,[]],[$removed['holdings'],$removed['requests'],Fixtures::inspect(['names'=>['consumer-placeholder.com']])['holdings']],'Cleanup removes the fixture holding and its request');
