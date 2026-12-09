@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AttemptFacts;
 
 trait HasManagementAttempt
 {
@@ -52,29 +52,15 @@ trait HasManagementAttempt
         $this->managementFacts = null;
     }
 
-    private function managementProjection(string $field): array
-    {
-        if ($field !== 'funding') { return []; }
-        return $this->managementAttempt()?->$field ?? [];
-    }
-
-    private function keepManagementEvidence(string $field, ?array $value): ?array
-    {
-        $proof = $this->managementProjection($field);
-        return $proof ? AcquisitionAttempt::retain($proof, $value) : $value;
-    }
-
     private function updateManagement(\Illuminate\Database\Eloquent\Builder $query): bool
     {
-        $identity = ['started_at', 'lease_expires_at', 'request_fingerprint'];
-        if (!$this->isDirty(['payload', 'funding', ...$identity])) { return parent::performUpdate($query); }
+        if (!$this->isDirty(['payload', 'funding'])) { return parent::performUpdate($query); }
         $connection = $this->getConnection();
-        $write = function () use ($query, $identity): bool {
+        $write = function () use ($query): bool {
             $this->newModelQuery()->whereKey($this->getKeyForSaveQuery())->lockForUpdate()->firstOrFail(['id']);
             $this->reloadManagementAttempt();
             self::loadManagementAttempts([$this], lock: true);
-            if (($attempt = $this->managementAttempt()) && ($this->isDirty($identity)
-                    || ($this->isDirty('payload') && $attempt->facts?->sealed())
+            if (($attempt = $this->managementAttempt()) && (($this->isDirty('payload') && $attempt->facts?->sealed())
                     || ($this->isDirty('funding') && array_key_exists('seal', $this->receiptFunding())))) {
                 throw new \DomainException('Management evidence belongs to its operation attempt.');
             }

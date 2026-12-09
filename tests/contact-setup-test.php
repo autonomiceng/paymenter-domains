@@ -245,9 +245,9 @@ $peer = Operation::create(['domain_id' => $held->domain_id, 'service_id' => $hel
 contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Cannot ignore unresolved peer'));
 DB::table('domains_operations')->where('id', $peer->id)->delete(); // fixture-only removal, not a ledger API
 foreach ([['cost' => $held->fresh()->cost + ['execution' => null]],
-    ['policy' => $held->fresh()->policy + ['dispatch_attempted_at' => null]], ['provider_order_id' => '123'], ['started_at' => now()],
-    ['completed_at' => now()], ['lease_expires_at' => now()], ['funding' => ['refund' => null]], ['state' => 'uncertain'],
-    ['request_fingerprint' => 'claimed'], ['safe_code' => 'different_hold'],
+    ['policy' => $held->fresh()->policy + ['dispatch_attempted_at' => null]], ['provider_order_id' => '123'],
+    ['completed_at' => now()], ['funding' => ['refund' => null]], ['state' => 'uncertain'],
+    ['safe_code' => 'different_hold'],
     ['policy' => $held->fresh()->policy + ['contact_readmissions' => array_fill(0, 10, [])]]] as $changes) {
     DB::beginTransaction(); ContactSetup::recoveryWrite(static fn () => $held->fresh()->update($changes)); DB::commit();
     contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Reviewed corrected details'));

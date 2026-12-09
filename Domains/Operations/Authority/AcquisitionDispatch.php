@@ -67,8 +67,9 @@ final readonly class AcquisitionDispatch
                 $lastSend = min($window->effectiveEnd(),
                     $entry->setTimezone(new \DateTimeZone('UTC'))->modify('+'.(RunOperation::EXECUTION_SECONDS - RunOperation::FINISH_SECONDS).' seconds'));
                 $dispatchUntil = min($lastSend, $ready->validUntil, $wire?->deadline ?? $lastSend, $cutoff ?? $lastSend);
-                if ($ready->observedAt < $window->start || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain)
-                    || !Operations::covers($op->lease_expires_at, $now->modify('+'.(RunOperation::REQUEST_SECONDS + RunOperation::CLEANUP_SECONDS).' seconds'))
+                $lease = Operations::worker($op)?->claimUntil;
+                if ($ready->observedAt < $window->start || $op->acquisitionAttempt()?->digest() !== AcquisitionAuthority::digest($op, $domain)
+                    || !Operations::covers($lease, $now->modify('+'.(RunOperation::REQUEST_SECONDS + RunOperation::CLEANUP_SECONDS).' seconds'))
                     || $dispatchUntil < $requestUntil) {
                     throw new \DomainException('Insufficient dispatch lease or changed request.');
                 }
@@ -81,7 +82,7 @@ final readonly class AcquisitionDispatch
                 }
                 return null;
             }
-            $this->persistSeal($op, $claimed, $ready, min($dispatchUntil, $op->lease_expires_at), $op->acquisitionAttempt()->claimFunding(), $window);
+            $this->persistSeal($op, $claimed, $ready, min($dispatchUntil, $lease), $op->acquisitionAttempt()->claimFunding(), $window);
             return $op;
         });
     }
@@ -96,7 +97,7 @@ final readonly class AcquisitionDispatch
         $reference = AcquisitionSealFunding::reference($op->acquisitionAttempt()->originId(), $paid);
         $token = $claimed->acquisitionWorker;
         $revision = $op->transition_revision + 1;
-        if ($this->attempts->seal($token, new SealTerms($revision, $op->request_fingerprint, $ready->cost, $op->action, $until),
+        if ($this->attempts->seal($token, new SealTerms($revision, $op->acquisitionAttempt()->digest(), $ready->cost, $op->action, $until),
             ['funding_reference' => $reference, 'window' => $window->seal($op->action === 'transfer'), ...$admission]) !== Transition::Applied) {
             throw new \DomainException('Acquisition claim changed.');
         }
@@ -121,8 +122,8 @@ final readonly class AcquisitionDispatch
                 throw new ProfileAuthorityMismatch('Operation evidence changed.');
             }
             ContactSetup::requireReady($op);
-            if (!AcquisitionAttempt::sameClaim($op, $claimed) || !AcquisitionRetryProof::unsealed($op) || Operations::ended($op->lease_expires_at, $this->clock->now())
-                || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain)
+            if (!AcquisitionAttempt::sameClaim($op, $claimed) || !AcquisitionRetryProof::unsealed($op) || Operations::ended(Operations::worker($op)?->claimUntil, $this->clock->now())
+                || $op->acquisitionAttempt()?->digest() !== AcquisitionAuthority::digest($op, $domain)
                 || AcquisitionAuthority::payloadDigest($op) !== AcquisitionAuthority::payloadDigest($claimed)) {
                 throw new ProfileAuthorityMismatch('Profile claim unavailable.');
             }
@@ -144,15 +145,15 @@ final readonly class AcquisitionDispatch
             $attempt = $op->acquisitionAttempt();
             $proof = AcquisitionAttempt::lockedClaim($op, $sealed);
             if (!$proof || !$attempt?->sealed() || $proof->sendState !== SendState::PossiblySent
-                || Operations::ended($op->lease_expires_at, $this->clock->now()) || $this->clock->now() >= $context->deadline
-                || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain) || $op->operation_key !== $admitted->operationKey
+                || Operations::ended(Operations::worker($op)?->claimUntil, $this->clock->now()) || $this->clock->now() >= $context->deadline
+                || $attempt->digest() !== AcquisitionAuthority::digest($op, $domain) || $op->operation_key !== $admitted->operationKey
                 || $attempt->claimKey() !== $admitted->claimKey || $op->authority_generation !== $admitted->authorityGeneration
                 || $admitted->fundingEvidenceKey !== 'operation:'.$op->id.':seal' || !AcquisitionAuthority::query($op, $domain)->matches($admitted->query)
                 || AcquisitionAuthority::payloadDigest($op) !== $admitted->desiredStateDigest || !InvoiceFunding::sameFunding($attempt->sealFunding(), $paid)
                 || $attempt->authorizedCost() !== ['amount' => $admitted->authorizedCost->amount, 'currency' => $admitted->authorizedCost->currency]) {
                 throw new \DomainException('Sealed dispatch authority changed.');
             }
-            if ($proof->operationRevision !== $op->transition_revision || $proof->requestDigest !== $op->request_fingerprint
+            if ($proof->operationRevision !== $op->transition_revision || $proof->requestDigest !== $attempt->digest()
                 || $this->attempts->consumeGrant($proof->token) !== Transition::Applied) {
                 throw new \DomainException('Acquisition grant changed.');
             }

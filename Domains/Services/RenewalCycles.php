@@ -89,7 +89,7 @@ final readonly class RenewalCycles
             || !$date || $date->format('Y-m-d') !== $issue || $issue !== ($early['issue'] ?? null)
             || $at->format('Y-m-d') >= $issue || !is_string($calendar['due'] ?? null) || $calendar['due'] <= $issue
             || isset($policy['renewal']['late']) || $op->base_expires_at?->format('Y-m-d') !== $d->provider_expires_at?->format('Y-m-d')
-            || $op->started_at !== null || $op->request_fingerprint !== null || ($op->cost ?? []) !== []
+            || $renewal->sealed() || ($op->cost ?? []) !== []
             || array_diff(array_keys($funding), ['late_credits', 'released', 'dispute_holds'])
             || !is_array($funding['late_credits']) || !is_array($funding['released'])
             || !is_array($funding['dispute_holds']) || !array_is_list($funding['dispute_holds'])
@@ -311,7 +311,7 @@ final readonly class RenewalCycles
             default => !$op->managementAttempt()?->recorded(),
         };
         return $untouched && ($op->cost ?? []) === [] && FinancialAdjustments::registrarUnattemptedFunding($op)
-            && $op->provider_order_id === null && $op->confirmed_expires_at === null && $op->started_at === null && $op->request_fingerprint === null
+            && $op->provider_order_id === null && $op->confirmed_expires_at === null
             && !array_key_exists('dispatch_attempted_at', $op->policy ?? []);
     }
 }

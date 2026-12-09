@@ -460,7 +460,7 @@ $cases = [
         fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$endings);
         expect($claims->readmitBalance((int)$legacy->id),'Due pre-claim check enters preflight');
         $legacy=$lowEngine->execute((int)$legacy->id);
-        same(['held','write_acceptance_required',null,[]],[$legacy->state,$legacy->safe_code,$legacy->started_at,$legacy->acquisitionAttempt()?->attempt()??[]],'Acceptance gate stops before a claim');
+        same(['held','write_acceptance_required',null,[]],[$legacy->state,$legacy->safe_code,$legacy->acquisitionStart(),$legacy->acquisitionAttempt()?->attempt()??[]],'Acceptance gate stops before a claim');
         $retry=$legacy->policy['balance_retry'];same(null,$retry['claim_key'],'Retained retry has no purchase claim');
         $beforeCredit=$credit();$beforeSend=$writer->calls;$refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);
         $refunds->refundHeld($staff,(int)$legacy->id,'acceptance_unavailable');$legacy=$legacy->fresh();

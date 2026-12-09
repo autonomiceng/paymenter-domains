@@ -39,7 +39,7 @@ require_once __DIR__.'/Support/staff-panel.php';
 Illuminate\Support\Facades\Auth::setUser(staffUser([Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::COSTS]));
 $later=$op->replicate();
 $later->fill(['operation_key'=>hash('sha256','later-cancelled-'.$op->id),'state'=>'rejected','safe_code'=>'renewal_cancelled_unpaid','cost'=>[],'provider_order_id'=>null,'invoice_id'=>null,'invoice_item_id'=>null,
-    'started_at'=>null,'policy'=>['price'=>$op->policy['price']]])->save();
+    'policy'=>['price'=>$op->policy['price']]])->save();
 ObligationAlerts::record($d->fresh(),'below_cost',$clock->now()->getTimestamp()-300,(int)$later->id);
 $sweep();
 $costSub=static fn($request)=>(string)Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($request->fresh())['cost_sub'];

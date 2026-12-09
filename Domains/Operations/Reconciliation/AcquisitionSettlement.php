@@ -31,7 +31,7 @@ final class AcquisitionSettlement
         Operations::apply($op, OperationEvent::Done, ['safe_code' => $corrections ? 'registration_correction_required' : ($difference ? 'actual_charge_changed' : null),
             'cost' => [...($op->cost ?? []), 'actual' => $cost],
             'policy' => $policy, 'provider_order_id' => $proof['order_reference'], 'confirmed_expires_at' => $proof['expiry'],
-            'completed_at' => $now, 'lease_expires_at' => null]);
+            'completed_at' => $now]);
         if ($writer->settle($read->token, 'succeeded', ['reconciliation'=>$proof, 'charge_match'=>'exact'])
             !== Transition::Applied) {
             throw new \DomainException('Acquisition settlement authority changed.');

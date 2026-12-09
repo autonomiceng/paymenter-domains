@@ -58,10 +58,8 @@ foreach (['America/Los_Angeles', 'Asia/Kolkata'] as $timezone) {
             $elapsed = 2500000000;
             $instant = $systemClock->now();
             same([$timezone, $entry->getTimestamp() + 2], [$instant->getTimezone()->getName(), $instant->getTimestamp()], 'Execution clock returns site-local origin plus elapsed time');
-            $roundTrip->update(['started_at' => $instant, 'lease_expires_at' => $instant->modify('+360 seconds')]);
-            $stored = $roundTrip->fresh();
-            same($instant->getTimestamp(), $stored->started_at->getTimestamp(), 'Execution start survives native timezone round trip');
-            same($instant->getTimestamp() + 360, $stored->lease_expires_at->getTimestamp(), 'Claim lease survives native timezone round trip');
+            $roundTrip->update(['completed_at' => $instant]);
+            same($instant->getTimestamp(), $roundTrip->fresh()->completed_at->getTimestamp(), 'An execution instant survives native timezone round trip');
         });
     } finally { date_default_timezone_set($siteTimezone); Carbon\CarbonImmutable::setTestNow($framework); }
 }

@@ -30,10 +30,10 @@ trait GuardsOperation
             $dirty = array_keys($operation->getDirty());
             Operations::revise($operation);
             if ($operation->action === 'renew') {
-                // The sealed attempt row freezes what it was sealed against: the desired state, start and request digest.
-                if (array_intersect($dirty, ['payload', 'started_at', 'request_fingerprint'])
+                // The sealed attempt row freezes the desired state it was sealed against.
+                if (in_array('payload', $dirty, true)
                     && \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::sealed((int) $operation->id, \Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew()) !== null) {
-                    throw new \DomainException(in_array('payload', $dirty, true) ? 'Sealed desired state is frozen.' : 'Original attempt identity is frozen.');
+                    throw new \DomainException('Sealed desired state is frozen.');
                 }
             }
             if (array_intersect($dirty, ['id', 'domain_id', 'service_id', 'server_id', 'registrar_key', 'account_fingerprint', 'authority_generation', 'action', 'term', 'currency', 'amount', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason'])) {

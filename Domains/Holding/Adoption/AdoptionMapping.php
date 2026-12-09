@@ -160,11 +160,11 @@ final class AdoptionMapping
         if (!DepartureProof::verified($domain) || (int) $domain->service_id === $target->serviceId) { throw new \DomainException('competing_holding'); }
         $ops = Operation::where(fn ($q) => $q->where('domain_id', $domain->id)->orWhere('service_id', $domain->service_id))
             ->orderBy('id')->limit(101)->when($lock, fn ($q) => $q->lockForUpdate())->get(['id', 'domain_id', 'service_id', 'server_id',
-                'registrar_key', 'account_fingerprint', 'authority_generation', 'action', 'state', 'completed_at', 'lease_expires_at']);
+                'registrar_key', 'account_fingerprint', 'authority_generation', 'action', 'state', 'completed_at']);
         if ($ops->count() > 100 || $ops->contains(fn ($op) => (int) $op->domain_id !== (int) $domain->id || (int) $op->service_id !== (int) $domain->service_id
             || (int) $op->server_id !== (int) $domain->server_id || $op->registrar_key !== $domain->registrar_key
             || $op->account_fingerprint !== $domain->account_fingerprint || $op->authority_generation < 1
-            || $op->authority_generation > $domain->authority_generation || $op->lease_expires_at !== null
+            || $op->authority_generation > $domain->authority_generation
             || !in_array($op->state, ['succeeded', 'rejected'], true)
             || ($op->state === 'succeeded' && $op->completed_at === null))) { throw new \DomainException('competing_holding'); }
         return self::stamp([$domain->renewal_policy['departure'], $ops->map(fn ($op) => $op->getRawOriginal())->all()]);

@@ -70,7 +70,7 @@ $wire=new class($wireState) implements DeadlineTransport {
 $readRegistry=new \Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $readRegistry->register('namesilo',['token'],$verifier,fn($b,$c)=>new Driver(new Client($b,$c['token'],$wire),['renew'],$clock),authenticator:new class implements \Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator {public function authenticate(Environment $environment,array $credentials):void { /* Synthetic local authentication. */ }});
 $reads=new AccountBindings($readRegistry);$reconcile=new OperationReconciliation($claims,$reads,$clock);
-foreach(['accepted','not_processed','inline_claim','expired_read','inherited_read','late_observation'] as $scenario){
+foreach(['accepted','not_processed','missing_ledger','expired_read','inherited_read','late_observation'] as $scenario){
     $outcome = $scenario === 'accepted' ? 'accepted' : 'not_processed';
     $clock->instant=new DateTimeImmutable('2026-10-18T12:00:00Z');$makeEngine($binding,$exchange);
     $registration->mode=$outcome==='accepted'?'300':'unknown';
@@ -88,11 +88,10 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
     same('listOrders',$wireState->calls[0]??null,'One status check read the order history');expect(!in_array('registerDomain',$wireState->calls,true),'A status check never sends');
     expect(RegistrarCheck::attempted($op),'The status check is saved for this attempt');
     same(null,($op->acquisitionAttempt()?->attempt() ?? [])['reconciliation']??null,'An empty order history settles nothing');
-    if ($scenario === 'inline_claim') {
-        // Restore raw claim columns with a saved check for the same otherwise valid claim.
+    if ($scenario === 'missing_ledger') {
+        // A saved check stays on a request whose attempt ledger is missing.
         restoreAcquisitionFixture([...$op->getRawOriginal(),
-            'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
-            'started_at' => OperationAttempts::at($op->started_at), 'request_fingerprint' => $op->request_fingerprint]);
+            'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR))]);
         $op->refresh();
         $policy = $op->policy;
         $policy['status_check'] = [...$policy['status_check'], 'outcome'=>'awaiting_answer', 'registrar'=>'NameSilo',

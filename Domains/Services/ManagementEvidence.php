@@ -45,7 +45,7 @@ final class ManagementEvidence
         }
         if($m?->testUnsent){return isset($op->policy['management'])&&$op->funding_basis==='non_billable_management'
             &&$closed&&$m->sealed()&&$m->sendState()===SendState::DefinitelyUnsent&&$m->reads===[]&&$m->ack===[];}
-        if($m?->claimed()&&$op->started_at===null){return false;}
+        if($m?->claimed()&&$m->facts->claimedAt===null){return false;}
         // A worker's live claim is not idle: it may still prepare and send.
         return isset($op->policy['management'])&&in_array($op->state,['queued','waiting','held','rejected'],true)&&Operations::worker($op)===null
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_key_exists('seal',$op->funding??[])
@@ -67,7 +67,7 @@ final class ManagementEvidence
     {
         if($op->state==='held' && $op->safe_code==='management_unconfirmed' && $op->funding_basis==='non_billable_management'
             && self::idle($op) && self::preparing($op) && count($op->managementAttempt()->deferrals)===self::DEFERRAL_LIMIT){
-            Operations::apply($op, OperationEvent::Close, ['safe_code'=>'management_preparation_failed','completed_at'=>$now,...($op->managementAttempt() ? [] : ['lease_expires_at'=>null])]);
+            Operations::apply($op, OperationEvent::Close, ['safe_code'=>'management_preparation_failed','completed_at'=>$now]);
         }
     }
     /** The exact closed result of finishExhausted(): five unsent preparation tries, never sealed or sent. */

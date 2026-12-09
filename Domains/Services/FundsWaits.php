@@ -55,7 +55,7 @@ final class FundsWaits
     private static function due(Operation $op, \DateTimeImmutable $now, bool $lock = false): bool
     {
         $waiting = $op->action === 'renew' ? in_array($op->state, ['held', 'queued', 'waiting'], true)
-            : in_array($op->state, ['held', 'queued'], true) && $op->completed_at === null && $op->lease_expires_at === null;
+            : in_array($op->state, ['held', 'queued'], true) && $op->completed_at === null && Operations::worker($op) === null;
         return $waiting && self::elapsed($op, $now, $lock);
     }
 

@@ -34,7 +34,7 @@ final readonly class RenewalCompletion
             $check->capture($op);
             $financial=CapturedChargeReview::hasProof($op);
             $policy = $op->policy; $policy['renewal_execution'] = ['staff_alert' => true, 'reason' => ($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved', 'refundable_later' => false];
-            if(!$financial){Operations::apply($op, Operations::worker($op) !== null ? OperationEvent::Review : OperationEvent::Note, ['lease_expires_at' => null, 'policy' => $policy]);}
+            if(!$financial){Operations::apply($op, Operations::worker($op) !== null ? OperationEvent::Review : OperationEvent::Note, ['policy' => $policy]);}
             try {
                 $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true);
                 $attempt = ReconciliationEvidence::attempt($op, $l['domain'], AccountBindings::binding($l['account']));
@@ -116,7 +116,7 @@ final readonly class RenewalCompletion
             if (!($confirmed ? $saved->settleLocked($op, $proof) : $saved->holdLocked($op, $proof))) { return $op; }
             Operations::apply($op, OperationEvent::Reply, ['safe_code' => $decision['safe_code'], 'policy' => $policy,
                 'cost' => ['actual' => $cost],
-                'lease_expires_at' => null, ...($confirmed ? ['provider_order_id' => $proof['order_reference'],
+                ...($confirmed ? ['provider_order_id' => $proof['order_reference'],
                     'confirmed_expires_at' => $proof['expiry'], 'completed_at' => $this->clock->now()] : [])], $decision['state']);
             if (!$confirmed) {
                 $d->update(['renewal_policy' => [...$d->renewal_policy, 'automatic_spend_paused' => true]]);

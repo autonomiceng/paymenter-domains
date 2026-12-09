@@ -176,7 +176,7 @@ final class RequestFacts
                 // Credit needs proof the request was never sent, so neither has a cost to miss.
                 if ($actual===null&&$op->state==='rejected'&&(array_key_exists('refund',$f)||array_key_exists('late_credits',$f))) { [$actual,$quote]=['Not charged',null]; }
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
-                $unsent=$actual===null&&($untouched&&$op->started_at===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
+                $unsent=$actual===null&&($untouched&&StaffReviewHistory::startedAt($op)===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
                     &&in_array($op->state,['waiting','queued','held'],true)
                     ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&ContactProfileHold::unsent($op));
                 if ($unsent) {
@@ -513,7 +513,7 @@ final class RequestFacts
             $recover=HistoryRecovery::offered($op);$tooOld=HistoryRecovery::tooOld($op);
             $step=RegistrarCheck::step($op)??(($check=ManagementCheck::words($op))?['title'=>$check['title'].'. '.$check['at'],'body'=>$check['detail']]:null);
             // History already says the result is unconfirmed, so then the notice leads with what to do. The answer step says why itself.
-            $said=$op->started_at&&StaffReviewHistory::sendEvent($op)===RequestStatus::UNCONFIRMED;
+            $said=StaffReviewHistory::startedAt($op)&&StaffReviewHistory::sendEvent($op)===RequestStatus::UNCONFIRMED;
             // Ask Enom comes after the first read, so a pending check doesn't say it yet.
             $cause=$recover?HistoryRecovery::CAUSE:($tooOld&&!in_array(RegistrarCheck::status($op)['outcome']??null,['awaiting_answer','not_checked'],true)?HistoryRecovery::TOO_OLD:null);
             $parts=array_values(array_filter([$said||($step['answer']??false)?null:$facts['outcome'],$step['title']??null,$step['body']??null,$cause,$facts['auto_renew']??PaidUncertainty::holdSummary($op)]));

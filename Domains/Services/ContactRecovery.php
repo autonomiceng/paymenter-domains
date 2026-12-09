@@ -9,7 +9,7 @@ use App\Models\{Product, Server, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, PurchaseSendState, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, PurchaseSendState, OperationEvent, Operations, StepKey};
 
 /** Local contact-only recovery. Never sends, refunds, releases a name or reinterprets a provider result. */
 final class ContactRecovery
@@ -224,7 +224,8 @@ final class ContactRecovery
             }
             return;
         }
-        if ($op->completed_at !== null || $op->started_at !== null || $op->lease_expires_at !== null || $op->request_fingerprint !== null
+        if ($op->completed_at !== null || Operations::worker($op) !== null
+            || ($op->action === 'renew' && OperationAttempts::sealed((int) $op->id, StepKey::renew()) !== null)
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('dispatch_attempted_at', $op->policy ?? [])

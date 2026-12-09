@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, StepKey};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -71,7 +71,7 @@ final class StaffReviewHistory
         usort($keyed,fn(array $a,array $b)=>$a[0]<=>$b[0]);
         return array_column($keyed,1);
     }
-    /** What the saved attempt proves about the send, or null when it never left here. A claim saves started_at before the seal, so that alone proves nothing.
+    /** What the saved attempt proves about the send, or null when it never left here. A claim starts before the seal, so that alone proves nothing.
      * A result recorded after the seal outranks the possibly_sent written at it. */
     public static function sendEvent(Operation $op, ?RenewalAttempt $renewal = null): ?string
     {
@@ -95,18 +95,28 @@ final class StaffReviewHistory
         // A seal makes the request pending before its worker sends, so pending proves a send only once no worker holds it.
         return $sent||$op->state==='succeeded'||$op->state==='pending'&&Operations::worker($op)===null?self::SENT:RequestStatus::STATES['uncertain'][1];
     }
-    /** When the request went to the registrar: its seal time. A retry keeps the first claim's started_at, so that time can be days before the send. */
+    /** When the request went to the registrar: its seal time, else when its attempt started (startedAt). */
     public static function sentAt(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeImmutable
     {
         if ($op->action==='renew') {
-            try { $at=($renewal??RenewalAttempt::of($op))->windowStart(); } catch (\Throwable) { $at=null; }
-            if ($at!==null) { return $at; }
+            try { if ($at=($renewal??RenewalAttempt::of($op))->windowStart()) { return $at; } } catch (\Throwable) {}
         } elseif (AcquisitionAttempt::key($op->action)) {
             try { if ($at=$op->acquisitionAttempt()?->sentAt()) { return $at; } } catch (\Throwable) {}
         } else {
             try { if ($at=$op->managementAttempt()?->sealedAt()) { return $at; } } catch (\Throwable) {}
         }
-        return $op->started_at?\DateTimeImmutable::createFromInterface($op->started_at):null;
+        return self::startedAt($op);
+    }
+    /** When the request's attempt started, read from the ledger: a purchase or change claim (a retry keeps the first claim's
+     * time, which can be days before the send) or a renewal's seal. Null before any. */
+    public static function startedAt(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeImmutable
+    {
+        return match (true) {
+            AcquisitionAttempt::key((string) $op->action) !== null => $op->acquisitionStart(),
+            $op->action === 'renew' => $renewal ? $renewal->windowStart()
+                : ($op->exists ? OperationAttempts::sealed((int) $op->id, StepKey::renew())?->sealedAt : null),
+            default => $op->managementAttemptFacts()?->claimedAt,
+        };
     }
     public static function time(?\DateTimeInterface $at): ?string
     { return $at?gmdate(DATE_ATOM,$at->getTimestamp()):null; }

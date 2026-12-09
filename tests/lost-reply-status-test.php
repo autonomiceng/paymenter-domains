@@ -31,11 +31,11 @@ expect($hasDeadline($notice->textContent),'Customer sees the real PT deadline');
 expect(str_contains($notice->getAttribute('class'),'domains-notice--info'),'Waiting for our registrar check asks no customer action');
 // A renewal waiting on the registrar's answer is called a renewal, not a registration (renewal-uncertain R1).
 require_once __DIR__.'/Support/renewal-attempts.php';
-// The temporary renewal still needs its start on the operation row. Copy the registration's projected start and restore the original row afterwards.
-$original=['action'=>$result->action,'started_at'=>$result->getRawOriginal('started_at')];
+// Restore the original row afterwards.
+$original=['action'=>$result->action];
 $sentAt=new DateTimeImmutable(($result->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']);
 $row=Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$result->id);
-$row->update(['action'=>'renew','started_at'=>$result->fromDateTime($result->started_at)]);
+$row->update(['action'=>'renew']);
 try{$said=withSealedRenewal($result->refresh(),static fn($renewal)=>Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::forCustomer($renewal),at:$sentAt);}
 finally{$row->update($original);$result->refresh();}
 expect(str_contains($said['body'],'renewal')&&!str_contains($said['title'].$said['body'],'registration')&&$hasDeadline($said['body']),'A waiting renewal says renewal, with the same deadline');

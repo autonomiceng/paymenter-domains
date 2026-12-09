@@ -377,7 +377,7 @@ $clock->instant=$clock->now()->modify('+30 seconds');$resent=$execute($paused->f
 same([$before[0]+1,$before[1]+1],[$sent->contactAdd,$sent->registerDomain],'The resumed order sends once');
 // The retry keeps the first claim's start, so History and the Sent row take the time it was really sent.
 $sentAt=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time(new DateTimeImmutable(($resent->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']));
-expect($sentAt!==Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time($resent->started_at),'The retried send is later than the first claim');
+expect($sentAt!==Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::time($resent->acquisitionStart()),'The retried send is later than the first claim');
 $timeline=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::timeline($resent,Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::rows($resent));
 $sentRows=array_values(array_filter($timeline,fn($r)=>$r['event']===Paymenter\Extensions\Servers\Domains\Admin\Support\StaffReviewHistory::SENT));
 same([$sentAt],array_column($sentRows,'time'),'History has one Sent to registrar entry at the retried send');

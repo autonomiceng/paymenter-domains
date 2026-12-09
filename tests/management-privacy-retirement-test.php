@@ -69,7 +69,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         same(false,$entered->managementAttempt()->sealed(),'Entered failure never seals');
         same('definitely_unsent',$entered->managementAttempt()->sendState()?->value,'Entered failure is definitely unsent');
         same($deferred?1:0,count($entered->managementAttempt()->deferrals??[]),'Real deferred claim retains one timestamp');
-        expect($entered->started_at!==null,'Real entered worker retains start time');
+        expect($entered->managementAttemptFacts()?->claimedAt!==null,'Real entered worker retains start time');
         $finance=[]; foreach(['invoices','invoice_items','invoice_transactions','credits'] as $table){$finance[$table]=DB::table($table)->orderBy('id')->get()->toJson();}
         $before=$entered->fresh()->getRawOriginal(); $calls=$state->calls;
         try{$management->retire($user,$op->id);throw new RuntimeException('Expected funded retirement refusal');}
@@ -126,8 +126,6 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     }
     // Corrupt encrypted records via a deliberate test-only bypass; the production writer still rejects them.
     $bad=[
-        'fingerprint'=>fn($op)=>['request_fingerprint'=>str_repeat('b',64)],
-        'lease'=>fn($op)=>['lease_expires_at'=>$clock->now()->modify('+1 minute')],
         'funding-authorization'=>fn($op)=>['funding'=>['refund_authorization'=>null]],
         'funding-adjustments'=>fn($op)=>['funding'=>['financial_adjustments'=>[]]],
         'wrong-reason'=>fn($op)=>['policy'=>array_replace($op->policy,['management'=>array_replace($op->policy['management'],['reason'=>'foreign_reason'])])],

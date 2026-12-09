@@ -55,7 +55,7 @@ final class Operations
         }
         if ($event === OperationEvent::Expire) {
             // The reason records the ended lease unless the caller names its own; no reader decides by it.
-            return $op->update(['safe_code' => 'stale_claim', 'lease_expires_at' => null, ...$changes, 'state' => $to]);
+            return $op->update(['safe_code' => 'stale_claim', ...$changes, 'state' => $to]);
         }
         return $op->update([...$changes, 'state' => $to]);
     }

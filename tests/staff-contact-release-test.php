@@ -80,7 +80,7 @@ foreach(['register','transfer'] as $kind){
     same(null,$history[0]['sub'],'History does not repeat the action label');
     same($deadline,TransferInputs::deadline($after,$clock->now())?->format(DATE_ATOM),'Original transfer deadline retained');
     foreach(['epp','registry','registry_schema','nameservers','privacy'] as $field){same($op->payload[$field]??null,$after->payload[$field]??null,'Independent frozen input retained: '.$field);}
-    foreach(['attempt','funding','cost','started_at','request_fingerprint','completed_at'] as $field){same($op->$field,$after->$field,'Recovery preserves evidence: '.$field);}
+    foreach(['attempt','funding','cost','completed_at'] as $field){same($op->$field,$after->$field,'Recovery preserves evidence: '.$field);}
     same($money,nativeFinancialSnapshot($op),'Recovery changes no money, service or reservation');
     commerceReject(fn()=>$run($after,'release',$key));
     if($kind==='transfer'){

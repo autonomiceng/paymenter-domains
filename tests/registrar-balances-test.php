@@ -208,7 +208,7 @@ same('8.000000',$forecast()['total'],'Open unsent obligation outside horizon cou
 sealRenewal($op,at:$clock->now());
 same(0,$forecast()['count'],'Sent obligation excluded');
 $far->update(['billing_managed'=>false]);$proven=$make(placeholderComFixtureName('balance-prewire-placeholder.com'),'2027-06-01');
-$proof=['safe_code'=>'renewal_definitely_unsent','lease_expires_at'=>null,'started_at'=>$clock->now(),'request_fingerprint'=>str_repeat('a',64),
+$proof=['safe_code'=>'renewal_definitely_unsent',
     'reserved'=>true,'transition_revision'=>3,'cost'=>['estimated'=>'8.00','currency'=>'USD','unit'=>'term_total']];
 $validProof = [...$proof, 'refused' => true];
 $renew($proven,'held',$validProof);

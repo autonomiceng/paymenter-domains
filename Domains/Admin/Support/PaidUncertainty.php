@@ -32,9 +32,9 @@ final class PaidUncertainty
     private static function since(Operation $op): string
     {
         $at = AccountSpendingHolds::query(Operation::where('account_fingerprint', $op->account_fingerprint))
-            ->select(['id', 'action', 'transition_revision', 'started_at', 'created_at'])->lazyById()
-            ->map(static fn (Operation $order) => $order->started_at ?? $order->created_at)->filter()->min()
-            ?? $op->started_at ?? $op->created_at;
+            ->select(['id', 'action', 'transition_revision', 'created_at'])->lazyById()
+            ->map(static fn (Operation $order) => StaffReviewHistory::startedAt($order) ?? $order->created_at)->filter()->min()
+            ?? StaffReviewHistory::startedAt($op) ?? $op->created_at;
         if ($at===null) { return ''; }
         $time=$at instanceof \DateTimeInterface?$at->getTimestamp():\Illuminate\Support\Carbon::parse((string)$at)->getTimestamp();
         return ' (on hold since '.\Paymenter\Extensions\Servers\Domains\Presentation\StaffTime::at($time).')';
@@ -99,10 +99,11 @@ final class PaidUncertainty
     public static function waitState(Operation $op): State
     {
         $now = app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp();
-        $start = $op->started_at?->getTimestamp();
+        $start = StaffReviewHistory::startedAt($op)?->getTimestamp();
+        $worker = Operations::worker($op);
         $deadline = $op->action === 'transfer'
             ? \Paymenter\Extensions\Servers\Domains\Services\TransferPolling::deadline($op)
-            : ($op->lease_expires_at?->getTimestamp() ?? ($start === null ? null : $start + \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS));
+            : (($worker ? Operations::workerUntil($worker)->getTimestamp() : null) ?? ($start === null ? null : $start + \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS));
         return $deadline !== null && $now >= $deadline ? State::Delayed : State::Checking;
     }
     public static function title(Operation $op): string

@@ -57,7 +57,7 @@ final class ContactStepRetries
             if ($policy === null || $retry?->lane !== AcquisitionLane::ContactWait || !$retry->due($now)) { return false; }
             try{$op->setRelation('domain',$l['domain']);HeldRelease::require($op,$l,$now);}catch(\Throwable){return false;}
             return AcquisitionResult::admit($op, AcquisitionAdmission::ContactRetry, $op->acquisitionAttemptFacts()?->token, $clock,
-                static fn (): array => ['safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy])
+                static fn (): array => ['safe_code'=>null,'policy'=>$policy])
                 === AcquisitionAdmissionOutcome::Applied;
         });
     }

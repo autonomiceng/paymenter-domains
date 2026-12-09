@@ -86,7 +86,7 @@ final readonly class NativePresenter
     private function closedLine(Operation $op,Domain $d,?RenewalAttempt $renewal=null): bool
     {
         if($op->state!=='rejected'||!$op->completed_at||$op->funding_basis!=='paid_invoice'||$op->domain_id!==$d->id||$op->service_id!==$d->service_id
-            ||$op->authority_generation<1||$op->provider_order_id!==null||$op->confirmed_expires_at!==null||$op->lease_expires_at!==null
+            ||$op->authority_generation<1||$op->provider_order_id!==null||$op->confirmed_expires_at!==null
             ||array_intersect(array_keys($op->cost??[]),['actual','execution'])||array_key_exists('dispatch_attempted_at',$op->policy??[])){return false;}
         // A renewal closure is read through the renewal attempt facts: closed unsent before any seal, for this generation and invoice.
         if($op->action==='renew'){return ($renewal??RenewalAttempt::of($op))->closedBeforeSeal($op);}

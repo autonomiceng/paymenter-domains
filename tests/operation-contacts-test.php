@@ -33,9 +33,7 @@ foreach (['flags', 'registry', 'contacts', 'schema'] as $bad) {
     same($bad === 'schema' ? 'registry_details_unsupported' : 'contact_details_required', $held->safe_code, 'Contacts gate holds through recovery authority');
     same($before, $preflight->calls, 'Refused contacts never reach provider preflight');
     same([], $held->acquisitionAttempt()?->attempt() ?? [], 'Refused contacts acquire no claim or seal');
-    same(null, $held->request_fingerprint, 'Refused contacts acquire no request digest');
-    same(null, $held->started_at, 'Refused contacts never start');
-    same(null, $held->lease_expires_at, 'Refused contacts acquire no lease');
+    same(null, $held->acquisitionAttemptFacts(), 'Refused contacts never claim an attempt');
     expect($held->acquisitionAttempt()?->claimFunding() === null && $held->acquisitionAttempt()?->sealFunding() === null, 'No finance grant evidence');
     same($payload, $held->payload, 'Refusal preserves frozen contact payload');
     if ($bad !== 'schema') {
@@ -97,8 +95,7 @@ $unsentRefusal = static function (callable $call): void {
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 $restore = nativeFixtureCheckpoint();
 foreach ([['funding' => ['claim' => null]],
-    ['funding' => ['seal' => null]], ['funding' => ['grant' => null]], ['request_fingerprint' => 'digest'],
-    ['started_at' => '2026-10-18 12:00:00'], ['lease_expires_at' => '2026-10-18 12:06:00']] as $evidence) {
+    ['funding' => ['seal' => null]], ['funding' => ['grant' => null]]] as $evidence) {
     foreach ([$base, $management] as $target) {
         // Prove no independent peer/state/funding blocker before EACH injected evidence case.
         if ($target->id === $base->id) {

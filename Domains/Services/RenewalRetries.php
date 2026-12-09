@@ -30,7 +30,7 @@ final class RenewalRetries
             // The refused attempt keeps its seal, frozen funding and reply; a stopped old worker cannot use its grant again.
             if(OperationWriter::at($clock->now())->releaseUnsent($sealed->token)!==Transition::Applied){return $op;}
             $policy=$op->policy;unset($policy['renewal_execution']);
-            Operations::apply($op,OperationEvent::Release,['safe_code'=>null,'started_at'=>null,'lease_expires_at'=>null,'policy'=>$policy]);
+            Operations::apply($op,OperationEvent::Release,['safe_code'=>null,'policy'=>$policy]);
             return $op;
         });
     }

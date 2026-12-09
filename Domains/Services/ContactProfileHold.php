@@ -89,7 +89,7 @@ final class ContactProfileHold
             && $domain->account_fingerprint === $op->account_fingerprint
             && $domain->authority_generation === $op->authority_generation && $parent === $op->acquisitionAttempt()?->claimKey()
             && (!$checkPayload || ($cleared
-                ? AcquisitionAuthority::bindPayloadDigest($op, $domain, $row->payloadDigest) === $op->request_fingerprint
+                ? AcquisitionAuthority::bindPayloadDigest($op, $domain, $row->payloadDigest) === $op->acquisitionAttempt()?->digest()
                 : $row->payloadDigest === OperationClaims::payloadDigest($op)));
     }
 
@@ -104,7 +104,7 @@ final class ContactProfileHold
     {
         $attempt = $op->acquisitionAttempt();
         if($op->registrar_key!=='namesilo'||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
-            ||$op->lease_expires_at!==null||$op->completed_at!==null||$op->provider_order_id!==null
+            ||Operations::worker($op)!==null||$op->completed_at!==null||$op->provider_order_id!==null
             ||!$attempt||$attempt->sealed()||$attempt->facts->sendState!==SendState::DefinitelyUnsent
             ||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')||$attempt->claimFunding()===null
             ||array_diff(array_keys($attempt->history()),['capacity_deferrals'])||!AcquisitionRetryProof::localDeferrals($attempt->history())

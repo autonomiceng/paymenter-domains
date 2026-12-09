@@ -9,7 +9,6 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\{Auth, Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck;
 same(5,Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation::POLL_LIMIT,'Shared engine poll limit stays five');
 foreach (['generation', 'cancelled', 'reversal', 'changed', 'paused'] as $race) {
@@ -58,11 +57,10 @@ same('pending', App\Models\Service::find($op->service_id)->status, 'Native activ
 same('pending', $op->fresh()->state, 'Operation remains unresolved after failed atomic completion');
 same(null, $op->fresh()->domain->provider_expires_at, 'No partial anchor after persistence failure');
 
-// Raw claim columns beside an otherwise valid claim give no registrar-read authority.
+// A request whose attempt ledger is missing gives no registrar-read authority.
 [$op] = $prepare(placeholderComFixtureName('legacy-adoption-refused-placeholder.com'), 'captured', refreshCatalogue: false);
 restoreAcquisitionFixture([...$op->getRawOriginal(),
-    'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
-    'started_at' => OperationAttempts::at($op->started_at), 'request_fingerprint' => $op->request_fingerprint]);
+    'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR))]);
 $clock->instant = $clock->now()->modify('+1 second');
 $result = $reconcile->run($op->id);
 same([], $observation->calls, 'A refused adoption grants no registrar read');

@@ -65,7 +65,7 @@ if (!function_exists('sealRenewal')) {
         $cost = new Money($amount, 'USD');
         DB::transaction(static function () use ($op, $columns, $reply, $at, $cost, $mode, $funding): void {
             $writer = OperationWriter::at($at);
-            $row = DB::table('domains_operations')->where('id', $op->id)->lockForUpdate()->first(['id', 'transition_revision', 'request_fingerprint', 'operation_key']);
+            $row = DB::table('domains_operations')->where('id', $op->id)->lockForUpdate()->first(['id', 'transition_revision', 'operation_key']);
             expect($row !== null, 'The sealed renewal row exists');
             // Sealing again replaces the earlier fixture seal, as the JSON copy is replaced.
             $steps = DB::table(OperationSchema::STEPS)->where(['operation_id' => $op->id, 'step_type' => StepKey::renew()->type])->pluck('id');
@@ -77,8 +77,7 @@ if (!function_exists('sealRenewal')) {
             }
             $token = $writer->claim((int) $row->id, StepKey::renew(), $at->modify('+360 seconds'));
             expect($token instanceof AttemptToken, 'The renewal fixture claims its step');
-            $digest = is_string($row->request_fingerprint) && preg_match('/^[a-f0-9]{64}$/D', $row->request_fingerprint)
-                ? $row->request_fingerprint : hash('sha256', 'fixture|'.$row->operation_key);
+            $digest = hash('sha256', 'fixture|'.$row->operation_key);
             expect($writer->seal($token, new SealTerms((int) $row->transition_revision, $digest, $cost, $mode, $at->modify('+360 seconds')), $funding === null ? null : ['funding' => $funding]) === Transition::Applied,
                 'The renewal fixture seals its claim');
             if ($reply !== null) {

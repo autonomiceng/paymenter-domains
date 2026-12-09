@@ -21,8 +21,7 @@ final readonly class RenewalAttempt
     /** Evidence kinds of the sealed attempt this reader carries; operation-level terminal proof is read beside them. */
     private const KINDS = ['admission', 'reply', 'observation', 'held', 'settlement', 'answer', 'terminal'];
 
-    private function __construct(private ?AttemptFacts $sealed = null, private array $evidence = [], private ?array $terminalRow = null,
-        private ?\DateTimeImmutable $startedAt = null) {}
+    private function __construct(private ?AttemptFacts $sealed = null, private array $evidence = [], private ?array $terminalRow = null) {}
 
     /**
      * The renewal's attempt facts, in two reads. A renewal that was never sealed has no send facts but may have terminal proof.
@@ -41,7 +40,7 @@ final readonly class RenewalAttempt
     public static function many(array $operationIds): array
     {
         $ids = array_values(array_unique(array_map('intval', $operationIds)));
-        $rows = $ids ? Operation::whereKey($ids)->where('action', 'renew')->get(['id', 'action', 'started_at'])->keyBy('id') : collect();
+        $rows = $ids ? Operation::whereKey($ids)->where('action', 'renew')->get(['id', 'action'])->keyBy('id') : collect();
         $loaded = self::loaded($rows); $facts = [];
         foreach ($ids as $id) { if (isset($loaded[$id]) || !$rows->has($id)) { $facts[$id] = $loaded[$id] ?? new self; } }
         return $facts;
@@ -65,7 +64,7 @@ final readonly class RenewalAttempt
             $attempt = isset($sealed[$id]) ? ($evidence[$id][$sealed[$id]->token->attemptId] ?? []) : [];
             $terminal = $evidence[$id][0]['terminal'] ?? null;
             if (in_array(OperationAttempts::UNREADABLE, [...array_values($attempt), $terminal], true)) { continue; }
-            $facts[$id] = new self($sealed[$id] ?? null, $attempt, $terminal, $op->started_at);
+            $facts[$id] = new self($sealed[$id] ?? null, $attempt, $terminal);
         }
         return $facts;
     }
@@ -115,8 +114,6 @@ final readonly class RenewalAttempt
     /** When the renewal was sealed for dispatch, in UTC; null when never sealed. */
     public function sentAt(): ?\DateTimeImmutable { return $this->sealed?->sealedAt->setTimezone(new \DateTimeZone('UTC')); }
 
-    /** When the sealed attempt started running, as stored; null when never sealed. The registrar read window cannot open before it. */
-    public function claimedAt(): ?\DateTimeImmutable { return $this->sealed ? $this->startedAt : null; }
 
     /** The request digest the sealed attempt was claimed with; null when never sealed or when none was recorded. */
     public function requestDigest(): ?string
@@ -142,11 +139,9 @@ final readonly class RenewalAttempt
     /** Start of the sealed attempt's registrar read window: its seal time, in the stored zone; null when never sealed. */
     public function windowStart(): ?\DateTimeImmutable { return $this->sealed?->sealedAt; }
 
-    /** End of the sealed attempt's registrar read window, in UTC: the attempt start plus the execution limit; null when never sealed. */
+    /** End of the sealed attempt's registrar read window, in UTC: the seal time plus the execution limit; null when never sealed. */
     public function windowEnd(): ?\DateTimeImmutable
-    {
-        return $this->sealed ? $this->startedAt?->setTimezone(new \DateTimeZone('UTC'))->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds') : null;
-    }
+    { return $this->sentAt()?->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'); }
 
     /** True when a check of this sealed attempt retained a positive registrar observation. */
     public function observed(): bool { return isset($this->evidence['observation']); }
