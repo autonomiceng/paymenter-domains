@@ -2,7 +2,7 @@
 // Adapted from Enom 444f31c Services/Reminders.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\{Presentation\StaffTime, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Catalogue\OfferState, Presentation\StaffTime, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -25,7 +25,7 @@ final class RenewalReminders
         $op=$ops->last();$renewOn=!RenewalStop::stopped($l);
         $rate=$l['prices']->where('term',1)->where('currency','USD')->where('account_fingerprint',$d->account_fingerprint)->first();
         $unknown=false;$complimentary=$d->price_mode==='complimentary';
-        $retail = isset($l['offer']) ? $l['offer']['retail']?->retail : ($rate?->retail === null ? null : PriceCatalogue::retail($rate->retail));
+        $retail = isset($l['offer']) ? $l['offer']['retail']?->retail : OfferState::money($l['tld']->catalogue_retained_annual_retail, 2);
         if($retail===null||PricingRule::minor($retail)<=0){$alert('unknown_price');$unknown=true;}
         if(isset($l['offer']) ? $l['offer']['cost'] === null : (!$rate||$rate->wholesale===null||!$rate->fresh_until||!$rate->observed_at||$rate->observed_at>$now)){$alert('unknown_cost');}
         if($op&&in_array($op->state,['held','uncertain'],true)){$alert('held_obligation',(int)$op->id);if(!$expired){return null;}}

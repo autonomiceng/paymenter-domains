@@ -100,8 +100,7 @@ final class NextSteps
             $key=$needed.':'.$years;
             $cost=$offers[$key]??null;$observation=$cost?->observation();
             if($observation&&$observation->fresh($now)&&!$observation->enabled){return self::step('off','Not offered by this registrar for this term.');}
-            if(!$observation||!$observation->fresh($now)||$cost->staffRetail()===null
-                ||$key==='renew:1'&&OfferState::money($t->catalogue_retained_annual_retail,2)===null){
+            if(!$observation||!$observation->fresh($now)||$cost->staffRetail()===null){
                 if($observation?->fresh($now)){
                     $quote=Retail::quote($observation,$rule,$costs);
                     if($quote===null||PricingRule::units($quote,2)<1){return self::missing('Set a positive '.self::NAMES[$observation->action].' price in Edit prices on .'.$t->tld.'.');}

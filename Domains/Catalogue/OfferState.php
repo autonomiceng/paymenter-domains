@@ -206,13 +206,17 @@ final class OfferState
         iterable $prices, bool $ready, bool $publishing = false, ?\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness $freshness = null): Snapshot
     {
         $intent=get_object_vars(self::intent($tld,$defaults));
-        $costs = $retail = [];
+        $costs = $retail = []; $annual = false;
         $freshness ??= \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccount($binding->serverId);
         foreach ($prices as $p) {
             if ($p->cost_enabled === null || $p->currency !== 'USD') { continue; }
             $c = $freshness->cost(CurrentCost::read($p)); $costs[] = $c;
+            if ($c->key() === 'renew:1') { $annual = true; continue; }
             if ($p->retail !== null) { $retail[$c->key()] = OfferState::money($p->retail, 2) ?? throw new \DomainException('Invalid published retail.'); }
         }
+        // The annual renewal sells at the offer's retained annual retail, the same price its holders renew at.
+        $retained = OfferState::money($tld->catalogue_retained_annual_retail, 2);
+        if ($annual && $retained !== null) { $retail['renew:1'] = $retained; }
         $revision = self::revision($tld, $defaults, $policy);
         $published = $publishing ? null : self::published($tld->catalogue_published_revision);
         $publishedIntent = null;
@@ -227,6 +231,6 @@ final class OfferState
         return new Snapshot(new FeedObserved($binding, $tld->tld, $costs), $facts, new Intent(...$intent),
             $revision, $publishing ? $revision : $published, $retail, $selected ? $binding : null, $actions,
             $ready, hidden: EndingChoices::hidden($tld->tld),
-            retainedAnnualRetail: OfferState::money($tld->catalogue_retained_annual_retail, 2), publishedIntent: $publishedIntent);
+            retainedAnnualRetail: $retained, publishedIntent: $publishedIntent);
     }
 }

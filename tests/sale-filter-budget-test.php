@@ -37,7 +37,7 @@ $price=DB::table('domains_prices')->where('server_id',$b->serverId)->where('tld'
 foreach(['intent','facts','price','seller']as$change){
     if($change==='intent'){DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>'{"sell":false}']);}
     if($change==='facts'){DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);}
-    if($change==='price'){DB::table('domains_prices')->where('id',$price->id)->update(['retail'=>null]);}
+    if($change==='price'){DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_retained_annual_retail'=>null]);}
     if($change==='seller'){DB::table('domains_sales_policies')->where('tld','com')->update(['register_enabled'=>false,'transfer_enabled'=>false]);}
     same([],$focused(),'Fresh candidate read reflects '.$change);
     DB::table('domains_tlds')->where('id',$t->id)->update($original);DB::table('domains_prices')->where('id',$price->id)->update((array)$price);DB::table('domains_sales_policies')->where('tld','com')->update($policyOriginal);

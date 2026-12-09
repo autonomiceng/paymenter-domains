@@ -52,7 +52,8 @@ final class PriceWriter
         return Pricing::publicationRule($tld, $default, $fee);
     }
 
-    /** Write retail for every readable saved cost; false keeps the offer closed for an unreadable own rule. */
+    /** Write retail for every readable saved cost; false keeps the offer closed for an unreadable own rule.
+     * The annual renewal price lives only on the offer as its retained annual retail, so its cost row keeps no retail. */
     public function publish(Tld $tld, \DateTimeImmutable $now): bool
     {
         $rule = $this->rule($tld);
@@ -70,7 +71,7 @@ final class PriceWriter
             if (!isset($readable[$p->id])) { continue; }
             $cost = $costs[$p->action.':'.$p->term];
             [$retail, $annual] = Retail::publication($cost, $rule, $costs, $now, OfferState::money($tld->catalogue_retained_annual_retail, 2));
-            if ($cost->key() === 'renew:1') { $tld->catalogue_retained_annual_retail = $annual; }
+            if ($cost->key() === 'renew:1') { $tld->catalogue_retained_annual_retail = $annual; $retail = null; }
             DB::table('domains_prices')->where('id', $p->id)->update(['retail' => $retail, 'revision' => (int) $p->revision + 1]);
         }
         return true;
