@@ -316,7 +316,7 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
         same($nativeMode,$d->fresh()->price_mode,'One-cycle gift preserves future paid mode');
         same($comp->id, $cycles->complimentary($d->id, $staff, $years, new Money('8.00','USD'), 'staff_reviewed')->id, 'Cycle idempotent');
         commerceReject(fn () => $cycles->complimentary($d->id, $staff, 2, new Money('16.00','USD'), 'staff_reviewed'));
-        commerceReject(fn () => $comp->update(['authorized_by'=>$user->id])); commerceReject(fn () => $comp->fresh()->update(['funding_reason'=>'other']));
+        commerceReject(fn () => operationWrite($comp->fresh(), ['authorized_by'=>$user->id])); commerceReject(fn () => operationWrite($comp->fresh(), ['funding_reason'=>'other']));
         [$engine,$writer,$completion] = $compose($b); $writes = $state->writes;
         $revoke = $case === 'revoked' ? AttemptPhase::arm($comp->id, \Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(), 'seal',
             static function () use ($d): void { $d->refresh()->update(['renewal_policy' => array_diff_key($d->renewal_policy, ['complimentary' => true])]); }) : null;
