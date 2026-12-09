@@ -140,6 +140,34 @@ class NativeCatalogue
         return $rows;
     }
 
+    /** The one published retail store for registrations and transfers: each yearly plan's single USD price on the
+     * ending's reserved products, keyed by TLD id, then action and term. A missing, duplicate or unreadable plan or
+     * price publishes nothing, so that term stays closed. Plain rows keep large batches light; admission still maps
+     * the product strictly and compares this amount.
+     * @param iterable<Tld> $tlds @return array<int, array<string, string>> */
+    public static function retail(iterable $tlds): array
+    {
+        $slugs = $retail = [];
+        foreach ($tlds as $tld) {
+            $retail[$tld->id] = [];
+            foreach (['register', 'transfer'] as $action) { $slugs[self::slug($tld, $action)] = [$tld->id, $action]; }
+        }
+        if ($slugs === []) { return []; }
+        $rows = DB::table('products')->join('plans', 'plans.priceable_id', '=', 'products.id')
+            ->leftJoin('prices', static fn ($j) => $j->on('prices.plan_id', '=', 'plans.id')->where('prices.currency_code', 'USD'))
+            ->where('plans.priceable_type', (new Product)->getMorphClass())->where('plans.type', 'recurring')->where('plans.billing_unit', 'year')
+            ->whereIn('products.slug', array_keys($slugs))
+            // Wrap the raw column so a configured table prefix applies.
+            ->select('products.slug', 'plans.id as plan', 'plans.billing_period')->selectRaw('CAST('.DB::getQueryGrammar()->wrap('prices.price').' AS CHAR) AS price')->get();
+        foreach ($rows->groupBy(static fn ($r) => $r->slug.':'.$r->billing_period) as $matches) {
+            [$id, $action] = $slugs[$matches[0]->slug]; $term = (int) $matches[0]->billing_period;
+            if ($matches->count() !== 1 || !TermSupport::valid($term) || $action === 'transfer' && $term !== 1) { continue; }
+            try { $retail[$id][$action.':'.$term] = RetailLine::decimal($matches[0]->price); }
+            catch (\DomainException) { continue; }
+        }
+        return $retail;
+    }
+
     private function unsafeLinks(Product $product): bool
     {
         return DB::table('product_upgrades')->where('product_id', $product->id)->orWhere('upgrade_id', $product->id)->exists()

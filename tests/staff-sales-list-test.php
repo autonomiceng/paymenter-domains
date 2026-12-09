@@ -19,7 +19,7 @@ $ports->apply(new FactsObserved($binding,'com',new Facts(['register'=>[1,3],'ren
 $catalogue=Livewire::actingAs($actor)->test(\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::class,['account'=>$t->server_id])->assertSuccessful();
 expect($catalogue->instance()->getTableRecords()->contains('tld','com'),'The default sale list keeps a purchasable TLD');
 // The table's own cells say why a price is red or off: a registration below cost, and a term the registrar does not offer (it sells 1 and 3 years).
-DB::table('domains_prices')->where(['server_id'=>$t->server_id,'tld'=>'com','action'=>'register','term'=>1])->update(['retail'=>'1.00']);
+$native->product($t,'register')->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->update(['price'=>'1.00']);
 $cell=static fn(string $column)=>$catalogue->instance()->getTable()->getColumn($column)->record($catalogue->instance()->getTableRecords()->firstWhere('tld','com'));
 $catalogue->call('$refresh');same('This price is below registrar cost.',$cell('register_profit')->getTooltip(),'A below-cost registration says so in its Profit cell');
 $catalogue->set('years',2);

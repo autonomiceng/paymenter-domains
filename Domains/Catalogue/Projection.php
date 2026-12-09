@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{NativeActivationInformation, 
 /** One-way native projection. Caller owns native locks before server/account/policy/offer locks. */
 final class Projection
 {
-    public function __construct(private readonly NativeCatalogue $native, private readonly ?\Closure $feature = null) {}
+    public function __construct(private readonly NativeCatalogue $native) {}
 
     private static function productsFor(array $seeds): Builder
     {
@@ -28,7 +28,6 @@ final class Projection
         if ($actions === null || count($actions) !== self::productsFor([$tld])->count()) {
             throw new \DomainException('Invalid domain product mapping.');
         }
-        $retailUpgrade = $tld->catalogue_published_revision !== null && !OfferState::currentPublication($tld->catalogue_published_revision);
         $evidence = [];
         foreach ($actions as $name => $action) {
             $product = $action['product'];
@@ -39,7 +38,6 @@ final class Projection
             foreach ($action['plans'] as $years => $plan) {
                 $term = $prices[$name.':'.$years] ?? null;
                 if (!isset($term['after'])) { continue; }
-                if (!$retailUpgrade && !$term['available'] && ($term['reason'] ?? null) !== 'native_mapping_unavailable') { continue; }
                 if ($plan->prices->count() > 1) { throw new \DomainException('Duplicate domain price.'); }
                 $usd = $plan->prices->first();
                 if ($usd !== null) { self::priceDiffers($usd, $term['after']); }
@@ -73,7 +71,15 @@ final class Projection
         return [$category, $products];
     }
 
-    public function write(Tld $tld, Snapshot $snapshot, \DateTimeImmutable $now, array $locked, bool $retailUpgrade = false): void
+    /** The registration and transfer prices this offer currently sells at: its native plan prices. */
+    public function published(Tld $tld): array
+    { return NativeCatalogue::retail([$tld])[$tld->id]; }
+
+    /** Native plan prices are the one store of registration and transfer retail. The selected seller's offer, and
+     * any offer that already has products, keeps a priced plan for every published term, sold or not: readiness
+     * before processing, terms staff left off and the annual anchor of a longer minimum read it. A plan grants no
+     * sale; admission still uses the normal evaluator. */
+    public function write(Tld $tld, Snapshot $snapshot, array $locked): void
     {
         [$category, $products] = $locked; $byAction = [];
         // The batch locks all suffixes together. Publish only identities claimed by this offer's slug or marker.
@@ -84,17 +90,13 @@ final class Projection
             if (isset($byAction[$map['action']])) { throw new \DomainException('Duplicate domain product.'); }
             $byAction[$map['action']] = $product;
         }
-        $evaluator = new Evaluator;
         foreach (['register', 'transfer'] as $action) {
-            $available = [];
-            $featureReady = !$this->feature || ($this->feature)($snapshot->feed->binding(),$action) && ($this->feature)($snapshot->feed->binding(),'renew');
+            $published = [];
             foreach (TermSupport::publicYears($action) as $term) {
-                $q = new Query($snapshot->feed->binding(), [$tld->tld], $action, $term);
-                $decision = $evaluator->evaluate($snapshot, $q, Context::Public, $now);
-                if ($featureReady && $decision->available) { $available[$term] = $decision->retail; }
+                if (isset($snapshot->retail[$action.':'.$term])) { $published[$term] = $snapshot->retail[$action.':'.$term]; }
             }
             $product = $byAction[$action] ?? null;
-            if (!$product && !$available) { continue; }
+            if (!$product && (!$published || $snapshot->seller === null)) { continue; }
             if (!$product) {
                 $product = Product::create(['name' => ($action === 'register' ? 'Register .' : 'Transfer .').$tld->tld,
                     'slug' => NativeCatalogue::slug($tld, $action), 'category_id' => $category->id, 'server_id' => $tld->server_id,
@@ -107,17 +109,19 @@ final class Projection
             }
             NativeActivationInformation::initialize($product);
             if ($product->isDirty()) { $product->save(); }
-            foreach (array_unique([1, ...array_keys($available), ...$product->plans()->pluck('billing_period')->all()]) as $term) {
+            foreach (array_unique([1, ...array_keys($published), ...$product->plans()->pluck('billing_period')->all()]) as $term) {
                 $plans = $product->plans()->where('billing_period', $term)->get();
                 if ($plans->count() > 1) { throw new \DomainException('Duplicate domain plan.'); }
                 $plan = $plans->first(); $retained = $plan !== null;
                 $plan ??= $product->plans()->create(['name' => $term.' '.($term === 1 ? 'year' : 'years'),
                     'type' => 'recurring', 'billing_period' => $term, 'billing_unit' => 'year']);
                 $this->native->mapping($product, $plan);
-                // Rule upgrades project published retail into existing identities even while sales are
-                // paused. This grants no sale or new term; admission still uses the normal evaluator.
-                $retail = $available[$term] ?? ($retailUpgrade && $retained ? ($snapshot->retail[$action.':'.$term] ?? null) : null);
-                if ($retail === null) { continue; }
+                $retail = $published[$term] ?? null;
+                if ($retail === null) {
+                    // A priced term that publishes no price, such as one the registrar stopped offering, keeps its plan unpriced.
+                    if ($retained && isset($snapshot->costs[$action.':'.$term])) { $plan->prices()->where('currency_code', 'USD')->delete(); }
+                    continue;
+                }
                 $plan->sort = $term;
                 if ($plan->isDirty()) { $plan->save(); }
                 $rows = $plan->prices()->select('*')->selectRaw('CAST(price AS CHAR) AS price, CAST(setup_fee AS CHAR) AS setup_fee')->where('currency_code', 'USD')->get();

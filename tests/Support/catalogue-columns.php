@@ -37,3 +37,23 @@ function tldColumns(array $values,?\Paymenter\Extensions\Servers\Domains\Models\
     if(isset($values['max_years'])){$intent['longest']=(int)$values['max_years'];}
     return [...array_diff_key($values,array_flip($keys)),'catalogue_intent'=>$values['catalogue_intent']??json_encode($intent,JSON_THROW_ON_ERROR)];
 }
+/** Copy an offer's native registration and transfer products, plans and prices, the one store of their retail, to a
+ * cloned offer row. $to carries the clone's id, server_id, registrar_key and tld. */
+function copyNativeOffer(object $from,object $to): void
+{
+    $copy=static fn(object $row,array $values)=>array_diff_key([...(array)$row,...$values],['id'=>true]);
+    $slug=static fn(object $tld,string $action)=>\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($tld instanceof \Paymenter\Extensions\Servers\Domains\Models\Tld?$tld:(new \Paymenter\Extensions\Servers\Domains\Models\Tld)->forceFill((array)$tld),$action);
+    $morph=(new \App\Models\Product)->getMorphClass();
+    foreach(['register','transfer'] as $action){
+        foreach(\Illuminate\Support\Facades\DB::table('products')->where('slug',$slug($from,$action))->get() as $product){
+            $id=\Illuminate\Support\Facades\DB::table('products')->insertGetId($copy($product,['slug'=>$slug($to,$action),'server_id'=>$to->server_id]));
+            foreach(\Illuminate\Support\Facades\DB::table('settings')->where('settingable_type',$morph)->where('settingable_id',$product->id)->get() as $setting){
+                \Illuminate\Support\Facades\DB::table('settings')->insert($copy($setting,['settingable_id'=>$id,'value'=>match($setting->key){'domains_tld_id'=>(string)$to->id,'domains_registrar'=>$to->registrar_key,default=>$setting->value}]));
+            }
+            foreach(\Illuminate\Support\Facades\DB::table('plans')->where('priceable_type',$morph)->where('priceable_id',$product->id)->get() as $plan){
+                $plan2=\Illuminate\Support\Facades\DB::table('plans')->insertGetId($copy($plan,['priceable_id'=>$id]));
+                foreach(\Illuminate\Support\Facades\DB::table('prices')->where('plan_id',$plan->id)->get() as $price){\Illuminate\Support\Facades\DB::table('prices')->insert($copy($price,['plan_id'=>$plan2]));}
+            }
+        }
+    }
+}

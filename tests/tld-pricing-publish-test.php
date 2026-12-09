@@ -17,8 +17,11 @@ $writer=new class($native,$bindings,true) extends StaffSettingsWrites {
 };$writer->commands=$commands;
 $review=static fn(string $action,?int $tld)=>new Review($u->id,$t->server_id,$tld,$action,Review::ticket($u->id,$t->server_id,$tld,$action,Review::stamp($t->server_id,$tld)),'Synthetic reviewed price change');
 $rows=static fn(Tld $tld)=>Price::where(['server_id'=>$tld->server_id,'account_fingerprint'=>$tld->account_fingerprint,'tld'=>$tld->tld,'currency'=>'USD'])->orderBy('id')->get()->mapWithKeys(fn(Price $p)=>[$p->action.$p->term=>$p])->all();
-// The annual renewal publishes as the offer's retained renewal; every other term keeps its price on the row.
-$published=static function(Tld $tld,Price $p):?string{$v=$p->action==='renew'&&$p->term===1?$tld->fresh()->catalogue_retained_annual_retail:$p->retail;return $v===null?null:PriceCatalogue::retail((string)$v);};
+// The annual renewal publishes as the offer's retained renewal, registrations and transfers as their native plan prices.
+$published=static function(Tld $tld,Price $p)use($native):?string{
+    $v=$p->action==='renew'?($p->term===1?$tld->fresh()->catalogue_retained_annual_retail:null)
+        :$native->product($tld,$p->action)?->plans()->where('billing_period',$p->term)->first()?->prices()->where('currency_code','USD')->value('price');
+    return $v===null?null:PriceCatalogue::retail((string)$v);};
 $fields=static fn(array $rule)=>['mode'=>$rule['mode'],'markup'=>$rule['markup'],'round_up'=>$rule['round_up'],
     'fixed_register'=>$rule['fixed']['register'],'fixed_renew'=>$rule['fixed']['renew'],'fixed_transfer'=>$rule['fixed']['transfer']];
 // Privileged fixture drift targets the active intent; real staff changes below still use reviewed commands.
@@ -132,14 +135,14 @@ same($default,(new PricingRules)->defaultRule(),'Denied default save changes not
 Auth::setUser($u);
 // Staff may save pending intent without renewal cost; that intent cannot authorize a sale.
 $renew=$rows($t->fresh())['renew1'];$cost=costEvidence($renew);Price::whereKey($renew->id)->update([...costColumns(null)]);
-$beforeMissing=array_map(fn(Price $p)=>[$p->revision,$p->retail],$rows($t->fresh()));
+$beforeMissing=array_map(fn(Price $p)=>[$p->revision,$published($t,$p)],$rows($t->fresh()));
 $pending=$writer->run($review('override',$t->id),$fields($low),$now);
 same([], $pending['failed'],'Missing cost does not block recording pending staff intent');
 same($low,\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::own($t->fresh()),'Pending intent retains exactly the reviewed rule');
 $missingAfter=$rows($t->fresh());
-same($beforeMissing['renew1'],[$missingAfter['renew1']->revision,$missingAfter['renew1']->retail],'Missing renewal evidence preserves its exact retained revision and retail');
+same($beforeMissing['renew1'],[$missingAfter['renew1']->revision,$published($t,$missingAfter['renew1'])],'Missing renewal evidence preserves its exact retained revision and retail');
 foreach(['register1'=>'5.00','register3'=>null,'transfer1'=>'9.00'] as $key=>$retail){
-    same([$beforeMissing[$key][0]+1,$retail],[$missingAfter[$key]->revision,$missingAfter[$key]->retail===null?null:PriceCatalogue::retail($missingAfter[$key]->retail)],'Independent observed price is published exactly: '.$key);
+    same([$beforeMissing[$key][0]+1,$retail],[$missingAfter[$key]->revision,$published($t,$missingAfter[$key])],'Independent observed price is published exactly: '.$key);
 }
 $missingBinding=$bindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole());
 foreach(['register','transfer'] as $action){

@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Services\{CardFee, PricingRules};
 
-/** Registrar cost observations and the retail they publish, inside the offer writer's locks. */
+/** Registrar cost observations and the retail quoted from them, inside the offer writer's locks. */
 final class PriceWriter
 {
     /** Save newer costs from a feed; an equal observation must match the saved one exactly. */
@@ -52,15 +52,17 @@ final class PriceWriter
         return Pricing::publicationRule($tld, $default, $fee);
     }
 
-    /** Write retail for every readable saved cost; false keeps the offer closed for an unreadable own rule.
-     * The annual renewal price lives only on the offer as its retained annual retail, so its cost row keeps no retail. */
-    public function publish(Tld $tld, \DateTimeImmutable $now): bool
+    /** Quote retail for every readable saved cost and advance each cost row's revision, which fences sales quoted from
+     * it. Returns the registration and transfer prices for the native projection, their one store, or null for an
+     * unreadable own rule, which keeps the offer closed. The annual renewal price is kept as the offer's retained
+     * annual retail. */
+    public function publish(Tld $tld, \DateTimeImmutable $now): ?array
     {
         $rule = $this->rule($tld);
-        if ($rule === null) { return false; }
+        if ($rule === null) { return null; }
         $freshness = CatalogueFreshness::forAccount((int) $tld->server_id);
         $prices = OfferState::query('domains_prices')->where('server_id', $tld->server_id)->where('tld', $tld->tld)->where('currency', 'USD')->orderBy('id')->get();
-        $costs = $readable = [];
+        $costs = $readable = $published = [];
         foreach ($prices as $p) {
             if (($cost = OfferState::savedCost($p)) !== null) {
                 $cost = $freshness->cost($cost); $costs[$cost->key()] = $cost; $readable[$p->id] = true;
@@ -71,9 +73,10 @@ final class PriceWriter
             if (!isset($readable[$p->id])) { continue; }
             $cost = $costs[$p->action.':'.$p->term];
             [$retail, $annual] = Retail::publication($cost, $rule, $costs, $now, OfferState::money($tld->catalogue_retained_annual_retail, 2));
-            if ($cost->key() === 'renew:1') { $tld->catalogue_retained_annual_retail = $annual; $retail = null; }
-            DB::table('domains_prices')->where('id', $p->id)->update(['retail' => $retail, 'revision' => (int) $p->revision + 1]);
+            if ($cost->key() === 'renew:1') { $tld->catalogue_retained_annual_retail = $annual; }
+            elseif ($retail !== null && $cost->action !== 'renew') { $published[$cost->key()] = $retail; }
+            DB::table('domains_prices')->where('id', $p->id)->update(['revision' => (int) $p->revision + 1]);
         }
-        return true;
+        return $published;
     }
 }

@@ -15,7 +15,7 @@ $u=staffUser($permissions);Auth::setUser($u);$writer=new StaffSettingsWrites($na
 $review=static fn(string $action,?int $tld)=>new Review($u->id,$t->server_id,$tld,$action,Review::ticket($u->id,$t->server_id,$tld,$action,Review::stamp($t->server_id,$tld)),'Update prices for these TLDs');
 $fee=static fn(string $percent,string $fixed)=>pricingForm(fee:['percent'=>$percent,'fixed'=>$fixed]);
 $saved=static fn()=>collect(Review::historyRows(App\Models\Server::findOrFail($t->server_id)))->where('phase','completed')->reject(fn($r)=>str_starts_with($r['action'],'catalogue_'))->last();
-$rows=static fn()=>Price::where('server_id',$t->server_id)->orderBy('id')->get()->map(fn($p)=>[$p->id,$p->revision,$p->retail,costEvidence($p)])->all();
+$rows=static fn()=>Price::where('server_id',$t->server_id)->orderBy('id')->get()->map(fn($p)=>[$p->id,$p->revision,costEvidence($p)])->all();
 same(['percent'=>'2.90','fixed'=>'0.30'],CardFee::read(),'Default card fee');
 $oldRule=Pricing::rule($t);$before=$rows();
 same(['published'=>0,'failed'=>[],'skipped'=>[]],$writer->run(pricingReview($u->id),$fee('3.10','0.40'),$now),'Changing fee does not publish ordinary modes');
@@ -54,6 +54,9 @@ $writer->run(pricingReview($u->id),pricingForm($feeRule),$now);
 $writer->run($review('remove_override',$t->id),[],$now);
 $own=$t->fresh()->replicate();$own->fill(['tld'=>'net','catalogue_intent'=>OfferState::json([...OfferState::decode($own->catalogue_intent),'pricing_rule'=>PricingRule::DEFAULT])])->save();
 foreach(Price::where(['server_id'=>$t->server_id,'tld'=>'com'])->get() as $p){$copy=$p->replicate();$copy->tld='net';$copy->save();}
+// The same account sells .net, so its publications have native plans to hold their prices.
+DB::table('domains_sales_policies')->insert(['tld'=>'net','server_id'=>$t->server_id,'registrar_key'=>$t->registrar_key,'account_fingerprint'=>$t->account_fingerprint,
+    'register_enabled'=>true,'transfer_enabled'=>true,'revision'=>1,'created_at'=>$now,'updated_at'=>$now]);
 $ownRows=static fn()=>Price::where(['server_id'=>$t->server_id,'tld'=>'net'])->orderBy('id')->get()->map(fn($p)=>$p->getRawOriginal())->all();
 $ordinaryBefore=$ownRows();$followerBefore=$prices->current($t->server_id,$t->account_fingerprint,'com','register',1,'USD',$now);
 same(['published'=>2,'failed'=>[],'skipped'=>[]],$writer->run(pricingReview($u->id),$fee('20','2'),$now),'Default fee-mode followers republish on every account');

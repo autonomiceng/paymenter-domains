@@ -160,9 +160,18 @@ DB::table('domains_sales_policies')->insert([...$key,'revision'=>1,'register_ena
 foreach(['register','renew','transfer'] as $action){
     $cost=new Cost($action,1,true,'8.0000',Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,
         'offline_synthetic_setup',$now,$now->modify('+1 day'));
-    DB::table('domains_prices')->insert([...$key,'action'=>$action,'term'=>1,'currency'=>'USD','retail'=>'13.00',
+    DB::table('domains_prices')->insert([...$key,'action'=>$action,'term'=>1,'currency'=>'USD',
         'unit'=>'term_total','source'=>$cost->source,'observed_at'=>$now->format('Y-m-d H:i:s'),
         ...costColumns(OfferState::json(OfferState::encodeCost($cost)))]);
+}
+// Registration and transfer prices are published only as native plan prices.
+$tld=Paymenter\Extensions\Servers\Domains\Models\Tld::where($key)->sole();
+$category=App\Models\Category::firstOrCreate(['slug'=>'domains'],['name'=>'Domains','description'=>'Domains']);
+foreach(['register','transfer'] as $action){
+    $product=App\Models\Product::create(['name'=>$action.' .com','slug'=>Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($tld,$action),
+        'category_id'=>$category->id,'server_id'=>$server->id,'hidden'=>true,'stock'=>null,'per_user_limit'=>0,'allow_quantity'=>'separated']);
+    foreach(['domains_catalogue'=>'1','domains_tld_id'=>(string)$tld->id,'domains_action'=>$action,'domains_registrar'=>'namesilo'] as $setting=>$value){$product->settings()->create(['key'=>$setting,'value'=>$value,'type'=>'string','encrypted'=>false]);}
+    $product->plans()->create(['name'=>'1 year','type'=>'recurring','billing_period'=>1,'billing_unit'=>'year'])->prices()->create(['currency_code'=>'USD','price'=>'13.00','setup_fee'=>'0.00']);
 }
 // Isolate feature readiness from the separately tested Orders precondition; always restore Orders Off.
 DB::table('domains_accounts')->where('id',$a->id)->update(['processing_enabled'=>true]);

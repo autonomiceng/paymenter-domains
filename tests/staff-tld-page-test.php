@@ -91,7 +91,7 @@ expect(substr_count($text($page->html()),'Cost $')>=2,'Registration and renewal 
 // A choice with usable current terms describes the charge that is available when the change saves.
 $dialog=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$enom->id])->mountAction('seller')->call('$refresh');
 $sellerModal=$text($dialog->effects['partials']['action-modals.0']??'');
-$registerPrice='$'.PriceCatalogue::retail(Price::where(['server_id'=>$enom->server_id,'tld'=>'com','action'=>'register','term'=>1])->value('retail'));
+$registerPrice='$'.\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::retail([$enom])[$enom->id]['register:1'];
 expect(str_contains($sellerModal,State::ForSale->label())&&str_contains($sellerModal,$registerPrice),'Change registrar previews the available one-year charge');
 foreach(['For sale','Change registrar','More','Sales','Registrar for new orders','Existing domains stay with their registrar','Terms','1 to 3 years',
     'Price sync','Last updated','Oct 18, 2026','No update scheduled. Check Site setup on the Registrar account page, and the background worker.',
@@ -136,6 +136,7 @@ foreach([1,2] as $i){
     $binding=$extra[$i];
     App\Models\Server::whereKey($binding['server_id'])->update(['name'=>'<Extra & '.$i.'>']);
     $saved=$enom->getRawOriginal();unset($saved['id']);$detailTlds[]=DB::table('domains_tlds')->insertGetId([...$saved,...$binding]);
+    copyNativeOffer($enom,(object)[...$saved,...$binding,'id'=>end($detailTlds)]);
     foreach(Price::where('server_id',$enom->server_id)->get() as $price){$saved=$price->getRawOriginal();unset($saved['id']);$detailPrices[]=DB::table('domains_prices')->insertGetId([...$saved,...$binding]);}
 }
 [$detail,$fourAccounts]=$detailRead($grants);
@@ -147,10 +148,12 @@ $all=Paymenter\Extensions\Servers\Domains\Models\Tld::where('tld','com')->orderB
 foreach($all as $i=>$row){
     $saved=TldFacts::prices($row,$grants);$first=static fn($action)=>collect($saved)->where('action',$action)->sortBy('term')->first();
     // Each price carries the cost for the same action.
-    same((string)$first('register')['retail'],$detail[$i]['register']['value'],'Detail registration agrees with saved reader');
+    // An account that never sold the TLD has no native plan, so it has no published price to show.
+    $agrees=static fn(?string $retail,array $cell)=>$retail===null?$cell['money']===false:$retail===$cell['value'];
+    expect($agrees($first('register')['retail'],$detail[$i]['register']),'Detail registration agrees with saved reader');
     same(TldFacts::renewal($saved)['retail'],$detail[$i]['renew']['value'],'Detail renewal agrees with saved reader');
     same(TldFacts::renewal($saved)['cost'],$detail[$i]['renew']['cost'],'Detail renewal shows its own cost');
-    same((string)$first('transfer')['retail'],$detail[$i]['transfer']['value'],'Detail transfer agrees with saved reader');
+    expect($agrees($first('transfer')['retail'],$detail[$i]['transfer']),'Detail transfer agrees with saved reader');
     same(TldFacts::holders($row),$detail[$i]['holders'],'Detail values agree with saved reader');
 }
 $viewerGrants=Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants::current();

@@ -82,12 +82,12 @@ final readonly class ReadOffer implements \JsonSerializable
             && Offers::transferEnding($registrar, $tld, $savedEndings);
     }
 
-    /** Server-only native list fence; saved retail alone never grants a purchase. The annual renewal lists the
-     * offer's retained annual retail. */
+    /** Server-only list fence; published retail alone never grants a purchase. The annual renewal lists the offer's
+     * retained annual retail, and registrations and transfers their native plan price. */
     public function listedRetail(): ?string
     {
         if ($this->decision->action === 'renew' && $this->decision->term === 1) { return $this->snapshot?->retainedAnnualRetail; }
-        return OfferState::money($this->row?->retail, 2);
+        return $this->snapshot?->retail[$this->decision->action.':'.$this->decision->term] ?? null;
     }
 
     /** Staff display only: saved retail remains visible when the offer cannot be purchased. */

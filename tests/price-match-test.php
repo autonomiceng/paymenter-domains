@@ -32,31 +32,33 @@ DB::table('prices')->where('id', $annualPrice->id)->update(['price' => '0.01']);
 DB::table('prices')->where('id', $longPrice->id)->update(['setup_fee' => '1.00']);
 Log::spy();
 $before = DB::table('prices')->orderBy('id')->get()->toJson(); $calls = $reads->calls;
-same(1, $tester->execute([]), 'Amount and setup mismatches fail together');
-foreach (['net register 1y', 'net register 3y', 'catalogue USD', 'plan '.$annual->id, 'plan '.$long->id] as $text) {
-    expect(str_contains($tester->getDisplay(), $text), 'Command reports every mismatch with catalogue and plan: '.$text);
+same(1, $tester->execute([]), 'A setup fee fails the check');
+foreach (['net register 3y', 'catalogue USD', 'plan '.$long->id] as $text) {
+    expect(str_contains($tester->getDisplay(), $text), 'Command reports the mismatch with catalogue and plan: '.$text);
 }
+// The native plan price is the published price, so a lowered amount is a price below cost that closes the term.
+expect(!str_contains($tester->getDisplay(), 'net register 1y'), 'A native price below cost closes the term instead of failing the check');
 same($before, DB::table('prices')->orderBy('id')->get()->toJson(), 'Command does not repair prices');
 same($calls, $reads->calls, 'Command makes no provider reads');
 Log::shouldNotHaveReceived('warning');
-same([], $offers->display(['net']), 'Storefront hides both mismatched terms');
+same([], $offers->display(['net']), 'Storefront hides the setup fee term and the term below cost');
 $offers->display(['net']);
-Log::shouldHaveReceived('warning')->twice();
+Log::shouldHaveReceived('warning')->once();
 config(['domains.enom_writes.transfer'=>true]);
 $transferPrice=$native->product($tlds[0],'transfer')->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->sole();
 DB::table('prices')->where('id',$transferPrice->id)->update(['price'=>'0.01']);
-$offers->display(['net']);$offers->display(['net']);
-Log::shouldHaveReceived('warning')->with('Domain acquisition price mismatch; term hidden.',Mockery::on(fn($r)=>$r['action']==='transfer'&&$r['term']===1))->once();
+same([], $offers->display(['net']), 'A native transfer price below cost closes the transfer');
+Log::shouldNotHaveReceived('warning',['Domain acquisition price mismatch; term hidden.',Mockery::on(fn($r)=>$r['action']==='transfer')]);
 DB::table('prices')->where('id',$transferPrice->id)->update(['price'=>$transferPrice->price]);
 config(['domains.enom_writes.transfer'=>false]);
 $clock->instant = $now->modify('+13 hours');
 $offers->display(['net']);
-Log::shouldHaveReceived('warning')->times(5);
+Log::shouldHaveReceived('warning')->times(2);
 $clock->instant = $now;
 DB::table('prices')->where('id', $annualPrice->id)->update(['price' => $annualPrice->price]);
 DB::table('prices')->where('id', $longPrice->id)->update(['setup_fee' => '0.00']);
 // Diagnostic failures must still hide drift while returning the healthy sibling term.
-DB::table('prices')->where('id', $longPrice->id)->update(['price' => '0.01']);
+DB::table('prices')->where('id', $longPrice->id)->update(['setup_fee' => '1.00']);
 $cache = Cache::getFacadeRoot(); $log = Log::getFacadeRoot();
 foreach (['cache', 'logger'] as $failure) {
     $diagnosticCache = Mockery::mock();
@@ -77,18 +79,17 @@ foreach (['cache', 'logger'] as $failure) {
     $diagnosticCache->shouldHaveReceived('add')->once();
     if ($failure === 'logger') { $diagnosticLog->shouldHaveReceived('warning')->once(); }
 }
-DB::table('prices')->where('id', $longPrice->id)->update(['price' => $longPrice->price]);
-// Missing/duplicate plans and missing/duplicate USD rows must not disappear from the checked set.
+DB::table('prices')->where('id', $longPrice->id)->update(['setup_fee' => '0.00']);
+// A missing, duplicate or invalid plan or USD price publishes no price, so the term closes.
 foreach (['missing-plan', 'duplicate-plan', 'missing-price', 'duplicate-price', 'invalid-plan'] as $bad) {
     if ($bad === 'missing-plan') { DB::table('plans')->where('id', $long->id)->delete(); }
     if ($bad === 'duplicate-plan') { $copy = $long->getRawOriginal(); unset($copy['id']); DB::table('plans')->insert($copy); }
     if ($bad === 'missing-price') { DB::table('prices')->where('id', $longPrice->id)->delete(); }
     if ($bad === 'duplicate-price') { $copy = $longPrice->getRawOriginal(); unset($copy['id']); DB::table('prices')->insert($copy); }
     if ($bad === 'invalid-plan') { DB::table('plans')->where('id', $long->id)->update(['billing_unit' => 'month']); }
-    same(1, $tester->execute(['--json' => true]), $bad.' fails the command');
+    same(0, $tester->execute(['--json' => true]), $bad.' closes the term instead of failing the command');
     $rows = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
-    $failed = array_values(array_filter($rows, fn ($r) => $r['mismatch'] !== null));
-    same([3], array_column($failed, 'term'), $bad.' remains in the eligible set');
+    same([1], array_column(array_filter($rows, fn ($r) => $r['action'] === 'register'), 'term'), $bad.' leaves the eligible set');
     if ($bad === 'missing-plan') { DB::table('plans')->insert($long->getRawOriginal()); }
     if ($bad === 'duplicate-plan') { DB::table('plans')->where('priceable_id', $product->id)->where('billing_period', 3)->where('id', '!=', $long->id)->delete(); }
     if ($bad === 'missing-price') { DB::table('prices')->insert($longPrice->getRawOriginal()); }
@@ -104,12 +105,12 @@ foreach (DB::table('domains_prices')->where('server_id', $b->serverId)->where('t
 $q = new Query($b, ['org'], 'register');
 $ports->apply(Edit::seller($b, 'org', ['register']), $ports->readOffers($q, Context::Staff)[0]->revision);
 $orgPrice = $native->product($org, 'register')->plans()->where('billing_period', 3)->sole()->prices()->where('currency_code', 'USD')->sole();
-DB::table('prices')->where('id', $orgPrice->id)->update(['price' => '0.01']);
+DB::table('prices')->where('id', $orgPrice->id)->update(['setup_fee' => '1.00']);
 $costs = DB::table('domains_prices')->where('server_id', $b->serverId)->where('tld', 'net')->get()->map(fn($p)=>OfferState::decode(costEvidence($p)))->all();
 DB::table('domains_accounts')->where(['server_id' => $b->serverId])->update(['offer_work' => OfferState::json(['feed_due' => $now->getTimestamp() + 86400,
         'pending' => [['tld' => 'net', 'costs' => $costs]]])]);
-// Force a native update, then simulate drift left after Writer/Projection finishes the buffered row.
-DB::table('prices')->where('id', $longPrice->id)->update(['price' => '0.01']);
+// Leave a setup fee drift, then simulate drift left after Writer/Projection finishes the buffered row.
+DB::table('prices')->where('id', $longPrice->id)->update(['setup_fee' => '1.00']);
 DB::statement('CREATE TRIGGER drift_native_price AFTER UPDATE ON prices WHEN NEW.id = '.$longPrice->id.
     " BEGIN UPDATE prices SET setup_fee = '1.00' WHERE id = NEW.id; END");
 $feedCalls = 0;
@@ -123,7 +124,7 @@ Log::shouldHaveReceived('warning')->with('Domain acquisition price mismatch afte
 Log::shouldNotHaveReceived('warning',['Domain acquisition price mismatch after catalogue publication.',Mockery::on(fn($row)=>$row['tld']==='org')]);
 same($calls, $reads->calls, 'End-of-publication check makes no provider calls');
 same(0, $feedCalls, 'Buffered publication and its check never resolve another provider feed');
-same('0.01', number_format((float) $orgPrice->fresh()->price, 2, '.', ''), 'Untouched ending remains unchanged');
+same('1.00', number_format((float) $orgPrice->fresh()->setup_fee, 2, '.', ''), 'Untouched ending remains unchanged');
 // A real touched publication must retain its result and saved queue state when its warning fails.
 $clock->instant = $now->modify('+1 minute');
 $publicationCosts = array_map(static fn ($cost) => [...$cost,
@@ -151,14 +152,12 @@ same(null, $saved->offer_claim, 'Publication logger failure preserves the releas
 same(0, (int) $saved->offer_lease, 'Publication logger failure preserves the released lease');
 expect(!isset($savedWork['local_failure']), 'Publication logger failure does not record a feed failure');
 expect($tlds[0]->fresh()->catalogue_revision > $beforePublication, 'A new feed observation was really committed');
-$publishedRetail = DB::table('domains_prices')->where(['server_id' => $b->serverId, 'tld' => 'net',
-    'action' => 'register', 'term' => 3])->value('retail');
-same(number_format((float) $publishedRetail, 2, '.', ''),
-    number_format((float) $longPrice->fresh()->price, 2, '.', ''), 'The touched native price was really published');
+same(number_format((float) $longPrice->price, 2, '.', ''),
+    number_format((float) $longPrice->fresh()->price, 2, '.', ''), 'The touched native price was really published over the drifted amount');
 same(0, $feedCalls, 'Publication logger failure never starts another provider feed');
 DB::statement('DROP TRIGGER drift_native_price');
 DB::table('prices')->where('id', $longPrice->id)->update(['setup_fee' => '0.00']);
-DB::table('prices')->where('id', $orgPrice->id)->update(['price' => $orgPrice->price]);
+DB::table('prices')->where('id', $orgPrice->id)->update(['setup_fee' => '0.00']);
 config(['domains.enom_writes.registration' => false]);
 DB::table('prices')->where('id', $longPrice->id)->update(['price' => '0.01']);
 same(0, $tester->execute(['--json' => true]), 'Closed acquisition terms are excluded');

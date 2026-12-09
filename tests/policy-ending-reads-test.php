@@ -143,7 +143,9 @@ nativeFixtureCases([
         $product->plans()->where('billing_period', 1)->sole()->prices()->where('currency_code', 'USD')->update(['price' => '99.00']);
         $r = $request(); $key = FormKeys::issue($r, 'order:changed-placeholder.com');
         $response = $controller->order($request(['domain' => 'changed-placeholder.com', 'action' => 'register', 'term' => '1', 'quoted_total' => '780', '_request_key' => $key]));
-        same(route('domains.domains.search', ['name' => 'changed-placeholder.com']), $response->getTargetUrl(), 'Order refuses a changed authoritative price inside display TTL');
+        // The native plan price is the published price, so the quoted total no longer matches it.
+        same(route('domains.domains.search', ['name' => 'changed-placeholder.com', 'term' => 1]), $response->getTargetUrl(), 'Order refuses a changed authoritative price inside display TTL');
+        same(\Paymenter\Extensions\Servers\Domains\Services\CartAdmission::QUOTE_CHANGED, session('domains_notice'), 'The customer is told the price changed');
     },
     'warm' => static function () use ($pin, $fill, $measure, $store): void {
         $pin();

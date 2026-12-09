@@ -23,19 +23,26 @@ $facts=\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::attach('com'
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::encodeFacts($facts)]);
 $t->refresh();$original=$t->getRawOriginal();
 $factAuthority=hash('sha256',OfferState::json(\Paymenter\Extensions\Servers\Domains\Catalogue\TermSupport::evidence($binding,'com')));
-$priceRows=DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->get();
+$priceRows=DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->get();$nativeRows=DB::table('prices')->get();
 $policy=(array)DB::table('domains_sales_policies')->where('tld','com')->first();
 $defaults=DB::table('domains_accounts')->where('server_id',$binding->serverId)->value('catalogue_defaults');
 $queue=DB::table('domains_accounts')->where('server_id',$binding->serverId);
-$reset=static function()use($t,$original,$priceRows,$queue,$policy,$defaults,$binding,&$readable):void {
+$reset=static function()use($t,$original,$priceRows,$nativeRows,$queue,$policy,$defaults,$binding,&$readable):void {
     $readable=true;\App\Models\Server::whereKey($binding->serverId)->update(['enabled'=>true]);
     DB::table('domains_sales_policies')->where('tld','com')->update($policy);
     DB::table('domains_accounts')->where('server_id',$binding->serverId)->update(['catalogue_defaults'=>$defaults]);
     DB::table('domains_tlds')->where('id',$t->id)->update($original);
     foreach($priceRows as $price){DB::table('domains_prices')->updateOrInsert(['id'=>$price->id],(array)$price);}
+    foreach($nativeRows as $price){DB::table('prices')->updateOrInsert(['id'=>$price->id],(array)$price);}
     $queue->update(['offer_work'=>'{}','offer_feed_succeeded_at'=>null,'offer_feed_failure'=>null,'offer_lease'=>0]);
 };
-$clearPrice=static fn()=>DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->where('action','register')->update(['retail'=>null]);
+// Registration and transfer retail is published only as the native plan prices; null removes them.
+$nativePrice=static function(string $action,?string $price)use($t):void{
+    $products=DB::table('products')->where('slug',\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::slug($t,$action))->pluck('id');
+    $prices=DB::table('prices')->whereIn('plan_id',DB::table('plans')->whereIn('priceable_id',$products)->pluck('id'));
+    $price===null?$prices->delete():$prices->update(['price'=>$price]);
+};
+$clearPrice=static fn()=>$nativePrice('register',null);
 function nextTable(): array
 {
     global $source,$binding;
@@ -56,7 +63,7 @@ $nextCheck=static fn(int $at):string=>Sheet::moment($at,'Next check')->toHtml().
 $html=static fn(mixed $next):mixed=>$next instanceof \Illuminate\Contracts\Support\Htmlable?$next->toHtml():$next;
 try {
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null]);
-DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->where('action','register')->update(['retail'=>null]);
+$nativePrice('register',null);
 [$table,$row]=nextTable();$cell=$table->cell($row,'register','price');
 same('Checking',$cell['text'],'Missing facts queue their own read rather than asking staff to sync');
 same('gray',$cell['tone'],'Automatic work is a waiting state');
@@ -98,8 +105,8 @@ DB::table('domains_sales_policies')->where('tld','com')->update(['updated_at'=>$
 
 } catch (Throwable $error) {$failures[]='Case 3: '.$error->getMessage();}
 try {
-$reset();$clearPrice();
-DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->where('action','register')->update(['retail'=>'0.00']);
+$reset();
+$nativePrice('register','0.00');
 $intent=OfferState::decode($original['catalogue_intent']);$intent['transfers']=false;DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>OfferState::json($intent)]);
 [$table,$row]=nextTable();$status=$table->status($row);
 same('Set a positive registration price in Edit prices on .com.',$status['next'],'A saved zero price names the staff choice and its page');same('tld',$status['open'],'The staff price choice links to the TLD page');
@@ -144,6 +151,7 @@ DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>null])
 $queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['unsupported'=>true,'authority'=>$factAuthority,'due_at'=>null]]])]);
 [$table,$row]=nextTable();same('Checking',$table->cell($row,'register','price')['text'],'Even without a facts reader, the system fills prices before asking staff');
 foreach($priceRows as $price){DB::table('domains_prices')->where('id',$price->id)->update((array)$price);}
+foreach($nativeRows as $price){DB::table('prices')->updateOrInsert(['id'=>$price->id],(array)$price);}
 [$table,$row]=nextTable();same('Ask the registrar to confirm terms for .com.',$table->status($row)['next'],'A missing facts reader gives a specific human step after prices are filled');
 
 } catch (Throwable $error) {$failures[]='Case 10: '.$error->getMessage();}
@@ -186,6 +194,7 @@ $reset();$clearPrice();
 $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
 [$table,$row]=nextTable();same('Checking',$table->cell($row,'register','price')['text'],'The system fills missing prices before asking about known registrar requirements');
 foreach($priceRows as $price){DB::table('domains_prices')->where('id',$price->id)->update((array)$price);}
+foreach($nativeRows as $price){DB::table('prices')->updateOrInsert(['id'=>$price->id],(array)$price);}
 [$table,$row]=nextTable();same('This registrar needs nameservers at registration for .com. Use Change registrar to sell it through another account.',$table->status($row)['next'],'The requirements step names exactly what to ask after prices are filled');
 $public=$ports->readOffers(new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($binding,['com'],'register'),\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Public)[0];same('unavailable',$public->reason,'Customers keep the generic public decision without staff reasons');
 } catch (Throwable $error) {$failures[]='Requirements: '.$error->getMessage();}
@@ -225,7 +234,7 @@ try {
     same($detail['sales']['reason'],$table->status($pageRows[0])['next'],'Missing terms cannot replace the saved seller decision');
 
     $reset();
-    DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->where('action','transfer')->update(['retail'=>null]);
+    $nativePrice('transfer',null);
     $beforeQueue=$queue->value('offer_work');
     $sales=\Livewire\Livewire::actingAs($actor)->withQueryParams(['account'=>$binding->serverId])
         ->test(NextStepStaffPage::class,['allTlds'=>true])->assertCountTableRecords(1);
@@ -302,7 +311,7 @@ case 'registrar requirements':
     $next='This registrar needs nameservers at registration for .com. Use Change registrar to sell it through another account.';$open='tld';
     $url=$detailUrl;break;
 case 'price choice':
-    DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->where('action','register')->update(['retail'=>'0.00']);
+    $nativePrice('register','0.00');
     $next='Set a positive registration price in Edit prices on .com.';$open='tld';
     $url=$detailUrl;break;
 }
@@ -338,7 +347,7 @@ try {
 $reset();
 $intent=OfferState::decode($original['catalogue_intent']);$intent['stops']=['register'];
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_intent'=>OfferState::json($intent)]);
-DB::table('domains_prices')->where('server_id',$binding->serverId)->where('tld','com')->where('action','transfer')->update(['retail'=>'0.00']);
+$nativePrice('transfer','0.00');
 $actor->role()->first()->update(['permissions'=>array_keys(Staff::permissions())]);
 [$table,$row]=nextTable();$status=$table->status($row);
 same('Set a positive transfer price in Edit prices on .com.',$status['next'],'Stopped registration keeps the active transfer repair step');

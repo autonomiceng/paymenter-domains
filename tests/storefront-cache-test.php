@@ -24,11 +24,11 @@ DB::transaction(fn()=>$t->refresh()->update(['catalogue_revision'=>(int)$t->cata
 same([],$storefront->endings(),'Committed pending offer revision withdraws cached public rows');
 $q=new Query($binding,['com'],'register');$ports->apply(Edit::republish($binding,'com'),offerCommerceAsStaff(static fn () => $ports->readOffers($q,Context::Staff)[0]->revision));
 same($healthy,$storefront->endings(),'Real active publication restores next display');
-// An unrevisioned native edit is display-only until TTL; it cannot change authoritative cart pricing.
+// The native plan price is the published price; a raw edit of it shows after the display TTL.
 $product=$native->product($t->fresh(),'register');$price=$product->plans()->where('billing_period',1)->sole()->prices()->sole();
 $raw=$price->getRawOriginal('price');DB::table('prices')->where('id',$price->id)->update(['price'=>'99.00']);
 $clock->instant=$now->modify('+29 seconds');same($healthy,$storefront->endings(),'Native edit may lag for less than thirty seconds');
-$clock->instant=$now->modify('+30 seconds');$expired=$storefront->endings();same([3],$expired[0]['terms'],'Exact TTL expiry removes only the corrupt native term');same(null,$expired[0]['register'],'Corrupt annual mapping has no public annual price');same(null,$expired[0]['price'],'Annual display does not invent a price from a longer term');
+$clock->instant=$now->modify('+30 seconds');$expired=$storefront->endings();same($healthy[0]['terms'],$expired[0]['terms'],'Exact TTL expiry keeps the same terms');expect($expired[0]['register']!==$healthy[0]['register']&&str_contains((string)$expired[0]['register'],'99.00'),'Exact TTL expiry shows the stored native price');
 DB::table('prices')->where('id',$price->id)->update(['price'=>$raw]);$clock->instant=$now->modify('+60 seconds');
 same($healthy,$storefront->endings(),'Next display rechecks repaired native price');
 $root=Cache::getFacadeRoot();$committed=false;Cache::swap(new class(new Illuminate\Cache\ArrayStore) extends Illuminate\Cache\Repository {

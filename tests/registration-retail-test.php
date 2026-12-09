@@ -43,8 +43,6 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         $oldTotals = [1 => '17.99', 2 => '21.98', 5 => '54.95', 10 => '109.90'];
         $product = $native->product($tlds[0], 'register');
         foreach ($oldTotals as $years => $total) {
-            DB::table('domains_prices')->where('server_id', $binding->serverId)->where('tld', 'example.net')
-                ->where('action', 'register')->where('term', $years)->update(['retail' => $total]);
             $product->plans()->where('billing_period', $years)->sole()->prices()->where('currency_code', 'USD')->update(['price' => $total]);
         }
         $nativeTotals = static function () use ($product, $expected): array {
@@ -75,10 +73,6 @@ foreach (['markup_percent', 'fixed'] as $mode) {
         // Check before synthetic fixture ports or a later edit can repair the installed publication.
         Illuminate\Support\Once::flush();
         same($expected, $nativeTotals(), 'Upgrade republishes the native amounts the storefront compares: '.json_encode($nativeTotals()));
-        foreach ($expected as $years => $total) {
-            same($total, number_format((float) DB::table('domains_prices')->where('server_id', $binding->serverId)
-                ->where('tld', 'example.net')->where('action', 'register')->where('term', $years)->sole()->retail, 2, '.', ''), 'Upgrade publishes matching Domains retail '.$years);
-        }
         same($nativeIds, $product->plans()->orderBy('id')->pluck('id')->all(), 'Upgrade preserves native plan identities');
         same($priceIds, DB::table('prices')->whereIn('plan_id', $nativeIds)->orderBy('id')->pluck('id')->all(), 'Upgrade preserves native price identities');
         same($evidence, DB::table('domains_prices')->orderBy('id')->get()->mapWithKeys(fn($p)=>[$p->id=>costEvidence($p)])->all(), 'Upgrade preserves saved cost evidence and its age');

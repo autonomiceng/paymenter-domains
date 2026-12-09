@@ -80,6 +80,7 @@ final readonly class SalesSetupDraft
             ($this->ruleFields['mode'] ?? null) === 'markup_fee_percent' ? $fee : CardFee::NONE) : null;
         $groups = Tld::whereIn('tld', $this->suffixes)->orderBy('id')->get();
         $native = app(NativeCatalogue::class)->displayBatch($groups->all());
+        $retail = NativeCatalogue::retail($groups);
         $prices = OfferState::query('domains_prices')->whereIn('tld', $this->suffixes)->orderBy('id')->get();
         $policies = DB::table('domains_sales_policies')->whereIn('tld', $this->suffixes)->orderBy('tld')->get()->keyBy('tld');
         $evidence = [$staffStamp, $this->serverId, $this->suffixes, $this->actions, $this->longest, $this->pricing, $rule,
@@ -134,7 +135,7 @@ final readonly class SalesSetupDraft
             if ($old && isset($readiness[$oldId])) {
                 try {
                     $oldSnapshot = $this->snapshot($bindings[$oldId], $old, $accounts[$oldId], $policy,
-                        $prices[$oldId.':'.$name] ?? collect(), $freshness[$oldId]);
+                        $prices[$oldId.':'.$name] ?? collect(), $retail[$old->id], $freshness[$oldId]);
                     foreach ($this->terms($oldSnapshot, $readiness[$oldId], $now, $native[$old->id] ?? []) as $key => $term) {
                         if ($key !== 'renew:1' && $term['available']) { $row['previous_sales'][$key] = $term['retail']; }
                     }
@@ -153,7 +154,7 @@ final readonly class SalesSetupDraft
                     throw new \DomainException($availability === SellerAvailability::UNREADABLE ? 'Seller price unreadable.' : 'Seller price missing.');
                 }
                 $source = $prices[$this->serverId.':'.$name] ?? collect();
-                $before = $this->snapshot($binding, $t, $account, $policy, $source, $freshness[$this->serverId]);
+                $before = $this->snapshot($binding, $t, $account, $policy, $source, $retail[$t->id], $freshness[$this->serverId]);
                 $evidence[] = [$name, $before->facts?->fresh($now), array_map(static fn ($c) => $c->fresh($now), $before->costs)];
                 if ($before->hidden) { throw new \DomainException('This TLD is hidden.'); }
                 $intent = $before->intent->forSeller($this->actions, get_object_vars($before->intent));
@@ -210,14 +211,14 @@ final readonly class SalesSetupDraft
             'entries' => $entries, 'binding' => $binding];
     }
 
-    private function snapshot(AccountBinding $binding, Tld $t, Account $account, ?object $policy, Collection $prices, CatalogueFreshness $freshness): Snapshot
+    private function snapshot(AccountBinding $binding, Tld $t, Account $account, ?object $policy, Collection $prices, array $retail, CatalogueFreshness $freshness): Snapshot
     {
         foreach ([$t, ...$prices] as $p) {
             if ($p->account_fingerprint !== $binding->fingerprint || $p->registrar_key !== $binding->registrarKey) {
                 throw new \DomainException('Offer or price binding changed.');
             }
         }
-        return OfferState::snapshot($binding, $t, self::defaults($account, $t, $policy), $policy, $prices, true, freshness: $freshness);
+        return OfferState::snapshot($binding, $t, self::defaults($account, $t, $policy), $policy, $prices, $retail, true, freshness: $freshness);
     }
 
     private static function defaults(Account $account, Tld $offer, ?object $policy): array
@@ -232,14 +233,11 @@ final readonly class SalesSetupDraft
         }
     }
 
-    /** A displaced seller writes a native price only for a retained plan during a rule upgrade. */
+    /** A displaced seller republishes its existing native plans at fresh quotes. */
     private function outgoingPrices(Tld $offer, Account $account, Collection $source, ?object $policy,
         CatalogueFreshness $freshness, array $defaultRule, array $fee, \DateTimeImmutable $now): array
     {
         self::defaults($account, $offer, $policy);
-        if ($offer->catalogue_published_revision === null || OfferState::currentPublication($offer->catalogue_published_revision)) {
-            return [];
-        }
         $rule = Pricing::publicationRule($offer, $defaultRule, $fee);
         if ($rule === null) { return []; }
         $costs = [];
@@ -282,12 +280,11 @@ final readonly class SalesSetupDraft
         $quotes = [];
         foreach ($before->costs as $key => $cost) {
             [$retail, $annual] = Retail::publication($cost, $effective, $before->costs, $now, $annual);
-            if ($retail !== null) { $quotes[$key] = $retail; }
+            if ($retail !== null && $cost->action !== 'renew') { $quotes[$key] = $retail; }
         }
         // Publication keeps the retained annual renewal unless the pricing rule changes, and the annual renewal sells
         // at that retained price.
         $retained = $changedRule ? $annual : $before->retainedAnnualRetail;
-        unset($quotes['renew:1']);
         if (isset($before->costs['renew:1']) && $retained !== null) { $quotes['renew:1'] = $retained; }
         // Explicit price publication can still be due when the stored pricing rule already matches.
         $pendingPrice = $this->pricing !== 'keep' && (!$before->publishedRevision?->matches($before->revision)
@@ -335,7 +332,7 @@ final readonly class SalesSetupDraft
                     if ($native !== null && $reason === null) {
                         $product = $native[$action]['product'] ?? null;
                         $plan = $native[$action]['plans'][$term] ?? null;
-                        if (AcquisitionOffers::nativePriceMismatch($product, $plan, $retail) !== null) {
+                        if (AcquisitionOffers::nativePriceMismatch($product, $plan) !== null) {
                             $reason = $plan !== null && $product->stock === null && $plan->prices->count() <= 1
                                 ? 'native_price_mismatch' : 'native_mapping_unavailable';
                             if ($reason === 'native_price_mismatch' && ($usd = $plan->prices->first())) {
