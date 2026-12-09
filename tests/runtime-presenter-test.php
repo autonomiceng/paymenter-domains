@@ -73,12 +73,12 @@ expect(\Paymenter\Extensions\Servers\Domains\Support\DemoData::is(\Paymenter\Ext
 $offer=Fixtures::seedOffer($demoServer->id,'net',['retail'=>'15.99']);same(['net','15.99'],[$offer['ending'],$offer['retail']],'Demo offer keeps its retail');
 $fixtureProduct=$native->product($tlds[1],'register');$fixtureOrder=\App\Models\Order::withoutEvents(fn()=>\App\Models\Order::create(['user_id'=>$user->id,'currency_code'=>'USD']));
 $fixtureService=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$fixtureProduct->id,'plan_id'=>$native->annualPlan($fixtureProduct)->id,'quantity'=>1,'price'=>'10.40','currency_code'=>'USD','status'=>'active']));
-\App\Models\Property::withoutEvents(fn()=>$fixtureService->properties()->create(['key'=>'domain','value'=>'consumer-fixture.com']));
+\App\Models\Property::withoutEvents(fn()=>$fixtureService->properties()->create(['key'=>'domain','value'=>'consumer-placeholder.com']));
 $holding=Fixtures::seedHolding($fixtureService->id,'expiring');$request=Fixtures::seedRequest($holding['holding'],'held');
 same(['held','configuration_unavailable'],[$request['state'],$request['safe_code']],'Held demo request seeded');
 same(['request'=>$request['request'],'state'=>'succeeded'],Fixtures::complete($request['request'],'succeeded'),'Open demo request completes');
 $again=Fixtures::seedRequest($holding['holding'],'held');same([$request['request'],'succeeded'],[$again['request'],$again['state']],'A repeated seed returns the request as it is now');
-$seen=Fixtures::inspect(['users'=>[$user->id],'names'=>['consumer-fixture.com'],'servers'=>[$demoServer->id,(int)$tlds[1]->server_id]]);
+$seen=Fixtures::inspect(['users'=>[$user->id],'names'=>['consumer-placeholder.com'],'servers'=>[$demoServer->id,(int)$tlds[1]->server_id]]);
 same([$holding['holding'],'active',$clock->now()->modify('+10 days')->format('Y-m-d'),true,[[$request['request'],'transfer','succeeded']]],
     [$seen['holdings'][0]['holding'],$seen['holdings'][0]['status'],$seen['holdings'][0]['expires'],$seen['holdings'][0]['demo'],array_map(fn($r)=>[$r['request'],$r['action'],$r['state']],$seen['holdings'][0]['requests'])],'Inspect reports the fixture outcome');
 same([[$demoServer->id,'net']],array_values(array_filter(array_map(fn($o)=>[$o['server_id'],$o['ending']],$seen['offers']),fn($o)=>$o[0]===$demoServer->id)),'Inspect reports the demo offer');
@@ -102,7 +102,7 @@ try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],
 DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$status]);
 $contained=DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));
 same(['cancelled',$contained['digest']],[$op->fresh()->state,Fixtures::lifecycleSnapshot($scope)['digest']],'Contained request is cancelled and the new digest matches');
-try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-fixture.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
-$removed=DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$user->id],'names'=>['consumer-fixture.com']]));
-same([1,1,[]],[$removed['holdings'],$removed['requests'],Fixtures::inspect(['names'=>['consumer-fixture.com']])['holdings']],'Cleanup removes the fixture holding and its request');
+try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-placeholder.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
+$removed=DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$user->id],'names'=>['consumer-placeholder.com']]));
+same([1,1,[]],[$removed['holdings'],$removed['requests'],Fixtures::inspect(['names'=>['consumer-placeholder.com']])['holdings']],'Cleanup removes the fixture holding and its request');
 echo "Installed paired native checkout, held status, service/batch/invoice DTO and foreign-owner refusal passed.\n";$nativeSuccessful=true;
