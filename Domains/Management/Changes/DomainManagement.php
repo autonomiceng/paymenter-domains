@@ -103,12 +103,12 @@ final class DomainManagement
                 $facts = $op->managementAttempt()?->facts;
                 if ($facts?->reading($this->clock->now())) { return $op; }
                 if ($facts?->current && !$facts->sealed()) { $this->attempts->stop($op, $facts->token); }
-                Operations::apply($op, OperationEvent::Expire, ['safe_code'=>'management_unconfirmed', ...($facts ? [] : ['lease_expires_at'=>null])],
+                Operations::apply($op, OperationEvent::Expire, ['safe_code'=>'management_unconfirmed'],
                     $facts?->sealed() ? 'uncertain' : 'held');
                 ManagementEvidence::finishExhausted($op, $this->clock->now());
             } elseif (!$expire && ManagementEvidence::recoverable($op)) {
                 $history = $op->managementAttempt()->deferrals;
-                $last = $history ? new \DateTimeImmutable(end($history)) : $op->started_at;
+                $last = $history ? new \DateTimeImmutable(end($history)) : $op->managementAttemptFacts()?->claimedAt;
                 if ($last && $last <= $this->clock->now()->modify('-15 minutes')) {
                     $this->attempts->restoreDeferred($op);
                     Operations::apply($op, OperationEvent::Release, ['safe_code'=>'management_deferred']);

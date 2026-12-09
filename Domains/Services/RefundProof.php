@@ -33,7 +33,7 @@ final class RefundProof
     /** Exact proof coordinates for a sent purchase return. Native funding and once-only checks still apply. */
     public static function purchaseReturn(Operation $op, Domain $d): ?array
     {
-        if ($op->acquisitionStepAbsent() || $op->state !== 'rejected' || $op->lease_expires_at !== null
+        if ($op->acquisitionStepAbsent() || $op->state !== 'rejected'
             || !in_array($op->safe_code, [RegistrationRefusals::CODE, TransferRejections::CODE, 'refund_approved'], true)
             || $op->domain_id !== $d->id || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id
             || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
@@ -86,11 +86,11 @@ final class RefundProof
         if (PrivacyRetirement::safe($op, $d)) { return null; }
 
         $m = $op->managementAttempt();
-        if (!$m?->recorded() && $op->started_at === null && $op->request_fingerprint === null && !array_intersect_key($f, ['claim' => true, 'seal' => true])) {
+        if (!$m?->recorded() && !array_intersect_key($f, ['claim' => true, 'seal' => true])) {
             return null;
         }
         if ($m?->claimed() && (count($m->deferrals) > ManagementEvidence::DEFERRAL_LIMIT
-            || !$op->started_at || $op->request_fingerprint !== null || !in_array($op->safe_code, ['management_unconfirmed', 'refund_approved'], true))) {
+            || $m->facts->claimedAt === null || !in_array($op->safe_code, ['management_unconfirmed', 'refund_approved'], true))) {
             throw new \DomainException('Unknown privacy claim.');
         }
         if (!$m?->claimed() || !$m->unsealed() || $m->sendState() !== SendState::DefinitelyUnsent || $m->terminal !== null
@@ -118,7 +118,7 @@ final class RefundProof
         if (!in_array($op->action, ['register', 'renew', 'transfer', 'privacy_purchase', 'privacy_renew'], true) || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
             || $op->server_id !== $d->server_id || $op->registrar_key !== $d->registrar_key || $op->account_fingerprint !== $d->account_fingerprint
             || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation
-            || $op->provider_order_id !== null || $op->confirmed_expires_at !== null || (!$purchase && $op->lease_expires_at !== null)
+            || $op->provider_order_id !== null || $op->confirmed_expires_at !== null || (!$purchase && Operations::worker($op) !== null)
             || array_diff(array_keys($c), ['estimated', 'currency', 'unit'])
             || array_diff(array_keys($f), [...($purchase ? [] : ['claim', 'seal']), 'refund_authorization', 'refund', 'waiver_note', 'waiver_minor', 'dispute_holds', 'released', 'financial_adjustments', ...($lateCredits ? ['late_credits'] : [])])
             || array_key_exists('dispatch_attempted_at', $policy)) { throw new \DomainException('Refund lacks definitely-unsent proof.'); }
@@ -140,7 +140,7 @@ final class RefundProof
             throw new \DomainException('Foreign terminal proof.');
         }
         if ($r->unsealed()) {
-            if ($op->started_at !== null || $op->request_fingerprint !== null || array_key_exists('claim', $f) || array_key_exists('seal', $f)) { throw new \DomainException('Unknown attempt identity.'); }
+            if (array_key_exists('claim', $f) || array_key_exists('seal', $f)) { throw new \DomainException('Unknown attempt identity.'); }
             return;
         }
         $seal = $f['seal'] ?? null;
@@ -156,7 +156,7 @@ final class RefundProof
         }
         $claimKey = $r->claimKey();
         if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved'], true) || !$r->locallyRefused() || $r->reply() !== self::REFUSAL
-            || !is_string($claimKey) || !preg_match('/^[a-f0-9]{32}$/D', $claimKey) || $r->claimedAt() === null || $r->requestDigest() === null
+            || !is_string($claimKey) || !preg_match('/^[a-f0-9]{32}$/D', $claimKey) || $r->requestDigest() === null
             || $r->sentAt() === null || $r->authorizedCost() === null || !in_array($r->mode(), ['ordinary', 'grace'], true) || !$funded) {
             throw new \DomainException('Sealed attempt is not proven prewire refusal.');
         }

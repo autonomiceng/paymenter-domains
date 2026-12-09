@@ -44,7 +44,7 @@ final class OperationReconciliation
             try {
                 $sealed = AcquisitionAttempt::of((int) $op->id, $op->action, true);
                 if (!$sealed?->sealed() || $sealed->facts->sendState === SendState::DefinitelyUnsent
-                    || $sealed->facts->requestDigest !== $op->request_fingerprint) {
+                    || $sealed->facts->requestDigest !== $sealed->digest()) {
                     $this->unresolved($op, RegistrarCheck::ADOPTION_REFUSED);
                     $check->adoptionRefused = true;
                     return null;
@@ -308,7 +308,7 @@ final class OperationReconciliation
             'staff_alert' => true, 'reason' => $reason ?? ($op->safe_code === 'transfer_needs_action' ? 'transfer_needs_action'
                 : (($policy['reconciliation']['polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved'))];
         if (Operations::worker($op) !== null) { Operations::apply($op, OperationEvent::Expire, ['policy' => $policy]); return; }
-        Operations::apply($op, $reason !== null && $op->action === 'transfer' ? OperationEvent::Review : OperationEvent::Note, ['policy' => $policy, 'lease_expires_at' => null, 'safe_code' => $op->safe_code ?: 'reconciliation_required']);
+        Operations::apply($op, $reason !== null && $op->action === 'transfer' ? OperationEvent::Review : OperationEvent::Note, ['policy' => $policy, 'safe_code' => $op->safe_code ?: 'reconciliation_required']);
     }
     private function authority($op, $domain, $all, $funding, $server, $account, bool $followup = false)
     {

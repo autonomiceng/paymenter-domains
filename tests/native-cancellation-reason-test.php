@@ -7,7 +7,7 @@ use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 $op=$new(placeholderComFixtureName('cancel-unverified-placeholder.com'));
 // A historical failed attempt is not currently processing and is not proof of a resolved result.
-DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'rejected','started_at'=>now(),'safe_code'=>'staff_review_required']);
+DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'rejected','safe_code'=>'staff_review_required']);
 $before=$nativeMoney();
 foreach(['cancelled','suspended'] as $status){
     try { Service::findOrFail($op->service_id)->update(['status'=>$status]); expect(false,'Unverified acquisition must stay protected'); }

@@ -27,7 +27,7 @@ final class PrivacyRetirement
                 ||$op->domain_id!==$d->id||$op->service_id!==$d->service_id||$op->server_id!==$d->server_id||$op->registrar_key!==$d->registrar_key
                 ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation<1||$op->authority_generation!==$d->authority_generation
                 ||$op->funding_basis!=='paid_invoice'||$op->currency!=='USD'||$op->term!==1||PricingRule::minor($op->amount)<=0
-                ||!$op->invoice_id||!$op->invoice_item_id||!$op->completed_at||$op->lease_expires_at!==null||$op->request_fingerprint!==null
+                ||!$op->invoice_id||!$op->invoice_item_id||!$op->completed_at
                 ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null
                 ||array_diff(array_keys($p),['management','privacy','staff_actions'])||array_diff(array_keys($op->funding??[]),['refund','waiver_note','waiver_minor','late_credits'])
                 ||array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])
@@ -43,8 +43,9 @@ final class PrivacyRetirement
                 ||!is_string($line['description'])||$line['description']===''||$line['quantity']!=='1'||$line['price']!==$op->amount
                 ||$line['reference_type']!==null||$line['reference_id']!==null){return false;}
             if($a->claimed()){
-                if(!$op->started_at||$op->started_at<$issued||$op->started_at>$at){return false;}
-            }elseif($op->started_at!==null||$a->deferrals!==[]){return false;}
+                $claimed=$a->facts->claimedAt;
+                if(!$claimed||$claimed<$issued||$claimed>$at){return false;}
+            }elseif($a->deferrals!==[]){return false;}
             if(count($a->deferrals)>ManagementEvidence::DEFERRAL_LIMIT){return false;}
             $last=$issued;
             foreach($a->deferrals as $value){$date=self::instant($value);if(!$date||$date<$last||$date>$at){return false;}$last=$date;}

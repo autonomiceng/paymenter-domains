@@ -68,8 +68,7 @@ try {
         'One original invoice line and signed payment are reserved');
     // The sealed row owns the reservation and request digest.
     $sealed = OperationAttempts::sealed((int) $op->id, StepKey::renew());
-    $raw = $reply->fresh()->getRawOriginal();
-    same([4, 2, null], [$sealed->operationRevision, $sealed->token->ordinal, $raw['request_fingerprint']],
+    same([4, 2], [$sealed->operationRevision, $sealed->token->ordinal],
         'The late reply keeps the original seal as the only saved send identity');
     same(['accepted', true], [OperationAttempts::evidence((int) $op->id, $sealed->token->attemptId, 'reply')['outcome'], $sealed->grantConsumedAt !== null],
         'The sealed attempt keeps its one spent grant and late reply');

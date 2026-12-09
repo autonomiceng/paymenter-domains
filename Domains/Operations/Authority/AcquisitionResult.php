@@ -49,7 +49,7 @@ final class AcquisitionResult
             return false;
         }
         $op->reloadAcquisitionAttempt();
-        return Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason, 'lease_expires_at' => null]);
+        return Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason]);
     }
 
     /**
@@ -195,7 +195,7 @@ final class AcquisitionResult
             }
         } else {
             $refused = $admission === AcquisitionAdmission::StaffRelease && $send->state === PurchaseSendState::LocalRefusal;
-            if ($operation->state !== 'held' || $operation->lease_expires_at !== null
+            if ($operation->state !== 'held'
                 || (!$refused && !$send->releasedOrUnclaimed())
                 || !ContactProfileHold::allowsPurchaseDisposition($operation, true)) {
                 throw new \DomainException('The acquisition hold no longer permits release.');

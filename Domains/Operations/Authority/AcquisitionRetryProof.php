@@ -20,7 +20,7 @@ final class AcquisitionRetryProof
     public static function interruptedHold(Operation $op, ?\DateTimeImmutable $now=null): bool
     {
         return $op->state === 'held' && in_array($op->safe_code, self::INTERRUPTED_HOLDS, true)
-            && $op->completed_at === null && $op->lease_expires_at === null
+            && $op->completed_at === null
             && ($send = OperationAttempts::purchaseSend($op))->state === PurchaseSendState::Released && !$send->latest->sealed()
             && !self::moneyRelease($op,$now??app(Clock::class)->now());
     }
@@ -33,7 +33,7 @@ final class AcquisitionRetryProof
     /** Staff can open a new window only for a retained refusal outside existing automatic authority. */
     public static function moneyRelease(Operation $op, \DateTimeImmutable $now): bool
     {
-        if ($op->safe_code!=='invoice_unpaid'||$op->state!=='held'||$op->completed_at!==null||$op->lease_expires_at!==null||BalanceRetries::owns($op)) { return false; }
+        if ($op->safe_code!=='invoice_unpaid'||$op->state!=='held'||$op->completed_at!==null||BalanceRetries::owns($op)) { return false; }
         $lock=DB::transactionLevel()>0;
         $send=OperationAttempts::purchaseSend($op,$lock);$prior=$send->latest;
         if (!$prior||!in_array($send->state,[PurchaseSendState::Released,PurchaseSendState::LocalRefusal],true)) { return false; }
@@ -137,7 +137,7 @@ final class AcquisitionRetryProof
     public static function catalogueRetry(Operation $op): bool
     {
         if ($op->registrar_key !== 'namesilo' || $op->state !== 'held' || $op->safe_code !== 'write_acceptance_required'
-            || $op->completed_at !== null || $op->lease_expires_at !== null) { return false; }
+            || $op->completed_at !== null) { return false; }
         $prior = $op->acquisitionAttemptFacts();
         return $prior !== null && $prior->grantConsumedAt === null && self::releasedForReadmission($op) && self::unsealed($op);
     }
@@ -145,7 +145,7 @@ final class AcquisitionRetryProof
     public static function accountGuardRetryable(Operation $op): bool
     {
         if ($op->state !== 'held' || $op->safe_code !== 'namesilo_account_guard' || $op->registrar_key !== 'namesilo'
-            || AcquisitionAttempt::key($op->action) === null || $op->lease_expires_at !== null || $op->completed_at !== null) {
+            || AcquisitionAttempt::key($op->action) === null || $op->completed_at !== null) {
             return false;
         }
         if (self::capacityRetry($op)) { return true; }
@@ -193,7 +193,7 @@ final class AcquisitionRetryProof
     public static function currentTestRefusal(Operation $op, bool $lock = false): ?int
     {
         $key = AcquisitionAttempt::key($op->action);
-        if (!$key || $op->registrar_key !== 'enom' || $op->state !== 'held' || $op->lease_expires_at !== null
+        if (!$key || $op->registrar_key !== 'enom' || $op->state !== 'held'
             || $op->completed_at !== null
             || $op->safe_code !== ($op->action === 'transfer' ? 'enom_test_transfer_call_cap' : 'enom_test_call_cap')
             || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return null; }
@@ -207,7 +207,7 @@ final class AcquisitionRetryProof
         $lock = DB::transactionLevel() > 0;
         if (in_array($op->safe_code, self::TEST_CAPACITY_CODES, true)) { return self::currentTestRefusal($op, $lock) !== null; }
         if ($op->state !== 'held' || $op->registrar_key !== 'enom' || !in_array($op->safe_code, self::TEST_CALL_HOLDS, true)
-            || $op->lease_expires_at !== null || $op->completed_at !== null
+            || $op->completed_at !== null
             || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true) || !self::unsealed($op)) {
             return false;
         }
@@ -256,7 +256,7 @@ final class AcquisitionRetryProof
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_funding_changed';}
         $op->setRelation('domain',$domain);
         try{ContactSetup::requireReady($op);}catch(\PDOException $e){throw $e;}catch(\Throwable){return 'balance_retry_setup_changed';}
-        if($attempt?->claimKey() !== null &&$op->request_fingerprint!==AcquisitionAuthority::digest($op,$domain)){return 'balance_retry_authority_changed';}
+        if($attempt?->claimKey() !== null &&$attempt->digest()!==AcquisitionAuthority::digest($op,$domain)){return 'balance_retry_authority_changed';}
         return self::balanceRefusalRetryable($op)?null:'pre_send_interrupted';
     }
 }

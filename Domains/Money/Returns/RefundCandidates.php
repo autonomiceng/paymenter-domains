@@ -59,7 +59,7 @@ final class RefundCandidates
         try {
             $domain=$op->domain;
             if ($domain && RefundProof::purchaseReturn($op, $domain) !== null) { return true; }
-            $facts=array_intersect_key($op->getAttributes(),array_flip(['state','safe_code','lease_expires_at','funding','cost','domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation','term','provider_order_id','confirmed_expires_at','started_at','request_fingerprint']));
+            $facts=array_intersect_key($op->getAttributes(),array_flip(['state','safe_code','funding','cost','domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation','term','provider_order_id','confirmed_expires_at']));
             $identity=$domain?->only(['id','status','domain','service_id','user_id','server_id','registrar_key','account_fingerprint','authority_generation','provider_domain_id','provider_expires_at']);
             $key='domains.refusal-proof.'.$op->id.'.'.hash('sha256',serialize([$facts,$identity]));
             if (\Illuminate\Support\Facades\Cache::add($key,true,86400)) {

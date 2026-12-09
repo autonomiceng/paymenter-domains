@@ -184,26 +184,6 @@ final readonly class AcquisitionAttempt
             ...$settlement];
     }
 
-    /** An older code path may save the projection with new, separately owned operation facts. */
-    public static function retain(array $projection, ?array $value): ?array
-    {
-        if (array_intersect_key($value ?? [], $projection) !== $projection) {
-            // Array key order is not part of these independent facts.
-            foreach ($projection as $key => $fact) {
-                if (!array_key_exists($key, $value ?? []) || $value[$key] !== $fact) {
-                    throw new \DomainException('Attempt evidence is write-once.');
-                }
-            }
-        }
-        return array_diff_key($value ?? [], $projection) ?: null;
-    }
-
-    /** Raw claim facts on a step-backed acquisition are contradictory. Refuse any stale worker that sees them. */
-    public static function conflicts(Operation $op): bool
-    {
-        return $op->getRawOriginal('started_at') !== null || $op->getRawOriginal('request_fingerprint') !== null
-            || $op->getRawOriginal('lease_expires_at') !== null;
-    }
     public static function sameClaim(Operation $a, Operation $b): bool
     {
         return self::lockedClaim($a, $b) !== null;
@@ -221,6 +201,6 @@ final readonly class AcquisitionAttempt
     {
         if (!($token = $b->acquisitionWorker) || $token->operationId !== (int) $a->id) { return null; }
         $facts = OperationAttempts::attempt($token, true);
-        return $facts?->current && !$facts->released && !self::conflicts($a) ? $facts : null;
+        return $facts?->current && !$facts->released ? $facts : null;
     }
 }

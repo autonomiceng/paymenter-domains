@@ -49,7 +49,7 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         });
         $expiredDomain->update(['renewal_policy'=>[...($expiredDomain->renewal_policy??[]),'owner_auto_renew'=>!str_ends_with($case,'_off')]]);
         if($case==='transaction'){InvoiceTransaction::create(['invoice_id'=>$unpaidInvoice->id,'amount'=>'0.01','fee'=>'0.00','status'=>'processing']);}
-        if($case==='sent'){$unpaid->update(['started_at'=>$clock->now()]);}
+        if($case==='sent'){sealRenewal($unpaid,at:$clock->now());}
         if($case==='collecting'){
             \App\Models\Gateway::create(['name'=>'Synthetic','extension'=>'AeStripe','type'=>'gateway','enabled'=>true]);
             MoneyReceiptGateway::$openPayments[$unpaidInvoice->id]='kept';

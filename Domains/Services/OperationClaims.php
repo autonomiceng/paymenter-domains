@@ -156,7 +156,7 @@ final class OperationClaims
             // Discovery may not have visited this order before dispatch starts.
             ObservationWork::discardUnsent($domain,$now,$all);
             if (!$compatible) {
-                Operations::apply($op, OperationEvent::Review, ['safe_code' => 'prior_attempt', 'lease_expires_at' => null]);
+                Operations::apply($op, OperationEvent::Review, ['safe_code' => 'prior_attempt']);
                 AcquisitionResult::schedule($op, null, null);
                 return null;
             }
@@ -190,7 +190,7 @@ final class OperationClaims
                 $this->expireWindow($op, $window, $now);
                 return null;
             }
-            if ($prior->hasOriginalClaim() && ($op->request_fingerprint !== $digest || !InvoiceFunding::sameFunding($prior->claimFunding(), $paid))) {
+            if ($prior->hasOriginalClaim() && ($prior->digest() !== $digest || !InvoiceFunding::sameFunding($prior->claimFunding(), $paid))) {
                 return $holdInvalidAuthority();
             }
             $this->startWorker($op, $prior, $digest, $paid, $now, ContactProfileHold::savedForRecovery($op, true) !== null, $window);
@@ -203,7 +203,7 @@ final class OperationClaims
     {
         $prior = AcquisitionAttempt::of((int) $op->id, $op->action, true);
         $continuation = AcquisitionResult::continuation($op, true);
-        if (!$prior || AcquisitionAttempt::conflicts($op) || $prior->sealed()) { return null; }
+        if (!$prior || $prior->sealed()) { return null; }
 
         $failure = null;
         try {
@@ -211,7 +211,7 @@ final class OperationClaims
             [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account);
             ContactSetup::requireReady($op);
             $digest = self::digest($op, $domain);
-            if ($op->request_fingerprint !== $digest || !InvoiceFunding::sameFunding($prior->claimFunding(), $paid)) {
+            if ($prior->digest() !== $digest || !InvoiceFunding::sameFunding($prior->claimFunding(), $paid)) {
                 throw new \DomainException('Recovered acquisition authority changed.');
             }
         } catch (\DomainException $failure) {}
@@ -393,7 +393,7 @@ final class OperationClaims
                 $expired => $late ? ($op->safe_code ?? 'stale_claim') : 'stale_claim',
                 default => 'reconciliation_required',
             };
-            $changes = array_replace(['safe_code' => $reason, 'lease_expires_at' => null], $completion ?? []);
+            $changes = array_replace(['safe_code' => $reason], $completion ?? []);
             $to = $changes['state'] ?? $state; unset($changes['state']);
             // A worker whose claim ended before its seal has no reply: its lease expired.
             Operations::apply($op, $sealed ? OperationEvent::Reply : OperationEvent::Expire, $changes, $to);

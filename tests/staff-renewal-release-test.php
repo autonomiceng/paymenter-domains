@@ -48,8 +48,7 @@ foreach([
     $closed,
     $lostReply,
     $sealedOnly,
-    ['started_at'=>$clock->now()],['request_fingerprint'=>str_repeat('a',64)],
-    ['lease_expires_at'=>$clock->now()->modify('+60 seconds')],['completed_at'=>$clock->now()],
+    ['completed_at'=>$clock->now()],
     ['cost'=>['estimated'=>'8.00','currency'=>'USD']],['provider_order_id'=>'9002'],
     ['confirmed_expires_at'=>'2028-10-18'],['policy'=>[...$op->fresh()->policy,'dispatch_attempted_at'=>$clock->now()->format(DATE_ATOM)]],
 ] as $evidence){$restore();

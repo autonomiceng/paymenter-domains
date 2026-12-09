@@ -19,7 +19,7 @@ final class TransferRejections
         if (RegistrarAnswers::correction($op, money: $money)) { return true; }
         $attempt = $op->acquisitionAttempt();
         return in_array($op->registrar_key,['enom','namesilo'],true)&&$op->term===1
-            &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&$op->lease_expires_at===null
+            &&$attempt?->sealed()&&PurchaseFinalAnswer::reviewable($attempt->facts)&&Operations::worker($op)===null
             &&($op->registrar_key==='namesilo'||is_string($attempt->reply()['evidence']['evidence']['transferReference']??null))
             &&($op->state==='rejected'&&$op->safe_code==='transfer_provider_rejected'||in_array($op->state,['pending','uncertain','held'],true)
                 &&($op->policy['reconciliation']['transfer_status']??null)==='rejected'

@@ -22,7 +22,6 @@ foreach (['actual','execution','refund','order_candidates'] as $key) { $cases['c
 foreach (['claim','seal','grant','refund','refund_authorization'] as $key) { $cases['funding '.$key]=static fn($row)=>$row->update(['funding'=>[$key=>null]]); }
 $cases['policy null dispatch']=static fn($row)=>$row->update(['policy'=>[...$row->policy,'dispatch_attempted_at'=>null]]);
 $cases['provider order']=static fn($row)=>$row->update(['provider_order_id'=>'9003']);
-$cases['lease']=static fn($row)=>$row->update(['lease_expires_at'=>now()->addMinute()]);
 foreach(['pending','uncertain','succeeded','queued'] as $stateName){ $cases['state '.$stateName]=static fn($row)=>$row->update(['state'=>$stateName]); }
 $cases['invoice currency']=static fn($row)=>DB::table('invoices')->where('id',$row->invoice_id)->update(['currency_code'=>'EUR']);
 $cases['invoice owner']=static fn($row)=>DB::table('invoices')->where('id',$row->invoice_id)->update(['user_id'=>$staff->id]);

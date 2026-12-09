@@ -131,7 +131,7 @@ final class RenewalExecution
         else {
             $reservation = ['funding' => [...($op->funding ?? []), 'seal' => ['attempt_id' => $token->attemptId, 'funding' => $funding]]];
         }
-        Operations::apply($op, OperationEvent::Seal, [...$reservation, 'started_at' => $now, 'lease_expires_at' => $now->modify('+360 seconds')]);
+        Operations::apply($op, OperationEvent::Seal, $reservation);
         if ($this->attempts->seal($token, new SealTerms($op->transition_revision, $digest, $ready->cost, $ready->status->value, $now->modify('+360 seconds')),
             $funding instanceof RenewalReservation ? ['funding' => $funding->seal()] : null) !== Transition::Applied) {
             throw new \DomainException('Renewal claim changed.');
@@ -187,7 +187,7 @@ final class RenewalExecution
                 $context->deadline > $this->clock->now());
             // The recorded reply advances the renewal's revision once, whether or not its state changes.
             // A reply that reaches a renewal its worker no longer holds keeps its state and its evidence.
-            Operations::apply($op, $worker ? OperationEvent::Reply : OperationEvent::Note, ['provider_order_id' => $facts?->orderReference, 'safe_code' => $transition['safe_code'], 'lease_expires_at' => null,
+            Operations::apply($op, $worker ? OperationEvent::Reply : OperationEvent::Note, ['provider_order_id' => $facts?->orderReference, 'safe_code' => $transition['safe_code'],
                 'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => $unsent ? 'renewal_definitely_unsent' : 'awaiting_unique_charge', 'refundable_later' => $unsent && $this->hasPayment($op, $locks->facts())]]],
                 $transition['state'], revise: true); return $op;
         }) ?? Operation::findOrFail($id);

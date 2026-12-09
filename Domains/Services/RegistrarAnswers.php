@@ -52,7 +52,7 @@ final class RegistrarAnswers
         if ($renewal === null) { unset($attempt['reconciliation']); }
         // A retained fingerprint preserves the exact input used for saved answer and read hashes.
         $digest = in_array($op->action, ['register', 'transfer'], true) ? $purchase?->digest()
-            : ($op->request_fingerprint ?? $renewal?->requestDigest());
+            : $renewal?->requestDigest();
         return hash('sha256', json_encode([$op->operation_key, $op->account_fingerprint, $op->authority_generation, $attempt, $digest], JSON_THROW_ON_ERROR));
     }
     public static function reviewIdentity(Operation $op): string
@@ -354,7 +354,7 @@ final class RegistrarAnswers
                 ...($transfer?['safe_code'=>TransferRejections::CODE,'completed_at'=>$op->completed_at ?? $now]:[]),
                 // The order number stays in the attempt and the answer; the request no longer claims an order, so the existing refund path applies.
                 ...($credit?['provider_order_id'=>null]:[]),
-                ...($outcome==='not_processed'?['safe_code'=>'refund_approved','lease_expires_at'=>null]:[])];
+                ...($outcome==='not_processed'?['safe_code'=>'refund_approved']:[])];
                 if ($transfer) { TransferRejections::saveFee($op, $changes, $answer, $prior); }
                 else { Operations::apply($op, $outcome==='not_processed' ? OperationEvent::Close : OperationEvent::Note, $changes); }
             }finally{self::$writing=null;}

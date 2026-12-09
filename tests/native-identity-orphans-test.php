@@ -37,7 +37,7 @@ foreach(['services','orders','users'] as $table){foreach(['before_claim','during
     $preflight->during=null;
     same($writes,$writer->calls,'Missing '.$table.' cannot spend');
     same($checks+($phase==='during_preflight'?1:0),$preflight->calls,'No preclaim provider preflight for missing '.$table);
-    $held=$op->fresh();expect($held->acquisitionAttemptFacts()?->claiming($clock->now())!==true&&$held->lease_expires_at===null,'Missing parent has no live claim');
+    $held=$op->fresh();expect($held->acquisitionAttemptFacts()?->claiming($clock->now())!==true,'Missing parent has no live claim');
     same($phase==='before_claim'?null:'absent',($held->acquisitionAttempt()?->attempt() ?? [])['seal']??null,'No seal after missing parent');
     if($phase==='before_claim'){same([], $held->acquisitionAttempt()?->attempt()??[],'No claim was created');}
     same($money,$nativeMoney(),'Missing parent never mutates native money/jobs');

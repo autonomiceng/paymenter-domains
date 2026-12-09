@@ -101,8 +101,7 @@ final class InvoiceFunding
         $attempt = AcquisitionAttempt::of((int) $op->id, $op->action, true);
         $saved = $attempt?->sealFunding();
         $refuse = static fn () => new \DomainException('The original domain order payment or registrar attempt cannot be verified. Review its invoice and original registrar request before retrying the check.');
-        if (!$attempt?->facts->current || $attempt->facts->sendState === SendState::DefinitelyUnsent
-            || AcquisitionAttempt::conflicts($op) || $saved === null || $saved !== $attempt->claimFunding()) {
+        if (!$attempt?->facts->current || $attempt->facts->sendState === SendState::DefinitelyUnsent || $saved === null || $saved !== $attempt->claimFunding()) {
             throw $refuse();
         }
         if ($op->funding_basis === 'complimentary') {

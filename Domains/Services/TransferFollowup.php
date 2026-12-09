@@ -75,7 +75,7 @@ final class TransferFollowup
         if ($domain->adoptionPending() || !isset($admission['cost'])
             || ($admission['name'] ?? null) !== $domain->domain || ($admission['years'] ?? null) !== $op->term
             || ($admission['cost'] ?? null) !== $attempt->authorizedCost()
-            || $op->request_fingerprint !== OperationClaims::digest($op, $domain)
+            || $attempt->digest() !== OperationClaims::digest($op, $domain)
             || $attempt->sealFunding() !== $funding) {
             throw new \DomainException('Original transfer claim changed.');
         }

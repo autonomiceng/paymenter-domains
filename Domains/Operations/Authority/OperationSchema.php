@@ -46,7 +46,6 @@ final class OperationSchema extends TableSchema
                 $t->longText('payload')->nullable();
                 $t->longText('policy')->nullable();
                 $t->longText('cost')->nullable();
-                $t->string('request_fingerprint', 64)->nullable();
                 $t->string('safe_code', 64)->nullable();
                 $t->unsignedBigInteger('transition_revision')->default(0);
                 $t->string('retry_lane', 24)->nullable();
@@ -58,8 +57,6 @@ final class OperationSchema extends TableSchema
                 $t->string('provider_order_id', 128)->nullable();
                 $t->unsignedBigInteger('authorized_by')->nullable();
                 $t->string('funding_reason', 500)->nullable();
-                $t->timestamp('started_at')->nullable();
-                $t->timestamp('lease_expires_at')->nullable();
                 $t->timestamp('completed_at')->nullable();
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();

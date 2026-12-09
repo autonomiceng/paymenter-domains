@@ -83,7 +83,7 @@ final class ComplimentaryCosts
             $queue = static function (\DateTimeImmutable $at) use ($op, $approve): array {
                 $policy = $op->policy;
                 $policy['staff_actions']=[...($policy['staff_actions']??[]),$approve($at)];
-                return ['safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy];
+                return ['safe_code'=>null,'policy'=>$policy];
             };
             if ($purchase) {
                 AcquisitionResult::admit($op, AcquisitionAdmission::CostApproval, $op->acquisitionAttemptFacts()?->token, $clock, $queue, approve: $approve)->requireApplied();

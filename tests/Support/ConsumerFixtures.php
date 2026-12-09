@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationSchema, StepKey};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings, Runtime};
@@ -364,9 +364,10 @@ final class ConsumerFixtures
         $starts = OperationAttempts::latestAcquisitions($requestIds, $lock);
         // Management keeps its timestamps on attempt rows, so any management attempt counts as possibly sent.
         $managed = OperationAttempts::latestManagement($requestIds, $lock);
+        $renewals = OperationAttempts::sealedMany($requestIds, StepKey::renew());
         foreach ($requests as &$row) {
-            $row['never_sent'] = $row['started_at'] === null && $row['lease_expires_at'] === null && $row['completed_at'] === null
-                && ($starts[(int) $row['id']]['start'] ?? null) === null && !isset($managed[(int) $row['id']]);
+            $row['never_sent'] = $row['completed_at'] === null && ($starts[(int) $row['id']]['start'] ?? null) === null
+                && !isset($managed[(int) $row['id']]) && !isset($renewals[(int) $row['id']]);
         }
         unset($row);
         $ledgers = [];

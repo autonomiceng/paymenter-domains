@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\{Builder, Model};
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, Operations, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
 
 class Operation extends Model
@@ -28,38 +26,13 @@ class Operation extends Model
     /** Null when not selected, false when the operation query found no audit. */
     private string|false|null $terminalSnapshot = null;
     private bool $noAcquisitionStep = false;
-    private bool $validatingUpdate = false;
 
     protected $table = 'domains_operations';
     protected $guarded = [];
     /** Written only by Operations::schedule. */
     public const SCHEDULE_FIELDS = ['retry_lane', 'due_at', 'deadline_at'];
-    protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', 'request_fingerprint', ...self::SCHEDULE_FIELDS];
-    protected $casts = ['transition_revision' => 'integer', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'lease_expires_at' => 'immutable_datetime', 'started_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
-
-    protected function funding(): Attribute { return $this->retainedEvidence('funding'); }
-    protected function policy(): Attribute { return $this->retainedEvidence('policy'); }
-
-    /** @return Attribute */
-    private function retainedEvidence(string $field)
-    {
-        return Attribute::make(
-            get: function (?string $value, array $row) use ($field): ?array {
-                return $this->readEvidence($field, $value, $row);
-            },
-            set: function (?array $value) use ($field): ?string {
-                $value = $this->keepManagementEvidence($field, $value);
-                return $value === null ? null : $this->castAttributeAsEncryptedString($field, $this->asJson($value));
-            },
-        );
-    }
-
-    private function readEvidence(string $field, ?string $value, array $row): ?array
-    {
-        $stored = $this->decodeEvidence($value);
-        $management = $this->managementProjection($field);
-        return $management ? array_replace($stored ?? [], $management) : $stored;
-    }
+    protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', ...self::SCHEDULE_FIELDS];
+    protected $casts = ['transition_revision' => 'integer', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
 
     /** The first terminal audit. Locked callers load it under the operation lock or read it with a lock here. */
     public function acquisitionTerminalProof(bool $lock = false): array
@@ -72,31 +45,11 @@ class Operation extends Model
         return $this->terminalProof ??= OperationAttempts::evidence((int) $this->id, null, 'terminal') ?? [];
     }
 
-    private function decodeEvidence(?string $value): ?array
-    {
-        return $value === null ? null : $this->fromJson($this->fromEncryptedString($value));
-    }
-
     /** Receipt returns are owned by the operation, independently of claim and seal funding. */
-    public function receiptFunding(): array
-    {
-        return $this->decodeEvidence($this->attributes['funding'] ?? null) ?? [];
-    }
+    public function receiptFunding(): array { return $this->funding ?? []; }
 
-    /** Operation policy without projected registrar attempt history. */
-    public function operationPolicy(): array
-    {
-        return $this->decodeEvidence($this->attributes['policy'] ?? null) ?? [];
-    }
-
-    public function getOriginal($key = null, $default = null)
-    {
-        if ($this->validatingUpdate && in_array($key, ['funding', 'policy'], true)) {
-            // The save checks compare both versions against the same retained attempt.
-            return $this->readEvidence($key, Arr::get($this->original, $key, $default), $this->original);
-        }
-        return parent::getOriginal($key, $default);
-    }
+    /** Operation policy; registrar attempt history stays on the attempt ledger. */
+    public function operationPolicy(): array { return $this->policy ?? []; }
 
     /** Read step presence with the operation when the caller has a current view of the ledger. */
     public function scopeWithAcquisitionStep(Builder $query): Builder
@@ -205,43 +158,18 @@ class Operation extends Model
         return parent::setRawAttributes($attributes, $sync);
     }
 
-    protected function startedAt(): Attribute
-    {
-        return Attribute::get(function ($value, array $row) {
-            $acquisition = $this->acquisitionRow($row);
-            $start = $acquisition ? $acquisition['start'] : ($this->managementAttemptFacts()?->claimedAt ?? $value);
-            return $start === null ? null : $this->asDateTime($start)->toImmutable();
-        })->withoutObjectCaching();
-    }
-
-    protected function requestFingerprint(): Attribute
-    {
-        return Attribute::get(fn ($value, array $row) => ($attempt = $this->acquisition($row)) ? $attempt->digest() : $value);
-    }
-
-    protected function leaseExpiresAt(): Attribute
-    {
-        return Attribute::get(function ($value, array $row) {
-            $facts = $this->acquisitionRow($row)['facts'] ?? $this->managementAttemptFacts();
-            if (!$facts) { return $value === null ? null : $this->asDateTime($value)->toImmutable(); }
-            $worker = Operations::worker($this);
-            return $worker?->claimUntil === null ? null : $this->asDateTime($worker->claimUntil)->toImmutable();
-        })->withoutObjectCaching();
-    }
+    /** When the current acquisition attempt was claimed, or its original claim for a retry; null before a claim or after a fresh test-capacity refusal. */
+    public function acquisitionStart(): ?\DateTimeImmutable
+    { return $this->acquisitionRow($this->attributes)['start'] ?? null; }
 
     protected function performUpdate(Builder $query)
     {
-        $this->validatingUpdate = true;
-        try {
-            $action = (string) $this->getRawOriginal('action');
-            return match (true) {
-                AcquisitionAttempt::key($action) !== null => $this->updateAcquisition($query),
-                ManagementAttempt::applies($action) => $this->updateManagement($query),
-                default => parent::performUpdate($query),
-            };
-        } finally {
-            $this->validatingUpdate = false;
-        }
+        $action = (string) $this->getRawOriginal('action');
+        return match (true) {
+            AcquisitionAttempt::key($action) !== null => $this->updateAcquisition($query),
+            ManagementAttempt::applies($action) => $this->updateManagement($query),
+            default => parent::performUpdate($query),
+        };
     }
 
     private function updateAcquisition(Builder $query): bool
@@ -261,23 +189,22 @@ class Operation extends Model
 
     private function saveAcquisition(Builder $query): bool
     {
-        $identity = $this->isDirty(['started_at', 'request_fingerprint', 'lease_expires_at']);
         $payload = $this->isDirty('payload');
         $funding = $this->isDirty('funding') && array_intersect_key(
-            $this->receiptFunding() + ($this->decodeEvidence($this->getRawOriginal('funding')) ?? []),
+            $this->receiptFunding() + ($this->getOriginal('funding') ?? []),
             ['claim' => true, 'seal' => true],
         );
-        if (!$identity && !$payload && !$funding) { return parent::performUpdate($query); }
+        if (!$payload && !$funding) { return parent::performUpdate($query); }
 
         $connection = $this->getConnection();
-        $write = function () use ($query, $identity, $payload, $funding): bool {
+        $write = function () use ($query, $payload, $funding): bool {
             // The attempt writer holds the same operation lock. Read through old snapshots before saving.
             $this->newModelQuery()->whereKey($this->getKeyForSaveQuery())->lockForUpdate()->firstOrFail(['id']);
             $this->reloadAcquisitionAttempt();
             self::loadAcquisitionAttempts([$this], lock: true);
             $attempt = $this->acquisition($this->original);
             $sealedPayloadChange = $payload && $attempt?->sealed() && !TransferInputs::clearingCode($this);
-            if ($attempt && ($funding || $identity || $sealedPayloadChange)) {
+            if ($attempt && ($funding || $sealedPayloadChange)) {
                 throw new \DomainException('Acquisition authority belongs to its operation attempt.');
             }
             return parent::performUpdate($query);

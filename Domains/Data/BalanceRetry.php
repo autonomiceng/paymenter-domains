@@ -18,29 +18,30 @@ final readonly class BalanceRetry
             ||$r['type']!=='registrar_balance'||$r['operation_key']!==$op->operation_key||$r['generation']!==$op->authority_generation
             ||!in_array($op->action,['register','transfer'],true)
             ||$r['claim_key']!==($op->acquisitionAttempt()?->claimKey())||$r['claim_key']!==null&&(!is_string($r['claim_key'])||!preg_match('/^[a-f0-9]{32}$/D',$r['claim_key']))
-            ||$r['request_fingerprint']!==$op->request_fingerprint||$r['request_fingerprint']!==null&&(!is_string($r['request_fingerprint'])||!preg_match('/^[a-f0-9]{64}$/D',$r['request_fingerprint']))
+            ||$r['request_fingerprint']!==$op->acquisitionAttempt()?->digest()||$r['request_fingerprint']!==null&&(!is_string($r['request_fingerprint'])||!preg_match('/^[a-f0-9]{64}$/D',$r['request_fingerprint']))
             ||!is_int($r['tries'])||$r['tries']<0||$r['tries']>1000000){throw new \DomainException('Invalid balance retry authority.');}
         $audit = $op->state === 'rejected' ? $op->acquisitionTerminalProof() : [];
         if ($audit === OperationAttempts::UNREADABLE) { throw new \DomainException('Invalid balance retry terminal proof.'); }
         $terminal = in_array($audit['outcome'] ?? null, ['definitely_unsent', 'unpaid_closed'], true);
         // Stored pre-claim checks acquire identity only through the normal first claim.
-        if($r['claim_key']===null?($op->started_at!==null||$op->request_fingerprint!==null||$op->acquisitionAttemptFacts()!==null
+        $start=$op->acquisitionStart();
+        if($r['claim_key']===null?($op->acquisitionAttemptFacts()!==null
             ||$terminal&&!self::unclaimedTerminal($op)
-            ||array_intersect(['claim','seal'],array_keys($op->funding??[]))):(!$op->started_at||$r['request_fingerprint']===null)){
+            ||array_intersect(['claim','seal'],array_keys($op->funding??[]))):(!$start||$r['request_fingerprint']===null)){
             throw new \DomainException('Invalid balance retry claim.');
         }
         $held=self::at($r['held_at']);$window=$r['window_at']===null?null:self::at($r['window_at']);
-        if($window===null&&$op->started_at!==null&&$held<$op->started_at||($r['tries']===0)!==($window===null)||$window!==null&&$window<$held){throw new \DomainException('Invalid balance retry window.');}
+        if($window===null&&$start!==null&&$held<$start||($r['tries']===0)!==($window===null)||$window!==null&&$window<$held){throw new \DomainException('Invalid balance retry window.');}
         $cost=$r['cost'];
         if($cost!==null&&(!is_array($cost)||array_keys($cost)!==['amount','currency']||!is_string($cost['amount'])||$cost['currency']!=='USD')){
             throw new \DomainException('Invalid balance retry cost.');
         }
         $cap=$r['cap_refusal'];
         if($cap!==null){
-            if(!$op->started_at||!is_array($cap)||array_keys($cap)!==['dispatch_attempted_at','authorized_cost','refused_at']
+            if(!$start||!is_array($cap)||array_keys($cap)!==['dispatch_attempted_at','authorized_cost','refused_at']
                 ||!is_array($cap['authorized_cost'])||array_keys($cap['authorized_cost'])!==['amount','currency']
                 ||!is_string($cap['authorized_cost']['amount'])||$cap['authorized_cost']['currency']!=='USD'
-                ||self::at($cap['dispatch_attempted_at'])< $op->started_at||self::at($cap['refused_at'])<self::at($cap['dispatch_attempted_at'])){
+                ||self::at($cap['dispatch_attempted_at'])< $start||self::at($cap['refused_at'])<self::at($cap['dispatch_attempted_at'])){
                 throw new \DomainException('Invalid balance retry cap proof.');
             }
             new Money($cap['authorized_cost']['amount'],'USD');
@@ -50,7 +51,7 @@ final readonly class BalanceRetry
     public static function held(Operation $op,\DateTimeImmutable $now,?Money $cost): self
     {
         $r=self::from($op)?->record??['type'=>'registrar_balance','operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,
-            'claim_key'=>$op->acquisitionAttempt()?->claimKey(),'request_fingerprint'=>$op->request_fingerprint,'held_at'=>self::stamp($now),'tries'=>0,'window_at'=>null,'cost'=>null,'cap_refusal'=>null];
+            'claim_key'=>$op->acquisitionAttempt()?->claimKey(),'request_fingerprint'=>$op->acquisitionAttempt()?->digest(),'held_at'=>self::stamp($now),'tries'=>0,'window_at'=>null,'cost'=>null,'cap_refusal'=>null];
         if($cost){$r['cost']=['amount'=>$cost->amount,'currency'=>$cost->currency];}
         $copy=clone $op;$copy->policy=[...$op->policy,'balance_retry'=>$r];return self::from($copy);
     }
@@ -58,7 +59,7 @@ final readonly class BalanceRetry
     {
         if($this->record['claim_key']!==null){throw new \DomainException('Retry already has its original claim.');}
         $copy=clone $op;$copy->policy=[...$op->policy,'balance_retry'=>array_replace($this->record,
-            ['claim_key'=>$op->acquisitionAttempt()?->claimKey(),'request_fingerprint'=>$op->request_fingerprint])];return self::from($copy);
+            ['claim_key'=>$op->acquisitionAttempt()?->claimKey(),'request_fingerprint'=>$op->acquisitionAttempt()?->digest()])];return self::from($copy);
     }
     public function admitted(Operation $op,\DateTimeImmutable $now): self
     {

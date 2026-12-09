@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AttemptEvidence, DispatchSeal, DateEvidence, Disposition, Evidence, ExecutionRecord, ExpiryPrecision, Money, PersistedExecution, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionWindow};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionWindow;
 use Paymenter\Extensions\Servers\Domains\{Renewal\Execution\RenewalAttempt, Catalogue\TermSupport};
 final class ReconciliationEvidence
 {
@@ -15,14 +15,13 @@ final class ReconciliationEvidence
         // A renewal's attempt facts come from its reader. The proof saves the window start as recorded, in its stored zone.
         $renewal = $op->action === 'renew' ? $renewal ?? RenewalAttempt::of($op) : null;
         if ($renewal) {
-            if ($renewal->claimedAt() === null || $renewal->requestDigest() === null || $renewal->claimKey() === null
+            if ($renewal->requestDigest() === null || $renewal->claimKey() === null
                 || $renewal->windowStart() === null) { throw new \DomainException('No sealed renewal attempt.'); }
-            $start = $renewal->claimedAt();
-            $dispatch = $renewal->windowStart();
+            $start = $dispatch = $renewal->windowStart();
             $end = $renewal->windowEnd() ?? throw new \DomainException('Missing renewal window.');
         } else {
             $sealed = $op->acquisitionAttemptFacts();
-            if (!$sealed?->current || $sealed->sealedAt === null || !$sealed->requestDigest || AcquisitionAttempt::conflicts($op)) {
+            if (!$sealed?->current || $sealed->sealedAt === null || !$sealed->requestDigest) {
                 throw new \DomainException('No sealed acquisition attempt.');
             }
             if ($purchase?->sealFunding() === null) { throw new \DomainException('Acquisition seal funding unavailable.'); }

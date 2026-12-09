@@ -23,7 +23,7 @@ try {
         if ($case === 'queued') { $engine->execute($op->id); same('queued', $op->fresh()->state, 'Preclaim rate refusal keeps released work queued'); }
         else { checkedWait(StoredWait::paidUnclaimed($op), fn () => $engine->execute($op->id), fn () => $writer->calls, 'Preclaim rate refusal retains the unclaimed wait'); }
         $result = $op->fresh();
-        foreach (['safe_code', 'started_at', 'lease_expires_at', 'request_fingerprint', 'funding'] as $field) {
+        foreach (['safe_code', 'funding'] as $field) {
             same($original[$field], $result->getRawOriginal($field), 'Preclaim rate refusal preserves '.$field);
         }
         same($reads, $preflight->calls, 'Rate refusal occurs before preflight');
@@ -40,7 +40,7 @@ try {
         $runtime->enqueue($op->id);
         same($queued + 1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Retry is queued when the rate interval expires');
         same('uncertain', $engine->execute($op->id)->state, 'Expired rate slot allows ordinary dispatch');
-        expect($op->fresh()->started_at !== null, 'Retry claims after the rate interval');
+        expect($op->fresh()->acquisitionStart() !== null, 'Retry claims after the rate interval');
         $engine->execute($op->id);
         same($before + 1, $writer->calls, 'Rate retry and replay send exactly once');
         $clock->instant = $entry; $writer->blockedUntil = null;
@@ -49,7 +49,7 @@ try {
     $held = $engine->execute($op->id);
     same('held', $held->state, 'Disabled writes still require a hold');
     same('write_disabled', $held->safe_code, 'Disabled write hold retains its reason');
-    same(null, $held->started_at, 'Disabled write remains unclaimed');
+    same(null, $held->acquisitionStart(), 'Disabled write remains unclaimed');
     same($before, $writer->calls, 'Disabled write sends nothing');
     $writer->disabled = false;
     DB::transaction(function () use ($op, $clock): void {

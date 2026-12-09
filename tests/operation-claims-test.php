@@ -87,8 +87,6 @@ $cases['attempt-authority'] = static function () use ($new, $engine, $writer): v
         expect($attempt !== null && $attempt->grantConsumedAt !== null, 'Acquisition seal and grant are durable across reload');
         same('unknown', OperationAttempts::evidence((int) $result->id, $attempt->token->attemptId, 'reply')['outcome'] ?? null,
             'The active attempt owns the reply');
-        same([null, null], [$result->getRawOriginal('request_fingerprint'), $result->getRawOriginal('lease_expires_at')],
-            'The operation has no mirrored claim or reply');
         $engine->execute($result->id);
         same($before + 1, $writer->calls, 'A restarted worker cannot send again');
     }
@@ -108,7 +106,7 @@ $cases['capacity-deferral-limit'] = static function () use ($new, $claims, $cloc
         [$worker] = $claims->claim($op->id);
         $op = $claims->defer($worker);
     }
-    same(['held', null, 6, true], [$op->state, $op->lease_expires_at, count(($op->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']),
+    same(['held', null, 6, true], [$op->state, \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::worker($op), count(($op->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']),
         OperationAttempts::releasedUnsent($op->acquisitionAttemptFacts())], 'Capacity refusal retires the worker without exceeding six deferrals');
 };
 $cases['stale-claim-evidence'] = static function () use ($new, $engine, $preflight, $writer): void {
@@ -173,7 +171,7 @@ $cases['funds-cutoff'] = static function () use ($new, $engine, $preflight, $clo
     $preflight->during = static fn () => throw new WriteHeld('registrar_balance_insufficient', new Money('99.00', 'USD'));
     $result = $assertNoSend($op); $preflight->during = null;
     same('registrar_balance_insufficient', $result->safe_code, 'A confirmed shortfall records a sweepable unsent hold');
-    same(null, $result->lease_expires_at, 'No running lease remains after the shortfall');
+    same(null, \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::worker($result), 'No running lease remains after the shortfall');
     $clock->instant = $clock->now()->modify('+3 days +1 second');
     $engine->execute($op->id);same('held',$op->fresh()->state,'Later worker cannot turn this no-send into stale_claim');
     $credit=fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));$before=$credit();

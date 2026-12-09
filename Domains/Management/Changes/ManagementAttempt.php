@@ -15,7 +15,7 @@ final readonly class ManagementAttempt
 {
     /** Deferrals are recorded instants; observations stay null before the first fast read. */
     private function __construct(
-        public ?AttemptFacts $facts, public array $funding, public array $deferrals = [], public ?array $terminal = null,
+        public ?AttemptFacts $facts, public array $deferrals = [], public ?array $terminal = null,
         public array $ack = [], public bool $unsent = false, public bool $testUnsent = false, public ?string $readAt = null,
         public ?array $recovery = null, public ?int $observations = null, public array $reads = [],
         public ?array $recoveryRead = null, public ?array $refusal = null, public ?array $staffOutcome = null,
@@ -82,7 +82,7 @@ final readonly class ManagementAttempt
     private static function fromRows(?AttemptFacts $facts, array $rows): ?self
     {
         if (!$facts && !$rows) { return null; }
-        $f = ['funding'=>[], 'deferrals'=>[], 'terminal'=>null, 'ack'=>[], 'unsent'=>false, 'testUnsent'=>false, 'readAt'=>null,
+        $f = ['deferrals'=>[], 'terminal'=>null, 'ack'=>[], 'unsent'=>false, 'testUnsent'=>false, 'readAt'=>null,
             'recovery'=>null, 'observations'=>null, 'reads'=>[], 'recoveryRead'=>null, 'refusal'=>null, 'staffOutcome'=>null];
         foreach ($rows as $row) {
             // An attempt can be claimed between the facts and evidence reads.
@@ -94,7 +94,6 @@ final readonly class ManagementAttempt
             if ($kind === ManagementEvidenceKind::Deferral->value) { $f['deferrals'][] = $row['recorded_at']; }
             if ($row['attempt_id'] !== $facts?->token->attemptId) { continue; }
             match ($kind) {
-                'admission' => $f['funding'] = isset($proof['funding']) ? ['seal'=>$proof['funding']] : [],
                 'reply' => self::reply($f, $row),
                 ManagementEvidenceKind::ReserveRead->value => self::reservation($f, $row),
                 ManagementEvidenceKind::Readback->value => self::readback($f, $row),

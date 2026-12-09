@@ -77,7 +77,7 @@ foreach (['held', 'replacement'] as $change) {
     $op = $recover(); $before = $writer->calls; $old = null;
     $preflight->during = static function ($claimed) use ($change, $clock, &$old): void {
         $old = $claimed->acquisitionWorker->attemptId;
-        if ($change === 'held') { $claimed->fresh()->update(['state' => 'held', 'lease_expires_at' => null]); }
+        if ($change === 'held') { $claimed->fresh()->update(['state' => 'held']); }
         else {
             DB::transaction(static function () use ($claimed, $clock): void {
                 Operation::whereKey($claimed->id)->lockForUpdate()->firstOrFail();
@@ -85,7 +85,7 @@ foreach (['held', 'replacement'] as $change) {
                 $prior = $claimed->acquisitionWorker;
                 same(Transition::Applied, $writer->releasePreSeal($prior), 'Retire the old unsealed worker');
                 $successor = $writer->claim((int) $claimed->id, AcquisitionAttempt::key($claimed->action),
-                    $clock->now()->modify('+300 seconds'), ['digest' => $claimed->request_fingerprint, 'origin_attempt_id' => $prior->attemptId]);
+                    $clock->now()->modify('+300 seconds'), ['digest' => $claimed->acquisitionAttempt()->digest(), 'origin_attempt_id' => $prior->attemptId]);
                 expect($successor instanceof AttemptToken, 'A different worker now owns the claim');
             });
         }
@@ -145,7 +145,7 @@ same(true, $readStopped, 'Preflight requests share the worker finish cap');
 same($before, $writer->calls, 'Exhausted preflight cannot dispatch');
 same('absent', ($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Exhausted preflight stays unsealed');
 $clock->instant = $entry; $preflight->during = null;
-// Simulate waiting on the claim's first locking read, before started_at is sampled.
+// Simulate waiting on the claim's first locking read, before the claim time is sampled.
 $waiting = false; $wait = 0;
 DB::listen(static function ($query) use (&$waiting, $clock, &$wait): void {
         if ($waiting && str_contains($query->sql, '"users"')) {
@@ -156,7 +156,7 @@ foreach ([44, 46] as $wait) {
     $op = $recover(); $entry = $clock->now(); $before = $writer->calls; $waiting = true;
     $preflight->during = static fn () => $clock->instant = $clock->instant->modify('+200 seconds');
     $result = $engine->execute($op->id); $waiting = false;
-    same($entry->modify('+'.$wait.' seconds')->format(DATE_ATOM), $result->started_at->format(DATE_ATOM), 'Claim wait precedes durable start');
+    same($entry->modify('+'.$wait.' seconds')->format(DATE_ATOM), $result->acquisitionStart()->format(DATE_ATOM), 'Claim wait precedes durable start');
     same($before + ($wait === 44 ? 1 : 0), $writer->calls, 'Claim lock wait consumes the worker window');
     same($wait === 44 ? 'uncertain' : 'held', $result->state, 'Claim wait keeps the ordinary safe outcome');
     if ($wait === 46) { same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Claim wait refuses before seal'); }

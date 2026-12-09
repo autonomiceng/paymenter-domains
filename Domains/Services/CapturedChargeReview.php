@@ -64,7 +64,7 @@ final class CapturedChargeReview
     /** A new or unavailable charge cannot replace the captured expense. Staff can approve only the same complete proof. */
     public static function approvable(Operation $op):bool
     {
-        try{if(!self::hasProof($op)||$op->state!=='uncertain'||$op->lease_expires_at!==null||$op->completed_at!==null){return false;}
+        try{if(!self::hasProof($op)||$op->state!=='uncertain'||$op->completed_at!==null){return false;}
         $p=$op->policy;$reads=$p['captured_charge_reads']??[];$observations=$p['captured_charge_observations']??[];
         if(!is_array($reads)||!array_is_list($reads)||!$reads||!is_array($observations)||!array_is_list($observations)||!$observations){return false;}$read=end($reads);$seen=end($observations);
         $attempt=ReconciliationEvidence::attempt($op,$op->domain()->firstOrFail(),AccountBindings::binding(Account::where('server_id',$op->server_id)->sole()));
@@ -109,7 +109,7 @@ final class CapturedChargeReview
             'approval'=>$policy['captured_charge_approval'],'read'=>$seen])!==Transition::Applied){throw new StaffReviewRefused('Captured charge identity changed.');}
         $policy['renewal_execution']=['staff_alert'=>true,'reason'=>'captured_charge_approved','refundable_later'=>false];
         self::save($op,['policy'=>$policy,'provider_order_id'=>$proof['order_reference'],'confirmed_expires_at'=>$proof['expiry'],
-            'completed_at'=>$clock->now(),'lease_expires_at'=>null],OperationEvent::Done);
+            'completed_at'=>$clock->now()],OperationEvent::Done);
         HoldingWriter::confirm($d,$proof['expiry'],$op->operation_key,['last_synced_at'=>$clock->now()],['automatic_spend_paused'=>true]);
         ComplimentaryInvoices::complete($op);
     }
