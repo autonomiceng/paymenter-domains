@@ -27,7 +27,7 @@ $cases[$case]=static function()use($fixture,$case):void{extract($fixture);
     }elseif($case==='sent'){fixturePurchaseAttempt($op,$clock->now());}
     elseif($case==='null_execution'){$op->update(['attempt'=>['execution'=>null]]);}
     elseif($case==='claim'){fixturePurchaseAttempt($op, $clock->now(), seal: false);}
-    elseif($case==='provider'){$op->domain->update(['provider_order_id'=>'synthetic-provider']);}
+    elseif($case==='provider'){$op->domain->update(['provider_domain_id'=>'synthetic-provider']);}
     else{Operation::create(['domain_id'=>$op->domain_id,'service_id'=>$op->service_id,'server_id'=>$op->server_id,'registrar_key'=>$op->registrar_key,'account_fingerprint'=>$op->account_fingerprint,'authority_generation'=>1,'operation_key'=>'other:'.$op->id,'action'=>'renew','term'=>1,'state'=>'queued','amount'=>'1.00','currency'=>'USD']);}
     $cancel($op);$retirement->inspect($op->domain_id);same($op->domain->domain,$op->domain->fresh()->reservation_name,$case.' retains name');
     same(1,DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','acquisition_retirement_review')->count(),$case.' durable review alert');

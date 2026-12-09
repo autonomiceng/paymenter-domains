@@ -24,7 +24,7 @@ same('Credit added: '.$amount,$result['refund'],'The Credit row names the amount
 expect(str_starts_with((string)$result['refund_sub'],'The original payment could not be refunded.'),'The Credit row says why it is credit: '.$result['refund_sub']);
 // The cancelled domain (domain 43) is over: no request check and no Missing registrar records.
 $domain=$op->domain()->firstOrFail();
-DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>'cancelled','provider_domain_id'=>null,'provider_order_id'=>null,'provider_expires_at'=>null]);
+DB::table('domains_domains')->where('id',$domain->id)->update(['status'=>'cancelled','provider_domain_id'=>null,'provider_expires_at'=>null]);
 \Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($domain->fresh(),'operation_review',time(),(int)$op->id);
 $families=\Paymenter\Extensions\Servers\Domains\Presentation\RecordFamilies::read($domain->fresh(),new DateTimeImmutable());
 same('registration',$families['cancelled_without_records'],'A paid order cancelled before it was registered has no registrar records to check');

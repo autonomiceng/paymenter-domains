@@ -2,11 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use App\Models\Setting;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-/** Our runaway guard. One native setting per environment/login, shared by all server rows using that login. */
+/** Our runaway guard. Staff caps live on the one account row for each environment and login. */
 final class ApiCallLimits
 {
     public static function usage(\Paymenter\Extensions\Servers\Domains\Data\AccountBinding $binding): ?array
@@ -27,11 +26,10 @@ final class ApiCallLimits
 
     // Matches the existing TEST physical guard's upper bound. Staff cannot turn either guard off or remove its ceiling.
     public const MAX=100000;
-    private static function query(Environment $environment,string $uid): Builder
+    private static function query(Environment $environment,string $uid): \Illuminate\Database\Query\Builder
     {
-        // Extension-owned morph scope, with no native server lifecycle or global settings cache dependency.
-        return Setting::where('settingable_type',self::class)->where('settingable_id',0)
-            ->where('key','domains_api_call_limits.'.$environment->value.'.'.hash('sha256',strtolower($uid)));
+        return DB::table('domains_accounts')->where('identity_fingerprint',Account::identity('enom',$environment->value,strtolower($uid)))
+            ->whereNotNull('call_limits');
     }
     /** Config remains the default until a login has a saved override. Invalid saved state fails closed. */
     public static function read(Environment $environment,string $uid): array
@@ -43,10 +41,9 @@ final class ApiCallLimits
             'minute'=>$test&&is_int($minute)&&$minute>=0&&$minute<=self::MAX?$minute:null];
         if($uid===''){return $defaults;}
         try{
-            $rows=self::query($environment,$uid)->get();
-            if($rows->isEmpty()){return $defaults;}
-            if($rows->count()!==1){throw new \DomainException;}
-            $saved=json_decode($rows->sole()->value,true,4,JSON_THROW_ON_ERROR);
+            $saved=self::query($environment,$uid)->value('call_limits');
+            if($saved===null){return $defaults;}
+            $saved=json_decode($saved,true,4,JSON_THROW_ON_ERROR);
             if(!is_array($saved)||array_diff(array_keys($saved),$test?['day','minute']:['day'])){throw new \DomainException;}
             foreach($test?['day','minute']:['day'] as $key){if(!is_int($saved[$key]??null)||$saved[$key]<1||$saved[$key]>self::MAX){throw new \DomainException;}}
             return ['day'=>$saved['day'],'minute'=>$test?$saved['minute']:null];
@@ -76,9 +73,7 @@ final class ApiCallLimits
             $value=['day'=>self::number($data['day']??null)];
             if($environment===Environment::Test){$value['minute']=self::number($data['minute']??null);}
             if(self::forAccount($a)===['day'=>$value['day'],'minute'=>$value['minute']??null]){throw new \DomainException('Call limits unchanged.');}
-            $row=self::query($environment,$uid)->lockForUpdate()->first()??new Setting([
-                'settingable_type'=>self::class,'settingable_id'=>0,'key'=>'domains_api_call_limits.'.$environment->value.'.'.hash('sha256',strtolower($uid))]);
-            $row->value=json_encode($value,JSON_THROW_ON_ERROR);$row->type='string';$row->encrypted=false;$row->save();
+            DB::table('domains_accounts')->where('id',$a->id)->update(['call_limits'=>json_encode($value,JSON_THROW_ON_ERROR)]);
         });
     }
 }

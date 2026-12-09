@@ -71,26 +71,26 @@ same(['published'=>1,'failed'=>['Synthetic #'.$t->server_id=>['.com']],'skipped'
 same(['percent'=>'22.00','fixed'=>'2.00'],CardFee::read(),'Fee still commits when publication cost is missing');same($before,$rows(),'Failed publication retains every old revision');
 $renewal->update([...costColumns($cost),'revision'=>$renewal->revision+1]);
 // Register a real postcommit race on the matching fee save, after the completed audit and before fanout.
-$server=App\Models\Server::findOrFail($t->server_id);$default=\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row('domains_pricing_default_rule')->value;
+$server=App\Models\Server::findOrFail($t->server_id);$default=\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row(PricingRules::KEY)->value;
 $pending=true;$raced=false;
-\App\Models\Setting::saved(static function($setting)use($server,&$pending,&$raced):void{
-    if(!$pending||$setting->key!==CardFee::KEY||(\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row(CardFee::KEY)->value['percent']??null)!=='12.00'){return;}
+DB::listen(static function($query)use($server,&$pending,&$raced):void{
+    if(!$pending||!str_starts_with($query->sql,'update "domains_business_choices" set "'.CardFee::KEY.'"')||(\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row(CardFee::KEY)->value['percent']??null)!=='12.00'){return;}
     $pending=false;
     DB::afterCommit(static function()use($server,&$raced):void{
         same(0,DB::transactionLevel(),'Fault occurs after fee transaction commits');
         $history=Review::historyRows($server);$audit=end($history);
         same(['percent'=>'12.00','fixed'=>'1.00'],$audit['after']['card_fee'],'Completed audit precedes the injected fault');
-        fixtureBusinessChoice('domains_pricing_default_rule','unreadable','string');$raced=true;
+        fixtureBusinessChoice(PricingRules::KEY,'unreadable');$raced=true;
     });
 });
 same(['published'=>0,'failed'=>['Synthetic #'.$tlds[0]->server_id=>['.com'],'Synthetic #'.$tlds[1]->server_id=>['.com']],'skipped'=>[]],$writer->run(pricingReview($u->id),$fee('12','1'),$now),'Postcommit unreadable default becomes a named publication failure');
 expect($raced&&!$pending,'Genuine one-shot postcommit fault exercised');
 same(['percent'=>'12.00','fixed'=>'1.00'],CardFee::read(),'Committed fee survives postcommit default failure');same($ordinaryBefore,$ownRows(),'Postcommit fallback still excludes ordinary own rules');
-fixtureBusinessChoice('domains_pricing_default_rule',$default);
+fixtureBusinessChoice(PricingRules::KEY,$default);
 // An unreadable saved fee can be repaired through the full native form, including fee-mode rules.
 pinStaffClock($now);app()->instance(StaffSettingsWrites::class,$writer);
 $own->update(['catalogue_intent'=>OfferState::json([...OfferState::decode($own->catalogue_intent),'pricing_rule'=>PricingRule::validate([...PricingRule::DEFAULT,'mode'=>'markup_fee_percent','markup'=>'100','card_fee'=>CardFee::NONE])])]);
-fixtureBusinessChoice(CardFee::KEY,'unreadable','string');
+fixtureBusinessChoice(CardFee::KEY,'unreadable');
 $brokenFee=fixtureBusinessRaw(CardFee::KEY);$before=$rows();$historyBefore=Review::historyRows($server);
 $display=new \Paymenter\Extensions\Servers\Domains\Services\StorefrontCatalogueCache(app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class));
 $display->remember(static fn()=>['retained display']);
@@ -124,6 +124,6 @@ $writer->run(pricingReview($u->id),pricingForm($large,['percent'=>'1','fixed'=>'
 $page=$mountFee();$defaults=$page->get('mountedActions.0.data');same($held,$form($defaults),'Dialog opens on the saved rule');same('1.00',$defaults['fee_percent'],'Dialog opens on the saved fee');
 $page->setActionData(['fee_percent'=>'1.10','reason'=>'Adjust the card fee estimate'])->callMountedAction()->assertHasNoActionErrors();
 same($held,$form((new PricingRules)->defaultRule()),'A fee-only edit keeps the rule');same('1.10',CardFee::read()['percent'],'A fee-only edit saves the fee');
-fixtureBusinessChoice(CardFee::KEY,'unreadable','string');
+fixtureBusinessChoice(CardFee::KEY,'unreadable');
 same($held,$form($mountFee()->get('mountedActions.0.data')),'An unreadable fee keeps mode, markup and rounding');
 echo "Card fee, audit, mode changes and permissions passed.\n";$nativeSuccessful=true;

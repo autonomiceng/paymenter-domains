@@ -3,7 +3,10 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule as FixturePrice;
-class MoneyReceiptGateway extends \App\Classes\Extension\Gateway {
+// AE's own contract from the pinned export (scripts/native.py AE_COMMIT); a changed interface fails here.
+$aeContract=dirname(__DIR__,2).'/.cache/ae-pair/extension/AeStripe/Contracts/ReceiptOwner.php';
+expect(is_file($aeContract),'Pinned AE Stripe export required: run scripts/test.py with DOMAINS_TEST_AE');require_once $aeContract;
+class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Paymenter\Extensions\Gateways\AeStripe\Contracts\ReceiptOwner {
     public static array $returns=[];public static bool $lost=true;public static int $sends=0;public static ?\Closure $onAllocated=null;
     public static string $outcome='refunded';public static int $ledgerCalls=0,$projectionCalls=0;
     public static array $claimed=[];private static ?int $scope=null;

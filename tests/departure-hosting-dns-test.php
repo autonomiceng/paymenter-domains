@@ -17,7 +17,7 @@ same(['observed',$site],[$read?->state,$read?->nameservers],'The last registrar 
 same(false,RegistrationDns::registrarDns($fresh),'The read nameservers are not the registrar DNS');
 $profile=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Site DNS','nameservers'=>$site,
     'enabled'=>true,'edited_by'=>$user->id,'reason'=>'Synthetic site default']));
-fixtureClearBusinessChoice(SiteDnsDefault::KEY);fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$profile->id,'string');
+fixtureClearBusinessChoice(SiteDnsDefault::KEY);fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$profile->id);
 // Without a hosting service nothing keeps the records working, so no page claims a hosting plan.
 same('other',DepartureChecks::dnsCase($fresh),'Our nameservers without a hosting service are not the hosting case');
 same(null,DepartureChecks::dnsNote($fresh),'The customer is told nothing about a hosting plan');

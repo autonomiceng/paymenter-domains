@@ -43,7 +43,7 @@ final class RegistrationRefusals
             || $op->domain_id !== $d->id || $op->service_id !== $d->service_id || $op->server_id !== $d->server_id
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
             || $op->authority_generation < 1 || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
-            || $d->provider_order_id !== null || $d->provider_domain_id !== null || $d->provider_expires_at !== null
+            || $d->provider_domain_id !== null || $d->provider_expires_at !== null
             || !$facts->current || !$attempt->sealed() || $facts->sendState !== SendState::Sent || $facts->grantConsumedAt === null
             || $facts->claimedAt === null || $facts->requestDigest !== $attempt->digest() || $facts->requestDigest === null
             || $facts->authorizedAmount === null || $facts->authorizedCurrency !== 'USD' || $attempt->registrationAdmission() === null

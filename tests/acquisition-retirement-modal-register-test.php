@@ -29,7 +29,7 @@ $cases['success']=static function()use($fixture):void{extract($fixture);
 foreach(['register','transfer'] as $action){foreach(['provider','sibling'] as $cause){
 $cases[$action.'-'.$cause]=static function()use($fixture,$action,$cause):void{extract($fixture);
     $op=$new(placeholderComFixtureName('unpaid-modal-'.$action.'-'.$cause.'-placeholder.com'),paid:false,action:$action);
-    if($cause==='provider'){$op->domain->update(['provider_order_id'=>'synthetic-provider']);}
+    if($cause==='provider'){$op->domain->update(['provider_domain_id'=>'synthetic-provider']);}
     else{Operation::create(['domain_id'=>$op->domain_id,'service_id'=>$op->service_id,'server_id'=>$op->server_id,'registrar_key'=>$op->registrar_key,'account_fingerprint'=>$op->account_fingerprint,'authority_generation'=>1,'operation_key'=>'modal-other:'.$op->id,'action'=>'renew','term'=>1,'state'=>'queued','amount'=>'1.00','currency'=>'USD']);}
     $invoice=App\Models\Invoice::findOrFail($op->invoice_id)->getRawOriginal();$reservation=$op->domain->fresh()->reservation_name;
     $page = Livewire\Livewire::actingAs($staff)->test($pageClass,['record'=>$op->domain_id])->mountAction('retire_unpaid')->assertActionMounted('retire_unpaid');

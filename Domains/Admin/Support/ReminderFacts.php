@@ -11,17 +11,14 @@ final class ReminderFacts
     public static function emails(int $server):array
     {
         $r=ReminderSchedules::read($server);
-        $binding=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->value('account_fingerprint');
         if(self::days($r)===null){return ['label'=>'Reminder emails','value'=>Missing::LABEL,'tone'=>null,'cause'=>"Saved reminder days can't be read. Restore them from a backup.",'action'=>null,'help'=>self::HELP,'edit'=>true,'buttons'=>[ReminderAction::make($server)]];}
-        $changed=$r&&$r->account_fingerprint!==$binding;
-        $on=$r&&$r->enabled&&!$changed;
+        $on=$r&&$r->enabled;
         $mailOff=config('settings.mail_disable')||trim((string)config('mail.from.address'))==='';
-        $cause=match(true){$changed=>'Paused: account changed. Restore the saved account identity first.',
-            $r===null=>'Reminder schedule is missing. Restart the queue worker, then reload this page.',
+        $cause=match(true){$r===null=>'Reminder schedule is missing. Restart the queue worker, then reload this page.',
             !$on=>'Turn on to email customers on the reminder schedule.',default=>null};
         if($mailOff){$cause=trim(($cause??'').' Mail is not set up. Set up and enable email in Settings → Mail.');}
-        return ['label'=>'Reminder emails','value'=>$on?'On':'Off','tone'=>$changed||$mailOff?'warning':($on?'success':null),
-            'cause'=>$cause!==''?$cause:null,'action'=>null,'help'=>self::HELP,'buttons'=>$changed?[]:[ReminderAction::toggle($server)]];
+        return ['label'=>'Reminder emails','value'=>$on?'On':'Off','tone'=>$mailOff?'warning':($on?'success':null),
+            'cause'=>$cause!==''?$cause:null,'action'=>null,'help'=>self::HELP,'buttons'=>[ReminderAction::toggle($server)]];
     }
 
     /** Null when the saved days can't be read: Reminder emails says so. */
@@ -54,9 +51,8 @@ final class ReminderFacts
             if($before){rsort($values,SORT_NUMERIC);}else{sort($values,SORT_NUMERIC);}
             return $values===[]?'None':implode(', ',$values);
         };
-        $binding=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->value('account_fingerprint');
         return ['Catalogue refresh'=>TldFacts::refreshState($server),
-            'Customer reminders'=>$r?($r->account_fingerprint!==$binding?'On hold, account changed':($r->enabled?'On':'Off')):'Not configured',
+            'Customer reminders'=>$r?($r->enabled?'On':'Off'):'Not configured',
             'Days before expiry'=>$r?$days($r->before_days,true):implode(', ',array_reverse(ReminderSchedules::DEFAULT_BEFORE)),'Days after expiry'=>$r?$days($r->after_days):implode(', ',ReminderSchedules::DEFAULT_AFTER),
             'Notification safety'=>'Unknown expiry or price alerts staff. Queued mail is not delivery confirmation.'];
     }

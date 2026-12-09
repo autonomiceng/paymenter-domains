@@ -31,10 +31,9 @@ final readonly class Reminders
         $claim=FreshTransaction::run(function()use($seed,$now):?array {
             $l=HoldingLocks::take($seed,released:$seed->reservation_name===null);$d=$l['domain'];
             $schedule=ReminderSchedules::read((int)$d->server_id,true);
-            $deliver=$schedule&&$schedule->account_fingerprint===$d->account_fingerprint&&$l['server']->enabled;
+            $deliver=$schedule&&$l['server']->enabled;
             $schedule??=(object)['enabled'=>false,'before_days'=>'[]','after_days'=>'[]'];
             $alerts=ObligationAlerts::retained($l,$now->getTimestamp());
-            if(isset($schedule->account_fingerprint)&&$schedule->account_fingerprint!==$d->account_fingerprint){$alerts[]=ObligationAlerts::record($d,'schedule_binding',$now->getTimestamp());}
             $candidates=[RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings),TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
             foreach($candidates as $candidate){if($candidate&&($schedule->enabled||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
             if(Audit::openNotices((int)$d->id,(int)$d->user_id)->exists()){

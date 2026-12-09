@@ -76,7 +76,7 @@ final readonly class NativePresenter
             ||$op->funding_basis!=='paid_invoice'||$op->domain_id!==$d->id||$op->service_id!==$d->service_id
             ||$op->authority_generation!==$d->authority_generation||$op->account_fingerprint!==$d->account_fingerprint
             ||!in_array($d->status,['registration_pending','transfer_pending','cancelled'],true)
-            ||$d->provider_domain_id!==null||$d->provider_order_id!==null||$d->provider_expires_at!==null
+            ||$d->provider_domain_id!==null||$d->provider_expires_at!==null
             ||!AcquisitionRetryProof::virgin($op)||$op->completed_at!==null||array_key_exists('refund_authorization',$op->receiptFunding())){return false;}
         if($d->service->status==='cancelled'||$d->service->cancellation){return true;}
         $intent=NativeIntent::where('service_id',$op->service_id)->value('kind');

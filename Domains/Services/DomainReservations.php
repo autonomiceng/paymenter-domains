@@ -55,7 +55,7 @@ final class DomainReservations
         if (!$domain) { return; }
         $operations = $domain->operations()->orderBy('id')->lockForUpdate()->get();
         if (!in_array($domain->status, ['registration_rejected', 'transfer_rejected', 'cancelled'], true)
-            || $domain->provider_expires_at !== null || $domain->provider_domain_id !== null || $domain->provider_order_id !== null
+            || $domain->provider_expires_at !== null || $domain->provider_domain_id !== null
             || $operations->whereIn('action', ['register', 'transfer'])->isEmpty()
             || $operations->contains(static fn (Operation $op): bool => !self::resolved($op, $domain))) {
             throw new \DomainException('This domain already has an order.');

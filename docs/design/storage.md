@@ -178,8 +178,8 @@ are immutable and the global reservation forbids a second holding for the same n
 
 Adapted from Enom 0.5 frozen revision `444f31c` Services/PricingRule.php and
 Services/Catalogue{,Runtime}.php, including accepted partial republication behavior.
-The default rule (`domains_pricing_default_rule`) and the card fee (`domains_card_fee`) are
-one business-wide global setting each, read through `BusinessSetting`; overrides remain on
+The default rule and the card fee are columns of the one `domains_business_choices` row (with the
+site DNS default), read through `BusinessSetting`; overrides remain on
 each bound TLD. Retail tables remain separate across accounts. Republishing returns failed
 endings and continues.
 Below-cost renewals continue with a staff alert (`ObligationAlerts`), and the staff price list
@@ -189,7 +189,6 @@ never a billing/dispatch hold. `RetailLine` checks positive net totals independe
 a positive discounted cart line may be below cost. Currency conversion and provider rounding are not inferred.
 `PricingRule` retains the source four-decimal wholesale/two-decimal retail bounds;
 provider evidence with greater precision requires a separately reviewed exact adapter.
-Slice 41 must rename the source `pricing_default_rule` setting to `domains_pricing_default_rule`.
 
 ## Current prices and holder display (slice 08)
 

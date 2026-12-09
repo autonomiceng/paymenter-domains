@@ -18,7 +18,7 @@ final class UnpaidAcquisitionProof
         InvoiceScope::requireFull($l);
         $d=$l['domain'];$s=$l['service'];$ops=$l['operations'];$op=$ops->first();
         if($ops->count()!==1||!$op||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
-            ||$d->provider_expires_at!==null||$d->provider_domain_id!==null||$d->provider_order_id!==null
+            ||$d->provider_expires_at!==null||$d->provider_domain_id!==null
             ||!in_array($d->status,$terminal?['cancelled']:['registration_pending','transfer_pending'],true)
             ||!in_array($s->status,['pending','cancelled'],true)){
             throw new OperationRefused(OperationFailure::ProviderEvidence,'Only an unpaid order with no other requests or registrar evidence can be retired.');
@@ -94,7 +94,7 @@ final class UnpaidAcquisitionProof
             &&OperationAttempts::purchaseSend($op)->state===PurchaseSendState::NeverClaimed
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_diff(array_keys($op->funding??[]),['late_credits','released'])
             &&!array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])&&!array_key_exists('dispatch_attempted_at',$op->policy??[])
-            &&$d->provider_expires_at===null&&$d->provider_domain_id===null&&$d->provider_order_id===null
+            &&$d->provider_expires_at===null&&$d->provider_domain_id===null
             &&$op->domain_id===$d->id&&$op->service_id===$d->service_id
             &&$op->server_id===$d->server_id&&$op->registrar_key===$d->registrar_key
             &&$op->account_fingerprint===$d->account_fingerprint&&$op->authority_generation>0

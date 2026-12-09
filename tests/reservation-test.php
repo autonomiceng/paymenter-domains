@@ -77,7 +77,7 @@ foreach ([['state' => 'uncertain'], ['authority_generation' => 0], ['account_fin
     DB::table('domains_operations')->where('id', $op->id)->update($baseline);
     $op->refresh();
 }
-foreach (['provider_order_id' => '123', 'provider_expires_at' => '2027-10-18', 'provider_domain_id' => 'owned'] as $field => $value) {
+foreach (['provider_expires_at' => '2027-10-18', 'provider_domain_id' => 'owned'] as $field => $value) {
     $original->$field = $value; $original->save();
     $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
     $original->$field = null; $original->save();

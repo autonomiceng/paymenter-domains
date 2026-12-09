@@ -35,7 +35,7 @@ final class TransferRejections
         if(!self::eligible($op,$money)||!$l['staff']->hasPermission('admin.domains.manage')||!$l['staff']->hasPermission('admin.invoices.update')){
             throw new \DomainException('Current transfer and refund permissions required.');}
         if(!in_array($d->status,['transfer_pending','transfer_rejected'],true)||!$d->billing_managed||$d->reservation_name!==$d->domain
-            ||$d->provider_expires_at!==null||$d->provider_domain_id!==null||$d->provider_order_id!==null
+            ||$d->provider_expires_at!==null||$d->provider_domain_id!==null
             ||$l['operations']->contains(fn($other)=>$other->id!==$op->id&&!OperationTerminalProof::safe($other,$d))){
             throw new \DomainException('Transfer records disagree. Ask the registrar to check this request.');}
         $attempt=ReconciliationEvidence::attempt($op,$d,AccountBindings::binding($l['account']));

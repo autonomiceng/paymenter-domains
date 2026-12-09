@@ -26,7 +26,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
             DB::afterCommit(static function () use ($invoice, $permission): void {
                 try {
                     $gateway = Gateway::findOrFail($permission['gateway_id']);
-                    StripeGateway::renewal($gateway)->dispatch($invoice->fresh());
+                    StripeGateway::checked($gateway)->dispatch($invoice->fresh());
                 } catch (\Throwable) {
                     Log::warning('Domains renewal Auto Pay dispatch failed.');
                 }
@@ -107,7 +107,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
         if (!StripeGateway::known($gateway) || !$gateway->enabled) { return null; }
         try {
             return ['agreement_id'=>(int)$agreement->id,'gateway_id'=>(int)$gateway->id,
-                'generation'=>StripeGateway::renewal($gateway)->generation($s->user,$lock)];
+                'generation'=>StripeGateway::checked($gateway)->generation($s->user,$lock)];
         } catch (\Throwable $e) {
             if (MoneyDecisions::contention($e)) { throw $e; }
             return null;

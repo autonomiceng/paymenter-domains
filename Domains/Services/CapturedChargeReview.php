@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Environment};
+use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -109,9 +110,7 @@ final class CapturedChargeReview
         $policy['renewal_execution']=['staff_alert'=>true,'reason'=>'captured_charge_approved','refundable_later'=>false];
         self::save($op,['state'=>'succeeded','policy'=>$policy,'provider_order_id'=>$proof['order_reference'],'confirmed_expires_at'=>$proof['expiry'],
             'completed_at'=>$clock->now(),'lease_expires_at'=>null],true);
-        $d->update(['status'=>'active','provider_expires_at'=>$proof['expiry'],'provider_order_id'=>$proof['order_reference'],'confirmed_revision'=>$d->confirmed_revision+1,'last_synced_at'=>$clock->now(),
-            'renewal_policy'=>[...$d->renewal_policy,'automatic_spend_paused'=>true,'billing_anchor'=>['expiry'=>$proof['expiry'],'operation_key'=>$op->operation_key,
-                ...($l['identity_source']['kind']==='adoption'?['kind'=>'completed_operation','confirmed_revision'=>$d->confirmed_revision+1]:[])]]]);
+        HoldingWriter::confirm($d,$proof['expiry'],$op->operation_key,['last_synced_at'=>$clock->now()],['automatic_spend_paused'=>true]);
         ComplimentaryInvoices::complete($op);
     }
 }

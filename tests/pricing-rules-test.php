@@ -25,7 +25,7 @@ same('2.00', $rules->rule($override)['markup'], 'Per-TLD override unaffected');
 DB::beginTransaction();
 try {
     $server = Server::findOrFail(1);
-    fixtureBusinessChoice('domains_pricing_default_rule',['mode'=>'markup_fee_percent','markup'=>'30','round_up'=>'none']);
+    fixtureBusinessChoice(PricingRules::KEY,['mode'=>'markup_fee_percent','markup'=>'30','round_up'=>'none']);
     $custom = $override->fresh(); $intent = OfferState::decode($custom->catalogue_intent);
     $intent['pricing_rule']['mode'] = 'markup_fee_percent'; $custom->catalogue_intent = OfferState::json($intent);
     $default = Tld::where('server_id', 1)->where('tld', 'com')->firstOrFail();

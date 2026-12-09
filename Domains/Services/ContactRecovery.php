@@ -27,7 +27,7 @@ final class ContactRecovery
             if (!in_array($op->action, ['register', 'transfer'], true) || !in_array($op->state, ['awaiting_payment', 'awaiting_code', 'queued', 'held'], true)
                 || ($op->state === 'held' && !in_array($op->safe_code, ['contact_details_required', 'registry_details_unsupported'], true))
                 || $domain->status !== ($op->action === 'register' ? 'registration_pending' : 'transfer_pending')
-                || $domain->provider_order_id !== null || $domain->provider_domain_id !== null || $domain->provider_expires_at !== null) {
+                || $domain->provider_domain_id !== null || $domain->provider_expires_at !== null) {
                 throw new \DomainException('Contact hold unavailable.');
             }
             try {
@@ -122,7 +122,7 @@ final class ContactRecovery
         self::identity($op,$domain,$l['service'],$l['product']);self::unsent($op);
         if (!in_array($op->action, ['register', 'transfer'], true) || $op->state !== 'held' || $op->safe_code !== 'contact_details_required'
             || $domain->status !== ($op->action === 'register' ? 'registration_pending' : 'transfer_pending')
-            || $domain->provider_order_id !== null || $domain->provider_domain_id !== null || $domain->provider_expires_at !== null
+            || $domain->provider_domain_id !== null || $domain->provider_expires_at !== null
             || $l['operations']->contains(static fn ($peer) => $peer->id !== $op->id && !in_array($peer->state, ['rejected', 'disposed'], true))) {
             throw new \DomainException('Contact recovery unavailable.');
         }

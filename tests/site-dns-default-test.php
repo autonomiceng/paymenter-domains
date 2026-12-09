@@ -15,16 +15,7 @@ same(['ns1.deployment.test','ns2.deployment.test'],$default->nameservers,'Deploy
 same((int)$default->id,NewDomainDns::capture('register')['nameservers_origin']['profile_id'],'Site default works independently of registrar account');
 same([],NewDomainDns::capture('transfer'),'Site DNS default never supplies transfer nameservers');
 same('site_default',NewDomainDns::capture('register')['nameservers_origin']['source'],'Registration freezes site-default provenance');
-$legacy='domains_new_domain_dns_template';
-foreach(['',(string)$profile->id]as$value){$accountServer=\App\Models\Server::create(['name'=>'Retired account DNS','extension'=>'Domains','type'=>'server','enabled'=>true]);
- $accountServer->settings()->create(['key'=>$legacy,'type'=>'string','encrypted'=>false,'value'=>$value]);}
-$reading=false;$legacyRead=false;DB::listen(static function($query)use(&$reading,&$legacyRead,$legacy):void{if($reading&&str_starts_with($query->sql,'select')&&in_array($legacy,$query->bindings,true)){$legacyRead=true;}});
-$reading=true;
-same((int)$default->id,NewDomainDns::capture('register')['nameservers_origin']['profile_id'],'Neither retired None nor a retired account template affects site DNS');
-$reading=false;
-expect(!$legacyRead,'Registration never reads the retired account setting');
 $entry->upgraded();same($default->id,SiteDnsDefault::profile()->id,'Upgrade keeps one stable default reference');
-same(0,\App\Models\Setting::where('key',$legacy)->count(),'Site-default upgrade deletes retired account DNS settings');
 same([1,1],[DnsTemplate::where('name','Site DNS')->count(),\Paymenter\Extensions\Servers\Domains\Management\Records\DnsTemplateWrites::inventoryRevision()],'Upgrade does not duplicate the deployment template or advance its inventory revision');
 $manager=staffUser(['admin.domains.view','admin.domains.manage-policy','admin.domains.settings.new_domain_dns','admin.domains.dns.view','admin.domains.dns.manage']);
 \Illuminate\Support\Facades\Auth::setUser($manager);
@@ -33,7 +24,7 @@ $replacement=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Explicit replac
     'edited_by'=>$manager->id,'reason'=>'Synthetic site change']));
 SiteDnsDefault::save($manager,$replacement->id);
 SiteDnsDefault::save($manager,$default->id);
-fixtureBusinessChoice(SiteDnsDefault::KEY,'0'.$default->id,'string');
+fixtureBusinessChoice(SiteDnsDefault::KEY,'0'.$default->id);
 same([$default->id,true,true],[SiteDnsDefault::profile()?->id,isset(SiteDnsDefault::marks()[$default->id]),SiteDnsDefault::uses($default->id)],'Saved reference selects, marks and protects the same template');
 DB::table('domains_dns_templates')->where('id',$default->id)->update(['enabled'=>false]);
 same([null,SiteDnsDefault::RETAINED],[SiteDnsDefault::profile(),SiteDnsDefault::usesRefusal($default->id)],'Unusable saved reference remains protected');
@@ -141,7 +132,7 @@ config(['domains.site_dns_default.nameservers'=>$hosts(14)]);
 \Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Deployment DNS default lists more than 13 nameservers.')->assertSee('Ask staff who can change the default nameservers.')->assertDontSee('Create and turn on a compatible DNS template');
 \Livewire\Livewire::actingAs($manager)->test($page)->assertSee('Create and turn on a compatible DNS template')->assertDontSee('Ask staff who can change the default nameservers.');
 DB::table('domains_dns_templates')->where('id',$thirteen->id)->update(['enabled'=>true]);
-fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$thirteen->id,'string');
+fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$thirteen->id);
 same('Enom takes 2 to 12 nameservers. Update this DNS template or choose another one.',SiteDnsDefault::refusal(),'Editors are told to update or replace a saved default');
 \Livewire\Livewire::actingAs($viewer)->test($page)->assertSee('Enom takes 2 to 12 nameservers. Ask staff who can change the default nameservers.')->assertDontSee('Update this DNS template or choose another one.');
 $nativeSuccessful=true;echo "Site DNS installation default passed.\n";

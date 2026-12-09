@@ -12,7 +12,7 @@ final class ObservationEligibility
     {
         if ($d->status==='departed') { return false; }
         if (!in_array($d->status,['registration_pending','transfer_pending'],true)
-            || $d->provider_domain_id!==null || $d->provider_order_id!==null || $d->provider_expires_at!==null) { return true; }
+            || $d->provider_domain_id!==null || $d->provider_expires_at!==null) { return true; }
         $facts=$d->observation['facts']??null;
         if (is_array($facts) && ObservationProjection::matches($d,$facts) && ($facts['owned']??null)===true) { return true; }
         $operations??=$d->operations()->whereIn('action',['register','transfer'])->get();

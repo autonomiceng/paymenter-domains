@@ -26,7 +26,7 @@ DB::table('domains_domains')->where('id',$active->id)->update(['user_id'=>$custo
 
 // An uncertain registration owns its next action even when an observation job has saved read failures.
 $pending=$active->replicate(); $pending->fill(['domain'=>'unconfirmed.example.com','sld'=>'unconfirmed','status'=>'registration_pending','service_id'=>9901,
-    'provider_expires_at'=>null,'provider_order_id'=>null,'provider_domain_id'=>null,'observation'=>[]]); $pending->save();
+    'provider_expires_at'=>null,'provider_domain_id'=>null,'observation'=>[]]); $pending->save();
 $purchaseReply=['code'=>'545','text'=>'Error 545 - Name server does not exist'];
 $request=\Paymenter\Extensions\Servers\Domains\Models\Operation::create(['domain_id'=>$pending->id,'server_id'=>$pending->server_id,
     'registrar_key'=>$pending->registrar_key,'account_fingerprint'=>$pending->account_fingerprint,'service_id'=>$pending->service_id,

@@ -20,34 +20,32 @@ $watch=false;$writes=[];
 // What you sell has always given each accepted TLD a sell row on opening; nothing else may be written.
 DB::listen(static function($query)use(&$watch,&$writes):void{if($watch&&!preg_match('/^\s*(select|pragma)\b|^insert or ignore into "domains_sell_rows"/i',$query->sql)){$writes[]=$query->sql;}});
 $setting=static function(string $key,mixed $value,bool $encrypted):void{
-    fixtureBusinessChoice($key,$encrypted?'synthetic-invalid-ciphertext':$value,'array',$encrypted);
+    fixtureBusinessChoice($key,$encrypted?'synthetic-invalid-ciphertext':$value,$encrypted);
 };
 $rawSettings=static fn():string=>fixtureBusinessSettings()->orderBy('id')->get()->toJson();
 $csvRows=static fn(string $csv):array=>array_map(static fn($line)=>str_getcsv($line,',','"',''),preg_split('/\r?\n/',trim($csv)));
 // The page adds missing sales rows on its first read. After that, reads write nothing.
 Livewire::actingAs($u)->test(WhatYouSell::class)->set('account',WhatYouSell::ALL);
 $cases=[
-    ['domains_pricing_default_rule',[...PricingRule::DEFAULT,'markup'=>[]],'default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null],
+    [PricingRules::KEY,[...PricingRule::DEFAULT,'markup'=>[]],'default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null],
     [CardFee::KEY,['percent'=>[],'fixed'=>'0'],'card_fee',[$t->id,$healthy->id,$second->id,$custom->id],"Card fee can't be read",null],
     [CardFee::KEY,['percent'=>'0','fixed'=>[]],'card_fee',[$t->id,$healthy->id,$second->id,$custom->id],"Card fee can't be read",null],
-    ['domains_pricing_default_rule',[...PricingRule::DEFAULT,'mode'=>'fixed','fixed'=>['register'=>[],'renew'=>'2','transfer'=>'3']],'default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null],
+    [PricingRules::KEY,[...PricingRule::DEFAULT,'mode'=>'fixed','fixed'=>['register'=>[],'renew'=>'2','transfer'=>'3']],'default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null],
     [CardFee::KEY,null,'card_fee',[$t->id,$healthy->id,$second->id,$custom->id],"Card fee can't be read",null,true],
-    ['domains_pricing_default_rule',null,'default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null,true],
+    [PricingRules::KEY,null,'default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null,true],
     [CardFee::KEY,'unreadable','card_fee',[$t->id,$healthy->id,$second->id,$custom->id],"Card fee can't be read",null],
     [CardFee::KEY,[],'card_fee',[$t->id,$healthy->id,$second->id,$custom->id],"Card fee can't be read",null],
     [CardFee::KEY,['percent'=>'100','fixed'=>'0'],'card_fee',[$t->id,$healthy->id,$second->id,$custom->id],"Card fee can't be read",null],
-    ['domains_pricing_default_rule','unreadable','default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null],
-    ['domains_pricing_default_rule',['mode'=>'unknown'],'default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null],
+    [PricingRules::KEY,'unreadable','default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null],
+    [PricingRules::KEY,['mode'=>'unknown'],'default_rule',[$t->id,$healthy->id,$second->id],"Default pricing can't be read",null],
 ];
 $renderedWarnings=[];
 foreach($cases as $case){
     [$key,$value,$cause,$ids,$reason]=$case;$encrypted=$case[6]??false;
     $setting($key,$value,$encrypted);$settingsBefore=$rawSettings();$watch=true;
     if($encrypted){
-        $raw=(object)fixtureBusinessRaw($key);
-        same(1,(int)$raw->encrypted,'Corruption fixture is really encrypted on disk');
-        same('synthetic-invalid-ciphertext',$raw->value,'Invalid ciphertext bypasses the model encryption setter');
-        same(null,\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row($key)->value,'Owned retrieval cannot decrypt the persisted bytes');
+        same('synthetic-invalid-ciphertext',fixtureBusinessRaw($key),'Unreadable bytes are saved as is');
+        same(null,\Paymenter\Extensions\Servers\Domains\Services\BusinessSetting::row($key)->value,'Owned retrieval cannot decode the saved bytes');
     }
     $matrix=$service->read();
     same($ids,array_column($matrix['skipped'],'id'),'Every affected TLD is identified: '.$cause);

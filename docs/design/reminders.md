@@ -53,7 +53,7 @@ Expired notices do not require a live invoice, including after unpaid retirement
 They make no
 restoration or automatic-renewal promise.
 
-Native per-server settings hold reminder policy; runtime turns hold
+Each registrar account row holds its reminder policy; runtime turns hold
 five-minute reminder progress independently of operation scans. Mandatory event notices
 while customer schedules are off, binding recovery, audit-cap rotation, rotation-lag
 monitoring, failure/uncertain disposition, template enrollment and route wiring,

@@ -118,7 +118,7 @@ fi
                              (['--only', maria, provider], True)):
             with self.subTest(flags=flags), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                with mock.patch.object(runner, 'manifest', return_value=suites), \
+                with mock.patch.object(runner, 'manifest', return_value=suites), mock.patch.object(runner.native, 'ae_source'), \
                      mock.patch.object(runner, 'git_tree', return_value=(None, None)), \
                      mock.patch.object(sys, 'argv', ['test.py', *flags]), \
                      mock.patch.dict(os.environ, {'CONVERSION_MARIADB_PHP': '/fixture/php',
@@ -154,7 +154,7 @@ fi
                 endpoint = [{'Name': 'rootless', 'Endpoints': {'docker': {'Host': 'unix://'+str(socket)}}}]
                 return subprocess.CompletedProcess(argv, 0, json.dumps(endpoint).encode(), b'')
             caller = {'CONVERSION_MARIADB_PHP': '/fixture/php', 'PATH': '/usr/bin:/bin', 'DOCKER_CONTEXT': 'rootless'}
-            with mock.patch.object(runner, 'manifest', return_value={'mariadb': [maria]}), \
+            with mock.patch.object(runner, 'manifest', return_value={'mariadb': [maria]}), mock.patch.object(runner.native, 'ae_source'), \
                  mock.patch.object(runner, 'git_tree', return_value=(None, None)), \
                  mock.patch.object(sys, 'argv', ['test.py', '--only', maria]), \
                  mock.patch.dict(os.environ, caller, clear=True), mock.patch.object(tempfile, 'tempdir', directory), \

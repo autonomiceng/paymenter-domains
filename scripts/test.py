@@ -251,7 +251,7 @@ def manifest():
         raise ValueError('Suite categories are incomplete.')
     paths = [p for names in listed.values() for p in names]
     discovered = {str(p.relative_to(ROOT)) for pattern in ['*-test.php', 'test_*.py', '*-test.cjs']
-                  for p in (ROOT/'tests').rglob(pattern) if not p.is_relative_to(ROOT/'tests/paired') or (ROOT/'.cache/ae-pair').exists()}
+                  for p in (ROOT/'tests').rglob(pattern)}
     if any(p.endswith('.cjs') for p in discovered):
         raise ValueError('JavaScript runner is not implemented.')
     if len(paths) != len(set(paths)) or not set(paths) <= discovered:
@@ -684,8 +684,7 @@ def main(*, launch=False):
         if 'mariadb' in selected and len(selected) > 1:
             raise ValueError('Run MariaDB separately from the pinned PHP suites.')
         test_workers.caller_settings(selected, args.only or [])
-        if any(suites[kind] for kind in FIXTURE_SUITES.intersection(selected)) and not os.environ.get('PAYMENTER_TEST_APP'):
-            raise ValueError('Native and UI suites require PAYMENTER_TEST_APP, the pinned Paymenter release: '+php_suite.RELEASE_FIX+'.')
+        test_workers.pinned_inputs(ROOT, any(suites[kind] for kind in FIXTURE_SUITES.intersection(selected)), 'mariadb' in selected)
     except BaseException as error:
         setup_failure(setup_output(), error)
         raise

@@ -700,7 +700,7 @@ $otherOut=$new('recovery-other-invoice-placeholder.com');$otherOut->update(['sta
 $op=$new('recovery-history-placeholder.com');$entry=$loss($op,300,'synthetic_historical');$entry['updated_at']=2;
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$discoveryGateway->id]);
 InvariantReceiptGateway::$ledger=[$entry];InvariantReceiptGateway::$lostRows=[$entry];
-DB::table('settings')->where('key','domains_dispute_scan')->update(['value'=>'{"at":0,"key":""}']);
+\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::save('dispute_scan',0,['after_id'=>0,'pending'=>'']);
 InvariantReceiptGateway::$unreadable=true;$recovery->sweep();InvariantReceiptGateway::$unreadable=false;
 $retry=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','dispute_recovery')->sole();
 expect($retry->resolved_at===null,'A permanent failure commits its alert and cursor together');
@@ -708,12 +708,12 @@ $recovery->sweep();
 expect(DB::table('domains_obligation_alerts')->where('id',$retry->id)->value('resolved_at')!==null,'The next sweep retries the historical dispute and resolves its evidence');
 $state=DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->get()->toJson();$recovery->sweep();
 same($state,DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->get()->toJson(),'Replaying discovery makes no evidence changes');
-$cursor=\App\Models\Setting::where('key','domains_dispute_scan')->value('value');
-$failCursor=true;\App\Models\Setting::saving(static function($setting)use(&$failCursor):void{if($failCursor&&$setting->key==='domains_dispute_scan'){throw new RuntimeException('Synthetic cursor failure');}});
+$cursor=json_encode(\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::position('dispute_scan'));
+$failCursor=true;DB::listen(static function($query)use(&$failCursor):void{if($failCursor&&str_starts_with($query->sql,'insert into "domains_runtime_turns"')&&in_array('dispute_scan',$query->bindings,true)){throw new RuntimeException('Synthetic cursor failure');}});
 $bad=[...$entry,'allocation_key'=>'stripe:dispute:synthetic_atomic_failure'];InvariantReceiptGateway::$ledger=[$bad];
 try{$recovery->recover($bad,['at'=>3,'key'=>'synthetic_failed_cursor']);throw new LogicException('Expected failed evidence transaction');}catch(RuntimeException $e){same('Synthetic cursor failure',$e->getMessage(),'Evidence transaction failure is surfaced');}
 $failCursor=false;
-same($cursor,\App\Models\Setting::where('key','domains_dispute_scan')->value('value'),'A failed evidence transaction never advances discovery');
+same($cursor,json_encode(\Paymenter\Extensions\Servers\Domains\Operations\FairDueScan::position('dispute_scan')),'A failed evidence transaction never advances discovery');
 same(0,DB::table('domains_obligation_alerts')->whereIn('alert_key',[DisputeRecoveries::key('account_money_hold','synthetic_atomic_failure'),DisputeRecoveries::key('dispute_recovery','synthetic_atomic_failure')])->count(),'Failed evidence rolls back its fixed hold and retry record');
 
 $before=$balance();$refunds->refundHeld($staff,(int)$otherOut->id,'customer_cancelled');

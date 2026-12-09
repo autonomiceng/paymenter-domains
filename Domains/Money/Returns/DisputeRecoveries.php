@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
-use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -14,13 +13,10 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 final readonly class DisputeRecoveries
 {
     public function __construct(private Clock $clock) {}
-    /** Settings owner of the scan cursor, kept from this class's first namespace so stored cursors still match. */
-    private const CURSOR_OWNER='Paymenter\Extensions\Servers\Domains\Services\DisputeRecoveries';
     public static function key(string $code,string $dispute): string { return hash('sha256',$code.':'.$dispute); }
-    private static function cursor()
-    { return Setting::where('settingable_type',self::CURSOR_OWNER)->where('settingable_id',0)->where('key','domains_dispute_scan'); }
+    /** The discovery cursor is the last loss read: its update time and payment allocation key. */
     private static function advance(array $cursor): void
-    { Setting::updateOrCreate(['settingable_type'=>self::CURSOR_OWNER,'settingable_id'=>0,'key'=>'domains_dispute_scan'],['value'=>json_encode($cursor,JSON_THROW_ON_ERROR),'type'=>'string','encrypted'=>false]); }
+    { FairDueScan::save('dispute_scan',0,['after_id'=>$cursor['at'],'pending'=>$cursor['key']]); }
     public function sweep(): void {$this->retry();$this->discover();}
     public function retry(): void
     {
@@ -40,7 +36,7 @@ final readonly class DisputeRecoveries
     public function discover(): void
     {
         OperationClaims::outside();if(!$gateway=StripeGateway::discover(false)[0]??null){return;}
-        $cursor=json_decode(self::cursor()->value('value')??'{"at":0,"key":""}',true,8,JSON_THROW_ON_ERROR);
+        $at=FairDueScan::position('dispute_scan');$cursor=['at'=>(int)$at->after_id,'key'=>(string)$at->pending];
         for($page=0;$page<10&&FairDueScan::room();$page++){
             try{$rows=StripeGateway::losses($gateway,(int)$cursor['at'],(string)$cursor['key']);}
             catch(\Throwable){HookDiagnostics::unavailable('Lost bank disputes','Stripe dispute read unavailable. Restore the paired extensions.',['Stripe dispute read']);return;}

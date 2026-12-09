@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{DateEvidence, ExpiryPrecision, Mo
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\CanonicalName;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
 /** Owns the renewal-specific ordered prefix. No general callback or write-authority scope is exposed. */
 final readonly class RenewalAuthority
 {
@@ -37,24 +38,13 @@ final readonly class RenewalAuthority
                 }
                 catch (\Throwable $error) { self::database($error); throw new RenewalRefused(RenewalCode::Acceptance); }
                 // A named issued obligation keeps its original authority through a future-only stop.
-                $issued=$l['operations']->contains(fn($op)=>self::expected($op,$request));
-                if (!in_array($domain->status, ['active', 'expired', 'grace'], true) || $l['service']->status !== 'active'
-                    || ($issued?RenewalStop::blocksRenewal($l):($request->manual?RenewalStop::blocked($l):RenewalStop::stopped($l)))) { throw new RenewalRefused(RenewalCode::Authority); }
                 $all = $l['operations']; $prices = $l['prices'];
-                if ($domain->authority_generation !== $request->generation || $domain->confirmed_revision !== $request->revision
-                    || $domain->provider_expires_at?->format('Y-m-d') !== $request->expiry || $domain->provider_domain_id !== $request->providerId
-                    || ($binding->registrarKey === 'enom' && !preg_match('/^[1-9][0-9]{0,19}$/D', $request->providerId ?? ''))) {
-                    throw new RenewalRefused(RenewalCode::Anchor);
-                }
-                if ($domain->renewal_policy['automatic_spend_paused'] ?? false) { throw new RenewalRefused(RenewalCode::Paused); }
-                try { $anchor = HoldingAnchor::resolve($l); }
+                $issued = $all->first(fn ($op) => self::expected($op, $request));
+                try { $eligibility = RenewalEligibility::decide($l, RenewalPhase::Execution, $issued, $request->manual, $request); }
                 catch (RenewalRefused $error) { throw $error; }
                 catch (\Throwable $error) { self::database($error); throw new RenewalRefused(RenewalCode::Prior); }
-                $prior = $anchor->operation;
-                if ($all->contains(fn ($op) => $op->id !== $prior?->id && self::blocksRenewal($op, $l) && !self::expected($op, $request))) {
-                    throw new RenewalRefused(RenewalCode::Prior);
-                }
-                if ($prior) { self::requireCostAnchor($prior); }
+                if ($eligibility instanceof RenewalCode) { throw new RenewalRefused($eligibility); }
+                $prior = $eligibility->operation;
                 $current = $l['stamp'];
                 if (($stamp !== null && $stamp !== $current) || ($until !== null && $until <= $this->clock->now())) {
                     throw new RenewalRefused(RenewalCode::Changed);
@@ -94,7 +84,12 @@ final readonly class RenewalAuthority
     }
     public static function requireCostAnchor(Operation $op): void
     {
-        if ($op->action === 'renew' && WriteMoney::compare($op->cost['actual']['amount'] ?? '', RenewalAttempt::of($op)->authorizedCost()?->amount ?? '') !== 0) { throw new RenewalRefused(RenewalCode::Cost); }
+        if (!self::costAnchored($op)) { throw new RenewalRefused(RenewalCode::Cost); }
+    }
+    /** A completed renewal charged exactly the cost its attempt authorized. */
+    public static function costAnchored(Operation $op): bool
+    {
+        return $op->action !== 'renew' || WriteMoney::compare($op->cost['actual']['amount'] ?? '', RenewalAttempt::of($op)->authorizedCost()?->amount ?? '') === 0;
     }
     /** Exactly the named virgin obligation may coexist with prospective admission. */
     private static function expected(Operation $op, RenewalRequest $r): bool

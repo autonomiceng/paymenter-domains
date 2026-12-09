@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 
 final class PricingRules
 {
-    public const KEY = 'domains_pricing_default_rule';
+    public const KEY = 'pricing_rule';
     /** Until staff save Default pricing: count card fees, add 8%, then round up to .99. */
     private const NEW_ACCOUNT_DEFAULT = [...PricingRule::DEFAULT, 'mode' => 'markup_fee_percent', 'markup' => '8.00', 'round_up' => 'ending_99'];
     /** Fee snapshot for list reads; locked writers omit it. */

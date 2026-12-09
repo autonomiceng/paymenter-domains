@@ -45,7 +45,7 @@ same(false, $account->processing_enabled, 'Processing initially off');
 same('account-a', $account->stable_identity, 'Verified stable identity stored');
 expect(!str_contains($account->getRawOriginal('stable_identity'), 'account-a'), 'Identity first-save encrypted');
 expect(!array_key_exists('account_fingerprint', $account->toArray()), 'Binding hash hidden');
-foreach (Server::findOrFail(1)->settings()->where('key', '!=', \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::KEY)->get() as $setting) {
+foreach (Server::findOrFail(1)->settings()->get() as $setting) {
     expect($setting->encrypted, 'Native secret marked encrypted');
     $raw = DB::table('settings')->where('id', $setting->id)->value('value');
     expect(!str_contains($raw, 'synthetic') && is_array(json_decode(base64_decode($raw), true)), 'Native first-save ciphertext envelope');

@@ -13,6 +13,8 @@ ini_set('zend.exception_ignore_args','0');
 $binding=new AccountBinding('enom',1,Environment::Test,'synthetic-uid');$bindings=new AccountBindings(new RegistrarRegistry);
 $clock=new FakeClock(new DateTimeImmutable('2026-10-18T12:00:00Z'));$count=0;
 app()->instance(Clock::class,$clock);app()->instance(Installation::class,new Installation);
+// TEST call caps are read from the Domains account rows: a native run installs them; the installed package already has them.
+if(!\Illuminate\Support\Facades\Schema::hasTable('domains_accounts')){app(Installation::class)->install();}
 // The fake clock stands still, so every send lands in one minute.
 config(['domains.enom_test_sends_per_day'=>1000,'domains.enom_test_sends_per_minute'=>100000]);
 expect(app()->bound(Installation::class),'Synthetic Enom fixture binds the retained installation authority');

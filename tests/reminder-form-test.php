@@ -85,11 +85,10 @@ $page->setActionData($edit)->callMountedAction()->assertHasNoActionErrors()
 same($zero,(array)$query(),'Repair at revision zero does not authorize unseen saved days');
 Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$server])->mountAction($name)->setActionData($edit)->callMountedAction()->assertNotified('Reminders saved');
 same(1,(int)$query()->revision,'A readable revision-zero remount can save');
-foreach(['stale','permission','days','account'] as $failure){
+foreach(['stale','permission','days'] as $failure){
     $query($original);$page=Livewire::actingAs($u)->test(RegistrarAccount::class,['account'=>$server])->mountAction($name)->assertActionMounted($name);
     $data=$edit;
     if($failure==='stale'){$query(['revision'=>(int)$original['revision']+1]);}
-    if($failure==='account'){$query(['account_fingerprint'=>str_repeat('a',64)]);}
     if($failure==='days'){$data['before']='400';}
     $beforeFailure=(array)$query();
     if($failure==='permission'){
@@ -107,7 +106,7 @@ $query($original);
 };
 nativeFixtureCases($cases,compact('u','server','original'));
 // View-only and policy staff retain the account page when enrollment is absent.
-ReminderSchedules::settings()->where('settingable_id',$server)->delete();
+ReminderSchedules::accounts()->where('server_id',$server)->update(['reminder_revision'=>null]);
 foreach([[Staff::VIEW],[Staff::VIEW,Staff::POLICY]] as $rights){
     $viewer=staffUser($rights);
     Livewire::actingAs($viewer)->test(RegistrarAccount::class,['account'=>$server])->assertSuccessful()->assertDontSee('Edit reminders');
