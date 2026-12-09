@@ -19,7 +19,7 @@ foreach(['pending','other_hold','new_shortfall','unknown','unreadable','lost'] a
     $clock->instant=new DateTimeImmutable('2027-10-15T12:00:00Z');$state->balance='0.00';
     same('queued',$engine->run($op->id,$writer)->state,'Shortfall waits before sending');
     expect($open(),'Shortfall raises the funds warning');
-    $deadline=$op->fresh()->policy['funds_wait_until'];
+    $deadline=FundsWaits::renewalDeadline($op->fresh());
     $clock->instant=$clock->now()->modify('+1 day');Cache::flush();
     if(in_array($case,['unknown','unreadable'],true)){
         $state->balance='?';$state->fail=$case==='unreadable'?ReadCommand::Balance:null;
@@ -38,7 +38,7 @@ foreach(['pending','other_hold','new_shortfall','unknown','unreadable','lost'] a
     $recovered=$engine->run($op->id,$writer);
     same(match($case){'other_hold','new_shortfall'=>'held','lost'=>'uncertain',default=>'pending'},$recovered->state,'Recovery keeps the actual execution outcome');
     $check(!$open(),$case.': funded recovery clears the funds warning');
-    same($deadline,$op->fresh()->policy['funds_wait_until'],'Original funds deadline remains evidence');
+    same($deadline,FundsWaits::renewalDeadline($op->fresh()),'Original funds deadline remains evidence');
     if(in_array($case,['pending','lost'],true)){
         DB::transaction(fn()=>ObligationAlerts::retained(HoldingLocks::take($d),$clock->now()->getTimestamp()));
         expect(DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','operation_review')->whereNull('resolved_at')->exists(),'Unconfirmed execution keeps its independent review');

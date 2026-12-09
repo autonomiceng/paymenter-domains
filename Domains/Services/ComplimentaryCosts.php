@@ -86,8 +86,7 @@ final class ComplimentaryCosts
                 return ['safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy];
             };
             if ($purchase) {
-                AcquisitionResult::admit($op, AcquisitionAdmission::CostApproval, AcquisitionResult::revision($op),
-                    $op->acquisitionAttemptFacts()?->token, $clock, $queue, approve: $approve)->requireApplied();
+                AcquisitionResult::admit($op, AcquisitionAdmission::CostApproval, $op->acquisitionAttemptFacts()?->token, $clock, $queue, approve: $approve)->requireApplied();
             } else {
                 $now = $clock->now();
                 OperationWriter::at($now)->releaseCurrent($id, StepKey::renew());

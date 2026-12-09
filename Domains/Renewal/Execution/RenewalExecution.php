@@ -157,7 +157,7 @@ final class RenewalExecution
             $cap=EnomTestRenewal::enabled(AccountBindings::binding($l['account']))&&($error instanceof EnomTestCallLimit||EnomTestCalls::refusedSince($refusals));
             $guard=$error instanceof WriteHeld&&$error->reason==='namesilo_account_guard';
             if($reason===RenewalCode::Balance&&($until=($ready??$first)->renewalUntil)!==null){
-                $op->update(['policy'=>[...$op->policy,'funds_wait_until'=>$op->policy['funds_wait_until']??$until->format(DATE_ATOM)]]);
+                FundsWaits::startRenewalWait($op, $until);
             }
             $pause=$error instanceof RenewalHold&&$error->reason===EnomLateRenewal::PAUSED;
             $this->hold($op, $l,$pause?EnomLateRenewal::PAUSED:($guard?'namesilo_account_guard':($cap?'enom_test_renewal_call_cap':$reason->value)),($pause||$retry)&&!$cap&&!$guard);

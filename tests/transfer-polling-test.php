@@ -132,6 +132,8 @@ same('Cannot check registrar',Paymenter\Extensions\Servers\Domains\Services\Regi
 same('unavailable',$r->policy['status_check']['outcome'],'No successful reply remains unavailable');
 same(null,$r->policy['status_check']['reason'],'A future reservation is not a scheduled deferral');
 expect($r->policy['reconciliation']['next_at']>$clock->now()->getTimestamp(),'Existing future retry remains reserved');
+$order=Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($r->domain->fresh(),$r->fresh(),App\Models\Invoice::findOrFail($r->invoice_id));
+same([true,false],[$order['retrying']??null,Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::orderHeld($order)],'A failed read with a reserved retry shows a scheduled check, not a stopped order');
 
 $op = $prepare('daily-cap-refusal');
 HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,16*86400,'namesilo_transfer_v1'));

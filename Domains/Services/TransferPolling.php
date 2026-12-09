@@ -159,7 +159,6 @@ final class TransferPolling
     {
         if(!$noWire){$policy=self::countResumption($policy);}
         $r=$policy['reconciliation'];
-        unset($r['reading_until']);
         $r['capacity_wait_since']??=$now;
         if($noWire){$r['checks']=max(0,$r['checks']-1);}
         if($noWire||($r['final_check']??null)==='running'){
@@ -179,7 +178,7 @@ final class TransferPolling
     public static function finished(array $policy,bool $readStarted=true): array
     {
         if($readStarted){$policy=self::countResumption($policy);if($policy['reconciliation']['manual_check']??false){$policy['reconciliation']['manual_check']=false;}}
-        unset($policy['reconciliation']['capacity_wait_since'], $policy['reconciliation']['reading_until']);
+        unset($policy['reconciliation']['capacity_wait_since']);
         if(($policy['reconciliation']['final_check']??null)==='running'){$policy['reconciliation']['final_check']='done';}
         return $policy;
     }

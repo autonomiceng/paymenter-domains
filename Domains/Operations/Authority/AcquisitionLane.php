@@ -12,6 +12,12 @@ enum AcquisitionLane: string
     case PriceWait = 'price_wait';
     case ContactWait = 'contact_wait';
 
+    /** A retry that waits for its own due time. */
+    public function timed(): bool
+    {
+        return in_array($this, [self::BalanceWait, self::PriceWait, self::ContactWait], true);
+    }
+
     public function ownsBalance(): bool
     {
         return $this === self::BalanceWait || $this === self::BalancePurchase;

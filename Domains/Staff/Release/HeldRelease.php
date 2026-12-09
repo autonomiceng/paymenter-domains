@@ -29,8 +29,7 @@ final class HeldRelease
                 ContactStepRetries::candidate($op) => AcquisitionAdmission::ContactRetry,
                 default => AcquisitionAdmission::StaffRelease,
             };
-            return AcquisitionResult::admit($op, $admission, AcquisitionResult::revision($op),
-                $op->acquisitionAttemptFacts()?->token, $clock, $queue);
+            return AcquisitionResult::admit($op, $admission, $op->acquisitionAttemptFacts()?->token, $clock, $queue);
         }
         if($op->action==='renew'){unset($policy['renewal_execution']);OperationWriter::at($now)->releaseCurrent((int)$op->id,StepKey::renew());}
         Operations::apply($op, OperationEvent::Release, ['safe_code'=>null,'policy'=>$policy]);

@@ -49,14 +49,9 @@ final class OperationSchema extends TableSchema
                 $t->string('request_fingerprint', 64)->nullable();
                 $t->string('safe_code', 64)->nullable();
                 $t->unsignedBigInteger('transition_revision')->default(0);
-                $t->unsignedBigInteger('acquisition_revision')->default(0);
                 $t->string('retry_lane', 24)->nullable();
-                $t->unsignedBigInteger('retry_due_at')->nullable();
-                $t->dateTime('confirmed_shortfall_at')->nullable();
-                $t->string('window_origin', 24)->nullable();
-                $t->string('window_reason', 64)->nullable();
-                $t->unsignedBigInteger('window_authority_id')->nullable();
-                $t->dateTime('window_started_at')->nullable();
+                $t->unsignedBigInteger('due_at')->nullable();
+                $t->unsignedBigInteger('deadline_at')->nullable();
                 $t->char('profile_fingerprint', 64)->nullable();
                 $t->unique(['server_id', 'profile_fingerprint'], $t->getTable().'_profile_u');
                 $t->longText('funding')->nullable();

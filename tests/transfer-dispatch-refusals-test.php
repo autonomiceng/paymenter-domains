@@ -129,9 +129,9 @@ foreach (['cutoff', 'day-two', 'day-two-funded-price'] as $case) {
     same(['held', 'registrar_balance_insufficient', AcquisitionLane::FundsWait],
         [$held->state, $held->safe_code, AcquisitionResult::continuation($held)->lane], 'Verified NameSilo shortage opens the manual funds wait');
     $saved = AcquisitionResult::continuation($held);
-    same($clock->now()->getTimestamp(), $saved->shortfallAt?->getTimestamp(), 'Shortfall starts when first confirmed');
-    $cutoff = $saved->shortfallAt->modify('+3 days');
-    $reviewAt = $case === 'cutoff' ? $cutoff->modify('-1 second') : $saved->shortfallAt->modify('+2 days');
+    same($clock->now()->getTimestamp() + 3 * 86400, $saved->deadlineAt, 'The funds deadline is three days after the first confirmed shortfall');
+    $cutoff = $clock->now()->setTimestamp($saved->deadlineAt);
+    $reviewAt = $case === 'cutoff' ? $cutoff->modify('-1 second') : $cutoff->modify('-1 day');
     $setWaitTime($reviewAt);
     Auth::setUser($staff);
     expect(TransferInputs::beforeDeadline($held, $clock->now()), 'Saved transfer code still has time');
@@ -171,7 +171,7 @@ foreach (['cutoff', 'day-two', 'day-two-funded-price'] as $case) {
     if ($case === 'day-two-funded-price') {
         $observed[$case] = [
             'delivery_hold' => [$afterDelivery->state, $afterDelivery->safe_code],
-            'start_cleared' => $afterDeliveryWait->shortfallAt === null,
+            'start_cleared' => $afterDeliveryWait->deadlineAt === null,
             'after_sweeps' => [$terminal->state, $terminal->safe_code],
             'credit_unchanged' => $creditTotal() === $before,
             'registrar_sends' => count(array_filter($state->calls, static fn ($command) => $command === 'transferDomain')),
@@ -184,14 +184,14 @@ foreach (['cutoff', 'day-two', 'day-two-funded-price'] as $case) {
         'refused' => $refused,
         'after_release' => $after->state,
         'window_retained' => $saved->window == $afterRelease->window,
-        'start_retained' => $saved->shortfallAt == $afterRelease->shortfallAt,
-        'delivery_kept_start' => $saved->shortfallAt == $afterDeliveryWait->shortfallAt,
+        'start_retained' => $saved->deadlineAt === $afterRelease->deadlineAt,
+        'delivery_kept_start' => $saved->deadlineAt === $afterDeliveryWait->deadlineAt,
         'review_audits' => count($priorAudit),
         'refusal_queued_delivery' => $refused && $newDelivery,
         'registrar_sends' => count(array_filter($state->calls, static fn ($command) => $command === 'transferDomain')),
         'terminal' => $terminal->state,
         'exact_credit' => $creditTotal() - $before === PricingRule::minor($held->amount),
-        'terminal_cleared_start' => AcquisitionResult::continuation($terminal)->shortfallAt === null,
+        'terminal_cleared_start' => AcquisitionResult::continuation($terminal)->deadlineAt === null,
     ];
 }
 $restoreWait();

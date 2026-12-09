@@ -64,7 +64,7 @@ final class OperationClaims
                 AcquisitionResult::schedule($op, null, null);
                 return false;
             }
-            return AcquisitionResult::admit($op, AcquisitionAdmission::Balance, $continuation->revision,
+            return AcquisitionResult::admit($op, AcquisitionAdmission::Balance,
                 $op->acquisitionAttemptFacts()?->token, $this->clock, static function (\DateTimeImmutable $at) use ($op): array {
                     $retry = BalanceRetry::held($op, $at, null)->admitted($op, $at);
                     return ['safe_code' => null, 'policy' => [...$op->policy, 'balance_retry' => $retry->record]];
@@ -123,7 +123,6 @@ final class OperationClaims
             if (in_array($continuation->lane, [AcquisitionLane::BalanceWait, AcquisitionLane::FundsWait,
                 AcquisitionLane::PriceWait, AcquisitionLane::ContactWait], true)) { return null; }
             if ($op->action === 'transfer' && !TransferInputs::validCode($op->payload['epp'] ?? null)) { return null; }
-            $revision = $continuation->revision;
             $window = $continuation->window;
             $prior = AcquisitionAttempt::of((int) $op->id, $op->action, true);
             $first = AcquisitionResult::unclaimed($op);
@@ -145,7 +144,7 @@ final class OperationClaims
                 && ($startedAt > $now || $startedAt < $now->modify('-'.RunOperation::EXECUTION_SECONDS.' seconds'));
             if ($first && $failure === null && $contactReady && !$transferExpired && !$entryExpired) {
                 $digest = self::digest($op, $domain);
-                $outcome = AcquisitionResult::admit($op, AcquisitionAdmission::FirstClaim, $revision, null, $this->clock,
+                $outcome = AcquisitionResult::admit($op, AcquisitionAdmission::FirstClaim, null, $this->clock,
                     function (\DateTimeImmutable $at) use ($op, $domain, $all, $digest, $paid): array {
                         ObservationWork::discardUnsent($domain, $at, $all);
                         return $this->claimWorker($op, null, $digest, $paid, $at);
@@ -224,7 +223,7 @@ final class OperationClaims
         if ($window !== null && !AcquisitionResult::ownsAttempt($op, $window, $send->latest, true)) { return null; }
         if ($window && !$window->fits($now) && $failure === null && !$transferExpired) {
             $admission = $contact === null ? AcquisitionAdmission::WorkerRecovery : AcquisitionAdmission::SavedContactRecovery;
-            $outcome = AcquisitionResult::admit($op, $admission, $continuation->revision, $prior->facts->token, $this->clock,
+            $outcome = AcquisitionResult::admit($op, $admission, $prior->facts->token, $this->clock,
                 fn (\DateTimeImmutable $at) => $this->claimWorker($op, $prior, $digest, $paid, $at, $contact !== null),
                 expectedContact: $contact?->facts->token->claimKey);
             if ($outcome === AcquisitionAdmissionOutcome::Unavailable) {
@@ -292,9 +291,7 @@ final class OperationClaims
             || ContactStepRetries::schedule($op, $now)
             || BalanceRetries::held($op, $now, $cost, $shortfall)) { return; }
         if ($shortfall) {
-            $start = AcquisitionResult::continuation($op, true)?->shortfallAt ?? $now;
-            AcquisitionResult::schedule($op, AcquisitionLane::FundsWait,
-                $start->modify('+'.FundsWaits::WAIT_DAYS.' days')->getTimestamp(), $now);
+            AcquisitionResult::schedule($op, AcquisitionLane::FundsWait, null, $now);
             return;
         }
         AcquisitionResult::schedule($op, null, null);
@@ -345,7 +342,7 @@ final class OperationClaims
     public function finish(Operation $claimed, ?DriverResult $result = null, ?string $holdReason = null, ?Money $holdCost = null, bool $locallyUnsent = false, ?SendFailure $failure = null): Operation
     {
         self::outside();
-        $checkCutoff = AcquisitionRetryProof::unsealed($claimed) && AcquisitionResult::continuation($claimed)?->shortfallAt !== null;
+        $checkCutoff = AcquisitionRetryProof::unsealed($claimed) && AcquisitionResult::continuation($claimed)?->deadlineAt !== null;
         $complete = function (Operation $op, Domain $domain) use ($claimed, $result, $holdReason, $holdCost, $locallyUnsent, $failure, $checkCutoff): Operation {
             $sealed = !AcquisitionRetryProof::unsealed($op);
             $late = $sealed && $op->state === 'uncertain'
@@ -521,7 +518,7 @@ final class OperationClaims
     public function holdUnclaimed(int $id, string $reason): Operation
     {
         self::outside(); $route = Operation::findOrFail($id);
-        $checkCutoff = AcquisitionResult::continuation($route)?->shortfallAt !== null;
+        $checkCutoff = AcquisitionResult::continuation($route)?->deadlineAt !== null;
         $hold = function (Operation $op, Domain $held) use ($reason, $checkCutoff): Operation {
             if ($held->adoptionPending()) { return $op; }
             if ($op->action === 'transfer' && Operations::waitsForCode($op) && !TransferInputs::validCode($op->payload['epp'] ?? null)) { return $op; }
@@ -568,7 +565,7 @@ final class OperationClaims
     /** Successful preflight can end a shortfall even when a later local gate stops the send. */
     public function confirmFunds(Operation $claimed, DispatchReadiness $ready): bool
     {
-        if (AcquisitionResult::continuation($claimed)?->shortfallAt === null) { return true; }
+        if (AcquisitionResult::continuation($claimed)?->deadlineAt === null) { return true; }
         return $this->locked((int) $claimed->id, function ($op, $domain, $all, $funding, $server, $account) use ($claimed, $ready): bool {
             $attempt = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($attempt === null || !AcquisitionRetryProof::unsealed($op)) { return false; }

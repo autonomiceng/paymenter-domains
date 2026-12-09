@@ -123,7 +123,7 @@ final readonly class AcquisitionAuthority
     public static function fundsCutoff(Operation $op, AcquisitionContinuation $continuation, \DateTimeImmutable $now,
         ?AttemptFacts $worker = null): string
     {
-        if (!FundsWaits::deadlinePassed($continuation->shortfallAt, $now)) { return self::FUNDS_PROCEED; }
+        if (!FundsWaits::deadlinePassed($continuation->deadlineAt, $now)) { return self::FUNDS_PROCEED; }
         if ($worker === null || $worker->token->operationId !== (int) $op->id
             || (Operations::worker($op) === null && $op->state !== 'uncertain') || $op->completed_at !== null
             || $worker->sealed()

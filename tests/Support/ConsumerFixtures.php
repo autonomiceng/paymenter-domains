@@ -372,8 +372,9 @@ final class ConsumerFixtures
         $ledgers = [];
         foreach (Registry::tables() as $table) {
             $columns = Schema::getColumnListing($table);
-            // A ledger without server_id, such as the public read pool, is global and read whole.
-            if (!array_intersect($columns, self::LEDGER_COLUMNS)) { continue; }
+            // A ledger without server_id, such as the public read pool, is global and read whole. Holdings and requests
+            // are read above, so a request's own due time does not make its table a producer ledger.
+            if (in_array($table, ['domains_domains', 'domains_operations'], true) || !array_intersect($columns, self::LEDGER_COLUMNS)) { continue; }
             if ($table === 'domains_accounts') {
                 // Account identity secrets are not producer state.
                 $columns = array_values(array_filter($columns, static fn ($c) => in_array($c, ['id', 'server_id'], true) || str_starts_with($c, 'offer_')));

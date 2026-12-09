@@ -41,6 +41,10 @@ same([false, true], [OperationActions::relevant('recheck', $r), OperationActions
     'Staff can request an audited read after the automatic window expires');
 $ticket = StaffOperationReview::ticket($staff->id, $r->domain_id, $r->id, 'resume_reads', StaffOperationReview::stamp($r, $r->domain), $clock);
 (new StaffOperations($clock))->run($staff, $r->domain_id, $r->id, 'resume_reads', $ticket, 'Review overdue transfer');
+$resumed = $r->fresh();
+same([true, null, TransferPolling::schedule($resumed, $clock->now()->getTimestamp())['next_read_at']],
+    [TransferPolling::applies($resumed), $resumed->policy['status_check']['next_at'] ?? null, Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::nextAt($resumed)],
+    'A staff resume of a watched transfer keeps one next read time, its read schedule');
 $observe->status = 'Pending at Registry';
 $observe->fault = 'reject';
 $r = $reconcile->run($r->id);

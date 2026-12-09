@@ -167,7 +167,5 @@ function copyRenewalHoldingLedger(Operation $original, Operation $retained, arra
             'attempt_id' => $attemptId, 'authority_key' => hash('sha256', $retained->id.':'.$row->authority_key),
             'evidence' => Crypt::encryptString(json_encode($facts, JSON_THROW_ON_ERROR))]);
     }
-    $authority = $authorities[$original->window_authority_id];
-    DB::table('domains_operations')->where('id', $retained->id)->update(['window_authority_id' => $authority]);
     $retained->refresh();
 }

@@ -68,7 +68,7 @@ DB::listen(static function ($query) use (&$pauseOrders, &$afterFunds, $processin
         $processing(false);
     }
     if ($afterFunds && str_starts_with($query->sql, 'update "domains_operations"')
-        && str_contains($query->sql, '"confirmed_shortfall_at"')) {
+        && str_contains($query->sql, '"deadline_at"')) {
         DB::afterCommit($afterFunds);
         $afterFunds = null;
     }
@@ -216,7 +216,7 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
             $wire(registrationPrice: '90.0000');
             $run($order);
             $held = $order->fresh();
-            $shortfall = AcquisitionResult::continuation($held)->shortfallAt;
+            $shortfall = AcquisitionResult::continuation($held)->deadlineAt;
             $setTime($deadline);
             FundsWaits::sweep($a->fresh(), $clock->now());
             FundsWaits::sweep($a->fresh(), $clock->now());

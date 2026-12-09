@@ -56,12 +56,12 @@ try { ComplimentaryCosts::approve($held->id, $staff, '10.01', 'Reviewed registra
 catch (DomainException) { $refused = true; }
 $current = $held->fresh();
 $continuation = AcquisitionResult::continuation($current);
-same([false, true, true, $now->getTimestamp(), null],
+same([false, true, true, $now->getTimestamp() + 3 * 86400, null],
     [$offered, $refused, $current->getRawOriginal() === $held->getRawOriginal(),
-        $continuation->shortfallAt?->getTimestamp(), $continuation->lane],
+        $continuation->deadlineAt, $continuation->lane],
     'An elapsed funds wait blocks the cost approval offer, insert and release');
 FundsWaits::sweep($account, $clock->now());
 $closed = $held->fresh();
-same(['rejected', null], [$closed->state, AcquisitionResult::continuation($closed)->shortfallAt],
+same(['rejected', null], [$closed->state, AcquisitionResult::continuation($closed)->deadlineAt],
     'Terminal closure clears a shortfall without a retry schedule');
 echo "Complimentary funds closure is atomic and retryable\n";$nativeSuccessful=true;

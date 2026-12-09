@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactRecovery, ContactStepRetries, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactRecovery, ContactStepRetries, FundsWaits, TransferInputs};
 
 /** Admission, pre-seal holds and retry schedules for an acquisition. Writes hold the operation lock. */
 final class AcquisitionResult
@@ -22,11 +22,10 @@ final class AcquisitionResult
     {
         $row = (object) $operation->getRawOriginal();
         return new AcquisitionContinuation(
-            (int) $row->acquisition_revision,
             isset($row->retry_lane) ? AcquisitionLane::from($row->retry_lane) : null,
-            isset($row->retry_due_at) ? (int) $row->retry_due_at : null,
-            isset($row->confirmed_shortfall_at) ? AcquisitionWindow::time($row->confirmed_shortfall_at) : null,
-            self::readWindow($operation, $row),
+            isset($row->due_at) ? (int) $row->due_at : null,
+            isset($row->deadline_at) ? (int) $row->deadline_at : null,
+            self::readWindow($operation),
         );
     }
 
@@ -53,30 +52,28 @@ final class AcquisitionResult
         return Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason, 'lease_expires_at' => null]);
     }
 
-    /** Retry outcomes never change the existing admission or the attempt's sealed bounds. */
+    /**
+     * Retry outcomes never change the existing admission or the attempt's sealed bounds. Only a timed retry has a due
+     * time. The first confirmed shortfall sets the funds deadline, and later shortfalls keep it.
+     */
     public static function schedule(Operation $operation, ?AcquisitionLane $lane, ?int $dueAt,
         ?\DateTimeImmutable $confirmedShortfall = null): void
     {
-        if (($lane === null) !== ($dueAt === null)
+        if (($dueAt !== null) !== ($lane?->timed() === true)
             || $confirmedShortfall !== null && !in_array($lane, [AcquisitionLane::BalanceWait, AcquisitionLane::FundsWait], true)) {
             throw new \LogicException('Invalid acquisition retry outcome.');
         }
-        $row = self::row($operation, true);
-        $start = $row->confirmed_shortfall_at;
-        if ($start === null && $confirmedShortfall !== null) {
-            $start = OperationAttempts::at($confirmedShortfall->setTimezone(new \DateTimeZone('UTC')));
-        }
-        if ($row->retry_lane === $lane?->value && ($row->retry_due_at === null ? null : (int) $row->retry_due_at) === $dueAt
-            && $row->confirmed_shortfall_at === $start) { return; }
-        Operations::advance($operation, (int) $row->acquisition_revision, [
-            'retry_lane' => $lane?->value, 'retry_due_at' => $dueAt, 'confirmed_shortfall_at' => $start,
-        ]);
+        $row = self::readContinuation(self::row($operation, true));
+        $deadline = $row->deadlineAt ?? ($confirmedShortfall === null ? null : FundsWaits::deadline($confirmedShortfall));
+        if ($lane === AcquisitionLane::FundsWait && $deadline === null) { throw new \LogicException('A funds wait needs its deadline.'); }
+        if ($row->lane === $lane && $row->dueAt === $dueAt && $row->deadlineAt === $deadline) { return; }
+        Operations::schedule($operation, ['retry_lane' => $lane?->value, 'due_at' => $dueAt, 'deadline_at' => $deadline]);
     }
 
     public static function clearShortfall(Operation $operation, AcquisitionContinuation $continuation): void
     {
-        if ($continuation->shortfallAt !== null) {
-            Operations::advance($operation, $continuation->revision, ['confirmed_shortfall_at' => null]);
+        if ($continuation->deadlineAt !== null) {
+            Operations::schedule($operation, ['deadline_at' => null]);
         }
     }
 
@@ -84,16 +81,9 @@ final class AcquisitionResult
     public static function close(Operation $operation): void
     {
         $row = self::row($operation, true);
-        if ($row->retry_lane !== null || $row->confirmed_shortfall_at !== null) {
-            Operations::advance($operation, (int) $row->acquisition_revision, [
-                'retry_lane' => null, 'retry_due_at' => null, 'confirmed_shortfall_at' => null,
-            ]);
+        if ($row->retry_lane !== null || $row->due_at !== null || $row->deadline_at !== null) {
+            Operations::schedule($operation, ['retry_lane' => null, 'due_at' => null, 'deadline_at' => null]);
         }
-    }
-
-    public static function revision(Operation $operation, bool $lock = true): int
-    {
-        return (int) self::row($operation, $lock)->getRawOriginal('acquisition_revision');
     }
 
     public static function unclaimed(Operation $operation): bool
@@ -148,10 +138,10 @@ final class AcquisitionResult
      * $prepare returns the other columns this admission saves (reason, corrected details or policy), never the state.
      * A worker admission's $prepare claims the attempt; the admission then records a Claim, otherwise a Release
      * (a corrected transfer stays held), in this same transaction.
-     * The cutoff, the transition and the new bounds share an instant sampled inside the writer.
+     * The cutoff, the transition and the new bounds share an instant sampled inside the writer. The caller's model
+     * fences the admission: a changed revision, state, reason or latest attempt refuses it.
      */
-    public static function admit(Operation $operation, AcquisitionAdmission $admission, int $expectedRevision,
-        ?AttemptToken $expectedAttempt, Clock $clock, \Closure $prepare, ?\Closure $approve = null,
+    public static function admit(Operation $operation, AcquisitionAdmission $admission, ?AttemptToken $expectedAttempt, Clock $clock, \Closure $prepare, ?\Closure $approve = null,
         ?string $expectedContact = null): AcquisitionAdmissionOutcome
     {
         $key = AcquisitionAttempt::key($operation->action) ?? throw new \LogicException('Acquisition required.');
@@ -159,7 +149,7 @@ final class AcquisitionResult
         $row = self::row($operation, true);
         $send = OperationAttempts::purchaseSend($row, true);
         $latest = $send->latest;
-        if ($send->state === PurchaseSendState::Unresolved || (int) $row->acquisition_revision !== $expectedRevision || $latest?->token != $expectedAttempt
+        if ($send->state === PurchaseSendState::Unresolved || $latest?->token != $expectedAttempt
             || $row->transition_revision !== $operation->transition_revision || $row->state !== $operation->state
             || $row->safe_code !== $operation->safe_code || $row->completed_at !== null) {
             throw new \DomainException('Acquisition admission changed.');
@@ -177,8 +167,7 @@ final class AcquisitionResult
         if ($oldLane?->ownsBalance() && !in_array($admission, [AcquisitionAdmission::Balance, AcquisitionAdmission::FirstClaim], true)) {
             throw new \DomainException('The automatic balance retry owns this request.');
         }
-        $proof = ['operation_revision' => $operation->transition_revision, 'result_revision' => $expectedRevision,
-            'state' => $operation->state, 'reason' => $hold, 'prior_attempt_id' => $latest?->token->attemptId];
+        $proof = ['operation_revision' => $operation->transition_revision, 'state' => $operation->state, 'reason' => $hold, 'prior_attempt_id' => $latest?->token->attemptId];
         if ($admission === AcquisitionAdmission::FirstClaim) {
             if (!self::neverAttempted($operation)
                 || !in_array($operation->state, ['queued', 'waiting'], true)) {
@@ -215,8 +204,7 @@ final class AcquisitionResult
                 ? AcquisitionRetryProof::currentTestRefusal($operation, true) : null;
             $valid = match ($admission) {
                 AcquisitionAdmission::TestCapacity => $refusal !== null,
-                AcquisitionAdmission::Balance => $oldLane === AcquisitionLane::BalanceWait
-                    && (int) $row->retry_due_at <= $now->getTimestamp()
+                AcquisitionAdmission::Balance => $oldLane === AcquisitionLane::BalanceWait && $continuation->due($now)
                     && AcquisitionRetryProof::balanceRefusalRetryable($operation),
                 AcquisitionAdmission::Price => $hold === 'registrar_price_increased',
                 AcquisitionAdmission::CostApproval => $hold === 'registrar_price_increased' && $approve !== null,
@@ -232,7 +220,6 @@ final class AcquisitionResult
             }
         }
 
-        $saveWindow = $admission === AcquisitionAdmission::FirstClaim || $latest !== null;
         $requiresCutoff = $operation->action === 'transfer' && $admission !== AcquisitionAdmission::ContactCorrection;
         $cutoff = $requiresCutoff ? TransferInputs::deadline($operation, $now) : null;
         if ($requiresCutoff && ($cutoff === null || $cutoff <= $now)) {
@@ -248,7 +235,8 @@ final class AcquisitionResult
         $correctedTransfer = $operation->action === 'transfer' && $admission === AcquisitionAdmission::ContactCorrection;
         $event = $admission->startsWorker() ? OperationEvent::Claim
             : ($correctedTransfer ? OperationEvent::EditInputs : OperationEvent::Release);
-        Operations::apply($operation, $event, $prepared, $correctedTransfer ? 'held' : null);
+        // Every admission is a command, so it advances the revision even when the state stays held.
+        Operations::apply($operation, $event, $prepared, $correctedTransfer ? 'held' : null, revise: true);
         if ($admission === AcquisitionAdmission::CostApproval) {
             $approval = $approve($now);$history = $operation->fresh()->policy['staff_actions'] ?? [];
             if (($approval['approved_cost'] ?? null) !== ($row->policy['complimentary_cost_review']['amount'] ?? null)
@@ -264,35 +252,27 @@ final class AcquisitionResult
                 throw new \DomainException('Acquisition worker transition changed.');
             }
         }
-        $revision = $expectedRevision + 1;
-        $authorityId = OperationWriter::at($now)->recordAcquisitionAdmission($id, $admission, $revision,
+        OperationWriter::at($now)->recordAcquisitionAdmission($id, $admission, $operation->transition_revision,
             $admission->startsWorker() ? $issued : $expectedAttempt, $proof);
         $balance = $admission === AcquisitionAdmission::Balance
             || ($admission === AcquisitionAdmission::FirstClaim && $oldLane === AcquisitionLane::BalancePurchase);
-        $changes = [
-            'retry_lane' => $balance ? AcquisitionLane::BalancePurchase->value : AcquisitionLane::Purchase->value,
-            'retry_due_at' => $now->getTimestamp(),
-        ];
-        if ($operation->state === 'held') {
-            $changes['retry_lane'] = $changes['retry_due_at'] = null;
-        }
-        if ($saveWindow) {
-            $changes += [
-                'window_origin' => $admission->value,
-                'window_reason' => $hold,
-                'window_authority_id' => $authorityId,
-                'window_started_at' => OperationAttempts::at($now),
-            ];
-        }
-        Operations::advance($operation, $expectedRevision, $changes);
+        // An admitted purchase is due now, so only its lane is saved; a held correction keeps no lane.
+        $lane = $operation->state === 'held' ? null : ($balance ? AcquisitionLane::BalancePurchase : AcquisitionLane::Purchase);
+        Operations::schedule($operation, ['retry_lane' => $lane?->value, 'due_at' => null]);
         return AcquisitionAdmissionOutcome::Applied;
     }
 
-    private static function readWindow(Operation $operation, object $row): ?AcquisitionWindow
+    /**
+     * The window is the latest admission that names an attempt: a first claim, or any admission after one. An
+     * admission before any attempt opens no window. Its evidence row holds the origin, the prior reason and the start.
+     */
+    private static function readWindow(Operation $operation): ?AcquisitionWindow
     {
-        if (!isset($row->window_started_at)) { return null; }
-        $start = AcquisitionWindow::time($row->window_started_at);
-        return new AcquisitionWindow($row->window_origin, $row->window_reason, (int) $row->window_authority_id,
+        $row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $operation->id, 'kind' => 'admission_window', 'source' => 'local'])
+            ->whereNotNull('attempt_id')->orderByDesc('id')->first();
+        if ($row === null) { return null; }
+        $start = AcquisitionWindow::time($row->recorded_at);
+        return new AcquisitionWindow($row->outcome, OperationAttempts::decodeEvidence($row->evidence)['reason'] ?? null, (int) $row->id,
             $start, $start->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'),
             $operation->action === 'transfer' ? TransferInputs::deadline($operation, $start) : null);
     }

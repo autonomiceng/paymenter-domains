@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionLane, AcquisitionResult,
     AcquisitionWindow, AttemptToken, OperationSchema, OperationWriter, ReadToken, SealTerms, Transition, WireOutcome};
-use Paymenter\Extensions\Servers\Domains\Services\FundsWaits;
 
 /** These closure fixtures start from an already-confirmed provider shortfall. */
 function fixtureAcquisitionFundsWait(Operation $operation, DateTimeImmutable $started): void
@@ -15,8 +14,7 @@ function fixtureAcquisitionFundsWait(Operation $operation, DateTimeImmutable $st
     DB::transaction(static function () use ($operation, $started): void {
         $current = Operation::whereKey($operation->id)->lockForUpdate()->firstOrFail();
         $current->update(['state' => 'held', 'safe_code' => 'registrar_balance_insufficient']);
-        AcquisitionResult::schedule($current, AcquisitionLane::FundsWait,
-            $started->modify('+'.FundsWaits::WAIT_DAYS.' days')->getTimestamp(), $started);
+        AcquisitionResult::schedule($current, AcquisitionLane::FundsWait, null, $started);
     });
 }
 
@@ -42,9 +40,8 @@ function restoreAcquisitionFixture(array $raw): void
         DB::table(OperationSchema::EVIDENCE)->where('operation_id', $raw['id'])->delete();
         DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', (clone $steps)->select('id'))->delete();
         $steps->delete();
-        DB::table('domains_operations')->where('id', $raw['id'])->update([...$raw, 'acquisition_revision' => 0,
-            ...array_fill_keys(['retry_lane', 'retry_due_at', 'confirmed_shortfall_at', 'window_origin',
-                'window_reason', 'window_authority_id', 'window_started_at'], null)]);
+        DB::table('domains_operations')->where('id', $raw['id'])->update([...$raw,
+            ...array_fill_keys(Operation::SCHEDULE_FIELDS, null)]);
     });
 }
 
