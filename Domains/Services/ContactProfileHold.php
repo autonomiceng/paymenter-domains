@@ -51,7 +51,7 @@ final class ContactProfileHold
         try {
             $attempt = $op->acquisitionAttempt();
             if (!AcquisitionRetryProof::unsealed($op) || $attempt?->facts->sendState !== SendState::DefinitelyUnsent
-                || $attempt->claimFunding() === null || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return null; }
+                || $attempt->claimFunding() === null || !RefundProof::registrarUnattempted($op, allowClaim: true)) { return null; }
             AcquisitionDispatch::requireNoSendEvidence($op);
             $row = self::row($op, $lock);
             return $row && self::bound($row, $op) && self::saved($row) ? $row : null;

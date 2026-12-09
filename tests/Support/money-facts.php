@@ -157,8 +157,7 @@ final class MoneyFacts
     /**
      * The attribute change for a named fault, for an update through the model or for forge(). Faults: 'unknown-record' (an unrecognized
      * record), 'return-destination' (the refund goes to $value), 'return-marker' (a refund with no amounts), 'return-null' (a null
-     * refund beside the rest of the record), 'late-removed' (the later returns removed), 'return-cleared',
-     * 'adjustments-empty' (the only record), 'late-credit-owner'
+     * refund beside the rest of the record), 'late-removed' (the later returns removed), 'return-cleared', 'late-credit-owner'
      * (the first late return names Credit $value), 'late-payment' (its shares become $value), 'late-amount' (its total becomes
      * $value minor), 'late-allocation' (its first allocation has an unreadable amount and an unobserved key), and 'late-coverage'
      * (the late history becomes one account credit of payment $value whose share cannot be read).
@@ -175,7 +174,6 @@ final class MoneyFacts
             'return-null' => [...$f, 'refund' => null],
             'late-removed' => array_diff_key($f, ['late_credits' => true]),
             'return-cleared' => ['refund' => null],
-            'adjustments-empty' => ['financial_adjustments' => []],
             'late-credit-owner' => $late(['credit_id' => $value]),
             'late-payment' => $late(['amount' => PricingRule::decimal(array_sum($value)), 'payments' => self::shares($value)]),
             'late-amount' => $late(['amount' => PricingRule::decimal($value)]),
@@ -234,9 +232,6 @@ final class MoneyFacts
         return ['minor' => $note === null ? null : -PricingRule::minor($note->amount), 'note' => $op->waiver_note_id];
     }
 
-    /** The staff payment corrections, for comparing before and after; read no further into them. */
-    public static function adjustments(Operation $op): ?array { return $op->receiptFunding()['financial_adjustments'] ?? null; }
-
     /** Whether a pending save of $row adds a later return. */
     public static function addsLate(Operation $row): bool
     {
@@ -251,9 +246,7 @@ final class MoneyFacts
     /**
      * Faults beside changes(): 'malformed-return' and 'malformed-late' (the retained or first later return, malformed by kind
      * $value), 'released-credit' (the release of allocation $value[0] credits $value[1] minor; zero clears its Credit),
-     * 'released-owner' (it names Credit $value[1]), 'evidence-cleared'
-     * (no record at all), 'adjustments-cleared', 'adjustments-unknown' (the corrections beside an unknown record) and
-     * 'adjustment-transaction' (the first correction names transaction $value), the last three as the only records.
+     * 'released-owner' (it names Credit $value[1]) and 'evidence-cleared' (no record at all).
      */
     private static function damaged(array $f, string $fault, mixed $value): array
     {
@@ -264,10 +257,6 @@ final class MoneyFacts
             'released-credit' => $release(['credit_minor' => $value[1]] + ($value[1] ? [] : ['credit_id' => null])),
             'released-owner' => $release(['credit_id' => $value[1]]),
             'evidence-cleared' => [],
-            'adjustments-cleared' => ['financial_adjustments' => null],
-            'adjustments-unknown' => ['financial_adjustments' => $f['financial_adjustments'], 'claim' => null],
-            'adjustment-transaction' => ['financial_adjustments' => [[...$f['financial_adjustments'][0], 'transaction_id' => $value],
-                ...array_slice($f['financial_adjustments'], 1)]],
         };
     }
 

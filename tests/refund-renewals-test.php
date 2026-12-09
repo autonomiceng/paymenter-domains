@@ -8,7 +8,7 @@ require_once __DIR__.'/Support/attempt-phase.php';
 use App\Models\{Credit, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalCycles, RenewalFunding, HoldingLocks, FinancialAdjustments};
+use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalCycles, RenewalFunding, HoldingLocks};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 \Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
 
@@ -17,8 +17,9 @@ $refunds=new Refunds($clock); $staff=commerceUser();
 $presenter=new \Paymenter\Extensions\Servers\Domains\Services\NativePresenter(
     new \Paymenter\Extensions\Servers\Domains\Services\OwnedDomains($clock,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts),$native,
     new \Paymenter\Extensions\Servers\Domains\Services\HolderPricing($prices));
-$role=Role::create(['name'=>'Renewal refunds','permissions'=>['admin.domains.manage','admin.invoices.update','admin.invoice_transactions.create']]); $staff->update(['role_id'=>$role->id]);
+$role=Role::create(['name'=>'Renewal refunds','permissions'=>['admin.domains.manage','admin.invoices.update']]); $staff->update(['role_id'=>$role->id]);
 $credit=static fn()=>PricingRule::minor((string)(Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount')??'0.00'));
+$correction=static fn($op,string $amount)=>InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$amount,'fee'=>'0.00','status'=>'succeeded']);
 $proofFailures=[];
 try {
 // A native cancelled bill already owns its one debt waiver.
@@ -30,8 +31,8 @@ $refunds->creditCancelledRenewal($cancelledDeposit->id);
 same([0.0,0.0,1],[$cancelledBill->fresh()->total,$cancelledBill->fresh()->remaining,$cancelledBill->adjustmentNotes()->count()],'Cancelled deposit returns once without a second waiver');
 
 } catch(\Throwable $e) { $proofFailures[]='Cancelled deposit: '.$e->getMessage(); }
-// Corrections do not constitute an attempt: restored signed funding may execute once with its audit retained.
-[$corrected,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-corrected-funding-placeholder.com')); $corrections=new FinancialAdjustments($clock);
+// Corrections do not constitute an attempt: restored signed funding may execute once.
+[$corrected,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-corrected-funding-placeholder.com'));
 $receipt=InvoiceTransaction::where('invoice_id',$corrected->invoice_id)->sole();
 DB::beginTransaction();
 try {
@@ -45,24 +46,20 @@ expect(!$proofFailures,implode('; ',$proofFailures));
 DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'1.00']);
 commerceReject(fn()=>DB::transaction(fn()=>RenewalFunding::requireCurrent($corrected->fresh(),HoldingLocks::take($d))));
 DB::table('invoice_transactions')->where('id',$receipt->id)->update(['refunded_amount'=>'0.00']);
-$corrections->append($staff,$corrected->id,'renew_reverse','-1.00','payment_correction');
+$correction($corrected,'-1.00');
 commerceReject(fn()=>DB::transaction(fn()=>RenewalFunding::requireCurrent($corrected->fresh(),HoldingLocks::take($d))));
-$corrections->append($staff,$corrected->id,'renew_restore','1.00','payment_correction');
-$history=MoneyFacts::adjustments($corrected->fresh()); $raw=MoneyFacts::stored($corrected);
-foreach(['null_history'=>'adjustments-cleared','unknown_fact'=>'adjustments-unknown','foreign_transaction'=>'adjustment-transaction'] as $case=>$fault){
-    Operation::withoutEvents(fn()=>$corrected->fresh()->update(MoneyFacts::changes($corrected->fresh(),$fault,999999)));
-    if($case==='foreign_transaction'){commerceReject(fn()=>DB::transaction(fn()=>RenewalFunding::requireCurrent($corrected->fresh(),HoldingLocks::take($d))));}
-    else{same(false,RenewalCycles::virgin($corrected->fresh()),'Unknown funding history cannot admit');}
-    MoneyFacts::restore($corrected,$raw);
-}
+$correction($corrected,'1.00');
+$raw=MoneyFacts::stored($corrected);
+Operation::withoutEvents(fn()=>$corrected->fresh()->update(MoneyFacts::changes($corrected->fresh(),'unknown-record')));
+same(false,RenewalCycles::virgin($corrected->fresh()),'Unknown funding history cannot admit');
+MoneyFacts::restore($corrected,$raw);
 [$engine,$writer,$completion]=$compose($b); $writes=$state->writes;
 same('pending',$engine->run($corrected->id,$writer)->state,'Restored renewal executes');
-same($writes+1,$state->writes,'Corrected funding permits exactly one send'); same($history,MoneyFacts::adjustments($corrected->fresh()),'Seal preserves correction audit');
+same($writes+1,$state->writes,'Corrected funding permits exactly one send');
 $nativeBeforeReplay = nativeFinancialSnapshot($corrected);
 $engine->run($corrected->id,$writer); same($writes+1,$state->writes,'Corrected renewal never replays');
 same($nativeBeforeReplay, nativeFinancialSnapshot($corrected), 'Replay preserves native/financial state');
 $state->expiry='2028-10-18'; $state->charge='8.00'; same('succeeded',$completion->run($corrected->id)->state,'Corrected renewal completes');
-same($history,MoneyFacts::adjustments($corrected->fresh()),'Completion retains audit');
 // Unsuitable fixed multiyear grace, with full native payment: refund retains holding and expiry.
 // Today only Enom TEST's reviewed two-year ordinary term can be sold. It becomes
 // unsuitable when execution reaches grace; do not invent an unapproved three-year offer.
@@ -119,10 +116,8 @@ same($before+PricingRule::minor($op->amount),$credit(),'Proven prewire refusal c
 // Retired cancelled debt is never dispatched on late payment. Credit once to resolve financial conflict.
 [$retired,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-late-retired-placeholder.com'),false); $cycles->retireUnpaid($retired->id);
 expect(Paymenter\Extensions\Servers\Domains\Services\RefundProof::retired($retired->fresh(),$d->fresh()),'An unpaid closure stays retired on its rows');
-commerceReject(fn()=>(new FinancialAdjustments($clock))->append($staff,$retired->id,'mint_retired',$retired->amount,'payment_correction'));
-commerceReject(fn()=>(new FinancialAdjustments($clock))->append($staff,$retired->id,'reverse_retired','-'.$retired->amount,'payment_correction'));
-same('cancelled',$bill->fresh()->status,'Correction cannot fabricate a late retired payment');
-same(0,InvoiceTransaction::where('invoice_id',$bill->id)->count(),'Retired debt retains no fabricated transaction');
+same('cancelled',$bill->fresh()->status,'Retired debt stays cancelled');
+same(0,InvoiceTransaction::where('invoice_id',$bill->id)->count(),'Retired debt has no transaction');
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');
 $replacementBill=$billing->invoice($d->id,$user); $replacement=Operation::where('invoice_id',$replacementBill->id)->sole();
 App\Helpers\ExtensionHelper::addPayment($replacementBill,null,$replacement->amount);
@@ -291,7 +286,7 @@ commerceReject(fn()=>$refunds->refundHeld($staff,$sent->id,'service_cancelled'))
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
 [$retry,$retryDomain,$retryBinding,$retryInvoice]=$makeRenewal(placeholderComFixtureName('renew-unsent-retry-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
-$corrections->append($staff,$retry->id,'retry_reverse','-1.00','payment_correction');$corrections->append($staff,$retry->id,'retry_restore','1.00','payment_correction');
+$correction($retry,'-1.00');$correction($retry,'1.00');
 [$engine,$writer]=$compose($retryBinding);
 // Every retry's own seal finds the service cancelled, so each attempt is refused before the wire and released for the next.
 $cancelAtSeal=static fn(Operation $op)=>AttemptPhase::arm($op->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(),'seal',

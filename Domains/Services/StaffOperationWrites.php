@@ -34,7 +34,7 @@ final class StaffOperationWrites
     public static function disposition(Operation $op,array $l): void
     {
         if(!in_array($op->state,['succeeded','rejected'],true)) { throw new \DomainException('Terminal request required.'); }
-        $refunded=$op->state==='rejected'&&$op->safe_code==='refund_approved'&&isset($op->funding['refund'])&&$op->closeAuthority()!==null;
+        $refunded=$op->state==='rejected'&&$op->safe_code==='refund_approved'&&$op->returnDecided()&&$op->closeAuthority()!==null;
         if($refunded){RefundProof::requireUnsent($op,$l['domain']);RefundPayment::requireCurrent($op,$l);}
         $completed=$op->state==='succeeded'&&in_array($op->action,['register','transfer','renew'],true)
             &&RenewalAuthority::resolved($op,$l['domain'],AccountBindings::binding($l['account']));
@@ -65,7 +65,7 @@ final class StaffOperationWrites
             AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::virgin($op),
             default => !$op->managementAttempt()?->recorded(),
         };
-        if(!$unattempted||$op->completed_at!==null||!FinancialAdjustments::registrarUnattemptedFunding($op)) { throw new \DomainException('An original attempt cannot be readmitted.'); }
+        if(!$unattempted||$op->completed_at!==null||!RefundProof::registrarUnattempted($op)) { throw new \DomainException('An original attempt cannot be readmitted.'); }
         RefundProof::requireUnsent($op,$l['domain']);
     }
 }

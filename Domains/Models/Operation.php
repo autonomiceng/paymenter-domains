@@ -52,6 +52,21 @@ class Operation extends Model
     /** Receipt returns and money facts are owned by the operation; claim and seal funding live on the attempt ledger. */
     public function receiptFunding(): array { return $this->funding ?? []; }
 
+    /** Whether the line's initial return was decided and its record reads. */
+    public function returnDecided(): bool { return isset($this->funding['refund']); }
+
+    /** Whether the initial return has a record, readable or not. Guards that must stop on a damaged record ask this. */
+    public function returnMarked(): bool { return array_key_exists('refund', $this->funding ?? []); }
+
+    /** Whether a later return was decided after the line closed. */
+    public function lateReturnDecided(): bool { return isset($this->funding['late_credits']); }
+
+    /** Where the initial return goes: 'original_payment', 'account_credit', or null with no readable return. Unchecked. */
+    public function returnTo(): mixed { return $this->funding['refund']['to'] ?? null; }
+
+    /** Whether any money fact (a return, release or dispute hold) is recorded on the line. */
+    public function moneyRecorded(): bool { return ($this->funding ?? []) !== []; }
+
     /** Operation policy; registrar attempt history stays on the attempt ledger. */
     public function operationPolicy(): array { return $this->policy ?? []; }
 

@@ -7,8 +7,8 @@ use App\Models\{Credit, InvoiceTransaction, Role, Service};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainPage;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, FinancialAdjustments, NativeIntentSchema, ObservationSchema, OwnedDomains, OwnerPorts, PricingRule, Refunds};
-$refunds = new Refunds($clock); $adjustments = new FinancialAdjustments($clock);
+use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, NativeIntentSchema, ObservationSchema, OwnedDomains, OwnerPorts, PricingRule, Refunds};
+$refunds = new Refunds($clock);
 $role = Role::create(['name'=>'Refund staff','permissions'=>['admin.domains.manage','admin.invoices.update']]);
 $staff = commerceUser(); $staff->update(['role_id'=>$role->id]);
 $credit = static fn () => PricingRule::minor((string) (Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount') ?? '0.00'));
@@ -24,11 +24,9 @@ $op=$held('refund-held-placeholder.com'); $before=$credit(); $history=$ledger();
 foreach ([[],['admin.domains.manage'],['admin.invoices.update']] as $permissions) {
     $role->update(['permissions'=>$permissions]);
     commerceReject(fn () => $refunds->refundHeld($staff,$op->id,'customer_cancelled'));
-    commerceReject(fn () => $adjustments->append($staff,$op->id,'no_rights_1','-1.00','payment_correction'));
     same('held',$op->fresh()->state,'Fresh permissions refuse without disposition');
 }
 $role->update(['permissions'=>['admin.domains.manage','admin.invoices.update']]);
-commerceReject(fn () => $adjustments->append($staff,$op->id,'native_right','-1.00','payment_correction'));
 commerceReject(fn () => $refunds->refundHeld($user,$op->id,'customer_cancelled'));
 commerceReject(fn () => $refunds->refundHeld($staff,$op->id,'no'));
 same(['amount'=>$op->amount,'currency'=>'USD'],$refunds->refundHeld($staff,$op->id,'customer_cancelled'),'Exact held paid line credit');
@@ -81,10 +79,7 @@ Credit::saving(static function () use (&$reentered,$refunds,$concurrent) { if (!
 $refunds->refundHeld($staff,$concurrent->id,'customer_cancelled');
 expect($reentered,'Concurrent delivery probe reached atomic boundary'); same($before+PricingRule::minor($concurrent->amount),$credit(),'No double credit at reentrant boundary');
 // Real signed native reversals, rather than funding labels, control eligibility.
-$role->update(['permissions'=>['admin.domains.manage','admin.invoices.update','admin.invoice_transactions.create']]);
-$unpaid=$held('refund-minted-funds-placeholder.com',false); $history=$ledger();
-commerceReject(fn()=>$adjustments->append($staff,$unpaid->id,'minted_funds',$unpaid->amount,'payment_correction'));
-same('pending',App\Models\Invoice::find($unpaid->invoice_id)->status,'Correction cannot pay an unpaid invoice'); same($history,$ledger(),'Refused positive correction creates no payment');
+$correction = static fn ($op, string $amount) => InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$amount,'fee'=>'0.00','status'=>'succeeded']);
 $partial=$held('refund-partial-placeholder.com',false); $invoice=$partial->invoice_id;
 DB::table('invoices')->where('id',$invoice)->update(['status'=>'paid']);
 InvoiceTransaction::create(['invoice_id'=>$invoice,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);
@@ -92,21 +87,16 @@ commerceReject(fn () => $refunds->refundHeld($staff,$partial->id,'customer_cance
 $pending=$held('refund-pending-placeholder.com',false); DB::table('invoices')->where('id',$pending->invoice_id)->update(['status'=>'paid']);
 InvoiceTransaction::create(['invoice_id'=>$pending->invoice_id,'amount'=>$pending->amount,'fee'=>'0.00','status'=>'processing']);
 commerceReject(fn () => $refunds->refundHeld($staff,$pending->id,'customer_cancelled'));
-$zero=$held('refund-zero-net-placeholder.com'); $adjustments->append($staff,$zero->id,'zero_net_001','-'.$zero->amount,'payment_correction');
+$zero=$held('refund-zero-net-placeholder.com'); $correction($zero,'-'.$zero->amount);
 commerceReject(fn()=>$refunds->refundHeld($staff,$zero->id,'customer_cancelled'));
-$adjustments->append($staff,$zero->id,'negative_net','-1.00','payment_correction');
+$correction($zero,'-1.00');
 commerceReject(fn()=>$refunds->refundHeld($staff,$zero->id,'customer_cancelled'));
-$reverse=$held('refund-reversed-placeholder.com'); $adjust=$adjustments->append($staff,$reverse->id,'reverse_0001','-1.00','payment_correction');
-same($adjust->id,$adjustments->append($staff,$reverse->id,'reverse_0001','-1.00','payment_correction')->id,'Staff adjustment retry idempotent');
-commerceReject(fn () => $adjustments->append($staff,$reverse->id,'reverse_0001','-2.00','payment_correction'));
+$reverse=$held('refund-reversed-placeholder.com'); $adjust=$correction($reverse,'-1.00');
 commerceReject(fn () => $adjust->update(['amount'=>'-2.00'])); commerceReject(fn () => $adjust->fresh()->delete());
 commerceReject(fn () => $refunds->refundHeld($staff,$reverse->id,'customer_cancelled'));
 same('held',$reverse->fresh()->state,'Insufficient signed net remains held');
-commerceReject(fn()=>$adjustments->append($staff,$reverse->id,'over_restore','1.01','payment_correction'));
-$adjustments->append($staff,$reverse->id,'restore_0001','1.00','payment_correction');
-commerceReject(fn()=>$adjustments->append($staff,$reverse->id,'second_mint_1','0.01','payment_correction'));
+$correction($reverse,'1.00');
 $refunds->refundHeld($staff,$reverse->id,'customer_cancelled');
-commerceReject(fn () => $adjustments->append($staff,$reverse->id,'after_refund','1.00','payment_correction'));
 // Mixed invoices refund just the discounted native domain line, preserving hosting and other lines.
 $mixed=$held('refund-mixed-placeholder.com');
 DB::transaction(fn()=>App\Models\InvoiceItem::create(['invoice_id'=>$mixed->invoice_id,'quantity'=>1,'price'=>'10.00','description'=>'Hosting']));
@@ -161,7 +151,7 @@ foreach (['forward'=>[0,1],'reverse'=>[1,0],'later'=>[0,1],'three'=>[0,1,2]] as 
     same(0,PricingRule::minor($bill->fresh()->total),'All closed lines leave no debt '.$case);
     same(array_sum($expected),$credit()-$before,'Exactly the waived amount returned '.$case);
 }
-// Mixed native two-domain invoice: a refund/authorization freezes adjustments through every sibling.
+// Mixed native two-domain invoice: a failed sibling credit retries, and each line refunds once.
 $cart=commerceCart($user); commerceAdd($cart,$product,placeholderComFixtureName('refund-peer-a-placeholder.com')); commerceAdd($cart,$product,placeholderComFixtureName('refund-peer-b-placeholder.com'));
 commerceCheckout($user,$cart);
 $peerA=Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain','refund-peer-a-placeholder.com')->sole()->operations()->sole();
@@ -172,10 +162,7 @@ $peerA->update(['state'=>'held','safe_code'=>'staff_review']);
 DB::unprepared("CREATE TRIGGER refuse_peer_credit BEFORE UPDATE ON credits BEGIN SELECT RAISE(ABORT, 'synthetic peer credit failure'); END");
 try{$refunds->refundHeld($staff,$peerA->id,'customer_cancelled');expect(false,'Synthetic peer credit failure');}catch(Illuminate\Database\QueryException){}
 DB::unprepared('DROP TRIGGER refuse_peer_credit');
-commerceReject(fn()=>$adjustments->append($staff,$peerB->id,'sibling_auth','-1.00','payment_correction'));
 $refunds->creditRejected($peerA->id);
-$history=$ledger(); commerceReject(fn()=>$adjustments->append($staff,$peerB->id,'sibling_edit','-1.00','payment_correction'));
-same($history,$ledger(),'Sibling cannot change refunded invoice funding');
 // The untouched sibling still refunds its own exact line without rewriting invoice funding.
 $peerB->update(['state'=>'held','safe_code'=>'staff_review']); $before=$credit(); $refunds->refundHeld($staff,$peerB->id,'customer_cancelled');
 same($before+PricingRule::minor($peerB->amount),$credit(),'Sibling line refunds once independently');

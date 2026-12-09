@@ -64,7 +64,7 @@ final class TransferFollowup
             && $attempt->reconciliation() === null && $attempt->answer() === null
             && ($reply['charge'] ?? null) === null && ($reply['order_candidates'] ?? []) === [] && !array_key_exists('actual', $op->cost ?? [])
             && $attempt->claimFunding() !== null && $attempt->claimFunding() === $attempt->sealFunding()
-            && $op->receiptFunding() === [];
+            && !$op->moneyRecorded();
     }
 
     /** Called under the authority and funding locks on both sides of the provider read. */

@@ -126,7 +126,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     }
     // Corrupt encrypted records via a deliberate test-only bypass; the production writer still rejects them.
     $bad=[
-        'funding-adjustments'=>fn($op)=>['money'=>'adjustments-empty'],
+        'funding-unknown'=>fn($op)=>['money'=>'unknown-record'],
         'wrong-reason'=>fn($op)=>['policy'=>array_replace($op->policy,['management'=>array_replace($op->policy['management'],['reason'=>'foreign_reason'])])],
         'issued-price'=>fn($op)=>['policy'=>array_replace($op->policy,['privacy'=>array_replace($op->policy['privacy'],['issued_line'=>array_replace($op->policy['privacy']['issued_line'],['price'=>'0.01'])])])],
         'provider-order'=>fn($op)=>['provider_order_id'=>'7001'],

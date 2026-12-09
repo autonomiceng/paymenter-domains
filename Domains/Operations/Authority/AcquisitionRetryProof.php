@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\BalanceRetry;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, ContactProfileHold, ContactSetup, ExecutionWindow, FinancialAdjustments, HoldingLocks, RefundProof, TransferInputs, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceRetries, ContactProfileHold, ContactSetup, ExecutionWindow, HoldingLocks, RefundProof, TransferInputs, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 
 /** Evidence needed for local readmission or return, without any authority to spend. */
@@ -108,7 +108,7 @@ final class AcquisitionRetryProof
             || $op->completed_at!==null || !self::releasedForReadmission($op)) { return false; }
         try {
             $attempt = $op->acquisitionAttempt();
-            if (!FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)
+            if (!RefundProof::registrarUnattempted($op, allowClaim: true)
                 || ($attempt?->claimKey() !== null && $attempt->claimFunding() === null)) { return false; }
             $window = AcquisitionResult::window($op);
             $retry = BalanceRetry::from($op);
@@ -158,7 +158,7 @@ final class AcquisitionRetryProof
     public static function virgin(Operation $op): bool
     {
         return OperationAttempts::purchaseSend($op)->state === PurchaseSendState::NeverClaimed
-            && !array_key_exists('refund', $op->receiptFunding());
+            && !$op->returnMarked();
     }
     public static function testCallHistory(mixed $history): bool
     {
@@ -196,7 +196,7 @@ final class AcquisitionRetryProof
         if (!$key || $op->registrar_key !== 'enom' || $op->state !== 'held'
             || $op->completed_at !== null
             || $op->safe_code !== ($op->action === 'transfer' ? 'enom_test_transfer_call_cap' : 'enom_test_call_cap')
-            || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return null; }
+            || !RefundProof::registrarUnattempted($op, allowClaim: true)) { return null; }
         $send = OperationAttempts::purchaseSend($op, $lock);
         return $send->state === PurchaseSendState::Released ? OperationAttempts::testCapacityRefusal($send->latest, $lock) : null;
     }
@@ -208,7 +208,7 @@ final class AcquisitionRetryProof
         if (in_array($op->safe_code, self::TEST_CAPACITY_CODES, true)) { return self::currentTestRefusal($op, $lock) !== null; }
         if ($op->state !== 'held' || $op->registrar_key !== 'enom' || !in_array($op->safe_code, self::TEST_CALL_HOLDS, true)
             || $op->completed_at !== null
-            || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true) || !self::unsealed($op)) {
+            || !RefundProof::registrarUnattempted($op, allowClaim: true) || !self::unsealed($op)) {
             return false;
         }
         $prior = $op->acquisitionAttemptFacts();
@@ -237,7 +237,7 @@ final class AcquisitionRetryProof
         try {
             BalanceRetry::from($op);
             if (!self::releasedForReadmission($op)
-                || !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)) { return 'pre_send_interrupted'; }
+                || !RefundProof::registrarUnattempted($op, allowClaim: true)) { return 'pre_send_interrupted'; }
             RefundProof::requireUnsent($op, $op->domain);
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return 'pre_send_interrupted';}
         try {

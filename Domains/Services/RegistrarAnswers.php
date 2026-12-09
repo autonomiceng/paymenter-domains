@@ -79,9 +79,8 @@ final class RegistrarAnswers
         }) { return false; }
         $lock = DB::transactionLevel() > 0;
         try {
-            $funding = $op->receiptFunding();
-            if (array_key_exists('refund', $funding)
-                && (($funding['refund']['to'] ?? null) !== 'original_payment' || ReceiptReturns::malformed($op)
+            if ($op->returnMarked()
+                && ($op->returnTo() !== 'original_payment' || ReceiptReturns::malformed($op)
                     || ReturnOutcome::of(ReceiptReturns::originalRefund($op), $money)->pending() === 0)) { return false; }
             $attempt ??= PurchaseFinalAnswer::attempt($op, $lock);
             $prior ??= $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null;
@@ -261,7 +260,7 @@ final class RegistrarAnswers
         app(AccountBindings::class)->requireReadableLocked($l['server'],$l['account']);
         $op->setRelation('domain', $d);
         // Correction reads the locked ledger; unreadable return evidence refuses the answer.
-        $money = array_key_exists('refund', $op->receiptFunding()) ? InvoiceMoney::load($l, (int) $op->invoice_id) : null;
+        $money = $op->returnMarked() ? InvoiceMoney::load($l, (int) $op->invoice_id) : null;
         $outcome = $input['outcome'] ?? null;
         $purchase = $op->action !== 'renew';
         $facts = $purchase ? PurchaseFinalAnswer::attempt($op, true) : null;

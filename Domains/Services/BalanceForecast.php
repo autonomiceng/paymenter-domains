@@ -37,7 +37,7 @@ final class BalanceForecast
                 $ops=$d->operations->filter(fn($o)=>$o->action==='renew'&&$o->account_fingerprint===$d->account_fingerprint
                     &&$o->registrar_key===$d->registrar_key&&(int)$o->server_id===(int)$d->server_id&&$o->authority_generation===$d->authority_generation);
                 $open=$ops->filter(fn($o)=>in_array($o->state,['waiting','queued','held'],true)
-                    &&$o->safe_code!=='renewal_cancelled_unpaid'&&!RenewalReplacements::reviewed($o,$d)&&!isset($o->funding['refund'])&&!self::cancelledInvoice($o,$invoices)&&!self::sent($o,$d,$attempts[$o->id]??null));
+                    &&$o->safe_code!=='renewal_cancelled_unpaid'&&!RenewalReplacements::reviewed($o,$d)&&!$o->returnDecided()&&!self::cancelledInvoice($o,$invoices)&&!self::sent($o,$d,$attempts[$o->id]??null));
                 // Forecast the earlier known invoice due date or confirmed registrar expiry. Unsent open
                 // obligations count even outside 30 days; overdue unsent renewals count as due now.
                 // No known date or cost means unknown, never zero.

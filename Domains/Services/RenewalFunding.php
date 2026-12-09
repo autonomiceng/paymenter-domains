@@ -15,7 +15,6 @@ final class RenewalFunding
     /** Read-only obligation eligibility; does not require payment or grant execution. */
     public static function requireAuthority(Operation $op,array $l,bool $sent=false):void
     {
-        FinancialAdjustments::requireHistory($op, $l);
         $d = $l['domain']; $s = $l['service']; $r = $op->policy['renewal'] ?? [];
         $binding = AccountBindings::binding($l['account']);
         if ($op->action !== 'renew' || $op->domain_id !== $d->id || $op->service_id !== $d->service_id
@@ -28,7 +27,7 @@ final class RenewalFunding
             || ($r['term'] ?? null) !== (int) $op->term || ($r['product_id'] ?? null) !== (int) $s->product_id
             || ($r['annual_plan_id'] ?? null) !== (int) $s->plan_id || ($r['user_id'] ?? null) !== (int) $s->user_id
             || ($r['order_id'] ?? null) !== (int) $s->order_id
-            || array_key_exists('refund', $op->funding ?? [])
+            || $op->returnMarked()
             // Original sent-attempt reconciliation retains identity/funding checks, not send eligibility.
             || RenewalEligibility::decide($l, $sent ? RenewalPhase::Settlement : RenewalPhase::Collection, $op) instanceof RenewalCode) { throw new \DomainException('Renewal obligation authority changed.'); }
         foreach ($l['operations'] as $other) {

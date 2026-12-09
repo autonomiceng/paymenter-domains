@@ -68,7 +68,7 @@ final class DomainReservations
     {
         // A paid acquisition must retain its exact holding identity until timeout credit commits.
         if (in_array($operation->action, ['register','transfer'], true) && $operation->funding_basis === 'paid_invoice'
-            && ($operation->receiptFunding()['refund']['to'] ?? null) !== 'account_credit') { return false; }
+            && $operation->returnTo() !== 'account_credit') { return false; }
         if ((int) $operation->authority_generation < 1 || $operation->account_fingerprint === null
             || $operation->state !== 'rejected' || $operation->confirmed_expires_at !== null
             || (int) $operation->service_id !== (int) $domain->service_id

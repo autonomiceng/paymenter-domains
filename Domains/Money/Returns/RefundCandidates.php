@@ -46,7 +46,7 @@ final class RefundCandidates
         if ($op->state !== 'rejected' || $op->funding_basis !== 'paid_invoice' || !in_array($op->action, self::PURCHASES, true)
             || !in_array($op->safe_code, self::STAFF_CREDIT_CODES, true)) { return false; }
         try {
-            return !array_key_exists('refund', $op->receiptFunding())
+            return !$op->returnMarked()
                 && (in_array($op->safe_code, self::SENT_REFUSALS, true) || (($attempt = $op->acquisitionAttemptFacts()) && PurchaseFinalAnswer::hasHistory($attempt)));
         } catch (\Illuminate\Contracts\Encryption\DecryptException | \DomainException) {
             return true;

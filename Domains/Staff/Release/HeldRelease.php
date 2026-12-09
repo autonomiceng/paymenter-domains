@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Staff\Requests\RequestReads;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,ComplimentaryInvoices,ContactDetails,ContactProfileHold,ContactRecovery,ContactSetup,ContactStepRetries,EnomTestRegistration,EnomTestRenewal,EnomTestTransfer,FinancialAdjustments,HoldingLocks,OperationFailure,OperationRefused,RefundProof,RenewalFunding,StaffOperationReview,StaffOperationWrites,TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetries,ComplimentaryInvoices,ContactDetails,ContactProfileHold,ContactRecovery,ContactSetup,ContactStepRetries,EnomTestRegistration,EnomTestRenewal,EnomTestTransfer,HoldingLocks,OperationFailure,OperationRefused,RefundProof,RenewalFunding,StaffOperationReview,StaffOperationWrites,TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility,RenewalPhase};
@@ -67,7 +67,7 @@ final class HeldRelease
             $prior = RefundProof::requireUnsent($op, $l['domain'], at: $now);
             if (AcquisitionAttempt::key($op->action)
                 && (!ContactProfileHold::allowsPurchaseDisposition($op, \Illuminate\Support\Facades\DB::transactionLevel() > 0)
-                    || (!($prior?->current && $prior->sealed()) && !FinancialAdjustments::registrarUnattemptedFunding($op, allowClaim: true)))) {
+                    || (!($prior?->current && $prior->sealed()) && !RefundProof::registrarUnattempted($op, allowClaim: true)))) {
                 throw new OperationRefused(OperationFailure::ProviderEvidence);
             }
         } elseif ($proof === ReleaseProof::Unattempted) {

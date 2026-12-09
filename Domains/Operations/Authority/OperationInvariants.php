@@ -111,10 +111,6 @@ final class OperationInvariants
         foreach ($before['released'] ?? [] as $key => $release) {
             if (($after['released'][$key] ?? null) !== $release) { throw new \DomainException('Released credit is write-once.'); }
         }
-        if (!is_array($before['financial_adjustments'] ?? []) || !array_is_list($before['financial_adjustments'] ?? [])
-            || !self::appended($before['financial_adjustments'] ?? [], $after['financial_adjustments'] ?? [], 20)) {
-            throw new \DomainException('Financial adjustments are append-only.');
-        }
     }
 
     /** $next keeps every entry of $history in order and adds at most up to $limit entries. */

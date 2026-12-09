@@ -231,7 +231,7 @@ final class OperationActions
         // The open question is the invoice money, not the finished refund.
         if($settled){return Notification::make()->warning()->title('Refund finished, invoice needs a check')
             ->body($ended.' The refund finished, but the invoice money is short or cannot be read, for example after a bank dispute. Check the invoice payments.');}
-        $where=isset($op->funding['refund'])?" The payment provider hasn't confirmed the refund.":($detail===null?" The refund hasn't gone through (ref {$code}).":" ".$detail);
+        $where=$op->returnDecided()?" The payment provider hasn't confirmed the refund.":($detail===null?" The refund hasn't gone through (ref {$code}).":" ".$detail);
         return Notification::make()->warning()->title('Cancelled, refund not finished')
             ->body($ended.$where.(ReceiptReturns::plans($op)?'':' Use Retry refund. It reuses this refund, so the customer is never refunded twice.'));
     }

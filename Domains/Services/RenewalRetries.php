@@ -20,7 +20,7 @@ final class RenewalRetries
         return FreshTransaction::run(function()use($seed,$id,$clock):Operation{
             $l=HoldingLocks::take($seed);$op=$l['operations']->firstWhere('id',$id);
             if(!self::candidate($op)||$op->funding_basis!=='paid_invoice'||$op->base_expires_at<=$clock->now()||FundsWaits::elapsed($op,$clock->now())
-                ||isset($op->funding['refund'])||isset($op->policy['enom_answer'])||OperationAttempts::sealedCount($id,StepKey::renew(),true)>self::LIMIT){return $op;}
+                ||$op->returnDecided()||isset($op->policy['enom_answer'])||OperationAttempts::sealedCount($id,StepKey::renew(),true)>self::LIMIT){return $op;}
             try{
                 $attempt=RenewalAttempt::of($op);$sealed=$attempt->attempt();
                 if(!$sealed||!$attempt->locallyRefused()||$attempt->sentAt()>$clock->now()->modify('-15 minutes')){return $op;}
