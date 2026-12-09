@@ -15,13 +15,10 @@ $management = Operation::create(['domain_id' => $op->domain_id, 'service_id' => 
     'registrar_key' => $op->registrar_key, 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1,
     'operation_key' => 'identity-contact-close', 'action' => 'contacts', 'term' => 1, 'currency' => 'USD', 'amount' => '0.00',
     'state' => 'held', 'safe_code' => 'contact_details_required', 'funding_basis' => 'non_billable_management']);
-$raw = $management->fresh()->getAttributes();
 $fund = fn () => DB::transaction(fn () => InvoiceFunding::lock($op->invoice_id)->requireInitial($op, $domain));
 $holding = fn () => DB::transaction(fn () => HoldingLocks::take($domain));
 $close = fn () => ContactRecovery::closeUnsent($staff, $management->id, 'Identity regression control');
 $fund(); $holding();
-same('rejected', $close()->state, 'Valid native identity allows contact closure');
-DB::table('domains_operations')->where('id', $management->id)->update($raw);
 DB::table('orders')->where('id', $orderId)->update(['user_id' => $other->id]);
 foreach (['funding' => $fund, 'holding' => $holding, 'contact disposition' => $close] as $name => $call) {
     try { $call(); expect(false, 'Expected Order-owner refusal: '.$name); }
@@ -73,6 +70,7 @@ foreach (['funding' => $fund, 'holding' => $holding, 'contact disposition' => $c
         same([['column' => 'id', 'direction' => 'asc']], $read['orders'], 'Sorted rows: '.$name.' '.$table);
     }
 }
+same('rejected', $management->fresh()->state, 'Valid native identity allows contact closure');
 // These independent entry points lock the owner before any invoice, as native checkout does.
 $recovery=$new(placeholderComFixtureName('owner-first-contact-placeholder.com'),setup:false);
 $hold=static fn()=>ContactRecovery::hold((int)$recovery->id);
