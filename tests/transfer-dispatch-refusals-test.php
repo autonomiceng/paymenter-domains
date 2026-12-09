@@ -225,6 +225,6 @@ $clock->instant = Paymenter\Extensions\Servers\Domains\Services\TransferInputs::
 $act($held, 'refund');
 $closed = $held->fresh();
 expect(OperationTerminalProof::safe($closed, $closed->domain), 'After cutoff, the retained unsent purchase proves the cancellation');
-same('account_credit', $closed->funding['refund']['to'], 'The paid transfer is refunded');
+same('account_credit', MoneyFacts::returnOf($closed)['to'], 'The paid transfer is refunded');
 same([], $state->calls, 'Cutoff cancellation after a registry refusal makes no purchase');
 echo "Transfer dispatch input, feature and pre-seal refusal proofs passed.\n"; $nativeSuccessful=true;

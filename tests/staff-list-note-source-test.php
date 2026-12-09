@@ -18,7 +18,7 @@ $row=static function(string $status, string $state) use ($seed, &$n): Domain {
     $d->save();
     DB::table('services')->insert(['id'=>$d->service_id,'user_id'=>$d->user_id,'order_id'=>1,'product_id'=>1,'plan_id'=>1,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
     $seed->operations()->sole()->replicate()->fill(['domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
-        'operation_key'=>$label,'action'=>'register','state'=>$state,'safe_code'=>null,'policy'=>[],'payload'=>[],'cost'=>[],'funding'=>[]])->save();
+        'operation_key'=>$label,'action'=>'register','state'=>$state,'safe_code'=>null,'policy'=>[],'payload'=>[],'cost'=>[],...MoneyFacts::blank()])->save();
     return $d->fresh();
 };
 // Domain 1: a danger cost alert and an unconfirmed request. The list Note leads with the request, as the page head does.

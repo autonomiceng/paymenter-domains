@@ -179,14 +179,14 @@ same(['Under review','Old registrar needs approval. Check request #'.$long->oper
 $review=$long->operations()->sole();
 DB::table('domains_operations')->where('id',$review->id)->update(['state'=>'rejected','funding_basis'=>'paid_invoice','safe_code'=>'transfer_code_timeout']);
 $review->refresh();
-expect(RefundCandidates::matches($review,$review->funding??[]),'Paid timeout is a review candidate, never eligibility proof');
+expect(RefundCandidates::matches($review,MoneyFacts::evidence($review)),'Paid timeout is a review candidate, never eligibility proof');
 same(['No credit added','credit'],[RequestFacts::for($review)['refund'],RequestFacts::for($review)['refund_fix']],'Failed credit retry candidate is visible with its fix');
 // A failed request reads Failed for customer and staff. The step points at the failed request.
 staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['failed'])->assertCanSeeTableRecords([$long]);
 same('Request failed. Check request #'.$review->id.'.',DomainFacts::status($long->fresh())['step'],'Failed request step on a pending transfer');
-$claimFunding=$review->funding;
-$review->funding=[...$claimFunding,'refund'=>null]; expect(!RefundCandidates::matches($review,$review->funding),'Even null credit marker excludes uncredited interpretation');
-$review->funding=$claimFunding; $review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review,$claimFunding),'Sent rejection is not an unsent credit candidate');
+$claimFunding=MoneyFacts::evidence($review);
+expect(!RefundCandidates::matches($review,MoneyFacts::changes($review,'return-null')['funding']),'Even null credit marker excludes uncredited interpretation');
+$review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review,$claimFunding),'Sent rejection is not an unsent credit candidate');
 DB::table('domains_operations')->where('id',$review->id)->update(['safe_code'=>'transfer_provider_rejected']);
 same([$long->id],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::registrarRejected(Domain::query())->pluck('id')->all(),'Registrar rejected query');
 $review->safe_code='transfer_code_timeout'; $review->funding_basis='complimentary';
@@ -220,7 +220,7 @@ foreach(['provider exception: secret','<script>secret</script>',"read_failed\nse
     same('Missing. Check the request history.',Labels::reason($invalid),'Invalid reason strings remain hidden');
 }
 same('Missing ('.str_repeat('a',64).'). Check the request history.',Labels::reason(str_repeat('a',64)),'Safe code length boundary remains visible');
-$op->safe_code='transfer_provider_rejected'; $op->funding=[...$op->funding,'refund'=>['private'=>'PRIVATE-CREDIT']];
+$op->safe_code='transfer_provider_rejected'; $op=MoneyFacts::forged($op,'return-marker');
 same('recheck',RequestFacts::notice($op)['action'],'The unknown transfer offers a check of the original attempt');
 expect(!isset(RequestFacts::for($op)['registrar_refund']),'Registrar refund shows only once the request failed or was cancelled');
 $op->state='rejected'; $facts=RequestFacts::for($op);
@@ -375,7 +375,7 @@ same('Missing. Check the request history.',Labels::reason(null),'Absent reason i
 same(null,RequestFacts::for($op)['outcome'],'A Failed request is final even with a lost send response');
 $op->state='held'; same('NameSilo has not confirmed this transfer.',RequestFacts::for($op)['outcome'],'Null execution remains unknown');
 $ordinary=Operation::where('action', 'transfer')->where('state', 'succeeded')->firstOrFail()->replicate();
-$ordinary->safe_code=null; $ordinary->policy=[]; $ordinary->funding=[];
+$ordinary->safe_code=null; $ordinary->policy=[]; $ordinary->forceFill(MoneyFacts::blank());
 $plain=RequestFacts::for($ordinary); same(null,RequestFacts::notice($ordinary,$plain),'Ordinary rows have no notice');
 // A reason that already ends a sentence does not get a second period.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new \Paymenter\Extensions\Servers\Domains\Data\SystemClock);
@@ -394,7 +394,7 @@ $costUser=staffUser([Staff::VIEW,Staff::COSTS]); Auth::setUser($costUser);
 $saved=static fn(string $key,array $columns)=>tap((new Operation)->forceFill(['domain_id'=>$held->id,'service_id'=>$held->service_id,'server_id'=>$held->server_id,
     'registrar_key'=>$held->registrar_key,'operation_key'=>'staff-cost-'.$key,'currency'=>'USD',...$columns]))->saveQuietly();
 $renewal=sealRenewal($saved('renewal',['action'=>'renew','state'=>'succeeded','cost'=>['actual'=>['amount'=>'8.95','currency'=>'USD']],
-    'policy'=>['renewal'=>['cost_cap'=>['amount'=>'12.00','currency'=>'USD']]],'funding'=>[]]),amount:'8.9500');
+    'policy'=>['renewal'=>['cost_cap'=>['amount'=>'12.00','currency'=>'USD']]],...MoneyFacts::blank()]),amount:'8.9500');
 $retained=$renewal->getAttributes(); $cost=fn(Operation $op)=>[($f=RequestFacts::for($op))['cost'],$f['cost_sub']];
 same(['$8.95','Authorized $8.95'],$cost($renewal),'Historic renewal shows authorized registrar cost');
 same($retained,$renewal->getAttributes(),'Reading renewal facts never backfills retained cost evidence');
@@ -406,7 +406,7 @@ foreach(['pending','uncertain','held'] as $state){
 }
 // Nothing sent: no charge yet, and the renewal cap reads as a spending limit, never as a cost.
 foreach(['waiting','held'] as $state){
-    $unsent=new Operation(['action'=>'renew','state'=>$state,'cost'=>null,'funding'=>[],
+    $unsent=new Operation(['action'=>'renew','state'=>$state,'cost'=>null,...MoneyFacts::blank(),
         'policy'=>['renewal'=>['cost_cap'=>['amount'=>'8.9500','currency'=>'USD']]]]);
     same(['Not charged yet','Spending limit $8.95'],$cost($unsent),'Unsent renewal shows its spending limit: '.$state);
     $unsent->action='register'; $unsent->cost=['estimated'=>'8.95','currency'=>'USD'];
@@ -414,7 +414,7 @@ foreach(['waiting','held'] as $state){
 }
 // An unpaid request that closed before sending never cost anything, so its Cost row is not Missing.
 foreach(['renewal_cancelled_unpaid'=>'renew','acquisition_cancelled_unpaid'=>'register'] as $code=>$action){
-    $unpaid=$saved($code,['action'=>$action,'state'=>'rejected','safe_code'=>$code,'cost'=>null,'funding'=>[],
+    $unpaid=$saved($code,['action'=>$action,'state'=>'rejected','safe_code'=>$code,'cost'=>null,...MoneyFacts::blank(),
         'policy'=>['renewal'=>['cost_cap'=>['amount'=>'8.9500','currency'=>'USD']]]]);
     $proof = ['operation_key'=>$unpaid->operation_key,'generation'=>$unpaid->authority_generation,'invoice_id'=>null,'transactions'=>[]];
     DB::transaction(fn()=>Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at(new DateTimeImmutable)

@@ -19,19 +19,23 @@ use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
  */
 final class MoneyFacts
 {
-    /** An account credit return of $paid into Credit $credit. A $minor other than the shares' sum is a deliberate mismatch. */
-    public static function credit(?int $credit, array $paid, ?string $at = null, ?int $minor = null): array
+    /** An account credit return of $paid into Credit $credit. A $minor other than the shares' sum is a deliberate mismatch.
+     * $bridge names why account credit replaced a return to the original payment. */
+    public static function credit(?int $credit, array $paid, ?string $at = null, ?int $minor = null, ?string $bridge = null): array
     {
         return ['to' => 'account_credit', 'amount' => PricingRule::decimal($minor ?? array_sum($paid)), 'currency' => 'USD', 'credit_id' => $credit,
-            'payments' => self::shares($paid)] + ($at === null ? [] : ['at' => $at]);
+            'payments' => self::shares($paid)] + ($at === null ? [] : ['at' => $at]) + ($bridge === null ? [] : ['bridge_reason' => $bridge]);
     }
 
     /** A return to the original payment: the AE allocations, every payment's share and the local bridge credit. */
-    public static function card(array $allocations, array $paid, int $bridge = 0, ?int $credit = null): array
+    public static function card(array $allocations, array $paid, int $bridge = 0, ?int $credit = null, ?string $at = null): array
     {
         return ['to' => 'original_payment', 'amount' => PricingRule::decimal(array_sum($paid)), 'currency' => 'USD', 'credit_id' => $credit,
-            'payments' => self::shares($paid), 'allocations' => $allocations, 'bridge_minor' => $bridge];
+            'payments' => self::shares($paid), 'allocations' => $allocations, 'bridge_minor' => $bridge] + ($at === null ? [] : ['at' => $at]);
     }
+
+    /** An account credit marker with no amount or payment shares, as an early writer left it. */
+    public static function marker(): array { return ['to' => 'account_credit']; }
 
     /** A recorded dispute loss on one payment: what was lost and owed, the credit removed, and the rest still to repay. */
     public static function loss(string $dispute, int|string $payment, int $lost, int $owed, int $removed, ?int $credit, string $at, int $increment = 0): array
@@ -151,7 +155,8 @@ final class MoneyFacts
 
     /**
      * The attribute change for a named fault, for an update through the model or for forge(). Faults: 'unknown-record' (an unrecognized
-     * record), 'return-destination' (the refund goes to $value), 'return-marker' (a refund with no amounts), 'return-cleared',
+     * record), 'return-destination' (the refund goes to $value), 'return-marker' (a refund with no amounts), 'return-null' (a null
+     * refund beside the rest of the record), 'late-removed' (the later returns removed), 'return-cleared',
      * 'authorization-cleared', 'adjustments-empty' (the only record), 'late-credit-owner'
      * (the first late return names Credit $value), 'late-payment' (its shares become $value), 'late-amount' (its total becomes
      * $value minor), 'late-allocation' (its first allocation has an unreadable amount and an unobserved key), and 'late-coverage'
@@ -166,6 +171,8 @@ final class MoneyFacts
             'unknown-record' => [...$f, 'unproved' => []],
             'return-destination' => [...$f, 'refund' => [...($f['refund'] ?? []), 'to' => $value]],
             'return-marker' => [...$f, 'refund' => ['status' => 'credited']],
+            'return-null' => [...$f, 'refund' => null],
+            'late-removed' => array_diff_key($f, ['late_credits' => true]),
             'return-cleared' => ['refund' => null],
             'authorization-cleared' => ['refund_authorization' => null],
             'adjustments-empty' => ['financial_adjustments' => []],
@@ -179,10 +186,16 @@ final class MoneyFacts
         }];
     }
 
-    /** Attributes of an operation copy whose retained return is $return (built above), with later returns $late. */
-    public static function returned(array $return, array $late = []): array
+    /** Attributes of an operation copy whose retained return is $return (built above; null for none), with later returns $late. */
+    public static function returned(?array $return, array $late = []): array
     {
-        return ['funding' => ['refund' => $return] + ($late === [] ? [] : ['late_credits' => $late])];
+        return ['funding' => ($return === null ? [] : ['refund' => $return]) + ($late === [] ? [] : ['late_credits' => $late])];
+    }
+
+    /** The stored column value of attributes built by returned(), for a raw bulk insert. */
+    public static function storedForm(array $attributes): string
+    {
+        return Crypt::encryptString(json_encode($attributes['funding'], JSON_THROW_ON_ERROR));
     }
 
     /** Record later returns built by credit() or card(), after any already recorded. The caller posts their native rows. */

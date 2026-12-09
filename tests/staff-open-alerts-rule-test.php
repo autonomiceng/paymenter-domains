@@ -57,7 +57,7 @@ same([],$domainReads,'Warm badge performs no domain-data reads');
 DB::connection()->disableQueryLog();
 // An unreadable encrypted funding record keeps an ended request's alert live.
 $op=$unreleased->operations()->sole();
-DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>'unreadable funding']);
+MoneyFacts::forge($op,'unreadable');
 $ended=clone $unreleased;$ended->status='cancelled';
 same(false,ObligationAlerts::outdated((object)['code'=>'operation_review'],$op->fresh(),collect(),$ended),'Unreadable funding preserves the alert without breaking the page');
 // An unreadable encrypted policy cannot prove a release, so the released request's alert shows again in the shared read.

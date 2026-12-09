@@ -76,7 +76,7 @@ nativeFixtureCases([
         same(null,$inputs->expireMissingCode($op->id),'Saved code prevents automatic credit');
         $ledger=DB::table('invoice_transactions')->orderBy('id')->get()->toJson(); $payment=App\Models\InvoiceTransaction::where('invoice_id',$timeout->invoice_id)->sole();
         $result=$inputs->expireMissingCode($timeout->id); same(['amount'=>$timeout->amount,'currency'=>'USD'],$result,'Exact cutoff native account credit');
-        same('transfer_code_timeout',$timeout->fresh()->funding['refund']['reason'],'Action-specific credit audit reason');
+        same('transfer_code_timeout',MoneyFacts::returnOf($timeout->fresh())['reason'],'Action-specific credit audit reason');
         same('transfer_code_timeout',$timeout->fresh()->safe_code,'Timeout disposition retained');
         $closed = $timeout->fresh();
         expect(RefundProof::transferTimeout($closed, $closed->domain), 'A never-entered code proves timeout');
@@ -109,7 +109,7 @@ nativeFixtureCases([
         $clock->instant=$now->modify('+30 days'); same(1,$refunds->retryPending(),'Existing refund retry includes transfer'); same(0,$refunds->retryPending(),'Retry once');
         $clock->instant=$now;$cart=commerceCart($other);commerceAdd($cart,$product,$retry->domain->domain);commerceCheckout($other,$cart);
         same(null,$retry->domain->fresh()->reservation_name,'Completed credit allows replacement');same(2,Domain::where('domain',$retry->domain->domain)->count(),'New owner checkout succeeds after credit');
-        expect(isset($retry->fresh()->funding['refund']),'Replacement retains original once-credit evidence');
+        expect(MoneyFacts::returnOf($retry->fresh())!==null,'Replacement retains original once-credit evidence');
         $clock->instant=$now;
     },
     // The paused-site check certifies only unpaid or held never-sent work: a paid transfer still missing its code keeps the

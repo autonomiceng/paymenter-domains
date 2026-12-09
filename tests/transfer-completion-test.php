@@ -172,7 +172,7 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
     $r=$reconcile->run($op->id);
     if (in_array($fault,['reversed','race'],true)) {
         same(['succeeded','active','2028-01-01'],[$r->state,$r->domain->status,$r->domain->provider_expires_at?->format('Y-m-d')],'Exact registrar proof completes despite loss before or during its read');
-        same(null,$r->receiptFunding()['refund']??null,'Completion after loss grants no return');
+        same(null,MoneyFacts::returnOf($r),'Completion after loss grants no return');
         continue;
     }
     // A pending read keeps the sent transfer on its read schedule; missing or contradictory proof waits for staff.
@@ -189,7 +189,7 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
 $op=$prepare(placeholderComFixtureName('sent-rejected-transfer-placeholder.com')); $observe->fault='reject'; $r=$reconcile->run($op->id);
 same('uncertain',$r->state,'Rejected status and empty history cannot prove finality or the failed fee'); same('transfer_pending',$r->domain->status,'No invented terminal transfer observation');
 same(null,$refunds->creditRejected($r->id),'Unproved finality cannot return money'); commerceReject(fn()=>Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
-same(null,$r->fresh()->funding['refund']??null,'Sent rejection never credited'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Sent rejection retains reservation');
+same(null,MoneyFacts::returnOf($r->fresh()),'Sent rejection never credited'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Sent rejection retains reservation');
 // Existing native fixture is needed for audited account/attempt locks and the real payment-return lifecycle.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 app()->instance(AccountBindings::class,$readBindings);app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class,$refunds);
@@ -231,10 +231,10 @@ foreach(['finality','fee','refund','reference','stale','permission','not_process
     if($fault==='permission'){$role->update(['permissions'=>array_diff($permissions,['admin.invoices.update'])]);}
     if($fault==='not_processed'){$input['outcome']='not_processed';$input['order_reference']='';}
     commerceReject(fn()=>$settings->run($review($r),$input,$clock->now()));$role->update(['permissions'=>$permissions]);
-    same(null,$r->fresh()->funding['refund']??null,'Incomplete or conflicting support evidence never pays');
+    same(null,MoneyFacts::returnOf($r->fresh()),'Incomplete or conflicting support evidence never pays');
 }
 $settings->run($review($r),$answer($r),$clock->now());$r->refresh();
-same(null, $r->funding['refund'] ?? null, 'The final Enom answer leaves the payment for Staff Credit');
+same(null, MoneyFacts::returnOf($r), 'The final Enom answer leaves the payment for Staff Credit');
 expect(!array_key_exists('epp', $r->payload), 'A final registrar rejection clears the code before Staff Credit');
 $staffCredit($r); $r->refresh();
 same(['rejected','transfer_rejected','cancelled'],[$r->state,$r->domain->status,$r->domain->service->status],'Staff Credit closes the native service');
@@ -242,7 +242,7 @@ same($attempt,$r->acquisitionAttempt()?->attempt(),'Sent attempt is preserved, n
 same(['amount'=>'5.95','currency'=>'USD'],$r->cost['actual'],'One net failed fee is absorbed and retained');
 $final = \Paymenter\Extensions\Servers\Domains\Operations\Authority\PurchaseFinalAnswer::latest($r->acquisitionAttemptFacts())?->answer;
 same($staff->id,$final['actor_id'],'Finality and fee evidence retain staff attribution');
-same($r->amount,$r->funding['refund']['amount'],'Full customer payment returned without deducting the registrar fee');
+same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($r->amount),MoneyFacts::returnOf($r)['minor'],'Full customer payment returned without deducting the registrar fee');
 same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$beforeCredit)+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($r->amount),
     \Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)\App\Models\Credit::where('user_id',$user->id)->sum('amount')),'Credit bridge returns exact retail once');
 commerceReject(fn()=>$settings->run($review($r),$answer($r),$clock->now()));
@@ -264,7 +264,7 @@ $lost=false;try{$staffCredit($original);}
 catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getMessage(),'The lost gateway reply is exercised');$lost=true;}
 expect($lost,'Lost refund reply must surface');
 $refunds->retryPending();$original->refresh();
-same('original_payment',$original->funding['refund']['to'],'Capable gateway returns the original receipt');
+same('original_payment',MoneyFacts::returnOf($original)['to'],'Capable gateway returns the original receipt');
 same(0,\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($original)->pending(),'Lost refund reply recovers to a settled return');
 same(1,MoneyReceiptGateway::$sends,'Recovery returns one customer payment for one finally failed transfer');
 // An exact Enom status can arrive after the expired reader was fenced by a case-backed answer.
@@ -306,12 +306,12 @@ try { $staffCredit($finished); }
 catch (DomainException) { $refused = true; }
 $handoffs = MoneyReceiptGateway::$sends - $sends;
 same(0, $handoffs, 'Unexpected original-payment handoffs after late Enom completion: '.$handoffs);
-same([true, null], [$refused, $finished->fresh()->funding['refund'] ?? null], 'Late Enom completion refuses Staff Credit');
+same([true, null], [$refused, MoneyFacts::returnOf($finished->fresh())], 'Late Enom completion refuses Staff Credit');
 $after = $finished->acquisitionAttemptFacts()->purchaseEvidence;
 same([true, $before->revision + 1, $before->order, 'none'],
     [$after->transferSeenCompleted, $after->revision, $after->order, $after->ownership],
     'Only the scoped transfer completion advances purchase evidence');
-same([$closed->state, $closed->policy, $closed->funding], [$finished->state, $finished->policy, $finished->funding],
+same([$closed->state, $closed->policy, MoneyFacts::evidence($closed)], [$finished->state, $finished->policy, MoneyFacts::evidence($finished)],
     'The expired read leaves the recorded answer and settlement state intact');
 // A rejection without complete charge history stays open: no candidates were looked for, so none were ruled out.
 $op=$prepare(placeholderComFixtureName('unreconciled-rejected-transfer-placeholder.com')); $observe->fault='reject';

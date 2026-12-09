@@ -216,7 +216,7 @@ $clock->instant=$clock->now()->modify('+60 seconds');$execute($op->fresh());
 same([1,1],[$sent->contactAdd,$sent->registerDomain],'Running the worker again sends nothing more');
 expect(!HeldRelease::offered($op->fresh(),$clock->now())&&!OperationActions::relevant('refund',$op->fresh()),'Both actions are gone once the order was sent');
 $refused(fn()=>$run($op->fresh(),'refund'),'Cancel and refund is refused after a send','Only held unpaid-to-provider requests may be closed.');
-same(null,$op->fresh()->funding['refund_authorization']??null,'No refund after a send');
+same(null,MoneyFacts::authorization($op->fresh()),'No refund after a send');
 echo "Release sends a held contact step order once.\n";
 
 // Cancel and refund cancels the order and its service, then refunds once through the gateway.
@@ -244,7 +244,7 @@ MoneyReceiptGateway::$onAllocated=static function()use($op,&$seenAtRefund,$servi
 };
 $key=$ticket($op,'refund');$run($op,'refund',$key);
 same(['rejected',App\Models\Service::STATUS_CANCELLED,'registration_rejected'],$seenAtRefund,'The order and its service were cancelled before the refund was sent');
-same(['rejected','refund_approved','original_payment'],[$op->fresh()->state,$op->fresh()->safe_code,$op->fresh()->funding['refund']['to']],'Refund goes to the original payment');
+same(['rejected','refund_approved','original_payment'],[$op->fresh()->state,$op->fresh()->safe_code,MoneyFacts::returnOf($op->fresh())['to']],'Refund goes to the original payment');
 same($sends+1,MoneyReceiptGateway::$sends,'One refund');
 $history=$op->fresh()->policy['staff_actions'];
 same(['refund','contact_profile_proof_required','rejected'],[end($history)['action'],end($history)['before']['reason'],end($history)['after']['state']],'Cancel and refund writes one audit row');
@@ -263,7 +263,7 @@ $page->callAction('refund',['reason'=>'Customer asked for a refund'])->assertHas
     ->assertNotified('Cancelled, refund not finished');
 same(['rejected','refund_approved'],[$op->fresh()->state,$op->fresh()->safe_code],'The cancel is kept');
 same(App\Models\Service::STATUS_CANCELLED,$serviceStatus($op),'The service stays cancelled when the refund fails');
-same(null,$op->fresh()->funding['refund']??null,'No refund was recorded');same($sends,MoneyReceiptGateway::$sends,'No refund was sent');
+same(null,MoneyFacts::returnOf($op->fresh()),'No refund was recorded');same($sends,MoneyReceiptGateway::$sends,'No refund was sent');
 same(true,$op->fresh()->policy['held_order_refund']??false,'The paid held-order cancellation records its own refund marker');
 $order=\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
 same(true,$order['refund_pending']??false,'Only the marked held-order refund projects the pending customer step');
@@ -272,13 +272,12 @@ $refused(fn()=>operationWrite($op->fresh(),['policy'=>array_diff_key($policy,['h
 $viaGateway($op,'receipt_held_contact_retry');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertActionHidden('refund')->assertActionHidden('release')
     ->assertActionVisible('credit')->callAction('credit',['reason'=>'Payment receipt fixed'])->assertHasNoActionErrors()->assertNotified('Refund checked');
-same(['original_payment',$sends+1],[$op->fresh()->funding['refund']['to'],MoneyReceiptGateway::$sends],'Retry refund sends one refund');
+same(['original_payment',$sends+1],[MoneyFacts::returnOf($op->fresh())['to'],MoneyReceiptGateway::$sends],'Retry refund sends one refund');
 $order=\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order($op->domain->fresh(),$op->fresh(),App\Models\Invoice::findOrFail($op->invoice_id));
 expect(!isset($order['refund_pending']),'A recorded return uses its existing customer presentation instead of the early-cancel step');
-$retained=$op->fresh()->funding;$auditBefore=$op->fresh()->policy['staff_actions'];$retryKey=$ticket($op->fresh(),'credit');
+$retained=MoneyFacts::evidence($op->fresh());$auditBefore=$op->fresh()->policy['staff_actions'];$retryKey=$ticket($op->fresh(),'credit');
 $refused(fn()=>$run($op->fresh(),'credit',$retryKey),'A settled refund cannot be retried','This payment has already been returned.',true);
-same($retained['refund'],$op->fresh()->funding['refund'],'A retained-plan recheck preserves the confirmed refund evidence');
-same($retained['refund_authorization'],$op->fresh()->funding['refund_authorization'],'The original refund authority stays');
+same($retained,MoneyFacts::evidence($op->fresh()),'A retained-plan recheck preserves the confirmed refund evidence and the original refund authority');
 same(['rejected','refund_approved',App\Models\Service::STATUS_CANCELLED],[$op->fresh()->state,$op->fresh()->safe_code,$serviceStatus($op)],'Rechecking a finished return keeps the order and service cancelled');
 $auditAfter=$op->fresh()->policy['staff_actions'];
 same($auditBefore,$auditAfter,'A refused settled-refund retry preserves staff history');
@@ -425,7 +424,7 @@ $clock->instant=$clock->now()->modify('+2 days');
 expect(!ContactStepRetries::readmit($op->id,$clock),'After the last try the hold stays for staff');
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'The hold is kept');
 same($money,[$nativeMoney(),$serviceStatus($op),MoneyReceiptGateway::$sends],'No automatic cancel or refund');
-same(null,$op->fresh()->funding['refund_authorization']??null,'No refund was authorized');
+same(null,MoneyFacts::authorization($op->fresh()),'No refund was authorized');
 expect(OperationActions::relevant('refund',$op->fresh())&&HeldRelease::offered($op->fresh(),$clock->now()),'Staff keep Release hold and Cancel and refund');
 same([['release',false],['refund',false]],$heldControls($op->domain->fresh()),'The domain page keeps both actions on the held order row');
 echo "Automatic contact retries stop at the limit and never refund.\n";

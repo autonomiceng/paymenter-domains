@@ -41,7 +41,7 @@ foreach ($boundaryCases as $change) {
                     'server_id' => $op->server_id, 'registrar_key' => 'enom', 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1, 'action' => 'contacts', 'state' => 'uncertain']),
                 'acceptance' => fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$enomBinding, []),
                 'lease' => $clock->instant = $op->fresh()->acquisitionAttemptFacts()->claimUntil,
-                'refund' => (static function () use ($op) { $current = $op->fresh(); $current->update(['funding' => [...$current->funding, 'refund' => null]]); })(),
+                'refund' => (static function () use ($op) { $current = $op->fresh(); $current->update(MoneyFacts::changes($current, 'return-null')); })(),
                 'cost' => (static function () use ($op) { $current = $op->fresh(); $current->update(['cost' => [...$current->cost, 'actual' => null]]); })(),
                 'policy' => (static function () use ($op) { $current = $op->fresh(); $current->update(['policy' => [...$current->policy, 'dispatch_attempted_at' => null]]); })(),
                 'context' => null, // exact identity refusal below

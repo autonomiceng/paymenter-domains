@@ -32,7 +32,7 @@ $refunds = new Refunds($clock);
 $refunds->refundHeld($staff, $stale->id, 'staff_review');
 $stale = $stale->fresh();
 same(Service::STATUS_CANCELLED, $stale->domain->service->status, 'Cancel and refund closes the service');
-same($stale->amount, $stale->funding['refund']['amount'] ?? null, 'The full unsent purchase payment is returned');
+same(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($stale->amount), MoneyFacts::returnOf($stale)['minor'] ?? null, 'The full unsent purchase payment is returned');
 $returned = nativeFinancialSnapshot($stale);
 same(null, $refunds->creditRejected($stale->id), 'A retry starts no second return');
 same($returned, nativeFinancialSnapshot($stale), 'The settled return is unchanged after retry');

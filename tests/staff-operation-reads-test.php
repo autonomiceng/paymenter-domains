@@ -261,11 +261,11 @@ foreach([4,5] as $polls){
     same([$polls===4,$polls===5],[$shown($readRenew,'recheck'),$shown($readRenew,'resume_reads')],'Renewal read limit at '.$polls.' polls');
 }
 
-$before=[renewalRecord($readRenew),$readRenew->fresh()->funding,$readRenew->domain->fresh()->reservation_name];
+$before=[renewalRecord($readRenew),MoneyFacts::evidence($readRenew->fresh()),$readRenew->domain->fresh()->reservation_name];
 $renewPage=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$readRenew->id])->callAction('resume_reads')->assertNotified('Status checks restarted')
     ->assertActionHidden('resume_reads')->assertActionVisible('recheck')->assertSee('Status checks restarted');
 same(0,$readRenew->fresh()->policy['renewal_polls'],'Renewal read budget explicitly resumed');
-same($before,[renewalRecord($readRenew),$readRenew->fresh()->funding,$readRenew->domain->fresh()->reservation_name],'Renewal resume preserves financial/send evidence');
+same($before,[renewalRecord($readRenew),MoneyFacts::evidence($readRenew->fresh()),$readRenew->domain->fresh()->reservation_name],'Renewal resume preserves financial/send evidence');
 $renewPage->callAction('recheck')->assertNotified('Registrar checked')->assertSee('Completed')->assertDontSee('More')->assertDontSee('has not confirmed');
 same('succeeded',$readRenew->fresh()->state,'Renewal readback completes original attempt');
 commerceReject(fn()=>$run($readRenew->fresh(),'disposition'));
@@ -299,7 +299,7 @@ expect(!str_contains($said['body'],'Check status'),'Customers never see the staf
 $observation->fault='send_guard';$reconcile->run($lost->id);$observation->fault='';
 same(false,$lost->fresh()->policy['status_check']['read_attempted'],'A read refused before sending is not a read of this attempt');
 $unread($lost,'A read refused before sending');
-$before=[$lost->acquisitionAttempt()?->attempt(),$lost->funding,$lost->domain->reservation_name,$credit()];
+$before=[$lost->acquisitionAttempt()?->attempt(),MoneyFacts::evidence($lost),$lost->domain->reservation_name,$credit()];
 $beforeExpiredCheck = $lost->fresh()->policy['status_check']; $clock->instant = new DateTimeImmutable('@'.$beforeExpiredCheck['next_at']);
 $readStarted = count($observation->calls);
 $delayed = false;
@@ -334,7 +334,7 @@ same(true,$shown($lost,'enom_answer'),'Once checks stop, the answer is offered')
 $lost->fresh()->update(['policy'=>$readPolicy]);
 same('uncertain',$lost->state,'A found domain cannot settle a lost purchase');
 same(null,$lost->cost['actual']??null,'Unknown charge stays unknown');
-same($before,[$lost->acquisitionAttempt()?->attempt(),$lost->funding,$lost->domain->fresh()->reservation_name,$credit()],'Reads keep the original attempt, reservation and payment');
+same($before,[$lost->acquisitionAttempt()?->attempt(),MoneyFacts::evidence($lost),$lost->domain->fresh()->reservation_name,$credit()],'Reads keep the original attempt, reservation and payment');
 // A matching domain read cannot prove the charge, but it rules out a negative answer and refund.
 $recordNegativeAnswer = static function ($op) use ($staff, $clock): void {
     $review = new StaffSettingsReview($staff->id, $op->server_id, null, 'enom_answer',
@@ -430,11 +430,11 @@ $state->during=static function(){throw new \Paymenter\Extensions\Servers\Domains
 (new RenewalCompletion($renewBindings,$clock))->run($lostRenew->id);$state->during=null;$state->calls=[];
 same(false,$lostRenew->fresh()->policy['status_check']['read_attempted'],'A renewal read refused before sending is not a read of this attempt');
 $unread($lostRenew,'A renewal read refused before sending');
-$before=[renewalRecord($lostRenew),$lostRenew->funding,$lostDomain->fresh()->provider_expires_at->format('Y-m-d'),$credit(),$state->writes];
+$before=[renewalRecord($lostRenew),MoneyFacts::evidence($lostRenew),$lostDomain->fresh()->provider_expires_at->format('Y-m-d'),$credit(),$state->writes];
 (new RenewalCompletion($renewBindings,$clock))->run($lostRenew->id);
 expect(in_array(ReadCommand::Info,$state->calls,true),'Automatic renewal recovery reads before staff ask for a case');
 same(false,$lostRenew->fresh()->policy['status_check']['facts']['charge_confirmed'],'A later expiry is not proof of this renewal charge');
-same($before,[renewalRecord($lostRenew),$lostRenew->fresh()->funding,$lostDomain->fresh()->provider_expires_at->format('Y-m-d'),$credit(),$state->writes],'Unknown renewal cost keeps its original authority and money');
+same($before,[renewalRecord($lostRenew),MoneyFacts::evidence($lostRenew->fresh()),$lostDomain->fresh()->provider_expires_at->format('Y-m-d'),$credit(),$state->writes],'Unknown renewal cost keeps its original authority and money');
 // When the answer leads, Check status stays on the page: staff can read again before answering.
 same('enom_answer',RequestFacts::notice($lostRenew->fresh())['primary']??null,'An unconfirmed renewal past the answer wait leads with the answer');
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$lostRenew->id])->assertActionVisible('recheck')->assertActionVisible('enom_answer')

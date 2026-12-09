@@ -26,7 +26,7 @@ $run($alertFailure,'refund');
 expect($recipientFailed,'Recipient query failure occurs after the durable action');
 same('rejected',$alertFailure->fresh()->state,'Notification failure preserves cancellation');
 expect($credit()>$creditBefore,'Notification failure cannot prevent immediate account credit');
-same('account_credit',$alertFailure->fresh()->funding['refund']['to']??null,'Immediate credit retains its once-only receipt');
+same('account_credit',MoneyFacts::returnOf($alertFailure->fresh())['to']??null,'Immediate credit retains its once-only receipt');
 $op=$held('staff-actions-placeholder.com'); $page=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSuccessful();
 // Every action has an independent default-deny permission; a general manager has none of them.
 // Each grant is checked on a mounted page where its action shows: removing only that grant hides the page's own action,
@@ -77,7 +77,7 @@ $actions->assertActionVisible('refund')->callAction('refund',['reason'=>'Custome
     ->assertActionHidden('release')->assertActionHidden('refund')->assertActionHidden('disposition');
 echo "Native refund passed.\n";
 same('rejected',$op->fresh()->state,'Native refund uses engine disposition');expect($credit()>$before,'Exact engine account credit applied');
-same('account_credit',$op->fresh()->funding['refund']['to'],'Engine once marker');
+same('account_credit',MoneyFacts::returnOf($op->fresh())['to'],'Engine once marker');
 Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($op->domain->domain);
 same(null,$op->domain->fresh()->reservation_name,'Proven unsent registration releases only after committed credit');
 // A failed native credit keeps the audited rejection; the separately permitted UI retry succeeds once.
@@ -134,10 +134,10 @@ try{$needsAction=needsActionTransfer($engine,$writer,$claims,$clock,$binding,$ne
 finally{DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]);}
 foreach(['uncertain','pending','held','rejected'] as $stateName){
     if($stateName==='held'){$target=$needsAction;}else{$sent->update(['state'=>$stateName,'safe_code'=>'transfer_provider_rejected']);$target=$sent;}
-    $before=[$target->fresh()->acquisitionAttempt()?->attempt(),$target->fresh()->funding,$target->domain->fresh()->reservation_name,$credit()];
+    $before=[$target->fresh()->acquisitionAttempt()?->attempt(),MoneyFacts::evidence($target->fresh()),$target->domain->fresh()->reservation_name,$credit()];
     $view=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$target->id]);
     foreach(['hold','release','refund','credit','disposition','replacement'] as $action){$view->assertActionHidden($action);commerceReject(fn()=>$run($target->fresh(),$action));}
-    same($before,[$target->fresh()->acquisitionAttempt()?->attempt(),$target->fresh()->funding,$target->domain->fresh()->reservation_name,$credit()],'No UI action releases, credits or erases unknown/sent evidence: '.$stateName);
+    same($before,[$target->fresh()->acquisitionAttempt()?->attempt(),MoneyFacts::evidence($target->fresh()),$target->domain->fresh()->reservation_name,$credit()],'No UI action releases, credits or erases unknown/sent evidence: '.$stateName);
 }
 // Read actions leave ten audit entries available for financial/disposition recovery.
 $headroom=$held('staff-audit-headroom-placeholder.com');$history=array_fill(0,90,['key'=>'synthetic-prior']);$headroom->update(['policy'=>[...$headroom->policy,'staff_actions'=>$history]]);
@@ -154,7 +154,7 @@ same(1,MoneyReceiptGateway::$sends,'Refused staff retry does not reserve a secon
 same(1,count($returning->fresh()->policy['staff_actions']),'Only the original refund decision is audited');
 // Secondary refund feedback reads must not replace the original safe failure notification with an exception.
 $feedback=$held('staff-refund-feedback-placeholder.com');
-$storedFunding=$feedback->getRawOriginal('funding');$primaryFailures=0;$secondaryReads=0;$readFailure=false;
+$storedFunding=MoneyFacts::stored($feedback);$primaryFailures=0;$secondaryReads=0;$readFailure=false;
 DB::connection()->beforeExecuting(static function($query)use(&$readFailure,&$secondaryReads):void {
     if($readFailure&&str_contains($query,'from "domains_operations"')){++$secondaryReads;throw new RuntimeException('Synthetic secondary read failure');}
 });
@@ -164,14 +164,14 @@ foreach(['read','decrypt'] as $failure){
     expect($refundAction!==null,'The refund callback is present');
     app()->bind(StaffOperations::class,static function()use($failure,&$primaryFailures,&$readFailure,$feedback):never {
         ++$primaryFailures;
-        if($failure==='read'){$readFailure=true;}else{DB::table('domains_operations')->where('id',$feedback->id)->update(['state'=>'rejected','funding'=>'broken ciphertext']);}
+        if($failure==='read'){$readFailure=true;}else{DB::table('domains_operations')->where('id',$feedback->id)->update(['state'=>'rejected']);MoneyFacts::forge($feedback,'unreadable');}
         throw new RuntimeException('Synthetic primary refund failure');
     });
     fixtureNotifications();
     try{($refundAction->getActionFunction())(['review_key'=>'synthetic-feedback-key','reason'=>'Review failed refund feedback']);}
     finally{$readFailure=false;app()->instance(StaffOperations::class,$service);}
     Notification::assertNotified(Notification::make()->danger()->persistent()->title(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::FAILED)->body('Reload the page and try again. Ref producer_failed.'));
-    DB::table('domains_operations')->where('id',$feedback->id)->update(['state'=>'held','funding'=>$storedFunding]);
+    DB::table('domains_operations')->where('id',$feedback->id)->update(['state'=>'held']);MoneyFacts::restore($feedback,$storedFunding);
 }
 same(2,$primaryFailures,'Both controls reach the original failure handler');
 same(1,$secondaryReads,'The read control reaches the secondary request lookup');

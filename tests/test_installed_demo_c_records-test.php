@@ -155,7 +155,7 @@ $cancelled=clone $enom;$cancelled->status='cancelled';$cancelled->observation=[]
 $op=Operation::withoutEvents(fn () => Operation::create(['domain_id'=>$cancelled->id,'service_id'=>1,'server_id'=>$cancelled->server_id,'registrar_key'=>'enom',
     'account_fingerprint'=>$cancelled->account_fingerprint,'authority_generation'=>1,'action'=>'register','operation_key'=>'records-unpaid-closure',
     'term'=>1,'amount'=>'10.00','currency'=>'USD','funding_basis'=>'paid_invoice','state'=>'rejected','safe_code'=>UnpaidAcquisitionProof::CODE,
-    'completed_at'=>$now,'funding'=>[],'cost'=>[],'policy'=>[]]));
+    'completed_at'=>$now,...MoneyFacts::blank(),'cost'=>[],'policy'=>[]]));
 DB::transaction(fn () => same(Transition::Applied, OperationWriter::at($now)->recordTerminal((int) $op->id, 'unpaid_closed',
     UnpaidAcquisitionProof::terminalEvidence($op)), 'Unpaid closure audit recorded'));
 $cancelled->setRelation('operations',collect([$op->fresh()]));

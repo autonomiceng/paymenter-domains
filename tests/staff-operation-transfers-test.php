@@ -38,16 +38,16 @@ same('queued',$op->fresh()->state,'Saved-code held transfer may queue only befor
 $run($op,'hold');$clock->instant=$now->modify('+30 days');commerceReject(fn()=>$run($op,'release'));
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('refund',['reason'=>'Close proven unsent saved-code transfer'])->assertNotified('Request cancelled');
 $closed=$op->fresh();$terminal=$closed->acquisitionTerminalProof();
-same('account_credit',$closed->receiptFunding()['refund']['to'],'Exact saved-code credit');
+same('account_credit',MoneyFacts::returnOf($closed)['to'],'Exact saved-code credit');
 same(['local','definitely_unsent',['operation_key'=>$closed->operation_key,'generation'=>$closed->authority_generation],null],
     [$terminal['source']??null,$terminal['outcome']??null,$terminal['evidence']??null,$closed->acquisitionAttemptFacts()],
     'Virgin closure records local negative proof without creating a purchase attempt');
 $clock->instant=$now;
 foreach(['transfer_not_registered','staff_review_required']as$reason){
     $unpaid=$reason==='staff_review_required';$row=$newTransfer(placeholderComFixtureName('staff-transfer-'.($unpaid?'unpaid':'404').'-placeholder.com'),0,!$unpaid);
-    $row->update(['state'=>'held','safe_code'=>$reason]);$before=[$row->fresh()->state,$row->fresh()->acquisitionAttempt()?->attempt(),$row->fresh()->funding,$row->domain->fresh()->reservation_name];
+    $row->update(['state'=>'held','safe_code'=>$reason]);$before=[$row->fresh()->state,$row->fresh()->acquisitionAttempt()?->attempt(),MoneyFacts::evidence($row->fresh()),$row->domain->fresh()->reservation_name];
     foreach(['release','refund','credit','disposition']as$action){commerceReject(fn()=>$run($row,$action));}
-    same($before,[$row->fresh()->state,$row->fresh()->acquisitionAttempt()?->attempt(),$row->fresh()->funding,$row->domain->fresh()->reservation_name],'404 without fresh proof and never-paid holds retained');
+    same($before,[$row->fresh()->state,$row->fresh()->acquisitionAttempt()?->attempt(),MoneyFacts::evidence($row->fresh()),$row->domain->fresh()->reservation_name],'404 without fresh proof and never-paid holds retained');
 }
 same([], $state->calls,'Staff never sends transfer or registrar refund');same(0,$state->reads,'Pages and local actions never read registrar');
 echo "Native saved-code, cutoff, missing fresh404 and never-paid refusals passed.\n";$nativeSuccessful=true;

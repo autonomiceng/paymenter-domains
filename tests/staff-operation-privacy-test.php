@@ -23,7 +23,7 @@ foreach(['privacy_purchase','privacy_renew']as$action){
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('hold')->assertNotified('Request on hold');
     same('held',$op->fresh()->state,'Explicit virgin privacy hold');same($original,managementEvidence($op->fresh()),'Privacy hold retains unsent evidence');
     Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->callAction('refund',['reason'=>'Close the unsent privacy debt'])->assertNotified('Request cancelled');
-    same('account_credit',$op->fresh()->funding['refund']['to'],'Privacy exact engine credit');same('active',$d->service->fresh()->status,'Privacy credit keeps domain service');
+    same('account_credit',MoneyFacts::returnOf($op->fresh())['to'],'Privacy exact engine credit');same('active',$d->service->fresh()->status,'Privacy credit keeps domain service');
     same($calls,count($state->calls),'Staff local privacy workflow has no registrar calls');
 }
 echo "Native virgin paid privacy hold/credit after revoked authority passed.\n";$nativeSuccessful=true;

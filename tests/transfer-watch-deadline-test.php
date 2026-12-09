@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native final-check settlement, no registrar calls.
 declare(strict_types=1);
 require __DIR__.'/Support/transfer-completion-namesilo-fixture.php';
-use Illuminate\Support\Facades\{Crypt, DB, Queue};
+use Illuminate\Support\Facades\{DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances,TransferPolling,AccountReadBudget,RuntimeSchema,RuntimeDispatch};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
@@ -25,7 +25,7 @@ $step = OperationAttempts::step((int) $op->id, new StepKey('transfer', 1));
 $operationId = (int) $op->id;
 DB::transaction(function () use ($op, $step, $operationId): void {
     DB::table('domains_operations')->where('id', $operationId)->update([
-        'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
+        'funding' => MoneyFacts::inlined($op),
     ]);
     DB::table(OperationSchema::EVIDENCE)->where('operation_id', $operationId)->delete();
     DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)->delete();

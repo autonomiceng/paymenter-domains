@@ -6,7 +6,7 @@ require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Credit, InvoiceTransaction};
 use Illuminate\Support\Facades\{Cache, DB, Log};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PayCheck, PricingRule, Refunds};
+use Paymenter\Extensions\Servers\Domains\Services\{PayCheck, PricingRule, Refunds};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 
 $refunds=new Refunds($clock);$account=Account::where('server_id',$tlds[0]->server_id)->sole();
@@ -70,20 +70,18 @@ foreach(['payment','peer_paid','peer_released'] as $change){
     $op=$domain->operations()->sole();$shut($op);
     $peer=Operation::where('invoice_id',$op->invoice_id)->where('id','!=',$op->id)->sole();$payment=$pay($op);
     $credit=Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'0.00']);$before=$balance();
-    $plan=['payments'=>[['id'=>(int)$payment->id,'amount_minor'=>100]],'amount'=>'1.00','currency'=>'USD',
-        'to'=>'account_credit','credit_id'=>(int)$credit->id,'at'=>$clock->now()->format(DATE_ATOM)];
-    $prior=$peer->funding??[];
-    $key=InvoiceMoney::transferKey($peer->id,'late:0',$credit->id,[$payment->id=>100]);
+    $plan=MoneyFacts::credit((int)$credit->id,[(int)$payment->id=>100],$clock->now()->format(DATE_ATOM));
+    $key=MoneyFacts::creditKey((int)$peer->id,'late:0',(int)$credit->id,[$payment->id=>100]);
     $post=static fn()=>DB::table('invoice_transactions')->insert(['invoice_id'=>$peer->invoice_id,'transaction_id'=>$key,'amount'=>'-1.00','is_credit_transaction'=>true,'fee'=>0,'status'=>'succeeded']);
     if($change==='peer_released'){
-        $peer->update(['funding'=>[...$prior,'late_credits'=>[$plan]]]);$credit->update(['amount'=>PricingRule::decimal($before+100)]);$post();
+        MoneyFacts::retainLate($peer,$plan);$credit->update(['amount'=>PricingRule::decimal($before+100)]);$post();
     }
     $raceInvoice=(int)$op->invoice_id;$reads=$lockedReads;$ran=$races;
-    $race=static function()use($change,$payment,$peer,$prior,$plan,$credit,$before,$key,$post):void {
+    $race=static function()use($change,$payment,$peer,$plan,$credit,$before,$key,$post):void {
         if($change==='payment'){DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'2.00']);}
         elseif($change==='peer_paid'){
-            $peer->update(['funding'=>[...$prior,'late_credits'=>[$plan]]]);$credit->update(['amount'=>PricingRule::decimal($before+100)]);$post();
-        }else{$peer->update(['funding'=>$prior]);$credit->update(['amount'=>PricingRule::decimal($before)]);DB::table('invoice_transactions')->where('transaction_id',$key)->delete();}
+            MoneyFacts::retainLate($peer,$plan);$credit->update(['amount'=>PricingRule::decimal($before+100)]);$post();
+        }else{$peer->update(MoneyFacts::changes($peer,'late-removed'));$credit->update(['amount'=>PricingRule::decimal($before)]);DB::table('invoice_transactions')->where('transaction_id',$key)->delete();}
     };
     $retirement->inspect((int)$op->domain_id);
     same($ran+1,$races,$change.': change runs after the unlocked batched peer read');

@@ -38,7 +38,7 @@ $unknown=$copy('unconfirmed',['state'=>'uncertain','safe_code'=>null,'funding_ba
 fixturePurchaseAttempt($unknown,new DateTimeImmutable('-73 hours'));
 $refunded=$copy('refunded',['state'=>'rejected','safe_code'=>'terminal_unsent','funding_basis'=>'paid_invoice'],
     ['policy'=>['staff_actions'=>[$hold,['key'=>'r2','action'=>'refund','phase'=>'completed','actor_id'=>1,'actor_name'=>'Ada Admin',
-        'reason'=>'Customer cancelled before sending','at'=>'2026-10-21T10:00:00+00:00']]],'funding'=>['refund'=>['to'=>'account_credit']]]);
+        'reason'=>'Customer cancelled before sending','at'=>'2026-10-21T10:00:00+00:00']]],...MoneyFacts::returned(MoneyFacts::marker())]);
 $panel=Filament::getCurrentPanel();
 $css=file_get_contents($fixture.'/vendor/filament/filament/dist/theme.css');
 $loadingStyles=\Livewire\Mechanisms\FrontendAssets\FrontendAssets::styles();

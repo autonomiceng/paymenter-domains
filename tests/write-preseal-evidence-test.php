@@ -9,9 +9,9 @@ use Paymenter\Extensions\Servers\Domains\Services\{WriteAcceptance};
 $rate=$new(placeholderComFixtureName('rate-held-placeholder.com'));$preseal=[];
 foreach(['refund'] as $key){$preseal[$key]=$new(placeholderComFixtureName('preseal-'.str_replace('_','-',$key).'-placeholder.com'));}
 foreach ($preseal as $key => $op) {
-    $build($enomBinding, $op); $preflight->during = static function ($claimed) use ($key) {
+    $build($enomBinding, $op); $preflight->during = static function ($claimed) {
         $current = $claimed->fresh();
-        $current->update(['funding' => [...$current->funding, $key => null]]);
+        $current->update(MoneyFacts::changes($current, 'return-null'));
     };
     $result = $engine->execute($op->id); same('held', $result->state, 'Evidence added during reads refuses seal');
     same(false, $result->acquisitionAttempt()->sealed(), 'Presence of null evidence blocks seal'); same([], $transport->calls, 'No preseal evidence send');

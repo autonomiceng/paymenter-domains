@@ -21,8 +21,8 @@ $recoverCandidate=static function()use($restoreCandidate,$fixtureCandidate,$cloc
     return $candidate;
 };
 foreach([['cost'=>['execution'=>null]],
-    ['state'=>'uncertain'],['provider_order_id'=>'synthetic'],['funding'=>['refund'=>null]]] as $i=>$changes){
-    $candidate=$recoverCandidate();$inputs->paymentAccepted($candidate->id);if(isset($changes['cost'])){$changes['cost']=[...$candidate->cost,...$changes['cost']];}$candidate->update($changes);$clock->instant=$now->modify('+30 days');
+    ['state'=>'uncertain'],['provider_order_id'=>'synthetic'],'return-cleared'] as $i=>$changes){
+    $candidate=$recoverCandidate();if(is_string($changes)){$changes=MoneyFacts::changes($candidate,$changes);}$inputs->paymentAccepted($candidate->id);if(isset($changes['cost'])){$changes['cost']=[...$candidate->cost,...$changes['cost']];}$candidate->update($changes);$clock->instant=$now->modify('+30 days');
     commerceReject(fn()=>$inputs->expireMissingCode($candidate->id));commerceReject(fn()=>$inputs->submitCode($post($user,'replacement'),$candidate->id));$clock->instant=$now;
 }
 };
