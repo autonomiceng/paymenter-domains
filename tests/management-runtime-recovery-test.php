@@ -5,10 +5,50 @@ declare(strict_types=1);
 require __DIR__.'/Support/management.php';
 require_once __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Cache,DB,Queue};
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence,RuntimeDispatch,RuntimeSchema};
+use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
+use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence,RuntimeDispatch,RuntimePorts,RuntimeSchema,RuntimeWork};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
 RuntimeSchema::install();[$d,$driver]=$holding(placeholderComFixtureName('runtime-recovery-placeholder.com'));
 $op=$submit($d,$driver,'lock',['locked'=>false]);
+$b=$driver->capabilities()->binding;
+$offline=static fn()=>throw new RuntimeException('No unrelated provider calls');
+$runtimePorts=new RuntimePorts;
+$builds=0;
+$runtimePorts->register($b->fingerprint,static function()use(&$builds,$b,$bindings,$clock,$offline,$driver){
+    $builds++;
+    return Paymenter\Extensions\Servers\Domains\Services\RuntimeComposition::make(
+    $b,$bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management:true),
+    new Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($b),new Paymenter\Extensions\Servers\Domains\Services\RenewalAcceptance($b),
+    new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap($offline)),
+    new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration($b,$offline),new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer($b,$offline),$offline,$driver,true);
+});
+app()->instance(RuntimeDispatch::class,new RuntimeDispatch($clock));
+$work=new RuntimeWork($clock,$runtimePorts);
+$job=new RunOperation($op->id);
+$account=Account::where('server_id',$d->server_id)->sole();
+same('queued',$op->state,'Owner lock request begins queued');
+expect($runtimePorts->accepted($account),'The queued lock has an accepted offline runtime');
+$observation->calls=[];
+
+// A job already queued before staff pause must not enter the provider runtime.
+$builds=0;
+$bindings->setProcessing($d->server_id,false);
+$job->handle($work);
+same('queued',$op->fresh()->state,'Paused Orders keeps the lock request queued');
+same([],$state->calls,'Paused delivery makes no management provider reads or writes');
+same([],$observation->calls,'Paused delivery makes no observation reads');
+same(0,$builds,'Paused delivery does not build the provider runtime');
+
+// Orders on alone is not acceptance. Losing the runtime must not fail the queued job.
+$bindings->setProcessing($d->server_id,true,static fn()=>null);
+$missing=new RuntimePorts;
+expect(!$missing->accepted($account->fresh()),'The runtime without a deployment composition is unaccepted');
+$job->handle(new RuntimeWork($clock,$missing));
+same('queued',$op->fresh()->state,'Unaccepted runtime keeps the lock request queued');
+same([],$state->calls,'Unaccepted delivery makes no management provider reads or writes');
+same([],$observation->calls,'Unaccepted delivery makes no observation reads');
+
 $state->fault='GetDomainInfo';$management->run($op->id,$driver);$op->refresh();
 same('held',$op->state,'Failed preparation leaves a held request');
 same('management_unconfirmed',$op->safe_code,'The walk preparation failure');
@@ -16,18 +56,8 @@ same(true,ManagementEvidence::idle($op),'No write grant means Not sent is true')
 expect(ManagementProgress::for($d)['lock']['pending'],'Customer is promised an automatic retry');
 $before=count($state->calls);$clock->instant=$clock->now()->modify('+15 minutes');$state->fault='';
 (new RuntimeDispatch($clock))->enqueue($op->id);
-Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id);
-$b=$driver->capabilities()->binding;
-$offline=static fn()=>throw new RuntimeException('No unrelated provider calls');
-$runtimePorts=new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;
-$runtimePorts->register($b->fingerprint,static fn()=>Paymenter\Extensions\Servers\Domains\Services\RuntimeComposition::make(
-    $b,$bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management:true),
-    new Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance($b),new Paymenter\Extensions\Servers\Domains\Services\RenewalAcceptance($b),
-    new Paymenter\Extensions\Servers\Domains\Services\TransferPrecheck(new Paymenter\Extensions\Servers\Domains\Services\Rdap($offline)),
-    new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Registration($b,$offline),new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Transfer($b,$offline),$offline,$driver,true));
-app()->instance(RuntimeDispatch::class,new RuntimeDispatch($clock));
-$work=new Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,$runtimePorts);
-(new Paymenter\Extensions\Servers\Domains\Jobs\RunOperation($op->id))->handle($work);$op->refresh();
+Queue::assertPushed(RunOperation::class,fn($job)=>$job->operationId===$op->id);
+$job->handle($work);$op->refresh();
 same('succeeded',$op->state,'The retained failed preparation settles after the next scheduled retry');
 same(1,count(array_filter($state->calls,fn($call)=>$call[0]==='SetRegLock')),'Exactly one toggle, after preparation recovers');
 same(false,ManagementProgress::for($d)['lock']['pending'],'Customer returns to a completed state');
