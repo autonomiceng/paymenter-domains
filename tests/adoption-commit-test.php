@@ -133,13 +133,13 @@ expect($first('orders') < $first('services'), 'Native orders lock before service
 expect($first('products') < $first('domains_domains'), 'Native products lock before domains');
 $raw = $d->getRawOriginal(); $authority = scenarioAuthority($d); $savedPrice = $service->fresh()->price;
 $rate = Price::where('server_id', $tld->server_id)->where('action', 'renew')->sole();
-DB::table('domains_prices')->where('id', $rate->id)->update(['retail' => '19.99', 'revision' => 999]);
+DB::table('domains_prices')->where('id', $rate->id)->update(['revision' => 999]);
 $clock->time = $clock->time->modify('+1 day');
 same($d->id, $confirm($a)->id, 'Committed replay returns original holding after preview expiry');
 same($authority, scenarioAuthority($d), 'Replay never bumps generation or rewrites evidence');
 same($savedPrice, $service->fresh()->price, 'Replay never reprices native service');
 same($before, scenarioMoney(), 'Replay does not fabricate finances');
-DB::table('domains_prices')->where('id', $rate->id)->update(['retail' => $rate->getRawOriginal('retail'), 'revision' => $rate->revision]);
+DB::table('domains_prices')->where('id', $rate->id)->update(['revision' => $rate->revision]);
 $clock->time = new DateTimeImmutable('2026-10-19T00:00:00Z');
 same('competing_holding', $reader->preview($target, $context)->code, 'New key cannot readopt an adopted name');
 // Disposable conversion: preserve the pending row's IDs and unreserved state through exact promotion.

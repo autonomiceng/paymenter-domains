@@ -9,28 +9,6 @@ use Paymenter\Extensions\Servers\Domains\Data\SendState;
 /** The management step uses the same claim, dispatch, read ownership and settlement keys. */
 trait WritesManagementEvidence
 {
-    /** Preserve a legacy seal as read-only. Its dispatch window has already closed. */
-    public function adoptManagement(int $id, \DateTimeImmutable $sealed, ?\DateTimeImmutable $started, array $proof, array $funding): AttemptToken
-    {
-        self::requireTransaction();
-        $key = StepKey::management();
-        if (OperationAttempts::latest($id, $key, true)) { throw new \DomainException('Management attempt already exists.'); }
-        $stepId = $this->stepId($id, $key);
-        $state = SendState::tryFrom($proof['send_state'] ?? '') ?? SendState::PossiblySent;
-        $claim = bin2hex(random_bytes(16));
-        $closed = OperationAttempts::at($sealed);
-        $attemptId = (int) DB::table(OperationSchema::ATTEMPTS)->insertGetId([
-            'step_id' => $stepId, 'ordinal' => 1, 'claim_key' => $claim,
-            'claimed_at' => OperationAttempts::at($started ?? $sealed), 'claim_until' => $closed,
-            'sealed_at' => $closed, 'dispatch_until' => $closed, 'send_state' => $state->value,
-            'grant_consumed_at' => $closed, 'mode' => 'management',
-        ]);
-        $this->append($id, $attemptId, ManagementEvidenceKind::Retained->value, 'retained', 'sealed',
-            ['attempt' => $proof, 'funding' => $funding], 'management_retained');
-        $this->point($stepId, $attemptId);
-        return new AttemptToken($id, $stepId, $attemptId, 1, $claim);
-    }
-
     public function deferManagement(AttemptToken $token): Transition
     {
         self::requireTransaction();

@@ -135,10 +135,12 @@ final class OfferPublication
     private function publish(Command $command, Tld $offer, array $servers, array $accounts, ?object $policy, ?array $native, bool $preserveRetained, \DateTimeImmutable $now): void
     {
         $id = (int) $offer->server_id; $account = $accounts[$id]; $b = AccountBindings::binding($account);
-        $retailUpgrade = $offer->catalogue_published_revision !== null && !OfferState::currentPublication($offer->catalogue_published_revision);
         $offer->catalogue_revision = (int) $offer->catalogue_revision + 1;
         $annual = $offer->catalogue_retained_annual_retail;
-        $published = $command instanceof Edit && $command->kind === 'retail' ? $this->prices->rule($offer) !== null : $this->prices->publish($offer, $now);
+        // A retained renewal edit keeps the published registration and transfer prices; any other change quotes them again.
+        $retailEdit = $command instanceof Edit && $command->kind === 'retail';
+        $quoted = $retailEdit ? null : $this->prices->publish($offer, $now);
+        $published = $quoted !== null || $retailEdit && $this->prices->rule($offer) !== null;
         // Keep unreadable own pricing closed, including when the feed/facts change.
         if (!$published) { $offer->catalogue_published_revision = null; }
         if ($preserveRetained || $command instanceof Edit && $command->kind === 'sales_setup'
@@ -147,8 +149,8 @@ final class OfferPublication
         $prices = OfferState::query('domains_prices')->where('server_id', $id)->where('tld', $command->tld())->get()
             ->filter(static fn ($p) => OfferState::savedCost($p) !== null);
         $snapshot = OfferState::snapshot($b, $offer, OfferState::decode($account->catalogue_defaults), $policy, $prices,
-            $servers[$id]->enabled && ($this->ready)($b, $servers[$id], $account), $published);
-        $this->projection->write($offer, $snapshot, $now, $native, $published && $retailUpgrade);
+            $quoted ?? $this->projection->published($offer), $servers[$id]->enabled && ($this->ready)($b, $servers[$id], $account), $published);
+        $this->projection->write($offer, $snapshot, $native);
         $offer->catalogue_published_revision = $published ? OfferState::json($snapshot->revision) : null;
         // Persist the checked revisions without firing model observers.
         DB::table('domains_tlds')->where('id', $offer->id)->update([

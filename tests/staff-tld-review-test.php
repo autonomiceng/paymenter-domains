@@ -50,7 +50,6 @@ $check($own['transfer']!==null,'Retained enabled transfer intent is not displaye
 DB::table('domains_sales_policies')->where('id',$p['id'])->update($p);
 // Missing prices must carry the recovery instruction into the actual account-table note.
 DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_retained_annual_retail'=>null]);
-DB::table('domains_prices')->where(['server_id'=>$t->server_id,'tld'=>$t->tld,'action'=>'renew'])->update(['retail'=>null]);
 $own=TldFacts::accounts($t->fresh(),Staff::requireView())[0];
 $check(($own['renew']['value']??null)==='Missing'&&str_contains($own['note'],'Edit prices must supply a valid price.'),'Actual missing-renewal price has its displayed price-edit next step: '.json_encode([$own['renew'],$own['note']]));
 // Actual Filament filter composition must scope its summary before reading other accounts.

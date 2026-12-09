@@ -27,14 +27,14 @@ App\Models\Server::findOrFail($enom->serverId)->settings()->updateOrCreate(['key
 Paymenter\Extensions\Servers\Domains\Catalogue\CallerRouting::reset();
 app('view')->addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 same(null,PricingEditorNotice::missing(),'Pinned pricing notice hooks are available');
-PricingEditorNotice::boot();
+PricingEditorNotice::boot();app(Paymenter\Extensions\Servers\Domains\Services\NativeDomainGuard::class)->boot();
 $page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$tlds[0]->id]);
 $shown=static function(string $html):string{preg_match_all("/content: '([^']*)'/",$html,$m);return html_entity_decode($html,ENT_QUOTES).' '.implode(' ',array_map(fn($t)=>json_decode('"'.$t.'"'),$m[1]));};
 $head=static fn($page)=>html_entity_decode(strip_tags($page->instance()->getSubheading()->toHtml()),ENT_QUOTES);
 expect(str_contains($head($page),'For sale'),'The TLD page head shows availability');
 same('',PricingEditorNotice::render($tlds[0]->fresh()),'TLDs have no duplicate native product notice');
 same(false,Filament\Support\Facades\FilamentView::hasRenderHook(Filament\View\PanelsRenderHook::PAGE_HEADER_WIDGETS_BEFORE,ViewTld::class),'No TLD notice hook is registered');
-Livewire::actingAs($u)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$tlds[0]->server_id])->assertDontSee('Price changes can stop domain sales');
+Livewire::actingAs($u)->test(Paymenter\Extensions\Servers\Domains\Admin\Pages\RegistrarAccount::class,['account'=>$tlds[0]->server_id])->assertDontSee('Domain prices are set in TLDs & pricing');
 $page->mountAction('override')->setActionData(['pricing'=>'custom','mode'=>'fixed','markup'=>'0','round_up'=>'none','fixed_register'=>'20.00','fixed_renew'=>'21.00','fixed_transfer'=>'22.00','reason'=>'Reviewed retail change'])->callMountedAction()->assertHasNoActionErrors();
 // The approved pricing UX publishes on save. This notice must agree with either writer.
 $clock=app(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class);
@@ -63,17 +63,19 @@ same(['Prices published','System'],[$history['change'],$history['by']],'The audi
 $product=$native->product($tlds[0],'register');
 $edit=Livewire::actingAs($u)->test(App\Admin\Resources\ProductResource\Pages\EditProduct::class,['record'=>$product->id])->assertStatus(200);
 expect(str_contains($edit->html(),'Don’t change this product’s server'),'What not to change stays on the page');
-expect(strpos($edit->html(),'fi-header-heading')<strpos($edit->html(),'Price changes can stop domain sales'),'Product notice stays below the native heading');
 $d=new DOMDocument;@$d->loadHTML('<?xml encoding="utf-8" ?>'.PricingEditorNotice::render($product));$x=new DOMXPath($d);
 same(1,$x->query('//p[strong[.="Registration: For sale"] and strong[.="Transfer: For sale"]]')->length,'Native Product groups its sale status lines');
 
 expect(str_contains($edit->html(),'Registration: For sale'),'Publication restored registration');
+// Domains publishes these prices, so a native price save is refused with the fix and changes nothing.
+$prices=fn()=>App\Models\Price::whereIn('plan_id',$product->plans()->pluck('id'))->orderBy('id')->pluck('price')->all();
+$published=$prices();
 foreach($edit->get('data.plan') as $planKey=>$plan){foreach($plan['pricing'] as $priceKey=>$price){
     $edit->set('data.plan.'.$planKey.'.pricing.'.$priceKey.'.price','19.00');
 }}
-$edit->call('save')->assertHasNoFormErrors();
-expect(str_contains($edit->html(),'Registration: Not for sale'),'Native price save shows the resulting pause');
-expect(str_contains($edit->html(),'To fix it, open this TLD in TLDs &amp; pricing, open Edit prices and save.'),'Native recovery stays on the page once sales stop');
+$edit->call('save')->assertNotified('Price change refused');
+same($published,$prices(),'A native price save is refused and keeps the published prices');
+expect(str_contains($edit->html(),'Registration: For sale'),'The refused native price save keeps registration for sale');
 // Product editors may lack Domains rights; the fix line must match fresh action permissions.
 $ask='Ask a staff member who can edit domain pricing to open this TLD in TLDs & pricing, open Edit prices and save.';
 $direct='To fix it, open this TLD in TLDs & pricing, open Edit prices and save.';
@@ -94,10 +96,6 @@ foreach([
     expect(!str_contains($nativeNotice,$canEdit?$ask:$direct),'Native recovery omits the unavailable instruction');
     Illuminate\Support\Facades\DB::table('roles')->where('id',$u->role_id)->update(['permissions'=>json_encode($permissions)]);
 }
-// Follow the notice using the existing pricing unchanged: saving restores native prices.
-$page=Livewire::actingAs($u)->test(ViewTld::class,['record'=>$tlds[0]->id]);
-$page->mountAction('override')->setActionData(['reason'=>'Restore saved TLD prices'])->callMountedAction()->assertHasNoActionErrors();
-expect(str_contains($head($page),'For sale'),'Saving Edit prices restores sale after a native price change');
 $hosting=App\Models\Product::create(['name'=>'Ordinary','slug'=>'ordinary','category_id'=>$product->category_id,'allow_quantity'=>'combined']);
 same('',PricingEditorNotice::render($hosting),'No pricing warning on unrelated products');
 $nativeSuccessful=true; echo "Pricing consequences before and after Domains/native edits passed.\n";

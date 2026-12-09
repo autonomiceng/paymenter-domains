@@ -3,12 +3,12 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Publication;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Decision, Evaluator, OfferState, Query, Revision, TermSupport};
-use Paymenter\Extensions\Servers\Domains\Services\AccountBindings;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, NativeCatalogue};
 
 use App\Models\Server;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
 
 /** Local loader. Authorization and readiness callbacks must never resolve a provider.
  * Locked batches join checkout AFTER all native item/product/plan/price locks. */
@@ -72,8 +72,11 @@ final class OfferReader
         };
         $tlds = $fetch(OfferState::query('domains_tlds')->where($scope)->orderBy('id'))->get()->keyBy(static fn ($t) => $t->server_id.':'.$t->tld);
         $prices = $fetch(OfferState::query('domains_prices')->where($scope)->orderBy('id'))->get()->groupBy(static fn ($p) => $p->server_id.':'.$p->tld);
+        // Native plan prices are read, not locked: locked callers already hold their native locks.
+        $native = NativeCatalogue::retail(Tld::hydrate($tlds->map(static fn ($t) => (array) $t)->values()->all()));
+        $retail = $tlds->map(static fn ($t) => $native[$t->id]);
         $freshness = \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccounts($ids, $lock, omitInvalid: $display);
-        if ($display) { return $this->displayRows($queries, $servers, $accounts, $defaults, $policies, $tlds, $prices, $context, $freshness); }
+        if ($display) { return $this->displayRows($queries, $servers, $accounts, $defaults, $policies, $tlds, $prices, $retail, $context, $freshness); }
         $result = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $i => $query) {
             $binding = $query->binding; $d = $defaults[$binding->serverId]; $batch = [];
@@ -90,7 +93,7 @@ final class OfferReader
                     $decision = new Decision($name, $query->action, $query->term, false, null,
                         new Revision(0, $d['_revision'] ?? 0, (int) ($policy?->revision ?? 0)), 'unavailable');
                 } else {
-                    $snapshot = OfferState::snapshot($binding, $tld, $d, $policy, $rows, $readiness[$i], freshness: $freshness[$binding->serverId]);
+                    $snapshot = OfferState::snapshot($binding, $tld, $d, $policy, $rows, $retail[$key], $readiness[$i], freshness: $freshness[$binding->serverId]);
                     $decision = $evaluator->evaluate($snapshot, $query, $context, $now);
                 }
                 $price = $rows->first(static fn ($p) => $p->action === $query->action && (int) $p->term === $query->term && $p->currency === $query->currency);
@@ -101,7 +104,7 @@ final class OfferReader
         return $result;
     }
 
-    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, Context $context, array $freshness): array
+    private function displayRows(array $queries, $servers, $accounts, array $defaults, $policies, $tlds, $prices, $retail, Context $context, array $freshness): array
     {
         $result = []; $ready = []; $evaluator = new Evaluator; $now = $this->clock->now();
         foreach ($queries as $query) {
@@ -119,7 +122,7 @@ final class OfferReader
                         $key = $id.':'.$action;
                         $ready[$key] ??= $servers[$id]->enabled && $servers[$id]->extension === 'Domains'
                             && ($this->ready)($b, $servers[$id], $accounts[$id], $seed, $context);
-                        $snapshot = OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $ready[$key], freshness: $freshness[$id]);
+                        $snapshot = OfferState::snapshot($b, $tld, $defaults[$id] ?? throw new \DomainException('Account defaults unreadable.'), $policies[$name] ?? null, $rows, $retail[$id.':'.$name], $ready[$key], freshness: $freshness[$id]);
                         foreach (TermSupport::publicYears($action) as $term) {
                             // load() authorized this query's binding and context once; per-term reads add no new grant.
                             $q = new Query($b, [$name], $action, $term);

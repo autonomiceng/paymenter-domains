@@ -19,7 +19,8 @@ $grants=Staff::requireView();[, $twoAccounts]=$detailRead($grants);
 foreach([1,2] as $i){
     $binding=fixtureAccount((int)App\Models\Server::max('id')+1,'enom','detail-table-'.$i);
     App\Models\Server::whereKey($binding['server_id'])->update(['name'=>'<Extra & '.$i.'>']);
-    $saved=$enom->getRawOriginal();unset($saved['id']);DB::table('domains_tlds')->insert([...$saved,...$binding]);
+    $saved=$enom->getRawOriginal();unset($saved['id']);$id=DB::table('domains_tlds')->insertGetId([...$saved,...$binding]);
+    copyNativeOffer($enom,(object)[...$saved,...$binding,'id'=>$id]);
     foreach(Price::where('server_id',$enom->server_id)->get() as $price){$saved=$price->getRawOriginal();unset($saved['id']);DB::table('domains_prices')->insert([...$saved,...$binding]);}
 }
 [$detail,$fourAccounts]=$detailRead($grants);

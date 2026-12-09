@@ -15,11 +15,11 @@ use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\SalesPolicy, Mo
 final class AcquisitionOffers
 {
     public function __construct(private readonly CallerPorts $ports, private readonly AccountBindings $bindings,
-        private readonly NativeCatalogue $native, private readonly bool $issuedInvoice = false) {}
+        private readonly NativeCatalogue $native) {}
 
     /** A payment-only view; checkout and provider admission retain their processing gate. */
     public function forIssuedInvoice(): self
-    { return new self($this->ports->forIssuedInvoice(),$this->bindings,$this->native,issuedInvoice:true); }
+    { return new self($this->ports->forIssuedInvoice(),$this->bindings,$this->native); }
 
     public function selection(string $ending, string $action, int $term): SaleSelection
     { return $this->offers([[$ending, $action, $term]])[0]['selection']; }
@@ -181,11 +181,7 @@ final class AcquisitionOffers
             if (!$product || $product->stock !== null) { throw new \DomainException('Offer unavailable.'); }
             $plan = $product->plans()->where('billing_period', $s->term)->sole(); $this->native->mapping($product, $plan);
             $native = $plan->prices()->where('currency_code', 'USD')->sole();
-            $amount = RetailLine::decimal($native->price);
-            // Issued invoices retain their amount across staff retail edits, including while native projection is paused.
-            if ((!$this->issuedInvoice && $amount !== $row['snapshot']->retail) || RetailLine::decimal($native->setup_fee) !== '0.00') {
-                throw new \DomainException('Native offer changed.');
-            }
+            if (RetailLine::decimal($native->setup_fee) !== '0.00') { throw new \DomainException('Native offer changed.'); }
             $result[] = ['selection' => $s, 'product' => $product, 'plan' => $plan,
                 'price' => MoneyDisplay::charge($row['snapshot']->retail), 'renew' => MoneyDisplay::charge($row['renewal']->retail)];
         }
@@ -213,7 +209,7 @@ final class AcquisitionOffers
         $generation = CatalogueActivation::generation(); $result = [];
         foreach ($this->eligibleRows($endings, transferOpen: $transferOpen) as $offer) {
             extract($offer);
-            if (($mismatch = self::nativePriceMismatch($product, $plan, $price->retail)) !== null) {
+            if (($mismatch = self::nativePriceMismatch($product, $plan)) !== null) {
                 try {
                     $day = app(Clock::class)->now()->format('Y-m-d');
                     if (Cache::add('domains.price-mismatch.'.$name.'.'.$price->action.'.'.$price->term.'.'.$day, true, 86400)) {
@@ -243,7 +239,7 @@ final class AcquisitionOffers
             $price = $offer['price'];
             $result[] = ['tld' => $offer['name'], 'action' => $price->action, 'term' => $price->term,
                 'catalogue' => $price->retail, 'plan' => $offer['plan']?->id,
-                'mismatch' => self::nativePriceMismatch($offer['product'], $offer['plan'], $price->retail)];
+                'mismatch' => self::nativePriceMismatch($offer['product'], $offer['plan'])];
         }
         return $result;
     }
@@ -256,7 +252,8 @@ final class AcquisitionOffers
         }
     }
 
-    public static function nativePriceMismatch(?\App\Models\Product $product, ?\App\Models\Plan $plan, string $retail): ?string
+    /** The native plan prices are the published retail, so only the plan's own sale terms can be wrong. */
+    public static function nativePriceMismatch(?\App\Models\Product $product, ?\App\Models\Plan $plan): ?string
     {
         if (!$product || !$plan) { return 'Missing, duplicate or invalid native product/annual plan.'; }
         if ($product->stock !== null) { return 'Native product has limited stock.'; }
@@ -264,7 +261,7 @@ final class AcquisitionOffers
         if ($prices->count() !== 1) { return 'Expected one USD price; found '.$prices->count().'.'; }
         try {
             $usd = $prices->sole(); $amount = RetailLine::decimal($usd->price); $setup = RetailLine::decimal($usd->setup_fee);
-            return $amount === $retail && $setup === '0.00' ? null : MoneyDisplay::charge($amount).'; setup '.MoneyDisplay::charge($setup).'.';
+            return $setup === '0.00' ? null : MoneyDisplay::charge($amount).'; setup '.MoneyDisplay::charge($setup).'.';
         } catch (\DomainException) { return 'Invalid native USD amount or setup fee.'; }
     }
 

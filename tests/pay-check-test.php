@@ -137,12 +137,11 @@ $cases['orders-off']=static function()use($fixed):void {extract($fixed);
     Illuminate\Support\Facades\DB::table('domains_accounts')->where('server_id',$op->server_id)->update(['processing_enabled'=>false]);
     $binding=AccountBindings::binding(Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole());
     $query=new Query($binding,['com'],'register');
-    // Use the staff pricing command, which republishes retail but retains native prices while Orders is off.
+    // The staff pricing command publishes the new price to the native plan even while Orders is off.
     $ports->apply(Edit::override($binding,'com',new Intent(sell:true,longest:3,transfers:true),[...PricingRule::DEFAULT,'markup'=>'50.00']),
         $ports->readOffers($query,Context::Staff)[0]->revision);
     $nativePrice=$product->plans()->where('billing_period',1)->sole()->prices()->where('currency_code','USD')->sole();
-    same($op->amount,RetailLine::decimal($nativePrice->price),'Orders off retains the original native price');
-    same('9.00000000',(string)Paymenter\Extensions\Servers\Domains\Models\Price::where(['server_id'=>$op->server_id,'tld'=>'com','action'=>'register','term'=>1])->sole()->retail,'The staff edit changes current retail');
+    same('9.00',RetailLine::decimal($nativePrice->price),'The staff edit changes current retail');
     $before=PricingRule::minor($cash());
     same(null,$stop($invoice),'An issued invoice remains payable while Orders is off');
     $pay($invoice)->assertHasNoErrors();

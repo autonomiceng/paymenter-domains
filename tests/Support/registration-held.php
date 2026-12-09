@@ -41,7 +41,9 @@ same(null,$tld->fresh()->catalogue_facts,'Identity and prices supply no registry
 // A guessed native product/plan and forged positive stock/price cannot admit checkout.
 $stockRefused=false;try{$product->update(['stock'=>10]);}catch(Illuminate\Validation\ValidationException $e){$stockRefused=true;expect(isset($e->errors()['stock']),'Installed finite stock refusal names the staff field');}
 expect($stockRefused,'Installed package refuses finite managed stock');
-DB::table('products')->where('id',$product->id)->update(['stock'=>10]);$product->refresh();$plan=$product->plans()->sole();$plan->prices()->updateOrCreate(['currency_code'=>'USD'],['price'=>'20.00','setup_fee'=>'0.00']);
+DB::table('products')->where('id',$product->id)->update(['stock'=>10]);$product->refresh();$plan=$product->plans()->sole();
+// Domains refuses a native write of its plan price, so the forged price goes straight to the table.
+DB::table('prices')->insert(['plan_id'=>$plan->id,'currency_code'=>'USD','price'=>'20.00','setup_fee'=>'0.00']);
 $user=commerceUser();$cart=commerceCart($user);$cartName=reservedFixtureName('default-held.test');
 commerceReject(fn()=>commerceAdd($cart,$product,$cartName));
 App\Models\CartItem::withoutEvents(fn()=>commerceAdd($cart,$product,$cartName));

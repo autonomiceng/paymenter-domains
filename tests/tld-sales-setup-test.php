@@ -31,6 +31,41 @@ foreach (DB::table('domains_prices')->where('server_id', $id)->where('tld', 'com
     unset($copy['id']);
     DB::table('domains_prices')->insert([...$copy, 'tld' => 'net']);
 }
+// A term that is priced but not sold still publishes its price. Each case reports its own failure.
+$unsold = [];
+$offer = static function (string $name, ?array $registerTerms = null) use ($target, $id): \Paymenter\Extensions\Servers\Domains\Models\Tld {
+    $offer = $target->replicate();
+    $offer->tld = $name;
+    if ($registerTerms !== null) {
+        $facts = OfferState::decode($target->getRawOriginal('catalogue_facts'));
+        $facts['terms']['register'] = $registerTerms;
+        $offer->catalogue_facts = OfferState::json($facts);
+    }
+    $offer->save();
+    foreach (DB::table('domains_prices')->where('server_id', $id)->where('tld', 'com')->get() as $price) {
+        $copy = (array) $price;
+        unset($copy['id']);
+        DB::table('domains_prices')->insert([...$copy, 'tld' => $name]);
+    }
+    return $offer;
+};
+$published = static fn ($offer, string $term) => \Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::retail([$offer->fresh()])[$offer->id][$term] ?? null;
+foreach ([
+    // A seller that sells registrations only keeps the price of the transfer it does not sell.
+    'registrations only' => ['org', null, [...$keep, 'transfer'=>false], 'transfer:1', 'register:1'],
+    // Registrations that start at three years keep the annual price they are priced from.
+    'three-year minimum' => ['info', [3], $keep, 'register:1', 'register:3'],
+] as $case => [$name, $terms, $choice, $unsoldTerm, $soldTerm]) {
+    try {
+        $tld = $offer($name, $terms);
+        $review = $setup->preview($id, [$name], $choice);
+        $quote = $review['rows'][$name]['prices'];
+        same([true, false, true], [$quote[$unsoldTerm]['after'] !== null, $quote[$unsoldTerm]['available'], $quote[$soldTerm]['available']], $case.': the review quotes the unsold term');
+        $setup->save($id, [$name], $choice, $review['review_key'], $reason);
+        same($quote[$unsoldTerm]['after'], $published($tld, $unsoldTerm), $case.': the saved setup publishes the unsold price');
+    } catch (Throwable $e) { $unsold[] = $case.': '.$e->getMessage(); }
+}
+same([], $unsold, 'Priced terms that are not sold keep their published prices: '.implode('; ', $unsold));
 $missing = array_map(static fn ($letter) => $letter.$letter.'.test', range('a','v'));
 $names = ['com','net','co.test', ...$missing];
 $state = static fn () => array_map(static fn ($table) => DB::table($table)->orderBy('id')->get()->toJson(),
@@ -152,9 +187,9 @@ $annualPlan->prices()->where('currency_code','USD')->update(['price'=>'12.00','s
 $longPlan->prices()->where('currency_code','USD')->delete();
 $held = $setup->preview($id, ['com'], $keep);
 same(null, $held['review_key'], 'Keep leaves native price repairs pending');
-foreach (['register:1','register:3'] as $term) {
-    same('native_price_mismatch', $held['rows']['com']['prices'][$term]['reason'], 'Damaged native term is unavailable');
-}
+same('native_price_mismatch', $held['rows']['com']['prices']['register:1']['reason'], 'A native setup fee leaves the term unavailable');
+// The native plan price is the published price, so a deleted one publishes nothing.
+same('unpublished_price', $held['rows']['com']['prices']['register:3']['reason'], 'A deleted native price leaves the term unpublished');
 $transferProduct = $native->product($target, 'transfer');
 $transferProduct->plans()->where('billing_period', 1)->delete();
 $repair = $setup->preview($id, ['com'], $default);

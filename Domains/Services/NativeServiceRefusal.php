@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Admin\Resources\InvoiceResource\Pages\EditInvoice;
+use App\Admin\Resources\ProductResource\Pages\EditProduct;
 use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationManager;
 use App\Admin\Resources\ServiceResource\Pages\EditService;
 use App\Models\{Invoice,Service};
@@ -41,6 +42,13 @@ final class NativeServiceRefusal
         Notification::make()->danger()->title($title)->body($message)->send();
         if($operation==='delete'){throw (new Cancel)->rollBackDatabaseTransaction();}
         throw new Halt;
+    }
+    /** The product editor says why a domain price did not save; other writers keep the exception. */
+    public static function notifyCataloguePrice(string $message): void
+    {
+        if(self::missing()!==null||!class_exists(EditProduct::class)||!Livewire::current() instanceof EditProduct){return;}
+        Notification::make()->danger()->title('Price change refused')->body($message)->send();
+        throw (new Halt)->rollBackDatabaseTransaction();
     }
     public static function missing(): ?string
     {

@@ -2,69 +2,20 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native send bounds with local provider responses.
 declare(strict_types=1);
 require __DIR__.'/Support/management-send-bound.php';
-use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationAttempts, OperationSchema, OperationWriter};
+use Illuminate\Support\Facades\DB;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
-// Old sealed attempts cannot claim a zero balance from an incomplete history.
-[$d, $driver, $op] = $uncertain('bound-legacy');
-$attempt = array_diff_key($op->fresh()->attempt, ['management_observation_attempts' => true]);
-restoreLegacyManagement($op, $attempt);
-$before = count($state->calls); $management->reconcile($op->id, $driver);
-same($before, count($state->calls), 'Unknown legacy usage refuses before I/O');
-commerceReject(fn () => $op->fresh()->update(['attempt' => [...$op->fresh()->attempt, 'management_observation_attempts' => 1]]));
-// A current one-use staff review can read old sealed operations without replaying their mutation.
+// Staff reviews read sealed operations without replaying their mutation.
 require __DIR__.'/Support/staff-panel.php';
 $staff=staffUser(['admin.domains.view','admin.domains.operations.recheck']);
 app()->instance(DomainManagement::class,$management);
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(static fn()=>$driver));
 $staffRun=static function($op,?string $key=null)use($staff,$clock):string{
     $review=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::class;
     $key??=$review::ticket($staff->id,$op->domain_id,$op->id,'recheck',$review::stamp($op->fresh(),$op->domain->fresh()),$clock);
     (new \Paymenter\Extensions\Servers\Domains\Services\StaffOperations($clock))->run($staff,$op->domain_id,$op->id,'recheck',$key,'Review retained management result');
     return $key;
 };
-$original=$op->fresh()->attempt;$funding=$op->fresh()->funding;
-$state->locked=false;
-$key=$staffRun($op);
-same('succeeded',$op->fresh()->state,'Reviewed legacy readback can resolve the original operation');
-same(1,$op->fresh()->attempt['management_legacy_observation_attempts'],'Recovery reads have a separate durable budget');
-same(false,isset($op->fresh()->attempt['management_observation_attempts']),'Unknown earlier usage is never reconstructed');
-foreach($original as $field=>$value){
-    if($field!=='management_reads'){same($value,$op->fresh()->attempt[$field],'Original attempt evidence retained');}
-}
-same($funding,$op->fresh()->funding,'Read recovery never changes funding');
-same($before+2,count($state->calls),'Recovery performs only the ownership and lock reads');
-$history=$op->fresh()->policy['staff_actions'];same(['read_requested','read_finished'],array_column($history,'phase'),'Recovery audit brackets provider I/O');
-commerceReject(fn()=>$staffRun($op,$key));
-same(true,ManagementEvidence::resolved($op->fresh(),$d->fresh()),'Recovered prior operation no longer blocks management');
-same('queued',$submit($d,$driver,'lock',['locked'=>true])->state,'A new management request can follow the recovered operation');
-// An unreviewed increment below the limit must reach the review guard.
-[$unreviewedDomain,$unreviewedDriver,$unreviewed]=$uncertain('bound-unreviewed-legacy');
-$unreviewedAttempt=array_diff_key($unreviewed->fresh()->attempt,['management_observation_attempts'=>true]);
-restoreLegacyManagement($unreviewed, $unreviewedAttempt);
-try{
-    $unreviewed->fresh()->update(['attempt'=>[...$unreviewedAttempt,'management_legacy_observation_attempts'=>1]]);
-    expect(false,'Unreviewed legacy increment must refuse below the cap');
-}catch(DomainException $error){same('Reviewed legacy management recovery required.',$error->getMessage(),'Review gate rejects unreviewed increment');}
-same($unreviewedAttempt,$unreviewed->fresh()->attempt,'Unreviewed increment retains the sealed evidence');
-// Commit a legacy adoption after the facts query has already found no attempt.
-$adoptBetweenReads = true;
-$started = $unreviewed->fresh()->started_at;
-DB::listen(static function ($query) use (&$adoptBetweenReads, $unreviewed, $unreviewedAttempt, $clock, $started): void {
-    if (!$adoptBetweenReads || !str_contains($query->sql, OperationSchema::ATTEMPTS)) { return; }
-    $adoptBetweenReads = false;
-    DB::transaction(static function () use ($unreviewed, $unreviewedAttempt, $clock, $started): void {
-        DB::table('domains_operations')->where('id', $unreviewed->id)->lockForUpdate()->first(['id']);
-        (new OperationWriter($clock))->adoptManagement($unreviewed->id, new DateTimeImmutable($unreviewedAttempt['dispatch_attempted_at']),
-            $started, $unreviewedAttempt, []);
-    });
-});
-$racedAttempt = ManagementAttempt::many([$unreviewed->id])[$unreviewed->id]['projection'];
-same(false, $adoptBetweenReads, 'Legacy adoption commits between the projection reads');
-same(null, $racedAttempt, 'Evidence from a newly adopted attempt cannot produce an empty projection');
-same($unreviewedAttempt, $unreviewed->fresh()->attempt, 'A fresh read projects the adopted evidence');
 // Port resolution belongs to the same one-use audited read as provider observation.
 [$portDomain,$portDriver,$portOp]=$uncertain('bound-port-failure');
 $review=\Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::class;
@@ -77,36 +28,6 @@ same(['read_requested','read_failed'],array_column($portAudit,'phase'),'Port res
 same($beforePort,count($state->calls),'Port resolution failure sends nothing');
 commerceReject(fn()=>$staffRun($portOp,$portKey));
 same($portAudit,$portOp->fresh()->policy['staff_actions'],'Failed port ticket cannot be replayed');
-// Failed legacy reads spend slots durably; owner/background reconciliation cannot spend them.
-[$d,$driver,$op]=$uncertain('bound-legacy-failed');
-$attempt=array_diff_key($op->fresh()->attempt,['management_observation_attempts'=>true]);
-restoreLegacyManagement($op, $attempt);
-$driver=new Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management(
-    $driver->capabilities()->binding,static function($origin,$command,$parameters,$timeout)use($exchange):string{
-        $reply=$exchange($origin,$command,$parameters,$timeout);
-        if($command==='GetRegLock'){throw new RuntimeException('Offline recovery read failure');}
-        return $reply;
-    });
-app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(static fn()=>$driver));
-$before=count($state->calls);
-$staff->role->update(['permissions'=>['admin.domains.view']]);
-commerceReject(fn()=>$staffRun($op));same($before,count($state->calls),'Permission refusal makes no recovery reads');
-$staff->role->update(['permissions'=>['admin.domains.view','admin.domains.operations.recheck']]);
-$failedHistory=count($op->fresh()->attempt['management_reads']??[]);
-for($i=1;$i<=20;$i++){
-    $failed=false;
-    try{$staffRun($op);}catch(\Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused $error){$failed=true;}
-    $audit=$op->fresh()->policy['staff_actions'];
-    same('read_failed',end($audit)['phase'],'Failed recovery read is not audited as completed');
-    same(true,$failed,'Failed recovery read reaches the staff action error handler');
-    same($i,$op->fresh()->attempt['management_legacy_observation_attempts'],'Failed legacy observation consumes recovery slot '.$i);
-}
-same($failedHistory,count($op->fresh()->attempt['management_reads']??[]),'Failed legacy reads add no completed history');
-same($before+40,count($state->calls),'Twenty failed recovery observations are bounded');
-$management->reconcile($op->id,$driver);commerceReject(fn()=>$staffRun($op));
-same($before+40,count($state->calls),'Owner/background and exhausted staff entries cannot add sends');
-commerceReject(fn()=>$op->fresh()->update(['attempt'=>[...$op->fresh()->attempt,'management_legacy_observation_attempts'=>1]]));
-commerceReject(fn()=>$op->fresh()->update(['attempt'=>array_diff_key($op->fresh()->attempt,['management_legacy_observation_attempts'=>true])]));
 // A frozen automatic correction survives a long outage after its fast-read budget is spent.
 [$d,$driver,$original]=$holding(placeholderComFixtureName('bound-auto-recovery-placeholder.com'),\Paymenter\Extensions\Servers\Domains\Data\NameserverEvidence::observed(['ns1.example.com','ns2.example.com'],'enom_getdns',$clock->now()));
 $state->renew=true;$state->apply=false;
@@ -183,8 +104,6 @@ same($before+2,count($state->calls),'Spaced staff check reads beyond a full comp
 same($history,$op->fresh()->attempt['management_reads'],'The first twenty completed reads stay immutable');
 same('succeeded',$op->fresh()->state,'Staff read can settle the sealed request after the fast limit');
 same(true,ManagementEvidence::resolved($op->fresh(),$d->fresh()),'Latest recovery read supplies completion proof');
-commerceReject(fn()=>$op->fresh()->update(['attempt'=>[...$op->fresh()->attempt,'management_recovery'=>['number'=>0,'at'=>$clock->now()->format(DATE_ATOM),'reviewed'=>false]]]));
-commerceReject(fn()=>$op->fresh()->update(['attempt'=>array_diff_key($op->fresh()->attempt,['management_recovery_read'=>true])]));
 commerceReject(fn()=>$op->fresh()->update(['state'=>'uncertain','completed_at'=>null]));
 $nativeSuccessful = true;
 echo "Management send seal and paced read recovery: fast bounds, six-hour automatic checks, spaced staff checks and immutable history passed.\n";

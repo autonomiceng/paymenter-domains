@@ -27,7 +27,7 @@ SQLite is exercised offline; MariaDB DDL/locking acceptance remains a release ga
   explicit environment, nullable live-site binding and processing off by default. Credentials stay
   in encrypted native settings; no duplicate credential store. Binding guards follow in slice 06.
 - `domains_prices` has one exact current price per server/TLD/action/term/currency, nullable unknown
-  cost/retail, unit/source, freshness and revision. Account identity qualifies the row; unique server
+  cost, unit/source, freshness and revision. Account identity qualifies the row; unique server
   binding makes an additional registrar column in the price unique key redundant. Conversion of
   native acquisition prices and catalogue costs must retain units rather than guess annual totals.
 - The business-wide rule is stored once. A TLD can override it in `catalogue_intent.pricing_rule`;
@@ -57,10 +57,10 @@ and recorded-null remain distinct. No runtime refund fallback reads the old cost
 retain their administrative meanings as checked projections and cannot independently authorize
 spending. Slice 41 must enumerate/map source funding keys against the accepted final source schema.
 
-`domains_prices` is authoritative for new exact wholesale/retail/source/hold facts. Retained TLD
+`domains_prices` is authoritative for new exact wholesale/source/hold facts. Retained TLD
 cost/renew_price/sale_holds fields are conversion-source audit data, never a runtime price fallback;
-TLD rule/override columns remain live inputs. Native plan prices are publication projections of
-price rows. Slices 07/08 must implement revisions/refresh and avoid updating competing authorities.
+TLD rule/override columns remain live inputs. Publication writes registration and transfer retail
+only to the native plan prices and the annual renewal only to the offer's retained annual retail. Slices 07/08 must implement revisions/refresh and avoid updating competing authorities.
 Account identity fingerprint is SHA-256 of registrar/environment/stable identity, independent of
 server ID and APP_KEY; its global unique constraint prevents duplicate account/server bindings.
 The full AccountBinding fingerprint still includes server ID. These unsalted hashes can expose

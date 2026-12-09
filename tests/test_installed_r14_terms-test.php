@@ -14,8 +14,11 @@ DB::table('domains_accounts')->where(['server_id'=>$t->server_id,'account_finger
 // Missing totals have no saved retail or registrar cost; expired saved totals remain visible.
 $stale=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('register',3,true,'18.0000',\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now->modify('-2 days'),$now->modify('-1 day'));
 $termPrice=DB::table('domains_prices')->where('server_id',$t->server_id)->where('action','register')->where('term',3)->first();
+// A publication leaves a term with a missing cost unpriced on its native plan.
+$termNative=$native->product($t,'register')->plans()->where('billing_period',3)->sole()->prices()->where('currency_code','USD')->sole()->getRawOriginal();
+$termRetail=$termNative['price'];DB::table('prices')->where('id',$termNative['id'])->delete();
 $missing=new \Paymenter\Extensions\Servers\Domains\Catalogue\Cost('register',3,false,null,\Paymenter\Extensions\Servers\Domains\Data\CostUnit::TermTotal,'synthetic',$now,$now->modify('+1 day'));
-DB::table('domains_prices')->where('id',$termPrice->id)->update(['retail'=>null,...costColumns(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeCost($missing)))]);
+DB::table('domains_prices')->where('id',$termPrice->id)->update([...costColumns(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeCost($missing)))]);
 $offer=(new StaffCatalogue($ports,$clock))->rows([\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole())],$t->tld)->sole();
 // Mounting the actual native bulk action is required: the old test rendered the price partial alone.
 $page=Livewire::actingAs($actor)->test(WhatYouSell::class);$key=$page->instance()->getTableRecordKey($offer);
@@ -24,11 +27,12 @@ expect(str_contains($modal,'Missing'),'Fixture includes unpriced registrar term 
 foreach(['No saved registrar total for these terms.','Prices updated ','Next update ']as$text){if(!str_contains($modal,$text)){$errors[]='Terms dialog lacks '.$text;}}
 if(str_contains($modal,'Sync prices to read these term totals')){$errors[]='Terms still requires a sync';}
 // Restore the saved amount with an expired cost and render the same native action again.
-DB::table('domains_prices')->where('id',$termPrice->id)->update(['retail'=>$termPrice->retail,...costColumns(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeCost($stale)))]);
+DB::table('prices')->insert($termNative);
+DB::table('domains_prices')->where('id',$termPrice->id)->update([...costColumns(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json(\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::encodeCost($stale)))]);
 $stalePage=Livewire::actingAs($actor)->test(WhatYouSell::class);
 $stalePage->mountTableBulkAction('edit',[$key])->call('$refresh');$staleModal=$stalePage->effects['partials']['action-modals.0']??'';
 // The first year costs $6 and two renewals cost $8 each, above the saved three-year quote of $18.
-foreach(['Customer total $'.number_format((float)$termPrice->retail,2,'.',''),'Registrar cost $22.00','Out of date.']as$text){if(!str_contains($staleModal,$text)){$errors[]='Expired saved total lacks '.$text;}}
+foreach(['Customer total $'.number_format((float)$termRetail,2,'.',''),'Registrar cost $22.00','Out of date.']as$text){if(!str_contains($staleModal,$text)){$errors[]='Expired saved total lacks '.$text;}}
 
 // r16: two separate missing ranges say why once, on the first.
 $gaps=view('domains::admin.term-prices',['prices'=>array_map(fn($term)=>['term'=>$term,'current'=>in_array($term,[1,2,5,10],true)?'10.99':null,'cost'=>in_array($term,[1,2,5,10],true)?'8.9500':null,'synced'=>in_array($term,[1,2,5,10],true)],range(1,10))])->render();

@@ -60,7 +60,8 @@ $data=$transfer(['name'=>'example','tld'=>['COM']]);
 same(['com',null],[$data['preferred'],$data['error']],'Non-string TLD input is ignored, not read as an ending');
 // Remove only the online price. Staff still accept the ending, so this is a quote request.
 $product = $native->product($tlds[0], 'transfer');
-$product->plans()->sole()->prices()->toBase()->update(['price' => 999]);
+$nativePrice = $product->plans()->sole()->prices()->sole()->getRawOriginal();
+DB::table('prices')->where('id', $nativePrice['id'])->delete();
 Cache::flush();
 config(['settings.tickets_disabled' => true, 'domains.support_url' => 'mailto:support@example.net']);
 $show = static function (?string $name = null) use ($store): string {
@@ -88,17 +89,13 @@ $refusals = static function () use ($search, $request, $show, $store, $reason): 
     return [str_contains($price?->textContent ?? '', $reason), str_contains($entry?->textContent ?? '', $reason),
         $lookup['status'], $lookup['message']];
 };
-$mismatchedPrice = $refusals();
-$nativePrice = $product->plans()->sole()->prices()->sole()->getRawOriginal();
-DB::table('prices')->where('id', $nativePrice['id'])->delete();
-Cache::flush();
 $missingPrice = $refusals();
 DB::table('prices')->insert($nativePrice);
 $setting->update(['value' => 'com']);
 
 $ports->apply(\Paymenter\Extensions\Servers\Domains\Catalogue\Edit::seller($binding, 'com', ['transfer']),
     $ports->readOffers($query, \Paymenter\Extensions\Servers\Domains\Catalogue\Context::Staff)[0]->revision);
-$product->plans()->sole()->prices()->toBase()->update(['price' => 999]);
+$product->plans()->sole()->prices()->toBase()->delete();
 Cache::flush();
 same([], $store->endings(), 'A request alone does not publish a price-list offer');
 $quoteOnly = storefrontDom($show('quote-placeholder.com'));
@@ -121,6 +118,6 @@ config(['settings.tickets_disabled' => true]);
 $bindings->setProcessing($binding->serverId, false);
 $pausedQuote = storefrontDom($show())->query('//a[@href="mailto:support@example.net"]')->length;
 $refusedEverywhere = [true, true, 'transfer_refused', $reason];
-same([$refusedEverywhere, $refusedEverywhere, 1, 0], [$mismatchedPrice, $missingPrice, $genericQuote, $pausedQuote],
+same([$refusedEverywhere, 1, 0], [$missingPrice, $genericQuote, $pausedQuote],
     'An excluded ending has one refusal across Prices, Transfer and lookup, and the generic ticket requires a ready quote-only seller');
 $nativeSuccessful=true;echo "Transfer entry links follow the public offer.\n";

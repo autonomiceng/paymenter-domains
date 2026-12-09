@@ -3,7 +3,6 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 
-use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, RequestContext, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -20,15 +19,13 @@ final readonly class ManagementAuthority
 
     public function claim(Operation $op, \DateTimeImmutable $until): AttemptToken
     {
-        $history = $op->managementAttempt() === null ? $op->attempt['management_deferrals'] ?? [] : [];
         $approved = $op->policy['management'];
         $token = $this->writer->claim((int) $op->id, StepKey::management(), $until, [
             'management_approval'=>['actor_id'=>(int) $op->authorized_by, 'generation'=>$op->authority_generation,
                 'input_digest'=>hash('sha256', json_encode($approved['input'], JSON_THROW_ON_ERROR))],
-            ...($history ? ['management_preparation'=>['management_deferrals'=>$history]] : []),
         ]);
         if (!$token instanceof AttemptToken) { throw new \DomainException('Management attempt already exists.'); }
-        self::clearLegacy($op);
+        $op->reloadManagementAttempt();
         return $token;
     }
 
@@ -114,8 +111,7 @@ final readonly class ManagementAuthority
             $count = $a['management_observation_attempts'];
             return is_int($count) && $count >= 1 && $count < 20 ? 'ordinary' : null;
         }
-        $count = $a['management_legacy_observation_attempts'] ?? 0;
-        return $reviewed && is_int($count) && $count >= 0 && $count < 20 ? 'legacy' : null;
+        return null;
     }
 
     private static function requireReview(Operation $op): void
@@ -130,15 +126,7 @@ final readonly class ManagementAuthority
 
     private function retainedToken(Operation $op): ?AttemptToken
     {
-        if ($op->managementAttempt()?->facts) { return $op->managementAttempt()->facts->token; }
-        $attempt = $op->attempt;
-        if (($attempt['seal'] ?? null) !== 'sealed' || !is_string($attempt['dispatch_attempted_at'] ?? null)) { return null; }
-        $at = new \DateTimeImmutable($attempt['dispatch_attempted_at']);
-        if ($at > $this->clock->now()) { return null; }
-        $token = $this->writer->adoptManagement((int) $op->id, $at, $op->started_at, $attempt,
-            array_intersect_key($op->funding ?? [], ['seal'=>true]));
-        self::clearLegacy($op);
-        return $token;
+        return $op->managementAttempt()?->facts?->token;
     }
 
     public function finish(Operation $op, ReadToken $read, array $entry, bool $refused, ?string $settlement): void
@@ -163,26 +151,10 @@ final readonly class ManagementAuthority
 
     public static function retire(Operation $op, array $approval, \DateTimeImmutable $at): void
     {
-        $previous = $op->managementAttempt() === null ? $op->attempt : null;
-        if (OperationWriter::at($at)->recordTerminal((int) $op->id, 'management_retired',
-            ['approval'=>$approval, ...($previous ? ['retained'=>$previous] : [])]) !== Transition::Applied) {
+        if (OperationWriter::at($at)->recordTerminal((int) $op->id, 'management_retired', ['approval'=>$approval]) !== Transition::Applied) {
             throw new \DomainException('Management retirement already recorded.');
         }
-        self::clearLegacy($op, keepDates: true);
-        Operations::apply($op, OperationEvent::Close, ['safe_code'=>'management_retired', 'completed_at'=>$at]);
-    }
-
-    private static function clearLegacy(Operation $op, bool $keepDates = false): void
-    {
-        $stored = $op->receiptFunding();
-        $dates = $keepDates ? [] : ['started_at'=>null, 'lease_expires_at'=>null];
-        if ($op->getRawOriginal('attempt') !== null || array_key_exists('seal', $stored)
-            || array_filter(array_intersect_key($op->getRawOriginal(), $dates))) {
-            unset($stored['seal']);
-            DB::table('domains_operations')->where('id', $op->id)->update(['attempt'=>null,
-                'funding'=>$stored ? Crypt::encryptString(json_encode($stored, JSON_THROW_ON_ERROR)) : null, ...$dates]);
-            $op->refresh();
-        }
         $op->reloadManagementAttempt();
+        Operations::apply($op, OperationEvent::Close, ['safe_code'=>'management_retired', 'completed_at'=>$at]);
     }
 }

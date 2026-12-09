@@ -72,10 +72,12 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
         'unit'=>['source_unit'=>'unsupported'],'future'=>['observed_at'=>$fixtureClock->now()->modify('+1 second')->format(DATE_ATOM)],
         'unsynced'=>null,'term_proof'=>null] as $reason=>$change) {
         $change=match($reason){
-            'unknown_retail'=>['retail'=>null], 'unsynced'=>[...costColumns(null)],
-            'term_proof'=>[],default=>[...costColumns(json_encode(array_replace($cost,$change)))],
+            'unsynced'=>[...costColumns(null)], 'unknown_retail','term_proof'=>[],
+            default=>[...costColumns(json_encode(array_replace($cost,$change)))],
         };
         DB::table('domains_prices')->where('id',$termPrice->id)->update($change?:[...costColumns(costEvidence($termPrice))]);
+        // The first year's published retail is its native plan price.
+        if($reason==='unknown_retail'){$annual=$native->product($catalogueTlds['qnet'],'register')->plans()->where('billing_period',1)->sole()->prices()->sole()->getRawOriginal();DB::table('prices')->where('id',$annual['id'])->delete();}
         if($reason==='term_proof'){DB::table('domains_tlds')->where('id',$catalogueTlds['qnet']->id)->update(['catalogue_facts'=>json_encode($facts)]);}
         $before=$reads->calls;$rows=array_column(storefrontFreshEndings($store),null,'tld');
         if($reason==='unit'){
@@ -100,10 +102,10 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
             catch(ValueError $e){expect(str_contains($e->getMessage(),'CostUnit'),'Typed decoder refuses the unsupported cost unit');}
         }else{commerceReject(static fn()=>$store->offer('qnet','register',1));}
         DB::table('domains_prices')->where('id',$termPrice->id)->update((array)$termPrice);
+        if($reason==='unknown_retail'){DB::table('prices')->insert($annual);}
         DB::table('domains_tlds')->where('id',$catalogueTlds['qnet']->id)->update(['catalogue_facts'=>$tldFacts]);
     }
     $annualPrice = $native->product($catalogueTlds['qnet'], 'register')->plans()->where('billing_period', 1)->sole()->prices()->sole();
-    DB::table('domains_prices')->where('id', $termPrice->id)->update(['retail' => '0.00']);
     DB::table('prices')->where('id', $annualPrice->id)->update(['price' => '0.00']);
     // Zero first-year retail is never an offer, and the longer terms priced from that year close with it.
     same([], array_column(storefrontFreshEndings($store), null, 'tld')['qnet']['terms'], 'Matching zero retail is never an acquisition offer');
@@ -116,9 +118,10 @@ function storefrontQueryChecks(array $fixture, Storefront $store): void
         if ($reason === 'duplicate') { $duplicate = $annual->replicate(); $duplicate->save(); }
         else { DB::table('plans')->where('id', $annual->id)->update($change); }
         $before = $reads->calls; $rows = array_column(storefrontFreshEndings($store), null, 'tld');
-        same(range(2, 10), $rows['qnet']['terms'], 'Invalid native plan '.$reason.' isolates the affected term');
+        // The annual plan holds the first-year price, so the longer terms priced from it close too.
+        same([], $rows['qnet']['terms'], 'Invalid native annual plan '.$reason.' closes the terms priced from it');
         same($before, $reads->calls, 'Native plan validation does not read providers');
-        same(2, $store->check('example.qnet')['term'], 'Check rejects invalid native plan '.$reason);
+        $checked = $store->check('example.qnet'); expect(($checked['terms'] ?? []) === [] && !isset($checked['term']), 'Check rejects invalid native plan '.$reason);
         commerceReject(static fn () => $store->offer('qnet', 'register', 1));
         if ($reason === 'duplicate') { DB::table('plans')->where('id',$duplicate->id)->delete(); }
         else { DB::table('plans')->where('id', $annual->id)->update($annual->only(array_keys($change))); }

@@ -35,9 +35,8 @@ $deny($activate);expect(!Policy::accepted($binding),'Missing transfer history st
 config(['domains.enom_live.accounts.live-uid.evidence'=>$evidence]);
 $activate();expect(Policy::accepted($binding),'Independent Live acceptance');$write('publish',[],$tld->id);$transferProduct=app(\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::class)->product($tld,'transfer');expect($transferProduct!==null,'Reviewed active Live transfer has its published native product');$publicOffers(true,'After acceptance');config(['domains.enom_live.transfer'=>false]);$publicOffers(false,'Deployment off');config(['domains.enom_live.transfer'=>true]);$publicOffers(true,'Deployment restored');
 $liveStore = app(\Paymenter\Extensions\Servers\Domains\Services\Storefront::class);
-$livePrice = $transferProduct->plans()->sole()->prices()->sole();
-$amount = $livePrice->price;
-DB::table('prices')->where('id', $livePrice->id)->update(['price' => 999]);
+$livePrice = $transferProduct->plans()->sole()->prices()->sole()->getRawOriginal();
+DB::table('prices')->where('id', $livePrice['id'])->delete();
 Cache::flush();
 $liveCalls = $GLOBALS['enomWire']['forms'];
 same([], $liveStore->endings(), 'A Live quote-only seller does not publish a transfer price');
@@ -47,7 +46,7 @@ $page = (new \Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedTransfe
 same(true, $page['quote'], 'Accepted Live quote-only seller enables the generic request');
 same('transfer_quote', $liveStore->check('example.com', true)['status'], 'Live lookup uses the same quote availability');
 same($liveCalls, $GLOBALS['enomWire']['forms'], 'The Live quote path never contacts the registrar');
-DB::table('prices')->where('id', $livePrice->id)->update(['price' => $amount]);
+DB::table('prices')->insert($livePrice);
 Cache::flush();
 $write('live_transfer',['accept'=>false]);expect(!Policy::accepted($binding),'Live acceptance can be revoked');same(false,app(\Paymenter\Extensions\Servers\Domains\Services\Storefront::class)->hasTransferOffers(),'Revocation invalidates the warm Live offer');$publicOffers(false,'After revoke');
 same(false,\Paymenter\Extensions\Servers\Domains\Services\EnomLiveActivation::defaults($a->fresh())['transfer'],'Saved Enom transfer Off remains the proposed choice');

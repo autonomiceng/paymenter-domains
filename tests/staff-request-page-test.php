@@ -5,11 +5,13 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
+require_once __DIR__.'/Support/management-attempts.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations, ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels, RegistrarFacts, RequestFacts, Staff, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
 staffPanel(); [$held,$active,$long]=staffData(ordinaryCompleted:true);
 // Notice links lead to the account page or Registrars, so their routes are registered too.
@@ -29,11 +31,24 @@ same(['Under review','warning','Registrar has not confirmed the result'],array_v
 same(['In progress','info',null],array_values(Labels::requestStatus(new Operation(['state'=>'running']))),'Sending is In progress');
 same(['Cancelled','gray',null],array_values(Labels::requestStatus(new Operation(['state'=>'disposed']))),'Closed by staff is Cancelled');
 // The cancellation actor can differ from the person who created the request.
+// Stored management rows, built from the completed request, carry their attempt facts in the ledger.
+$manageRow=static function(array $fill) use ($doneOp): Operation {
+    $op=$doneOp->fresh()->replicate();
+    $op->forceFill(['operation_key'=>'manage-fixture-'.bin2hex(random_bytes(6)),'action'=>'contacts','funding_basis'=>'non_billable_management','invoice_id'=>null,'invoice_item_id'=>null,
+        'amount'=>'0.00','provider_order_id'=>null,'confirmed_expires_at'=>null,'completed_at'=>null,'funding'=>[],'policy'=>['management'=>['action'=>'contacts']],'state'=>'held','safe_code'=>'management_unconfirmed','started_at'=>now(),...$fill])->save();
+    return $op;
+};
+$dropRows=static function(Operation ...$ops): void {
+    $ids=array_map(static fn(Operation $op)=>(int)$op->id,$ops);fixtureDeleteOperationLedger($ids);DB::table('domains_operations')->whereIn('id',$ids)->delete();
+};
+$fixtureNow=new DateTimeImmutable('now',new DateTimeZone('UTC'));
 foreach ([(int)$held->user_id=>'customer',(int)$viewer->id=>'staff'] as $actor=>$who) {
-    $retired=new Operation(['state'=>'rejected','safe_code'=>'management_retired','authorized_by'=>$viewer->id,
-        'attempt'=>['management_terminal'=>['actor_id'=>$actor]]]);
-    $retired->setRelation('domain',$held);
-    same('Cancelled by '.$who,Labels::requestStatus($retired)['reason'],'Request history names the retirement actor');
+    $retired=$manageRow(['state'=>'queued','safe_code'=>null,'started_at'=>null]);
+    DB::transaction(static fn()=>same(Transition::Applied,OperationWriter::at($fixtureNow)->recordTerminal((int)$retired->id,'management_retired',['approval'=>['actor_id'=>$actor]]),'Fixture retires the change'));
+    DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rejected','safe_code'=>'management_retired','authorized_by'=>$viewer->id]);
+    $shown=$retired->fresh()->setRelation('domain',$held);
+    same('Cancelled by '.$who,Labels::requestStatus($shown)['reason'],'Request history names the retirement actor');
+    $dropRows($retired);
 }
 same(['Put on hold by staff','Not sent: Orders off for this account','Not sent: low registrar balance','Old registrar needs approval','Missing. Check the request history.'],
     [Labels::reason('staff_review_required'),Labels::reason('processing'),Labels::reason('balance'),Labels::reason('transfer_needs_action'),Labels::reason(null)],'Reason lines');
@@ -62,7 +77,7 @@ $filter('action',['transfer'])->assertCountTableRecords(3);
 $filter('server_id',[$active->server_id])->assertCanSeeTableRecords([$doneOp])->assertCountTableRecords(1);
 
 // Request #1: held on a real cause. The heading, its recovery link and history stay visible.
-restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'safe_code'=>'configuration_unavailable','attempt'=>null]);
+restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'safe_code'=>'configuration_unavailable']);
 $manager=staffUser([Staff::VIEW,'admin.domains.manage',...array_map(StaffOperationReview::permission(...),array_keys(StaffOperationReview::ACTIONS))]); Auth::setUser($manager);
 $page=Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSuccessful();
 $customer = staffUser([]);
@@ -223,9 +238,7 @@ same(['Credit approved','Credit approved','Refund approved','Refund approved'],
     'Credit returns read Credit approved; card refunds, done or processing, read Refund approved');
 
 // A change that never reached the registrar has no button, so its notice gives the first pause: no matching account, Orders off, then management.
-$claim=['seal'=>'absent','send_state'=>'definitely_unsent','management_claim'=>str_repeat('a',32)];
-$unsent=$doneOp->fresh()->forceFill(['state'=>'held','safe_code'=>'management_unconfirmed','action'=>'contacts','provider_order_id'=>null,'confirmed_expires_at'=>null,'funding'=>[],'started_at'=>now(),
-    'policy'=>['management'=>['action'=>'contacts']],'attempt'=>$claim]);
+$unsent=$manageRow([]);fixtureManagementClaim($unsent,$fixtureNow->modify('-400 seconds'),$fixtureNow->modify('-1 second'));$unsent=$unsent->fresh();
 $step=static fn(Operation $op)=>[($n=RequestFacts::notice($op,['reason'=>'Registrar has not confirmed the result']))['tone'],$n['link']??null,$n['link_label']??null];
 $title='Not sent. Nothing changed at the registrar.';
 $accounts=Paymenter\Extensions\Servers\Domains\Models\Account::query();$ordersWere=$accounts->pluck('processing_enabled','server_id')->all();$accounts->update(['processing_enabled'=>true]);
@@ -241,16 +254,17 @@ foreach([false,true] as $on){
     Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$b->serverId)->update(['processing_enabled'=>$on]);$steps[]=$step($unsent);
     same(RequestFacts::reason($unsent),Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($unsent,$unsent->domain,true)['status']['reason'],'The rail names the same current retry gate');
 }
-$spent=(clone $unsent)->forceFill(['attempt'=>[...$claim,'management_deferrals'=>array_fill(0,5,'2026-10-30T00:00:00+00:00')]]);
+$spent=$manageRow([]);fixtureManagementDeferrals($spent,array_map(static fn(int $i)=>$fixtureNow->modify('-'.(300-$i).' seconds'),range(0,4)));$spent=$spent->fresh();
 same([['warning',null,null],['warning','registrars',null],['info',null,null],['warning','domain',null]],$steps=[$step($wrong),...$steps,$step($spent)],'No matching account, then Orders off, is the step; an approved change asks nothing; spent tries send staff to the domain: '.json_encode($steps));
 config($flagsWere);$consent->delete();foreach($ordersWere as $server=>$on){Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server)->update(['processing_enabled'=>$on]);}
-$sealed=(clone $unsent)->forceFill(['attempt'=>['seal'=>'sealed','send_state'=>'possibly_sent']]);
+$sealed=$manageRow([]);fixtureManagementSeal($sealed,$fixtureNow->modify('-120 seconds'));$sealed=$sealed->fresh();
 same('Registrar has not confirmed the result',$line($sealed),'Only a change that may have gone out is unknown');
 same('Under review',Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row((clone $sealed)->forceFill(['state'=>'succeeded','completed_at'=>now()]),$unsent->domain,true)['status']['label'],'A change the registrar has not read back reads Under review on the rail, as in customer History');
 same('Under review',RequestFacts::status((clone $sealed)->forceFill(['state'=>'succeeded','completed_at'=>now()])->setRelation('domain',$unsent->domain))['label'],'The request list and page read it the same');
 $failedUnsent=(clone $unsent)->forceFill(['state'=>'rejected']);
 same($title,$line($failedUnsent),'A failed change that never went out says so');
 same('We couldn’t make this change.',$line((clone $sealed)->forceFill(['state'=>'rejected'])),'A failed row never says the result is unknown');
+$dropRows($unsent,$spent,$sealed);
 // Orders off stop all queued work. A queued request that waits on them is held for staff: it reads Under review, as its domain does, on its page, in the list and on the rail, with the hold in its reason.
 $queued=$heldOp->fresh()->forceFill(['state'=>'queued','safe_code'=>null,'invoice_id'=>null,'funding_basis'=>'non_billable_management']);
 $orders=Paymenter\Extensions\Servers\Domains\Models\Account::where('account_fingerprint',$heldOp->account_fingerprint);

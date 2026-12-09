@@ -6,6 +6,7 @@ require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/staff-tlds.php';
+require_once __DIR__.'/Support/management-attempts.php';
 use App\Models\{CustomProperty, Invoice, InvoiceTransaction, Role, User};
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -309,7 +310,7 @@ foreach ([301, 302] as $code) {
     $body = json_encode(['request' => ['operation' => 'registerDomain'], 'reply' => ['code' => $code, 'detail' => 'private-value', 'domain' => $fallbackName, 'order_amount' => '9.25']]);
     $reply = $parser->parse($body, $request, 'secret');
     same(Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\Api\Outcome::Fallback, $reply->outcome, 'Fallback is a purchased discrepancy');
-    $sent = $management(); $sent->update(['attempt' => ['execution' => ['code' => $code]]]);
+    $sent = $management(); fixtureManagementSeal($sent, new DateTimeImmutable('now', new DateTimeZone('UTC')));
     contactReject(static fn () => ContactRecovery::closeUnsent($staff, $sent->id, 'Cannot close a fallback'));
     same('held', $sent->fresh()->state, 'Fallback cannot become unsent terminal or refund');
 }

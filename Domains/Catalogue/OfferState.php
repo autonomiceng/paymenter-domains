@@ -16,7 +16,7 @@ final class OfferState
     public static function query(string $table): \Illuminate\Database\Query\Builder
     {
         $money = [
-            'domains_prices' => ['wholesale', 'retail'],
+            'domains_prices' => ['wholesale'],
             'domains_tlds' => ['catalogue_retained_annual_retail'],
         ];
         $query = \Illuminate\Support\Facades\DB::table($table)->select('*');
@@ -202,8 +202,10 @@ final class OfferState
         }
         return new Intent(...$intent);
     }
+    /** $native is the published retail of each registration and transfer term, read from the native plan prices
+     * (NativeCatalogue::retail) or, while publishing, the prices about to be projected there. */
     public static function snapshot(AccountBinding $binding, object $tld, array $defaults, ?object $policy,
-        iterable $prices, bool $ready, bool $publishing = false, ?\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness $freshness = null): Snapshot
+        iterable $prices, array $native, bool $ready, bool $publishing = false, ?\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness $freshness = null): Snapshot
     {
         $intent=get_object_vars(self::intent($tld,$defaults));
         $costs = $retail = []; $annual = false;
@@ -212,7 +214,7 @@ final class OfferState
             if ($p->cost_enabled === null || $p->currency !== 'USD') { continue; }
             $c = $freshness->cost(CurrentCost::read($p)); $costs[] = $c;
             if ($c->key() === 'renew:1') { $annual = true; continue; }
-            if ($p->retail !== null) { $retail[$c->key()] = OfferState::money($p->retail, 2) ?? throw new \DomainException('Invalid published retail.'); }
+            if (isset($native[$c->key()])) { $retail[$c->key()] = $native[$c->key()]; }
         }
         // The annual renewal sells at the offer's retained annual retail, the same price its holders renew at.
         $retained = OfferState::money($tld->catalogue_retained_annual_retail, 2);

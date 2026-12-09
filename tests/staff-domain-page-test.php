@@ -5,6 +5,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
+require_once __DIR__.'/Support/management-attempts.php';
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\{Auth, DB};
 use Livewire\Livewire;
@@ -284,7 +285,7 @@ same('Sync failed. Use Resume sync on the domain.',DomainFacts::noteStep('Sync f
 $unsent=Domain::create(['server_id'=>$held->server_id,'registrar_key'=>$held->registrar_key,'account_fingerprint'=>$held->account_fingerprint,
     'user_id'=>$held->user_id,'service_id'=>99991,'domain'=>'unsent-ui.example.com','sld'=>'unsent-ui','tld'=>'example.com','status'=>'transfer_pending']);
 $unsent->operations()->create(['server_id'=>$unsent->server_id,'registrar_key'=>$unsent->registrar_key,'account_fingerprint'=>$unsent->account_fingerprint,
-    'service_id'=>$unsent->service_id,'authority_generation'=>$unsent->authority_generation,'operation_key'=>'unsent-ui','action'=>'transfer','state'=>'held','safe_code'=>'transfer_needs_action','currency'=>'USD','amount'=>'18.00','attempt'=>[],'funding'=>[],'cost'=>[]]);
+    'service_id'=>$unsent->service_id,'authority_generation'=>$unsent->authority_generation,'operation_key'=>'unsent-ui','action'=>'transfer','state'=>'held','safe_code'=>'transfer_needs_action','currency'=>'USD','amount'=>'18.00','funding'=>[],'cost'=>[]]);
 DB::table('domains_observation_work')->insert(['server_id'=>$unsent->server_id,'account_fingerprint'=>$unsent->account_fingerprint,
     'domain_id'=>$unsent->id,'generation'=>$unsent->authority_generation,'due_at'=>0,'safe_code'=>'read_failed','tries'=>1]);
 Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unsent->id])->assertSee('Transfer not sent: old registrar needs approval.')
@@ -315,7 +316,7 @@ Auth::setUser($viewer);expect(str_contains((string)DomainFacts::head($active->fr
 // One rule for the request a page names: the one that needs staff, in the head and on the rows alike, and none when nothing does.
 Auth::setUser($staff);
 $request=static fn(string $key,string $state,string $code,array $more=[])=>$active->operations()->create(['server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'account_fingerprint'=>$active->account_fingerprint,
-    'service_id'=>$active->service_id,'authority_generation'=>$active->authority_generation,'operation_key'=>$key,'action'=>'contacts','state'=>$state,'safe_code'=>$code,'currency'=>'USD','amount'=>'0.00','attempt'=>[],'funding'=>[],'cost'=>[],...$more]);
+    'service_id'=>$active->service_id,'authority_generation'=>$active->authority_generation,'operation_key'=>$key,'action'=>'contacts','state'=>$state,'safe_code'=>$code,'currency'=>'USD','amount'=>'0.00','funding'=>[],'cost'=>[],...$more]);
 $headOf=static fn(?int $held=null)=>(string)DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),DomainFacts::for($active->fresh()),$held)['step'];
 $done=$request('done-ui','succeeded','readback_confirmed');
 expect(!str_contains($headOf(),'Check request'),'A finished request is no step for staff');
@@ -331,17 +332,17 @@ ObligationAlerts::record($active->fresh(),'below_cost',$timestamp);
 expect(str_contains($headOf(),'Check request #'.$stuck->id.'<')&&!str_contains((string)$sub($active,'Registrar'),'Check'),'A request to check leads the head over a cost alert: '.$sub($active,'Registrar'));
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertSee('Check request #'.$stuck->id);
 // A change the system tries again by itself is no job, on the page or in the next sweep.
-$claim=['seal'=>'absent','send_state'=>'definitely_unsent','management_claim'=>str_repeat('a',32)];
-$stuck->update(['policy'=>['management'=>['action'=>'contacts']],'attempt'=>$claim,'started_at'=>now()]);
+$stuck->update(['policy'=>['management'=>['action'=>'contacts']]]);
+$tries=array_map(static fn($i)=>new DateTimeImmutable('2026-10-30T00:00:0'.$i.'+00:00'),range(0,4));fixtureManagementDeferrals($stuck,[$tries[0]]);
 expect(str_contains($headOf(),'Check request #'.$second->id.'<'),'The next held request is named once the first clears');
 DB::table('domains_obligation_alerts')->where('operation_id',$second->id)->delete();
 expect(!str_contains($headOf(),'Check request')&&!str_contains((string)$sub($active,'Registrar'),'Check'),'A retry that runs by itself names no request');
 $sweep=static fn(array $ops)=>ObligationAlerts::retained(['domain'=>$active->fresh(),'operations'=>collect($ops)],100);
 same($sweep([]),$sweep([$stuck->fresh()]),'The sweep raises no alert for it');
-$stuck->update(['attempt'=>[...$claim,'management_deferrals'=>array_fill(0,5,'2026-10-30T00:00:00+00:00')]]);
+fixtureManagementDeferrals($stuck,array_slice($tries,1));
 expect(str_contains($headOf(),'Check request #'.$stuck->id.'<'),'When the tries run out the same alert is back');
 DB::table('domains_obligation_alerts')->where('domain_id',$active->id)->delete();
-DB::table('domains_operations')->whereIn('id',[$done->id,$stuck->id,$closed->id,$second->id])->delete();
+fixtureDeleteOperationLedger([$stuck->id]);DB::table('domains_operations')->whereIn('id',[$done->id,$stuck->id,$closed->id,$second->id])->delete();
 Auth::setUser($viewer);
 // Nothing syncs on a domain that has ended, so a stopped sync is no step and has no button.
 ObligationAlerts::record($active->fresh(),'observation_review',$timestamp);
