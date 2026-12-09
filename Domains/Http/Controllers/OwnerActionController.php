@@ -4,15 +4,14 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Http\Controllers;
 use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
-use Paymenter\Extensions\Servers\Domains\Presentation\PrivacyVisibility;
+use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactRecovery, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 /** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
 {
-    // Shown on the auth code page while the code can still be changed.
-    public const CODE_SAVED='Auth code saved.';
+    public const CODE_SAVED=TransferNotice::CODE_SAVED;
     public const ACTIONS=['nameservers','contacts','contact_profile','lock','privacy_enable','privacy_disable','privacy_purchase','privacy_renew','auto_renew_off','auth_code_email','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     public function __construct(private OwnedDomains $owners, private OwnerSetup $setup, private TransferInputs $inputs,
         private DomainManagement $management, private OwnerPorts $ports) {}

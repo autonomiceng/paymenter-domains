@@ -7,6 +7,14 @@ use Paymenter\Extensions\Servers\Domains\Services\TransferPolling;
 /** Customer-safe reason and next step, shared with staff. Staff controls are added by the staff projection. */
 final class TransferNotice
 {
+    // Shown on the auth code page while the code can still be changed, and flashed after a save.
+    public const CODE_SAVED='Auth code saved.';
+    /** The saved auth code line for an owned domain's transfer facts, or null before a code is saved. */
+    public static function saved(array $transfer): ?string
+    {
+        if (!($transfer['received'] ?? false)) { return null; }
+        return ($transfer['open'] ?? false) && !($transfer['paid'] ?? false) ? 'Auth code saved. The transfer starts after the invoice is paid.' : self::CODE_SAVED;
+    }
     public static function title(?string $reason): string
     {
         return match($reason){
