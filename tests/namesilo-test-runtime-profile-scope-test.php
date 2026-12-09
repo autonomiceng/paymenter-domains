@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,CredentialAuthenticator,RegistrationProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,Money,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionPort, AcquisitionPorts, DomainOperations, Installation, LocalAccountEnrollment, OperationClaims, ProfileContactOperations, RegistrationBridge, RegistrationProfiles, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 (new Installation)->install();$installedFixture=true;
@@ -72,7 +73,7 @@ foreach($orders as [$route,$mode,$id]){
     $GLOBALS['profileReply']=static function($command,$p)use($op,$mode,$exchange,$profileGrant,$writer):string {
         same(0,DB::transactionLevel(),'Installed TEST physical send stays outside locks');
         if($command==='contactAdd'){
-            $row=Operation::findOrFail($op->id)->contact_step;same('sealed',$row['state'],'The contact has its own durable seal');
+            same('sealed',ProfileAttempt::load($op->id)->state(),'The contact has its own durable seal');
             expect(!$profileGrant->unconsumed((int)$op->id),'Contact handoff consumes only the contact grant');
             expect($writer->unconsumed((int)$op->id),'Contact handoff preserves the independently armed purchase grant');
             if($mode==='lost'){throw new \RuntimeException('Synthetic lost contact response');}
@@ -94,8 +95,7 @@ foreach($orders as [$route,$mode,$id]){
         expect($writer->unconsumed((int)$op->id),'Contact preparation preserves the purchase grant: '.$mode);
         same($mode==='ok',$profiles->hasProof($op),'Only successful creation and readback retain profile proof');
     });
-    $row=Operation::findOrFail($id)->contact_step;
-    same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain','differentroles'=>null,default=>'created'},$row['state']??null,'Distinct contact outcomes stay distinct');
+    same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain','differentroles'=>null,default=>'created'},ProfileAttempt::load($id)?->state(),'Distinct contact outcomes stay distinct');
     same(match($mode){'unsent','differentroles'=>[],'lost'=>['contactAdd'],default=>['contactAdd','contactList']},$GLOBALS['profilePhysical'],'Only the required contact calls reach the TEST wire');
     same('absent',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Contact work never seals or sends the purchase');
 }

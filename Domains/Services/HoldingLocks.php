@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Native\{HoldingNativeLocks, MoneyLockContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Price, Tld};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, ProfileAttempt};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 
 /** Internal billing/save prefix, joining exactly one caller-owned transaction. Never performs I/O. */
@@ -60,7 +60,10 @@ final class HoldingLocks
         // Reuse the held models after saving an operation. Read its current steps and attempts without repeating the lock prefix.
         $attemptIds = $operations->filter(static fn (Operation $op) => $op->action === 'renew' || ManagementAttempt::applies($op->action))
             ->pluck('id')->map(static fn ($id) => (int) $id)->values()->all();
-        $stampForHeldRows = static function () use ($rows, $identity_source, $invoiceId, $attemptIds): string {
+        $profileIds = $operations->filter(static fn (Operation $op) => ProfileAttempt::applies($op))
+            ->pluck('id')->map(static fn ($id) => (int) $id)->values()->all();
+        $stampForHeldRows = static function () use ($rows, $identity_source, $invoiceId, $attemptIds, $profileIds): string {
+            $profile = OperationAttempts::profileStamp($profileIds);
             return hash('sha256', json_encode([
                 array_map(static fn ($row) => match (true) {
                     $row instanceof Account => $row->authorityStampAttributes(),
@@ -71,6 +74,7 @@ final class HoldingLocks
                 $identity_source,
                 ...($invoiceId !== null ? [['invoice_scope' => $invoiceId]] : []),
                 ...($attemptIds ? [OperationAttempts::stamp($attemptIds)] : []),
+                ...($profile ? [$profile] : []),
             ], JSON_THROW_ON_ERROR));
         };
         $stamp = $stampForHeldRows();

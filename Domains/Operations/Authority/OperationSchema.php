@@ -60,7 +60,6 @@ final class OperationSchema extends TableSchema
                 $t->unsignedBigInteger('window_authority_id')->nullable();
                 $t->dateTime('window_started_at')->nullable();
                 $t->longText('attempt')->nullable();
-                $t->longText('contact_step')->nullable();
                 $t->char('profile_fingerprint', 64)->nullable();
                 $t->unique(['server_id', 'profile_fingerprint'], $t->getTable().'_profile_u');
                 $t->longText('funding')->nullable();

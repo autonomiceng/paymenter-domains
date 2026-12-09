@@ -31,6 +31,18 @@ trait WritesOperationEvidence
         });
     }
 
+    /** An exact readback of the ID a profile reply returned. Each read appends; freshness reads the latest. */
+    public function recordProfileReadback(AttemptToken $token): Transition
+    {
+        self::requireTransaction(); $facts = OperationAttempts::attempt($token, true); $now = $this->clock->now();
+        if (!$facts?->current || !$facts->sealed() || $facts->stepType !== StepKey::profile()->type
+            || (OperationAttempts::evidence($token->operationId, $token->attemptId, 'reply', true)['source'] ?? null) !== 'reply') { return Transition::Stale; }
+        // A second read at the same instant observes the same fact.
+        $this->append($token->operationId, $token->attemptId, ProfileAttempt::READBACK, 'registrar_read', 'verified', [],
+            ProfileAttempt::READBACK.':'.$now->format('U.u'), $now);
+        return Transition::Applied;
+    }
+
     /**
      * One row per authority identity; null when that identity already has evidence. The plain read can miss a row
      * committed after the caller's snapshot, so the unique authority key decides.

@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation
     Money, Query, RequestContext, ResultReason, SendFailure, SendState};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, AcquisitionWindow, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, Transition, WireOutcome, Operations, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, AcquisitionWindow, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, Transition, WireOutcome, Operations, OperationEvent, ProfileAttempt};
 
 /** All financial checks run twice: claim and final seal. No provider callback runs under these locks. */
 final class OperationClaims
@@ -203,7 +203,7 @@ final class OperationClaims
     }
 
     private function recoverUnsent(Operation $op, Domain $domain, Collection $all, InvoiceFunding $funding,
-        Server $server, Account $account, ?array $contact): ?array
+        Server $server, Account $account, ?ProfileAttempt $contact): ?array
     {
         $prior = AcquisitionAttempt::of((int) $op->id, $op->action, true);
         $continuation = AcquisitionResult::continuation($op, true);
@@ -229,7 +229,7 @@ final class OperationClaims
             $admission = $contact === null ? AcquisitionAdmission::WorkerRecovery : AcquisitionAdmission::SavedContactRecovery;
             $outcome = AcquisitionResult::admit($op, $admission, $continuation->revision, $prior->facts->token, $this->clock,
                 fn (\DateTimeImmutable $at) => $this->claimWorker($op, $prior, $digest, $paid, $at, $contact !== null),
-                expectedContact: $contact['claim_key'] ?? null);
+                expectedContact: $contact?->facts->token->claimKey);
             if ($outcome === AcquisitionAdmissionOutcome::Unavailable) {
                 $this->holdRecovered($op, $prior, $window->blockedReason($now), $now);
             }

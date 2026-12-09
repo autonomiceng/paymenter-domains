@@ -1,0 +1,106 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+// Real AE charges a retained renewal through the Domains renewal authority it resolves; only Stripe HTTP is faked.
+require_once dirname(__DIR__).'/Support/reserved-fixtures.php';
+require dirname(__DIR__).'/Support/reconciliation-fixture.php';
+require_once dirname(__DIR__).'/Support/renewal-holding.php';
+require_once dirname(__DIR__).'/Support/ae-pair-clock.php';
+$GLOBALS['pairedAeClock'] = $clock;
+require dirname(__DIR__).'/Support/ae-pair.php';
+use App\Models\{BillingAgreement, Gateway};
+use Illuminate\Support\Facades\{Exceptions, Http, Mail, Queue};
+use Paymenter\Extensions\Gateways\AeStripe\DomainsRenewal;
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
+use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, NativeDomainGuard, OwnerAutoRenew};
+$nativeSuccessful = false;
+Queue::fake(); Mail::fake(); $reports = Exceptions::fake();
+$user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']);
+$intents = $sent = []; $onCreate = null;
+Http::swap(new class extends Illuminate\Http\Client\Factory { protected function newPendingRequest(){return parent::newPendingRequest()->setHandler(static fn()=>throw new RuntimeException('Unexpected provider transport'));} });
+Http::fake(function ($request) use (&$intents, &$sent, &$onCreate) {
+    $path = parse_url($request->url(), PHP_URL_PATH); $data = $request->data(); $post = $request->method() === 'POST';
+    if ($post && $path === '/v1/payment_intents') {
+        $id = 'pi_fixture'.(count($intents) + 1); $sent[] = 'create';
+        $intents[$id] = ['id'=>$id, 'object'=>'payment_intent', 'status'=>'requires_confirmation', 'amount'=>(int) $data['amount'], 'amount_received'=>0,
+            'currency'=>strtolower($data['currency']), 'customer'=>$data['customer'], 'payment_method'=>$data['payment_method'],
+            'confirmation_method'=>'manual', 'metadata'=>$data['metadata'], 'last_payment_error'=>null];
+        if ($onCreate) { $hook = $onCreate; $onCreate = null; $hook(); }
+        return Http::response($intents[$id]);
+    }
+    if (preg_match('#^/v1/payment_intents/(pi_fixture\d+)(?:/(confirm|cancel))?$#D', $path, $match) && isset($intents[$match[1]])) {
+        $intent = &$intents[$match[1]];
+        if ($post && ($match[2] ?? '') === 'confirm') {
+            // Every confirm is a definite decline, so the renewal keeps a waiting retry.
+            $sent[] = 'confirm';
+            $intent = ['status'=>'requires_payment_method', 'last_payment_error'=>['type'=>'card_error', 'code'=>'card_declined', 'decline_code'=>'generic_decline']] + $intent;
+        } elseif ($post && ($match[2] ?? '') === 'cancel') { $sent[] = 'cancel'; $intent = ['status'=>'canceled'] + $intent; }
+        elseif ($post) { throw new RuntimeException('Unexpected Stripe fixture write'); }
+        return Http::response($intent);
+    }
+    if (!$post && str_starts_with($path, '/v1/payment_methods/')) { return Http::response(['id'=>basename($path), 'object'=>'payment_method', 'customer'=>'cus_fixture']); }
+    throw new RuntimeException('Unexpected Stripe fixture request');
+});
+$guard = new NativeDomainGuard(new HolderPricing($prices), $clock); $guard->boot();
+app()->instance(Clock::class, $clock); app()->instance(AccountBindings::class, $bindings);
+$billing = new DomainBilling($bindings, $guard, $clock, catalogue: $GLOBALS['caps'] ?? null);
+foreach (['domains_billing_enabled', 'domains_manual_renewals_enabled'] as $key) {
+    $product->server->settings()->updateOrCreate(['key'=>$key], ['value'=>true, 'type'=>'boolean']);
+}
+$agreement = BillingAgreement::create(['user_id'=>$user->id, 'gateway_id'=>Gateway::where('extension', 'AeStripe')->sole()->id,
+    'name'=>'Synthetic card', 'external_reference'=>'pm_fixture']);
+$acquire = reusableRenewalHolding(static function (string $name) use ($prepare, $reconcile): array {
+    [$purchase, $binding] = $prepare($name);
+    return [$reconcile->run($purchase->id), $binding];
+}, $clock, $ports, $offers, $prices, $user);
+[$original] = $acquire(placeholderComFixtureName('paired-renewal-placeholder.com'));
+$domain = $original->domain()->firstOrFail(); $service = $domain->service;
+$service->update(['billing_agreement_id'=>$agreement->id]);
+$clock->instant = new DateTimeImmutable('2027-09-27T12:00:00Z');
+\Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
+$owner = new OwnerAutoRenew($clock);
+
+// The binding Domains publishes at registration is the authority AE resolves; without it AE starts nothing.
+expect(app()->bound(RenewalAuthority::class) && app(RenewalAuthority::class) instanceof AutoPayAuthorization, 'Domains binds its renewal authority');
+$invoice = $billing->invoice($domain->id);
+$key = 'ae_stripe_checkout_'.$invoice->id;
+$attempt = static fn (): ?array => json_decode($user->properties()->where('key', $key)->value('value') ?? 'null', true);
+$context = app(RenewalAuthority::class)->renewalAutoPayContext($invoice->id);
+expect(is_array($context), 'The issued renewal is eligible for Auto Pay');
+// AE reads the fixture clock (ae-pair-clock.php), so the cutoff is compared at the fixture's time on every run date.
+expect($context['cutoff'] > pairedAeTime(), 'The renewal is inside its cutoff at the fixture time');
+same($context, $attempt()['renewal']['domains'] ?? null, 'AE froze the bound authority context on its attempt');
+same([['create', 'confirm'], 'pending', 'waiting', 0], [$sent, $invoice->fresh()->status, $attempt()['renewal']['state'], $attempt()['renewal']['retries']],
+    'The locked recheck allowed exactly one confirm; its decline waits for a retry');
+same([['state'=>'existing_invoice', 'invoice_url'=>route('invoices.show', $invoice)], null], DomainsRenewal::calendar($service, []),
+    'AE shows the issued invoice as the renewal calendar');
+same([], $reports->reported(), 'The first charge reports nothing');
+
+// Each retry scan below runs with the waiting retry due.
+$scan = static function () use ($user, $key, $attempt, $gateway, &$sent): array {
+    $due = $attempt(); $due['renewal']['next_at'] = pairedAeTime() - 1;
+    $user->properties()->where('key', $key)->update(['value'=>json_encode($due, JSON_THROW_ON_ERROR)]);
+    $sent = []; $gateway->retryChargeAttempts(); return $due['renewal'];
+};
+$owner->set($user, $domain->id, false);
+$due = $scan();
+same([[], $due, []], [$sent, $attempt()['renewal'], $reports->reported()], 'Auto-renew Off: the due retry sends nothing and keeps the waiting attempt');
+$owner->set($user, $domain->id, true);
+
+app()->offsetUnset(RenewalAuthority::class);
+$due = $scan();
+same([[], $due], [$sent, $attempt()['renewal']], 'Unbound authority: the due retry starts no attempt and keeps the schedule');
+same([LogicException::class], array_map(get_class(...), $reports->reported()), 'The missing authority is reported once');
+
+app()->bind(RenewalAuthority::class, AutoPayAuthorization::class);
+$scan();
+same([['create', 'confirm'], 1, 'waiting', 1], [$sent, $attempt()['renewal']['retries'], $attempt()['renewal']['state'], count($reports->reported())],
+    'Rebound authority: the due retry confirms once');
+// Auto-renew turned Off after AE reserves the retry: its recheck under the payment lock refuses the confirm.
+$onCreate = static fn () => $owner->set($user, $domain->id, false);
+$scan();
+same([['create', 'cancel'], 'stopped', 1, 1], [$sent, $attempt()['renewal']['state'] ?? null, $attempt()['renewal']['retries'] ?? null, count($reports->reported())],
+    'A revocation before confirm cancels the reserved retry without a confirm');
+echo "paired case: renewal authority context, recheck, calendar, Auto-renew Off and unbound\n";
+$nativeSuccessful = true;

@@ -5,6 +5,7 @@ require __DIR__.'/Support/namesilo-registration-base.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\RegistrationTransport;
 use Paymenter\Extensions\Servers\Domains\Data\{Action, AdmittedOperation, DriverResult, Money, Query, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, PurchaseSendState};
 use Paymenter\Extensions\Servers\Domains\Services\ContactProfileHold;
 use Paymenter\Extensions\Servers\Domains\Services\DomainSummaries;
@@ -45,13 +46,12 @@ same(['held', ContactProfileHold::CODE, null], [$held->state, $held->safe_code, 
 same(PurchaseSendState::Released, $send->state, 'Preflight refusal releases the unsealed purchase worker');
 same(null, $held->acquisitionAttempt()?->reply(), 'No purchase reply is invented on a contact refusal');
 same(['contactAdd', 'contactList'], $registration->calls, 'Contact refusal reaches no purchase');
-$contact = Operation::findOrFail($held->id)->contact_step;
-same('created', $contact['state'], 'Contact ledger retains the received create reply');
+same('created', ProfileAttempt::load($held->id)->state(), 'Contact ledger retains the received create reply');
 
 $registration->mode = '300';
 $makeEngine($binding, $exchange);
 $result = $engine->execute($held->id);
 $assertRetained($result, []);
 same(['contactAdd', 'contactList', 'contactList', 'registerDomain', 'getDomainInfo'], $registration->calls, 'Recovery verifies the saved contact before one purchase');
-same('verified', $held->fresh()->contact_step['state'], 'Recovery verifies the same contact row');
+same('verified', ProfileAttempt::load($held->id)->state(), 'Recovery verifies the same contact attempt');
 $nativeSuccessful=true;echo "Native NameSilo registration scenario passed.\n";

@@ -5,6 +5,7 @@ $fixtureReadyRegistration = true;
 require __DIR__.'/Support/registration-fixture.php';require __DIR__.'/Support/WireLimit.php';
 use Paymenter\Extensions\Servers\Domains\Services\{Runtime,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 PHPUnit\TextUI\Configuration\Registry::init((new PHPUnit\TextUI\CliArguments\Builder)->fromParameters([]),PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration::create());
 $binding=$bindingFor(0);$op=$new(placeholderComFixtureName('capacity-registration-placeholder.com'));$calls=0;$purchases=[];
 $makeEngine($binding,function($origin,$command,$parameters)use(&$calls,&$purchases){$calls++;if($command==='Purchase'){$purchases[]=$parameters['SLD'].'.'.$parameters['TLD'];}$data=match($command){'Purchase'=>'<OrderID>1234</OrderID><ExpirationDate>2027-10-18</ExpirationDate>','GetDNS'=>'<dns>ns1.provider.example</dns><dns>ns2.provider.example</dns>',default=>''};return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done><RRPCode>200</RRPCode>'.$data.'</interface-response>';});
@@ -114,6 +115,6 @@ same(['held','invoice_unpaid',[['contactAdd'],['contactList',['contact_id'=>'101
     'NameSilo readback money refusal retains the created contact and holds payment');
 $note->update(['status'=>'voided']);Illuminate\Support\Facades\Cache::flush();
 $profile=$runRegistration($profile);
-same('verified',Operation::findOrFail($profile->id)->contact_step['state'],'Recovery verifies the saved contact');
+same('verified',ProfileAttempt::load($profile->id)->state(),'Recovery verifies the saved contact');
 same([['contactAdd'],['contactList',['contact_id'=>'101']],['contactList',['contact_id'=>'101']],['registerDomain']],$profileCalls,'Recovery reads the saved ID before the one purchase');
 echo "Installed physical registration capacity refusal and recovery passed.\n";$nativeSuccessful=true;

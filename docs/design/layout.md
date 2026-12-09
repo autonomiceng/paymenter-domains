@@ -46,6 +46,7 @@ today's names in `Services/` unless a folder is given.
 
 - `Admin/`: Filament pages, resources and their presentation adapters. `Admin/Support/` classes that only configure
   Filament (for example `DialogFooter`) stay; classes that decide access or read facts move to Staff subfolders.
+  `Admin/CustomerPage/` holds the panels Domains adds to the native customer page.
 - `Data/`: genuinely shared value types. Feature-owned types move to their feature or a named contract subfolder.
 - `Contracts/`, `Dns/`, `Models/`, `Presentation/`, `Http/`, `Jobs/`, `Mail/`, `Console/`, `Policies/`, `Casts/`,
   `resources/`, `routes/`, `database/`: unchanged.

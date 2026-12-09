@@ -443,8 +443,8 @@ never credit or release the name. Any send, claim/lease, recorded execution (inc
 reference, charge, candidate, unknown attempt field or financial refund blocks recovery. 19 must align
 this refusal contract with its sealed-attempt representation; neither API creates claims/jobs or spends.
 
-`domains_operations.contact_step` retains encrypted contact creation evidence for registration and
-transfer. There is no local profile catalogue or reusable provider-ID input. Exact non-default
+Contact creation for registration and transfer is the operation's `contact_profile` step (sequence 0) in
+the attempt ledger: claim, seal, reply and readback evidence, encrypted. There is no local profile catalogue or reusable provider-ID input. Exact non-default
 readback is required before claiming the unique server/provider fingerprint on the original operation;
 its encrypted account index key survives APP_KEY rotation. Management stages retain their verified
 ID on the existing management operation. Changed contacts require a new provider profile and confirmed
