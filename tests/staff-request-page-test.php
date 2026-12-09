@@ -278,7 +278,7 @@ foreach(['register','transfer','renew','nameservers','contacts','lock','privacy_
     foreach(array_keys(Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::STATES) as $stored){
       foreach($stored==='waiting'?[['safe_code'=>null],['safe_code'=>Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::CODE_WAIT]]:[[]] as $reason){
         $op=$heldOp->fresh()->forceFill(['action'=>$kind,'state'=>$stored,...$reason]);
-        $state=Paymenter\Extensions\Servers\Domains\Services\DomainStates::waitWord($op)??$stored;
+        $state=Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::waitWord($stored,$op->safe_code)??$stored;
         if(!isset(Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::STATES[$state])){continue;}
         foreach(['page'=>RequestFacts::status($op,true,$heldOp->domain)['label'],'rail'=>Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($op,$heldOp->domain,true)['status']['label']] as $where=>$word){
             if($word!==($kind==='register'&&$state==='held'?'Under review':$domainWord($state))){$words[]="$kind $state ($where): request \"$word\", domain \"{$domainWord($state)}\"";}

@@ -49,6 +49,10 @@ final class RequestStatus
         }
         return $state;
     }
+    /** The DomainStatus state a waiting request gives its domain: awaiting_code while a paid transfer waits for its code,
+     * else awaiting_payment. Null when the request is not waiting. */
+    public static function waitWord(?string $state, ?string $code): ?string
+    { return $state !== 'waiting' ? null : (self::readsAs($state, $code) === 'awaiting_code' ? 'awaiting_code' : 'awaiting_payment'); }
     /** The SET key for a state, from this map or, for a state only a domain has, from DomainStatus. Unknown states read Under review. */
     public static function key(?string $state): string
     { return (self::STATES[$state] ?? DomainStatus::STATES[$state] ?? ['under_review'])[0]; }
