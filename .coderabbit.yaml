@@ -36,6 +36,8 @@ reviews:
         two PSL fixtures are deliberate refusal cases that must make zero network exchanges. Tests
         may use production constants the code matches (the IANA bootstrap URL, Enom default nameservers and
         registrar API endpoints). Glue fixtures use public addresses because glue refuses documentation ranges.
+        Apply the stored-schema policy in docs/release-runbook.md (Stored-schema changes before production)
+        when reviewing schema changes and retained-state conversion requirements.
     - path: "NameSilo/**"
       instructions: |
         Paymenter domain registrar extension (Laravel/PHP) for the NameSilo registrar API. Check

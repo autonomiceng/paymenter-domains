@@ -17,17 +17,19 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
  * checkTransferAvailability, getDomainInfo, checkTransferStatus, listOrders, orderDetails, contactList.
  * Fourth argument: extension Clock::now() converted to UTC. No payload or credentials are passed.
  * Published to consumers with mark() and refusedBeforeSend(). Domains still counts and limits Enom TEST sends itself.
- * Both detect only Domains' own Enom refusals (TEST limits, counters and an Enom guard stop). A NameSilo guard stop
- * or any other callback error is not one of them, so they return false.
+ * These methods detect only Domains' own Enom refusals, not NameSilo guard stops or other callback errors alone.
  */
 final class ProviderSendGuard
 {
     public const CONTRACT = 1;
 
-    /** Pass the result to refusedBeforeSend() to also catch a refusal that a caller's error handling replaced. */
+    /** Capture the current Enom refusal generation for refusedBeforeSend(). */
     public static function mark(): int { return EnomTestCalls::refusalGeneration(); }
 
-    /** Domains refused the registrar request before sending: a send limit, setting, counter or guard stop. */
+    /**
+     * Without a mark, true only if the error or one of its causes is an EnomTestCallLimit.
+     * With a mark, any Domains Enom refusal recorded since that mark also counts, whatever error is passed.
+     */
     public static function refusedBeforeSend(\Throwable $error, ?int $mark = null): bool
     { return EnomTestCalls::refusedBy($error) || ($mark !== null && EnomTestCalls::refusedSince($mark)); }
 
