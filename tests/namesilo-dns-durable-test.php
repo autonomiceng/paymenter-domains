@@ -74,7 +74,7 @@ foreach (['first','partial'] as $scenario) {
     if($partial){$management->run($op->id,$driver,RequestOrigin::Background);Cache::flush();}
     $wire->fault='prewire';$management->run($op->id,$driver,RequestOrigin::Background);
     $stuck=$d->operations()->where('action','dns')->where('safe_code','management_definitely_unsent')->sole();$evidence=managementEvidence($stuck);
-    same('sealed',$evidence['seal'],'Unconsumed child retains its original seal');
+    same(true,$stuck->managementAttempt()->sealed(),'Unconsumed child retains its original seal');
     expect(!ManagementProgress::for($d)['dns']['pending'],'Proven-unsent child restores the existing save control');
     $wire->fault='';$ms->route='api';$driver=new DnsManagement($binding,$dnsExchange);Cache::flush();
     $desired=$partial?[$wire->records[0],$add]:[$want,$add];$fresh=$submit($d,$driver,'dns',['records'=>$desired]);

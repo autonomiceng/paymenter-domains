@@ -12,7 +12,7 @@ Operation::updating(static function(Operation $op):void {
         $op->action==='renew' => $op->getOriginal('state')!=='running'&&$op->state==='running',
         AcquisitionAttempt::key($op->action)!==null => $op->isDirty('transition_revision')&&($facts=$op->acquisitionAttemptFacts())?->sealed()
             && $facts->operationRevision===$op->transition_revision,
-        default => $op->managementAttempt()?->sealed() ?? false,
+        default => false,
     };
     if($sealing){
         expect($GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact durable reservation must exist before engine seal is saved');
