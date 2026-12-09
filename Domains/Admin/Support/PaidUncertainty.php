@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource;
 use Paymenter\Extensions\Servers\Domains\Services\AccountSpendingHolds;
 use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility, State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** Read-only projection, never a settlement or spending-release authority. */
 final class PaidUncertainty
 {
@@ -82,6 +83,7 @@ final class PaidUncertainty
         // The oldest held request per account decides Delayed: one bounded read of the rows already found.
         $firstOps = Operation::whereKey($held->values()->map(fn($id)=>(int)$id)->all())->get()->keyBy('server_id');
         Operation::loadAcquisitionAttempts($firstOps);
+        $renewals = RenewalAttempt::loaded($firstOps);
         $out=[];
         foreach ($held as $id=>$oldest) {
             $review=$reviews->get($id);
@@ -90,17 +92,18 @@ final class PaidUncertainty
             [$label,$url,$until]=$count===1
                 ? ['Check request #'.$first,DomainFacts::requestUrl(['request'=>$first]),'it is checked']
                 : ['Check '.$count.' requests',RegistrarFacts::requestsUrl((int)$id,[],paidUncertainty:true),'they are checked'];
-            $out[]=['server_id'=>(int)$id,'label'=>$label,'url'=>$url,'until'=>$until,'name'=>(string)($names->get($id) ?: 'this registrar account'),'count'=>$count,'state'=>($op=$firstOps->get($id)) !== null && self::waitState($op) === State::Delayed ? State::Delayed : State::Checking];
+            $out[]=['server_id'=>(int)$id,'label'=>$label,'url'=>$url,'until'=>$until,'name'=>(string)($names->get($id) ?: 'this registrar account'),'count'=>$count,'state'=>($op=$firstOps->get($id)) !== null && self::waitState($op, $renewals[$op->id] ?? null) === State::Delayed ? State::Delayed : State::Checking];
         }
         return $out;
     }
     /** Read-only urgency. Transfers have their accepted seven-day wait; other sends use their execution lease.
-     * An absent start time grants no invented deadline. The link still opens the requests staff can check. */
-    public static function waitState(Operation $op): State
+     * An absent start time grants no invented deadline. The link still opens the requests staff can check.
+     * A list passes each renewal's attempt facts from one RenewalAttempt::loaded() read; without them a renewal reads its own. */
+    public static function waitState(Operation $op, ?RenewalAttempt $renewal = null): State
     {
         $now = app(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class)->now()->getTimestamp();
-        $start = StaffReviewHistory::startedAt($op)?->getTimestamp();
-        $worker = Operations::worker($op);
+        $start = StaffReviewHistory::startedAt($op, $renewal)?->getTimestamp();
+        $worker = Operations::worker($op, $renewal?->attempt());
         $deadline = $op->action === 'transfer'
             ? \Paymenter\Extensions\Servers\Domains\Services\TransferPolling::deadline($op)
             : (($worker ? Operations::workerUntil($worker)->getTimestamp() : null) ?? ($start === null ? null : $start + \Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::LEASE_SECONDS));
