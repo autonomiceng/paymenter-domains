@@ -43,6 +43,13 @@ trait WritesOperationEvidence
         return Transition::Applied;
     }
 
+    /** Contact recovery history: each readmission and the one disposition are appended once and never rewritten. */
+    public function recordContact(int $operationId, string $kind, array $entry, string $identity): bool
+    {
+        self::requireTransaction();
+        return $this->append($operationId, null, $kind, 'local', 'recorded', $entry, $identity) !== null;
+    }
+
     /**
      * One row per authority identity; null when that identity already has evidence. The plain read can miss a row
      * committed after the caller's snapshot, so the unique authority key decides.

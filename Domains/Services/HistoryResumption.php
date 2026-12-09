@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, HistoryScan};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -15,7 +16,7 @@ final class HistoryResumption
     public static function apply(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): bool
     {
         if (($policy = self::policy($op, $attempt, $now)) === null) { return false; }
-        $op->update(['policy' => $policy]); return true;
+        Operations::apply($op, OperationEvent::Note, ['policy' => $policy]); return true;
     }
     public static function policy(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): ?array
     {

@@ -51,7 +51,7 @@ foreach(['ok','unsent','lost','readfail','cap'] as $case){
         $raw=DB::table('domains_operation_evidence')->where('operation_id',$row->id)->pluck('evidence')->implode('|');
         expect(!str_contains($raw,'contact_id')&&!str_contains($raw,ProfileAttempt::load($row->id)->providerId)&&!isset($row->toArray()['profile_fingerprint']),'Profile identity/evidence encrypted and hidden');
         $row->refresh();commerceReject(fn()=>$row->delete());
-        $row->refresh();commerceReject(fn()=>$row->update(['profile_fingerprint'=>null]));
+        $row->refresh();commerceReject(fn()=>operationWrite($row,['profile_fingerprint'=>null]));
         $other=clone $op;$other->payload=[...$op->payload,'privacy'=>true];expect(!$profiles->hasProof($other),'Payload cannot adopt another profile proof');
         $other=clone $op;$other->server_id++;expect(!$profiles->hasProof($other),'Another server cannot adopt the retained handle');
         $other=clone $op;$other->account_fingerprint=str_repeat('0',64);expect(!$profiles->hasProof($other),'Another account cannot adopt the retained handle');

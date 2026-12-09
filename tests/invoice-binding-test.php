@@ -57,10 +57,10 @@ try {
     $legacyCiphertext = $op->fresh()->getRawOriginal('policy');
     $rebind();
     same($legacyCiphertext, $op->fresh()->getRawOriginal('policy'), 'Exact legacy checkout copy still binds without rewriting');
-    commerceReject(static fn () => $op->fresh()->update(['policy' => [...$legacyCheckoutPolicy, 'seller_revision' => 8]]));
-    commerceReject(static fn () => $op->fresh()->update(['policy' => array_diff_key($legacyCheckoutPolicy, ['seller_revision' => true])]));
+    commerceReject(static fn () => operationWrite($op->fresh(), ['policy' => [...$legacyCheckoutPolicy, 'seller_revision' => 8]]));
+    commerceReject(static fn () => operationWrite($op->fresh(), ['policy' => array_diff_key($legacyCheckoutPolicy, ['seller_revision' => true])]));
     same($legacyCiphertext, $op->fresh()->getRawOriginal('policy'), 'Refused seller revision edits preserve the legacy policy');
-    commerceReject(static fn () => $op->fresh()->update(['policy' => $digestPolicy]));
+    commerceReject(static fn () => operationWrite($op->fresh(), ['policy' => $digestPolicy]));
     foreach ([
         $legacyPolicy,
         [...$legacyPolicy, 'checkout' => 'invalid'],
@@ -76,14 +76,14 @@ try {
 } finally {
     DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $raw->policy]);
 }
-commerceReject(static fn () => $op->replicate()->fill(['policy' => [...$digestPolicy, 'checkout' => null]])->save());
+commerceReject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::issue([...$op->replicate()->only(['domain_id', 'service_id', 'server_id', 'registrar_key', 'action', 'currency']), 'state' => 'queued', 'policy' => [...$digestPolicy, 'checkout' => null]]));
 DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at' => '2031-01-01']);
 Event::dispatch(new App\Events\InvoiceItem\Created($item));
 same('Domain registration: three-placeholder.com (3 years, Oct 18, 2026 to Oct 18, 2029)', $item->fresh()->description, 'Provider expiry never rewrites registration dates');
 DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at' => null]);
 // Binding/checkout facts cannot be changed through ordinary model saves.
 foreach (['term' => 1, 'amount' => '1.00', 'currency' => 'EUR', 'invoice_item_id' => 999, 'operation_key' => 'forged'] as $key => $value) {
-    commerceReject(static fn () => $op->fresh()->fill([$key => $value])->save());
+    commerceReject(static fn () => operationWrite($op->fresh(), [$key => $value]));
 }
 // Nested checkout and cost evidence is frozen, including removal of an existing key.
 foreach (['policy' => [CheckoutEvidence::DIGEST, 'price'], 'cost' => ['estimated', 'currency', 'unit']] as $field => $keys) {
@@ -92,12 +92,12 @@ foreach (['policy' => [CheckoutEvidence::DIGEST, 'price'], 'cost' => ['estimated
         foreach (['change', 'remove'] as $mutation) {
             $changed = $saved;
             if ($mutation === 'remove') { unset($changed[$key]); } else { $changed[$key] = 'changed'; }
-            commerceReject(static fn () => $op->fresh()->fill([$field => $changed])->save());
+            commerceReject(static fn () => operationWrite($op->fresh(), [$field => $changed]));
             same($saved, $op->fresh()->$field, 'Refused nested operation evidence stays unchanged');
         }
     }
 }
-commerceReject(static fn () => $op->fresh()->update(['policy' => [...$digestPolicy, 'checkout' => $frozenCheckout]]));
+commerceReject(static fn () => operationWrite($op->fresh(), ['policy' => [...$digestPolicy, 'checkout' => $frozenCheckout]]));
 $snapshot = $domain->fresh()->snapshot;
 foreach (['change', 'remove'] as $mutation) {
     $changed = $snapshot;

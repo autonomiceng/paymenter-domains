@@ -158,7 +158,7 @@ final readonly class RenewalCompletion
             $policy=$op->policy;$history=$policy['renewal_resumptions']??[];
             $policy['renewal_resumptions']=[...$history,['prior_polls'=>$policy['renewal_polls']??0,'at'=>$this->clock->now()->format(DATE_ATOM)]];
             $policy['renewal_polls']=0;$policy['renewal_execution']=['staff_alert'=>true,'reason'=>'resumed','refundable_later'=>false];
-            $op->update(['policy'=>$policy]);RegistrarCheck::resumed($op,$this->clock->now()->getTimestamp());$review->record($l);return $op;
+            Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);RegistrarCheck::resumed($op,$this->clock->now()->getTimestamp());$review->record($l);return $op;
         });
     }
     /** Captured financial proof needs review; an audited resume permits one fresh bounded observation. */

@@ -121,10 +121,10 @@ $delete = (new ReflectionMethod($invoicePage, 'getHeaderActions'))->invoke($invo
 $delete->record($renewal);
 commerceReject(fn () => $delete->evaluate($delete->getActionFunction()));
 expect(Invoice::whereKey($renewal->id)->exists(), 'Actual native delete action retains issued invoice');
-commerceReject(fn () => $op->update(['term' => 2]));
-commerceReject(fn () => $op->fresh()->update(['base_expires_at' => '2028-10-18']));
-commerceReject(fn () => $op->fresh()->update(['expected_expires_at' => '2031-10-18']));
-commerceReject(fn () => $op->update(['policy' => [...$op->policy, 'calendar' => []]]));
+commerceReject(fn () => operationWrite($op->fresh(), ['term' => 2]));
+commerceReject(fn () => operationWrite($op->fresh(), ['base_expires_at' => '2028-10-18']));
+commerceReject(fn () => operationWrite($op->fresh(), ['expected_expires_at' => '2031-10-18']));
+commerceReject(fn () => operationWrite($op->fresh(), ['policy' => [...$op->policy, 'calendar' => []]]));
 $renewal = $renewal->fresh(); $op = $op->fresh();
 // Payment leaves the renewal paid and unclaimed: no attempt row on any step, no registrar exchange, no terminal record.
 checkedWait(StoredWait::paidUnclaimed($op), fn () => \App\Helpers\ExtensionHelper::addPayment($renewal,null,$renewal->total,'0.00'),

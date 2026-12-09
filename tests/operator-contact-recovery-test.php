@@ -13,6 +13,6 @@ $user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);
 app(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class)->enqueue($automatic->id);
 same('queued',$automatic->fresh()->state,'Valid account details automatically readmit the original registration');
 same($financial,nativeFinancialSnapshot($automatic),'Automatic contact recovery never changes money');
-same('account_automatic',$automatic->fresh()->policy['contact_readmissions'][0]['source']??null,'System recovery is identified in the audit');
+same('account_automatic',ContactRecovery::readmissions($automatic)[0]['source']??null,'System recovery is identified in the audit');
 same(0,$state->writes,'Automatic contact recovery never sends directly');
 $nativeSuccessful=true;

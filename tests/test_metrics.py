@@ -11,14 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 sys.path.insert(0, str(ROOT / 'scripts'))
-from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, wait_checkpoints,
+from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, reset_metrics, wait_checkpoints,
                      wait_sites, without_strings)
 
 # Operation state, reason and revision writes, issue and lease decisions. Operations::apply
 # owns them all; a new site anywhere else must call the owner instead. Counts may only decrease.
 FROZEN_OPERATION_WRITES = {
     'Operations/Authority/Operations.php': {
-        'ORM update safe_code/state': 1, 'ORM update state': 1, 'issue': 1, 'assignment transition_revision': 1,
+        'ORM fill safe_code': 1, 'ORM fill state': 1, 'issue': 1,
         'raw forwarded update': 1, 'ORM forwarded forceFill': 1, 'lease rule': 1,
     },
 }
@@ -64,7 +64,7 @@ FROZEN_WAIT_SITES = {
     'Support/frozen-contact-lifecycle.php': {'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1},
     'Support/hook-attribution.php': {'unchecked operation': 4},
     'Support/installed-fresh.php': {'ledger read': 1},
-    'Support/late-contact-matrix.php': {'input write': 11},
+    'Support/late-contact-matrix.php': {'input write': 9},
     'Support/management-attempts.php': {'ledger read': 2, 'ledger write': 3},
     'Support/mariadb-operation-schema.php': {'ledger read': 5, 'ledger write': 2},
     'Support/mariadb-receipt-lock-order.php': {'ledger read': 1, 'wait literal': 1},
@@ -95,7 +95,7 @@ FROZEN_WAIT_SITES = {
     'Support/staff-transfer.php': {'unchecked run': 1},
     'Support/transfer-completion-enom-fixture.php': {'unchecked execute': 1},
     'Support/transfer-completion-namesilo-fixture.php': {'unchecked execute': 1, 'unchecked run': 1},
-    'Support/transfer-dispatch-fixture.php': {'input write': 1, 'unchecked execute': 3},
+    'Support/transfer-dispatch-fixture.php': {'unchecked execute': 3},
     'Support/transfer-fixture.php': {
         'seed': 1, 'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked submitCode': 1,
     },
@@ -216,7 +216,7 @@ FROZEN_WAIT_SITES = {
     'transfer-dispatch-refusals-test.php': {'unchecked execute': 9, 'unchecked run': 2, 'unchecked submitCode': 1},
     'transfer-input-contacts-test.php': {'unchecked paymentAccepted': 1, 'unchecked submitCode': 1},
     'transfer-inputs-test.php': {
-        'input write': 2, 'unchecked commerceCheckout': 2, 'unchecked paymentAccepted': 5, 'unchecked submitCode': 11,
+        'unchecked commerceCheckout': 2, 'unchecked paymentAccepted': 5, 'unchecked submitCode': 11,
     },
     'transfer-watch-deadline-test.php': {'ledger write': 4},
     'unpaid-hold-test.php': {
@@ -275,11 +275,10 @@ FROZEN_MONEY_WRITES = {
 }
 FROZEN_FUNDING_KEYS = {
     'actor_id', 'allocations', 'amount', 'at', 'attempt_id', 'authorization',
-    'basis', 'bridge_reason', 'claim', 'contact_disposition', 'contact_readmissions',
-    'credit_id', 'credit_minor', 'currency', 'dispute_holds', 'financial_adjustments',
-    'funding', 'generation', 'late_credits', 'operation_key', 'reason',
-    'reconciliation_resumptions', 'refund', 'refund_authorization', 'released',
-    'renewal_replacement', 'seal', 'to', 'waiver_minor', 'waiver_note',
+    'basis', 'bridge_reason', 'claim', 'credit_id', 'credit_minor', 'currency',
+    'dispute_holds', 'financial_adjustments', 'funding', 'generation', 'late_credits',
+    'operation_key', 'reason', 'refund', 'refund_authorization', 'released',
+    'seal', 'to', 'waiver_minor', 'waiver_note',
 }
 MONEY_FIX = 'call the one money posting function once it lands; do not add an exception.'
 
@@ -354,6 +353,12 @@ class MetricsTest(unittest.TestCase):
 
     def test_operation_write_boundary(self):
         self.assertEqual([], operation_write_refusals(ROOT / 'Domains', FROZEN_OPERATION_WRITES))
+
+    def test_one_operation_writer(self):
+        # Operations saves every operation row and checks its invariants; the model registers no save hooks.
+        sources = {path.relative_to(ROOT).as_posix(): path.read_text() for path in sorted((ROOT / 'Domains').rglob('*.php'))}
+        metrics = reset_metrics(sources)
+        self.assertEqual((0, 1), (metrics['Authority/operation save hooks'], metrics['Authority/operation writer files']))
 
     def test_operation_write_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:

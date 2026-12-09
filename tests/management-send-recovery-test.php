@@ -104,6 +104,6 @@ same($before+2,count($state->calls),'Spaced staff check reads beyond a full comp
 same($history,$op->fresh()->managementAttempt()->reads,'The first twenty completed reads stay immutable');
 same('succeeded',$op->fresh()->state,'Staff read can settle the sealed request after the fast limit');
 same(true,ManagementEvidence::resolved($op->fresh(),$d->fresh()),'Latest recovery read supplies completion proof');
-commerceReject(fn()=>$op->fresh()->update(['state'=>'uncertain','completed_at'=>null]));
+commerceReject(fn()=>operationWrite($op->fresh(),['completed_at'=>null]));
 $nativeSuccessful = true;
 echo "Management send seal and paced read recovery: fast bounds, six-hour automatic checks, spaced staff checks and immutable history passed.\n";

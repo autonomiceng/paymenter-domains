@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,Money,RequestContext,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken,Operations,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
 /** One contactAdd on the order's profile step, then read-only recovery by its durably returned ID. Explicit injection only. */
 final class ProfileContactOperations
 {
@@ -140,11 +140,7 @@ final class ProfileContactOperations
         $hash=self::fingerprint($binding,$id);
         if($r->profile_fingerprint===$hash){return;}
         if($r->profile_fingerprint!==null){throw new \DomainException('Profile identity changed.');}
-        try {
-            if(Operation::whereKey($r->id)->whereNull('profile_fingerprint')->toBase()->update(['profile_fingerprint'=>$hash])!==1){throw new \DomainException('Profile identity changed.');}
-        }
-        catch(\Illuminate\Database\QueryException){throw new \DomainException('Contact profile is already assigned.');}
-        $r->profile_fingerprint=$hash;$r->syncOriginalAttribute('profile_fingerprint');
+        Operations::profile($r,$hash);
     }
     private function authority(Operation $op,\Closure $work,?string $stage=null): mixed
     {

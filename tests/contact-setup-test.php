@@ -247,8 +247,7 @@ DB::table('domains_operations')->where('id', $peer->id)->delete(); // fixture-on
 foreach ([['cost' => $held->fresh()->cost + ['execution' => null]],
     ['policy' => $held->fresh()->policy + ['dispatch_attempted_at' => null]], ['provider_order_id' => '123'],
     ['completed_at' => now()], ['funding' => ['refund' => null]], ['state' => 'uncertain'],
-    ['safe_code' => 'different_hold'],
-    ['policy' => $held->fresh()->policy + ['contact_readmissions' => array_fill(0, 10, [])]]] as $changes) {
+    ['safe_code' => 'different_hold']] as $changes) {
     DB::beginTransaction(); ContactSetup::recoveryWrite(static fn () => $held->fresh()->update($changes)); DB::commit();
     contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Reviewed corrected details'));
     // Test-only restore of exact pre-case bytes; no runtime evidence-rewriting API.
@@ -275,7 +274,7 @@ same('queued', $recovered->state, 'Same paid never-sent obligation readmitted, n
 ContactSetup::requireReady($recovered);
 same('2 Updated Street', $recovered->payload['contacts']['tech']['address1'], 'Staff uses OWNER account details');
 same($heldPayload['registry_schema'], $recovered->payload['registry_schema'], 'Registry snapshot preserved');
-same((int) $staff->id, $recovered->policy['contact_readmissions'][0]['actor_id'], 'Recovery actor audited');
+same((int) $staff->id, ContactRecovery::readmissions($recovered)[0]['actor_id'], 'Recovery actor audited');
 same($beforeMoney, serialize([DB::table('invoices')->get(), DB::table('invoice_items')->get(), DB::table('invoice_transactions')->get()]), 'Recovery changes no financial rows');
 contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Repeated recovery refused'));
 // Non-billable contacts can close only as audited never-sent terminal disposition, never refund/replay.
@@ -295,7 +294,7 @@ foreach ([['services', $op->service_id, ['user_id' => $other->id]], ['services',
     DB::table($table)->where('id', $id)->update($before);
 }
 $closed = ContactRecovery::closeUnsent($staff, $manage->id, 'Abandon the unsent contact change');
-same('rejected', $closed->state, 'Terminal disposition retained'); same('non_refundable', $closed->policy['contact_disposition']['financial'], 'Contacts never create credit');
+same('rejected', $closed->state, 'Terminal disposition retained'); same('non_refundable', ContactRecovery::disposition($closed)['financial'], 'Contacts never create credit');
 same('contacts_closed_unsent', $closed->safe_code, 'Explicit terminal proof');
 contactReject(static fn () => ContactRecovery::closeUnsent($staff, $manage->id, 'Duplicate disposition'));
 same($frozenName, $op->domain->fresh()->reservation_name, 'Management disposition never releases holding');

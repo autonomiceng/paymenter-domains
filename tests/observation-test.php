@@ -64,7 +64,7 @@ $clock->instant=$clock->now()->modify('+1 minute');$observer->run($d->id);
 same('readback_confirmed_awaiting_review',$d->fresh()->observation['corrections'][0]['state'],'Readback projection never closes correction');
 same($op->policy['management']['correction_link'],$op->fresh()->managementAttempt()->reads[0]['correction_link'],'Separate append-only progress links original section');
 same($before,$original->fresh()->getAttributes(),'Original corrections retained byte-for-byte');
-$policy=$op->fresh()->policy;$policy['management']['correction_link']['section']='contacts';commerceReject(fn()=>$op->fresh()->update(['policy'=>$policy]));
+$policy=$op->fresh()->policy;$policy['management']['correction_link']['section']='contacts';commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>$policy]));
 // Same-clock legacy requests created A/B but executed B/A project the final physical readback.
 Illuminate\Support\Facades\Cache::flush();$a=$submit($d,$driver,'nameservers',['nameservers'=>['ns5.example.com','ns6.example.com']]);$legacy=$a->fresh()->getAttributes();
 $b=$submit($d,$driver,'nameservers',['nameservers'=>['ns7.example.com','ns8.example.com']]);

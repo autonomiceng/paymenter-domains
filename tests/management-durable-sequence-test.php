@@ -92,7 +92,7 @@ $management->run($op->id,$driver);same([1],$wire->writes,'Ambiguous independent 
 same($op->id,$submit($d,$driver,'dns',['changes'=>[4]])->id,'New intent cannot replace unknown sent work');
 $progress=ManagementProgress::for($d)['dns'];expect(str_contains($progress['text'],'Contact support'),'Unknown child has a support next step');same('warning',$progress['tone'],'Unknown child uses shared warning tone');
 // Freeze evidence cannot be edited after a save.
-try{$p=$op->policy;$p['management']['sequence']['preimage']=[99];$op->update(['policy'=>$p]);throw new LogicException('Mutable preimage');}catch(DomainException){}
+try{$p=$op->policy;$p['management']['sequence']['preimage']=[99];\Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($op->fresh(),\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note,['policy'=>$p]);throw new LogicException('Mutable preimage');}catch(DomainException){}
 [$d,$driver]=$setup('slow-unclaimed');$op=$submit($d,$driver,'dns',$intent);$created=$op->created_at;
 $op->update(['created_at'=>$created->copy()->subSeconds(119)]);
 $reads=$wire->reads;$progress=ManagementProgress::for($d)['dns'];

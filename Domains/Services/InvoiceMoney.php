@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Money\{Native\InvoiceScope, Native\MoneyLockContext, StripeGateway};
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit, Invoice, InvoiceTransaction};
@@ -83,7 +85,7 @@ final class InvoiceMoney
         $note = new \App\Models\AdjustmentNote(['invoice_id'=>$invoice->id,'type'=>'credit','amount'=>PricingRule::decimal(-$minor),
             'description'=>'Waived domain line #'.$op->invoice_item_id,'status'=>\App\Enums\AdjustmentNoteStatus::Active]);
         if (!$note->save()) { throw new OperationRefused(OperationFailure::PaymentReview,'Credit note was not recorded. Review the invoice and retry the closure.'); }
-        $op->update(['funding'=>[...($op->funding??[]),'waiver_note'=>(int)$note->id,'waiver_minor'=>$minor]]);
+        Operations::apply($op, OperationEvent::Note, ['funding'=>[...($op->funding??[]),'waiver_note'=>(int)$note->id,'waiver_minor'=>$minor]]);
         $invoice->adjustmentNotes->push($note);
     }
 

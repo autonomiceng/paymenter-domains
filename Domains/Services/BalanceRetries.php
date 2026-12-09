@@ -82,7 +82,7 @@ final class BalanceRetries
             || in_array($window->origin, [AcquisitionAdmission::TestCapacity->value, AcquisitionAdmission::StaffRelease->value], true)) { return; }
         // A contact step that sent nothing has no balance question; its bounded retries own it (ContactStepRetries).
         if(ContactProfileHold::unsent($op,retry:true)){return;}
-        $op->update(['policy'=>[...$op->policy,'balance_retry'=>BalanceRetry::held($op,$now,null)->admitted($op,$now)->record]]);
+        Operations::apply($op, OperationEvent::Note, ['policy'=>[...$op->policy,'balance_retry'=>BalanceRetry::held($op,$now,null)->admitted($op,$now)->record]]);
         self::held($op,$now);
     }
     /** Retry windows may advance only on locked held-to-queued admission; sent authority is retained. */

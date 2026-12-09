@@ -272,7 +272,7 @@ foreach ($capturedCase === 'captured' ? $chargeCases : [] as $case => [$limit, $
             $changed = $done->policy;
             $changed['captured_charge_observations'][0]['proof']['charge']['amount'] = '1.00';
             try {
-                $op->fresh()->update(['policy' => $changed]);
+                \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($op->fresh(), \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, ['policy' => $changed]);
                 expect(false, 'Retained observation must be protected');
             } catch (DomainException) {}
         }

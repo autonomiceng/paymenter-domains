@@ -35,7 +35,7 @@ same(35, count($observation->calls), 'Bounded covered polls; never a registrar w
 same('poll_limit_reached', $op->fresh()->policy['reconciliation']['reason'], 'Distinct durable limit alert');
 $reconcile->resume($op->id, 'provider_facts_updated'); $observation->fault = '';
 same('succeeded', $reconcile->run($op->id)->state, 'Audited resume permits later decisive observation without replay');
-commerceReject(fn () => $op->fresh()->update(['policy' => [...$op->fresh()->policy, 'reconciliation_resumptions' => []]]));
+commerceReject(fn () => operationWrite($op->fresh(), ['policy' => [...$op->fresh()->policy, 'reconciliation_resumptions' => []]]));
 foreach (['info_missing', 'expiry_missing'] as $missing) {
     [$op] = $prepare(placeholderComFixtureName('retry-'.str_replace('_', '-', $missing).'-placeholder.com'), refreshCatalogue: false); $observation->fault = $missing;
     for ($i = 0; $i < 6; $i++) { $reconcile->run($op->id); }

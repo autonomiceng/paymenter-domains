@@ -104,7 +104,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         same($tx->id,InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole()->id,'Native payment history retained');
         same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('late_retired_payment',$op->funding['refund']['reason'],'Plain retained credit reason');
         same($op->id,$management->run($op->id,$driver)->id,'Retired operation never reopens');same(true,ManagementEvidence::resolved($op,$d),'Retirement remains peer-resolved');same($calls,count($state->calls),'Retirement/payment/credit/retries never call registrar');
-        commerceReject(fn()=>$op->update(['policy'=>array_replace($op->policy,['privacy'=>[]])]));
+        commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>array_replace($op->policy,['privacy'=>[]])]));
     }
     // A native write failure rolls back both credit and once marker; the same staff action can retry.
     [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$payment($op);

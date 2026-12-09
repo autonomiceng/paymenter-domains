@@ -27,7 +27,7 @@ $nexusOp->refresh()->setRelation('domain',$domain);
 ContactSetup::requireReady($nexusOp);
 expect(AcquisitionSetup::ready($nexusOp),'Frozen explicit nexus passes the pre-claim grammar');
 $before=$nexusOp->getRawOriginal();
-commerceReject(fn()=>$nexusOp->update(['payload'=>array_replace($payload,['registry'=>['usnc'=>'C11','usap'=>'P1']])]));
+commerceReject(fn()=>operationWrite($nexusOp->fresh(),['payload'=>array_replace($payload,['registry'=>['usnc'=>'C11','usap'=>'P1']])]));
 $nexusOp->refresh();same($before,$nexusOp->getRawOriginal(),'Ordinary saves cannot replace frozen nexus');
 foreach([[],['usnc'=>'C11'],['usnc'=>'C11','usap'=>'bad'],['usnc'=>'bad','usap'=>'P1'],
     ['usnc'=>11,'usap'=>'P1'],['usnc'=>'C11','usap'=>'P1','extra'=>'value'],null] as $values){

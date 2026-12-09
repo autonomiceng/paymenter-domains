@@ -275,7 +275,7 @@ commerceReject(fn()=>$run($limitRenew,'resume_reads'));
 expect(OperationActions::readLimit($limitRenew->fresh()),'Exhausted renewal remains stopped');
 same([false,false],[$shown($limitRenew,'resume_reads'),$shown($limitRenew,'recheck')],'An exhausted resume budget offers neither status action');
 expect(!in_array(RequestFacts::notice($limitRenew->fresh())['action']??null,['resume_reads','recheck'],true),'Stopped notice offers no unavailable status action');
-commerceReject(fn()=>$limitRenew->fresh()->update(['policy'=>array_diff_key($limitRenew->fresh()->policy,['renewal_resumptions'=>true])]));
+commerceReject(fn()=>operationWrite($limitRenew->fresh(),['policy'=>array_diff_key($limitRenew->fresh()->policy,['renewal_resumptions'=>true])]));
 // An Enom lost reply reads the domain first. The read keeps facts only: no charge, completion or money change.
 [$lost,$binding]=$prepare(placeholderComFixtureName('staff-lost-read-placeholder.com'),'absent');
 $clock->instant=$clock->now()->modify('+25 hours');

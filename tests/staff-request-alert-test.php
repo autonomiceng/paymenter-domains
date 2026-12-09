@@ -43,7 +43,7 @@ $noRequestNotice($op,'Recoverable held request');
 // Acquisition state changes have their own alerts and no management policy.
 [$d,$driver,$plain]=$holding(placeholderComFixtureName('request-alert-acquisition-placeholder.com'));
 expect(!isset($plain->policy['management']),'The acquisition control has no management policy');
-$plain->update(['state'=>'uncertain']);expect($plain->wasChanged('state'),'The control actually changes state');
+$plain=$plain->fresh();\Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($plain,\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Review);expect($plain->wasChanged('state'),'The control actually changes state');
 $noRequestNotice($plain,'Changed acquisition without management policy');
 // An unconfirmed write after its read: Under review.
 [$d,$driver]=$holding(placeholderComFixtureName('request-alert-unknown-placeholder.com'));

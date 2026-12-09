@@ -112,6 +112,10 @@ function seedCommerceCatalogue(AccountBindings $bindings, ?\Paymenter\Extensions
     return $tlds;
 }
 
+/** An operation write through its one writer, as production makes it. */
+function operationWrite(Paymenter\Extensions\Servers\Domains\Models\Operation $op, array $changes = []): bool
+{ return Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($op, Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, $changes); }
+
 function commerceReject(callable $call): void
 {
     try { $call(); $caller=debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,1)[0];expect(false,'Expected commerce refusal at '.basename($caller['file']).':'.$caller['line']); }

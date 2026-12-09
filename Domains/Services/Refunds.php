@@ -51,7 +51,7 @@ final readonly class Refunds
         InvoiceMoney::transfer($op,$l,'late:'.count($op->funding['late_credits']??[]),-$minor,$credit,array_column($payments,'amount_minor','id'));
         $late = ['payments' => $payments, 'amount' => PricingRule::decimal($minor), 'currency' => 'USD', 'to' => 'account_credit',
             'credit_id' => (int) $credit->id, 'at' => $this->clock->now()->format(DATE_ATOM)];
-        $op->update(['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
+        Operations::apply($op, OperationEvent::Note, ['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
         $review?->record($l);
         return ['amount' => $late['amount'], 'currency' => 'USD'];
     }
@@ -137,7 +137,7 @@ final readonly class Refunds
                 catch (\DomainException) { Operations::apply($op, OperationEvent::Hold, ['safe_code' => 'renewal_funding_or_authority']); return; }
                 if ($early) {
                     // Callback and sweep save the same locked observation with the actual terminal receipt list.
-                    $op->update(['policy' => [...$op->policy, 'early_receipt_retirement' => [
+                    Operations::apply($op, OperationEvent::Note, ['policy' => [...$op->policy, 'early_receipt_retirement' => [
                         'issue' => $op->policy['calendar']['issue'], 'at' => $now->format(DATE_ATOM),
                     ]]]);
                 }
@@ -173,7 +173,7 @@ final readonly class Refunds
         InvoiceMoney::transfer($op,$l,'late:'.count($op->funding['late_credits']??[]),-$minor,$credit,array_column($payments,'amount_minor','id'));
             $late = ['payments' => $payments, 'amount' => PricingRule::decimal($minor), 'currency' => 'USD', 'to' => 'account_credit',
                 'credit_id' => (int) $credit->id, 'at' => $this->clock->now()->format(DATE_ATOM)];
-            $op->update(['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
+            Operations::apply($op, OperationEvent::Note, ['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
             RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
             return ['amount' => $late['amount'], 'currency' => 'USD'];
         });

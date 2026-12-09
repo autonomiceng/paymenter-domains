@@ -54,7 +54,7 @@ foreach([0,1]as$i){
     same(null,$late->fresh()->acquisitionAttemptFacts(),'Contact correction does not start a purchase attempt');
     same('held',$late->fresh()->state,'Late contact correction remains held');
     same('transfer_setup_review_required',$late->fresh()->safe_code,'POST commits a staff-review hold');
-    same(1,count($late->fresh()->policy['contact_readmissions']),'POST has one audited readmission');
+    same(1,count(\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($late)),'POST has one audited readmission');
     Illuminate\Support\Facades\Auth::setUser($lateViewer);
     expect(!Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant('release',$late->fresh()),'Late corrected transfer offers no impossible staff release');
     expect(Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::relevant('refund',$late->fresh()),'Late corrected transfer retains explicit credit review');

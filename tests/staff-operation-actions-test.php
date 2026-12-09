@@ -63,7 +63,7 @@ $audit=$op->fresh()->policy['staff_actions'][0]; same($staff->id,$audit['actor_i
 same('held',$audit['before']['state'],'Before retained');same('queued',$audit['after']['state'],'After retained');
 commerceReject(fn()=>$run($op,'release',$key));
 foreach([array_diff_key($op->fresh()->policy,['staff_actions'=>true]),[...$op->fresh()->policy,'staff_actions'=>[]]] as $changed){
-    commerceReject(fn()=>$op->fresh()->update(['policy'=>$changed]));
+    commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>$changed]));
 }
 echo "Release guard passed.\n";
 // Authorized native hold and refund confirmations invoke only the engine refund path.

@@ -62,8 +62,8 @@ foreach([false,true]as$save){
     same(302,$response->getStatusCode(),'Valid inline recovery proceeds');$fixed=$op->fresh();
     same(['queued',null],[$fixed->state,$fixed->safe_code],'Corrected registration enters the existing queue path');
     same('42 Corrected Street',$fixed->payload['contacts']['tech']['address1'],'Whole validated order contact replaces all roles');
-    same(1,count($fixed->policy['contact_readmissions']),'Exactly one audited replacement');
-    same($save,$fixed->policy['contact_readmissions'][0]['saved_account'],'Explicit account choice audited');
+    same(1,count(\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($fixed)),'Exactly one audited replacement');
+    same($save,\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($fixed)[0]['saved_account'],'Explicit account choice audited');
     same($save?'+1.2065550199':'',ContactDetails::collect($user)['registrant']['phone'],'Account changes only with the separate checkbox');
     Queue::assertPushed(RunOperation::class,fn($job)=>$job->operationId===$fixed->id);
     $raw=$fixed->getRawOriginal();$actions->contacts($post($fixed,$contact),$fixed->domain_id);

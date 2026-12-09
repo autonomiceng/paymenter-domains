@@ -163,7 +163,7 @@ same(1, count(DomainRenewalGateway::$calls), 'Neither existing path charges agai
 \Illuminate\Support\Facades\Auth::setUser(staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
 $grants = StaffGrants::current();
 same([$i->fresh()->number ?: 'Proforma #'.$op->invoice_id,'Paid'], [RequestFacts::for($op,$grants)['invoice'],RequestFacts::for($op,$grants)['invoice_state']], 'Staff retain the paid invoice identity and state');
-commerceReject(fn () => $op->fresh()->update(['policy'=>[...$op->policy,'renewal_auto_pay'=>null]]));
+commerceReject(fn () => operationWrite($op->fresh(), ['policy'=>[...$op->policy,'renewal_auto_pay'=>null]]));
 $manual = $holder('manual'); $mi = $billing->invoice($manual->id, $user); $mo = $operation($mi);
 same(null,DomainRenewalGateway::authority()->renewalAutoPayContext($mi->id),'Manual debt grants no collection authority');
 same($mi->id, $billing->invoice($manual->id)->id, 'Scheduled re-fetch cannot charge a manual invoice');

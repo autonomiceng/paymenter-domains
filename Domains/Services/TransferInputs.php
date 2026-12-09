@@ -74,7 +74,7 @@ final class TransferInputs
         unset($payload['epp']);
         self::$clearing = $op;
         try {
-            if (!$op->update(['payload' => $payload, 'policy' => [...($op->policy ?? []), 'code_cleared' => true]])) {
+            if (!Operations::apply($op, OperationEvent::Note, ['payload' => $payload, 'policy' => [...($op->policy ?? []), 'code_cleared' => true]])) {
                 throw new \DomainException('Transfer code could not be cleared.');
             }
         } finally { self::$clearing = null; }
@@ -129,7 +129,7 @@ final class TransferInputs
         if (!array_key_exists('paid_at', $op->policy ?? [])) {
             $at = $op->funding_basis==='complimentary'?$op->created_at->utc()->format(DATE_ATOM):TransferPayments::recover($op, $l, $this->clock->now());
             if ($at === null) { throw new \DomainException('Transfer payment time is unverified.'); }
-            self::write(fn () => $op->update(['policy' => [...($op->policy ?? []), 'paid_at' => $at]]));
+            self::write(fn () => Operations::apply($op, OperationEvent::Note, ['policy' => [...($op->policy ?? []), 'paid_at' => $at]]));
         }
         if (!self::deadline($op, $this->clock->now())) { throw new \DomainException('Transfer payment time is unverified.'); }
     }

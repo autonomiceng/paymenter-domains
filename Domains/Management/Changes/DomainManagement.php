@@ -79,7 +79,7 @@ final class DomainManagement
                 $this->noInflight($op);
                 $driver->requireFrozen($op->action, $op->policy['management']['input'] ?? null, $prepared);
                 GlueRecords::prepared($l['domain'],$records,$this->clock->now());
-                $op->update(['payload' => $prepared]);
+                Operations::apply($op, OperationEvent::Note, ['payload' => $prepared]);
                 return [$this->descriptor($op, $l), HoldingLocks::take($l['domain'], (int)$op->authorized_by)['stamp'], self::evidence($l['domain'])];
             });
             $this->grant = new ManagementGrant($r, $ctx, $driver, $stamp, $seed, $id, $token);
