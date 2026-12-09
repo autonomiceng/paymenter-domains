@@ -4,14 +4,15 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{Operations, OperationEvent};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
 
 /**
  * The one place tests write and read an operation's retained money facts. Builders take facts: the Credit owner, each
  * payment's share (payment id => minor), the AE allocations, a lost dispute's amounts. They write today's stored form, and
- * readers give the same facts back. A test that injects a fault names it here, stores it past the model guards with
- * forge() and puts the saved value back with restore(). Native rows are found through creditKey() and creditRows().
+ * readers give the same facts back, refusing a record that repeats a payment. A check that something stayed unchanged compares
+ * the exact record instead: evidence() or returnRecords(), never the facts. Builders do no money arithmetic: the expected
+ * native credit split is given. A test that injects a fault names it here, stores it past the model guards with forge() and
+ * puts the saved value back with restore(). Native rows are found through creditKey() and creditRows().
  * Tests read and write the stored money evidence through this class only.
  */
 final class MoneyFacts
@@ -43,11 +44,12 @@ final class MoneyFacts
         return (int) \App\Models\Credit::firstOrCreate(['user_id' => $op->domain->user_id, 'currency_code' => 'USD'], ['amount' => '0.00'])->id;
     }
 
-    /** Retain a return built above as the operation's refund. $posted also writes the signed native credit of its local share. */
-    public static function retain(Operation $op, array $return, bool $posted = false): void
+    /** Retain a return built above as the operation's refund. $native (payment id => minor) also writes the signed native credit
+     * the test expects for it, into the return's Credit. */
+    public static function retain(Operation $op, array $return, ?array $native = null): void
     {
         Operations::apply($op, OperationEvent::Note, ['funding' => [...$op->refresh()->receiptFunding(), 'refund' => $return]]);
-        if ($posted) { $split = ReceiptReturns::split($return); MoneyReceiptGateway::local($op, 'refund', -array_sum($split), $split, $return['credit_id']); }
+        if ($native !== null) { MoneyReceiptGateway::local($op, 'refund', -array_sum($native), $native, $return['credit_id']); }
     }
 
     /** Record dispute losses built by loss(), after any already recorded. */
@@ -105,8 +107,16 @@ final class MoneyFacts
         return array_map(static fn (array $r) => ['minor' => $r['credit_minor'], 'credit' => $r['credit_id'] ?? null], $op->receiptFunding()['released'] ?? []);
     }
 
-    /** Every retained money and authority record of this instance, for comparing before and after; read no further into it. */
-    public static function evidence(Operation $op): array { return $op->receiptFunding(); }
+    /** The whole record of this instance as the model reads it, for before and after
+     * comparisons; read no further into it. */
+    public static function evidence(Operation $op): array { return $op->funding ?? []; }
+
+    /** Every retained return exactly as stored, refund first, for before and after comparisons; read no further into it. */
+    public static function returnRecords(Operation $op): array
+    {
+        $f = $op->receiptFunding();
+        return [...array_values(array_intersect_key($f, ['refund' => true])), ...($f['late_credits'] ?? [])];
+    }
 
     /** The stored value, to put back with restore() after a forged fault. */
     public static function stored(Operation $op): ?string
@@ -182,7 +192,12 @@ final class MoneyFacts
             'bridge' => $plan['bridge_minor'] ?? null, 'at' => $plan['at'] ?? null, 'reason' => $plan['reason'] ?? null];
     }
 
-    private static function paid(array $plan): array { return array_column($plan['payments'], 'amount_minor', 'id'); }
+    private static function paid(array $plan): array
+    {
+        $paid = array_column($plan['payments'], 'amount_minor', 'id');
+        if (count($paid) !== count($plan['payments'])) { throw new LogicException('A retained return repeats a payment share.'); }
+        return $paid;
+    }
 
     private static function shares(array $paid): array
     {

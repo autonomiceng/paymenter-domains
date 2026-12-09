@@ -52,11 +52,11 @@ foreach (['register', 'transfer'] as $action) {
         $return = MoneyReceiptGateway::signedCredit($op,'late:0',[$payment['id']=>100]);
         $history['invoice_transactions']=array_values(array_filter($history['invoice_transactions'],fn($row)=>$row['id']!==$return->id));
         foreach (['invoices', 'invoice_items', 'invoice_transactions'] as $table) { same($original[$table], $history[$table], 'Original history unchanged: '.$table); }
-        $late = MoneyFacts::lateReturns($op->fresh()); same(1,count($late),'One retained return');
+        $late = MoneyFacts::returnRecords($op->fresh()); same(1,count(MoneyFacts::lateReturns($op->fresh())),'One retained return');
         $sweep($op); $sweep($op);
         $after = $nativeMoney();
         foreach (['invoices', 'invoice_items', 'invoice_transactions', 'credits'] as $table) { same($settled[$table], $after[$table], 'Replay preserves '.$table); }
-        same($late, MoneyFacts::lateReturns($op->fresh()), 'Replay preserves the exact return record');
+        same($late, MoneyFacts::returnRecords($op->fresh()), 'Replay preserves the exact return record');
         $d = Domain::findOrFail($op->domain_id);
         $results[$action.':'.$path] = [$first, $credit() - $before, $invoice->transactions()->count(), $d->status, DepartureProof::verified($d), $openRepair($op)];
         $expected[$action.':'.$path] = [100, 100, 2, 'departed', true, 0];

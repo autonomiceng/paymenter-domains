@@ -32,7 +32,7 @@ DB::table('domains_operations')->where('id',$peer->id)->update(['invoice_id'=>$k
 $payment=InvoiceTransaction::where('invoice_id',$kept->invoice_id)->sole();
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'5.00']);
 $peer->update(['state'=>'rejected']);MoneyFacts::authorize($peer,'customer_cancelled');
-MoneyFacts::retain($peer,MoneyFacts::card([],[(int)$payment->id=>300],300,$creditId=MoneyFacts::creditOf($peer)),posted:true);
+MoneyFacts::retain($peer,MoneyFacts::card([],[(int)$payment->id=>300],300,$creditId=MoneyFacts::creditOf($peer)),[(int)$payment->id=>300]);
 $record=InvoiceMoney::project((int)$peer->invoice_id);
 same([200,false],[$record['pool'],$record['settled']],'Kept peer retains its share of the invoice');
 $before=$nativeMoney();
@@ -55,7 +55,7 @@ same([ReceiptReturns::REVIEW,false],[ReceiptReturns::summary($peer->fresh()),$or
 $credited=$new('ledger-credit-placeholder.com');$creditPayment=InvoiceTransaction::where('invoice_id',$credited->invoice_id)->sole();
 $creditMinor=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($credited->amount);
 $credited->update(['state'=>'rejected','safe_code'=>'refund_approved']);
-MoneyFacts::retain($credited,MoneyFacts::credit(MoneyFacts::creditOf($credited),[(int)$creditPayment->id=>$creditMinor]),posted:true);
+MoneyFacts::retain($credited,MoneyFacts::credit(MoneyFacts::creditOf($credited),[(int)$creditPayment->id=>$creditMinor]),[(int)$creditPayment->id=>$creditMinor]);
 $creditOrder=static fn()=>OwnedDomains::order($credited->domain->fresh(),$credited->fresh(),Invoice::find($credited->invoice_id));
 same([true,'cancelled'],[isset($creditOrder()['credit']),OwnedDomains::orderStatus(['registration_rejected',null],$credited->domain,$creditOrder())[0]],'Safe account credit stays an ordinary cancellation');
 $stored=MoneyFacts::stored($credited);

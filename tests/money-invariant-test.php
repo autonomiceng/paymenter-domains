@@ -520,7 +520,7 @@ $loss=static function($op,int $lost,string $id)use($receiptGateway,$movement):ar
 $credit=Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'0.00']);
 foreach([0,70,300] as $unused){
     $op=$new('recovery-'.$unused.'-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
-    MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)],$now->format(DATE_ATOM)),posted:true);
+    MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)],$now->format(DATE_ATOM)),[(int)$payment->id=>PricingRule::minor($op->amount)]);
     $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);$entry=$loss($op,300,'synthetic_recovery_'.$unused);
     ReminderSchedules::enroll((int)$op->server_id);
     $before=$balance();$service=DB::table('services')->find($op->service_id);$recovery->recover($entry);
@@ -548,7 +548,7 @@ $op=$new('recovery-shared-placeholder.com');$payment=InvoiceTransaction::where('
 $other=$new('recovery-peer-placeholder.com');
 DB::table('domains_operations')->where('id',$other->id)->update(['invoice_id'=>$op->invoice_id]);$other->refresh();
 $op->update(['state'=>'succeeded']);
-MoneyFacts::retain($other,MoneyFacts::credit($credit->id,[(int)$payment->id=>300]),posted:true);
+MoneyFacts::retain($other,MoneyFacts::credit($credit->id,[(int)$payment->id=>300]),[(int)$payment->id=>300]);
 $credit->refresh()->update(['amount'=>'3.00']);$entry=$loss($op,300,'synthetic_shared');$recovery->recover($entry);
 same(200,$balance(),'Shared receipt recovers $1 once, not once per operation');
 same([],MoneyFacts::losses($op->fresh()),'Kept anchor has no returned credit share');
@@ -586,7 +586,7 @@ foreach([false,true] as $gatewayOwned){
 // A newly observed owed loss inside an existing money transaction uses only the locked helper.
 $op=$new('recovery-fallback-placeholder.com');$entry=$loss($op,100,'synthetic_fallback');
 $payment=InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole();
-MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]),posted:true);
+MoneyFacts::retain($op,MoneyFacts::credit($credit->id,[(int)$payment->id=>PricingRule::minor($op->amount)]),[(int)$payment->id=>PricingRule::minor($op->amount)]);
 $beforeLocks=InvariantReceiptGateway::$ledgerLocks;
 $pageOp=clone $op;$pageOp->forceFill(['state'=>'rejected','action'=>'register','safe_code'=>'refund_approved']);
 same(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW[1],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\OwnedDomains::order(new \Paymenter\Extensions\Servers\Domains\Models\Domain(['status'=>'registration_rejected']),$pageOp,null)['return']??null),'Page ledger includes a lost payment before the account hold exists');
@@ -636,12 +636,12 @@ $sharedLoss=static function(string $name,int $gross,int $lost,int $first,int $un
     $a=$new($name.'-a-placeholder.com');$payment=InvoiceTransaction::where('invoice_id',$a->invoice_id)->sole();
     DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>PricingRule::decimal($gross)]);
     $b=$new($name.'-b-placeholder.com');DB::table('domains_operations')->where('id',$b->id)->update(['invoice_id'=>$a->invoice_id]);
-    MoneyFacts::retain($a,MoneyFacts::credit($credit->id,[(int)$payment->id=>$first]),posted:true);
+    MoneyFacts::retain($a,MoneyFacts::credit($credit->id,[(int)$payment->id=>$first]),[(int)$payment->id=>$first]);
     $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);
     return [$a,$b->fresh(),(int)$payment->id,$loss($a,$lost,'synthetic_'.$name)];
 };
 $later=static function($b,int $pid,int $minor,int $unused)use($credit):void{
-    MoneyFacts::retain($b,MoneyFacts::credit($credit->id,[$pid=>$minor]),posted:true);
+    MoneyFacts::retain($b,MoneyFacts::credit($credit->id,[$pid=>$minor]),[$pid=>$minor]);
     $credit->refresh()->update(['amount'=>PricingRule::decimal($unused)]);
 };
 $owedBy=static fn($op,string $field)=>array_column(MoneyFacts::losses($op->fresh()),$field);

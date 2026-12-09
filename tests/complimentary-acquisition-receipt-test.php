@@ -150,7 +150,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
     same($price ? 'registrar_price_increased' : 'enom_test_call_cap', $held->safe_code, 'The original preflight holds before purchase');
     $before = $credit();
     ExtensionHelper::addPayment($held->invoice_id, null, '1.00');
-    $audit = MoneyFacts::lateReturns($held->fresh());
+    $audit = MoneyFacts::returnRecords($held->fresh());
     same($before + 100, $credit(), 'A stray payment is fully returned before retry: '.$case);
     if ($case === 'funds deadline') {
         fixtureAcquisitionFundsWait($held, $now);
@@ -159,7 +159,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
         if ($held->fresh()->state !== 'rejected') {
             $retryFailures[$case] = $held->fresh()->state;
         }
-        same($audit, MoneyFacts::lateReturns($held->fresh()), 'Closure preserves the receipt return audit');
+        same($audit, MoneyFacts::returnRecords($held->fresh()), 'Closure preserves the receipt return audit');
         continue;
     }
     try {
@@ -183,7 +183,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
         if ($writer->calls !== $sends + 1) {
             $retryFailures[$case] = $sent->safe_code;
         }
-        same($audit, MoneyFacts::lateReturns($sent), 'Retry preserves the receipt return audit');
+        same($audit, MoneyFacts::returnRecords($sent), 'Retry preserves the receipt return audit');
         same($before + 100, $credit(), 'Retry does not credit the payment again');
     } catch (DomainException $e) {
         $retryFailures[$case] = $e->getMessage();
