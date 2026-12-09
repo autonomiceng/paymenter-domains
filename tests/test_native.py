@@ -82,13 +82,16 @@ class NativeGuardTests(unittest.TestCase):
                                '.github/workflows/ci.yml': 'codeload.github.com/Paymenter/Paymenter/tar.gz/'+native.COMMIT}.items():
                 (ae/name).parent.mkdir(parents=True, exist_ok=True); (ae/name).write_text(text)
             (ae/'extension/AeStripe/run.sh').chmod(0o755); root.mkdir()
+            # The fixture repository ignores the caller's Git location, so a hook's GIT_DIR never receives its commit.
+            clean = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
             git = lambda *args: subprocess.run(['git', '-C', str(ae), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
-                                                '-c', 'commit.gpgsign=false', *args], check=True, capture_output=True, text=True).stdout.strip()
+                                                '-c', 'commit.gpgsign=false', *args], check=True, capture_output=True, text=True, env=clean).stdout.strip()
             git('init', '-q'); git('add', '.'); git('commit', '-qm', 'Synthetic AE')
             os.environ.pop('DOMAINS_TEST_AE', None)
             with mock.patch.object(native, 'AE_COMMIT', git('rev-parse', 'HEAD')):
                 with self.assertRaisesRegex(ValueError, r'^Native tests need AE Stripe .*DOMAINS_TEST_AE'): native.ae_source(root)
-                os.environ['DOMAINS_TEST_AE'] = str(ae)
+                # A caller's GIT_DIR, as a Git hook sets, does not redirect the export away from DOMAINS_TEST_AE.
+                os.environ['DOMAINS_TEST_AE'], os.environ['GIT_DIR'] = str(ae), str(root/'caller.git')
                 self.assertEqual(native.ae_source(root), {'ae_sha': native.AE_COMMIT, 'ae_tree': git('rev-parse', 'HEAD:extension/AeStripe'),
                                                           'paymenter_pin': native.COMMIT})
                 (root/'.cache/ae-pair/extension/AeStripe/AeStripe.php').write_text('<?php // changed')
