@@ -109,11 +109,12 @@ final class StaffReviewHistory
     }
     /** When the request's attempt started, read from the ledger: a purchase or change claim (a retry keeps the first claim's
      * time, which can be days before the send) or a renewal's seal. Null before any. */
-    public static function startedAt(Operation $op): ?\DateTimeImmutable
+    public static function startedAt(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeImmutable
     {
         return match (true) {
             AcquisitionAttempt::key((string) $op->action) !== null => $op->acquisitionStart(),
-            $op->action === 'renew' => $op->exists ? OperationAttempts::sealed((int) $op->id, StepKey::renew())?->sealedAt : null,
+            $op->action === 'renew' => $renewal ? $renewal->windowStart()
+                : ($op->exists ? OperationAttempts::sealed((int) $op->id, StepKey::renew())?->sealedAt : null),
             default => $op->managementAttemptFacts()?->claimedAt,
         };
     }

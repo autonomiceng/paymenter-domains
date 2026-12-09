@@ -19,7 +19,7 @@ final class DomainHistory
     /** @return list<Operation|array> */
     public static function entries(Domain $domain): array
     {
-        $rows = self::operationEntries($domain);
+        [$rows, $renewals] = self::operationEntries($domain);
         $holdings=[]; $audits=[];
         try { $holdings=$domain->renewal_policy['staff_holdings']??[]; } catch (\Throwable) {}
         $holdings=is_array($holdings)&&array_is_list($holdings)?array_filter($holdings,'is_array'):[];
@@ -53,12 +53,14 @@ final class DomainHistory
             $rows[]=['__key'=>'departure-'.$i,'__order'=>$i+1,'time'=>(new \DateTimeImmutable())->setTimestamp($read['at']),'event'=>($read['recheck']??false)?'Recheck':'Registrar read',
                 'sub'=>'Not in our registrar account.','status'=>$domain->status==='departed'?null:['label'=>'Under review','tone'=>'warning'],'by'=>'System'];
         }
-        $at=fn(Operation|array $r)=>($r instanceof Operation?self::when($r):$r['time'])?->getTimestamp()??PHP_INT_MIN;
+        // Each row's time is read once, from the renewals' attempt facts already loaded, not on every comparison.
+        $at=array_map(fn(Operation|array $r)=>($r instanceof Operation?self::when($r,$renewals[$r->id]??null):$r['time'])?->getTimestamp()??PHP_INT_MIN,$rows);
         $order=static fn(Operation|array $r)=>$r instanceof Operation?[$r->id,0]:[$r['__request']??0,$r['__order']??0];
-        usort($rows,fn($a,$b)=>($at($b)<=>$at($a))?:($order($b)<=>$order($a)));
-        return $rows;
+        $keys=array_keys($rows);
+        usort($keys,fn($a,$b)=>($at[$b]<=>$at[$a])?:($order($rows[$b])<=>$order($rows[$a])));
+        return array_map(fn($k)=>$rows[$k],$keys);
     }
-    /** @return list<Operation|array> */
+    /** @return array{0:list<Operation|array>,1:array<int,RenewalAttempt>} the rows and the renewals' attempt facts */
     private static function operationEntries(Domain $domain): array
     {
         $rows=DomainQueries::operations($domain)->with('invoice:id,status')->orderByDesc('id')->get()->all();
@@ -105,13 +107,13 @@ final class DomainHistory
                 }
             } catch (\Throwable) { /* Unreadable payment evidence cannot hide the retained request history. */ }
         }
-        return $rows;
+        return [$rows, $renewals];
     }
     public static function ordersOff(Domain $domain): bool
     { return !Account::where('server_id',$domain->server_id)->value('processing_enabled'); }
     /** A request row's time: when it was sent while it waits on the registrar (the request page's Sent row), else when it was created. */
-    public static function when(Operation $op): ?\DateTimeInterface
-    { return StaffReviewHistory::startedAt($op)!==null&&(in_array($op->state,['pending','uncertain'],true)||Operations::worker($op)!==null)?StaffReviewHistory::sentAt($op):$op->created_at; }
+    public static function when(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeInterface
+    { return StaffReviewHistory::startedAt($op,$renewal)!==null&&(in_array($op->state,['pending','uncertain'],true)||Operations::worker($op,$renewal?->attempt())!==null)?StaffReviewHistory::sentAt($op,$renewal):$op->created_at; }
     /** @return array{time:?\DateTimeInterface,event:string,sub:?string,status:?array,by:string} */
     public static function row(Operation|array $entry, Domain $domain, bool $ordersOff): array
     {
