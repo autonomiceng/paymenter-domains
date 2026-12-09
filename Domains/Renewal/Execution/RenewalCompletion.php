@@ -34,7 +34,7 @@ final readonly class RenewalCompletion
             $check->capture($op);
             $financial=CapturedChargeReview::hasProof($op);
             $policy = $op->policy; $policy['renewal_execution'] = ['staff_alert' => true, 'reason' => ($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved', 'refundable_later' => false];
-            if(!$financial){Operations::apply($op, $op->state === 'running' ? OperationEvent::Review : OperationEvent::Note, ['lease_expires_at' => null, 'policy' => $policy]);}
+            if(!$financial){Operations::apply($op, Operations::worker($op) !== null ? OperationEvent::Review : OperationEvent::Note, ['lease_expires_at' => null, 'policy' => $policy]);}
             try {
                 $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true);
                 $attempt = ReconciliationEvidence::attempt($op, $l['domain'], AccountBindings::binding($l['account']));
@@ -178,7 +178,7 @@ final readonly class RenewalCompletion
     }
     private static function eligible(Operation $op, Clock $clock): bool
     {
-        return $op->action === 'renew' && (Operations::claimEnded($op, $clock->now())
-            || in_array($op->state, ['pending', 'uncertain'], true)) && RenewalAttempt::of($op)->sealed();
+        return $op->action === 'renew' && in_array($op->state, ['pending', 'uncertain'], true)
+            && !Operations::claimLive($op, $clock->now()) && RenewalAttempt::of($op)->sealed();
     }
 }

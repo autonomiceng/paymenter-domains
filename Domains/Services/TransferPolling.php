@@ -11,7 +11,7 @@ final class TransferPolling
     public static function applies(Operation $op): bool
     {
         return $op->action==='transfer' && $op->acquisitionAttempt()?->sealed()
-            && in_array($op->state,['pending','uncertain','running'],true);
+            && in_array($op->state,['pending','uncertain'],true);
     }
     public static function ownsObservation(Domain $domain): bool
     {

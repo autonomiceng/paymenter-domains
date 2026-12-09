@@ -61,6 +61,8 @@ final class DomainOperations
             return $expired ? $this->claims->holdUnclaimed($id, 'transfer_setup_review_required') : $route;
         }
         $recover = AcquisitionRetryProof::localRecovery($route, $entry) || ContactProfileHold::forReadmission($route, $entry) !== null;
+        // A worker holds this request: its claim decides whether the lease ended, and nothing new is reserved.
+        if (!$recover && Operations::worker($route) !== null) { $this->claims->claim($id); return Operation::findOrFail($id); }
         if ($this->writer instanceof RegistrationBridge) { $this->writer->checkComposition($this->preflight); }
         if ($this->writer instanceof WriteGate) {
             try {

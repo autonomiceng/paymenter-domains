@@ -72,7 +72,7 @@ final class FundsWaits
     {
         $alerts=Schema::hasTable('domains_obligation_alerts');
         if($alerts){DB::table('domains_obligation_alerts')->where('code','renewal_funds')->whereNull('resolved_at')
-            ->whereIn('operation_id',Operation::select('id')->where('server_id',$a->server_id)->where('action','renew')->whereIn('state',['running','pending','uncertain','succeeded','rejected']))
+            ->whereIn('operation_id',Operation::select('id')->where('server_id',$a->server_id)->where('action','renew')->whereIn('state',['pending','uncertain','succeeded','rejected']))
             ->update(['resolved_at'=>$now->getTimestamp()]);}
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
             ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','waiting']))

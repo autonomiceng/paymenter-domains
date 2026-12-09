@@ -5,12 +5,14 @@ require_once __DIR__.'/Support/stored-waits.php';
 $fixtureRegistrars=['enom'];
 require __DIR__.'/Support/renewal-execution.php';
 require_once __DIR__.'/Support/native-financial-snapshot.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,ObligationAlerts,SiteDnsDefault,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey;
+use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,ManagementEvidence,ObligationAlerts,SiteDnsDefault,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
 
 // The site default differs from the nameservers each registration was sent with, so every holding owes a correction.
@@ -55,14 +57,20 @@ $fixing=new Management($b,static function(string $origin,string $command,array $
     return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
 });
 ObligationAlerts::record($d->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$correction->id);$stages[]=$stage('queued');
+// While the worker's claim is live and not yet sealed, the change is neither idle nor resolved: a save, a peer or the
+// renewal must not retire or step past it.
+$claimed=null;$atClaim=AttemptPhase::arm((int)$correction->id,StepKey::management(),'claim',static function()use($correction,$d,&$claimed):void{
+    $op=$correction->fresh();$claimed=[$op->managementAttempt()?->sealed(),ManagementEvidence::idle($op),ManagementEvidence::resolved($op,$d->fresh())];});
 Cache::flush();checkedAttempt([1,1],fn()=>$management->run($correction->id,$fixing),function()use(&$commands):array{return [count(array_keys($commands,'ModifyNS')),count(array_keys($commands,'GetDNS'))];},
     'The correction is sent once and confirmed by one read back');$stages[]=$stage('confirmed');
+$atClaim->fired('The correction claim before its seal');
+same([false,false,false],$claimed,'A live unsealed management claim is neither idle nor resolved');
 same([get_object_vars($correction->fresh()->managementAttempt()->facts->token)],$sentOn,'The one send went out on the attempt the correction keeps');
 // The correction's own alert row stays open while it moves. Staff see it live while the correction waits; once it is on
 // the wire it is In progress, so the row is not live. It closes the moment the correction is confirmed, with no
 // inspection. The registration's saved review is its below-cost charge, and it stays active throughout.
 $review=ObligationAlerts::ACTIVE;$live=[['operation_review',(int)$correction->id]];
-same(['below_cost',[['queued','queued',$review,$live,true],['sent','running',$review,[],true],['confirmed','succeeded',$review,[],false]]],
+same(['below_cost',[['queued','queued',$review,$live,true],['sent','pending',$review,[],true],['confirmed','succeeded',$review,[],false]]],
     [$registration->fresh()->policy['reconciliation']['reason'],$stages],'A correction closes its own alert on success and never clears a money review');
 
 // The same renewal class with a sealed attempt is an unresolved send, so the correction waits for it.

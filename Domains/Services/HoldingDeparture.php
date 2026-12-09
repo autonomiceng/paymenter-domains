@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money
 use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Staff confirm a suspected departure once. One full money decision closes unpaid renewals, returns paid unsent renewals
  * as account credit, cancels the service and freezes the departure record; any blocking line rolls all of it back. No
  * provider call runs inside; the customer email is reserved inside and handed off once after commit. */
@@ -183,7 +184,7 @@ final class HoldingDeparture
             }
             $generation=$op->authority_generation===$d->authority_generation&&(int)$op->service_id===(int)$d->service_id;
             if($op->state==='succeeded'){$kept[]=$op;continue;}
-            if(!in_array($op->state,[...self::OPEN,...self::TERMINAL],true)){$block(self::AT_REGISTRAR,$invoice,(int)$op->id);continue;}
+            if(!in_array($op->state,[...self::OPEN,...self::TERMINAL],true)||Operations::worker($op)!==null){$block(self::AT_REGISTRAR,$invoice,(int)$op->id);continue;}
             if(in_array($op->state,self::OPEN,true)&&$generation&&RenewalCycles::canRetireUnpaid($op,$l)){$close[]=$op;continue;}
             if(in_array($op->state,self::OPEN,true)&&$generation&&$r!==null&&self::paidUnsent($op,$l)){$credit[]=$op;continue;}
             // Closed earlier with nothing left on its invoice: history, not part of this closure.

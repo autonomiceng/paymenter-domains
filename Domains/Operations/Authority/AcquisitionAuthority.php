@@ -125,7 +125,7 @@ final readonly class AcquisitionAuthority
     {
         if (!FundsWaits::deadlinePassed($continuation->shortfallAt, $now)) { return self::FUNDS_PROCEED; }
         if ($worker === null || $worker->token->operationId !== (int) $op->id
-            || !in_array($op->state, ['running', 'uncertain'], true) || $op->completed_at !== null
+            || (Operations::worker($op) === null && $op->state !== 'uncertain') || $op->completed_at !== null
             || $worker->sealed()
             || !in_array(($send = OperationAttempts::purchaseSend($op, true))->state, [PurchaseSendState::PreSeal, PurchaseSendState::Released], true)
             || $send->latest->token != $worker->token) {
@@ -138,7 +138,7 @@ final readonly class AcquisitionAuthority
     public function expire(Operation $op, ?\DateTimeImmutable $now = null): bool
     {
         $now ??= $this->clock->now();
-        if (!Operations::ended($op->lease_expires_at, $now)) { return false; }
+        if (!Operations::claimEnded($op, $now)) { return false; }
         if (!Operations::expiredClaim($op, $now)) {
             Operations::apply($op, OperationEvent::Expire);
         }

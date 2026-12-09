@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EntryDeadlin
     HoldingLocks, ManagementEvidence, OperationClaims, OwnedDomains, OwnerFormStale, PricingRule, PrivacyRetirement, Runtime,
     RuntimeIneligible, RuntimeReason};
 
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 trait ManagementRequests
 {
     /** Read-only owner affordances use the same current predicates; this grants no request/send authority. $refused says why, when it can: SWITCH_OFF, the id of the request in the way, or the engine's refusal. */
@@ -36,7 +37,7 @@ trait ManagementRequests
         } catch (\Throwable) { return []; }
     }
     private function emailCooling(array $l): bool
-    { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&in_array($op->state,['queued','running','succeeded','uncertain'],true)&&$op->created_at->toDateTimeImmutable()>$this->clock->now()->modify('-10 minutes')); }
+    { return $l['operations']->contains(fn($op)=>$op->action==='auth_code_email'&&(in_array($op->state,['queued','succeeded','uncertain'],true)||Operations::worker($op)!==null)&&$op->created_at->toDateTimeImmutable()>$this->clock->now()->modify('-10 minutes')); }
     public function request(User $actor, int $id, string $action, #[\SensitiveParameter] array $payload, string $nonce,
         ManagementProtocol $driver, string $reason = 'owner_request', ?string $correction = null, ?array $recordIdentity = null, ?string $contactsDigest = null): Operation
     {

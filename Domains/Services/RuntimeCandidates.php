@@ -48,7 +48,9 @@ final class RuntimeCandidates
     public static function handler(Operation $op,\DateTimeImmutable $now,bool $processing,bool $dispatch=false): ?string
     {
         if(!self::inputsReady($op)){return null;}
-        $queued=in_array($op->state,['queued','waiting'],true);
+        // A claimed worker is not new work: its lease, reads and recovery choose the handler, as for a sent request.
+        $worker=Operations::worker($op)!==null;
+        $queued=Operations::unclaimed($op);
         if(isset($op->policy['management'])){
             if($queued||ManagementEvidence::recoverable($op)){return 'management';}
             $handler='management_read';
@@ -63,7 +65,7 @@ final class RuntimeCandidates
             if(TransferPolling::applies($op)){return TransferPolling::due($op,$now->getTimestamp())?'reconciliation':null;}
             $handler='reconciliation';
         }else{return null;}
-        if(!in_array($op->state,['pending','uncertain','running'],true)){return null;}
+        if(!$worker&&!in_array($op->state,['pending','uncertain'],true)){return null;}
         if($handler==='management_read'){
             $attempt=$op->managementAttempt();$n=$attempt?->observations??0;
             $last=$attempt?->lastRead()?->getTimestamp()??0;

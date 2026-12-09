@@ -91,7 +91,7 @@ final class BalanceRetries
         $old=$op->getOriginal('policy')['balance_retry']??null;$next=BalanceRetry::from($op);
         if($old===null){return;}
         if(!$next){throw new \DomainException('System retry authority is retained.');}
-        $firstClaim=$old['claim_key']===null&&$old['request_fingerprint']===null&&$op->getOriginal('state')==='queued'&&$op->state==='running'
+        $firstClaim=$old['claim_key']===null&&$old['request_fingerprint']===null&&$op->getOriginal('state')==='queued'&&$op->state==='queued'&&$op->isDirty('transition_revision')
             &&$op->getRawOriginal('started_at')===null&&$op->getRawOriginal('request_fingerprint')===null
             && $op->acquisitionWorker !== null && $next->record['claim_key'] !== null;
         foreach(['type','operation_key','generation','claim_key','request_fingerprint','held_at'] as $key){

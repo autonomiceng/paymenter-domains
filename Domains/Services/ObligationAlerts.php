@@ -13,6 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Safe durable staff inbox; expiry/account/generation/obligation distinguish once-only alerts. */
 final class ObligationAlerts
 {
@@ -51,7 +52,7 @@ final class ObligationAlerts
     private const REVIEW=['operation_review','held_obligation'];
     /** Request price alerts. RenewalReminders also raises unknown_cost for the current cost, without a request. */
     private const PRICE=['below_cost','unknown_cost'];
-    private const IN_FLIGHT=['queued','running','pending'];
+    private const IN_FLIGHT=['queued','pending'];
     /** Transfers finish within 7 days, and a paid renewal this close to expiry can't wait. */
     private const WAIT_DAYS=7;
     /** Transfer polling backs off to twelve hours, so a full day with no read means reads have stopped. */
@@ -127,9 +128,9 @@ final class ObligationAlerts
             return $raised?self::ACTIVE:self::CLEAR;
         }catch(\Throwable){return self::UNKNOWN;}
     }
-    /** A transfer the registrar took as pending, on its read schedule. While running is stored, a pending request has no worker. */
+    /** A transfer the registrar took as pending, on its read schedule with no worker left. */
     public static function sentTransfer(Operation $op): bool
-    { return $op->action==='transfer'&&$op->state==='pending'; }
+    { return $op->action==='transfer'&&$op->state==='pending'&&\Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::worker($op)===null; }
     /** A sent transfer staff must check: its reads failed, went stale or stopped, or its wait ran out. review(), outdated() and the staff step (StaffDomainStatus) read this one rule. */
     public static function sentTransferReview(Operation $op,Domain $d,int $now):bool
     { return self::sentTransfer($op)&&!self::waiting($op,$d,$now); }
@@ -182,7 +183,7 @@ final class ObligationAlerts
         if(in_array($alert->code,self::REVIEW,true)&&self::sentTransfer($op)){return self::review($op,$operations,$d,app(Clock::class)->now()->getTimestamp())===self::CLEAR;}
         // A refusal before sending (dispatch, balance or claim checks) records a review alert. Once the request is sent and inside the registrar's
         // normal wait it is In progress, so that alert is outdated; an unconfirmed result records a fresh one (retained()).
-        if(in_array($alert->code,self::REVIEW,true)&&in_array($op->state,['running','pending'],true)){try{if(!self::flagged($op,$operations,$d)){return true;}}catch(\Throwable){}}
+        if(in_array($alert->code,self::REVIEW,true)&&($op->state==='pending'||Operations::worker($op)!==null)){try{if(!self::flagged($op,$operations,$d)){return true;}}catch(\Throwable){}}
         // An ended domain whose request provably never went out and whose money is settled has nothing left to check: the order is over.
         if(in_array($alert->code,self::REVIEW,true)&&in_array($d->status,['cancelled','registration_rejected','transfer_rejected'],true)){
             try{if((array_key_exists('refund',$op->funding??[])||$op->funding_basis!=='paid_invoice')&&OperationTerminalProof::safe($op,$d)){return true;}}catch(\Throwable){}

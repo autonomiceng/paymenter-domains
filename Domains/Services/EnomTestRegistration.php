@@ -23,7 +23,7 @@ final class EnomTestRegistration
     public static function recoveryEnabled(AccountBinding $binding): bool
     {
         if(!TestCatalogue::enabled($binding)){return false;}
-        $open=Operation::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->whereIn('state',['pending','uncertain','running']);
+        $open=Operation::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->whereIn('state',['pending','uncertain']);
         // Renewals and purchases read seals from the ledger.
         if(OperationAttempts::sealedMany((clone $open)->where('action','renew')->pluck('id')->all(),StepKey::renew())!==[]){return true;}
         foreach($open->where('action','!=','renew')->cursor() as $op){

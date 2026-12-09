@@ -27,7 +27,7 @@ foreach (['sealed', 'expired'] as $mode) {
     $op = $new(reservedFixtureName($mode.'.example.com'));
     if ($mode === 'sealed') { $op = $engine->execute($op->id); }
     else { [$claimed] = $claims->claim($op->id); $clock->instant = $clock->now()->modify('+361 seconds'); $op = $claims->finish($claimed); }
-    $expected = $mode === 'sealed' ? ['uncertain', 'reconciliation_required', 'sealed'] : ['running', null, 'absent'];
+    $expected = $mode === 'sealed' ? ['uncertain', 'reconciliation_required', 'sealed'] : ['queued', null, 'absent'];
     same($expected, [$op->state, $op->safe_code, ($op->acquisitionAttempt()?->attempt() ?? [])['seal']], $mode.' worker is still awaiting the next job');
     commerceReject(fn () => OperationTerminalProof::encode($claims, $op->id));
     commerceReject(fn () => DomainReservations::releaseTerminal($op->domain->domain));

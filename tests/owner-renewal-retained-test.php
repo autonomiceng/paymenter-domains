@@ -93,7 +93,7 @@ foreach(['processing','succeeded','failed'] as $paymentState){
     $unchanged=$ledger();same(['invoice'=>route('invoices.show',$invoice),...($paymentState==='failed'?['declined'=>true]:[])],$owners->present($d->fresh())->renewNow,'Pending invoice remains payable with partial or unsettled payment: '.$paymentState);
     same($unchanged,$ledger(),'Payment presentation preserves evidence: '.$paymentState);DB::table('invoice_transactions')->where('id',$id)->delete();
 }
-foreach(['queued','running','pending','uncertain'] as $operationState){
+foreach(['queued','pending','uncertain'] as $operationState){
     DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$operationState]);
     same(['status'=>'review'],$owners->present($d->fresh())->renewNow,'Pending debt without payment-wait state shows review: '.$operationState);
 }

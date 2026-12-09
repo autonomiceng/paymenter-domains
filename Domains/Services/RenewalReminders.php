@@ -29,7 +29,7 @@ final class RenewalReminders
         if($retail===null||PricingRule::minor($retail)<=0){$alert('unknown_price');$unknown=true;}
         if(isset($l['offer']) ? $l['offer']['cost'] === null : (!$rate||$rate->wholesale===null||!$rate->fresh_until||!$rate->observed_at||$rate->observed_at>$now)){$alert('unknown_cost');}
         if($op&&in_array($op->state,['held','uncertain'],true)){$alert('held_obligation',(int)$op->id);if(!$expired){return null;}}
-        if(!$expired&&$op&&in_array($op->state,['queued','running','pending','succeeded'],true)){return null;}
+        if(!$expired&&$op&&in_array($op->state,['queued','pending','succeeded'],true)){return null;}
         $settings=$l['settings']->pluck('value','key');
         // Billing refuses an unproven import, so the missing invoice is expected: staff see why instead.
         $unproven=AdoptionRenewalEligibility::unproven($d);

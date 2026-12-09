@@ -210,7 +210,7 @@ final readonly class AcquisitionAttempt
     }
     public static function lockedClaim(Operation $a, Operation $b): ?AttemptFacts
     {
-        return $a->state === 'running' && $b->state === 'running' && $a->transition_revision === $b->transition_revision
+        return $a->state === $b->state && $a->transition_revision === $b->transition_revision && Operations::worker($a) !== null
             ? self::lockedWorker($a, $b) : null;
     }
     public static function sameWorker(Operation $a, Operation $b): bool

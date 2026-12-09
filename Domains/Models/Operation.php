@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, Operations, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
 
 class Operation extends Model
@@ -211,7 +211,7 @@ class Operation extends Model
     {
         return Attribute::get(function ($value, array $row) {
             $acquisition = $this->acquisitionRow($row);
-            $start = $acquisition ? $acquisition['start'] : ($this->currentManagementFacts()?->claimedAt ?? $value);
+            $start = $acquisition ? $acquisition['start'] : ($this->managementAttemptFacts()?->claimedAt ?? $value);
             return $start === null ? null : $this->asDateTime($start)->toImmutable();
         })->withoutObjectCaching();
     }
@@ -224,10 +224,10 @@ class Operation extends Model
     protected function leaseExpiresAt(): Attribute
     {
         return Attribute::get(function ($value, array $row) {
-            $facts = $this->acquisitionRow($row)['facts'] ?? $this->currentManagementFacts();
+            $facts = $this->acquisitionRow($row)['facts'] ?? $this->managementAttemptFacts();
             if (!$facts) { return $value === null ? null : $this->asDateTime($value)->toImmutable(); }
-            return ($row['state'] ?? null) === 'running' && $facts->current && $facts->claimUntil !== null
-                ? $this->asDateTime($facts->claimUntil)->toImmutable() : null;
+            $worker = Operations::worker($this);
+            return $worker ? $this->asDateTime($worker->claimUntil)->toImmutable() : null;
         })->withoutObjectCaching();
     }
 

@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{NativeCancellation, Obligatio
 final class StaffDomainInputs
 {
     /** Renewal request states that still have a next step. */
-    private const OPEN_RENEWAL=['waiting','queued','running','pending','held','uncertain'];
+    private const OPEN_RENEWAL=['waiting','queued','pending','held','uncertain'];
     /** @param iterable<Domain> $domains
      * @param ?array $ordersOff an OperationQueries::ordersOffAccounts() snapshot, shared with the list's Status filter. Null reads it when a row needs it.
      * @return array<int,array{alerts:list<array{code:string,request:?int,failed:bool}>,late:bool,renewal:?Operation,off:?bool,invoice:?Invoice,closed:bool,waiting:?Operation,orders_off:bool,accounts:?array}> by domain id.

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 /**
  * What happened to an operation. Operations::apply reads the stored states each event may leave and enter.
- * States are today's stored names; a later change renames them without changing these events.
+ * A claim is not a state: the claimed worker's attempt is on the ledger (Operations::worker) and the request stays queued.
  */
 enum OperationEvent: string
 {
@@ -17,9 +17,9 @@ enum OperationEvent: string
     case EditInputs = 'edit_inputs';
     /** A hold or a wait ends and the work is ready. */
     case Release = 'release';
-    /** A worker claims the work. A renewal claim keeps its state and advances the revision. */
+    /** A worker claims the work on the ledger. The request is queued, and the claim advances the revision. */
     case Claim = 'claim';
-    /** The claimed worker seals the send. */
+    /** The claimed worker seals the send. From here the request is possibly sent and pending. */
     case Seal = 'seal';
     /** Work stops before a send, or a send is proven to have stopped. */
     case Hold = 'hold';
@@ -29,7 +29,7 @@ enum OperationEvent: string
     case Check = 'check';
     /** A worker or a read recorded the registrar's answer. */
     case Reply = 'reply';
-    /** A claim's lease ended before its worker finished. */
+    /** A worker's lease ended before it finished. */
     case Expire = 'expire';
     /** The result is unknown and staff review it. */
     case Review = 'review';
@@ -40,9 +40,9 @@ enum OperationEvent: string
     /** A reason, evidence or revision change that keeps the state. */
     case Note = 'note';
 
-    private const OPEN = ['waiting', 'queued', 'running', 'pending', 'held', 'uncertain'];
+    private const OPEN = ['waiting', 'queued', 'pending', 'held', 'uncertain'];
     private const WAITING = ['waiting', 'queued'];
-    private const SENT = ['running', 'pending', 'uncertain', 'held'];
+    private const SENT = ['pending', 'uncertain', 'held'];
 
     /** The live transition table: [states it may leave, states it may enter]. Every event may also keep a state it may leave. */
     public function table(): array
@@ -52,13 +52,13 @@ enum OperationEvent: string
             self::Wait => [self::WAITING, ['waiting']],
             self::EditInputs => [[...self::WAITING, 'held'], [...self::WAITING, 'held']],
             self::Release => [[...self::WAITING, 'held'], ['queued']],
-            self::Claim => [[...self::WAITING, 'held', 'running', 'uncertain'], ['running']],
-            self::Seal => [[...self::WAITING, 'running'], ['running']],
+            self::Claim => [[...self::WAITING, 'held', 'uncertain'], ['queued']],
+            self::Seal => [self::WAITING, ['pending']],
             self::Hold => [self::OPEN, ['held']],
-            self::Defer => [[...self::WAITING, 'running', 'held'], ['queued', 'held']],
+            self::Defer => [[...self::WAITING, 'held'], ['queued', 'held']],
             self::Check => [self::SENT, ['pending', 'uncertain']],
             self::Reply => [self::SENT, ['queued', 'held', 'pending', 'uncertain', 'succeeded', 'rejected']],
-            self::Expire => [['running'], ['uncertain', 'held']],
+            self::Expire => [['queued', 'pending'], ['uncertain', 'held']],
             self::Review => [self::OPEN, ['uncertain']],
             self::Done => [self::SENT, ['succeeded']],
             self::Close => [[...self::OPEN, 'rejected'], ['rejected']],
@@ -70,7 +70,7 @@ enum OperationEvent: string
     public function target(): ?string
     {
         return match ($this) {
-            self::Wait => 'waiting', self::Release => 'queued', self::Claim, self::Seal => 'running',
+            self::Wait => 'waiting', self::Release, self::Claim => 'queued', self::Seal => 'pending',
             self::Hold => 'held', self::Expire, self::Review => 'uncertain', self::Done => 'succeeded', self::Close => 'rejected',
             default => null,
         };

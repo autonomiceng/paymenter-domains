@@ -9,11 +9,14 @@ require __DIR__.'/Support/staff-operation-fixture.php';
 require __DIR__.'/Support/staff-filter-lookalikes.php';
 require_once __DIR__.'/Support/transfer-reads.php';
 require_once __DIR__.'/Support/stored-waits.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\{Auth, DB};
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts, OperationQueries, RequestFacts, Staff, StaffReviewHistory};
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, HistoryAcceptance, RegistrationEvidence, ResultReason, SendState, TransferStatus};
-use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations};
+use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
+use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances};
 
 $viewer = staffUser([Staff::VIEW]); Auth::setUser($viewer);
@@ -61,6 +64,26 @@ $lost = $new($name('uncertain'), action: 'transfer'); $writer->fail = true;
 try { $send($lost, null, 'Fixture: the lost transfer'); } finally { $writer->fail = false; }
 same(['uncertain', 'unknown'], [$lost->fresh()->state, $reply($lost)['outcome'] ?? null], 'Fixture: a sent transfer whose reply was lost');
 
+// A worker has claimed this registration and is still preparing it, before its seal, when staff pause Orders. The page's
+// claim rule (Operations::worker) says it is with its worker, so it reads In progress and Pending registration, on the page
+// and in exactly those request and domain Status filter groups.
+$preparing = $new(placeholderComFixtureName('claimed-preparing-placeholder.com')); $prepared = null;
+$atClaim = AttemptPhase::arm((int) $preparing->id, AcquisitionAttempt::key('register'), 'claim', static function () use ($preparing, $orders, &$prepared): void {
+    $orders(false);
+    try {
+        $op = $preparing->fresh(); $d = $op->domain()->firstOrFail(); $claimed = Operations::worker($op) !== null;
+        $requestGroups = array_values(array_filter(array_keys(RequestStatus::SET), static fn (string $key): bool => OperationQueries::status(Operation::query()->whereKey($op->id), [$key])->exists()));
+        $domainGroups = array_values(array_filter(array_keys(DomainStatus::SET), static fn (string $key): bool => DomainQueries::status(Domain::query()->whereKey($d->id), [$key])->exists()));
+        $prepared = [[$op->state, $op->acquisitionAttemptFacts()?->sealed(), $claimed],
+            [RequestFacts::status($op)['label'], $requestGroups, DomainFacts::status($d)['key'], $domainGroups],
+            [$claimed ? 'In progress' : 'Under review', [$claimed ? 'in_progress' : 'under_review'], $claimed ? 'pending_registration' : 'on_hold', [$claimed ? 'pending_registration' : 'under_review']]];
+    } finally { $orders(true); }
+});
+$send($preparing, null, 'Fixture: the registration being prepared');
+$atClaim->fired('Fixture: the registration claim before its seal');
+same(['queued', false, true], $prepared[0], 'Fixture: a worker holds the unsealed registration claim');
+same($prepared[2], $prepared[1], 'A registration a worker is preparing reads In progress when Orders pause, on the page and in exactly its filter groups');
+
 // Controls: an order nobody paid, and a paid order a worker found with Orders off, released back to the queue when Orders
 // came back on, that no worker has picked up since.
 $unpaid = $new($name('unpaid'), false, action: 'transfer');
@@ -75,9 +98,13 @@ same([true, 'queued', 'paid', []], [$released, $waiting->state, $waiting->invoic
 
 // The filters run while the last transfer's worker holds its sealed send with no reply, with Orders paused on the account.
 $sending = $new($name('running'), action: 'transfer'); $seen = null; $failed = null;
-$send($sending, static function (Operation $saved) use ($viewer, $seed, $orders, $pair, $needs, $accepted, $replied, $lost, $unpaid, $waiting, &$seen, &$failed): void {
+$sentWord = null; $sentRows = null;
+$send($sending, static function (Operation $saved) use ($viewer, $seed, $orders, $pair, $needs, $accepted, $replied, $lost, $unpaid, $waiting, &$seen, &$failed, &$sentWord, &$sentRows): void {
     $facts = $saved->acquisitionAttemptFacts();
     $seen = [$facts?->sealed(), OperationAttempts::evidence((int) $saved->id, $facts?->token->attemptId, 'reply')];
+    // Sealed and pending, with no reply: staff history must not say it was sent.
+    $sentWord = StaffReviewHistory::sendEvent($saved->fresh());
+    $sentRows = array_values(array_filter(StaffReviewHistory::timeline($saved->fresh(), []), static fn (array $row): bool => $row['event'] === StaffReviewHistory::SENT));
     $real = ['held' => $pair($needs), 'pending' => $pair($accepted), 'replied' => $pair($replied), 'uncertain' => $pair($lost), 'running' => $pair($saved), 'queued' => $pair($waiting), 'unpaid' => $pair($unpaid)];
     $orders(false);
     try {
@@ -88,4 +115,28 @@ $send($sending, static function (Operation $saved) use ($viewer, $seed, $orders,
 }, 'Fixture: the filters ran inside the sealed transfer\'s send');
 if ($failed) { throw $failed; }
 same([true, null], $seen, 'Fixture: the filters ran while the transfer was sealed with no reply');
+same([RequestStatus::UNCONFIRMED, []], [$sentWord, $sentRows], 'A sealed request still with its worker reads unconfirmed in staff history, with no Sent row');
+same(StaffReviewHistory::SENT, StaffReviewHistory::sendEvent($accepted->fresh()), 'The registration the registrar accepted reads Sent');
+
+// The old registrar approves a transfer that waited on it: its next Pending read puts it back on its read schedule.
+$clearing = needsActionTransfer($engine, $writer, $claims, $clock, $binding, $new($name('cleared'), action: 'transfer'));
+$staffView = static function (Operation $op): array {
+    $op = $op->fresh(); $status = DomainFacts::status($op->domain()->firstOrFail());
+    return [$op->state, $op->safe_code, $op->policy['reconciliation']['reason'] ?? null, RequestFacts::status($op)['label'], $status['label'], $status['step'], $status['act']];
+};
+$waitingOn = $staffView($clearing);
+$clock->instant = $clock->now()->modify('+12 hours');
+$still = readTransferStatus($claims, $clock, $binding, $clearing, TransferStatus::NeedsAction);
+same($waitingOn, $staffView($still), 'A transfer the old registrar still has to approve ends its next read exactly as before');
+$clock->instant = $clock->now()->modify('+12 hours');
+$cleared = readTransferStatus($claims, $clock, $binding, $still, TransferStatus::Pending);
+same(['pending', 'reconciliation_required', 'transfer_pending', 'In progress', 'Pending transfer', RequestFacts::AUTO_TRANSFER, false],
+    $staffView($cleared),
+    'A needs-action transfer whose next read is Pending stays pending and reads In progress, with no staff step');
+
+// One pending transfer's saved data can't be read: the staff Domains list still loads and names the check on that request.
+DB::table('domains_operations')->where('id', $replied->id)->update(['policy' => 'not-encrypted']);
+$unreadable = DomainFacts::status($replied->domain()->firstOrFail());
+same([DomainFacts::UNREADABLE.' Check request #'.$replied->id.'.', true], [$unreadable['step'] ?? null, $unreadable['act'] ?? null],
+    'A pending transfer whose saved data cannot be read names the check in the staff Domains list');
 $nativeSuccessful = true; echo "Staff lookalike filters over real orders passed.\n";

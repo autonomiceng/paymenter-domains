@@ -294,7 +294,7 @@ final class OperationReconciliation
     {
         if (!in_array($op->action, ['register', 'transfer'], true)) { return false; }
         if (Operations::expiredClaim($op, $this->clock->now())) { return false; }
-        if ($op->state === 'running') { return Operations::ended($op->lease_expires_at, $this->clock->now()); }
+        if (Operations::worker($op) !== null) { return Operations::claimEnded($op, $this->clock->now()); }
         return $op->state === 'uncertain' || ($op->state === 'pending' && ($op->action === 'transfer'
             || ($op->acquisitionAttempt()?->decision()['evidence']['registration']['financial_completion'] ?? null) === 'awaiting_unique_charge'));
     }
@@ -302,13 +302,13 @@ final class OperationReconciliation
     {
         $policy = $op->policy ?? [];
         if($reason === null && TransferPolling::applies($op)&&isset($policy['reconciliation'])){
-            if($op->state==='running'){Operations::apply($op, OperationEvent::Expire);}
+            if(Operations::worker($op)!==null){Operations::apply($op, OperationEvent::Expire);}
             return;
         }
         $policy['reconciliation'] = [...($policy['reconciliation'] ?? []), 'polls' => $policy['reconciliation']['polls'] ?? 0,
             'staff_alert' => true, 'reason' => $reason ?? ($op->safe_code === 'transfer_needs_action' ? 'transfer_needs_action'
                 : (($policy['reconciliation']['polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved'))];
-        if ($op->state === 'running') { Operations::apply($op, OperationEvent::Expire, ['policy' => $policy]); return; }
+        if (Operations::worker($op) !== null) { Operations::apply($op, OperationEvent::Expire, ['policy' => $policy]); return; }
         Operations::apply($op, $reason !== null && $op->action === 'transfer' ? OperationEvent::Review : OperationEvent::Note, ['policy' => $policy, 'lease_expires_at' => null, 'safe_code' => $op->safe_code ?: 'reconciliation_required']);
     }
     private function authority($op, $domain, $all, $funding, $server, $account, bool $followup = false)

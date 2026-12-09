@@ -29,7 +29,7 @@ $recover = static function () use ($restore, $fixtureOperation, $user, $clock): 
 };
 
 // Active duplicates cannot claim. An expired unsealed worker is fenced before readmission.
-$recoveryCases = ['unsealed', 'sealed', 'legacy stale'];
+$recoveryCases = ['unsealed', 'sealed'];
 foreach ($recoveryCases as $phase) {
     $seal = $phase === 'sealed';
     $op = $recover(); [$claimed, $domain, $binding] = $claims->claim($op->id);
@@ -40,8 +40,6 @@ foreach ($recoveryCases as $phase) {
     same($nativeBeforeDuplicate, nativeFinancialSnapshot($op), 'Active duplicate worker preserves native/financial state');
     if ($seal) { $ready = $preflight->inspect($claimed, $domain, new RequestContext($binding, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $now->modify('+300 seconds'), new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(10), $clock)); $claims->seal($claimed, $ready, $clock->now()); }
     $clock->instant = $clock->instant->modify('+361 seconds');
-    // A row an older worker marked uncertain/stale_claim over an unsealed claim: readmission still takes it back.
-    if ($phase === 'legacy stale') { $op->update(['state' => 'uncertain', 'safe_code' => 'stale_claim']); }
     if ($seal) {
         $result = $assertNoSend($op, 'uncertain');
         same('stale_claim', $result->safe_code, 'Expired sealed worker requires reconciliation');

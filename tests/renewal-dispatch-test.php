@@ -12,9 +12,8 @@ foreach ([
     ['waiting', null, null, 'admit'],
     ['queued', null, $now, 'admit'],
     ['queued', null, $future, null],
-    ['running', $future, null, null],
-    ['running', $now, null, 'quarantine'],
-    ['running', null, null, 'quarantine'],
+    ['pending', $future, null, null],
+    ['pending', $now, null, 'quarantine'],
     ['pending', null, null, null],
     ['uncertain', null, null, null],
     ['held', null, null, null],
@@ -24,30 +23,31 @@ foreach ([
 }
 
 foreach ([
-    ['current reservation', 4, 'running', true, true, '+1 second', '+25 seconds', true],
-    ['superseded revision', 5, 'running', true, true, '+1 second', '+25 seconds', false],
+    ['current reservation', 4, 'pending', true, true, '+1 second', '+25 seconds', true],
+    ['superseded revision', 5, 'pending', true, true, '+1 second', '+25 seconds', false],
     ['quarantined after crash', 4, 'uncertain', true, true, '+1 second', '+25 seconds', false],
-    ['different claim or holding', 4, 'running', false, true, '+1 second', '+25 seconds', false],
-    ['different funding postings', 4, 'running', true, false, '+1 second', '+25 seconds', false],
-    ['missing lease', 4, 'running', true, true, null, '+25 seconds', false],
-    ['expired lease', 4, 'running', true, true, '+0 seconds', '+25 seconds', false],
-    ['insufficient wire time', 4, 'running', true, true, '+1 second', '+24999 milliseconds', false],
+    ['different claim or holding', 4, 'pending', false, true, '+1 second', '+25 seconds', false],
+    ['different funding postings', 4, 'pending', true, false, '+1 second', '+25 seconds', false],
+    ['missing lease', 4, 'pending', true, true, null, '+25 seconds', false],
+    ['expired lease', 4, 'pending', true, true, '+0 seconds', '+25 seconds', false],
+    ['insufficient wire time', 4, 'pending', true, true, '+1 second', '+24999 milliseconds', false],
 ] as [$case, $revision, $state, $matches, $funded, $lease, $deadline, $expected]) {
     same($expected, RenewalDecision::canSend(4, $revision, $state, $matches, $funded,
         $lease === null ? null : $now->modify($lease), $now->modify($deadline), $now), $case.' wire authority');
 }
 
 foreach ([
-    ['acknowledged', 'running', SendState::Sent, Disposition::Accepted, true, 'pending', 'renewal_confirmation_required'],
-    ['pending', 'running', SendState::Sent, Disposition::Pending, true, 'pending', 'renewal_confirmation_required'],
-    ['local refusal', 'running', SendState::DefinitelyUnsent, Disposition::Rejected, true, 'held', 'renewal_definitely_unsent'],
-    ['lost reply', 'running', null, null, true, 'uncertain', 'renewal_confirmation_required'],
-    ['unknown result', 'running', SendState::PossiblySent, Disposition::Unknown, true, 'uncertain', 'renewal_confirmation_required'],
-    ['late reply', 'running', SendState::Sent, Disposition::Accepted, false, 'uncertain', 'renewal_confirmation_required'],
+    ['acknowledged', 'pending', SendState::Sent, Disposition::Accepted, true, 'pending', 'renewal_confirmation_required'],
+    ['pending', 'pending', SendState::Sent, Disposition::Pending, true, 'pending', 'renewal_confirmation_required'],
+    ['local refusal', 'pending', SendState::DefinitelyUnsent, Disposition::Rejected, true, 'held', 'renewal_definitely_unsent'],
+    ['lost reply', 'pending', null, null, true, 'uncertain', 'renewal_confirmation_required'],
+    ['unknown result', 'pending', SendState::PossiblySent, Disposition::Unknown, true, 'uncertain', 'renewal_confirmation_required'],
+    ['late reply', 'pending', SendState::Sent, Disposition::Accepted, false, 'uncertain', 'renewal_confirmation_required'],
     ['quarantined claim', 'uncertain', SendState::Sent, Disposition::Accepted, true, 'uncertain', 'stale_claim'],
 ] as [$case, $state, $send, $disposition, $inTime, $next, $reason]) {
+    // A quarantined claim has no worker left on the ledger, so its reply keeps the saved state.
     same(['state' => $next, 'safe_code' => $reason],
-        RenewalDecision::reply($state, 'stale_claim', $send, $disposition, $inTime), $case);
+        RenewalDecision::reply($state !== 'uncertain', $state, 'stale_claim', $send, $disposition, $inTime), $case);
 }
 
 foreach ([

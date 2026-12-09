@@ -109,7 +109,7 @@ final class ManagementSequence
         $step=$parentKey ? $op : $locked['operations']->firstWhere('operation_key',$stepKey);
         if (!$parent || !$step) { throw new \DomainException('Management prerequisite missing.'); }
         self::pair($parent,$step);
-        if ($parent->managementAttempt()?->terminal!==null || !in_array($parent->state,['queued','running'],true)
+        if ($parent->managementAttempt()?->terminal!==null || ($parent->state!=='queued'&&Operations::worker($parent)===null)
             || (!$parentKey && ($step->state!=='succeeded' || !ManagementEvidence::resolved($step,$locked['domain'])))) {
             throw new \DomainException('Management prerequisite unavailable.');
         }
@@ -188,7 +188,7 @@ final class ManagementSequence
         $parent=$l['operations']->firstWhere('operation_key',$parentKey);
         if (!$parent) { throw new \DomainException('Management sequence missing.'); }
         self::pairPlan($parent,$op);
-        if ($parent->managementAttempt()?->terminal!==null || !in_array($parent->state,['queued','running'],true)
+        if ($parent->managementAttempt()?->terminal!==null || ($parent->state!=='queued'&&Operations::worker($parent)===null)
             || $parent->policy['management']['sequence']['configuration']!==self::configuration($l)) { throw new \DomainException('Management sequence configuration changed.'); }
         foreach (self::members($parent,$l['operations']) as $child) {
             self::pairPlan($parent,$child);

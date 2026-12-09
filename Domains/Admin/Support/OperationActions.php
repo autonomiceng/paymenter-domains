@@ -18,6 +18,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class OperationActions
 {
     /** Toast titles, named for the action. */
@@ -154,13 +155,16 @@ final class OperationActions
             'replacement'=>$op->action==='renew'&&$op->state==='rejected',
             'disposition'=>self::closable($op),
             'mark_failed'=>StaffOperationWrites::failable($op),
-            'resume_reads'=>in_array($op->action,['register','transfer','renew'],true)&&in_array($op->state,['running','pending','uncertain','held'],true)&&self::readLimit($op)
+            'resume_reads'=>in_array($op->action,['register','transfer','renew'],true)&&self::unanswered($op)&&self::readLimit($op)
                 &&($op->action!=='renew'||\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalCompletion::resumeRefusal($op,app(Clock::class))===null),
             'recheck'=>in_array($op->action,['register','transfer','renew'],true)
-                ?in_array($op->state,['running','pending','uncertain','held'],true)&&!self::readLimit($op)
+                ?self::unanswered($op)&&!self::readLimit($op)
                 :DomainManagement::canReconcile($op,app(Clock::class)->now()),
             default=>false};
     }
+    /** Sent or held without a final answer, or still with its worker. */
+    private static function unanswered(Operation $op): bool
+    { return in_array($op->state,['pending','uncertain','held'],true)||Operations::worker($op)!==null; }
     private static function refundOffered(Operation $op): bool
     {
         try {

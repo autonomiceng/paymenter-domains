@@ -192,7 +192,8 @@ final class AcquisitionResult
             $eligible = $recoveringContact
                 ? $contact?->facts->token->claimKey === $expectedContact
                 : $expectedContact === null && AcquisitionRetryProof::localRecovery($operation, $now);
-            if (!$latest || !$window || $window->fits($now) || $operation->state === 'queued'
+            // Plain queued work has nothing to recover; a stopped claim keeps its worker on the ledger.
+            if (!$latest || !$window || $window->fits($now) || $operation->state === 'queued' && Operations::worker($operation) === null
                 || !Operations::replaceable($send, $now) || !self::ownsAttempt($operation, $window, $latest, true) || !$eligible) {
                 throw new \DomainException('The acquisition worker cannot be recovered.');
             }
@@ -258,7 +259,7 @@ final class AcquisitionResult
         }
         if ($admission->startsWorker()) {
             $issued = $operation->acquisitionWorker;
-            if ($operation->state !== 'running' || !$issued instanceof AttemptToken
+            if (Operations::worker($operation) === null || !$issued instanceof AttemptToken
                 || OperationAttempts::current($id, $key, true)?->token != $issued || $issued == $expectedAttempt) {
                 throw new \DomainException('Acquisition worker transition changed.');
             }

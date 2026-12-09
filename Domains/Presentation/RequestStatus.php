@@ -26,7 +26,7 @@ final class RequestStatus
      * so a held request reads Under review, as its domain does, for every request kind. */
     public const STATES = [
         'waiting' => [DomainStatus::STATES['awaiting_payment'][0], 'Customer has not paid the invoice. Not sent yet.'],
-        'queued' => ['in_progress', null], 'running' => ['in_progress', null], 'pending' => ['in_progress', null],
+        'queued' => ['in_progress', null], 'pending' => ['in_progress', null],
         'held' => [DomainStatus::STATES['held'][0], 'Not sent'], 'uncertain' => [DomainStatus::STATES['uncertain'][0], self::UNCONFIRMED],
         'succeeded' => ['completed', null], 'rejected' => ['failed', null],
     ];

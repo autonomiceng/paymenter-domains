@@ -42,6 +42,8 @@ final readonly class ManagementAuthority
             $op->account_fingerprint, $op->payload], JSON_THROW_ON_ERROR));
         $cost = $funding ? $op->payload['privacy_terms']['cost'] ?? null : '0.00';
         if (!is_string($cost)) { throw new \DomainException('Management spending terms unavailable.'); }
+        // The seal enters pending in this transaction; the sealed attempt records the revision it leaves.
+        Operations::apply($op, OperationEvent::Seal);
         $terms = new SealTerms($op->transition_revision, $digest, new Money($cost, $op->currency), 'management', $context->deadline);
         if ($this->writer->seal($token, $terms, $funding ? ['funding'=>$funding] : null) !== Transition::Applied
             || $this->writer->consumeGrant($token) !== Transition::Applied) {

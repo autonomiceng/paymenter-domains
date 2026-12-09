@@ -149,7 +149,7 @@ try { $writer->renew($descriptor, $ctx); throw new LogicException('Writer sent w
 catch (DomainException $missing) { same('No live renewal grant.', $missing->getMessage(), 'Writer refuses a descriptor without a live grant'); }
 same(0, $writes, 'Final consume never reaches writer');
 // Sent original attempts still need outcome reconciliation; no second execution is authorized.
-foreach (['pending', 'uncertain', 'running'] as $sentState) {
+foreach (['pending', 'uncertain'] as $sentState) {
     DB::table('domains_operations')->where('id', $op->id)->update(['state' => $sentState]);
     expect($dispatch->current($op->fresh()), 'DNR retains original '.$sentState.' outcome reconciliation');
 }

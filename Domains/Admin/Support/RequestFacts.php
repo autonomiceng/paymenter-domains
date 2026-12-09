@@ -253,7 +253,8 @@ final class RequestFacts
     public const HELD_TRANSFER_CODE = 'staff_review_required';
     public static function heldAcquisition(Operation $op, bool $ordersOff=false): bool
     {
-        return RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff)==='held'
+        // Orders off hold only work nobody has picked up; a worker's claim keeps its own word.
+        return RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff&&Operations::unclaimed($op))==='held'
             && ($op->action==='register' || ($op->action==='transfer' && $op->state==='held' && $op->safe_code===self::HELD_TRANSFER_CODE));
     }
     /** What staff ask of the customer when the old registrar has not approved a sent transfer. */
@@ -296,7 +297,7 @@ final class RequestFacts
         if (self::delayedTransfer($op)) { return ['label'=>'Delayed','tone'=>'warning','reason'=>'Transfer is taking too long.']; }
         if(self::automaticTransfer($op)){return ['label'=>'In progress','tone'=>'info','reason'=>self::AUTO_TRANSFER];}
         $d??=$op->relationLoaded('domain')?$op->domain:null;
-        $off=$ordersOff&&$op->state==='queued'&&OperationQueries::ordersOff($op,$accounts);
+        $off=$ordersOff&&$op->state==='queued'&&Operations::unclaimed($op)&&OperationQueries::ordersOff($op,$accounts);
         $status=[...Labels::requestStatus($op,$off,$grants),'reason'=>self::reason($op,$ordersOff,$grants,$accounts)];
         try { $key=$d?ManagementProgress::statusKey($op,$d,$off):null; } catch (\Throwable) { $key=null; }
         if (RefundCandidates::waitsForStaff($op)) { $key='under_review'; }
@@ -340,15 +341,17 @@ final class RequestFacts
     private static function invoiceStatus(Operation $op): ?string
     { return $op->relationLoaded('invoice')?$op->invoice?->status:\App\Models\Invoice::whereKey($op->invoice_id)->value('status'); }
     public const PAID_GOES='Paid. It goes to the registrar automatically. Nothing to do yet.';
-    /** A paid request on its way, for the moments its saved state has no words: picked up, then sent, until the registrar answers. */
-    private const PAID_MOVING=['queued'=>self::PAID_GOES,'running'=>'Paid. Sending to the registrar now. Nothing to do yet.',
+    /** A paid request on its way, for the moments its saved state has no words: queued, while its worker sends (Operations::worker),
+     * then sent, until the registrar answers. */
+    private const PAID_MOVING=['queued'=>self::PAID_GOES,'sending'=>'Paid. Sending to the registrar now. Nothing to do yet.',
         'pending'=>'Paid. Sent to the registrar. Waiting for it to confirm. Nothing to do yet.'];
     private static function paidMoving(Operation $op): ?string
     {
         if (!isset(self::PAID_MOVING[$op->state]) || $op->funding_basis!=='paid_invoice' || !$op->invoice_id) { return null; }
+        $moment = Operations::worker($op) !== null ? 'sending' : $op->state;
         // A queued transfer without a valid auth code waits on the customer (OperationActions::customerOwes), so it is not on its way.
-        if ($op->state==='queued' && $op->action==='transfer' &&!\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::validCode($op->payload['epp']??null)) { return null; }
-        return self::invoiceStatus($op)==='paid'?self::PAID_MOVING[$op->state]:null;
+        if ($moment==='queued' && $op->action==='transfer' &&!\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::validCode($op->payload['epp']??null)) { return null; }
+        return self::invoiceStatus($op)==='paid'?self::PAID_MOVING[$moment]:null;
     }
     /** Local readiness shared by request pages and domain lists. It never releases a hold.
      * $accounts: a list's OperationQueries::ordersOffAccounts() snapshot, read for the Orders switch instead of the account now.
@@ -357,7 +360,8 @@ final class RequestFacts
      * words, and the release check only chooses the wording of an Orders-off request. The words it returns are never shown. */
     public static function readyMessage(Operation $op, ?array $accounts=null, ?array $release=null): ?string
     {
-        return self::readReadyMessage($op, $accounts, $release);
+        // A request its worker holds is on its way, not ready.
+        return Operations::worker($op) !== null ? null : self::readReadyMessage($op, $accounts, $release);
     }
 
     private static function readReadyMessage(Operation $op, ?array $accounts=null, ?array $release=null, ?bool $balancePending=null, ?string $balanceReason=null): ?string
