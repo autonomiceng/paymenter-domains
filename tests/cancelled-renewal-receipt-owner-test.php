@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/renewal-execution.php';
 
 use App\Helpers\ExtensionHelper;
@@ -8,10 +9,11 @@ use Illuminate\Support\Facades\DB;
 
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 $foreign=commerceUser();
-foreach(['awaiting_payment','queued','held','rejected'] as $renewalState){
+foreach(['unpaid','queued','held','rejected'] as $renewalState){
     [$op,$domain,,$invoice]=$makeRenewal(placeholderComFixtureName('receipt-owner-'.str_replace('_','-',$renewalState).'-placeholder.com'),false);
     DB::transaction(fn()=>$invoice->update(['status'=>'cancelled']));
     if($renewalState==='rejected'){$cycles->retireUnpaid((int)$op->id);}
+    elseif($renewalState==='unpaid'){StoredWait::unpaid($op,'cancelled')->check('The unpaid renewal still waits for payment on its cancelled invoice');same('cancelled',$invoice->fresh()->status,'The unpaid renewal still waits for payment on its cancelled invoice');}
     else{DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$renewalState]);}
     // Model events forbid this routing change; simulate retained damage without changing native guards.
     DB::table('invoices')->where('id',$invoice->id)->update(['user_id'=>$foreign->id]);

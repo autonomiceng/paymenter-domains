@@ -7,6 +7,7 @@ if (!($installedFixture ?? false)) { require_once dirname(__DIR__).'/native-app.
 require __DIR__.'/commerce.php';
 require __DIR__.'/native-commerce.php';
 require_once __DIR__.'/native-financial-snapshot.php';
+require_once __DIR__.'/stored-waits.php';
 use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, OperationPreflight};
@@ -42,7 +43,7 @@ $preferPreparedCheckout = $fixtureReadyRegistration ?? false;
 $canPrepareRegistration = !($installedFixture ?? false)
     && $tlds[0]->registrar_key === 'enom'
     && ($fixtureEnvironment ?? \Paymenter\Extensions\Servers\Domains\Data\Environment::Test) === \Paymenter\Extensions\Servers\Domains\Data\Environment::Test;
-$new = static function (string $name, bool $paid = true, bool $setup = true, string $action = 'register', int $term = 1, bool $preparedCheckout = false) use ($user, $product, $native, $tlds, $clock, $transfers, $admission, $preferPreparedCheckout, $canPrepareRegistration): Operation {
+$new = static function (string $name, bool $paid = true, bool $setup = true, string $action = 'register', int $term = 1, bool $preparedCheckout = false, bool $code = true) use ($user, $product, $native, $tlds, $clock, $transfers, $admission, $preferPreparedCheckout, $canPrepareRegistration, &$fixtureSendCount): Operation {
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     // Checkout belongs to this explicit module composition; later physical-send probes keep their Runtime.
     $runtime=app()->bound(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class)?app(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class):null;
@@ -61,14 +62,27 @@ $new = static function (string $name, bool $paid = true, bool $setup = true, str
         $checkout->assertHasNoErrors();
     }
     $op = Domain::where('domain', $name)->sole()->operations()->sole();
+    // Each phase checks the outcome it leaves: checkout unpaid, the paid shortcut unclaimed, a code saved before or after
+    // payment, with no registrar send or preflight. A complimentary account (set by the test) funds checkout at once, so
+    // only a transfer waits, for its code, and saving the code releases it to the worker.
+    $sends = static fn () => $fixtureSendCount === null ? [] : $fixtureSendCount();
+    $complimentary = \Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::authorization($user->id) !== null;
+    if (!$complimentary) { StoredWait::unpaid($op, 'pending')->check('Checkout leaves '.$name.' unpaid'); }
+    elseif ($action === 'transfer') { StoredWait::missingCode($op)->check('Complimentary checkout leaves '.$name.' waiting for its code'); }
     if (!$setup) { \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(static fn () => $op->update(['payload' => array_replace($op->payload, ['setup_required' => true])])); }
     if ($paid) {
-        DB::table('invoices')->where('id', $op->invoice_id)->update(['status' => 'paid']);
-        InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded']);
+        $pay = static fn () => [DB::table('invoices')->where('id', $op->invoice_id)->update(['status' => 'paid']),
+            InvoiceTransaction::create(['invoice_id' => $op->invoice_id, 'amount' => $op->amount, 'fee' => '0.00', 'status' => 'succeeded'])];
+        if ($complimentary) { $pay(); }
+        else { checkedWait(StoredWait::paidUnclaimed($op), $pay, $sends, 'Paid '.$name.' waits unclaimed'); }
     }
-    if ($action === 'transfer') {
+    // A transfer checkout without $code leaves the customer's code unentered.
+    if ($action === 'transfer' && $code) {
         $request = Illuminate\Http\Request::create('/internal-transfer-input', 'POST', ['transfer_code' => 'SyntheticOnly']);
-        $request->setUserResolver(static fn () => $user); $transfers->submitCode($request, $op->id);
+        $request->setUserResolver(static fn () => $user); $submit = static fn () => $transfers->submitCode($request, $op->id);
+        if ($complimentary) { checkedWait(StoredWait::codeQueued($op), $submit, $sends, 'Saving the code releases complimentary '.$name); }
+        elseif ($paid) { checkedWait(StoredWait::codeAfterPayment($op), $submit, $sends, 'Saving the code for paid '.$name.' waits for its worker'); }
+        else { checkedWait(StoredWait::codeBeforePayment($op), $submit, $sends, 'Saving the code for unpaid '.$name.' starts no clock'); }
     }
     return $op->fresh();
     } finally { if($runtime!==null){app()->instance(\Paymenter\Extensions\Servers\Domains\Services\Runtime::class,$runtime);} }
@@ -127,6 +141,8 @@ $writer = new class($clock,$caps??null) implements AdmittedRegistrarDriver, \Pay
     public function renew(AdmittedOperation $op, RequestContext $context): DriverResult { throw new LogicException('Renewal gate23 closed.'); }
 };
 $claims = new OperationClaims($bindings, $clock,$caps??null); $engine = new DomainOperations($claims, $preflight, $writer, $clock); $writer->engine = $engine;
+// The fixture's own registrar writer and preflight, kept even if a test later rebinds $writer or $preflight.
+$fixtureSendCount = static fn () => [$writer->calls, $preflight->calls];
 $assertNoSend = static function (Operation $op, string $state = 'held') use ($engine, $writer): Operation {
     $before = $writer->calls; $result = $engine->execute($op->id); same($before, $writer->calls, 'Refused authority sends nothing');
     same($state, $result->state, 'Refusal preserves safe lifecycle'); return $result;

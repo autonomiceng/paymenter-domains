@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 // Full fixture: expiry has to be proven on the real operations tick and the native invoice, service and credit rows.
 require_once __DIR__.'/Support/reserved-fixtures.php';
@@ -31,21 +32,22 @@ $later=static function(int $minutes)use($clock):void {
 };
 $tick=static function()use($runtime):void {DB::table('domains_runtime_turns')->update(['due_at'=>0]);$runtime->tickOperations();};
 $cash=static fn()=>number_format((float)Credit::where('user_id',$user->id)->where('currency_code','USD')->value('amount'),2,'.','');
-$open=static fn($op)=>[Invoice::whereKey($op->invoice_id)->value('status'),$op->fresh()->state,$op->domain->fresh()->reservation_name];
+$open=static fn($op)=>[Invoice::whereKey($op->invoice_id)->value('status'),$op->fresh()->only(['state','safe_code']),$op->domain->fresh()->reservation_name];
 
 $old=$new(placeholderComFixtureName('hold-old-placeholder.com'),paid:false);
 $debit=$new(placeholderComFixtureName('hold-debit-placeholder.com'),paid:false);InvoiceTransaction::create(['invoice_id'=>$debit->invoice_id,'amount'=>$debit->amount,'fee'=>'0.00','status'=>'processing']);
 $kept=$new(placeholderComFixtureName('hold-kept-placeholder.com'),paid:false);DB::table('domains_operations')->where('id',$kept->id)->update(['state'=>'held','safe_code'=>'processing']);
-$sent=$new(placeholderComFixtureName('hold-sent-placeholder.com'),paid:false);fixturePurchaseAttempt($sent, $clock->now());
+$sent=$new(placeholderComFixtureName('hold-sent-placeholder.com'),paid:false);$sentToken=fixturePurchaseAttempt($sent, $clock->now());
 $later(50);
 $young=$new(placeholderComFixtureName('hold-young-placeholder.com'),paid:false);
 $later(11);$tick();
-same(['cancelled','rejected',null],$open($old),'Past the hold the name is free, on the tick the demo allows');
-same(['pending','awaiting_payment',$debit->domain->domain],$open($debit),'A bank debit in flight keeps the order');
+same(['cancelled',['state'=>'rejected','safe_code'=>'acquisition_cancelled_unpaid'],null],$open($old),'Past the hold the name is free, on the tick the demo allows');
+StoredWait::unpaid($debit,'pending')->check('A bank debit in flight keeps the order');same($debit->domain->domain,$debit->domain->fresh()->reservation_name,'A bank debit in flight keeps its name');
 same(0,DB::table('domains_obligation_alerts')->where('domain_id',$debit->domain_id)->count(),'A bank debit in flight asks nobody');
-same(['pending','held',$kept->domain->domain],$open($kept),'A saved reason keeps the order');
-same(['pending','awaiting_payment',$sent->domain->domain],$open($sent),'A sent attempt keeps the order');
-same(['pending','awaiting_payment',$young->domain->domain],$open($young),'Inside the hold nothing changes');
+same(['pending',['state'=>'held','safe_code'=>'processing'],$kept->domain->domain],$open($kept),'A saved reason keeps the order');
+// Attempted history, not a wait: the row keeps the stored payment pair beside its own retained, sealed attempt.
+same([['pending',StoredWait::seed('payment'),$sent->domain->domain],$sentToken->claimKey,true],[$open($sent),$sent->fresh()->acquisitionAttempt()?->claimKey(),$sent->fresh()->acquisitionAttempt()?->sealed()],'A sent attempt keeps the order');
+StoredWait::unpaid($young,'pending')->check('Inside the hold nothing changes');same($young->domain->domain,$young->domain->fresh()->reservation_name,'Inside the hold the name stays reserved');
 same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'A refused close goes to staff');
 $later(40);$tick();same(1,DB::table('domains_obligation_alerts')->where('domain_id',$sent->domain_id)->where('code','acquisition_retirement_review')->count(),'Staff are asked once');
 // The customer comes back to the closed invoice.

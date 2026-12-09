@@ -1,29 +1,33 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 // A renewal is a change to the domain, so the owner's History lists it once paid.
 require __DIR__.'/Support/renewal-execution.php';
 require_once __DIR__.'/Support/money-receipt.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalCycles};
 $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
-[$renewal,$d,,$creditInvoice]=$makeRenewal(placeholderComFixtureName('customer-renewal-history-placeholder.com'),false,1,false,static fn()=>$clock->instant=$earlyTime);
+$early=static fn()=>$clock->instant=$earlyTime;
+// Label-only checks read stored states on their own renewal, so the financial path keeps its native billed row.
+[$labels,$labelDomain]=$makeRenewal(placeholderComFixtureName('customer-renewal-labels-placeholder.com'),false,1,false,$early);
+[$renewal,$d,,$creditInvoice]=$makeRenewal(placeholderComFixtureName('customer-renewal-history-placeholder.com'),false,1,false,$early);
 $clock->instant=$earlyTime;
 require __DIR__.'/Support/owner-pages.php';
-$rows=static fn()=>array_values(array_filter($owners->present($d->fresh())->progress,static fn($row)=>$row['label']==='Renewal'));
+$rows=static fn($domain=null)=>array_values(array_filter($owners->present(($domain??$d)->fresh())->progress,static fn($row)=>$row['label']==='Renewal'));
 same([],$rows(),'An unpaid renewal invoice is not a change yet');
+StoredWait::unpaid($renewal,'pending')->check('The renewal waits for its unpaid invoice');same('pending',$creditInvoice->fresh()->status,'The renewal waits for its unpaid invoice');
 foreach (['queued'=>'In progress','succeeded'=>'Completed'] as $state=>$word) {
-    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>$state]);
-    same([$word],array_column($rows(),'state'),'History lists a '.$state.' renewal');
+    DB::table('domains_operations')->where('id',$labels->id)->update(['state'=>$state]);
+    same([$word],array_column($rows($labelDomain),'state'),'History lists a '.$state.' renewal');
 }
 // Ended and stopped renewals read the request word staff read, through the owner page.
 $cases=[['rejected',null,'Failed'],['held',null,'Under review'],['uncertain',null,'Under review'],['rejected','renewal_cancelled_unpaid','Cancelled']];
 foreach ($cases as [$state,$code,$word]) {
-    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>$state,'safe_code'=>$code]);
-    same([[$word,null]],array_map(static fn($row)=>[$row['state'],$row['note']],$rows()),'History reads a '.$state.($code?' '.$code:'').' renewal as '.$word);
+    DB::table('domains_operations')->where('id',$labels->id)->update(['state'=>$state,'safe_code'=>$code]);
+    same([[$word,null]],array_map(static fn($row)=>[$row['state'],$row['note']],$rows($labelDomain)),'History reads a '.$state.($code?' '.$code:'').' renewal as '.$word);
 }
-// Restore the unpaid projection fixture, then close its actual invoice and return a late payment through the native paths.
-DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>'awaiting_payment','safe_code'=>null]);
+// The untouched unpaid renewal closes its actual invoice and returns a late payment through the native paths.
 DB::transaction(fn()=>$creditInvoice->fresh()->update(['status'=>'cancelled']));$cycles->closeEarlyUnpaid($d->id);
 same(['cancelled',0,true],[$creditInvoice->fresh()->status,PricingRule::minor($creditInvoice->fresh()->total),RenewalCycles::closedEarly($renewal->fresh())],'The early unpaid invoice closes with its native note');
 $cash=fn()=>PricingRule::minor((string)($user->credits()->where('currency_code','USD')->value('amount')??'0.00'));$before=$cash();

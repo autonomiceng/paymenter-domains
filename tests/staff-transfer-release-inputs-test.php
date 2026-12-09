@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native transfer staff boundaries.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 require __DIR__.'/Support/staff-transfer.php';
 use Livewire\Livewire;
@@ -11,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview,StaffOpe
 // A real paid request can be held while still awaiting its owner's code. The raw malformed code, paid-at and deadline rows
 // run through the same offer, page and writer checks in Support/staff-release-states.php (staff-transfer-release-parity-test.php).
 $row=$newTransfer(placeholderComFixtureName('staff-transfer-missing-code-placeholder.com'),0,true,false);
-same('awaiting_code',$row->state,'Paid transfer genuinely awaits owner code');
+StoredWait::missingCode($row)->check('Paid transfer genuinely awaits owner code');
 $run($row,'hold');$row=$row->fresh();
 $before=$row->getRawOriginal();commerceReject(fn()=>$run($row,'release'));
 same($before,$row->fresh()->getRawOriginal(),'Invalid transfer release leaves evidence intact');

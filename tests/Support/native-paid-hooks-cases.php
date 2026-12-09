@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 require __DIR__.'/native-paid-cases.php';
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
@@ -11,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisition
 use Paymenter\Extensions\Servers\Domains\Admin\Support\AcquisitionPaymentReview;
 // Lost Paid listener: native siblings continue; fair scheduler recovers only retained work.
 Event::forget(App\Events\Invoice\Paid::class);expect(str_contains(NativePaidHooks::notices()['Start after payment'],'Paused'),'Missing exact Paid listener is visible');
-$lost=$new(placeholderComFixtureName('paid-lost-event-placeholder.com'),paid:false);$queue=Queue::getFacadeRoot();Queue::fake();$paid($lost);same('awaiting_payment',$lost->fresh()->state,'Missing event leaves recoverable operation');
+$lost=$new(placeholderComFixtureName('paid-lost-event-placeholder.com'),paid:false);$queue=Queue::getFacadeRoot();Queue::fake();$paid($lost);StoredWait::paidUnclaimed($lost)->check('Missing event leaves recoverable operation');
 $jobClass=Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class;
 Queue::assertNotPushed($jobClass);$work->tick();$job=Queue::pushed($jobClass,fn($job)=>$job->operationId===$lost->id)->sole();Queue::swap($queue);
 $sent=$writer->calls;$job->handle($work);$job->handle($work);same([$sent+1,'uncertain'],[$writer->calls,$lost->fresh()->state],'Scheduler recovers lost Paid wake; repeated delivery sends once');
@@ -40,7 +41,7 @@ same(['Service saving model event'],NativePaidHooks::serviceMissing(),'Only savi
 $money=nativeFinancialSnapshot($missing);$operation=$missing->fresh()->getRawOriginal();
 $manual($missing);$work->operation($missing->id);
 same($before,$writer->calls,'Missing Service hooks pause acquisition send');
-same('awaiting_payment',$missing->fresh()->state,'Missing hooks preserve unsent work without a permanent hold');
+StoredWait::paidUnclaimed($missing)->check('Missing hooks preserve unsent work without a permanent hold');
 same('paid',Invoice::findOrFail($missing->invoice_id)->status,'Native payment remains paid');
 same($money,nativeFinancialSnapshot($missing),'Deferred paid work preserves native and financial state');
 same($operation,$missing->fresh()->getRawOriginal(),'Deferred work preserves operation bytes');

@@ -1,6 +1,7 @@
 <?php
 // Scenarios adapted from Enom 444f31c tests/Enom/registration-setup.php; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
@@ -187,7 +188,7 @@ contactProperty($user, 'phone', 'private-value');
 $heldName = reservedFixtureName('held-contact.test');
 $cart = commerceCart($user); commerceAdd($cart, $product, $heldName); commerceLegacyCheckout($user, $cart);
 $held = Domain::where('domain', $heldName)->sole()->operations()->sole(); $heldPayload = $held->payload;
-contactReject(static fn () => ContactRecovery::hold($held->id)); same('awaiting_payment', $held->fresh()->state, 'Unpaid cannot recover');
+contactReject(static fn () => ContactRecovery::hold($held->id)); StoredWait::unpaid($held,'pending')->check('Unpaid cannot recover');
 DB::table('invoices')->where('id', $held->invoice_id)->update(['status' => 'paid']);
 contactReject(static fn () => ContactRecovery::hold($held->id)); // native paid flag alone is insufficient
 InvoiceTransaction::create(['invoice_id' => $held->invoice_id, 'amount' => $held->amount, 'fee' => 0, 'status' => 'succeeded']);

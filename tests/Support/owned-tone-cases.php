@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Customer label/tone unit matrix.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 (function () use ($newTransfer, $owners, $clock): void {
     $op = $newTransfer(placeholderComFixtureName('tone-matrix-placeholder.com'), 0, false, false);
     $base = $op->domain;
@@ -26,10 +27,10 @@ declare(strict_types=1);
     $dto = $quiet->present($d, false);
     same(['Under review', 'info', 'Import not confirmed'], [$dto->status, $dto->tone, $dto->statusReason], 'D3 adoptionPending provenance takes precedence');
     foreach (['register', 'transfer'] as $action) {
-        foreach (['held', 'uncertain', 'awaiting_payment'] as $state) {
-            \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['action' => $action, 'state' => $state]);
+        foreach ([['state' => 'held'], ['state' => 'uncertain'], StoredWait::seed('payment')] as $row) {
+            \Illuminate\Support\Facades\DB::table('domains_operations')->where('id', $op->id)->update(['action' => $action, ...$row]); $state = $row['state'];
             $d = $base->fresh(); $d->status = 'needs_review';
-            $expected = $state === 'awaiting_payment' ? ['Awaiting payment', 'info', 'Invoice not paid']
+            $expected = $row === StoredWait::seed('payment') ? ['Awaiting payment', 'info', 'Invoice not paid']
                 : ($action === 'register' ? [$state === 'held' ? 'Under review' : 'Pending registration', 'info', \Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::ON_IT]
                 : ['Under review', 'info', $state === 'held' ? 'Transfer on hold' : 'Transfer not confirmed']);
             $dto = $quiet->present($d, false);

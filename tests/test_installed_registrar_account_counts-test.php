@@ -1,6 +1,7 @@
 <?php
 // The registrar account page: each count links to a list showing exactly those rows, and amber means staff act; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/native-app.php';require __DIR__.'/Support/staff-tlds.php';
 use Illuminate\Support\Facades\{Auth,Cache,DB};
 use Livewire\Livewire;
@@ -18,17 +19,17 @@ $staff=staffUser([Staff::VIEW,Staff::POLICY]);Auth::setUser($staff);
 $account=Account::where('server_id',$server)->sole();
 $bind=['server_id'=>$server,'registrar_key'=>$account->registrar_key,'account_fingerprint'=>$account->account_fingerprint];
 // One domain per request, so every request is bound to its own domain as the Registrar requests list requires.
-$request=static function(string $name,string $action,string $state,array $extra=[])use($bind):Operation {
+$request=static function(string $name,string $action,string|array $state,array $extra=[])use($bind):Operation {
     static $n=0;$n++;
     $d=Domain::create([...$bind,'domain'=>$name.'.com','sld'=>$name,'tld'=>'com','user_id'=>900+$n,'service_id'=>900+$n,'status'=>'registration_pending']);
     return Operation::create([...$bind,'domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
-        'operation_key'=>'counts-'.$n,'action'=>$action,'currency'=>'USD','amount'=>'10.00','state'=>$state,'payload'=>[],'policy'=>[],'cost'=>[],'funding'=>[],...$extra]);
+        'operation_key'=>'counts-'.$n,'action'=>$action,'currency'=>'USD','amount'=>'10.00',...(is_array($state)?$state:['state'=>$state]),'payload'=>[],'policy'=>[],'cost'=>[],'funding'=>[],...$extra]);
 };
 $unconfirmed=$request('counts-paid-unconfirmed','register','uncertain',['funding_basis'=>'paid_invoice']);
 $request('counts-held-renewal','renew','held',['safe_code'=>'renewal_definitely_unsent']);
 $request('counts-unconfirmed-change','update_nameservers','uncertain');
 $heldOrder=$request('counts-held-order','register','held');
-$request('counts-unpaid','renew','awaiting_payment');
+$request('counts-unpaid','renew',StoredWait::seed('payment'));
 $pendingDone=$request('counts-done','transfer','succeeded');
 // A request whose domain moved to another service is not listed, so it is not counted either.
 $moved=$request('counts-moved','renew','queued');Domain::whereKey($moved->domain_id)->update(['service_id'=>999]);

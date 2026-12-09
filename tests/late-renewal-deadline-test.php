@@ -1,6 +1,7 @@
 <?php
 // Native late-renewal frozen deadlines and partial receipts; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/late-renewal.php';
 use App\Models\{BillingAgreement,Gateway,Invoice};
 use Illuminate\Support\Facades\{Cache,Mail};
@@ -28,7 +29,7 @@ foreach(['on','off','unknown'] as $case){
     $clock->instant=new DateTimeImmutable($dop->policy['renewal']['late']['deadline']);$before=$state->writes;$cashBefore=$cash();$de->run($dop->id,$dw);
     $cycles->expireUnpaid($dead->id);$refunds->closeRefused($account);$refunds->retryPending();
     $observed[$case]=[$dop->fresh()->state,$dop->fresh()->safe_code,$cash()-$cashBefore,$state->writes-$before];
-    $expected[$case]=$case==='unknown'?['awaiting_payment',null,0,0]:['rejected','renewal_funds_expired',PricingRule::minor($dop->amount),0];
+    $expected[$case]=$case==='unknown'?[...array_values(StoredWait::seed('payment')),0,0]:['rejected','renewal_funds_expired',PricingRule::minor($dop->amount),0];
     if($case==='unknown'){continue;}
     $refunds->closeRefused($account);$refunds->creditRejected($dop->id);$de->run($dop->id,$dw);
     $observed[$case.'-replay']=[$cash()-$cashBefore,$state->writes-$before,$dinv->fresh()->status];$expected[$case.'-replay']=[PricingRule::minor($dop->amount),0,'cancelled'];
@@ -69,7 +70,7 @@ $processingInvoice=$lateBilling->invoice($processingDomain->id,$user,1);$process
 $clock->instant=new DateTimeImmutable($processingOp->policy['renewal']['late']['deadline']);$sent=$state->writes;
 [$processingEngine,$processingWriter]=$compose($processingBind);$processingEngine->run($processingOp->id,$processingWriter);
 $cycles->expireUnpaid($processingDomain->id);$refunds->closeRefused($account);$refunds->retryPending();
-same(['pending','awaiting_payment','processing',100,0],[$processingInvoice->fresh()->status,$processingOp->fresh()->state,$processingInvoice->transactions()->sole()->status->value,$cash(),$state->writes-$sent],'An unsettled partial receipt stays held without a return or registrar send');
+StoredWait::unpaid($processingOp,'pending')->check('An unsettled partial receipt stays held without a return or registrar send');same(['pending','processing',100,0],[$processingInvoice->fresh()->status,$processingInvoice->transactions()->sole()->status->value,$cash(),$state->writes-$sent],'An unsettled partial receipt stays held without a return or registrar send');
 expect(\Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('operation_id',$processingOp->id)->where('code','funds_wait_review')->whereNull('resolved_at')->exists(),'Unsettled partial payment uses the existing funds deadline review');
 
 // AE can hold a payment with no native row yet: the frozen cutoff closes the part-paid debt only after AE cancels it.
@@ -80,9 +81,9 @@ $openInvoice=$lateBilling->invoice($openDomain->id,$user,1);$openOp=Operation::w
 \App\Helpers\ExtensionHelper::addPayment($openInvoice,null,'1.00','0.00','open-ae-partial');MoneyReceiptGateway::$openPayments[$openInvoice->id]='kept';
 $clock->instant=new DateTimeImmutable($openOp->policy['renewal']['late']['deadline']);$cashBefore=$cash();
 $cutoff=static function()use($cycles,$refunds,$account,$openDomain,$openInvoice,$openOp,$cash):array{$cycles->expireUnpaid($openDomain->id);$refunds->closeRefused($account);$refunds->retryPending();
-    return [$openInvoice->fresh()->status,$openOp->fresh()->state,$cash(),\Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('operation_id',$openOp->id)->where('code','funds_wait_review')->exists()];};
-same(['pending','awaiting_payment',$cashBefore,false],$cutoff(),'An open AE payment keeps the cutoff closure waiting, with no staff review');
+    return [$openInvoice->fresh()->status,$openOp->fresh()->only(['state','safe_code']),$cash(),\Illuminate\Support\Facades\DB::table('domains_obligation_alerts')->where('operation_id',$openOp->id)->where('code','funds_wait_review')->exists()];};
+[,,$cashAfter,$review]=$cutoff();StoredWait::unpaid($openOp,'pending')->check('An open AE payment keeps the cutoff closure waiting');same([$cashBefore,false],[$cashAfter,$review],'An open AE payment keeps the cutoff closure waiting, with no staff review');
 MoneyReceiptGateway::$openPayments[$openInvoice->id]='cancellable';
-same(['cancelled','rejected',$cashBefore+100,false],$cutoff(),'Once AE cancels it the cutoff closes and returns the settled dollar once');
+same(['cancelled',['state'=>'rejected','safe_code'=>'renewal_funds_expired'],$cashBefore+100,false],$cutoff(),'Once AE cancels it the cutoff closes and returns the settled dollar once');
 
 echo "Late renewal account pause, exact deadline return, original admission and one debit passed\n";$nativeSuccessful=true;

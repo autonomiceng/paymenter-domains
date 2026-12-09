@@ -2,6 +2,7 @@
 // Native checkout, locked recovery and notification planning need real Paymenter invoice/service rows.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';
 use App\Models\{Credit,Invoice,InvoiceTransaction,Role,Service};
@@ -51,7 +52,7 @@ same($before,$money(),'Setup/release/re-admission do not collect money or change
 $transfer=$newRegistration(placeholderComFixtureName('comp-code-notice-placeholder.com'),'transfer');
 $check('complimentary transfer receives missing-code and deadline notices',function()use($transfer,$transfers,$clock):void {
     same($transfer->created_at->utc()->format(DATE_ATOM),$transfer->policy['paid_at']??null,'Receipt issuance freezes the transfer input clock');
-    same('awaiting_code',$transfer->state,'Missing-code complimentary transfers await their input immediately');
+    StoredWait::missingCode($transfer)->check('Missing-code complimentary transfers await their input immediately');
     same([$transfer->id],\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::transfer(\Paymenter\Extensions\Servers\Domains\Models\Operation::whereKey($transfer->id))->pluck('id')->all(),'Native runtime discovers the complimentary transfer');
     $bindingsBefore=[];foreach([Paymenter\Extensions\Servers\Domains\Services\TransferInputs::class,Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class]as$class){$bindingsBefore[$class]=app()->bound($class)?app($class):null;}
     app()->instance(\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::class,$transfers);
@@ -63,7 +64,7 @@ $check('complimentary transfer receives missing-code and deadline notices',funct
         $transfer->update(['state'=>'queued','safe_code'=>null]);
         same($transfers,app(Paymenter\Extensions\Servers\Domains\Services\TransferInputs::class),'Runtime resolves the real fixture transfer inputs');
         $runtime->service($transfer->service_id);$transfer->refresh();
-        same(['awaiting_code','transfer_code_required',$fixed],[$transfer->state,$transfer->safe_code,$transfer->policy['paid_at']],'Successful runtime pass '.$pass.' completes paymentAccepted without changing the issued clock');
+        StoredWait::missingCode($transfer)->check('Successful runtime pass '.$pass.' completes paymentAccepted without changing the issued clock');same($fixed,$transfer->policy['paid_at'],'Successful runtime pass '.$pass.' completes paymentAccepted without changing the issued clock');
     }}finally{$clock->instant=$beforeRuntime;foreach($bindingsBefore as$class=>$instance){if($instance===null){app()->forgetInstance($class);}else{app()->instance($class,$instance);}}}
     foreach([['+1 day','domains_transfer_code_paid'],['+24 days','domains_transfer_code_reminder']] as [$offset,$template]){
         $plan=DB::transaction(function()use($transfer,$clock,$offset){$alerts=[];return TransferNotifications::plan(HoldingLocks::take($transfer->domain),$clock->now()->modify($offset),$alerts);});

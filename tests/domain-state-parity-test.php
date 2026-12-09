@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. The Domains list and the domain page agree on every status case.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reminders.php';
 require __DIR__.'/Support/owner-pages.php';
@@ -53,10 +54,10 @@ $adopt=static function(bool $stop)use($d,$clock,$user):void {
     DB::table('domains_domains')->where('id',$d->id)->update(['provenance'=>'adopted','snapshot'=>$row->getAttributes()['snapshot']]);
 };
 // An open order: the registration is pending with its request and invoice in these states.
-$order=static fn(string $state,string $paid)=>function()use($d,$op,$cycle,$state,$paid):void {
+$order=static fn(string|array $state,string $paid)=>function()use($d,$op,$cycle,$state,$paid):void {
     DB::table('domains_operations')->where('id',$cycle->id)->update(['authority_generation'=>0]);
     DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'registration_pending','provider_expires_at'=>null]);
-    DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$state,'safe_code'=>$state==='rejected'?'provider_refused':null]);
+    DB::table('domains_operations')->where('id',$op->id)->update(is_array($state)?$state:['state'=>$state,'safe_code'=>$state==='rejected'?'provider_refused':null]);
     DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$paid]);
 };
 // case => change. Each case starts from an active domain with an issued, unpaid renewal invoice.
@@ -90,9 +91,9 @@ $cases=[
         $clock->instant=(new DateTimeImmutable($expiry.'T12:00:00Z'))->modify('-2 days');},
     'adopted, renewal due'=>fn()=>$adopt(false),
     'adopted, do not renew'=>fn()=>$adopt(true),
-    'order unpaid'=>$order('awaiting_payment','pending'),
+    'order unpaid'=>$order(StoredWait::seed('payment'),'pending'),
     'order paid'=>$order('queued','paid'),
-    'order invoice cancelled'=>$order('awaiting_payment','cancelled'),
+    'order invoice cancelled'=>$order(StoredWait::seed('payment'),'cancelled'),
     'order failed'=>$order('rejected','paid'),
     'renewal off, expiring soon'=>function()use($d,$off,$clock,$expiry){DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>$off]);$clock->instant=new DateTimeImmutable($expiry.'T12:00:00Z');$clock->instant=$clock->instant->modify('-10 days');},
 ];

@@ -1,23 +1,28 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 require_once __DIR__.'/reserved-fixtures.php';
 
 Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();
 $queueRoot = Illuminate\Support\Facades\Queue::getFacadeRoot();
 try {
-    foreach (['queued', 'awaiting_payment'] as $state) {
+    foreach (['queued', 'checkout'] as $case) {
         Illuminate\Support\Facades\Queue::fake([Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class]);
-        $op = $new(reservedFixtureName('rate-'.str_replace('_', '-', $state).'.example.com')); $op->update(['state' => $state]);
+        $op = $new(reservedFixtureName('rate-'.$case.'.example.com'));
+        // A paid checkout waits for its worker in the payment wait; the queued case is released work.
+        if ($case === 'queued') { $op->update(['state' => 'queued']); }
+        else { StoredWait::paidUnclaimed($op)->check('Paid checkout waits for its worker'); }
         $entry = $clock->now(); $writer->blockedUntil = $entry->modify('+60 seconds');
         $before = $writer->calls; $reads = $preflight->calls; $money = $nativeMoney();
         $original = $op->getRawOriginal();
         $runtime = new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
         $runtime->enqueue($op->id);
         same(1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Initial work is queued');
-        $engine->execute($op->id); $result = $op->fresh();
-        same($state, $result->state, 'Preclaim rate refusal retains resumable state');
+        if ($case === 'queued') { $engine->execute($op->id); same('queued', $op->fresh()->state, 'Preclaim rate refusal keeps released work queued'); }
+        else { checkedWait(StoredWait::paidUnclaimed($op), fn () => $engine->execute($op->id), fn () => $writer->calls, 'Preclaim rate refusal retains the unclaimed wait'); }
+        $result = $op->fresh();
         foreach (['safe_code', 'started_at', 'lease_expires_at', 'request_fingerprint', 'funding'] as $field) {
             same($original[$field], $result->getRawOriginal($field), 'Preclaim rate refusal preserves '.$field);
         }

@@ -1,6 +1,7 @@
 <?php
 // Installed ZIP diagnostics and read-only activation acceptance. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 use App\Models\{Invoice,InvoiceItem,Credit};
 use Illuminate\Support\Facades\{DB,Queue,Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
@@ -18,10 +19,10 @@ $clock=new class implements Clock {
 };
 app()->instance(Clock::class,$clock);$worker=new RuntimeWork($clock,app(RuntimePorts::class));
 $logs=[];Event::listen(MessageLogged::class,static function($event)use(&$logs):void {$logs[]=['level'=>$event->level,'message'=>$event->message,'context'=>$event->context];});
-DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer','state'=>'awaiting_code','funding_basis'=>'offline_demo']);
+DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer',...StoredWait::seed('code'),'funding_basis'=>'offline_demo']);
 $holding->update(['status'=>'transfer_pending','provider_expires_at'=>'2027-10-20']);
 $bare=Operation::create(['domain_id'=>$holding->id,'service_id'=>9001,'server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
-    'authority_generation'=>$holding->authority_generation,'operation_key'=>'no-native-invoice','action'=>'transfer','term'=>1,'state'=>'awaiting_code','currency'=>'USD','amount'=>'20.00']);
+    'authority_generation'=>$holding->authority_generation,'operation_key'=>'no-native-invoice','action'=>'transfer','term'=>1,...StoredWait::seed('code'),'currency'=>'USD','amount'=>'20.00']);
 same(RuntimeReason::OfflineProvenance,RuntimeCandidates::transferReason($op->fresh()),'Offline transfer reason');
 same(RuntimeReason::NoInvoiceAuthority,RuntimeCandidates::transferReason($bare),'Transfer without native invoice reason');
 same(RuntimeReason::OfflineProvenance,RuntimeCandidates::billingReason($holding->fresh()),'Offline billing reason');

@@ -1,6 +1,7 @@
 <?php
 // Installed customer DTO ownership and binding acceptance. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 $pricingNoticeScopes=require __DIR__.'/Support/pricing-editor-notice-scopes.php';
 require __DIR__.'/Support/runtime-presenter-fixture.php';
 use Illuminate\Support\Facades\DB;
@@ -88,8 +89,12 @@ same([['status'=>'active','expires'=>$seen['holdings'][0]['expires']],null,null]
     Fixtures::demoHolding($fixtureBinding,Domain::where('server_id',$fixtureBinding->serverId)->where('domain','!=','consumer-placeholder.com')->value('domain'))],'Demo holding read is scoped to its account and to demo holdings');
 same([[$demoServer->id,'net']],array_values(array_filter(array_map(fn($o)=>[$o['server_id'],$o['ending']],$seen['offers']),fn($o)=>$o[0]===$demoServer->id)),'Inspect reports the demo offer');
 // Paused-site check: unpaid never-sent work is contained only while the digest still matches.
+// A fresh checkout on the same account is the unpaid, never-sent order the containment closes.
+$unpaidName=placeholderComFixtureName('contain-unpaid-placeholder.com');activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$ports);
+$cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'),$unpaidName);commerceCheckout($user,$cart)->assertHasNoErrors();
+$d=Domain::where('domain',$unpaidName)->sole();$op=$d->operations()->sole();
+StoredWait::unpaid($op,'pending')->check('Checkout leaves the unpaid order waiting for payment with no attempt');same(null,$op->acquisitionAttempt()?->attempt(),'Checkout leaves the unpaid order waiting for payment with no attempt');
 $scope=['servers'=>[(int)$d->server_id]];$ref='request:'.$op->id;
-\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'awaiting_payment','safe_code'=>null]));
 // The public read pool is global: an active lease in it is running work, whatever servers the scope names.
 $dns=new \Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicDnsQuota();$lease=$dns->acquire($clock->now()->getTimestamp());
 expect($lease!==null&&!Fixtures::lifecycleSnapshot($scope)['paused'],'An active public read lease is not paused');$dns->release($lease);
@@ -99,7 +104,7 @@ $mode=DB::table('domains_domains')->where('id',$d->id)->value('price_mode');
 DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode==='complimentary'?'standard':'complimentary']);
 try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));expect(false,'A changed holding price mode refuses the plan');}catch(DomainException){}
 DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode]);
-expect(in_array(['request'=>$ref,'state'=>'awaiting_payment','safe_code'=>null,'invoice_id'=>(int)$op->invoice_id,'never_sent'=>true],$snapshot['requests'],true),'Unpaid checkout request is never-sent open work');
+expect(in_array(['request'=>$ref,...StoredWait::seed('payment'),'invoice_id'=>(int)$op->invoice_id,'never_sent'=>true],$snapshot['requests'],true),'Unpaid checkout request is never-sent open work');
 try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,hash('sha256','stale'),[$ref]));expect(false,'Stale digest refused');}catch(DomainException){}
 // A payment Domains has not applied yet still refuses containment.
 $status=DB::table('invoices')->where('id',$op->invoice_id)->value('status');DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
@@ -110,7 +115,7 @@ $peer=(int)substr($request['request'],strlen('request:'));$peerRow=(array)DB::ta
 DB::table('domains_operations')->where('id',$peer)->update(['invoice_id'=>$op->invoice_id,'state'=>'held']);
 try{$shared=Fixtures::lifecycleSnapshot($scope);DB::transaction(fn()=>Fixtures::containNeverSent($scope,$shared['digest'],[$ref]));expect(false,'An unnamed open request on the shared invoice refuses containment');}
 catch(DomainException $e){expect(str_contains($e->getMessage(),'open request:'.$peer),'The refusal names the other open request on the invoice');}
-expect(DB::table('invoices')->where('id',$op->invoice_id)->value('status')===$status&&$op->fresh()->state==='awaiting_payment','A refused shared invoice plan changes nothing');
+expect(DB::table('invoices')->where('id',$op->invoice_id)->value('status')===$status,'A refused shared invoice plan changes nothing');StoredWait::unpaid($op,'pending')->check('A refused shared invoice plan changes nothing');
 DB::table('domains_operations')->where('id',$peer)->update($peerRow);
 $contained=DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));$op=$op->fresh();
 same(['rejected',Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE,'cancelled','cancelled',null,$contained['digest']],

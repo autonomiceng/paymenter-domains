@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Every client page names a domain's state with the same status label.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/owned.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use Illuminate\Http\Request;
@@ -17,8 +18,8 @@ $day=static fn(int $days)=>$clock->now()->setTimezone(new DateTimeZone('UTC'))->
 $off=Crypt::encryptString(json_encode(['owner_auto_renew'=>false]));
 // case => [domain columns, acquisition columns, label, reason]
 $cases=[
-    'payment'=>[[],['state'=>'awaiting_payment'],'Awaiting payment','Invoice not paid'],
-    'code'=>[[],['state'=>'awaiting_code'],'Action required','Auth code needed'],
+    'payment'=>[[],StoredWait::seed('payment'),'Awaiting payment','Invoice not paid'],
+    'code'=>[[],StoredWait::seed('code'),'Action required','Auth code needed'],
     'transfer'=>[[],['state'=>'queued'],'Pending transfer',null],
     'transfer-held'=>[[],['state'=>'held','safe_code'=>'transfer_setup_review_required'],'Under review','Transfer on hold'],
     'transfer-uncertain'=>[[],['state'=>'uncertain'],'Under review','Transfer not confirmed'],
@@ -102,7 +103,7 @@ foreach ([0,1] as $registrar) {
     $saved=$newTransfer(placeholderComFixtureName('saved-status-'.$registrar.'-placeholder.com'),$registrar,true,false);
     // Complete setup so the missing code is the only remaining customer step.
     (new OwnerSetup($clock,$ports))->save($user,$saved->domain_id,['nameservers'=>$registrar?['ns1.provider.example','ns2.provider.example']:[],'privacy'=>false]);
-    same('awaiting_code',$saved->state,'Paid transfer starts waiting for the code');
+    StoredWait::missingCode($saved)->check('Paid transfer starts waiting for the code');
     same('Auth code needed',$owners->present($saved->domain->fresh())->statusReason,'Missing code still asks for action');
     $post=Request::create('/domains/'.$saved->domain_id.'/code','POST',['transfer_code'=>'SyntheticSavedCode']);$post->setUserResolver(fn()=>$user);
     $inputs->submitCode($post,$saved->id);

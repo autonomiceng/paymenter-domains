@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 use App\Models\Invoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Queue};
@@ -89,7 +90,7 @@ foreach (['spending','anchor','prior','price','service','domain'] as $case) {
 $first=$req($d,['years'=>'1']);$stale=clone $first;$response=$controller->renew($first,$d->id);
 $op=Operation::where('domain_id',$d->id)->where('action','renew')->sole();$invoice=Invoice::findOrFail($op->invoice_id);
 same(route('invoices.show',$invoice),$response->getTargetUrl(),'Owner lands on the renewal invoice');
-same([1,'awaiting_payment','2027-10-11',(int)$user->id],[(int)$op->term,$op->state,$invoice->due_at->format('Y-m-d'),(int)$invoice->user_id],'Requested term, due date and owner recorded');
+StoredWait::unpaid($op,'pending')->check('Requested term, due date and owner recorded');same([1,'2027-10-11',(int)$user->id,'pending'],[(int)$op->term,$invoice->due_at->format('Y-m-d'),(int)$invoice->user_id,$invoice->status],'Requested term, due date and owner recorded');
 same('Domain renewal: owner-renew-placeholder.com (1 year, Oct 18, 2027 to Oct 18, 2028)',$invoice->items->sole()->description,'Invoice names the requested term');
 $replay(fn()=>$controller->renew($stale,$d->id));$issued=$ledger();
 same(route('invoices.show',$invoice),$controller->renew($req($d,['years'=>'1']),$d->id)->getTargetUrl(),'Fresh duplicate returns the same invoice');
@@ -120,15 +121,18 @@ same($issued,$ledger(),'Outside calendar creates no invoice');
 same(1,Invoice::whereIn('id',Operation::where('action','renew')->pluck('invoice_id'))->count(),'Exactly one renewal invoice issued');
 
 // Cycle states: paid, review and cancelled invoices each show one status; a retired unpaid cycle offers a replacement request.
-$clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$cycle=static fn()=>$owners->present($d->fresh())->renewNow;
-$shows=static function(array $texts,string $label)use($page,$d):void {$html=$page($d);
+$clock->instant=new DateTimeImmutable('2027-09-01T12:00:00Z');$cycle=static fn($domain=null)=>$owners->present(($domain??$d)->fresh())->renewNow;
+$shows=static function(array $texts,string $label,$domain=null)use($page,$d):void {$html=$page($domain??$d);
     foreach($texts as $text){expect(str_contains($html,$text),$label.' shows '.$text);}
     expect(!str_contains($html,'Create invoice')&&!str_contains($html,'Pay invoice'),$label.' shows no form or link');};
-DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);same(['status'=>'paid'],$cycle(),'Paid cycle shows payment received');
-$shows(['Paid','Current expiry date. It updates when the renewal completes.'],'Paid page');
-DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'held']);
-same(['status'=>'review'],$cycle(),'Held cycle shows review');$shows(['Under review','Renewal being checked. No action needed.'],'Review page');
-DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'awaiting_payment']);DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'cancelled']);$cancelled=$ledger();
+// Paid and held labels read stored states on the late domain's own renewal, so the native cycle keeps its billed debt.
+$controller->renew($req($late,['years'=>'1']),$late->id);$label=Operation::where('domain_id',$late->id)->where('action','renew')->sole();
+DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'paid']);same(['status'=>'paid'],$cycle($late),'Paid cycle shows payment received');
+$shows(['Paid','Current expiry date. It updates when the renewal completes.'],'Paid page',$late);
+DB::table('invoices')->where('id',$label->invoice_id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$label->id)->update(['state'=>'held']);
+same(['status'=>'review'],$cycle($late),'Held cycle shows review');$shows(['Under review','Renewal being checked. No action needed.'],'Review page',$late);
+StoredWait::unpaid($op,'pending')->check('The native cycle still waits on its unpaid invoice');same('pending',$invoice->fresh()->status,'The native cycle still waits on its unpaid invoice');
+DB::transaction(fn()=>$invoice->fresh()->update(['status'=>'cancelled']));$cancelled=$ledger();
 same(['status'=>'cancelled'],$cycle(),'Cancelled invoice shows its status');$shows(['Invoice cancelled','Contact support'],'Cancelled page');
 $refused($d,['years'=>'2'],OwnerRenewalController::CANCELLED);same($cancelled,$ledger(),'Cancelled cycle request creates no invoice');
 (new RenewalCycles($bindings,$clock))->retireUnpaid($op->id);

@@ -2,8 +2,9 @@
 // Installed fake composition, payment dispatch, fair recovery and paired renewal mail.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 // Presenter ownership/editor assertions run in their own manifest file; reuse only real native checkout setup.
-require __DIR__.'/Support/runtime-native-holdings.php';$nativeSuccessful=false;require __DIR__.'/Support/reminder-mail.php';require __DIR__.'/Support/FakeWriter.php';
+$unpaidNativeOrders=true;require __DIR__.'/Support/runtime-native-holdings.php';$nativeSuccessful=false;require __DIR__.'/Support/reminder-mail.php';require __DIR__.'/Support/FakeWriter.php';
 require_once __DIR__.'/Support/offline-acquisition.php';
 use Illuminate\Support\Facades\{DB,Mail,Queue};
 use Paymenter\Extensions\Servers\Domains\Services\{Runtime, RuntimeWork, RuntimePorts, OperationClaims, DomainOperations, RenewalAuthority, RenewalAcceptance, WriteFeatures, AccountBindings, ReminderSchedules, Reminders, DomainBilling, StaffSettingsReview as Review, StaffSettingsWrites};
@@ -27,7 +28,8 @@ $limit::admit(\Paymenter\Extensions\Servers\Domains\Data\Environment::Test,'fixt
 Illuminate\Support\Facades\Cache::flush();
 same(1,$limit::usage('fixture-flush-uid')['day'],'Ordinary cache flush keeps the TEST send allowance');
 foreach(Domain::orderBy('id')->get() as $i=>$d){
-    $clock->instant=$now;activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$offerPorts);$a=Account::where('server_id',$d->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);$op=$d->operations()->sole();$op->update(['state'=>'awaiting_payment']);
+    $clock->instant=$now;activeCommerceFacts($clock->now(),$clock->now()->modify('+1 day'),$offerPorts);$a=Account::where('server_id',$d->server_id)->sole();$b=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding($a);$op=$d->operations()->sole();
+    StoredWait::unpaid($op,'pending')->check('Native checkout leaves the order waiting for payment');
     $registry=new RegistrarRegistry;$verify=new class implements AccountVerifier {public function verify($e,array $c):string{return $c['token'];}};
     $query=OperationClaims::query($op,$d);$expiry=new DateEvidence('2027-10-18',ExpiryPrecision::Date,'synthetic');
     $facts=new Evidence(domain:new DomainSnapshot($b,$d->domain,true,$expiry,false,false,true,'456',true),candidates:[new OrderEvidence($b,$query,new Money('6.00','USD'),'9001',new DateEvidence('2026-10-18T12:00:01+00:00',ExpiryPrecision::Instant,'synthetic','UTC'),$expiry)]);
@@ -47,7 +49,7 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
         $registration,$transfer,$noExchange,$protocol,true,$profiles);
     $composition['reconciliation']=$reconcile;
     $ports->register($b->fingerprint,fn()=>$composition);expect($ports->accepted($a),'Complete synthetic composition accepted');same($composition['management'],Runtime::management($d,null),'Owner actions use accepted current engine');
-    $ports->operation($op);same('awaiting_payment',$op->fresh()->state,'Unpaid job cannot permanently hold acquisition');
+    $ports->operation($op);StoredWait::unpaid($op,'pending')->check('Unpaid job cannot permanently hold acquisition');
     $settingWriter=new StaffSettingsWrites($native,$bindings);$bindings->setProcessing($a->server_id,false);
     config(['cache.default'=>'database','cache.limiter'=>'domains-test','session.driver'=>'database','queue.default'=>'database','queue.connections.database.retry_after'=>900]);
     if($b->registrarKey==='namesilo'){
@@ -89,7 +91,9 @@ foreach(Domain::orderBy('id')->get() as $i=>$d){
     catch(DomainException $error){same('Processing state unchanged.',$error->getMessage(),'Duplicate processing request reaches the state check');}
     expect($a->fresh()->processing_enabled,'Confirmed accepted activation succeeds');config(['cache.default'=>'array','session.driver'=>'array','queue.default'=>'sync']);
     DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded']);
-    $bindings->setProcessing($a->server_id,false);app(RuntimeWork::class)->operation($op->id);same($b->registrarKey==='enom'?'held':'awaiting_payment',$op->fresh()->state,'Paused processing never executes paid queued acquisition');same([],$writer->calls,'Paused worker sends no purchase');$bindings->setProcessing($a->server_id,true,static fn()=>null);if($b->registrarKey==='enom'){same('processing',$op->fresh()->safe_code,'Enabled TEST runtime records its orders-off hold');expect($claims->readmitOrdersOff($op->id),'Unattempted orders-off hold returns through locked native funding proof');}
+    $bindings->setProcessing($a->server_id,false);if($b->registrarKey==='enom'){app(RuntimeWork::class)->operation($op->id);same(['state'=>'held','safe_code'=>'processing'],$op->fresh()->only(['state','safe_code']),'Paused processing never executes paid queued acquisition');}
+    else{checkedWait(StoredWait::paidUnclaimed($op),fn()=>app(RuntimeWork::class)->operation($op->id),fn()=>$writer->calls,'Paused processing never executes paid queued acquisition');}
+    same([],$writer->calls,'Paused worker sends no purchase');$bindings->setProcessing($a->server_id,true,static fn()=>null);if($b->registrarKey==='enom'){same('processing',$op->fresh()->safe_code,'Enabled TEST runtime records its orders-off hold');expect($claims->readmitOrdersOff($op->id),'Unattempted orders-off hold returns through locked native funding proof');}
     $claimResult=$claims->claim($op->id);expect($claimResult!==null,'Installed claim available: '.$op->fresh()->state.' / '.$op->fresh()->safe_code);[$claimed,$domain]=$claimResult;$ctx=new RequestContext($b,RequestOrigin::Background,$now->modify('+300 seconds'),new RequestBudget(10),$clock);
     $sealed=$claims->seal($claimed,$preflight->inspect($claimed,$domain,$ctx),$clock->now());expect($sealed!==null,'Installed acquisition seals with real native funding');
     $claims->finish($sealed,new DriverResult($b,$b->registrarKey==='enom'?Disposition::Unknown:Disposition::Accepted,SendState::Sent,$b->registrarKey==='enom'?ResultReason::Unresolved:ResultReason::Acknowledged,new Evidence(registration:new RegistrationEvidence($query,'9001',$b->registrarKey==='enom'?null:$expiry,null,[]))));

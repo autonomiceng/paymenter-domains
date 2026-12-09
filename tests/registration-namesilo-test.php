@@ -1,6 +1,7 @@
 <?php
 // Synthetic NameSilo registration, profile and profile proof cases; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/namesilo-registration-base.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -16,7 +17,7 @@ $nameSiloModes = ['300', '301', '302', 'amount', 'badns', 'mismatch',
     'remove', 'stillon', 'badexpiry', 'rereadfail', 'lost', 'unknown',
     'default', 'wrongcontact', 'authoritydrift', 'hyphenphone', 'wrongphone', 'missingphone'];
 $paid = $nsNew(placeholderComFixtureName('ns-registration-placeholder.com'));
-same(['awaiting_payment', null, 'paid'], [$paid->state, $paid->acquisitionAttempt()?->attempt(), App\Models\Invoice::find($paid->invoice_id)->status], 'The shared order is paid and has no attempt yet');
+StoredWait::paidUnclaimed($paid)->check('The shared order is paid and has no attempt yet');same(null,$paid->acquisitionAttempt()?->attempt(),'The shared order is paid and has no attempt yet');
 $paid = $paid->id;
 foreach ($nameSiloModes as $mode) {
     $cases[$mode] = static function () use ($mode, $pin, $registration, $makeEngine, $binding, $exchange, $runRegistration, $paid, $assertRetained, $ownerPage, $clock, $user, &$engine, &$profiles): void {

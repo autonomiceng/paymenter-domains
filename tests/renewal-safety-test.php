@@ -1,6 +1,7 @@
 <?php
 // Enom d1392a8 stale/overrun/ambiguous renewal scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 // These cases exercise only Enom; cross-registrar fencing has its own renewal tests.
@@ -119,7 +120,8 @@ foreach (['unpaid', 'cancelled', 'paused', 'cost', 'unknown', 'disabled', 'autho
         $state->duringCommand = ReadCommand::Balance;
         $state->during = static function () use ($state, $case) { $state->duringCommand = ReadCommand::RenewalInfo; $state->during = static function () use ($state, $case) { if ($case === 'second_flags') { $state->auto = '1'; } elseif ($case === 'second_cost') { $state->price = '9.00'; } else { $state->balance = $case === 'second_balance' ? '7.99' : '?'; } }; };
     }
-    same($case === 'unpaid' ? 'awaiting_payment' : (in_array($case,['rate','boundary','disabled','balance','balance_unknown','second_balance','second_balance_unknown','quote_deadline','seal_reversal'],true)?'queued':'held'), $engine->run($op->id, $writer)->state, 'Unsafe '.$case.' retained');
+    if ($case === 'unpaid') { checkedWait(StoredWait::unpaid($op,'pending'),fn()=>$engine->run($op->id, $writer),fn()=>$state->writes,'Unsafe unpaid retained'); }
+    else { $retained = $engine->run($op->id, $writer); same([$op->id, in_array($case,['rate','boundary','disabled','balance','balance_unknown','second_balance','second_balance_unknown','quote_deadline','seal_reversal'],true)?'queued':'held'], [$retained->id, $retained->state], 'Unsafe '.$case.' retained'); }
     same($writes, $state->writes, 'Unsafe '.$case.' sends nothing'); $held = $op->fresh();
     if ($cause = ['paused' => 'renewal_spend_paused', 'cancelled' => 'renewal_funding_or_authority'][$case] ?? null) { same($cause, $held->safe_code, 'Renewal hold keeps its cause: '.$case); }
     same(null, renewalAttempt($held), 'Refusal precedes seal'); if ($case !== 'unpaid') { same(!in_array($case,['rate','boundary','disabled','balance','balance_unknown','second_balance','second_balance_unknown','quote_deadline','seal_reversal'],true), $held->policy['renewal_execution']['refundable_later'], 'Paid debt retained for26'); }

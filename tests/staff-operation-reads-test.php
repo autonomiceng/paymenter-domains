@@ -1,6 +1,7 @@
 <?php
 // Native staff workflow boundaries; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 $fixtureReadyRegistration = true;
 $reuseRenewalHolding = true;
 require __DIR__.'/Support/staff-operation-fixture.php';
@@ -231,7 +232,7 @@ same([],RenewalReplacements::activity($domain->fresh()),'Unchanged refunded debt
 $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$invoice=$billing->invoice($domain->id,$user);
 expect($invoice->id!==$renew->invoice_id,'Replacement creates separate invoice, keeps original');
 $replacement=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();
-expect(str_contains($replacement->operation_key,':replacement:'),'Replacement key is distinct');same('awaiting_payment',$replacement->state,'Replacement is never sent or implicitly funded');
+expect(str_contains($replacement->operation_key,':replacement:'),'Replacement key is distinct');StoredWait::unpaid($replacement,'pending')->check('Replacement is never sent or implicitly funded');same('pending',$invoice->fresh()->status,'Replacement is never sent or implicitly funded');
 \App\Helpers\ExtensionHelper::addPayment($invoice,null,$replacement->amount);
 $clock->instant=new DateTimeImmutable('2027-10-18T11:59:00Z');same('pending',$runRenewal($replacement,$binding)->state,'Replacement sealed normally');
 InvoiceTransaction::create(['invoice_id'=>$renew->invoice_id,'amount'=>'0.01','fee'=>'0.00','status'=>'succeeded']);

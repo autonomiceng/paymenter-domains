@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 require_once __DIR__.'/reserved-fixtures.php';
 require __DIR__.'/paired-driver.php';
 use App\Models\{Invoice, Order, Service};
@@ -35,7 +36,7 @@ $sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, 
     $debt = Invoice::findOrFail($op->invoice_id)->getRawOriginal();
     scenarioRetained($op->domain, static fn () => scenarioSwitch($fixturePorts, $tlds[1 - $i]->server_id));
     (new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts)->operation($op->fresh());
-    same('awaiting_payment', $op->fresh()->state, 'Native runtime leaves unpaid obligation dispatchable after future payment');
+    StoredWait::unpaid($op,'pending')->check('Native runtime leaves unpaid obligation dispatchable after future payment');
     same([], $scenarioSends(), 'Unpaid original obligation never dispatches');
     same($debt, Invoice::findOrFail($op->invoice_id)->getRawOriginal(), 'Seller change leaves unpaid debt frozen');
     scenarioFund($op);

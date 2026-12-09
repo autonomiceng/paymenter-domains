@@ -1,6 +1,7 @@
 <?php
 // A closed unpaid order reads Cancelled, and later money sends staff to review. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Invoice,InvoiceItem,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,7 @@ InvoiceItem::withoutEvents(fn()=>InvoiceItem::create(['invoice_id'=>$second->id,
 InvoiceTransaction::create(['invoice_id'=>$second->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$money->domain_id])->assertSuccessful()
     ->callAction('retire_unpaid',['reason'=>'Close the unpaid order'])->assertNotified("Couldn't cancel order");
-same(['registration_pending','awaiting_payment'],[$money->domain->fresh()->status,$money->fresh()->state],'A paid service keeps its order');
+StoredWait::unpaid($money,'pending')->check('A paid service keeps its order');same('registration_pending',$money->domain->fresh()->status,'A paid service keeps its order');
 same('pending',Service::find($money->service_id)->status,'A paid service stays open');
 // The same goes for an invoice under another owner, for staff and for the automatic close.
 $foreign=$new(placeholderComFixtureName('truth-foreign-invoice-placeholder.com'),paid:false);
@@ -58,7 +59,7 @@ InvoiceItem::withoutEvents(fn()=>InvoiceItem::create(['invoice_id'=>$theirs->id,
 InvoiceTransaction::create(['invoice_id'=>$theirs->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded']);
 Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$foreign->domain_id])->assertSuccessful()
     ->callAction('retire_unpaid',['reason'=>'Close the unpaid order'])->assertNotified("Couldn't cancel order");
-same(['registration_pending','awaiting_payment'],[$foreign->domain->fresh()->status,$foreign->fresh()->state],'Money under another owner keeps the order');
+StoredWait::unpaid($foreign,'pending')->check('Money under another owner keeps the order');same('registration_pending',$foreign->domain->fresh()->status,'Money under another owner keeps the order');
 $cancel($foreign);$retirement->inspect($foreign->domain_id);
 same(['registration_pending',$foreign->domain->domain],[$foreign->domain->fresh()->status,$foreign->domain->fresh()->reservation_name],'The automatic close keeps the name');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$foreign->domain_id)->where('code','acquisition_retirement_review')->exists(),'The automatic close asks for a review');

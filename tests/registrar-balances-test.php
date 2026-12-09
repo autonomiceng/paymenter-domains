@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Synthetic native app, no network.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
@@ -45,7 +46,7 @@ $make=static function(string $name,?string $expiry='2026-11-20',?Account $accoun
         'server_id'=>$account->server_id,'registrar_key'=>$account->registrar_key,'account_fingerprint'=>$account->account_fingerprint,
         'status'=>'active','provider_expires_at'=>$expiry,'renewal_policy'=>[]]);
 };
-$renew=static function(Domain $d,string $state='awaiting_payment',array $extra=[])use($user):Operation {
+$renew=static function(Domain $d,?string $state=null,array $extra=[])use($user):Operation {
     $invoice=Invoice::create(['user_id'=>$user->id,'status'=>'pending','currency_code'=>'USD','due_at'=>'2027-05-01']);
     $reserved = (bool) ($extra['reserved'] ?? false); $refused = (bool) ($extra['refused'] ?? false); unset($extra['reserved'], $extra['refused']);
     if ($reserved) {
@@ -56,7 +57,7 @@ $renew=static function(Domain $d,string $state='awaiting_payment',array $extra=[
     }
     $op = Operation::create([...$d->only(['server_id','registrar_key','account_fingerprint','service_id','authority_generation']),
         'domain_id'=>$d->id,'operation_key'=>'balance-renew-'.$d->id,'action'=>'renew','term'=>1,'currency'=>'USD','amount'=>'10.00',
-        'invoice_id'=>$invoice->id,'funding_basis'=>'paid_invoice','state'=>$state,'base_expires_at'=>$d->provider_expires_at,
+        'invoice_id'=>$invoice->id,'funding_basis'=>'paid_invoice',...($state===null?StoredWait::seed('payment'):['state'=>$state]),'base_expires_at'=>$d->provider_expires_at,
         'payload'=>[],'policy'=>[],'funding'=>[],...$extra]);
     if (isset($line)) {
         $reservation = RenewalReservation::forOperation($op->refresh(), [
@@ -240,7 +241,7 @@ $queryCount=static function()use($forecast):int{DB::enableQueryLog();DB::flushQu
 DB::beginTransaction();
 $bounded=[];$bounded[]=$make(placeholderComFixtureName('forecast-bounded-first-placeholder.com'));$renew($bounded[0],'held',$validProof);
 $oneChunk=$queryCount();
-for($i=1;$i<25;$i++){$h=$make(placeholderComFixtureName('forecast-bounded-'.$i.'-placeholder.com'));$bounded[]=$h;$renew($h,$i%2?'awaiting_payment':'held',$i%2?[]:($i%4?$proof:$validProof));}
+for($i=1;$i<25;$i++){$h=$make(placeholderComFixtureName('forecast-bounded-'.$i.'-placeholder.com'));$bounded[]=$h;$renew($h,$i%2?null:'held',$i%2?[]:($i%4?$proof:$validProof));}
 $manyChunk=$queryCount();same($oneChunk,$manyChunk,'Forecast read count stays bounded across one chunk of obligations');
 same(19,$forecast()['count'],'Issued, refused and unproven sent obligations retain their distinct forecast semantics');
 // Retained adoption stops are loaded once for the same bounded chunk.
