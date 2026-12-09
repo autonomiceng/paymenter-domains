@@ -43,9 +43,9 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         return [$fixtureDomain->fresh(),$fixtureDriver,$op->fresh()];};
     foreach ([false,true] as $deferred) {
         [$d,$driver,$op]=$issue(); $payment($op); $preparations=0; $observed=null;
-        $prepare=static function () use ($op,$deferred,&$preparations,&$observed): void {
+        $prepare=static function () use ($op,$deferred,$clock,&$preparations,&$observed): void {
             $preparations++;
-            $entered=$op->fresh(); $observed=[$entered->state,$entered->managementAttempt()?->facts?->token->claimKey??null];
+            $entered=$op->fresh(); $claim=$entered->managementAttempt()?->facts; $observed=[$claim?->claiming($clock->now()),$claim?get_object_vars($claim->token):null];
             if($deferred){throw new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synthetic local deferral');}
             throw new RuntimeException('Synthetic preparation failure');
         };
@@ -61,11 +61,10 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
             protected function writeCommand(string $a):string{throw new LogicException('Unused write');}
             protected function origin(RequestContext $c):string{throw new LogicException('Unused origin');}
         };
-        $entered=$management->run($op->id,$enteredDriver);
+        $entered=$management->run($op->id,$enteredDriver);$retained=$entered->managementAttempt()?->facts;
         same(1,$preparations,'Real worker reaches preparation once');
-        same('running',$observed[0],'Preparation observes real entered worker claim');
-        expect(preg_match('/^[a-f0-9]{32}$/D',$observed[1]??'')===1,'Preparation observes valid real claim token');
-        expect(preg_match('/^[a-f0-9]{32}$/D',$entered->managementAttempt()?->facts?->token->claimKey??'')===1,'Failed preparation retains real claim token');
+        same([[true,$retained?get_object_vars($retained->token):null],true],[$observed,$retained?->released],
+            'Preparation observes a live unsealed claim, and its '.($deferred?'deferral':'failure').' releases that same claim');
         same($deferred?'queued':'held',$entered->state,'Real claim records deferral or preparation failure');
         same(false,$entered->managementAttempt()->sealed(),'Entered failure never seals');
         same('definitely_unsent',$entered->managementAttempt()->sendState()?->value,'Entered failure is definitely unsent');

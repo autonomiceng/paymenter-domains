@@ -34,10 +34,13 @@ foreach ($recoveryCases as $phase) {
     $seal = $phase === 'sealed';
     $op = $recover(); [$claimed, $domain, $binding] = $claims->claim($op->id);
     $nativeBeforeDuplicate = nativeFinancialSnapshot($op);
-    $assertNoSend($op, 'running');
+    $duplicate = $assertNoSend($op, $claimed->fresh()->state);
+    $live = $duplicate->acquisitionAttemptFacts();
+    same([$claimed->acquisitionWorker->attemptId, true, false], [$live?->token->attemptId, $live?->claiming($clock->now()), $live?->sealed()], 'The duplicate leaves the original claim live and unsealed');
     same($nativeBeforeDuplicate, nativeFinancialSnapshot($op), 'Active duplicate worker preserves native/financial state');
     if ($seal) { $ready = $preflight->inspect($claimed, $domain, new RequestContext($binding, Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background, $now->modify('+300 seconds'), new Paymenter\Extensions\Servers\Domains\Data\RequestBudget(10), $clock)); $claims->seal($claimed, $ready, $clock->now()); }
     $clock->instant = $clock->instant->modify('+361 seconds');
+    // A row an older worker marked uncertain/stale_claim over an unsealed claim: readmission still takes it back.
     if ($phase === 'legacy stale') { $op->update(['state' => 'uncertain', 'safe_code' => 'stale_claim']); }
     if ($seal) {
         $result = $assertNoSend($op, 'uncertain');
@@ -62,17 +65,20 @@ foreach ($recoveryCases as $phase) {
 foreach ([false, true] as $fail) {
     $op = $recover(); $preflight->fail = $fail;
     $preflight->during = static fn () => $clock->instant = $clock->instant->modify('+361 seconds');
-    $result = $assertNoSend($op, 'running');
+    $before = $writer->calls; $result = $engine->execute($op->id); same($before, $writer->calls, 'Expired worker sends nothing');
     same(null, $result->safe_code, 'An expired unsealed worker cannot leave a purchase reconciliation hold');
     same('absent', ($result->acquisitionAttempt()?->attempt() ?? [])['seal'], 'Expired worker cannot seal');
+    $left = $result->acquisitionAttemptFacts();
+    same([false, false], [$left?->sealed(), $left?->released], 'The expired claim is left unreleased for the next admission');
     $clock->instant = $clock->instant->modify('-361 seconds'); $preflight->during = null; $preflight->fail = false;
 }
 $op = $recover(); $preflight->during = static fn () => $clock->instant = $clock->instant->modify('+276 seconds');
 $assertNoSend($op); $clock->instant = $clock->instant->modify('-276 seconds'); $preflight->during = null;
 // Frozen source dispatch-CAS scenarios: changed claim identity/state must defeat the old worker.
 foreach (['held', 'replacement'] as $change) {
-    $op = $recover(); $before = $writer->calls;
-    $preflight->during = static function ($claimed) use ($change, $clock): void {
+    $op = $recover(); $before = $writer->calls; $old = null;
+    $preflight->during = static function ($claimed) use ($change, $clock, &$old): void {
+        $old = $claimed->acquisitionWorker->attemptId;
         if ($change === 'held') { $claimed->fresh()->update(['state' => 'held', 'lease_expires_at' => null]); }
         else {
             DB::transaction(static function () use ($claimed, $clock): void {
@@ -87,7 +93,13 @@ foreach (['held', 'replacement'] as $change) {
         }
     };
     $result = $engine->execute($op->id); same($before, $writer->calls, 'Old claim cannot dispatch after concurrent replacement');
-    same($change === 'held' ? 'held' : 'running', $result->state, 'Concurrent worker state preserved'); $preflight->during = null;
+    if ($change === 'held') { same('held', $result->state, 'Concurrent hold preserved'); }
+    else {
+        $successor = $result->acquisitionAttemptFacts();
+        expect($successor !== null && $successor->token->attemptId !== $old && $successor->claiming($clock->now()) && !$successor->sealed() && !$successor->released,
+            'The successor keeps its live unsealed claim');
+    }
+    $preflight->during = null;
 }
 // A failed seal write rolls back the marker and permits no send.
 $op = $recover(); $failSeal = true;

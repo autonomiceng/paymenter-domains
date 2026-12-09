@@ -37,7 +37,7 @@ $seal = static function (int $id, ?Closure $then = null) use ($start): void {
     });
 };
 $never = $make([]);
-$open = $make(['state' => 'running', 'started_at' => $start]); $seal($open);
+$open = $make(['state' => 'pending', 'started_at' => $start]); $seal($open);
 $refused = $make(['state' => 'held', 'safe_code' => 'renewal_definitely_unsent', 'started_at' => $start]);
 $seal($refused, static fn ($w, $t) => $w->recordReply($t, WireOutcome::localRefusal('unsent', ['result' => $refusal])));
 $settled = $make(['state' => 'succeeded', 'started_at' => $start, 'completed_at' => $done]);
@@ -61,7 +61,7 @@ DB::transaction(static fn () => OperationWriter::at($done)->recordTerminal($unpa
 // A pre-seal claim that was released stays history only.
 $released = $make([]);
 DB::transaction(static function () use ($released, $start): void { $w = OperationWriter::at($start); $w->releasePreSeal($w->claim($released, StepKey::renew(), $start->modify('+360 seconds'))); });
-$register = $make(['action' => 'register', 'state' => 'running', 'started_at' => $start]);
+$register = $make(['action' => 'register', 'state' => 'queued', 'started_at' => $start]);
 
 DB::enableQueryLog(); DB::flushQueryLog();
 $facts = RenewalAttempt::many([$never, $open, $refused, $settled, $lost, $review, $unpaid, $released, $register, 999]);

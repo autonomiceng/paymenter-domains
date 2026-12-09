@@ -71,7 +71,7 @@ DB::table('domains_domains')->where('id',$d->id)->update(['service_id'=>$service
 $refuse('Even a matching departure proof cannot reuse the old service');
 DB::table('domains_domains')->where('id',$d->id)->update(['service_id'=>$departed['service_id'],'renewal_policy'=>$departed['renewal_policy']]);
 $terminalState=$renewal->fresh()->state;
-DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>'running']);
+DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>'queued']);
 same('competing_holding',$reader->preview($target,$context)->code,'A non-terminal old operation refuses preview');
 $refuse('A non-terminal old operation refuses confirmation');
 DB::table('domains_operations')->where('id',$renewal->id)->update(['state'=>$terminalState]);

@@ -4,14 +4,16 @@ declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
 $fixtureReadyRegistration = true;
 require __DIR__.'/Support/staff-operation-fixture.php';
+require_once __DIR__.'/Support/transfer-reads.php';
 use App\Models\{Credit,InvoiceTransaction};
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
 use Filament\Notifications\Notification;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
-use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
+use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ObservationWork,Refunds,RenewalReplacements,StaffOperationReview,StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AccountReadBudget,HistoryAcceptances,DomainObservation,ObligationAlerts,ObservationSchema,ObservationWork,Refunds,RenewalReplacements,StaffOperationReview,StaffOperations};
 $all[]=Staff::COSTS;$staff->role->update(['permissions'=>$all]);
 \Paymenter\Extensions\Servers\Domains\Audit\EventSchema::install();
 $alertFailure=$held('staff-alert-failure-placeholder.com');$creditBefore=$credit();$recipientFailed=false;
@@ -124,12 +126,18 @@ commerceReject(fn()=>$run($foreign,'release',$key));$staff->role->update(['permi
 $d=$sent->domain->fresh();$work=['domain_id'=>$d->id,'generation'=>$d->authority_generation,'phase'=>Paymenter\Extensions\Servers\Domains\Services\HoldingObservationWork::phase($d)];
 DB::table('domains_observation_work')->updateOrInsert($work,['server_id'=>$d->server_id,'account_fingerprint'=>$d->account_fingerprint,'due_at'=>0,'safe_code'=>'read_unavailable','tries'=>5]);
 $hiddenWithout(Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$sent->domain_id]),'resume_observation',$sent);
+// The held row is a real sent transfer the old registrar must approve.
+$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[0]->server_id)->sole();$processing=$account->processing_enabled;
+DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);$binding=AccountBindings::binding($account->fresh());
+HistoryAcceptances::save(new Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance($binding,'America/Los_Angeles',0,86400,'enom_transfer_v1'));
+try{$needsAction=needsActionTransfer($engine,$writer,$claims,$clock,$binding,$new(placeholderComFixtureName('staff-needs-action-placeholder.com'),action:'transfer'));}
+finally{DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>$processing]);}
 foreach(['uncertain','pending','held','rejected'] as $stateName){
-    $sent->update(['state'=>$stateName,'safe_code'=>$stateName==='held'?'transfer_needs_action':'transfer_provider_rejected']);
-    $before=[$sent->fresh()->acquisitionAttempt()?->attempt(),$sent->fresh()->funding,$sent->domain->fresh()->reservation_name,$credit()];
-    $view=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$sent->id]);
-    foreach(['hold','release','refund','credit','disposition','replacement'] as $action){$view->assertActionHidden($action);commerceReject(fn()=>$run($sent->fresh(),$action));}
-    same($before,[$sent->fresh()->acquisitionAttempt()?->attempt(),$sent->fresh()->funding,$sent->domain->fresh()->reservation_name,$credit()],'No UI action releases, credits or erases unknown/sent evidence');
+    if($stateName==='held'){$target=$needsAction;}else{$sent->update(['state'=>$stateName,'safe_code'=>'transfer_provider_rejected']);$target=$sent;}
+    $before=[$target->fresh()->acquisitionAttempt()?->attempt(),$target->fresh()->funding,$target->domain->fresh()->reservation_name,$credit()];
+    $view=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$target->id]);
+    foreach(['hold','release','refund','credit','disposition','replacement'] as $action){$view->assertActionHidden($action);commerceReject(fn()=>$run($target->fresh(),$action));}
+    same($before,[$target->fresh()->acquisitionAttempt()?->attempt(),$target->fresh()->funding,$target->domain->fresh()->reservation_name,$credit()],'No UI action releases, credits or erases unknown/sent evidence: '.$stateName);
 }
 // Read actions leave ten audit entries available for financial/disposition recovery.
 $headroom=$held('staff-audit-headroom-placeholder.com');$history=array_fill(0,90,['key'=>'synthetic-prior']);$headroom->update(['policy'=>[...$headroom->policy,'staff_actions'=>$history]]);
@@ -167,6 +175,28 @@ foreach(['read','decrypt'] as $failure){
 }
 same(2,$primaryFailures,'Both controls reach the original failure handler');
 same(1,$secondaryReads,'The read control reaches the secondary request lookup');
+// A real staff hold and release. The hold's alert stays open while the request is held. After the release the queued
+// request reads as moving, and the next inspection closes the alert. An alert raised after the release names the request again.
+$paused=$new(placeholderComFixtureName('staff-hold-release-placeholder.com'));$stages=[];
+$inspect=static function($op)use($clock):void{$d=$op->domain->fresh();$now=$clock->now()->getTimestamp();ObligationAlerts::finish($d,ObligationAlerts::retained(['domain'=>$d,'operations'=>$d->operations()->get()],$now),$now);};
+$stage=static fn(string $at,$op)=>[$at,$op->fresh()->state,DB::table('domains_obligation_alerts')->where('domain_id',$op->domain_id)->where('code','operation_review')
+    ->where('operation_id',$op->id)->whereNull('resolved_at')->exists(),DomainFacts::status($op->domain->fresh())['step']];
+$run($paused,'hold');ObligationAlerts::record($paused->domain->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$paused->id);$inspect($paused);$stages[]=$stage('held',$paused);
+$clock->instant=$clock->now()->modify('+60 seconds');$run($paused->fresh(),'release');$stages[]=$stage('released',$paused);
+Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$paused->domain_id])->assertSee('Pending registration')->assertDontSee('Registrar request needs a check');
+$inspect($paused);$stages[]=$stage('inspected',$paused);
+ObligationAlerts::record($paused->domain->fresh(),'operation_review',$clock->now()->getTimestamp()+60,(int)$paused->id);$stages[]=$stage('raised again',$paused);
+$named='Registrar request needs a check. Check request #'.$paused->id.'.';$moving='Registration in progress. Nothing to do yet.';
+same([['held','held',true,$holdText.'. Check request #'.$paused->id.'.'],['released','queued',true,$moving],['inspected','queued',false,$moving],['raised again','queued',true,$named]],
+    $stages,'A staff hold keeps its alert; the release lets the request move and the next inspection closes the alert, until it is raised again');
+// Held while open, a request names its check once: on the status line, not again on the Registrar row.
+$run($paused->fresh(),'hold');same(false,str_contains((string)DomainFacts::for($paused->domain->fresh())['Registrar']['sub'],'needs a check'),'Held request is named once, not again on the Registrar row');
+// A registration that settles with a below-cost charge keeps its alert. A request that succeeds clean closes its own alert:
+// management-correction-deferral-test.php.
+[$settling]=$prepare(placeholderComFixtureName('staff-settle-below-placeholder.com'));
+ObligationAlerts::record($settling->domain->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$settling->id);$settling=$reconcile->run($settling->id);
+same(['succeeded','below_cost',true],[$settling->state,$settling->policy['reconciliation']['reason'],DB::table('domains_obligation_alerts')->where('domain_id',$settling->domain_id)
+    ->where('code','operation_review')->where('operation_id',$settling->id)->whereNull('resolved_at')->exists()],'Success with a charge difference keeps the alert');
 // Reissue renewal invoice shows only on a failed renewal. The renewal moves the shared clock, so it runs last.
 [$renewal]=$makeRenewal(placeholderComFixtureName('staff-replacement-placeholder.com'),false);$renewal->update(['state'=>'rejected','safe_code'=>'refund_approved']);
 $hiddenWithout(Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$renewal->id]),'replacement',$renewal);

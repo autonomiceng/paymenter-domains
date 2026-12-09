@@ -3,7 +3,6 @@
 declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
-require __DIR__.'/Support/staff-filter-lookalikes.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
 require_once __DIR__.'/Support/renewal-attempts.php';
 use Illuminate\Support\Facades\{Auth, DB};
@@ -62,7 +61,6 @@ $wild=staffUser(['*']); Auth::setUser($wild);
 expect(Staff::can(Staff::COSTS)&&Staff::can(Staff::METADATA)&&$policy->managePolicy($wild,$held),'Native wildcard includes all read permissions');
 expect(!$policy->update($wild,$held),'Wildcard cannot add staff writes in this slice');
 $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
-staffDomainFilterLookalikes($viewer, $active);
 
 DB::beginTransaction();
 try {

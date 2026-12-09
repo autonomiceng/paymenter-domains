@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\{Auth, DB, Queue};
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationAttempts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationAttempts, StepKey};
 use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, LiveActivation, NativeCatalogue, OperationClaims, PricingRule, Runtime, RuntimeDispatch, RuntimeWork, StaffOperationReview, StaffOperations};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
@@ -29,6 +29,7 @@ $purchaseReply = static function (array $form): string {
     return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
 };
 require __DIR__.'/Support/enom-transfer-setup.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 same([0, 0, 0], [App\Models\Order::count(), App\Models\Invoice::count(), Operation::count()],
     'Purchase starts before any native orders, invoices or registrar operations');
 
@@ -59,20 +60,8 @@ $purchases = static fn (): int => array_count_values(array_column($GLOBALS['enom
 $credit = static fn (): int => PricingRule::minor((string) (App\Models\Credit::where('user_id', $user->id)
     ->where('currency_code', 'USD')->value('amount') ?? '0.00'));
 $processing = static fn (bool $enabled) => DB::table('domains_accounts')->where('id', $a->id)->update(['processing_enabled' => $enabled]);
-$atClaim = $atSeal = null;
 $pauseOrders = false;
 $afterFunds = null;
-Operation::updated(static function (Operation $op) use (&$atClaim, &$atSeal): void {
-    if ($op->action !== 'register' || $op->state !== 'running') { return; }
-    if ($atClaim && $op->isDirty('state')) {
-        DB::afterCommit($atClaim);
-        $atClaim = null;
-    }
-    if ($atSeal && $op->isDirty('transition_revision') && $op->acquisitionAttemptFacts()?->sealed()) {
-        DB::afterCommit($atSeal);
-        $atSeal = null;
-    }
-});
 DB::listen(static function ($query) use (&$pauseOrders, &$afterFunds, $processing): void {
     if ($pauseOrders && DB::transactionLevel() === 0 && str_starts_with($query->sql, 'select * from "domains_accounts"')) {
         $pauseOrders = false;
@@ -177,11 +166,12 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     Auth::setUser($staff);
     installedOfferEvidence($binding, $clock);
     // Let the seal commit, then end the job before the transport consumes its grant.
-    $atSeal = static fn () => $setTime($clock->now()->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'));
+    $atSeal = AttemptPhase::arm($order->id, new StepKey('register', 1), 'seal', static fn () => $setTime($clock->now()->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds')));
     $run($order);
+    $sealed = $atSeal->fired('The job ends after this order\'s seal, before its grant is spent');
     $order->refresh();
-    same(['held', 'acquisition_definitely_unsent', 0, null], [$order->state, $order->safe_code, $purchases(),
-        $order->acquisitionAttemptFacts()?->grantConsumedAt], 'A completed seal with an unused grant proves local refusal');
+    same(['held', 'acquisition_definitely_unsent', 0, null, get_object_vars($sealed)], [$order->state, $order->safe_code, $purchases(),
+        $order->acquisitionAttemptFacts()?->grantConsumedAt, get_object_vars($order->acquisitionAttemptFacts()->token)], 'A completed seal with an unused grant proves local refusal on that attempt');
     $refused = $order->acquisitionAttemptFacts()->token;
     $funding = $order->acquisitionAttempt()->claimFunding();
     // The first claim's 300-second window has ended when staff authorize Release.
@@ -331,14 +321,16 @@ foreach (['funded', 'shortfall', 'deferred-live', 'deferred-expired', 'orders-sc
     if (str_starts_with($case, 'deferred-')) {
         $limiter = Runtime::limiter();
         $readSlot = null;
-        $atClaim = static function () use ($limiter, $binding, &$readSlot): void {
+        // An interactive read takes the slot once the released order's new claim commits.
+        $atClaim = AttemptPhase::arm($order->id, new StepKey('register', 1), 'claim', static function () use ($limiter, $binding, &$readSlot): void {
             $readSlot = $limiter->acquire($binding, RequestOrigin::Interactive);
-        };
+        });
         try {
             $run($order);
+            $claimed = $atClaim->fired('An interactive read takes the slot after the released order\'s new claim');
             $order->refresh();
-            same(['queued', 'write_rate_limited', 0, true], [$order->state, $order->safe_code, $purchases(),
-                $order->acquisitionAttemptFacts()->released], 'Read deferral retires the released worker before any purchase');
+            same(['queued', 'write_rate_limited', 0, true, get_object_vars($claimed)], [$order->state, $order->safe_code, $purchases(),
+                $order->acquisitionAttemptFacts()->released, get_object_vars($order->acquisitionAttemptFacts()->token)], 'Read deferral retires that claim before any purchase');
         } finally {
             if ($readSlot !== null) { $limiter->release($binding, RequestOrigin::Interactive, $readSlot); }
         }

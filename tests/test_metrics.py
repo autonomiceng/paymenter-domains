@@ -57,7 +57,6 @@ FROZEN_WAIT_SITES = {
     'Support/acquisition-evidence-fixture.php': {'ledger read': 3, 'ledger write': 2},
     'Support/captured-charge-review.php': {'ledger read': 1, 'ledger write': 2},
     'Support/departure-render.php': {'seed': 1, 'unchecked run': 1},
-    'Support/enom-live.php': {'wait literal': 1},
     'Support/enom-registration-contracts-cases.php': {
         'unchecked addPayment': 1, 'unchecked commerceCheckout': 2, 'unchecked operation': 1,
     },
@@ -89,7 +88,7 @@ FROZEN_WAIT_SITES = {
         'unchecked commerceCheckout': 2, 'unchecked execute': 3, 'unchecked operation': 1,
         'unchecked paymentAccepted': 1,
     },
-    'Support/staff-filter-lookalikes.php': {'wait literal': 5},
+    'Support/staff-filter-lookalikes.php': {'wait literal': 2},
     'Support/staff-operation-fixture.php': {'ledger read': 1, 'ledger write': 2},
     'Support/staff-panel.php': {'input write': 1},
     'Support/staff-release-states.php': {'input write': 2, 'unchecked retireUnpaid': 1},
@@ -130,7 +129,7 @@ FROZEN_WAIT_SITES = {
     'enom-multiyear-native-test.php': {'ledger read': 1, 'ledger write': 2},
     'invoice-binding-test.php': {'unchecked commerceCheckout': 5},
     'late-renewal-deadline-test.php': {
-        'seed': 1, 'unchecked addPayment': 3, 'unchecked invoice': 5, 'unchecked run': 8,
+        'unchecked addPayment': 3, 'unchecked invoice': 5, 'unchecked run': 7,
     },
     'management-privacy-test.php': {'unchecked run': 14},
     'management-progress-test.php': {'ledger read': 1},
@@ -196,7 +195,6 @@ FROZEN_WAIT_SITES = {
     'staff-price-cost-alert-test.php': {'seed': 1},
     'staff-registration-pending-test.php': {'ledger read': 1},
     'staff-renewal-release-test.php': {'ledger read': 4, 'ledger write': 1},
-    'staff-request-paid-test.php': {'wait literal': 2},
     'status-pages-test.php': {'seed': 2, 'unchecked submitCode': 1},
     'status-pill-test.php': {'wait literal': 1},
     'status-sets-test.php': {'wait literal': 4},
@@ -422,11 +420,15 @@ class MetricsTest(unittest.TestCase):
                 ("DB::table('domains_operation_steps')->insert($row);", 'ledger write'),
                 ("DB::statement('delete from domains_operation_attempts');", 'ledger write'),
                 ("DB::table(OperationSchema::ATTEMPTS)->count();", 'ledger read'),
+                # A closure's own statements do not end the scan, so a later write is still seen; a read-only one is a read.
+                ("DB::table(OperationSchema::ATTEMPTS)->where(function ($q) { $q->where('id', 1); })->delete();", 'ledger write'),
+                ("DB::table(OperationSchema::ATTEMPTS)->where(function ($q) { $q->where('id', 1); })->count();", 'ledger read'),
                 ("DB::table(OperationSchema::EVIDENCE)->where('operation_id', 1)->delete();", 'ledger write'),
                 ("$payload = $op->payload; unset($payload['epp']);", 'input write'),
                 ("unset($policy['code_saved_at'], $policy['note']);", 'input write'),
                 ("$op->update(['payload' => array_replace($op->payload, ['epp' => 'raw'])]);", 'input write'),
                 ("$policy['paid_at'] = $now;", 'input write'),
+                ("$policy['paid_at'] ??= $now;", 'input write'),
                 ("$op->forceFill(['policy' => [...$op->policy, 'code_saved_at' => $now]])->save();", 'input write'),
             ]:
                 with self.subTest(source=source):
@@ -436,6 +438,19 @@ class MetricsTest(unittest.TestCase):
                     self.assertIn('extra-test.php:1:', problems[0])
                     self.assertIn(kind, problems[0])
                     self.assertIn(WAIT_FIX, problems[0])
+            # A worker run inside one balanced checkedAttempt call is proved by its observations. The same run unwrapped,
+            # after the call, or in an unclosed call is refused, and the call is no wait checkpoint.
+            wait = "<?php StoredWait::unpaid($op)->check('Checkout'); "
+            extra.write_text(wait + "checkedAttempt([1], fn () => $engine->execute($id), fn () => [1], 'Sent');")
+            self.assertEqual([], wait_refusals(root, frozen, checkpoints))
+            for source in ["$engine->execute($id);",
+                           "checkedAttempt([1], fn () => null, fn () => [1], 'Sent'); $engine->execute($id);",
+                           "checkedAttempt([1], fn () => $engine->execute($id), fn () => [1], 'Sent';"]:
+                with self.subTest(source=source):
+                    extra.write_text(wait + source)
+                    self.assertIn('extra-test.php:1: unchecked execute', ' '.join(wait_refusals(root, frozen, checkpoints)))
+            extra.write_text("<?php checkedAttempt([1], fn () => StoredWait::unpaid($op), fn () => [1], 'Sent');")
+            self.assertIn('loose checkpoint', ' '.join(wait_refusals(root, frozen, checkpoints)))
             # Reading a saved input is not a write, and outside a wait file an action is not counted.
             extra.write_text("<?php $label = $op->payload['epp'] ?? null; $engine->execute($op->id);")
             self.assertEqual([], wait_refusals(root, frozen, checkpoints))

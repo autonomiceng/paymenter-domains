@@ -28,7 +28,13 @@ same('transfer',OwnedDomains::order($d(['status'=>'transfer_pending']),$op(['act
 same('cancelled',OwnedDomains::order($d(),$op(['state'=>'awaiting_payment']),$invoice('cancelled'))['state'],'A cancelled invoice cannot be paid');
 same('cancelled',OwnedDomains::order($d(),$op(['state'=>'awaiting_payment']),$invoice('pending'),true)['state'],'A cancelled service offers no payment');
 same('cancelled',OwnedDomains::order($d(),$op(),$invoice('paid'),true)['state'],'A cancelled service is never being finished');
-same('paid',OwnedDomains::order($d(),$op(['state'=>'running']),$invoice('paid'),true)['state'],'A sent order is still being finished');
+// A worker's live claim and its sealed send are still being finished, even once the service closes.
+$sending=$new('payment-sending-placeholder.com');$finishing=[];
+$finished=static function()use($sending,$clock,&$finishing):void{$fresh=$sending->fresh();$facts=$fresh->acquisitionAttemptFacts();
+    $finishing[]=[$facts?->claiming($clock->now()),$facts?->sealed(),OwnedDomains::order($fresh->domain,$fresh,Invoice::find($fresh->invoice_id),true)['state']??null];};
+$preflight->during=$finished;$writer->during=$finished;
+try{$engine->execute($sending->id);}finally{$preflight->during=null;$writer->during=null;}
+same([[true,false,'paid'],[false,true,'paid']],$finishing,'A picked up and a sent order are still being finished');
 // A failed request reads Failed to customer and staff; a credited one reads Cancelled; an unpaid close is not a failure.
 $rejected=fn(string $code,string $action='transfer',array $funding=[])=>OwnedDomains::order($d(['status'=>$action==='transfer'?'transfer_pending':'registration_pending']),$op(['action'=>$action,'state'=>'rejected','safe_code'=>$code,'funding'=>$funding]),$invoice('paid'));
 $pill=fn(array $order)=>StatusPill::of(...OwnedDomains::orderStatus(['transfer_pending',null],$d(['status'=>'transfer_pending']),$order));

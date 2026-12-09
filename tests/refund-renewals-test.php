@@ -4,6 +4,7 @@ declare(strict_types=1);
 $fixtureReadyRegistration = true;
 $reuseRenewalHolding = true;
 require __DIR__.'/Support/renewal-execution.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 use App\Models\{Credit, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -90,10 +91,12 @@ same('active',$d->service->fresh()->status,'Renewal refund retains active holdin
 commerceReject(fn()=>DB::transaction(fn()=>RenewalCycles::next(HoldingLocks::take($d)))); // Safe replacement of a refunded unsuitable cycle remains35/36.
 // Slice25 sealed typed definitely-unsent prewire evidence is independently interpreted.
 [$op,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-typed-prewire-placeholder.com')); [$engine,$writer]=$compose($b); $beforeWrites=$state->writes;
-Operation::updated(static function($row)use($op,$d){
-    if($row->id===$op->id && $row->state==='running'){ DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']); }
+// The service is cancelled once this attempt's seal commits, before its wire.
+$cancel=AttemptPhase::arm($op->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(),'seal',static function()use($d):void{
+    DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);
 });
 same('held',$engine->run($op->id,$writer)->state,'Real local prewire refusal'); same($beforeWrites,$state->writes,'Typed refusal before exchange');
+same(get_object_vars($cancel->fired('Service cancelled after the seal')),get_object_vars(renewalAttempt($op)->attempt()->token),'The refusal is on the attempt whose seal saw the service cancelled');
 same('definitely_unsent',renewalAttempt($op)->sendState()->value,'Retained typed summary');
 $attempt=renewalRecord($op); $original=$op->fresh()->getRawOriginal();
 $sealedRow=(array)DB::table('domains_operation_attempts')->where('id',renewalAttempt($op)->attempt()->token->attemptId)->first();
@@ -301,13 +304,18 @@ app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$cl
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);
 [$retry,$retryDomain,$retryBinding,$retryInvoice]=$makeRenewal(placeholderComFixtureName('renew-unsent-retry-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
 $corrections->append($staff,$retry->id,'retry_reverse','-1.00','payment_correction');$corrections->append($staff,$retry->id,'retry_restore','1.00','payment_correction');
-[$engine,$writer]=$compose($retryBinding);$retryTarget=$retry->id;
-Operation::updated(static function($row)use(&$retryTarget,$retryDomain){if($row->id===$retryTarget&&$row->state==='running'){DB::table('services')->where('id',$retryDomain->service_id)->update(['status'=>'cancelled']);}});
+[$engine,$writer]=$compose($retryBinding);
+// Every retry's own seal finds the service cancelled, so each attempt is refused before the wire and released for the next.
+$cancelAtSeal=static fn(Operation $op)=>AttemptPhase::arm($op->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(),'seal',
+    static function()use($retryDomain):void{DB::table('services')->where('id',$retryDomain->service_id)->update(['status'=>'cancelled']);});
+$refusedTokens=[];
 $writes=$state->writes;$root=$retry;
 $payments = $retryInvoice->transactions()->get()->mapWithKeys(fn ($row) => [(int) $row->id => PricingRule::minor($row->amount)])->all(); ksort($payments);
 $recover=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock);
 for($number=0;$number<=3;$number++){
-    same('held',$engine->run($retry->id,$writer)->state,'Typed refusal held before send');$sealed=renewalSeals($retry);
+    $cancel=$cancelAtSeal($retry);same('held',$engine->run($retry->id,$writer)->state,'Typed refusal held before send');$sealed=renewalSeals($retry);
+    $refusedTokens[]=get_object_vars($cancel->fired('Retry '.$number.' seal'));
+    same(end($refusedTokens),get_object_vars(renewalAttempt($retry)->attempt()->token),'Retry '.$number.' is refused on its own sealed attempt');
     same([$number+1,'unsent',false],[count($sealed),end($sealed)['reply'],end($sealed)['released']],'The refused attempt is sealed with its local refusal');
     DB::table('services')->where('id',$retryDomain->service_id)->update(['status'=>'active']);
     same('held',$recover()->state,'Retry delay is enforced');
@@ -331,6 +339,7 @@ for($number=0;$number<=3;$number++){
     try{DB::table('domains_operations')->insert($duplicate);expect(false,'A second request on the same paid debt must be refused');}catch(\Illuminate\Database\QueryException){}
     $retry=$next->fresh();Cache::flush();
 }
+same([4,4],[count($refusedTokens),count(array_unique(array_column($refusedTokens,'attemptId')))],'Each of the four attempts is a new sealed attempt');
 same($writes,$state->writes,'All local refusals leave provider writes unchanged');
 // The rows prove the last refusal unsent.
 $refunds->refundHeld($staff,$retry->id,'service_cancelled');

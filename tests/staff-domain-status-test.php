@@ -57,12 +57,10 @@ $cases['unpaid invoice']=[$row('registration_pending','register','awaiting_payme
 $cases['auth code']=[$row('transfer_pending','transfer','awaiting_code'),'action_required','Action required','Auth code needed. Customer has not added the auth code. Not sent yet.'];
 $d=$row('registration_pending','register','held','nameservers_required');
 $cases['nameservers hold']=[$d,'action_required','Action required','Finish setup. Not sent: nameservers missing. '.$req($d)];
-$d=$row('transfer_pending','transfer','held','transfer_needs_action');
-$cases['held transfer']=[$d,'under_review','Under review','Old registrar needs approval. '.$req($d)];
 $d=$row('registration_pending','register','uncertain');
 $cases['unconfirmed registration']=[$d,'pending_registration','Pending registration','Registrar has not confirmed the result. '.$req($d)];
 $cases['queued registration']=[$row('registration_pending','register','queued'),'pending_registration','Pending registration','Registration in progress. Nothing to do yet.'];
-$cases['running transfer']=[$row('transfer_pending','transfer','running'),'pending_transfer','Pending transfer','Transfer in progress. Nothing to do yet.'];
+// A transfer that needs the old registrar, or is sealed with no reply, is a real order: staff-transfer-status-test.php.
 $cases['queued with an alert']=[$row('registration_pending','register','queued',null,120,['unknown_cost']),'pending_registration','Pending registration',"Cost missing. Check the registrar account's price."];
 $cases['stored review']=[$row('needs_review','transfer','succeeded'),'under_review','Under review','Check the domain and its requests.'];
 $cases['no expiry']=[$row('active','transfer','succeeded',null,120),'under_review','Under review','Expiry missing. Check the domain.'];
@@ -132,16 +130,6 @@ foreach (['queued'=>'correction queued, not sent','rejected'=>'correction retire
     expect(ManagementCorrections::resolvedFor($correction,$original,$d),'Fixture: the renewal barrier accepts this request');
     $cases[$name]=[$d,'active','Active','Registrar request needs a check. Check request #'.$original->id.'.'];
 }
-// Domain 2: the hold was released and the request is queued, but the alert from the hold is still open.
-$released=static fn(?int $at=null)=>['policy'=>['staff_actions'=>[['action'=>'hold','phase'=>'completed','at'=>$instant->modify('-120 seconds')->format(DATE_ATOM)],
-    ['action'=>'release','phase'=>'completed','at'=>$instant->setTimestamp($at??$timestamp)->format(DATE_ATOM)]]]];
-$two=$row('registration_pending',null,null); $twoRequest=$request($two,'register','queued',$released());
-ObligationAlerts::record($two,'operation_review',$timestamp-60,(int)$twoRequest->id);
-$cases['live: domain 2, hold released']=[$two->fresh(),'pending_registration','Pending registration','Registration in progress. Nothing to do yet.'];
-// Raised again after the release, so dispatch still refuses it. Same when no one ever released it.
-$d=$row('registration_pending',null,null); $op=$request($d,'register','queued',$released($timestamp-60));
-ObligationAlerts::record($d,'operation_review',$timestamp,(int)$op->id);
-$cases['alert raised again after the release']=[$d->fresh(),'pending_registration','Pending registration','Registrar request needs a check. Check request #'.$op->id.'.'];
 $d=$row('registration_pending','register','queued');
 ObligationAlerts::record($d,'operation_review',$timestamp,(int)$d->latestAcquisition->id);
 $cases['registration dispatch refused']=[$d,'pending_registration','Pending registration','Registrar request needs a check. '.$req($d)];
@@ -178,7 +166,6 @@ foreach ($cases as $name=>$case) {
 // One head word: for every status, staff read the customer's word and add their detail in the step.
 $heads=[]; foreach ($cases as $name=>[$d]) { $s=DomainFacts::status($d->fresh()); $customer=$s['key']==='on_hold'?'Under review':DomainStatus::SET[$s['key']][0]; if ($s['label']!==$customer) { $heads[]=$name.': staff "'.$s['label'].'", customer "'.$customer.'"'; } }
 same([],$heads,'Customers and staff read one head word for every status');
-same('warning',DomainFacts::status($cases['held transfer'][0]->fresh())['tone'],'A held transfer is a staff job, so staff read it in amber');
 // The amber note is for staff jobs only.
 same([true,false],array_map(fn(string $name)=>DomainFacts::status($cases[$name][0]->fresh())['act'],['walk: paid registration held for staff (1)','unpaid invoice']),'A staff job gets the mark, waiting on the customer does not');
 same(false,DomainFacts::status($codeSaved->fresh())['act'],'A paid transfer with its code saved needs no staff action');
@@ -203,14 +190,8 @@ $inspect=static function(Domain $d,array $raised=[]) use ($timestamp): void {
 $open=static fn(Domain $d,string $code,?int $id)=>DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code',$code)
     ->where('operation_id',$id)->whereNull('resolved_at')->exists();
 $check=static function(string $name,mixed $want,mixed $got) use (&$wrong): void { if ($want!==$got) { $wrong[]=$name.': got '.json_encode($got).', want '.json_encode($want); } };
-[$moving,$movingOriginal,,$fix]=$renewing('queued'); $apart($moving); $seen=[];
-foreach ([['queued',false],['running',false],['succeeded',true],['succeeded',false]] as [$state,$confirm]) {
-    if ($confirm) { fixtureManagementSeal($fix, $instant, [['operation_key'=>$fix->operation_key,'generation'=>$fix->authority_generation,'action'=>'nameservers','confirmed'=>true]]); }
-    $fix->fill(['state'=>$state,...($confirm?['completed_at'=>now()]:[])])->saveQuietly(); $inspect($moving);
-    $seen[]=[$state,$open($moving,'operation_review',$movingOriginal->id),DomainFacts::status($moving->fresh())['step']];
-}
-$review='Registrar request needs a check. Check request #'.$movingOriginal->id.'.'; $paying='Customer has not paid the invoice. Not sent yet.';
-$check('Alert while a fix moves along',[['queued',true,$review],['running',true,$review],['succeeded',false,$paying],['succeeded',false,$paying]],$seen);
+// Stored finished inputs only, never a state moved backwards: a confirmed fix closes the registration's alert and leaves
+// other work open; no fix, or a fix rejected unsent, keeps it open.
 [$closed,$closedOriginal]=$renewing('succeeded'); $apart($closed); ObligationAlerts::record($closed,'template_failed',$timestamp); $inspect($closed);
 $check('Finished fix closes',false,$open($closed,'operation_review',$closedOriginal->id));
 $check('Inspection leaves other work open',true,$open($closed,'template_failed',null));
@@ -218,38 +199,17 @@ foreach ([null,'rejected'] as $state) {
     [$kept,$keptOriginal]=$renewing($state); $apart($kept); $inspect($kept); $inspect($kept);
     $check('Unfinished fix stays open: '.($state??'none'),true,$open($kept,'operation_review',$keptOriginal->id));
 }
-$gone=$row('registration_pending',null,null); $apart($gone); $goneRequest=$request($gone,'register','queued',$released());
-ObligationAlerts::record($gone,'operation_review',$timestamp-60,(int)$goneRequest->id); $inspect($gone);
-$check('Released hold closes',false,$open($gone,'operation_review',$goneRequest->id));
-$stuck=$row('registration_pending',null,null,null,120); $apart($stuck); $stuckRequest=$request($stuck,'register','held');
-ObligationAlerts::record($stuck,'operation_review',$timestamp-60,(int)$stuckRequest->id); $inspect($stuck);
-$check('Request still on hold stays open',true,$open($stuck,'operation_review',$stuckRequest->id));
-// Success closes the alert at once, so the Open alerts filter agrees, and a saved money difference keeps it.
-$settle=static function(array $policy) use ($row, $apart, $request, $open, $timestamp): bool {
-    $d=$row('registration_pending',null,null); $apart($d); $op=$request($d,'register','running',['policy'=>$policy]);
-    ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$op->id); $op->update(['state'=>'succeeded']);
-    return $open($d,'operation_review',$op->id);
-};
-$check('Success closes the alert with no inspection',false,$settle([]));
-$check('Success with a difference keeps the alert',true,$settle(['reconciliation'=>['staff_alert'=>true,'reason'=>'charge_changed']]));
-$named=$row('registration_pending','register','held','staff_review_required'); ObligationAlerts::record($named,'operation_review',$timestamp,(int)$named->latestAcquisition->id);
-$check('Held request is named once, not again on the Registrar row',false,str_contains((string)DomainFacts::for($named)['Registrar']['sub'],'needs a check'));
-$apart($named);
+// A correction moving, confirmed and closing its own alert: management-correction-deferral-test.php. A real staff hold and
+// release, and a below-cost registration keeping its alert on success: staff-operation-actions-test.php.
 $planned=$row('active',null,null,null,730); $apart($planned); $plannedRequest=$request($planned,'renew','awaiting_payment',$sent($planned));
 $plannedKey=ObligationAlerts::record($planned,'held_obligation',$timestamp,(int)$plannedRequest->id); $inspect($planned,[$plannedKey]);
 $check('Alert raised by this inspection stays open',true,$open($planned,'held_obligation',$plannedRequest->id));
-// Waits the system retries on its own raise nothing. Anything abnormal alerts at once.
+// Waits the system retries on its own raise nothing. Anything abnormal alerts at once. Real sent transfers: staff-transfer-status-test.php;
+// a transfer row saved with the registration poll limit reason predates the transfer reasons and stays quiet while it reads pending.
 $read=static fn(?string $status,string $reason='original_attempt_unresolved')=>['reconciliation'=>['staff_alert'=>true,'reason'=>$reason,...($status?['transfer_status'=>$status,'read_at'=>$timestamp]:[])]];
 $sentOk=['seal'=>'sealed','execution'=>['disposition'=>'pending']]; $retry=['renewal_execution'=>['staff_alert'=>true,'reason'=>'retry','refundable_later'=>false]];
 foreach ([
-    'pending transfer'=>[false,'transfer','uncertain','reconciliation_required',$read('pending'),120,1,$sentOk],
     'pending transfer keeps polling past the old limit'=>[false,'transfer','uncertain','reconciliation_required',$read('pending','poll_limit_reached'),120,1,$sentOk],
-    'accepted transfer not read yet'=>[false,'transfer','uncertain','reconciliation_required',$read(null),120,0,$sentOk],
-    'transfer past its seven days'=>[true,'transfer','uncertain','reconciliation_required',$read('pending'),120,8,$sentOk],
-    'transfer send not confirmed'=>[true,'transfer','uncertain','reconciliation_required',$read(null),120,0,[]],
-    'transfer read conflicts'=>[true,'transfer','uncertain','reconciliation_required',$read('rejected'),120,1,$sentOk],
-    'transfer lost its worker'=>[true,'transfer','uncertain','stale_claim',$read('pending'),120,1,$sentOk],
-    'transfer needs old registrar'=>[true,'transfer','held','transfer_needs_action',$read('needs_action'),120,1,$sentOk],
     'renewal rate limit retry'=>[false,'renew','queued','renewal_rate_limited',$retry,120,0,[]],
     'renewal read retry'=>[false,'renew','queued','renewal_reads_unavailable',$retry,120,0,[]],
     'urgent paid renewal retry'=>[true,'renew','queued','renewal_reads_unavailable',$retry,5,0,[]],
@@ -265,15 +225,6 @@ foreach ([
     $inspect($d);
     $check('Alert: '.$name,$want,$open($d,$action==='renew'&&$state==='held'?'held_obligation':'operation_review',$op->id));
 }
-// A dropped alert keeps its row, and the same alert comes back when the wait runs out.
-$quiet=$row('transfer_pending',null,null); $apart($quiet);
-$quietRequest=$request($quiet,'transfer','uncertain',['safe_code'=>'reconciliation_required','policy'=>$read('pending')]);
-sealTransferForPolling($quietRequest,now()->subDay()->getTimestamp(), reply: array_diff_key($sentOk, ['seal'=>true]));
-$quietKey=ObligationAlerts::record($quiet,'operation_review',$timestamp-60,(int)$quietRequest->id); $inspect($quiet);
-$check('Wait closes an older alert',false,$open($quiet,'operation_review',$quietRequest->id));
-$check('Closed alert keeps its record',1,DB::table('domains_obligation_alerts')->where('alert_key',$quietKey)->count());
-sealTransferForPolling($quietRequest,now()->subDays(8)->getTimestamp()); $inspect($quiet);
-$check('Same alert returns when the wait runs out',[true,1],[$open($quiet,'operation_review',$quietRequest->id),DB::table('domains_obligation_alerts')->where('alert_key',$quietKey)->count()]);
 if ($wrong) { fwrite(STDERR,implode("\n",$wrong)."\n"); }
 same([],$wrong,'Every row has one status and one next step');
 expect(!isset($columns['alert']),'No separate alert column: the next step is under the status');
@@ -296,7 +247,6 @@ $calendar=static function(int $issue,int $due)use($oneRenewal):void {DB::table('
 $early='Invoice ready. Due '.today()->addDays(113)->format('M j, Y').'.';$calendar(99,113);
 expect(str_contains(panelNoticesText(Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$one->id])->html()),$early),'Early renewal, staff status notice');same($early,Labels::requestStatus($oneRenewal->fresh())['reason'],'Early renewal, request page');
 $calendar(0,14);same('Customer has not paid the invoice. Not sent yet.',Labels::requestStatus($oneRenewal->fresh())['reason'],'Inside the billing window it is a normal unpaid invoice');
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$two->id])->assertSee('Pending registration')->assertDontSee('Registrar request needs a check');
 // Real staff work names the request and links to it, in the list and in the heading.
 $link=OperationResource::getUrl('view',['record'=>$unfixedOriginal->id]);
 same($link,$columns['note']->record($records[$unfixed->id])->getUrl(),'The note opens the request that needs the work');

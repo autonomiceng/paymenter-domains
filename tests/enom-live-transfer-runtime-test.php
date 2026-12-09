@@ -7,12 +7,13 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Data\{HistoryAcceptance, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, StepKey};
 use Paymenter\Extensions\Servers\Domains\Services\{EnomLive, EnomLiveCalls, EnomLiveCallSchema, HistoryAcceptances, NativeCatalogue, PricingRule, ReconciliationEvidence, Refunds, Runtime, RuntimeWork, StaffOperationReview, StaffOperations, TransferInputs, TransferReadBudget};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 
 $transferEnvironment = 'live';
 require __DIR__.'/Support/enom-transfer-setup.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 
 $activate();$write('publish',[],$tld->id);$transferProduct=app(NativeCatalogue::class)->product($tld,'transfer');
 expect($transferProduct!==null,'Reviewed active runtime fixture publishes a transfer product');
@@ -89,18 +90,6 @@ $setTime = static function (DateTimeImmutable $date) use ($clock): void {
     Carbon\Carbon::setTestNow($date);
     Carbon\CarbonImmutable::setTestNow($date);
 };
-$atSeal = $atClaim = null;
-Operation::updated(static function (Operation $row) use (&$atSeal, &$atClaim): void {
-    if ($atClaim && $row->action === 'transfer' && $row->state === 'running' && $row->isDirty('state')) {
-        DB::afterCommit($atClaim);
-        $atClaim = null;
-    }
-    if ($atSeal && $row->action === 'transfer' && $row->state === 'running'
-        && $row->isDirty('transition_revision') && $row->acquisitionAttemptFacts()?->sealed()) {
-        DB::afterCommit($atSeal);
-        $atSeal = null;
-    }
-});
 $newPaidTransfer = static function (string $label) use ($user, $transferProduct): Operation {
     $cart = commerceCart($user);
     $domainName = placeholderComFixtureName('live-'.str_replace(' ', '-', $label).'-placeholder.com');
@@ -158,13 +147,15 @@ foreach ($priceTransfers as $phase => $order) {
         $reset();
         $readSlot = null;
         $limiter = Runtime::limiter();
-        $atClaim = static function () use ($limiter, $binding, &$readSlot): void {
-            $readSlot = $limiter->acquire($binding, RequestOrigin::Interactive);
-        };
+        // The interactive read takes the slot once the released transfer's next claim commits.
+        $atClaim = AttemptPhase::arm($order->id, new StepKey('transfer', 1), 'claim',
+            static function () use ($limiter, $binding, &$readSlot): void { $readSlot = $limiter->acquire($binding, RequestOrigin::Interactive); });
         try {
             $runOrder();
-            same(['queued', 'write_rate_limited', 0], [$order->fresh()->state, $order->fresh()->safe_code, $purchases()],
-                'An interactive read defers the released worker before a purchase');
+            $claimed = $atClaim->fired('The read defers this transfer\'s own new claim');
+            same(['queued', 'write_rate_limited', 0, [get_object_vars($claimed), true]], [$order->fresh()->state, $order->fresh()->safe_code, $purchases(),
+                [get_object_vars($order->fresh()->acquisitionAttemptFacts()->token), $order->fresh()->acquisitionAttemptFacts()->released]],
+                'An interactive read defers that claim before a purchase');
         } finally {
             if ($readSlot !== null) { $limiter->release($binding, RequestOrigin::Interactive, $readSlot); }
         }

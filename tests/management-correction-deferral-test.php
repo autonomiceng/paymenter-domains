@@ -1,44 +1,95 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 $fixtureRegistrars=['enom'];
-require __DIR__.'/Support/management.php';
+require __DIR__.'/Support/renewal-execution.php';
+require_once __DIR__.'/Support/native-financial-snapshot.php';
 use Illuminate\Support\Facades\{Cache,DB};
-use Paymenter\Extensions\Servers\Domains\Models\{Operation,DnsTemplate};
-use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,SiteDnsDefault};
+use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
+use Paymenter\Extensions\Servers\Domains\Models\{DnsTemplate,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Management;
+use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Services\{CorrectionWork,ObligationAlerts,SiteDnsDefault,WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Admin\Support\StaffDomainInputs;
 
+// The site default differs from the nameservers each registration was sent with, so every holding owes a correction.
 $profile=DB::transaction(fn()=>DnsTemplate::create(['name'=>'Correction DNS','nameservers'=>['ns1.example.com','ns2.example.com'],
     'enabled'=>true,'edited_by'=>$user->id,'reason'=>'Synthetic registration default']));
 fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$profile->id);
-[$d,$driver,$original]=$holding(placeholderComFixtureName('correction-prior-renewal-placeholder.com'));
-// A sent renewal can legitimately coexist with an unstarted ancillary registration correction.
-$renewal=$original->replicate(['invoice_item_id']);
-$renewal->fill(['operation_key'=>'renew:correction-blocker','action'=>'renew','state'=>'uncertain',
-    'safe_code'=>'renewal_confirmation_required','completed_at'=>null,'confirmed_expires_at'=>null,
-    'policy'=>[]]);
-$id=DB::table('domains_operations')->insertGetId($renewal->getAttributes());
-$peer=Operation::findOrFail($id);
-$rows=DB::table('domains_operations')->where('domain_id',$d->id)->orderBy('id')->get()->toJson();
-$money=nativeFinancialSnapshot($original);
-for($round=0;$round<3;$round++){
-    Cache::flush();
-    same(null,CorrectionWork::produce($d,$management,$driver),'A correction waits for the unresolved sent renewal without failing its job');
-}
-same($rows,DB::table('domains_operations')->where('domain_id',$d->id)->orderBy('id')->get()->toJson(),'Deferral preserves all original and uncertain request evidence');
-same($money,nativeFinancialSnapshot($original),'Deferral preserves invoices, transactions, credits and authority');
-same([],$state->calls,'Deferral makes no provider read or write');
-commerceReject(fn()=>$management->request($user,$d->id,'nameservers',['nameservers'=>$original->payload['nameservers']],
-    hash('sha256','direct-correction-blocked'),$driver,correction:$original->operation_key));
-same('uncertain',$peer->fresh()->state,'Direct requests also preserve the unresolved renewal');
-// A refused local acceptance check also defers the scheduled correction instead of failing its job.
-DB::table('domains_operations')->where('id',$peer->id)->delete();
+$management=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
+$calls=[];
+$manage=static function($binding)use(&$calls):Management{
+    return new Management($binding,static function(string $origin,string $command)use(&$calls):string{$calls[]=$command;throw new LogicException('No management call');});
+};
+$snapshot=static fn(Domain $d)=>DB::table('domains_operations')->where('domain_id',$d->id)->orderBy('id')->get()->toJson();
+
+// Control: a billed, funded renewal with nothing on its attempt rows lets the correction through.
+[$op,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('correction-untouched-renewal-placeholder.com'));
+// Payment leaves the renewal awaiting its worker; its attempt rows hold nothing yet.
+StoredWait::paidUnclaimed($op)->check('The control renewal is paid and no worker has claimed it');
+// A refused local acceptance check defers the scheduled correction instead of failing its job.
 $count=DB::table('domains_operations')->where('domain_id',$d->id)->count();
 $checks=0;
-$refusing=new Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement($bindings,$clock,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(management:true),true,localCheck:static function()use(&$checks):bool{$checks++;return false;});
+$refusing=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true,localCheck:static function()use(&$checks):bool{$checks++;return false;});
 for($round=1;$round<=2;$round++){
-    Cache::flush();same(null,CorrectionWork::produce($d,$refusing,$driver),'A correction waits while local management acceptance is refused');
+    Cache::flush();same(null,CorrectionWork::produce($d,$refusing,$manage($b)),'A correction waits while local management acceptance is refused');
     same($round,$checks,'Each attempt reaches the local acceptance check');
 }
 same($count,DB::table('domains_operations')->where('domain_id',$d->id)->count(),'Refused acceptance creates no correction request');
-same([],$state->calls,'Refused acceptance makes no provider read or write');
-$nativeSuccessful=true;echo "Registration correction defers behind uncertain renewal without replay.\n";
+Cache::flush();$correction=CorrectionWork::produce($d,$management,$manage($b));
+same('nameservers',$correction?->action,'An untouched paid renewal lets the registration correction through');
+same([],$calls,'Neither the refusal nor the request makes a provider read or write');
+// The correction then runs for real: claimed, sealed, sent and confirmed by reading the nameservers back.
+// Each stage reads the alerts staff see as live (code and request) at the fixture's time, so outdated() reads that clock too.
+app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
+$registration=$d->operations()->where('action','register')->sole();$ns=[];$stages=[];$sentOn=[];$commands=[];
+$stage=static fn(string $at)=>[$at,$correction->fresh()->state,ObligationAlerts::review($registration->fresh(),$d->operations()->get(),$d->fresh(),$clock->now()->getTimestamp()),
+    array_map(static fn(array $a):array=>[$a['code'],$a['request']],StaffDomainInputs::for([$d->fresh()])[$d->id]['alerts']),
+    DB::table('domains_obligation_alerts')->where('operation_id',$correction->id)->whereNull('resolved_at')->exists()];
+$fixing=new Management($b,static function(string $origin,string $command,array $p)use($d,$stage,$correction,&$ns,&$stages,&$sentOn,&$commands):string{
+    $commands[]=$command;
+    if($command==='ModifyNS'){$stages[]=$stage('sent');$sentOn[]=get_object_vars($correction->fresh()->managementAttempt()->facts->token);$ns=array_values(array_filter($p,fn($k)=>preg_match('/^NS[0-9]+$/D',$k),ARRAY_FILTER_USE_KEY));}
+    $body=match($command){'GetDomainInfo'=>'<GetDomainInfo><DomainName DomainNameID="456">'.$d->domain.'</DomainName><Status><Belongs-To>account-enom</Belongs-To></Status></GetDomainInfo>',
+        'GetDNS'=>implode('',array_map(fn($n)=>'<dns>'.$n.'</dns>',$ns)),'ModifyNS'=>'<InfoSynched>true</InfoSynched><ModifyNS><NsSuccess>1</NsSuccess></ModifyNS><OrderID>7001</OrderID>',default=>''};
+    return '<interface-response><Command>'.$command.'</Command><ErrCount>0</ErrCount><Done>true</Done>'.$body.'</interface-response>';
+});
+ObligationAlerts::record($d->fresh(),'operation_review',$clock->now()->getTimestamp(),(int)$correction->id);$stages[]=$stage('queued');
+Cache::flush();checkedAttempt([1,1],fn()=>$management->run($correction->id,$fixing),function()use(&$commands):array{return [count(array_keys($commands,'ModifyNS')),count(array_keys($commands,'GetDNS'))];},
+    'The correction is sent once and confirmed by one read back');$stages[]=$stage('confirmed');
+same([get_object_vars($correction->fresh()->managementAttempt()->facts->token)],$sentOn,'The one send went out on the attempt the correction keeps');
+// The correction's own alert row stays open while it moves. Staff see it live while the correction waits; once it is on
+// the wire it is In progress, so the row is not live. It closes the moment the correction is confirmed, with no
+// inspection. The registration's saved review is its below-cost charge, and it stays active throughout.
+$review=ObligationAlerts::ACTIVE;$live=[['operation_review',(int)$correction->id]];
+same(['below_cost',[['queued','queued',$review,$live,true],['sent','running',$review,[],true],['confirmed','succeeded',$review,[],false]]],
+    [$registration->fresh()->policy['reconciliation']['reason'],$stages],'A correction closes its own alert on success and never clears a money review');
+
+// The same renewal class with a sealed attempt is an unresolved send, so the correction waits for it.
+[$op,$d,$b]=$makeRenewal(placeholderComFixtureName('correction-prior-renewal-placeholder.com'));
+$original=$d->operations()->where('action','register')->sole();
+[$engine,$writer]=$compose($b);$failure=null;$checked=false;$sentOn=[];
+$state->afterWrite=static function()use($op,$d,$b,$original,$management,$manage,$snapshot,$user,&$calls,&$failure,&$checked,&$sentOn):void{
+    try{
+        $sentOn[]=get_object_vars(RenewalAttempt::of($op->fresh())->attempt()->token);
+        expect(RenewalAttempt::of($op->fresh())->sealed(),'The renewal attempt is sealed before its send');
+        $rows=$snapshot($d);$money=nativeFinancialSnapshot($original);
+        for($round=0;$round<3;$round++){
+            Cache::flush();
+            same(null,CorrectionWork::produce($d,$management,$manage($b)),'A correction waits for the sealed renewal without failing its job');
+        }
+        same($rows,$snapshot($d),'Deferral preserves all original and renewal request evidence');
+        same($money,nativeFinancialSnapshot($original),'Deferral preserves invoices, transactions, credits and authority');
+        same([],$calls,'Deferral makes no provider read or write');
+        commerceReject(fn()=>$management->request($user,$d->id,'nameservers',['nameservers'=>$original->payload['nameservers']],
+            hash('sha256','direct-correction-blocked'),$manage($b),correction:$original->operation_key));
+        $checked=true;
+    }catch(Throwable $e){$failure=$e;}
+};
+$writes=$state->writes;
+$sent=checkedAttempt([1],fn()=>$engine->run($op->id,$writer),fn()=>[$state->writes-$writes],'The renewal is sent once');
+if($failure){throw $failure;}
+same([get_object_vars(RenewalAttempt::of($op->fresh())->attempt()->token)],$sentOn,'The deferral checks ran inside the send of the attempt the renewal keeps');
+same(true,$checked,'The deferral checks ran during the sealed send');
+same('pending',$sent->state,'The sealed renewal goes on to its own reply');
+$nativeSuccessful=true;echo "Registration correction defers behind a sealed renewal; an untouched paid renewal lets it through.\n";

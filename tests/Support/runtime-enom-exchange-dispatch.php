@@ -17,7 +17,8 @@ foreach(['register','transfer','register'] as $i=>$action){
     $seen=false;$GLOBALS['enomWire']['during']=static function()use(&$seen,$op,$worker,$auth,$binding,$clock,$limiter){
         if($seen){return;}$seen=true;
         // Reentrant workers model an overlapping delivery after sealing, before the reply.
-        $worker->operation($op->id);same('running',$op->fresh()->state,'Duplicate worker cannot steal live seal');
+        $held=$op->fresh();$sealed=$held->acquisitionAttemptFacts();$worker->operation($op->id);$after=$op->fresh();$kept=$after->acquisitionAttemptFacts();
+        same([$sealed?->token->attemptId,true,false,$held->transition_revision],[$kept?->token->attemptId,$kept?->sealed(),$kept?->released,$after->transition_revision],'Duplicate worker cannot steal live seal');
         $context=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+20 seconds'),new RequestBudget(1),$clock,$limiter);
         $entered=false;
         try{$context->withinRead($binding,static function()use(&$entered){$entered=true;});throw new LogicException('Expected shared physical limit');}

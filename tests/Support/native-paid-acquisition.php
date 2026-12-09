@@ -8,7 +8,9 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 $writer=(object)['calls'=>0];
 $paidRegistry=new RegistrarRegistry;
 $paidReader=static function($binding)use($clock,$preflight){
-    $op=Paymenter\Extensions\Servers\Domains\Models\Operation::where('server_id',$binding->serverId)->where('state','running')->sole();
+    // The reader serves the one order whose worker holds a live claim on this account.
+    $op=Paymenter\Extensions\Servers\Domains\Models\Operation::where('server_id',$binding->serverId)->get()
+        ->filter(static fn($row)=>$row->acquisitionAttemptFacts()?->claiming($clock->now())===true)->sole();
     $query=Paymenter\Extensions\Servers\Domains\Services\OperationClaims::query($op,$op->domain);
     $quote=new QuoteEvidence($query,new Paymenter\Extensions\Servers\Domains\Data\Money($op->action==='transfer'?'7.00':'6.00','USD'),CostUnit::TermTotal,'synthetic',$clock->now(),$clock->now()->modify('+120 seconds'));
     return new Paymenter\Extensions\Servers\Domains\Tests\FakeRegistrar($binding,new Paymenter\Extensions\Servers\Domains\Data\Capabilities($binding,[]),
