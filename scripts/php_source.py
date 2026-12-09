@@ -8,7 +8,8 @@ LEXICAL = re.compile(STRING + r'|/\*.*?\*/|//[^\n]*|#(?!\[)[^\n]*', re.S)
 
 
 def blank(match):
-    return re.sub(r'[^\n]', ' ', match[0])
+    text = match[0]
+    return ' ' * len(text) if '\n' not in text else re.sub(r'[^\n]', ' ', text)
 
 
 def code_only(source):

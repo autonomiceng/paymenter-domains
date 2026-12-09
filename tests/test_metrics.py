@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 sys.path.insert(0, str(ROOT / 'scripts'))
-from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, reset_metrics, wait_checkpoints,
+from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, operation_writer, wait_checkpoints,
                      wait_sites, without_strings)
 
 # Operation state, reason and revision writes, issue and lease decisions. Operations::apply
@@ -357,11 +357,12 @@ class MetricsTest(unittest.TestCase):
     def test_one_operation_writer(self):
         # Operations saves every operation row and checks its invariants; a save hook on the model would be a second writer.
         sources = {path.relative_to(ROOT).as_posix(): path.read_text() for path in sorted((ROOT / 'Domains').rglob('*.php'))}
-        self.assertEqual(1, reset_metrics(sources)['Authority/operation writer files'])
+        self.assertEqual(['Domains/Operations/Authority/Operations.php'],
+                         [path for path, source in sources.items() if operation_writer(path, source, sources)])
         # A model whose own hooks serve other rows still counts when it writes an operation row directly.
-        sources['Domains/Models/Hooked.php'] = ("<?php class Hooked { protected static function booted() { static::saving(fn () => null); }"
-                                                " function finish(Operation $op) { $op->update(['provider_order_id' => 'x']); } }")
-        self.assertEqual(2, reset_metrics(sources)['Authority/operation writer files'])
+        hooked = ("<?php class Hooked { protected static function booted() { static::saving(fn () => null); }"
+                  " function finish(Operation $op) { $op->update(['provider_order_id' => 'x']); } }")
+        self.assertTrue(operation_writer('Domains/Models/Hooked.php', hooked, sources))
 
     def test_operation_write_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:
