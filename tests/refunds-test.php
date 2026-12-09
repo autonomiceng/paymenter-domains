@@ -46,7 +46,7 @@ try { $refunds->refundHeld($staff,$retry->id,'customer_cancelled'); expect(false
 catch (Illuminate\Database\QueryException) {}
 DB::unprepared('DROP TRIGGER refuse_credit');
 same('rejected',$retry->fresh()->state,'Authorized disposition survives credit failure'); same($before,$credit(),'Failed credit rolls back');
-same(null,MoneyFacts::returnOf($retry->fresh()),'No marker on failed credit');
+same(false,array_key_exists('refund',MoneyFacts::returnRecords($retry->fresh())),'No marker on failed credit');
 require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();NativeIntentSchema::install();ObservationSchema::install();$owner=new OwnedDomains($clock,new OwnerPorts());
 $sees=static function(Operation $op)use($owner):array{$d=$owner->present($op->fresh()->domain()->firstOrFail());$notice=DomainPage::notice($d,'https://support.example.com');$expires=DomainPage::expires($d,null,'https://support.example.com');
     return [$d->status,$notice['text'],$notice['action']['label']??null,$expires['missing'],$expires['cause']??null,$expires['fix']['label']??null];};
@@ -57,11 +57,11 @@ $seen=$sees($retry);same(['Cancelled',true,null,false,null,null],[$seen[0],str_c
 // Failure writing the refund marker rolls the credit back in the same transaction.
 $marker=$held('refund-marker-failure-placeholder.com'); $before=$credit(); $failMarker=true;
 Operation::updating(static function($row)use($marker,&$failMarker){
-    if($failMarker && $row->id===$marker->id && MoneyFacts::returnOf($row)!==null){throw new DomainException('Synthetic marker failure');}
+    if($failMarker && $row->id===$marker->id && array_key_exists('refund',MoneyFacts::returnRecords($row))){throw new DomainException('Synthetic marker failure');}
 });
 commerceReject(fn()=>$refunds->refundHeld($staff,$marker->id,'customer_cancelled'));
 same($before,$credit(),'Marker failure rolls credit back'); same('rejected',$marker->fresh()->state,'Decision survives marker failure');
-same(null,MoneyFacts::returnOf($marker->fresh()),'Marker absent after rollback');
+same(false,array_key_exists('refund',MoneyFacts::returnRecords($marker->fresh())),'Marker absent after rollback');
 $failMarker=false; $refunds->creditRejected($marker->id); same($before+PricingRule::minor($marker->amount),$credit(),'Marker retry credits once');
 // Local callers cannot run a credit under a partially-held/nested transaction.
 $nested=$held('refund-nested-placeholder.com'); DB::beginTransaction();

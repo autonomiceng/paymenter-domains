@@ -222,7 +222,7 @@ $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['returned','$1.0
 $valid=MoneyFacts::stored($card);MoneyFacts::forge($card,'malformed-late','bridge unbalanced');
 same(['pending',null],[$presenter->invoiceOutcome($user,(int)$bill->id)->money,$presenter->invoiceOutcome($user,(int)$bill->id)->amount],'An unbalanced return plan is not reported as finished and has no total');
 // Unreadable amounts and paid-row coverage are checked before any arithmetic: pending with no total, never an error.
-foreach(['plan amount'=>'plan amount','payment coverage'=>'payment coverage','missing payment coverage'=>'payment missing','null payment coverage'=>'payment null',
+foreach(['plan amount'=>'plan amount','payment coverage'=>'payment coverage string','missing payment coverage'=>'payment missing','null payment coverage'=>'payment null',
     'late credit amount'=>'late credit amount'] as $kind=>$malformed){
     MoneyFacts::restore($card,$valid);MoneyFacts::forge($card,'malformed-late',$malformed);
     $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['pending',null],[$outcome->money,$outcome->amount],'Unreadable '.$kind.' leaves the invoice outcome pending with no total');

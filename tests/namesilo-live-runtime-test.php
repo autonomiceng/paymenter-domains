@@ -288,9 +288,9 @@ foreach($orders as $action=>$scenarios){
                 try{$cancel($current,$ticket);throw new \LogicException('A completed cancellation ticket cannot replay');}
                 catch(StaffReviewRefused){}
             }
-            $return=\MoneyFacts::returnOf($current)??[];
+            $return=$current->funding['refund']??[];
             $closedResults[$action]=[$offered,$refusal?->value,$current->state,$current->domain->status,
-                Service::findOrFail($current->service_id)->status,isset($return['minor'])?PricingRule::decimal($return['minor']):null,$return['currency']??null,
+                Service::findOrFail($current->service_id)->status,$return['amount']??null,$return['currency']??null,
                 $return['to']??null,$creditMinor()-$creditBefore,array_key_exists('epp',$current->payload)];
             $expectedClosures[$action]=[true,null,'rejected',$action==='register'?'registration_rejected':'transfer_rejected',
                 Service::STATUS_CANCELLED,$op->amount,'USD','account_credit',PricingRule::minor($op->amount),false];

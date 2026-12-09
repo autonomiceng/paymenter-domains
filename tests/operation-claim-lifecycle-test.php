@@ -28,7 +28,7 @@ foreach (['register', 'transfer'] as $action) {
                 'M7 '.$scenario.' retains lifecycle, reservation and unconfirmed expiry');
             $attempt = $result->acquisitionAttempt()?->attempt() ?? [];
             same([$phase === 'before_claim' ? null : 'absent', false, false, null],
-                [$attempt['seal'] ?? null, array_key_exists('execution', $attempt), MoneyFacts::returnOf($result) !== null, $result->completed_at],
+                [$attempt['seal'] ?? null, array_key_exists('execution', $attempt), array_key_exists('refund', MoneyFacts::returnRecords($result)), $result->completed_at],
                 'M7 '.$scenario.' has no seal, execution, credit or terminal disposition');
             $beforeRetry = [$preflight->calls, $reads->calls, $writer->calls, $nativeMoney(), $result->getRawOriginal()];
             $nativeBeforeRetry = nativeFinancialSnapshot($op);

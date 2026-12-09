@@ -63,7 +63,7 @@ foreach(['split','returned','credited',null] as $index=>$expected){
     $beforeCredit=PricingRule::minor((string)Credit::sum('amount'));$workBefore=$gatewayWork();
     if($expected!==null){$refunds->refundHeld($staff,$op->id,'customer_cancelled');}
     else{$op->update(['state'=>'rejected']);$op->domain->update(['status'=>$action==='transfer'?'transfer_rejected':'registration_rejected']);}
-    $saved=$op->fresh();$plan=MoneyFacts::returnOf($saved);$evidence=MoneyFacts::evidence($saved);
+    $saved=$op->fresh();$plan=MoneyFacts::returnOf($saved);$record=MoneyFacts::returnRecords($saved)['refund']??null;
     if(in_array($expected,['split','returned'],true)){
         same([$bridge,$total-$bridge,'synthetic-receipt-'.$index],[$plan['bridge'],$plan['allocations'][0]['amount_minor'],$plan['allocations'][0]['receipt']],'The actual native return plan retains its exact split');
         same($beforeCredit+$bridge,PricingRule::minor((string)Credit::sum('amount')),'Only the incapable receipt becomes credit');
@@ -89,7 +89,7 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         if(in_array($expected,['split','returned'],true)){same(false,$dto->order['returned']??null,'A pending gateway plan is not shown as finished');}
     },$action.':'.$index.': render');}
     same($money,$nativeMoney(),'Repeated projection changes no native money history');same($sends,MoneyReceiptGateway::$sends,'Rendering never sends a return');
-    same($evidence,MoneyFacts::evidence($saved->fresh()),'Rendering never rewrites retained allocation authority');
+    same($record,MoneyFacts::returnRecords($saved->fresh())['refund']??null,'Rendering never rewrites retained allocation authority');
     if($expected===null){
         if($action==='transfer'){expect(str_contains($html,'The domain stays at your current registrar.'),'Note-only rejected transfer remains visible');}
         else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::partials.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();expect(str_contains($supportOnly,'Contact support'),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}

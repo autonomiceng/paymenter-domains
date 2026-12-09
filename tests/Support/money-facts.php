@@ -230,8 +230,8 @@ final class MoneyFacts
         return count($row->receiptFunding()['late_credits'] ?? []) > count($row->getOriginal('funding')['late_credits'] ?? []);
     }
 
-    /** Malformed forms of a retained return every reader must refuse. damaged() also takes 'payment missing', 'payment null',
-     * 'payment share' (an unreadable share) and 'legacy' (no destination, shares or allocations). */
+    /** Malformed forms of a retained return every reader must refuse. damaged() also takes 'payment coverage string',
+     * 'payment missing', 'payment null', 'payment share' (an unreadable share) and 'legacy' (no destination, shares or allocations). */
     public const MALFORMED = ['bridge missing', 'bridge negative', 'bridge string', 'bridge text', 'bridge unbalanced', 'allocation zero', 'allocation string',
         'allocation text', 'allocation key', 'payment coverage', 'plan amount', 'late credit amount'];
 
@@ -275,6 +275,7 @@ final class MoneyFacts
             'allocation text' => $allocation(['amount_minor' => 'not-an-amount']),
             'allocation key' => [...$plan, 'allocations' => [array_diff_key($plan['allocations'][0], ['key' => true])]],
             'payment coverage' => [...$plan, 'payments' => [['amount_minor' => $plan['payments'][0]['amount_minor']]]],
+            'payment coverage string' => [...$plan, 'payments' => [['amount_minor' => (string) $plan['payments'][0]['amount_minor']]]],
             'payment missing' => array_diff_key($plan, ['payments' => true]),
             'payment null' => [...$plan, 'payments' => null],
             'payment share' => [...$plan, 'payments' => [['id' => $plan['payments'][0]['id'], 'amount_minor' => [100]]]],

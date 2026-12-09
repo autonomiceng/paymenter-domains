@@ -88,11 +88,11 @@ $outside=['id'=>'re_fixturePartial','payment_intent'=>$id,'amount'=>$line-100,'c
 $refunds[$outside['id']]=$outside;$deliver('refund.updated',$outside);
 $before=PricingRule::minor((string)$user->credits()->sum('amount'));
 app(Refunds::class)->refundHeld($staff,$op->id,'customer_cancelled');
-$first=MoneyFacts::returnRecords($op->fresh())[0];same(100,MoneyFacts::returnOf($op->fresh())['minor'],'First return is only the free line share');
+$first=MoneyFacts::returnRecords($op->fresh())['refund'];same(100,MoneyFacts::returnOf($op->fresh())['minor'],'First return is only the free line share');
 App\Helpers\ExtensionHelper::addPayment($bill->fresh(),null,($line+100)/100);
 app(Refunds::class)->creditRejected($op->id);app(Refunds::class)->creditRejected($op->id);
 $actual=PricingRule::minor((string)$user->credits()->sum('amount'))-$before;
-if($actual!==$line||MoneyFacts::returnRecords($op->fresh())[0]!==$first){$failures[]='Partial return retry failed to return only the remaining line amount';}
+if($actual!==$line||MoneyFacts::returnRecords($op->fresh())['refund']!==$first){$failures[]='Partial return retry failed to return only the remaining line amount';}
 expect($failures===[],implode('; ',$failures));
 echo "paired case: signed credit identity and partial return retry\n";
 $nativeSuccessful=true;
