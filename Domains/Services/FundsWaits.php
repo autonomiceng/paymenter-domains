@@ -36,7 +36,7 @@ final class FundsWaits
 
     private static function due(Operation $op, \DateTimeImmutable $now, bool $lock = false): bool
     {
-        $waiting = $op->action === 'renew' ? in_array($op->state, ['held', 'queued', 'awaiting_payment'], true)
+        $waiting = $op->action === 'renew' ? in_array($op->state, ['held', 'queued', 'waiting'], true)
             : in_array($op->state, ['held', 'queued'], true) && $op->completed_at === null && $op->lease_expires_at === null;
         return $waiting && self::elapsed($op, $now, $lock);
     }
@@ -75,7 +75,7 @@ final class FundsWaits
             ->whereIn('operation_id',Operation::select('id')->where('server_id',$a->server_id)->where('action','renew')->whereIn('state',['running','pending','uncertain','succeeded','rejected']))
             ->update(['resolved_at'=>$now->getTimestamp()]);}
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
-            ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','awaiting_payment']))
+            ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','waiting']))
                 ->orWhere(fn($purchase)=>$purchase->whereIn('action',['register','transfer'])->whereIn('state',['held','queued'])
                     ->whereNotNull('confirmed_shortfall_at')));
         $failure=null;
@@ -84,7 +84,7 @@ final class FundsWaits
                 if($alerts&&$op->safe_code==='registrar_balance_insufficient_or_unknown'){
                     DB::transaction(function()use($op,$now):void {
                         $d=$op->domain()->lockForUpdate()->firstOrFail();$current=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
-                        if(!in_array($current->state,['held','queued','awaiting_payment'],true)||$current->safe_code!=='registrar_balance_insufficient_or_unknown'){return;}
+                        if(!in_array($current->state,['held','queued','waiting'],true)||$current->safe_code!=='registrar_balance_insufficient_or_unknown'){return;}
                         ObligationAlerts::record($d,'renewal_funds',$now->getTimestamp(),(int)$current->id);
                         if(!isset($current->policy['funds_wait_until'])&&DomainBilling::expired($d,$now)){ObligationAlerts::record($d,'funds_wait_review',$now->getTimestamp(),(int)$current->id);}
                     });

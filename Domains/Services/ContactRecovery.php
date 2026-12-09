@@ -24,7 +24,7 @@ final class ContactRecovery
             $funding = InvoiceFunding::lock($hint->invoice_id);
             [$domain, $operations] = self::lock($hint, $funding); $op = $operations->firstWhere('id', $hint->id);
             self::paidIdentity($funding, $op, $domain); self::unsent($op);
-            if (!in_array($op->action, ['register', 'transfer'], true) || !in_array($op->state, ['awaiting_payment', 'awaiting_code', 'queued', 'held'], true)
+            if (!in_array($op->action, ['register', 'transfer'], true) || !in_array($op->state, ['waiting', 'queued', 'held'], true)
                 || ($op->state === 'held' && !in_array($op->safe_code, ['contact_details_required', 'registry_details_unsupported'], true))
                 || $domain->status !== ($op->action === 'register' ? 'registration_pending' : 'transfer_pending')
                 || $domain->provider_domain_id !== null || $domain->provider_expires_at !== null) {

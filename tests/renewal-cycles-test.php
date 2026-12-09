@@ -63,7 +63,7 @@ $cases['unpaid']=static function()use($fixed):void {extract($fixed);
         if(in_array($case,['manual_on','manual_off','scheduled_on','scheduled_off'],true)){
             same(['cancelled','rejected','renewal_cancelled_unpaid'],[$unpaidInvoice->fresh()->status,$unpaid->fresh()->state,$unpaid->fresh()->safe_code],'Expiry cancels unpaid '.$case);
             $audit=$unpaid->fresh()->policy['unpaid_retirement'];
-            same(['Domain expired',$unpaidInvoice->id,['invoice'=>'pending','operation'=>'awaiting_payment'],['invoice'=>'cancelled','operation'=>'rejected']],
+            same(['Domain expired',$unpaidInvoice->id,['invoice'=>'pending','operation'=>'waiting'],['invoice'=>'cancelled','operation'=>'rejected']],
                 [$audit['reason'],$audit['invoice_id'],$audit['before'],$audit['after']],'Cancellation retains financial audit');
         }else{same($before,$snapshot(),'Expiry skips '.$case);}
         $after=$snapshot();$cycles->expireUnpaid($expiredDomain->id);same($after,$snapshot(),'Repeated expiry cleanup is a no-op: '.$case);
@@ -186,7 +186,7 @@ $cases['early']=static function()use($fixed):void {extract($fixed);
         InvoiceTransaction::create(['invoice_id'=>$payingInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>$status]);
         same('pending',$payingInvoice->fresh()->status,'Partial '.$status.' receipt has not paid the invoice');
         $clock->instant=$at('2027-08-09T12:00:00Z');$cycles->closeEarlyUnpaid($payingDomain->id);
-        same(['pending','awaiting_payment'],[$payingInvoice->fresh()->status,$paying->fresh()->state],$status.' receipt keeps renewal authority open');
+        same(['pending','waiting'],[$payingInvoice->fresh()->status,$paying->fresh()->state],$status.' receipt keeps renewal authority open');
     }
     // A declined card leaves evidence but no money: close the early invoice and issue its scheduled replacement.
     [$failed,$failedDomain,,$failedInvoice]=$earlyRenewal('renew-early-failed-placeholder.com','2027-08-01T12:00:00Z');

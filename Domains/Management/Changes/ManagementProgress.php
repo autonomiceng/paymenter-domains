@@ -42,7 +42,7 @@ final class ManagementProgress
     }
     public static function pending(Operation $op, Domain $d): bool
     { return $op->managementAttempt()?->terminal===null && (!ManagementEvidence::resolved($op,$d)
-        || in_array($op->state,['queued','awaiting_payment','running','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
+        || in_array($op->state,['queued','waiting','running','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
     public static function for(Domain $d): array
     {
         $rows=[];$priorities=[];$finished=[];
@@ -55,7 +55,7 @@ final class ManagementProgress
         $deferrals = DB::table(OperationSchema::EVIDENCE)->selectRaw('COUNT(*)')->whereColumn('operation_id', 'domains_operations.id')
             ->where('kind', ManagementEvidenceKind::Deferral->value);
         // An exhausted unsent hold is resolved debt, so it never hides an older recoverable hold for the same setting.
-        $pending = (clone $scope)->where(fn ($q) => $q->whereIn('state', ['queued','awaiting_payment','running','pending','uncertain'])
+        $pending = (clone $scope)->where(fn ($q) => $q->whereIn('state', ['queued','waiting','running','pending','uncertain'])
             ->orWhere(fn ($held) => $held->where('state', 'held')->where('safe_code', 'management_unconfirmed')->whereExists($step)
                 ->where($deferrals, '<', ManagementEvidence::DEFERRAL_LIMIT)))
             ->selectRaw('MAX(id)')->groupBy('action');

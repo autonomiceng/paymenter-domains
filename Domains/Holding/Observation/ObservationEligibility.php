@@ -20,7 +20,7 @@ final class ObservationEligibility
             && $op->authority_generation===$d->authority_generation && $op->account_fingerprint===$d->account_fingerprint);
         if ($acquisitions->isEmpty()) { return true; } // No ledger proof is not negative proof.
         foreach ($acquisitions as $op) {
-            if (!in_array($op->state,['awaiting_payment','awaiting_code','queued','held','rejected'],true)) { return true; }
+            if (!in_array($op->state,['waiting','queued','held','rejected'],true)) { return true; }
             try { RefundProof::requireUnsent($op,$d); }
             catch (\DomainException) { return true; }
         }

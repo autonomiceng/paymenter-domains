@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\{Dns\CompanyLabels, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait;
 /** The one DomainStatus state for a customer domain. The Domains list, the domain page, the service card and
  * /services all resolve through here, so a domain carries the same label on every page.
@@ -18,6 +19,10 @@ final class DomainStates
         $reason = (string) (($d->renewal_policy ?? [])['departure']['reason'] ?? '');
         return [$reason === 'deleted' ? 'departed_deleted' : 'departed', isset(HoldingDeparture::REASONS[$reason]) ? rtrim(HoldingDeparture::REASONS[$reason], '.') : null];
     }
+    /** The domain word a waiting request gives its domain: Action required while a paid transfer waits for its code,
+     * else Awaiting payment. Null when the request is not waiting. */
+    public static function waitWord(Operation $op): ?string
+    { return $op->state !== 'waiting' ? null : (Operations::waitsForCode($op) ? 'awaiting_code' : 'awaiting_payment'); }
     /** @return array{0:string,1:?string} */
     public static function managed(Domain $d, ?Operation $op, ?int $daysLeft, bool $renewalOff): array
     {
@@ -27,7 +32,7 @@ final class DomainStates
         if ($op && self::current($op, $d) && in_array($d->status, ['registration_pending', 'transfer_pending', 'needs_review'], true)) {
             $register = $op->action === 'register';
             $state = match (true) {
-                in_array($op->state, ['awaiting_payment', 'awaiting_code'], true) => [$op->state, null],
+                ($wait = self::waitWord($op)) !== null => [$wait, null],
                 \Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::readsAs($op->state, $op->safe_code) === 'setup_required' => ['setup_required', null],
                 $op->state === 'held' => $register ? ['registration_held', null] : ['held', 'Transfer on hold'],
                 $op->state === 'uncertain' => $register ? ['registration_unconfirmed', null] : ['uncertain', 'Transfer not confirmed'],
@@ -102,9 +107,9 @@ final class DomainStates
     {
         return match (true) {
             $invoice->status === 'cancelled' => RenewalCycles::canRetireUnpaid($cycle, $l) ? 'cancelled' : 'review',
-            $cycle->state === 'awaiting_payment' && $invoice->status === 'pending' => 'pending',
+            $cycle->state === 'waiting' && $invoice->status === 'pending' => 'pending',
             $cycle->funding_basis === 'complimentary' && FundsWaits::closedRenewal($cycle, $domain) => 'closed',
-            $invoice->status === 'paid' && in_array($cycle->state, ['awaiting_payment', 'queued', 'running', 'pending', 'succeeded'], true) => 'paid',
+            $invoice->status === 'paid' && in_array($cycle->state, ['waiting', 'queued', 'running', 'pending', 'succeeded'], true) => 'paid',
             default => 'review',
         };
     }

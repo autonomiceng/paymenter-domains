@@ -48,7 +48,7 @@ Renewal credit follows Paymenter's global 'Use credits automatically' setting, m
 
 Domains create/unsuspend only wake existing eligible work; suspend/terminate are no-ops
 (`D/Domains/Domains.php:28–32`). Never create a new obligation, release a hold, replay a seal or
-infer success from these hooks. Current service wake-ups select queued/awaiting-payment/code
+infer success from these hooks. Current service wake-ups select queued or waiting
 operations, excluding held work (`D/Domains/Services/RuntimeWork.php:13–19`). Paid-event and
 bounded scheduler recovery remain independent (`D/Domains/Services/Runtime.php:62–63`;
 `D/Domains/Services/RuntimeWork.php:44–55`). Early synchronous jobs, queue failures, duplicate

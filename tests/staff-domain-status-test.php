@@ -53,8 +53,8 @@ foreach (['walk: paid registration held for staff (1)','walk: paid registration 
 $d=$row('registration_pending','register','held','contact_details_required',120,['operation_review']);
 $cases['walk: contact details hold']=[$d,'action_required','Action required','Finish setup. Contact details needed. '.$req($d)];
 // Every other case the list can show.
-$cases['unpaid invoice']=[$row('registration_pending','register','awaiting_payment'),'awaiting_payment','Awaiting payment','Invoice not paid. Customer has not paid the invoice. Not sent yet.'];
-$cases['auth code']=[$row('transfer_pending','transfer','awaiting_code'),'action_required','Action required','Auth code needed. Customer has not added the auth code. Not sent yet.'];
+$cases['unpaid invoice']=[$row('registration_pending','register','waiting'),'awaiting_payment','Awaiting payment','Invoice not paid. Customer has not paid the invoice. Not sent yet.'];
+$cases['auth code']=[$row('transfer_pending','transfer','waiting','transfer_code_required'),'action_required','Action required','Auth code needed. Customer has not added the auth code. Not sent yet.'];
 $d=$row('registration_pending','register','held','nameservers_required');
 $cases['nameservers hold']=[$d,'action_required','Action required','Finish setup. Not sent: nameservers missing. '.$req($d)];
 $d=$row('registration_pending','register','uncertain');
@@ -81,19 +81,19 @@ $invoiced=static function(Domain $d, string $status, ?int $owner=null): Domain {
     $d->latestAcquisition->forceFill(['invoice_id'=>$invoice->id])->saveQuietly(); return $d->fresh();
 };
 $unpaid='Invoice not paid. Customer has not paid the invoice. Not sent yet.';
-$cases['order: unpaid invoice']=[$invoiced($row('registration_pending','register','awaiting_payment'),'pending'),'awaiting_payment','Awaiting payment',$unpaid];
-$cases['order: paid invoice of another customer']=[$invoiced($row('registration_pending','register','awaiting_payment'),'paid',999),'awaiting_payment','Awaiting payment',$unpaid];
-$cases['order: paid, nothing left for the customer']=[$invoiced($row('registration_pending','register','awaiting_payment'),'paid'),'pending_registration','Pending registration','Registration in progress. Nothing to do yet.'];
-$cases['order: paid, auth code missing']=[$invoiced($row('transfer_pending','transfer','awaiting_payment'),'paid'),'action_required','Action required','Auth code needed. Customer has not added the auth code. Not sent yet.'];
-// Saving the code completes the customer's part before the worker changes awaiting_code.
-$codeSaved=$invoiced($row('transfer_pending','transfer','awaiting_code'),'paid');
+$cases['order: unpaid invoice']=[$invoiced($row('registration_pending','register','waiting'),'pending'),'awaiting_payment','Awaiting payment',$unpaid];
+$cases['order: paid invoice of another customer']=[$invoiced($row('registration_pending','register','waiting'),'paid',999),'awaiting_payment','Awaiting payment',$unpaid];
+$cases['order: paid, nothing left for the customer']=[$invoiced($row('registration_pending','register','waiting'),'paid'),'pending_registration','Pending registration','Registration in progress. Nothing to do yet.'];
+$cases['order: paid, auth code missing']=[$invoiced($row('transfer_pending','transfer','waiting'),'paid'),'action_required','Action required','Auth code needed. Customer has not added the auth code. Not sent yet.'];
+// Saving the code completes the customer's part before the worker picks up the code wait.
+$codeSaved=$invoiced($row('transfer_pending','transfer','waiting','transfer_code_required'),'paid');
 $codeSaved->latestAcquisition->forceFill(['payload'=>['epp'=>'synthetic-transfer-code']])->saveQuietly();
 $cases['order: paid, code saved before pickup']=[$codeSaved->fresh(),'pending_transfer','Pending transfer','Transfer in progress. Nothing to do yet.'];
-$d=$invoiced($row('registration_pending','register','awaiting_payment'),'paid');
+$d=$invoiced($row('registration_pending','register','waiting'),'paid');
 DB::table('domains_domains')->where('id',$d->id)->update(['registrar_key'=>'namesilo']); DB::table('domains_operations')->where('domain_id',$d->id)->update(['registrar_key'=>'namesilo']);
 // No NameSilo account here, so the list note leads with that, as the domain's head does.
 $cases['order: paid, setup not finished']=[$d->fresh(),'action_required','Action required','Finish setup. Customer has not finished setup. Not sent yet.',DomainFacts::NO_ACCOUNT];
-$d=$invoiced($row('registration_pending','register','awaiting_payment'),'pending'); DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);
+$d=$invoiced($row('registration_pending','register','waiting'),'pending'); DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);
 $cases['order: closed with an open invoice']=[$d,'under_review','Under review','Order cancelled. Check the domain and its requests.'];
 // The live demo rows from the round 2 click test. An alert left by an old request must not outrank the open one.
 $request=static function(Domain $d, string $action, string $state, array $extra=[]) use ($seed, &$n): Operation {
@@ -116,7 +116,7 @@ $renewing=static function(?string $fix) use ($row, $request, $sent, $instant, $t
         fixtureManagementSeal($correction, $instant, [['operation_key'=>$correction->operation_key,'generation'=>$correction->authority_generation,'action'=>'nameservers','confirmed'=>true]]);
         $correction->fill(['completed_at'=>now()])->saveQuietly();
     }
-    $renewal=$request($d,'renew','awaiting_payment',$sent($d));
+    $renewal=$request($d,'renew','waiting',$sent($d));
     ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$original->id);
     return [$d->fresh(),$original,$renewal,$correction];
 };
@@ -134,7 +134,7 @@ $d=$row('registration_pending','register','queued');
 ObligationAlerts::record($d,'operation_review',$timestamp,(int)$d->latestAcquisition->id);
 $cases['registration dispatch refused']=[$d,'pending_registration','Pending registration','Registrar request needs a check. '.$req($d)];
 // RenewalReminders raises this on an unpaid renewal when processing or renewal authority fails. The request itself does not change.
-$d=$row('active',null,null,null,730); $blocked=$request($d,'renew','awaiting_payment',$sent($d));
+$d=$row('active',null,null,null,730); $blocked=$request($d,'renew','waiting',$sent($d));
 ObligationAlerts::record($d,'held_obligation',$timestamp,(int)$blocked->id);
 $cases['unpaid renewal blocked for staff']=[$d->fresh(),'active','Active','Renewal on hold. Check the request before expiry. Check request #'.$blocked->id.'.'];
 $d=$row('active',null,null,null,730); $request($d,'renew','queued',$sent($d));
@@ -201,7 +201,7 @@ foreach ([null,'rejected'] as $state) {
 }
 // A correction moving, confirmed and closing its own alert: management-correction-deferral-test.php. A real staff hold and
 // release, and a below-cost registration keeping its alert on success: staff-operation-actions-test.php.
-$planned=$row('active',null,null,null,730); $apart($planned); $plannedRequest=$request($planned,'renew','awaiting_payment',$sent($planned));
+$planned=$row('active',null,null,null,730); $apart($planned); $plannedRequest=$request($planned,'renew','waiting',$sent($planned));
 $plannedKey=ObligationAlerts::record($planned,'held_obligation',$timestamp,(int)$plannedRequest->id); $inspect($planned,[$plannedKey]);
 $check('Alert raised by this inspection stays open',true,$open($planned,'held_obligation',$plannedRequest->id));
 // Waits the system retries on its own raise nothing. Anything abnormal alerts at once. Real sent transfers: staff-transfer-status-test.php;

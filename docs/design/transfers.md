@@ -77,7 +77,7 @@ UseCreditCard=no and all four frozen contact roles; custom DNS/privacy are held.
 NameSilo transferDomain uses a fresh non-default four-role profile, explicit privacy
 and auto_renew=0, required external nameservers and opaque encoded auth bytes.
 
-Paid awaiting-code operations with complete inputs can be explicitly executed. The
+Paid waiting transfers with complete inputs can be explicitly executed. The
 original verified paid_at must exist; existing saved codes remain usable after the
 edit cutoff. Missing codes remain editable, without an attempt or account write-slot reservation. Two unlocked fresh
 provider/RDAP observations precede the seal; current funding, setup, allowlist/lock

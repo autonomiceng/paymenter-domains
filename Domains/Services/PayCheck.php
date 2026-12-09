@@ -21,7 +21,7 @@ class PayCheck
     { return CallerRouting::resolve(AcquisitionOffers::class) ?? throw new \DomainException(FreshInstallation::MESSAGE); }
 
     /** States of an order nobody has sent or set aside. */
-    public const OPEN=['awaiting_payment','awaiting_code','queued'];
+    public const OPEN=['waiting','queued'];
     private const CACHE_SECONDS=60;
     private const READ_SECONDS=5;
     private const CLEAR='clear';

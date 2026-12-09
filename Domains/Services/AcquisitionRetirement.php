@@ -215,7 +215,7 @@ final readonly class AcquisitionRetirement
             return in_array($d->status,['active','expired','grace'],true)&&RenewalAuthority::completed($op,$d,$binding);
         }
         if($l['operations']->count()!==1||$d->status!==($op->action==='transfer'?'transfer_pending':'registration_pending')
-            ||!in_array($op->state,['awaiting_payment','awaiting_code','queued','held','running','pending','uncertain'],true)
+            ||!in_array($op->state,['waiting','queued','held','running','pending','uncertain'],true)
             ||$d->provider_domain_id!==null||$d->provider_expires_at!==null
             ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null){return false;}
         if(!$attempt?->sealed()){RefundProof::requireUnsent($op,$d);return true;}

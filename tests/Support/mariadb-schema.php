@@ -96,7 +96,7 @@ DB::beginTransaction();
 try {
     $acquisition = Operation::create($binding + [
         'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'authority_generation' => $domain->authority_generation,
-        'operation_key' => 'result-creation', 'action' => 'register', 'state' => 'awaiting_payment', 'currency' => 'USD',
+        'operation_key' => 'result-creation', 'action' => 'register', 'state' => 'waiting', 'currency' => 'USD',
     ]);
     $saved = $acquisition->fresh();
     same([0, null, null, null, null, null, null, null], array_values($saved->only(['acquisition_revision', 'retry_lane', 'retry_due_at',

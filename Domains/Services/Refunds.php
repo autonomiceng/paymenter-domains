@@ -22,7 +22,7 @@ final readonly class Refunds
 
     private const REJECTED='refund_rejected', CLOSED='refund_closed';
     /** Renewal states that could still be sent. */
-    public const OPEN = ['awaiting_payment', 'queued', 'held'];
+    public const OPEN = ['waiting', 'queued', 'held'];
     public function __construct(private Clock $clock) {}
     /** Departure confirmation only: the caller's money decision holds the full locks and has just closed this paid renewal
      * unsent. Its remaining receipt shares become account credit through the late-credit record, in the same decision.
@@ -190,7 +190,7 @@ final readonly class Refunds
             ->whereIn('invoice_id', InvoiceTransaction::select('invoice_id')->where(fn ($q) => $q
                 ->where('status', InvoiceTransactionStatus::Succeeded)
                 ->orWhere(fn ($q) => $q->where('status', InvoiceTransactionStatus::Processing)
-                    ->where('domains_operations.action', 'renew')->where('domains_operations.state', 'awaiting_payment'))))
+                    ->where('domains_operations.action', 'renew')->where('domains_operations.state', 'waiting'))))
             ->select('id','domain_id');
         foreach (FairDueScan::rows('renewal_credit',(int)$account->server_id,$q,100) as $row) {
             try { if ($this->creditCancelledRenewal((int) $row->id) !== null) { $credited[] = (int) $row->domain_id; } }

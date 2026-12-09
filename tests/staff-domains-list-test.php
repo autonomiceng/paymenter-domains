@@ -61,7 +61,7 @@ unset($expiryPage);
 
 // Auto-renew applies to every domain state (status-model.md 3, rules 1 and 4): pending and under-review rows show On, Off or Missing, never blank.
 $cases=['registration pending'=>['registration_pending','register','queued',null],'transfer pending'=>['transfer_pending','transfer','queued',null],
-    'awaiting payment'=>['registration_pending','register','awaiting_payment',null],'held request'=>['transfer_pending','transfer','held','transfer_needs_action'],
+    'awaiting payment'=>['registration_pending','register','waiting',null],'held request'=>['transfer_pending','transfer','held','transfer_needs_action'],
     'uncertain request'=>['transfer_pending','transfer','uncertain',null],'under review'=>['needs_review','transfer','held','transfer_needs_action']];
 foreach ($cases as $case=>[$status,$action,$state,$code]) {
     DB::table('domains_domains')->where('id',$held->id)->update(['status'=>$status,'provider_expires_at'=>null]);
@@ -140,7 +140,7 @@ same([$full,$full,1,$full],[$x->query('//*[@title]')->item(0)?->getAttribute('ti
 expect(count($shown)===2&&$shown[0]!==''&&str_ends_with($shown[1],'.com'),'A cut name is cut in its head and keeps its TLD');
 // A current renewal waiting for payment shares its invoice read across the list's Status and Note cells.
 $invoiceId=DB::table('invoices')->insertGetId(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>'paid']);
-$clone('domains_operations',$active->fresh()->latestAcquisition->id,['action'=>'renew','state'=>'awaiting_payment','safe_code'=>null,
+$clone('domains_operations',$active->fresh()->latestAcquisition->id,['action'=>'renew','state'=>'waiting','safe_code'=>null,
     'invoice_id'=>$invoiceId,'operation_key'=>'list-current-renewal','base_expires_at'=>$active->fresh()->provider_expires_at->format('Y-m-d')]);
 [, $records]=$list();
 $accounts=Paymenter\Extensions\Servers\Domains\Admin\Support\OperationQueries::ordersOffAccounts();

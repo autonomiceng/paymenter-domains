@@ -41,7 +41,7 @@ try {
     };
     $conflict = $first->run($op->id, $firstWriter);
     $claim = OperationAttempts::current((int) $op->id, StepKey::renew());
-    same(['awaiting_payment', 2, false, 0], [$conflict->state, $conflict->transition_revision, $claim->sealed(), $state->writes],
+    same(['waiting', 2, false, 0], [$conflict->state, $conflict->transition_revision, $claim->sealed(), $state->writes],
         'An old admission cannot reserve, dispatch or release a newer revision');
     expect($claim->claiming($clock->now()), 'The new admission owns its full lease');
     $clock->instant = $clock->now()->modify('+361 seconds');
@@ -58,7 +58,7 @@ try {
     };
     $money = nativeFinancialSnapshot($op->fresh());
     $reply = $first->run($op->id, $firstWriter);
-    same(['awaiting_payment', 3, false], $duringAdmission, 'The second worker preserves the current admission');
+    same(['waiting', 3, false], $duringAdmission, 'The second worker preserves the current admission');
     same(['uncertain', 5, true], $afterExpiry, 'Expired reservation is quarantined before the first reply');
     same(['uncertain', 'stale_claim', 'accepted', 6], [$reply->state, $reply->safe_code, renewalReply($reply)['outcome'], $reply->transition_revision],
         'Late acknowledgement observes the original reservation without reviving it');

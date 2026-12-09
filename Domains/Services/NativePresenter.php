@@ -72,7 +72,7 @@ final readonly class NativePresenter
     /** An unfinished native cancellation counts only while a retained lifecycle fence prevents the unsent purchase. */
     private function nativeAcquisitionClosed(Operation $op,Domain $d): bool
     {
-        if(!in_array($op->action,['register','transfer'],true)||!in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
+        if(!in_array($op->action,['register','transfer'],true)||!in_array($op->state,['waiting','queued','held'],true)
             ||$op->funding_basis!=='paid_invoice'||$op->domain_id!==$d->id||$op->service_id!==$d->service_id
             ||$op->authority_generation!==$d->authority_generation||$op->account_fingerprint!==$d->account_fingerprint
             ||!in_array($d->status,['registration_pending','transfer_pending','cancelled'],true)

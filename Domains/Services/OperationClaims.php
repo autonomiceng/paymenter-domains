@@ -105,7 +105,7 @@ final class OperationClaims
             $this->retireExpiredWorker($route);
             return null;
         }
-        if (!$recover && !in_array($route->state, ['queued', 'awaiting_payment', 'awaiting_code'], true)) { return null; }
+        if (!$recover && !in_array($route->state, ['queued', 'waiting'], true)) { return null; }
         return $this->locked($id, function ($op, $domain, $all, $funding, $server, $account) use ($startedAt, $recover): ?array {
             $op->setRelation('domain', $domain);
             if ($op->state !== 'queued') {
@@ -121,7 +121,7 @@ final class OperationClaims
             } elseif ($recover) {
                 return null;
             }
-            if (!in_array($op->state, ['queued', 'awaiting_payment', 'awaiting_code'], true)) { return null; }
+            if (!in_array($op->state, ['queued', 'waiting'], true)) { return null; }
             $continuation = AcquisitionResult::continuation($op, true);
             if (in_array($continuation->lane, [AcquisitionLane::BalanceWait, AcquisitionLane::FundsWait,
                 AcquisitionLane::PriceWait, AcquisitionLane::ContactWait], true)) { return null; }
@@ -523,7 +523,7 @@ final class OperationClaims
         $checkCutoff = AcquisitionResult::continuation($route)?->shortfallAt !== null;
         $hold = function (Operation $op, Domain $held) use ($reason, $checkCutoff): Operation {
             if ($held->adoptionPending()) { return $op; }
-            if ($op->action === 'transfer' && $op->state === 'awaiting_code' && !TransferInputs::validCode($op->payload['epp'] ?? null)) { return $op; }
+            if ($op->action === 'transfer' && Operations::waitsForCode($op) && !TransferInputs::validCode($op->payload['epp'] ?? null)) { return $op; }
             $continuation = $checkCutoff ? AcquisitionResult::continuation($op, true) : null;
             $prior = $checkCutoff && in_array($op->state, ['running', 'uncertain'], true)
                 ? AcquisitionAttempt::of((int) $op->id, $op->action, true) : null;
@@ -538,7 +538,7 @@ final class OperationClaims
                 }
             } elseif ($op->state === 'running') {
                 $this->authority->expire($op, $now);
-            } elseif (in_array($op->state, ['queued', 'awaiting_payment', 'awaiting_code'], true)) {
+            } elseif (in_array($op->state, ['queued', 'waiting'], true)) {
                 $window = ($continuation ?? AcquisitionResult::continuation($op, true))?->window;
                 $prior = $op->acquisitionAttemptFacts();
                 if (AcquisitionResult::unclaimed($op)

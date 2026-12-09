@@ -11,7 +11,7 @@ enum OperationEvent: string
 {
     /** A new operation waits for payment or input, is ready or is held. */
     case Issue = 'issue';
-    /** Ready work waits for payment or input again. */
+    /** Paid transfer work waits for its code (reason Operations::CODE_WAIT). */
     case Wait = 'wait';
     /** The customer or staff changed the request's input. */
     case EditInputs = 'edit_inputs';
@@ -40,22 +40,22 @@ enum OperationEvent: string
     /** A reason, evidence or revision change that keeps the state. */
     case Note = 'note';
 
-    private const OPEN = ['awaiting_payment', 'awaiting_code', 'queued', 'running', 'pending', 'held', 'uncertain'];
-    private const WAITING = ['awaiting_payment', 'awaiting_code', 'queued'];
+    private const OPEN = ['waiting', 'queued', 'running', 'pending', 'held', 'uncertain'];
+    private const WAITING = ['waiting', 'queued'];
     private const SENT = ['running', 'pending', 'uncertain', 'held'];
 
     /** The live transition table: [states it may leave, states it may enter]. Every event may also keep a state it may leave. */
     public function table(): array
     {
         return match ($this) {
-            self::Issue => [[], ['awaiting_payment', 'awaiting_code', 'queued', 'held']],
-            self::Wait => [self::WAITING, ['awaiting_payment', 'awaiting_code']],
+            self::Issue => [[], ['waiting', 'queued', 'held']],
+            self::Wait => [self::WAITING, ['waiting']],
             self::EditInputs => [[...self::WAITING, 'held'], [...self::WAITING, 'held']],
             self::Release => [[...self::WAITING, 'held'], ['queued']],
             self::Claim => [[...self::WAITING, 'held', 'running', 'uncertain'], ['running']],
-            self::Seal => [['queued', 'awaiting_payment', 'running'], ['running']],
+            self::Seal => [[...self::WAITING, 'running'], ['running']],
             self::Hold => [self::OPEN, ['held']],
-            self::Defer => [['queued', 'awaiting_payment', 'running', 'held'], ['queued', 'held']],
+            self::Defer => [[...self::WAITING, 'running', 'held'], ['queued', 'held']],
             self::Check => [self::SENT, ['pending', 'uncertain', 'held']],
             self::Reply => [self::SENT, ['queued', 'held', 'pending', 'uncertain', 'succeeded', 'rejected']],
             self::Expire => [['running'], ['uncertain', 'held']],
@@ -70,7 +70,7 @@ enum OperationEvent: string
     public function target(): ?string
     {
         return match ($this) {
-            self::Wait => 'awaiting_code', self::Release => 'queued', self::Claim, self::Seal => 'running',
+            self::Wait => 'waiting', self::Release => 'queued', self::Claim, self::Seal => 'running',
             self::Hold => 'held', self::Expire, self::Review => 'uncertain', self::Done => 'succeeded', self::Close => 'rejected',
             default => null,
         };

@@ -126,7 +126,7 @@ old contexts fail changed-stamp validation, and the immutable claim identity/his
 Beyond the bound, a held definitely-unsent request requires explicit disposition/refund. Unknown
 or expired claims never gain this retry encoding. Email cooldown is rechecked at consume.
 
-35–37 must explicitly disposition funded requests still queued/awaiting-payment after gates or
+35–37 must explicitly disposition funded requests still queued or waiting after gates or
 authority revoke before claim, including unsent deferrals. They cannot retire as unpaid, and
 require an authorized held transition before slice 26 credit. Caller reason is allowlisted for
 internal compatibility only; audit reason is always derived from current actor ownership.

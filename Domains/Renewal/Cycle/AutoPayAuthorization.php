@@ -78,7 +78,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
 
     private function context(Operation $op,array $l,bool $lock): ?array
     {
-        if(!isset($op->policy['renewal_auto_pay'])||$op->action!=='renew'||!in_array($op->state,['awaiting_payment','queued'],true)||!RenewalCycles::registrarVirgin($op)
+        if(!isset($op->policy['renewal_auto_pay'])||$op->action!=='renew'||!in_array($op->state,['waiting','queued'],true)||!RenewalCycles::registrarVirgin($op)
             ||!RenewalBillingSettings::read((int)$op->server_id,$lock)['scheduled']
             ||Accounts::holdsRenewalInvoices(AccountBindings::binding($l['account']))
             ||($l['domain']->renewal_policy['automatic_spend_paused']??false)){return null;}

@@ -155,7 +155,7 @@ final readonly class RenewalCycles
         OperationClaims::outside(); $seed = Domain::findOrFail($domainId); $now = $this->clock->now();
         if (!DomainBilling::expired($seed, $now)) { return; }
         // Expired holdings stay in the cursor; take row locks only when an unpaid renewal may remain.
-        if (!$seed->operations()->where('action', 'renew')->whereIn('state', ['awaiting_payment', 'queued', 'held'])->exists()) { return; }
+        if (!$seed->operations()->where('action', 'renew')->whereIn('state', ['waiting', 'queued', 'held'])->exists()) { return; }
         $this->retirePicked($seed, static fn ($op, $l) => DomainBilling::expired($l['domain'], $now) && self::expiredInvoice($op, $now), 'Domain expired');
     }
     /** Late invoices keep their own precise deadline, rather than immediately closing at the old expiry. */
@@ -169,14 +169,14 @@ final readonly class RenewalCycles
         OperationClaims::outside(); $seed = Domain::findOrFail($domainId); $now = $this->clock->now(); $cutoff = $now->modify('-'.self::EARLY_DAYS.' days');
         // Every domain passes here each sweep; take row locks only when an old unpaid renewal exists.
         $closable = fn ($q) => $q->where('created_at', '<=', $cutoff)->orWhereIn('invoice_id', Invoice::where('status', 'cancelled')->select('id'));
-        if (!$seed->operations()->where('action', 'renew')->where('state', 'awaiting_payment')->where($closable)->exists()) { return; }
+        if (!$seed->operations()->where('action', 'renew')->where('state', 'waiting')->where($closable)->exists()) { return; }
         $this->retirePicked($seed, static fn ($op, $l) => ($op->created_at <= $cutoff || $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'cancelled')
             && self::early($op, $now) !== null, self::EARLY_REASON);
     }
     /** Due date of a renewal invoice nobody has paid while its issue date is still ahead. */
     public static function early(Operation $op, ?\DateTimeImmutable $now = null): ?string
     {
-        if ($op->action !== 'renew' || $op->state !== 'awaiting_payment') { return null; }
+        if ($op->action !== 'renew' || $op->state !== 'waiting') { return null; }
         try { $calendar = $op->policy['calendar'] ?? null; } catch (\Throwable) { return null; }
         $issue = $calendar['issue'] ?? null; $due = $calendar['due'] ?? null;
         return is_string($issue) && is_string($due) && !BillingCalendar::reached($issue, $now ?? app(Clock::class)->now()) ? $due : null;
@@ -210,7 +210,7 @@ final readonly class RenewalCycles
                 || !in_array($invoice->status, ['pending', 'cancelled'], true) || self::moneyMoved($l, (int) $invoice->id)
                 || $l['items']->where('invoice_id', $invoice->id)->count() !== 1 || $item->reference_type !== null || $item->reference_id !== null
                 || PricingRule::minor($item->price) !== PricingRule::minor($op->amount) || (string) $item->quantity !== '1'
-                || !in_array($op->state, ['awaiting_payment', 'queued', 'held'], true) || !self::virgin($op));
+                || !in_array($op->state, ['waiting', 'queued', 'held'], true) || !self::virgin($op));
     }
     /** Departure confirmation only: the caller's money decision already holds the full locks. */
     public static function retireDeparted(Operation $op, array $l, string $reason, Clock $clock): Operation

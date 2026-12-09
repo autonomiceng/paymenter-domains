@@ -17,6 +17,8 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
  * checkTransferAvailability, getDomainInfo, checkTransferStatus, listOrders, orderDetails, contactList.
  * Fourth argument: extension Clock::now() converted to UTC. No payload or credentials are passed.
  * Published to consumers with mark() and refusedBeforeSend(). Domains still counts and limits Enom TEST sends itself.
+ * Both detect only Domains' own Enom refusals (TEST limits, counters and an Enom guard stop). A NameSilo guard stop
+ * or any other callback error is not one of them, so they return false.
  */
 final class ProviderSendGuard
 {

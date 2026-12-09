@@ -14,7 +14,7 @@ final class TransferInputs
 {
     private static bool $writing = false;
     private static ?Operation $clearing = null;
-    private const OPEN = ['awaiting_payment', 'awaiting_code', 'queued', 'held'];
+    private const OPEN = ['waiting', 'queued', 'held'];
     public function __construct(private readonly Clock $clock, private readonly Refunds $refunds) {}
     public static function validCode(#[\SensitiveParameter] mixed $code): bool
     {
@@ -139,7 +139,7 @@ final class TransferInputs
         if(DB::transactionLevel()!==1||$seed->funding_basis!=='complimentary'){throw new \DomainException('Complimentary receipt issuance required.');}
         $l=HoldingLocks::take($seed->domain);$op=$l['operations']->firstWhere('id',$seed->id);
         self::open($op,$l);$this->payment($op,$l);
-        if(!self::validCode($op->payload['epp']??null)){Operations::apply($op, OperationEvent::Wait, ['safe_code'=>'transfer_code_required']);}
+        if(!self::validCode($op->payload['epp']??null)){Operations::apply($op, OperationEvent::Wait, ['safe_code'=>Operations::CODE_WAIT]);}
     }
     public function paymentAccepted(int $id): void
     {
@@ -148,7 +148,7 @@ final class TransferInputs
             $l = HoldingLocks::take($seed); $op = $l['operations']->firstWhere('id', $id);
             self::open($op, $l); $this->payment($op, $l);
             if (isset($op->policy['paid_at']) && !self::validCode($op->payload['epp'] ?? null) && $op->state !== 'held') {
-                Operations::apply($op, OperationEvent::Wait, ['safe_code' => 'transfer_code_required']);
+                Operations::apply($op, OperationEvent::Wait, ['safe_code' => Operations::CODE_WAIT]);
             }
         });
     }
@@ -167,7 +167,7 @@ final class TransferInputs
                 self::open($op, $l); $this->payment($op, $l); self::requireEditable($op, $this->clock->now());
                 if ($op->state === 'held' && !self::holdTakesCode($op)) { throw new \DomainException; }
                 // Saving input does not send a transfer or release a staff hold. Paid work waits for its worker.
-                $waiting = $op->state === 'awaiting_code';
+                $waiting = Operations::waitsForCode($op);
                 self::write(fn () => Operations::apply($op, OperationEvent::EditInputs, ['payload' => [...($op->payload ?? []), 'epp' => $code],
                     'policy' => [...($op->policy ?? []), 'code_saved_at' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM)],
                     ...($waiting ? ['safe_code' => null] : [])], $waiting ? 'queued' : $op->state));

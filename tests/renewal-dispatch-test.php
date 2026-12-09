@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalDecision;
 $now = new DateTimeImmutable('2027-10-01T12:00:00Z');
 $future = $now->modify('+1 second');
 foreach ([
-    ['awaiting_payment', null, null, 'admit'],
+    ['waiting', null, null, 'admit'],
     ['queued', null, $now, 'admit'],
     ['queued', null, $future, null],
     ['running', $future, null, null],

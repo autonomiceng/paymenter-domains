@@ -14,6 +14,20 @@ use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
 final class Operations
 {
     private const OWNED = ['state', 'transition_revision', 'acquisition_revision'];
+    /** The reason a paid transfer waits with until its owner saves a code. Every other wait is for payment. */
+    public const CODE_WAIT = 'transfer_code_required';
+
+    /** Paid, and waiting only for its transfer code. */
+    public static function waitsForCode(Operation $op): bool
+    {
+        return $op->state === 'waiting' && $op->safe_code === self::CODE_WAIT;
+    }
+
+    /** Waiting for its invoice to be paid, or paid and not yet picked up by its worker. */
+    public static function waitsForPayment(Operation $op): bool
+    {
+        return $op->state === 'waiting' && $op->safe_code !== self::CODE_WAIT;
+    }
 
     /** A new operation; its first state must be one Issue may enter. */
     public static function issue(array $attributes): Operation

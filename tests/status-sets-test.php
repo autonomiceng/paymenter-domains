@@ -43,8 +43,7 @@ same($pill('Under review','warning','Transfer on hold'),DomainStatus::for('held'
 same(['Awaiting payment','Action required','In progress','Under review','Completed','Failed','Cancelled'],array_column(RequestStatus::SET,0),'Request labels');
 same(['info','warning','info','warning','success','danger','gray'],array_column(RequestStatus::SET,1),'Request tones');
 foreach ([
-    'awaiting_payment'=>$pill('Awaiting payment','info','Customer has not paid the invoice. Not sent yet.'),
-    'awaiting_code'=>$pill('Action required','warning','Auth code needed'),
+    'waiting'=>$pill('Awaiting payment','info','Customer has not paid the invoice. Not sent yet.'),
     'queued'=>$pill('In progress','info'), 'running'=>$pill('In progress','info'), 'pending'=>$pill('In progress','info'),
     'held'=>$pill('Under review','warning','Not sent'),
     'uncertain'=>$pill('Under review','warning','Registrar has not confirmed the result'),
@@ -52,6 +51,9 @@ foreach ([
     'rejected'=>$pill('Failed','danger'),
     'something_new'=>$pill('Under review','warning','Status missing'),
 ] as $state=>$expected) { same($expected,RequestStatus::for($state),'Request state '.$state); }
+// One waiting state: the code reason reads Action required, as the domain does; every other wait reads Awaiting payment.
+same(['action_required','awaiting_payment','awaiting_payment'],array_map(fn($code)=>RequestStatus::key(RequestStatus::readsAs('waiting',$code)),
+    ['transfer_code_required',null,'registrar_balance_insufficient_or_unknown']),'A wait reads its word from its reason');
 same($pill('Under review','warning',"Not sent: couldn't load the registrar account's settings"),
     RequestStatus::for('held',"couldn't load the registrar account's settings"),'Held reason keeps the real cause');
 same($pill('Failed','danger','Registrar rejected the transfer'),RequestStatus::for('rejected','Registrar rejected the transfer'),'Rejected shows the registrar reason');

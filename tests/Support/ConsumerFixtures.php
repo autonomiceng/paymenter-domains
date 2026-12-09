@@ -35,7 +35,7 @@ final class ConsumerFixtures
     /** Request scenario => [state, safe code]. These states have no real transition from a fixture. */
     private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified']];
     private const TERMINAL = ['succeeded', 'rejected'];
-    private const OPEN = ['awaiting_payment', 'held'];
+    private const OPEN = ['waiting', 'held'];
     private const LEDGER_COLUMNS = ['turn', 'due_at', 'leases', 'claim', 'offer_claim'];
 
     /**
@@ -309,7 +309,7 @@ final class ConsumerFixtures
         $rows = array_column($state['requests'], null, 'id');
         foreach ($ids as $i => $id) {
             $row = $rows[$id] ?? throw new \DomainException('request:'.$id.' is outside the scope.');
-            if ($row['state'] !== 'awaiting_payment' || !$row['never_sent']) { throw new \DomainException('request:'.$id.' is not never-sent unpaid work.'); }
+            if ($row['state'] !== 'waiting' || !$row['never_sent']) { throw new \DomainException('request:'.$id.' is not never-sent unpaid work.'); }
             // A payment the Domains wake-up has not applied yet still marks the order paid.
             $invoice = $locks[$i]['invoices']->firstWhere('id', $row['invoice_id']) ?? throw new \DomainException('request:'.$id.' has no invoice to close.');
             if ($invoice->status === 'paid' || $locks[$i]['transactions']->contains('invoice_id', $invoice->id)) {

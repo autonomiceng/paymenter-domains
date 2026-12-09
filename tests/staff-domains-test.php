@@ -405,7 +405,7 @@ foreach(['running','pending','uncertain','held'] as $state){
     same(['Not confirmed','Authorized $8.95'],$cost($renewal),'Retained authorization survives unresolved renewal states');
 }
 // Nothing sent: no charge yet, and the renewal cap reads as a spending limit, never as a cost.
-foreach(['awaiting_payment','held'] as $state){
+foreach(['waiting','held'] as $state){
     $unsent=new Operation(['action'=>'renew','state'=>$state,'cost'=>null,'funding'=>[],
         'policy'=>['renewal'=>['cost_cap'=>['amount'=>'8.9500','currency'=>'USD']]]]);
     same(['Not charged yet','Spending limit $8.95'],$cost($unsent),'Unsent renewal shows its spending limit: '.$state);

@@ -274,12 +274,16 @@ $orders->update(['processing_enabled'=>false]);
 // One map: for every request kind, a request in a state its domain also has reads the domain's word, on the page and list (RequestFacts) and on the rail.
 $words=[]; $domainWord=fn(string $state)=>Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::for($state)['label'];
 foreach(['register','transfer','renew','nameservers','contacts','lock','privacy_purchase','dns'] as $kind){
-    foreach(array_keys(Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::STATES) as $state){
+    // A waiting request takes its domain's word from its reason: a payment wait, and a paid transfer's code wait.
+    foreach(array_keys(Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::STATES) as $stored){
+      foreach($stored==='waiting'?[['safe_code'=>null],['safe_code'=>Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::CODE_WAIT]]:[[]] as $reason){
+        $op=$heldOp->fresh()->forceFill(['action'=>$kind,'state'=>$stored,...$reason]);
+        $state=Paymenter\Extensions\Servers\Domains\Services\DomainStates::waitWord($op)??$stored;
         if(!isset(Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus::STATES[$state])){continue;}
-        $op=$heldOp->fresh()->forceFill(['action'=>$kind,'state'=>$state]);
         foreach(['page'=>RequestFacts::status($op,true,$heldOp->domain)['label'],'rail'=>Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($op,$heldOp->domain,true)['status']['label']] as $where=>$word){
             if($word!==($kind==='register'&&$state==='held'?'Under review':$domainWord($state))){$words[]="$kind $state ($where): request \"$word\", domain \"{$domainWord($state)}\"";}
         }
+      }
     }
     $op=(clone $queued)->forceFill(['action'=>$kind]);
     if(($word=RequestFacts::status($op)['label'])!==($kind==='register'?'Under review':$domainWord('held'))){$words[]="$kind queued, Orders off: request \"$word\", domain \"{$domainWord('held')}\"";}

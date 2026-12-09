@@ -18,15 +18,15 @@ $op=static fn(array $more=[])=>(new Operation)->forceFill(['action'=>'register',
 $invoice=static function(string $status){$i=(new Invoice)->forceFill(['id'=>11,'status'=>$status]);$i->exists=true;return $i;};
 
 // Which order state each case reaches.
-$unpaid=OwnedDomains::order($d(),$op(['state'=>'awaiting_payment']),$invoice('pending'));
+$unpaid=OwnedDomains::order($d(),$op(['state'=>'waiting']),$invoice('pending'));
 same('unpaid',$unpaid['state'],'An open invoice leaves the order unpaid');
 same(route('invoices.show',11),$unpaid['invoice'],'Unpaid order links straight to its invoice');
 same('paid',OwnedDomains::order($d(),$op(),$invoice('paid'))['state'],'Paid and queued');
 same('paid',OwnedDomains::order($d(),$op(['state'=>'held','safe_code'=>'processing']),$invoice('paid'))['state'],'Paid and held by us');
-same('paid',OwnedDomains::order($d(),$op(['state'=>'awaiting_payment']),$invoice('paid'))['state'],'Paid but not picked up yet');
+same('paid',OwnedDomains::order($d(),$op(['state'=>'waiting']),$invoice('paid'))['state'],'Paid but not picked up yet');
 same('transfer',OwnedDomains::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','payload'=>['epp'=>'Good-Code-123']]),$invoice('paid'))['kind'],'A transfer says transfer');
-same('cancelled',OwnedDomains::order($d(),$op(['state'=>'awaiting_payment']),$invoice('cancelled'))['state'],'A cancelled invoice cannot be paid');
-same('cancelled',OwnedDomains::order($d(),$op(['state'=>'awaiting_payment']),$invoice('pending'),true)['state'],'A cancelled service offers no payment');
+same('cancelled',OwnedDomains::order($d(),$op(['state'=>'waiting']),$invoice('cancelled'))['state'],'A cancelled invoice cannot be paid');
+same('cancelled',OwnedDomains::order($d(),$op(['state'=>'waiting']),$invoice('pending'),true)['state'],'A cancelled service offers no payment');
 same('cancelled',OwnedDomains::order($d(),$op(),$invoice('paid'),true)['state'],'A cancelled service is never being finished');
 // A worker's live claim and its sealed send are still being finished, even once the service closes.
 $sending=$new('payment-sending-placeholder.com');$finishing=[];
@@ -63,7 +63,7 @@ foreach(['refunded','credited','pending','reserved','review'] as $result){
 // Paid stays true while the owner still has a step, and the status names the step, never the invoice.
 $next=static fn(array $order)=>[$order['state']??null,$order['next']??null];
 same(['paid','setup_required'],$next(OwnedDomains::order($d(),$op(['state'=>'held','safe_code'=>'contact_details_required']),$invoice('paid'))),'A hold only the owner can clear never says nothing to do');
-$noCode=OwnedDomains::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','state'=>'awaiting_payment']),$invoice('paid'));
+$noCode=OwnedDomains::order($d(['status'=>'transfer_pending']),$op(['action'=>'transfer','state'=>'waiting']),$invoice('paid'));
 same(['paid','awaiting_code'],$next($noCode),'A paid transfer still needs its auth code');
 same('Auth code needed',StatusPill::of(...OwnedDomains::orderStatus(['awaiting_payment',null],$d(['status'=>'transfer_pending']),$noCode))['reason'],'Paid transfer never says Invoice not paid');
 $ownerSetup=$new('paid-setup-placeholder.com',paid:false);

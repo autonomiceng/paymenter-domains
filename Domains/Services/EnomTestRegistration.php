@@ -38,8 +38,8 @@ final class EnomTestRegistration
     public static function applies(Operation $operation): bool
     {
         return $operation->registrar_key === 'enom' && match ($operation->action) {
-            'register' => self::deploymentEnabled() && in_array($operation->state, ['queued', 'awaiting_payment'], true),
-            'transfer' => EnomTestTransfer::deploymentEnabled() && in_array($operation->state, ['queued', 'awaiting_payment', 'awaiting_code'], true),
+            'register' => self::deploymentEnabled() && in_array($operation->state, ['queued', 'waiting'], true),
+            'transfer' => EnomTestTransfer::deploymentEnabled() && in_array($operation->state, ['queued', 'waiting'], true),
             default => false,
         };
     }
