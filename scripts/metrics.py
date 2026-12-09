@@ -473,6 +473,70 @@ def money_write_sites(source):
     return dict(sites)
 
 
+# Stored waits in tests: tests/Support/stored-waits.php owns the stored pairs and their facts.
+# A wait test proves an action through checkedWait or refusedWait, or a fixture phase checks the
+# wait it leaves. These shapes are ordinary code, not a call graph; tests/test_metrics.py freezes them.
+WAIT_STATES = {'awaiting_payment', 'awaiting_code'}
+WAIT_INPUTS = {'epp', 'code_saved_at', 'paid_at', 'code_cleared'}
+# Checkout, bill, payment, code input, worker, pay check and recovery calls that leave or move a wait.
+WAIT_ACTIONS = (r'(?:->|::)(paymentAccepted|submitCode|execute|holdUnclaimed|operation|addPayment|retireUnpaid'
+                r'|creditRetired|stop)\s*\(|->(invoice)\s*\(\s*\$|(?<!function )\b(commerce(?:Legacy)?Checkout)\s*\(')
+WAIT_SEAMS = ('transfer-fixture.php', 'transfer-input-fixture.php')
+LEDGER_TABLE = r"""(?:OperationSchema::(?:ATTEMPTS|STEPS)|['"]domains_operation_(?:attempts|steps)['"])"""
+LEDGER_WRITE = r'->(?:insert\w*|update\w*|upsert|delete|increment|decrement|truncate)\s*\('
+
+
+def wait_checkpoints(source):
+    """Return checked StoredWait checkpoints and the offsets of loose ones (built, never checked)."""
+    masked = without_strings(code_only(source))
+    spans = [(m.end(), closing_delimiter(masked, m.end(), '(', ')'))
+             for m in re.finditer(r'(?<!function )\b(?:checkedWait|refusedWait)\s*\(', masked)]
+    checked, loose = 0, []
+    for match in re.finditer(r'\bStoredWait::(?!seed\b)\w+\s*\(', masked):
+        end = closing_delimiter(masked, match.end(), '(', ')')
+        if re.match(r'\s*->\s*check\s*\(', masked[end + 1:]):
+            checked += 1
+        elif not any(start <= match.start() and not masked[start:match.start()].strip()
+                     for start, _ in spans):
+            loose.append(match.start())
+    return checked, loose, spans
+
+
+def wait_sites(source):
+    source = code_only(source)
+    masked = without_strings(source)
+    sites = defaultdict(list)
+
+    def add(kind, offset):
+        sites[kind].append(source.count('\n', 0, offset) + 1)
+
+    for token in re.finditer(STRING, source):
+        if token[0][1:-1] in WAIT_STATES:
+            add('wait literal', token.start())
+    sites['seed'] = [source.count('\n', 0, m.start()) + 1 for m in re.finditer(r'\bStoredWait::seed\s*\(', masked)]
+    for match in re.finditer(r'\bDB::table\s*\(\s*' + LEDGER_TABLE, source):
+        end = masked.find(';', match.end())
+        add('ledger write' if re.search(LEDGER_WRITE, masked[match.start():end]) else 'ledger read', match.start())
+    raw_sql = r"""\bDB::(?:insert|update|delete|statement)\s*\(\s*['"][^'"]*domains_operation_(?:attempts|steps)"""
+    for match in re.finditer(raw_sql, source, re.I):
+        add('ledger write', match.start())
+    for match, _, end in mutation_arrays(source, masked):
+        for key, offset in array_entries(source, match.end(), end, nested=True):
+            if key in WAIT_INPUTS:
+                add('input write', offset)
+    for match in re.finditer(r"""\[\s*['"](\w+)['"]\s*\]""" + ASSIGN, source):
+        if match[1] in WAIT_INPUTS and masked[match.start()] == '[':
+            add('input write', match.start())
+    _, loose, spans = wait_checkpoints(source)
+    for offset in loose:
+        add('loose checkpoint', offset)
+    if 'StoredWait' in masked or any(seam in source for seam in WAIT_SEAMS):
+        for match in re.finditer(WAIT_ACTIONS, masked):
+            if not any(start <= match.start() < end for start, end in spans):
+                add('unchecked ' + next(name for name in match.groups() if name), match.start())
+    return {kind: lines for kind, lines in sites.items() if lines}
+
+
 def reset_metrics(sources):
     metrics = Counter({name: 0 for name in INTERNAL_COUNTERS})
     keys = {field: set() for field in JSON_FIELDS}
