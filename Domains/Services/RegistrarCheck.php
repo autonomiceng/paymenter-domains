@@ -134,7 +134,8 @@ final class RegistrarCheck
     {
         // An earlier read of this same attempt still counts, so staff can record the registrar's answer after a resume.
         $kept=self::attempted($op)?['attempt_identity'=>$op->policy['status_check']['attempt_identity'],'read_attempted'=>true]:[];
-        self::saveResult($op, ['outcome' => 'scheduled', 'at' => $now, 'next_at' => $now, 'reason' => null, ...$kept],
+        // As in finish, a watched transfer's next check is its read schedule, which the resume itself resets.
+        self::saveResult($op, ['outcome' => 'scheduled', 'at' => $now, 'next_at' => TransferPolling::applies($op) ? null : $now, 'reason' => null, ...$kept],
             ['status_check_order' => self::nextOrder($op)]);
     }
 
