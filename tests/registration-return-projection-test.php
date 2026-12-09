@@ -7,7 +7,7 @@ require_once __DIR__.'/Support/fixture-checkpoint.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 require __DIR__.'/Support/owner-pages.php';
 use App\Models\{Credit,Gateway,InvoiceTransaction,Role};
-use Illuminate\Support\Facades\{Crypt,DB};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainListRow,DomainPage,StatusPill};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainSummaries,PricingRule,Refunds,ReminderSchedules,Reminders};
@@ -24,23 +24,6 @@ $quiet=static function(callable $render,string $label)use(&$failures,$gatewayWor
     try{return $render();}
     finally{if($calls!==$gatewayWork()){$failures[]=$label.': rendering took money locks or sent a return';}}
 };
-// A malformed retained return, by kind, for a plan whose valid bridge is $bridge: [refund plan, late credits].
-$malformed=static function(array $plan,int $bridge):array {
-    $allocation=static fn(array $change)=>[...$plan,'allocations'=>[[...$plan['allocations'][0],...$change],...array_slice($plan['allocations'],1)]];
-    $first=$plan['allocations'][0]['amount_minor'];
-    $kinds=['missing'=>array_diff_key($plan,['bridge_minor'=>true]),'negative'=>[...$plan,'bridge_minor'=>-1],
-        'string'=>[...$plan,'bridge_minor'=>(string)$bridge],'text'=>[...$plan,'bridge_minor'=>'not-an-amount'],'unbalanced'=>[...$plan,'bridge_minor'=>$bridge+1],
-        // Balanced plans whose allocation amount is not a positive integer.
-        'allocation zero'=>[...$allocation(['amount_minor'=>0]),'bridge_minor'=>$bridge+$first],'allocation string'=>$allocation(['amount_minor'=>(string)$first]),
-        'allocation text'=>$allocation(['amount_minor'=>'not-an-amount']),'allocation key'=>[...$plan,'allocations'=>[array_diff_key($plan['allocations'][0],['key'=>true])]],
-        'payment coverage'=>[...$plan,'payments'=>[['amount_minor'=>$plan['payments'][0]['amount_minor']]]],'plan amount'=>[...$plan,'amount'=>'not-an-amount']];
-    $kinds=array_map(static fn($bad)=>[$bad,[]],$kinds);
-    $kinds['late credit amount']=[$plan,[['amount'=>'not-an-amount','currency'=>'USD','payments'=>[],'to'=>'account_credit','credit_id'=>null,'at'=>$plan['at']]]];
-    return $kinds;
-};
-$writePlan=static function(Operation $op,array $plan,array $late=[]):void{$funding=$op->fresh()->funding;$funding['refund']=$plan;
-    if($late){$funding['late_credits']=$late;}
-    DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>Crypt::encryptString(json_encode($funding))]);};
 // Staff summary, customer wording and the list row each say the return needs review, independently.
 $reviewed=static function(Operation $saved,string $label)use($owners,$user,$clock,$quiet,$reviewText,&$failures):void{
     $quiet(function()use($saved,$label,$owners,$user,$clock,$reviewText,&$failures){
@@ -80,9 +63,9 @@ foreach(['split','returned','credited',null] as $index=>$expected){
     $beforeCredit=PricingRule::minor((string)Credit::sum('amount'));$workBefore=$gatewayWork();
     if($expected!==null){$refunds->refundHeld($staff,$op->id,'customer_cancelled');}
     else{$op->update(['state'=>'rejected']);$op->domain->update(['status'=>$action==='transfer'?'transfer_rejected':'registration_rejected']);}
-    $saved=$op->fresh();$plan=$saved->funding['refund']??null;
+    $saved=$op->fresh();$plan=MoneyFacts::returnOf($saved);$evidence=MoneyFacts::evidence($saved);
     if(in_array($expected,['split','returned'],true)){
-        same([$bridge,$total-$bridge,'synthetic-receipt-'.$index],[$plan['bridge_minor'],$plan['allocations'][0]['amount_minor'],$plan['allocations'][0]['receipt']],'The actual native return plan retains its exact split');
+        same([$bridge,$total-$bridge,'synthetic-receipt-'.$index],[$plan['bridge'],$plan['allocations'][0]['amount_minor'],$plan['allocations'][0]['receipt']],'The actual native return plan retains its exact split');
         same($beforeCredit+$bridge,PricingRule::minor((string)Credit::sum('amount')),'Only the incapable receipt becomes credit');
         expect($gatewayWork()[0]>$workBefore[0],'The return decision reads the ledger under locks');
         $reads=MoneyReceiptGateway::$projectionCalls;$quiet(fn()=>\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id),$action.': advisory money'); expect(MoneyReceiptGateway::$projectionCalls>$reads,'Advisory money uses the projection');
@@ -106,39 +89,39 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         if(in_array($expected,['split','returned'],true)){same(false,$dto->order['returned']??null,'A pending gateway plan is not shown as finished');}
     },$action.':'.$index.': render');}
     same($money,$nativeMoney(),'Repeated projection changes no native money history');same($sends,MoneyReceiptGateway::$sends,'Rendering never sends a return');
-    same($plan,$saved->fresh()->funding['refund']??null,'Rendering never rewrites retained allocation authority');
+    same($evidence,MoneyFacts::evidence($saved->fresh()),'Rendering never rewrites retained allocation authority');
     if($expected===null){
         if($action==='transfer'){expect(str_contains($html,'The domain stays at your current registrar.'),'Note-only rejected transfer remains visible');}
         else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::partials.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();expect(str_contains($supportOnly,'Contact support'),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}
     }
     if(in_array($expected,['split','returned'],true)){
-        $raw=$saved->fresh()->getRawOriginal('funding');
-        foreach($malformed($plan,$bridge) as $kind=>[$bad,$late]){$writePlan($saved,$bad,$late);
+        $raw=MoneyFacts::stored($saved);
+        foreach(MoneyFacts::MALFORMED as $kind){MoneyFacts::restore($saved,$raw);MoneyFacts::forge($saved,'malformed-return',$kind);
             $reviewed($saved,$action.':'.$index.': pending '.$kind);
             same($money,$nativeMoney(),'Malformed funding projection writes no money');same($sends,MoneyReceiptGateway::$sends,'Malformed funding projection never sends a return');}
-        DB::table('domains_operations')->where('id',$saved->id)->update(['funding'=>$raw]);
+        MoneyFacts::restore($saved,$raw);
         foreach($plan['allocations']as$allocation){MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$allocation['key']);}
         $refunds->creditRejected($op->id);
         [$done,$completed]=$quiet(fn()=>[$done=$owners->present($saved->domain->fresh()),DomainPage::expires($done,null,null)],$action.':'.$index.': completed render');
         if(($completed['value']??null)!==($action==='transfer'?'Not transferred':'Not registered')){$failures[]=$action.':'.$index.': completed return loses rejection';}
         expect(($done->order['returned']??false)&&str_contains($done->order['return']??'',Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($total-$bridge)),'A completed gateway return is finished and shows its recorded card amount');
-        $money=$nativeMoney();$allocations=$op->fresh()->funding;$sends=MoneyReceiptGateway::$sends;
+        $money=$nativeMoney();$allocations=MoneyFacts::evidence($op->fresh());$sends=MoneyReceiptGateway::$sends;
         $refunds->creditRejected($op->id);$quiet(fn()=>$owners->present($saved->domain->fresh()),$action.':'.$index.': repeated completed render');
-        same([$money,$allocations,$sends],[$nativeMoney(),$op->fresh()->funding,MoneyReceiptGateway::$sends],'Completed recovery and render preserve money and allocations');
+        same([$money,$allocations,$sends],[$nativeMoney(),MoneyFacts::evidence($op->fresh()),MoneyReceiptGateway::$sends],'Completed recovery and render preserve money and allocations');
         // After the gateway finished, a malformed bridge still keeps the order in review and a staff repair open.
         Illuminate\Support\Facades\Mail::fake();ReminderSchedules::enroll($op->server_id);$notices=new Reminders($clock,$bindings);
-        $raw=$op->fresh()->getRawOriginal('funding');$repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
-        foreach($malformed($plan,$bridge) as $kind=>[$bad,$late]){$label=$action.':'.$index.': completed '.$kind;
-            DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>$raw]);$refunds->creditRejected($op->id);
+        $raw=MoneyFacts::stored($op);$repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$op->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
+        foreach(MoneyFacts::MALFORMED as $kind){$label=$action.':'.$index.': completed '.$kind;
+            MoneyFacts::restore($op,$raw);$refunds->creditRejected($op->id);
             expect(!$repair(),$label.': a valid completed plan resolves its repair');
-            $writePlan($op,$bad,$late);$before=$op->fresh()->funding;$money=$nativeMoney();$sends=MoneyReceiptGateway::$sends;
+            MoneyFacts::forge($op,'malformed-return',$kind);$before=MoneyFacts::evidence($op->fresh());$money=$nativeMoney();$sends=MoneyReceiptGateway::$sends;
             $refunds->creditRejected($op->id);
             expect($repair(),$label.': automatic recovery keeps the staff repair open');
-            same([$money,$before,$sends],[$nativeMoney(),$op->fresh()->funding,MoneyReceiptGateway::$sends],$label.': recovery of a malformed plan moves no money or sends a return');
+            same([$money,$before,$sends],[$nativeMoney(),MoneyFacts::evidence($op->fresh()),MoneyReceiptGateway::$sends],$label.': recovery of a malformed plan moves no money or sends a return');
             $reviewed($op,$label);expect($repair(),$label.': rendering leaves the staff repair open');
             same(false,$notices->remind($op->domain_id),$label.': no account credit notice for a malformed plan');
         }
-        DB::table('domains_operations')->where('id',$op->id)->update(['funding'=>$raw]);
+        MoneyFacts::restore($op,$raw);
         same($expected==='split',$notices->remind($op->domain_id),'Only a valid split plan sends its account credit notice');
     }
 }}

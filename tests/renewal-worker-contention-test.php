@@ -115,7 +115,7 @@ try {
         'outcome' => 'not_processed', 'order_reference' => '', 'case_reference' => '',
         'evidence' => 'Registrar support checked the exact account and renewal attempt.', 'confirmed' => true], $clock->now()));
     $checked = $op->fresh();
-    same(['uncertain', null, null, 1, $money], [$checked->state, $checked->funding['refund_authorization'] ?? null,
+    same(['uncertain', null, null, 1, $money], [$checked->state, MoneyFacts::authorization($checked),
         $checked->policy['enom_answer'] ?? null, $state->writes, nativeFinancialSnapshot($checked)],
         'Lagging later reads cannot return the money or authorize a second send');
 } finally {

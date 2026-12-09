@@ -23,7 +23,7 @@ same(1000,PricingRule::minor($op->amount),'Ten-dollar paid line');
 $bill=Invoice::findOrFail($op->invoice_id);
 DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']));
 same(['amount'=>'10.00','currency'=>'USD'],(new Refunds($clock))->refundHeld($staff,$op->id,'customer_cancelled'),'Only the payment is returned');
-same(1100,$op->fresh()->funding['waiver_minor'],'The unpaid debit increases debt, not payment');
+same(1100,MoneyFacts::waiver($op->fresh())['minor'],'The unpaid debit increases debt, not payment');
 $limit=RequestFacts::refundLimit($op->fresh(),false);
 expect($limit!==null&&!str_contains(strtolower($limit),'dispute')&&!str_contains(strtolower($limit),'already returned'),'An unpaid debit does not imply a dispute or earlier return');
 $nativeSuccessful=true;

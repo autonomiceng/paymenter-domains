@@ -64,7 +64,7 @@ $proof = renewalObservation($op->fresh());
 $state->after = '2027-10-18';
 $refused = $record($op); $fresh = $op->fresh(); $kept = renewalObservation($fresh);
 $afterSavedProof = renewalRead($fresh);
-$actual = [$credit() - $before, $fresh->state, $fresh->funding['refund_authorization'] ?? null,
+$actual = [$credit() - $before, $fresh->state, MoneyFacts::authorization($fresh),
     $fresh->policy['enom_answer'] ?? null, $refused, is_array($proof) && $kept === $proof && ($kept['identity'] ?? null) === RegistrarAnswers::identity($fresh), $state->writes - $writes];
 same([0, $priorState, null, null, true, true, 0], $actual,
     'Fresh positive proof survives refusal and later lagging reads without returning the renewal payment: '.json_encode($actual));
@@ -94,7 +94,7 @@ $state->after = '2027-10-18';
 $clock->instant = $clock->now()->modify('+10 minutes');
 Cache::flush();
 $refused = $record($op); $fresh = $op->fresh();
-$actual = [$credit() - $before, $fresh->state, $fresh->funding['refund_authorization'] ?? null,
+$actual = [$credit() - $before, $fresh->state, MoneyFacts::authorization($fresh),
     $fresh->policy['enom_answer']['outcome'] ?? null, $refused, $state->writes - $writes];
 same([0, $priorState, null, null, true, 0], $actual,
     'Unsaved positive proof still prevents credit, refund authorization, a rejected renewal or another send: '.json_encode($actual));

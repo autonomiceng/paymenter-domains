@@ -152,7 +152,7 @@ $needsStaff = static function () use ($staff, $result): array {
 $result->refresh(); $domain = $result->domain;
 $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $result->id, 'credit', StaffOperationReview::stamp($result, $domain), $clock);
 (new StaffOperations($clock))->run($staff, $domain->id, $result->id, 'credit', $ticket, 'Return the confirmed Enom refusal');
-same($result->amount, $result->fresh()->funding['refund']['amount'] ?? null, 'Staff Credit returns the paid line');
+same(PricingRule::minor($result->amount), MoneyFacts::returnOf($result->fresh())['minor'] ?? null, 'Staff Credit returns the paid line');
 [$listedAfter, $countAfter] = $needsStaff();
 same([true, false, 1], [$listed, $listedAfter, $count - $countAfter], 'The needs-action list and badge include the sent refusal until Staff Credit returns it');
 same($creditBefore+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($result->amount),
@@ -162,7 +162,7 @@ $payment=collect($money['invoice_transactions'])->where('invoice_id',$result->in
 $return=MoneyReceiptGateway::signedCredit($result,'refund',[$payment['id']=>PricingRule::minor($result->amount)]);
 $history['invoice_transactions']=array_values(array_filter($history['invoice_transactions'],fn($row)=>$row['id']!==$return->id));
 foreach(['invoices','invoice_items','invoice_transactions'] as $table){same($money[$table],$history[$table],'Original invoice history stays unchanged: '.$table);}
-$refund=$result->fresh()->funding['refund'];
+$refund=MoneyFacts::evidence($result->fresh());
 same(null,$refunds->creditRejected($result->id),'Repeated recovery cannot credit twice');
 $beforeCallback=$result->fresh()->acquisitionAttempt()?->attempt(); $claims->finish($result);
 same($beforeCallback,$result->fresh()->acquisitionAttempt()?->attempt(),'A repeated completion callback cannot replace the refusal');
@@ -170,7 +170,7 @@ same(null,$refunds->creditRejected($result->id),'Callback retry cannot create an
 $engine->execute($result->id);same(['Purchase'],$calls,'Terminal refusal never replays the original Purchase');
 $replayed=$nativeMoney();
 foreach(['invoices','invoice_items','invoice_transactions','credits'] as $table){same($after[$table],$replayed[$table],'Replay preserves '.$table);}
-same($refund,$result->fresh()->funding['refund'],'Replay preserves the exact return record');
+same($refund,MoneyFacts::evidence($result->fresh()),'Replay preserves the exact return record');
 same('registration_rejected',$result->domain->fresh()->status,'Existing credit recovery retains the rejected registration');
 expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($result->fresh(),$result->domain->fresh()),'Terminal provider proof stays bound to its original holding');
 \Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($result->domain->domain);

@@ -23,9 +23,7 @@ $clock->instant=Carbon\CarbonImmutable::createFromTimestampUTC(strtotime($first-
 EventRetention::tick($clock->now()->getTimestamp());
 same('cold:notice_accepted',DB::table(Audit::TABLE)->find($first->id)->kind,'Initial refund receipt is cold');
 
-$credited=$op->fresh();$credited->update(['funding'=>[...$credited->funding,'late_credits'=>[
-    [...$credited->funding['refund'],'amount'=>'1.00','at'=>$clock->now()->format(DATE_ATOM)],
-]]]);
+$initial=MoneyFacts::returnOf($op->fresh());MoneyFacts::retainLate($op,MoneyFacts::credit($initial['credit'],$initial['paid'],$clock->now()->format(DATE_ATOM),100));
 $queued=Mail::queued(DomainNotice::class)->count();
 expect($reminders->remind($op->domain_id),'A later credit is notified after the initial refund receipt archives');
 same($queued+1,Mail::queued(DomainNotice::class)->count(),'Exactly one later credit notice is queued');

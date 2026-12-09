@@ -89,7 +89,7 @@ foreach(['evidence','confirmation','finality','status','pending','unknown','refe
     if($fault==='not_processed'){$input['outcome']='not_processed';$input['order_reference']='';}
     commerceReject(fn()=>$settings->run($review($op),$input,$clock->now()));
     $role->update(['permissions'=>$permissions]);
-    same(null,$op->fresh()->funding['refund']??null,'Invalid support evidence never returns money: '.$fault);
+    same(null,MoneyFacts::returnOf($op->fresh()),'Invalid support evidence never returns money: '.$fault);
 }
 $foreign=$rejected('foreign');$bad=$answer($foreign);$bad['attempt_hash']=RegistrarAnswers::reviewIdentity($op);
 commerceReject(fn()=>$settings->run($review($foreign),$bad,$clock->now()));
@@ -99,7 +99,7 @@ Illuminate\Support\Facades\Auth::setUser($staff->fresh());$stamp=Review::stamp($
 $form=[...array_diff_key($answer($op),['final_confirmed'=>true]),'review_key'=>Review::ticket($staff->id,$op->server_id,null,'enom_answer',$stamp)];
 \Paymenter\Extensions\Servers\Domains\Admin\Support\EnomAnswerAction::make($op->fresh(),$stamp)->data($form)->call();$op->refresh();
 same(['rejected','transfer_rejected'],[$op->state,$op->domain->status],'Audited finality records the transfer rejection');
-same([$before, null, null], [App\Models\Credit::where('user_id',$user->id)->sum('amount'), $op->funding['refund'] ?? null, $op->funding['refund_authorization'] ?? null],
+same([$before, null, null], [App\Models\Credit::where('user_id',$user->id)->sum('amount'), MoneyFacts::returnOf($op), MoneyFacts::authorization($op)],
     'Saving a transfer rejection commits no return or authorization');
 $role->update(['permissions'=>array_values(array_diff($permissions,['admin.invoices.update']))]);
 commerceReject(fn()=>$staffCredit($op));
@@ -113,7 +113,7 @@ same('transfer_rejected', $settlement['outcome'] ?? null, 'Audited finality sett
 same(['amount'=>'5.95','currency'=>'USD'],$op->cost['actual'],'Only the net failed fee is absorbed');
 same(['99.00','93.05','Transfer Rejected','9001'],array_map(fn($k)=>$settlement[$k],['charge','registrar_refund','transfer_status','order_reference']),'Exact final amounts, status and order retained');
 same($staff->id,$settlement['actor_id'],'Accountable staff identity retained');
-same($op->amount,$op->funding['refund']['amount'],'Customer receives the full original payment');
+same(PricingRule::minor($op->amount),MoneyFacts::returnOf($op)['minor'],'Customer receives the full original payment');
 same(PricingRule::units((string)$before,2)+PricingRule::units($op->amount,2),PricingRule::units((string)App\Models\Credit::where('user_id',$user->id)->sum('amount'),2),'Customer credit is exact and occurs once');
 expect(TransferRejections::proved($op,$op->domain),'Saved finality reconstructs independently');
 commerceReject(fn()=>$settings->run($review($op),$answer($op),$clock->now()));
@@ -157,7 +157,7 @@ $late = $rejected('support-late-ownership', true);
 $step = new StepKey('transfer', 1);
 $sealed = OperationAttempts::sealed((int) $late->id, $step);
 $credit = static fn () => App\Models\Credit::where('user_id', $user->id)->sum('amount');
-$snapshot = static fn ($op) => [$op->state, $op->policy, $op->funding, $credit()];
+$snapshot = static fn ($op) => [$op->state, $op->policy, MoneyFacts::evidence($op), $credit()];
 $clock->instant = new DateTimeImmutable('@'.TransferPolling::schedule($late, $clock->now()->getTimestamp())['next_read_at']);
 $observe->fault = 'rejectowned';
 $observe->calls = [];
@@ -175,7 +175,7 @@ $observe->during = $closeOnOwnership = static function () use (
     $settings->run($review($late), [...$answer($late), 'charge'=>'7.00', 'registrar_refund'=>'1.05'], $clock->now());
     $staffCredit($late);
     $closed = $late->fresh();
-    expect(TransferRejections::proved($closed, $closed->domain) && isset($closed->funding['refund']),
+    expect(TransferRejections::proved($closed, $closed->domain) && MoneyFacts::returnOf($closed) !== null,
         'Staff settle the rejection and return the payment before the check takes its finishing lock');
     $closedSnapshot = $snapshot($closed);
 };
@@ -210,7 +210,7 @@ $beforeCredit = $credit();
 $changed = $creditedRead->run($changed->id);
 commerceReject(fn () => (new StaffOperations($clock))->run($staff, $changed->domain_id, $changed->id, 'credit', $creditTicket, 'Return the confirmed failed transfer'));
 commerceReject(fn () => $staffCredit($changed));
-same([$beforeCredit, null], [$credit(), $changed->fresh()->funding['refund'] ?? null], 'New registrar accounting prevents both old and fresh credit reviews of the stale answer');
+same([$beforeCredit, null], [$credit(), MoneyFacts::returnOf($changed->fresh())], 'New registrar accounting prevents both old and fresh credit reviews of the stale answer');
 $corrected = [...$answer($changed), 'charge' => '7.00', 'registrar_refund' => '4.00',
     'evidence' => 'Registrar confirmed order 9001 against the exact attempt. USD 4.00 was finally settled against the USD 7.00 charge, including the earlier USD 2.00 credit. The transfer cannot complete.'];
 $changedAttempt = OperationAttempts::sealed($changed->id, $step);
@@ -270,7 +270,7 @@ same([['2.00', '4.00'], $newAnswer->revision], [$summary->creditTotals(), $summa
     'Known totals remain in evidence without invalidating the reconciled case');
 $staffCredit($changed);
 $changed->refresh();
-same(['3.00', $changed->amount], [$changed->cost['actual']['amount'], $changed->funding['refund']['amount']],
+same(['3.00', PricingRule::minor($changed->amount)], [$changed->cost['actual']['amount'], MoneyFacts::returnOf($changed)['minor']],
     'A fresh audited correction retains the absorbed fee and allows the one full customer return');
 same(null, $refunds->creditRejected($changed->id), 'Recovery never returns the corrected payment twice');
 same(PricingRule::minor($beforeCredit) + PricingRule::minor($changed->amount), PricingRule::minor($credit()),
@@ -324,10 +324,9 @@ foreach ([false, true] as $gatewayAccepted) {
         same($gatewayAccepted ? 'Synthetic reply lost after acceptance' : 'Synthetic interruption before acceptance',
             $error->getMessage(), 'The fixture interrupted the intended gateway phase');
     }
-    $funding = $interrupted->fresh()->funding;
     $index = $gatewayAccepted ? 1 : 0;
-    $allocation = $funding['refund']['allocations'][$index] ?? null;
-    $state = static fn () => isset($interrupted->fresh()->funding['refund']) ? \Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($interrupted->fresh())->active()[$index][1]['state'] : null;
+    $allocation = MoneyFacts::returnOf($interrupted->fresh())['allocations'][$index] ?? null;
+    $state = static fn () => MoneyFacts::returnOf($interrupted->fresh()) !== null ? \Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($interrupted->fresh())->active()[$index][1]['state'] : null;
     same($gatewayAccepted ? 'pending' : null, $state(), 'An accepted close keeps its owner return; an interrupted close keeps nothing');
     $revision = OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision;
     same(Transition::Applied, $writer->mergePurchaseEvidence($read, $originalAttempt,
@@ -338,9 +337,8 @@ foreach ([false, true] as $gatewayAccepted) {
         MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($interrupted->invoice_id), $allocation['key']);
     }
     $refunds->retryPending($interrupted->id - 1, 1);
-    $funding = $interrupted->fresh()->funding;
     same($attempts, InterruptedTransferReceiptGateway::$attempts, 'Stale purchase authority cannot make a fresh gateway call');
-    same($allocation, $funding['refund']['allocations'][$index] ?? null, 'Recovery retains the original receipt allocation');
+    same($allocation, MoneyFacts::returnOf($interrupted->fresh())['allocations'][$index] ?? null, 'Recovery retains the original receipt allocation');
     same($gatewayAccepted ? 'refunded' : null, $state(), 'Recovery reads the finished sibling from the owner; an interrupted close stays unplanned');
     $repair = DB::table('domains_obligation_alerts')->where('operation_id', $interrupted->id)->where('code', 'refund_repair')->whereNull('resolved_at');
     same(!$gatewayAccepted, $repair->exists(), 'An unplanned return needs staff review; AE owns the accepted pending one');
@@ -352,8 +350,7 @@ foreach ([false, true] as $gatewayAccepted) {
         $refunds->retryPending($interrupted->id - 1, 1);
         same($attempts, InterruptedTransferReceiptGateway::$attempts, 'A corrected answer alone cannot approve the outstanding payment return');
         $staffCredit($interrupted);
-        $funding = $interrupted->fresh()->funding;
-        $allocation = $funding['refund']['allocations'][0];
+        $allocation = MoneyFacts::returnOf($interrupted->fresh())['allocations'][0];
         same(['synthetic-unaccepted-transfer-receipt', PricingRule::minor($interrupted->amount)], [$allocation['receipt'], $allocation['amount_minor']], 'Staff reauthorizes the same receipt and amount');
         same('refunded', $state(), 'The reviewed correction returns the original payment');
         same($attempts + 1, InterruptedTransferReceiptGateway::$attempts, 'The corrected close calls the gateway once');
@@ -390,7 +387,7 @@ $finished = $reconcile->run($late->id);
 expect($answered !== null, 'Staff answered before the late completion returned');
 same(['checkTransferStatus'], $observe->calls, 'The expired read cannot make subsequent history or ownership exchanges');
 [$closed, $before, $final] = $answered;
-same([$closed->state, $closed->policy, $closed->funding], [$finished->state, $finished->policy, $finished->funding],
+same([$closed->state, $closed->policy, MoneyFacts::evidence($closed)], [$finished->state, $finished->policy, MoneyFacts::evidence($finished)],
     'The fenced reader leaves the recorded rejection and funding intact');
 $refused = false;
 try { $staffCredit($finished); }
@@ -398,7 +395,7 @@ catch (DomainException) { $refused = true; }
 $handoffs = InterruptedTransferReceiptGateway::$attempts - $cashBefore[2];
 same(0, $handoffs, 'Unexpected gateway handoffs after late NameSilo completion: '.$handoffs);
 same([$cashBefore, true, null], [[$credit(), MoneyReceiptGateway::$sends, InterruptedTransferReceiptGateway::$attempts], $refused,
-    $finished->fresh()->funding['refund'] ?? null], 'Staff Credit refuses the stale answer without moving funds');
+    MoneyFacts::returnOf($finished->fresh())], 'Staff Credit refuses the stale answer without moving funds');
 $after = OperationAttempts::sealed($finished->id, $step)->purchaseEvidence;
 same([true, $before->revision + 1, $before->order, 'none'],
     [$after->transferSeenCompleted, $after->revision, $after->order, $after->ownership],

@@ -77,7 +77,7 @@ for ($i = 1; $i < OperationReconciliation::POLL_LIMIT; $i++) {
 expect(RegistrarAnswers::ready($op->fresh(), $clock->now()), 'Unavailable later history stops at the read limit');
 app()->instance(AccountBindings::class, $historyBindings);
 $refused = $record($op); $fresh = $op->fresh();
-$actual = [$credit() - $before, $fresh->state, $fresh->funding['refund_authorization'] ?? null,
+$actual = [$credit() - $before, $fresh->state, MoneyFacts::authorization($fresh),
     $fresh->policy['enom_answer'] ?? null, $refused, is_array($proof) && ($proof['identity'] ?? null) === RegistrarAnswers::identity($fresh), $state->writes - $writes];
 same([0, 'uncertain', null, null, true, true, 0], $actual,
     'A matching history charge at the deadline remains proof and prevents returning its payment: '.json_encode($actual));

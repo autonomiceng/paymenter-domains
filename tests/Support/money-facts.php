@@ -175,7 +175,116 @@ final class MoneyFacts
             'late-allocation' => $late(['allocations' => [[...$first['allocations'][0], 'amount_minor' => 'not-an-amount', 'key' => 'domains:closed:unobserved'],
                 ...array_slice($first['allocations'], 1)]]),
             'late-coverage' => [...$f, 'late_credits' => [[...self::credit(null, [], $first['at'], 100), 'payments' => [['id' => $value, 'amount_minor' => [100]]]]]],
+            default => self::damaged($f, $fault, $value),
         }];
+    }
+
+    /** Attributes of an operation copy whose retained return is $return (built above), with later returns $late. */
+    public static function returned(array $return, array $late = []): array
+    {
+        return ['funding' => ['refund' => $return] + ($late === [] ? [] : ['late_credits' => $late])];
+    }
+
+    /** Record later returns built by credit() or card(), after any already recorded. The caller posts their native rows. */
+    public static function retainLate(Operation $op, array ...$returns): void
+    {
+        $f = $op->refresh()->receiptFunding();
+        Operations::apply($op, OperationEvent::Note, ['funding' => [...$f, 'late_credits' => [...($f['late_credits'] ?? []), ...$returns]]]);
+    }
+
+    /** Replace the retained return past the model guards, as a writer that stopped after its record would leave it. */
+    public static function retainQuietly(Operation $op, array $return): void
+    {
+        $op->refresh()->forceFill(['funding' => [...$op->receiptFunding(), 'refund' => $return]])->saveQuietly();
+    }
+
+    /** The stored form of the money record, without the separate attempt ledger. */
+    public static function inlined(Operation $op): string
+    {
+        return Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR));
+    }
+
+    /** The staff user who closed the retained return, or null. */
+    public static function actorOf(Operation $op): ?int { return $op->receiptFunding()['refund']['actor_id'] ?? null; }
+
+    /** The staff reason that authorized a return: null with no authorization, '' for one with no reason. */
+    public static function authorization(Operation $op): ?string
+    {
+        $a = $op->receiptFunding()['refund_authorization'] ?? null;
+        return $a === null ? null : (string) ($a['reason'] ?? '');
+    }
+
+    /** The unpaid line debt a return waived and the credit note that records it. */
+    public static function waiver(Operation $op): array
+    {
+        $f = $op->receiptFunding();
+        return ['minor' => $f['waiver_minor'] ?? null, 'note' => $f['waiver_note'] ?? null];
+    }
+
+    /** The staff payment corrections, for comparing before and after; read no further into them. */
+    public static function adjustments(Operation $op): ?array { return $op->receiptFunding()['financial_adjustments'] ?? null; }
+
+    /** Whether a pending save of $row adds a later return. */
+    public static function addsLate(Operation $row): bool
+    {
+        return count($row->receiptFunding()['late_credits'] ?? []) > count($row->getOriginal('funding')['late_credits'] ?? []);
+    }
+
+    /** Malformed forms of a retained return every reader must refuse. damaged() also takes 'payment missing', 'payment null',
+     * 'payment share' (an unreadable share) and 'legacy' (no destination, shares or allocations). */
+    public const MALFORMED = ['bridge missing', 'bridge negative', 'bridge string', 'bridge text', 'bridge unbalanced', 'allocation zero', 'allocation string',
+        'allocation text', 'allocation key', 'payment coverage', 'plan amount', 'late credit amount'];
+
+    /**
+     * Faults beside changes(): 'malformed-return' and 'malformed-late' (the retained or first later return, malformed by kind
+     * $value), 'released-credit' (the release of allocation $value[0] credits $value[1] minor; zero clears its Credit),
+     * 'released-owner' (it names Credit $value[1]), 'evidence-cleared'
+     * (no record at all), 'adjustments-cleared', 'adjustments-unknown' (the corrections beside an unknown record) and
+     * 'adjustment-transaction' (the first correction names transaction $value), the last three as the only records.
+     */
+    private static function damaged(array $f, string $fault, mixed $value): array
+    {
+        $release = static function (array $change) use ($f, $value): array { $f['released'][$value[0]] = [...$f['released'][$value[0]], ...$change]; return $f; };
+        return match ($fault) {
+            'malformed-return' => self::malformed($f, 'refund', $f['refund'], $value),
+            'malformed-late' => self::malformed($f, 'late', $f['late_credits'][0], $value),
+            'released-credit' => $release(['credit_minor' => $value[1]] + ($value[1] ? [] : ['credit_id' => null])),
+            'released-owner' => $release(['credit_id' => $value[1]]),
+            'evidence-cleared' => [],
+            'adjustments-cleared' => ['financial_adjustments' => null],
+            'adjustments-unknown' => ['financial_adjustments' => $f['financial_adjustments'], 'claim' => null],
+            'adjustment-transaction' => ['financial_adjustments' => [[...$f['financial_adjustments'][0], 'transaction_id' => $value],
+                ...array_slice($f['financial_adjustments'], 1)]],
+        };
+    }
+
+    private static function malformed(array $f, string $target, array $plan, string $kind): array
+    {
+        $first = $plan['allocations'][0]['amount_minor'] ?? null;
+        $bridge = $plan['bridge_minor'] ?? 0;
+        $allocation = static fn (array $change) => [...$plan, 'allocations' => [[...$plan['allocations'][0], ...$change], ...array_slice($plan['allocations'], 1)]];
+        $unreadable = ['amount' => 'not-an-amount', 'currency' => 'USD', 'payments' => [], 'to' => 'account_credit', 'credit_id' => null, 'at' => $plan['at'] ?? null];
+        $bad = match ($kind) {
+            'bridge missing' => array_diff_key($plan, ['bridge_minor' => true]),
+            'bridge negative' => [...$plan, 'bridge_minor' => -1],
+            'bridge string' => [...$plan, 'bridge_minor' => (string) $bridge],
+            'bridge text' => [...$plan, 'bridge_minor' => 'not-an-amount'],
+            'bridge unbalanced' => [...$plan, 'bridge_minor' => $bridge + 1],
+            'allocation zero' => [...$allocation(['amount_minor' => 0]), 'bridge_minor' => $bridge + $first],
+            'allocation string' => $allocation(['amount_minor' => (string) $first]),
+            'allocation text' => $allocation(['amount_minor' => 'not-an-amount']),
+            'allocation key' => [...$plan, 'allocations' => [array_diff_key($plan['allocations'][0], ['key' => true])]],
+            'payment coverage' => [...$plan, 'payments' => [['amount_minor' => $plan['payments'][0]['amount_minor']]]],
+            'payment missing' => array_diff_key($plan, ['payments' => true]),
+            'payment null' => [...$plan, 'payments' => null],
+            'payment share' => [...$plan, 'payments' => [['id' => $plan['payments'][0]['id'], 'amount_minor' => [100]]]],
+            'plan amount' => [...$plan, 'amount' => 'not-an-amount'],
+            'legacy' => array_diff_key($plan, ['payments' => true, 'to' => true, 'allocations' => true]),
+            'late credit amount' => $plan,
+        };
+        if ($target === 'refund') { $f['refund'] = $bad; } else { $f['late_credits'][0] = $bad; }
+        if ($kind === 'late credit amount') { $f['late_credits'] = [...($target === 'refund' ? [] : $f['late_credits']), $unreadable]; }
+        return $f;
     }
 
     /** The native key of a Domains account credit movement for $increment ('refund', 'late:N' or 'recovery:...'). */

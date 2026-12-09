@@ -15,7 +15,7 @@ $op=$held('staff-completed-credit-placeholder.com');
 $stamp=StaffOperationReview::stamp($op,$op->domain);
 $action=collect(OperationActions::make($op,$stamp))->first(fn($a)=>$a->getName()==='refund');
 $run($op,'refund');
-same('account_credit',$op->fresh()->funding['refund']['to'],'Account credit was recorded');
+same('account_credit',MoneyFacts::returnOf($op->fresh())['to'],'Account credit was recorded');
 same(null,OperationActions::refundPending($op->fresh(),'guard_refused'),'A completed credit needs no retry warning');
 fixtureNotifications();
 ($action->getActionFunction())(['review_key'=>$ticket($op->fresh(),'refund'),'reason'=>'Old refund confirmation']);

@@ -88,11 +88,11 @@ $readUntilStopped($op, $completion, 'credit once');
 $op = $op->fresh();
 $before = $credit(); $writes = $state->writes;
 expect($record($op, $answerOnly, 'not_processed') !== null, 'Not processed needs refund permission');
-same([null, $before], [$op->fresh()->funding['refund_authorization'] ?? null, $credit()], 'A refused answer moves no money');
+same([null, $before], [MoneyFacts::authorization($op->fresh()), $credit()], 'A refused answer moves no money');
 expect($record($op, $full, 'accepted', '9003') !== null, 'Processed must name the saved order number');
 same(null, $record($op, $full, 'not_processed')?->getMessage(), 'Not processed is recorded');
 $op = $op->fresh();
-same(['rejected', 'refund_approved', 'enom_not_processed'], [$op->state, $op->safe_code, $op->funding['refund_authorization']['reason'] ?? null], 'Staff authorize the refund');
+same(['rejected', 'refund_approved', 'enom_not_processed'], [$op->state, $op->safe_code, MoneyFacts::authorization($op)], 'Staff authorize the refund');
 same(number_format((float) $before + (float) $op->amount, 2, '.', ''), number_format((float) $credit(), 2, '.', ''), 'The payment comes back once as account credit');
 same('9002', $op->policy['enom_answer']['unproven_order'] ?? null, 'The answer keeps the order number Enom returned');
 $after = $credit();
@@ -118,7 +118,7 @@ expect(!Paymenter\Extensions\Servers\Domains\Services\RenewalReplacements::revie
 // Every case is checked before one assert, so a failure names each case that was not refused.
 $refused = static function ($op) use ($record, $full, $credit): bool {
     $before = $credit(); $error = $record($op, $full, 'not_processed'); $op = $op->fresh();
-    return $error !== null && [null, null, $before] === [$op->funding['refund_authorization'] ?? null, $op->policy['enom_answer'] ?? null, $credit()];
+    return $error !== null && [null, null, $before] === [MoneyFacts::authorization($op), $op->policy['enom_answer'] ?? null, $credit()];
 };
 $seen = [];
 // A check that returns after its deadline still keeps the advanced expiry it saw; later checks see the old date.
@@ -190,7 +190,7 @@ $writes = $state->writes; $before = $credit();
 same(null, $record($op, $full, 'accepted', '9002'), 'Processed is recorded with the saved order number');
 $op = $op->fresh();
 same(['9002', 0, $before], [$op->provider_order_id, $op->policy['renewal_polls'] ?? null, $credit()], 'Processed keeps the order, restarts checks and moves no money');
-expect(!isset($op->funding['refund_authorization']), 'Processed authorizes no refund');
+expect(MoneyFacts::authorization($op) === null, 'Processed authorizes no refund');
 expect($record($op, $full, 'not_processed') !== null && $record($op, $full, 'accepted', '9002') !== null, 'A second answer after Processed is refused');
 expect($completion->run($op->id)->state !== 'succeeded', 'A read without the charge does not complete it');
 $state->fail = null; $state->order = '9002'; $state->expiry = '2028-10-18'; $state->after = '2028-10-18'; $state->charge = '8.00';
@@ -206,7 +206,7 @@ $readUntilStopped($op, $completion, 'card');
 $before = $credit(); $writes = $state->writes;
 same(null, $record($op, $full, 'not_processed'), 'Not processed is recorded for the card payment');
 $op = $op->fresh();
-same(['rejected', 'account_credit', 0], [$op->state, $op->funding['refund']['to'] ?? null, MoneyReceiptGateway::$sends], 'The payment goes to account credit, not back to the card');
+same(['rejected', 'account_credit', 0], [$op->state, MoneyFacts::returnOf($op)['to'] ?? null, MoneyReceiptGateway::$sends], 'The payment goes to account credit, not back to the card');
 same(number_format((float) $before + (float) $op->amount, 2, '.', ''), number_format((float) $credit(), 2, '.', ''), 'The card payment comes back once as account credit');
 $after = $credit(); app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id); $engine->run($op->id, $writer);
 same([$after, 0, $writes], [$credit(), MoneyReceiptGateway::$sends, $state->writes], 'No second credit, no card refund, no second renewal');

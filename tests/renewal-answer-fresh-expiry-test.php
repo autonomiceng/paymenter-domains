@@ -56,7 +56,7 @@ foreach (['malformed', 'lock-wait'] as $fault) {
         $state->during = static function () use (&$delayFinalLock): void { $delayFinalLock = true; };
     }
     $before = $credit(); $priorState = $op->fresh()->state; $refused = $record($op); $fresh = $op->fresh();
-    $results[$fault] = [$credit() - $before, $fresh->state, $fresh->funding['refund_authorization'] ?? null, $fresh->policy['enom_answer'] ?? null, $refused];
+    $results[$fault] = [$credit() - $before, $fresh->state, MoneyFacts::authorization($fresh), $fresh->policy['enom_answer'] ?? null, $refused];
     $expected[$fault] = [0, $priorState, null, null, true];
     $state->fail = null; $state->after = '2027-10-18'; $state->duringCommand = null; $state->during = null;
 }

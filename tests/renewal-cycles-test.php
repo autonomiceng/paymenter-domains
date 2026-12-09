@@ -228,10 +228,10 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     same(1,Operation::where('domain_id',$lateDomain->id)->where('action','renew')->count(),'Late money starts no renewal');
     // Account credit whose paid-row coverage is missing or unreadable still reads as a check on every page, with nothing written.
     $reader=commerceUser();$reader->update(['role_id'=>Role::create(['name'=>'Late credit reader','permissions'=>['admin.domains.view']])->id]);Illuminate\Support\Facades\Auth::login($reader);
-    $review='Our team is checking the payment return. Contact support with the invoice number.';$validLate=$late->fresh()->getRawOriginal('funding');$credited=$late->fresh()->funding;
+    $review='Our team is checking the payment return. Contact support with the invoice number.';$validLate=MoneyFacts::stored($late);
     $rows=static fn()=>serialize([DB::table('invoices')->orderBy('id')->get(),DB::table('invoice_transactions')->orderBy('id')->get(),DB::table('credits')->orderBy('id')->get(),DB::table('domains_operations')->orderBy('id')->get()]);
-    foreach(['missing'=>array_diff_key($credited['late_credits'][0],['payments'=>true]),'invalid'=>[...$credited['late_credits'][0],'payments'=>[['id'=>$credited['late_credits'][0]['payments'][0]['id'],'amount_minor'=>[100]]]]] as $kind=>$credit){
-        DB::table('domains_operations')->where('id',$late->id)->update(['funding'=>Illuminate\Support\Facades\Crypt::encryptString(json_encode([...$credited,'late_credits'=>[$credit]]))]);
+    foreach(['missing'=>'payment missing','invalid'=>'payment share'] as $kind=>$malformed){
+        MoneyFacts::restore($late,$validLate);MoneyFacts::forge($late,'malformed-late',$malformed);
         $before=$rows();
         same([$review],$notes($lateDomain),'A closed renewal with '.$kind.' credit coverage shows the check note');
         same($review,\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($late->fresh())['reason'],'Staff lists read the check note for '.$kind.' coverage');
@@ -240,7 +240,7 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
         same([['Renewal','Cancelled',$review]],array_map(static fn($row)=>[$row['label'],$row['state'],$row['note']??null],array_values(array_filter($page->progress,static fn($row)=>$row['label']==='Renewal'))),'The customer domain page reads the check note for '.$kind.' coverage');
         same($before,$rows(),'Reading '.$kind.' credit coverage writes no money or request row');
     }
-    DB::table('domains_operations')->where('id',$late->id)->update(['funding'=>$validLate]);Illuminate\Support\Facades\Auth::logout();
+    MoneyFacts::restore($late,$validLate);Illuminate\Support\Facades\Auth::logout();
     same([$words('$1.00')],$notes($lateDomain),'Readable coverage restores the credited amount');
     [$twice,$twiceDomain,,$twiceInvoice]=$closed('renew-late-twice-placeholder.com');$amount=PricingRule::minor($twice->amount);
     foreach([1,2] as $n){$pay::addPayment($twiceInvoice->id,null,$twice->amount);$refunds->retryPending();same($n*$amount,$cash(),'Full payment '.$n.' on a closed invoice becomes credit');}
@@ -248,14 +248,14 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     // A retained refund record already covers the first payment; its after-commit credit never ran.
     [$frozen,,,$frozenInvoice]=$closed('renew-late-frozen-placeholder.com');app()->bind(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class,static fn()=>throw new RuntimeException('Synthetic lost worker'));
     $first=$pay::addPayment($frozenInvoice->id,null,$frozen->amount);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);
-    $refund=['amount'=>$frozen->amount,'payments'=>[['id'=>(int)$first->id,'amount_minor'=>PricingRule::minor($frozen->amount)]],'to'=>'account_credit'];$frozen=$frozen->fresh();$frozen->update(['funding'=>[...($frozen->funding??[]),'refund'=>$refund]]);
+    $paid=[(int)$first->id=>PricingRule::minor($frozen->amount)];$frozen=$frozen->fresh();MoneyFacts::retain($frozen,MoneyFacts::credit(null,$paid));$refund=MoneyFacts::evidence($frozen->fresh());
     $pay::addPayment($frozenInvoice->id,null,'2.00');$refunds->retryPending();
-    same([0,$refund],[$cash(),$frozen->fresh()->funding['refund']],'Unposted frozen return refuses new money');
+    same([0,$refund],[$cash(),MoneyFacts::evidence($frozen->fresh())],'Unposted frozen return refuses new money');
     $credit=App\Models\Credit::firstOrCreate(['user_id'=>$frozen->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00']);
-    $credit->update(['amount'=>$frozen->amount]);$refund['credit_id']=$credit->id;
+    $credit->update(['amount'=>$frozen->amount]);
     MoneyReceiptGateway::local($frozen,'refund',-PricingRule::minor($frozen->amount),[$first->id=>PricingRule::minor($frozen->amount)],$credit->id);
-    $frozen->refresh()->forceFill(['funding'=>[...$frozen->funding,'refund'=>$refund]])->saveQuietly();$refunds->retryPending();
-    same([200+PricingRule::minor($frozen->amount),$refund],[$cash(),$frozen->fresh()->funding['refund']],'A later payment is credited and the frozen credit stays as it was');
+    MoneyFacts::retainQuietly($frozen,MoneyFacts::credit($credit->id,$paid));$refund=MoneyFacts::returnRecords($frozen->fresh())[0];$refunds->retryPending();
+    same([200+PricingRule::minor($frozen->amount),$refund],[$cash(),MoneyFacts::returnRecords($frozen->fresh())[0]],'A later payment is credited and the frozen credit stays as it was');
     // A card declined after the close leaves the scheduled renewal free to issue.
     [$declined,$declinedDomain,,$declinedInvoice]=$closed('renew-late-declined-placeholder.com');
     $pay::addFailedPayment($declinedInvoice->id,null,$declined->amount);same('cancelled',$declinedInvoice->fresh()->status,'A failed payment keeps the invoice closed');
@@ -335,7 +335,7 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
             $attempt = RenewalAttempt::of($sent);
             expect($attempt->locallyRefused(), 'Revocation after seal records a typed prewire refusal');
             $issued = ['basis' => 'complimentary', 'authorization' => $comp->policy['complimentary']];
-            same([], $sent->receiptFunding(), 'The operation keeps no copy of the sealed funding');
+            same([], MoneyFacts::evidence($sent), 'The operation keeps no copy of the sealed funding');
             same($issued, $attempt->sealedFunding($sent), 'The sealed attempt keeps the funding it froze');
 
             $proveUnsent = static fn () => RefundProof::requireUnsent($sent->fresh(), $d->fresh());

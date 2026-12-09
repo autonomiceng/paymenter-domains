@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, ContactSetup
 
 // Privileged fixture injection simulates retained/corrupt evidence, never a runtime editing API.
 $inject = static function (Operation $op, array $changes): void {
-    foreach (['payload', 'policy', 'funding'] as $key) {
+    if (isset($changes['money_fault'])) { MoneyFacts::forge($op, $changes['money_fault']); return; }
+    foreach (['payload', 'policy'] as $key) {
         if (array_key_exists($key, $changes)) { $changes[$key] = Crypt::encryptString(json_encode($changes[$key])); }
     }
     DB::table('domains_operations')->where('id', $op->id)->update($changes);
@@ -92,7 +93,7 @@ $unsentRefusal = static function (callable $call): void {
 };
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 $restore = nativeFixtureCheckpoint();
-foreach ([['funding' => ['refund' => null]]] as $evidence) {
+foreach ([['money_fault' => 'return-cleared']] as $evidence) {
     foreach ([$base, $management] as $target) {
         // Prove no independent peer/state/funding blocker before EACH injected evidence case.
         if ($target->id === $base->id) {

@@ -67,9 +67,9 @@ $closed = static function(string $name) use ($new, $gateway, $retirement): Opera
 
 // A completed request never closes: the staff refund is refused, and no state, funding or money changes.
 $done = $new('owner-refused-close-placeholder.com'); DB::table('domains_operations')->where('id', $done->id)->update(['state' => 'succeeded']);
-$money = $nativeMoney(); $credit = $balance(); $funding = $done->fresh()->funding;
+$money = $nativeMoney(); $credit = $balance(); $funding = MoneyFacts::evidence($done->fresh());
 commerceReject(fn () => $refunds->refundHeld($staff, $done->id, 'customer_cancelled'));
-same(['succeeded', $funding, $money, $credit], [$done->fresh()->state, $done->fresh()->funding, $nativeMoney(), $balance()], 'A refused close changes nothing');
+same(['succeeded', $funding, $money, $credit], [$done->fresh()->state, MoneyFacts::evidence($done->fresh()), $nativeMoney(), $balance()], 'A refused close changes nothing');
 
 // One deadlock: the whole transaction rolls back and the fresh retry credits exactly once, with no repair.
 $op = $rejected('contention-once-placeholder.com'); $before = $balance();
@@ -80,15 +80,15 @@ same($before + PricingRule::minor($op->amount), $balance(), 'The retry credits e
 same(false, $repaired($op), 'Contention is not a repair');
 
 // Two lock wait timeouts: nothing commits and the debt remains. The next sweep finishes it.
-$op = $rejected('contention-twice-placeholder.com'); $before = $balance(); $money = $nativeMoney(); $funding = $op->fresh()->funding;
+$op = $rejected('contention-twice-placeholder.com'); $before = $balance(); $money = $nativeMoney(); $funding = MoneyFacts::evidence($op->fresh());
 $failing(2, $busy('HY000', 1205));
 same(0, $refunds->retryPending($op->id - 1, 1), 'A deferred refund reports nothing credited'); $inject = null;
-same([$money, $funding], [$nativeMoney(), $op->fresh()->funding], 'A deferred refund commits no money or funding');
+same([$money, $funding], [$nativeMoney(), MoneyFacts::evidence($op->fresh())], 'A deferred refund commits no money or funding');
 same(false, $repaired($op), 'Exhausted contention is not a repair');
 // Deferred again during the real refund scan: no money or repair changes.
 $failing(2, $busy('40001', 0, true));
 $refunds->retryPending($op->id - 1, 1); $inject = null;
-same([$money,$funding,false],[$nativeMoney(),$op->fresh()->funding,$repaired($op)],'A repeated scan deferral changes nothing');
+same([$money,$funding,false],[$nativeMoney(),MoneyFacts::evidence($op->fresh()),$repaired($op)],'A repeated scan deferral changes nothing');
 // Operations-only mode uses the same scan without requiring observation enrollment.
 expect(in_array($op->id,fixtureCandidates('refund')[$account->server_id]??[],true),'Shared refund scan selects deferred debt');
 (new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->tickOperations();

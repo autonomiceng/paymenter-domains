@@ -131,7 +131,7 @@ same([[1,21],[2,14],[3,3],[4,3],[5,3],[5,0],[5,0],[5,0],[5,0],[5,0],[5,0]],$turn
 $op=$stall->fresh();
 same(['uncertain',5,'poll_limit_reached',false],[$op->state,$op->policy['history_resumption']['prior_polls'],$op->policy['renewal_execution']['reason'],\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op)->settlement()!==null],'The resumption revision is used up without completing the renewal');
 same(5,$op->policy['history_scan']['state']['refusal_totals']['detail_unsupported'] ?? null,'Every read of the unsupported order is recorded, one per counted turn');
-same([$writes,$money,null],[$state->writes,$nativeMoney(),$op->funding['refund'] ?? null],'No Extend, refund or money change while the scan is stalled');
+same([$writes,$money,null],[$state->writes,$nativeMoney(),MoneyFacts::returnOf($op)],'No Extend, refund or money change while the scan is stalled');
 // A history read that returns past the 250-second deadline is used up once, like a stalled read; its facts are not acted on.
 config(['domains.enom_identity.environment'=>null]);
 [$late,,$b4]=$makeRenewal(placeholderComFixtureName('renew-history-late-placeholder.com'));
