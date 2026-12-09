@@ -357,6 +357,18 @@ class MetricsTest(unittest.TestCase):
         hooked = ("<?php class Hooked { protected static function booted() { static::saving(fn () => null); }"
                   " function finish(Operation $op) { $op->update(['provider_order_id' => 'x']); } }")
         self.assertTrue(operation_writer('Domains/Models/Hooked.php', hooked, sources))
+        # A query write that opens a function body is still a statement of its own.
+        opening = "<?php class Opening { function stop() { DB::table('domains_operations')->where('id', 1)->update(['provider_order_id' => 'x']); } }"
+        self.assertTrue(operation_writer('Domains/Services/Opening.php', opening, sources))
+
+    def test_writer_changes_by_position(self):
+        # The changes array is found by position: a following $to argument or a trailing comma does not hide it.
+        for call in ("Operations::apply($op, $event, ['payload' => ['epp' => $code]])",
+                     "Operations::apply($op, $event, ['payload' => ['epp' => $code]],)",
+                     "Operations::apply($op, $event, ['payload' => ['epp' => $code]], $ready ? 'queued' : $op->state)",
+                     "operationWrite($op, ['payload' => ['epp' => $code]])"):
+            self.assertEqual([1], wait_sites('<?php ' + call + ';').get('input write'), call)
+        self.assertIsNone(wait_sites("<?php Operations::apply($op, $event, [], 'queued', ['epp' => 1]);").get('input write'))
 
     def test_operation_write_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:
