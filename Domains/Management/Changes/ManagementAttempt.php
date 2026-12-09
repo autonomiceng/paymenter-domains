@@ -13,16 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Data\SendState;
  */
 final readonly class ManagementAttempt
 {
-    /**
-     * @param list<string> $deferrals when each unsent preparation try was deferred
-     * @param ?array $terminal staff or customer retirement approval
-     * @param array $ack the registrar's acknowledgement
-     * @param ?string $readAt the last read reservation
-     * @param ?array{number:int,at:string,reviewed:bool} $recovery paced recovery reads
-     * @param ?int $observations fast observation reads, null before the first
-     * @param list<array> $reads ordinary readbacks
-     * @param ?array{operation_key:string,generation:int,action:string} $refusal a readback that showed the change refused
-     */
+    /** Deferrals are recorded instants; observations stay null before the first fast read. */
     private function __construct(
         public ?AttemptFacts $facts, public array $funding, public array $deferrals = [], public ?array $terminal = null,
         public array $ack = [], public bool $unsent = false, public bool $testUnsent = false, public ?string $readAt = null,
