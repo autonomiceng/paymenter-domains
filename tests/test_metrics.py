@@ -265,13 +265,8 @@ def wait_refusals(root, frozen, checkpoints, ordinary=None):
 # Posting sites and distinct literal keys may only disappear as money moves to
 # one owner. Native auto-pay and the constructor followed by save count too.
 FROZEN_MONEY_WRITES = {
-    'Money/Returns/CreditsRejectedRequests.php': {'Credit save': 1},
-    'Money/Returns/DisputeRecoveries.php': {'Credit update': 1},
-    'Money/Returns/ReceiptReturns.php': {'Credit save': 2},
-    'Services/DomainBilling.php': {'Credit save': 1, 'InvoiceTransaction addPayment': 1},
+    'Money/AccountCredit.php': {'Credit save': 1, 'InvoiceTransaction addPayment': 1, 'InvoiceTransaction save': 1},
     'Services/FinancialAdjustments.php': {'InvoiceTransaction create': 1},
-    'Services/InvoiceMoney.php': {'InvoiceTransaction save': 1},
-    'Services/Refunds.php': {'Credit save': 2},
 }
 FROZEN_FUNDING_KEYS = {
     'actor_id', 'allocations', 'amount', 'at', 'attempt_id', 'authorization',

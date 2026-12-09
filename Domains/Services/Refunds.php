@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
+use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
@@ -46,13 +47,17 @@ final readonly class Refunds
         if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $departure, $prepared, $money)) { $review?->record($l); return null; }
         $payments = RefundPayment::uncreditedShares($money); $minor = array_sum(array_column($payments, 'amount_minor'));
         if ($minor <= 0) { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} return null; }
-        $credit = $l['credit'] ?? new Credit(['user_id' => $l['user']->id, 'currency_code' => 'USD', 'amount' => '0.00']);
-        $credit->amount = PricingRule::decimal(PricingRule::minor((string) $credit->amount) + $minor); $credit->save();
-        InvoiceMoney::transfer($op,$l,'late:'.count($op->funding['late_credits']??[]),-$minor,$credit,array_column($payments,'amount_minor','id'));
-        $late = ['payments' => $payments, 'amount' => PricingRule::decimal($minor), 'currency' => 'USD', 'to' => 'account_credit',
+        $credited = $this->late($op, $l, $payments);
+        $review?->record($l);
+        return $credited;
+    }
+    /** Post receipt shares received after closure as account credit, with their late-credit record in the same commit. */
+    private function late(Operation $op, array $l, array $payments): array
+    {
+        $credit = AccountCredit::post($l, Posting::late($op, $payments));
+        $late = ['payments' => $payments, 'amount' => PricingRule::decimal(array_sum(array_column($payments, 'amount_minor'))), 'currency' => 'USD', 'to' => 'account_credit',
             'credit_id' => (int) $credit->id, 'at' => $this->clock->now()->format(DATE_ATOM)];
         Operations::apply($op, OperationEvent::Note, ['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
-        $review?->record($l);
         return ['amount' => $late['amount'], 'currency' => 'USD'];
     }
     /** A registration the registrar refused for good cannot succeed on a retry, so its money returns as credit with no staff step.
@@ -168,14 +173,9 @@ final readonly class Refunds
                 RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
                 return null;
             }
-            $credit = $l['credit'] ?? new Credit(['user_id' => $l['user']->id, 'currency_code' => 'USD', 'amount' => '0.00']);
-            $credit->amount = PricingRule::decimal(PricingRule::minor((string) $credit->amount) + $minor); $credit->save();
-        InvoiceMoney::transfer($op,$l,'late:'.count($op->funding['late_credits']??[]),-$minor,$credit,array_column($payments,'amount_minor','id'));
-            $late = ['payments' => $payments, 'amount' => PricingRule::decimal($minor), 'currency' => 'USD', 'to' => 'account_credit',
-                'credit_id' => (int) $credit->id, 'at' => $this->clock->now()->format(DATE_ATOM)];
-            Operations::apply($op, OperationEvent::Note, ['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
+            $credited = $this->late($op, $l, $payments);
             RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
-            return ['amount' => $late['amount'], 'currency' => 'USD'];
+            return $credited;
         });
     }
     /** The sweep for receipts the after-commit credit missed. A processing receipt can establish the time of an

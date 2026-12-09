@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
 use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Price, Product, Service, ServiceConfig, User};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Projection;
-use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
+use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, StripeGateway};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -48,7 +48,7 @@ final class NativeDomainGuard
             });
         });
         InvoiceTransaction::creating(static function (InvoiceTransaction $payment): void {
-            if (str_starts_with($payment->transaction_id??'','domains-credit:') && !InvoiceMoney::ownsTransfer($payment)) {
+            if (str_starts_with($payment->transaction_id??'','domains-credit:') && !AccountCredit::ownsTransfer($payment)) {
                 throw new \DomainException('This transaction key belongs to a domain payment return. Return payment from the request instead.');
             }
         });

@@ -8,7 +8,7 @@ use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit,Invoice,InvoiceTransaction};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof};
-use Paymenter\Extensions\Servers\Domains\Money\{MoneyDisplay, StripeGateway, Native\InvoiceScope};
+use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, MoneyDisplay, Posting, StripeGateway, Native\InvoiceScope};
 /** Retained return plans; the receipt owner handles gateway I/O. */
 final class ReceiptReturns
 {
@@ -65,9 +65,7 @@ final class ReceiptReturns
         }
         $credit=null;
         if($bridge>0){
-            $credit=$l['credit']??new Credit(['user_id'=>$l['user']->id,'currency_code'=>'USD','amount'=>'0.00']);
-            $credit->amount=PricingRule::decimal(PricingRule::minor((string)$credit->amount)+$bridge);$credit->save();
-            InvoiceMoney::transfer($op,$l,$increment,-$bridge,$credit,self::split([...$payment,'to'=>'original_payment','allocations'=>$reserved,'bridge_minor'=>$bridge]));
+            $credit=AccountCredit::post($l,Posting::returned($op,$bridge,self::split([...$payment,'to'=>'original_payment','allocations'=>$reserved,'bridge_minor'=>$bridge])));
         }
         $refund=[...$payment,'to'=>'original_payment','allocations'=>$reserved,
             'bridge_minor'=>$bridge,'credit_id'=>$credit?->id,'at'=>$now->format(DATE_ATOM)];
@@ -461,10 +459,8 @@ final class ReceiptReturns
                         InvoiceMoney::requireDebt($money);
                         if($money['ownerHold']||InvoiceMoney::returnBlocked($money)){return 0;}
                         $minor=min($a['amount_minor'],array_sum(InvoiceMoney::heldFor($money,$a['transaction_id'])));
-                        $credit=$l['credit']??new Credit(['user_id'=>$l['user']->id,'currency_code'=>'USD','amount'=>'0.00']);
-                        if($minor>0){$credit->amount=PricingRule::decimal(PricingRule::minor($credit->amount)+$minor);$credit->save();
-                            InvoiceMoney::transfer($op,$l,'void:'.hash('sha256',$a['key']),-$minor,$credit,[$a['transaction_id']=>$minor]);}
-                        Operations::apply($op, OperationEvent::Note, ['funding'=>[...$op->funding,'released'=>[...($op->funding['released']??[]),$a['key']=>['credit_minor'=>$minor,'credit_id'=>$credit->id,'at'=>$now->format(DATE_ATOM)]]]]);
+                        $credit=AccountCredit::post($l,Posting::voidRelease($op,$a['key'],$a['transaction_id'],$minor));
+                        Operations::apply($op, OperationEvent::Note, ['funding'=>[...$op->funding,'released'=>[...($op->funding['released']??[]),$a['key']=>['credit_minor'=>$minor,'credit_id'=>$credit?->id,'at'=>$now->format(DATE_ATOM)]]]]);
                         return $minor;
                     });
                     if($r->outcome===MoneyOutcome::Deferred){$deferred=true;break;}
