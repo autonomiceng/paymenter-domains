@@ -7,13 +7,14 @@ use App\Models\{Server, Service};
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, FeedObserved, Pricing, Query};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, Environment, Money};
+use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings, Runtime};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 /**
@@ -36,6 +37,38 @@ final class ConsumerFixtures
     private const TERMINAL = ['succeeded', 'rejected'];
     private const OPEN = ['awaiting_payment', 'held'];
     private const LEDGER_COLUMNS = ['turn', 'due_at', 'leases', 'claim', 'offer_claim'];
+
+    /**
+     * Registers a consumer's synthetic registrar driver for one test process, only from the console on an in-memory
+     * SQLite database, so no site can load it. The factory receives the binding and the credentials the verifier accepted.
+     */
+    public static function registerRegistrar(string $key, array $credentialKeys, AccountVerifier $verifier, \Closure $driverFactory): void
+    {
+        self::requireSyntheticRun();
+        Runtime::register();
+        app(RegistrarRegistry::class)->register($key, $credentialKeys, $verifier, $driverFactory);
+    }
+
+    /**
+     * A synthetic driver's read of its own demo holding: only on exactly this account, never an imported one, and only
+     * where a synthetic registrar may be registered.
+     */
+    public static function demoHolding(AccountBinding $account, string $name): ?array
+    {
+        self::requireSyntheticRun();
+        $domain = Domain::where('domain', $name)->where('server_id', $account->serverId)->where('registrar_key', $account->registrarKey)
+            ->where('account_fingerprint', $account->fingerprint)->first();
+        if ($domain === null || !DemoData::is($domain) || $domain->provenance !== null) { return null; }
+        return ['status' => $domain->status, 'expires' => $domain->provider_expires_at?->format('Y-m-d')];
+    }
+
+    private static function requireSyntheticRun(): void
+    {
+        if (!app()->runningInConsole() || DB::connection()->getDriverName() !== 'sqlite'
+            || DB::connection()->getPdo()->query('PRAGMA database_list')->fetch(\PDO::FETCH_ASSOC)['file'] !== '') {
+            throw new \DomainException('Synthetic registrars run only in console tests on an in-memory SQLite database.');
+        }
+    }
 
     /** Demo registrar account on a native Domains server. Credentials are the consumer's demo verifier input. */
     public static function seedAccount(int $serverId, string $scenario, #[\SensitiveParameter] array $credentials): array

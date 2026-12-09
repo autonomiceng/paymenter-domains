@@ -23,6 +23,12 @@ config(['domains.enom_test_sends_per_day'=>5,'domains.enom_test_sends_per_minute
 $generation=EnomTestCalls::refusalGeneration();
 same([true,true,true,false],[admits($uid),admits($uid),admits($uid,'Purchase'),admits($uid)],'Fourth send in one minute is refused');
 expect(EnomTestCalls::refusedSince($generation),'A refusal is the typed definitely-unsent path');
+// The published contract recognises the refusal typed, wrapped, or replaced after its mark, and nothing else.
+use Paymenter\Extensions\Servers\Domains\Services\ProviderSendGuard as SendGuard;
+$mark=SendGuard::mark();try{Limit::admit(Environment::Test,$uid,'GetBalance');}catch(EnomTestCallLimit $refused){}
+same([1,true,true,true,false,false],[SendGuard::CONTRACT,SendGuard::refusedBeforeSend($refused),SendGuard::refusedBeforeSend(new RuntimeException('Wrapped',0,$refused)),
+    SendGuard::refusedBeforeSend(new RuntimeException('Replaced'),$mark),SendGuard::refusedBeforeSend(new RuntimeException('Replaced'),SendGuard::mark()),
+    SendGuard::refusedBeforeSend(new RuntimeException('Other'))],'Send guard contract names refusals before sending');
 same(3,Limit::usage($uid)['day'],'Refusals record no attempt');
 $clock->instant=$t0->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->instant);RateLimiter::clear('domains.enom_test.'.Limit::account($uid).':minute');
 same([true,true,false],[admits($uid),admits($uid),admits($uid)],'Day ceiling still holds in the next minute');

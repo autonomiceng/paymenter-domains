@@ -16,10 +16,18 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
  * NameSilo API commands: getAccountBalance, getPrices, checkRegisterAvailability,
  * checkTransferAvailability, getDomainInfo, checkTransferStatus, listOrders, orderDetails, contactList.
  * Fourth argument: extension Clock::now() converted to UTC. No payload or credentials are passed.
+ * Published to consumers with mark() and refusedBeforeSend(). Domains still counts and limits Enom TEST sends itself.
  */
 final class ProviderSendGuard
 {
     public const CONTRACT = 1;
+
+    /** Pass the result to refusedBeforeSend() to also catch a refusal that a caller's error handling replaced. */
+    public static function mark(): int { return EnomTestCalls::refusalGeneration(); }
+
+    /** Domains refused the registrar request before sending: a send limit, setting, counter or guard stop. */
+    public static function refusedBeforeSend(\Throwable $error, ?int $mark = null): bool
+    { return EnomTestCalls::refusedBy($error) || ($mark !== null && EnomTestCalls::refusedSince($mark)); }
 
     public static function beforeSend(string $registrar,string $environment,string $command): void
     {

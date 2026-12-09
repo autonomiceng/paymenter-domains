@@ -5,7 +5,7 @@ require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';requ
 require dirname(__DIR__).'/Domains/routes/web.php';require dirname(__DIR__).'/Domains/routes/owned.php';
 use App\Models\NotificationTemplate;
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnerActionController,OwnerHelpController,OwnerRenewalController};
-use Paymenter\Extensions\Servers\Domains\Presentation\OwnedDomain;
+use Paymenter\Extensions\Servers\Domains\Presentation\{OwnedDomain,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceDescription,OwnerHelp,ReminderTemplates};
 config(['settings.company_name'=>'Example Hosting']);
 storefrontViews();
@@ -126,6 +126,10 @@ same(['Auth code'],array_map(fn($n)=>$n->textContent,iterator_to_array($dom->que
 same(['Auth code'],array_map(fn($n)=>$n->textContent,iterator_to_array($dom->query('//label[@for="transfer-code-input"]'))),'Code field label');
 same(['Save'],array_map(fn($n)=>trim($n->textContent),iterator_to_array($dom->query('//form//button[@type="submit"]'))),'Code button');
 same(1,substr_count($codeText,OwnerActionController::CODE_SAVED),'Saved line said once');
+// Published saved line, which a consumer theme prints in place of its own copy of the page rule.
+$unpaid=[...$transferDto,'paid'=>false];$unpaidText=$plain(view('domains::code',['domain'=>$owned(['required'=>false],$unpaid)])->render());
+same([null,OwnerActionController::CODE_SAVED,1],[TransferNotice::saved([...$transferDto,'received'=>false]),TransferNotice::saved($transferDto),
+    substr_count($unpaidText,(string)TransferNotice::saved($unpaid))],'Saved line: none before a code, the neutral receipt once paid, the page value while unpaid');
 expect(str_contains($codeText,'Expires Shows when the transfer finishes')&&!str_contains($codeText,'Missing'),'Unchecked registry record: Expires says when it shows, not Missing');
 $none($codeText,['transfer code','Transfer code','public registration record','Code saved','auth code or EPP'],'Auth code page');
 $cutoff=$plain(view('domains::code',['domain'=>$owned(['required'=>false],[...$transferDto,'open'=>false,'phase'=>'cutoff','unchecked'=>false])])->render());
