@@ -77,8 +77,11 @@ final class MoneyFacts
     /** A return whose amount cannot be read, for the pure record. */
     public static function unreadableReturn(): array { return ['amount' => 'unreadable']; }
 
-    /** Attributes of an operation copy that carries no money evidence. */
+    /** Attributes of an operation copy that carries no money record at all. */
     public static function none(): array { return ['funding' => null]; }
+
+    /** Attributes of an operation whose money record is stored and empty. */
+    public static function blank(): array { return ['funding' => []]; }
 
     /** The first retained return as facts, or null. */
     public static function returnOf(Operation $op): ?array

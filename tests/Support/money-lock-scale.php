@@ -38,7 +38,7 @@ $make=static function(int $owner,string $mode)use($rows,$seed,$seedDomain,$inser
  DB::table('invoice_transactions')->insert(['invoice_id'=>$invoiceId,'amount'=>$seed->amount,'fee'=>'0.00','status'=>'succeeded']);
  $op=clone $seed;$op->setRawAttributes($rows['operations']);
  $op->forceFill(['operation_key'=>$key,'domain_id'=>$domainId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,'state'=>'rejected','safe_code'=>$closed?UnpaidAcquisitionProof::CODE:'refund_approved','completed_at'=>$clock->now(),'policy'=>[...$seed->policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($d,$c)]]);
- $op->forceFill(MoneyFacts::none());
+ $op->forceFill(MoneyFacts::blank());
  $persisted=Operation::findOrFail($insert('domains_operations',$op->getAttributes()));
  DB::transaction(static function () use ($closed, $persisted, $clock): void {
      if (!$closed) {
