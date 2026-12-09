@@ -41,6 +41,8 @@ DOMAINS_TABLES = {
 }
 JSON_FIELDS = ('funding', 'policy', 'cost', 'attempt')
 INTERNAL_COUNTERS = (
+    'Authority/operation save hooks',
+    'Authority/operation writer files',
     'Authority/state writer files',
     'Authority/stale claim reason writer files',
     'Money/credit writer files',
@@ -570,8 +572,44 @@ def wait_sites(source):
     return {kind: lines for kind, lines in sites.items() if lines}
 
 
+OPERATION_MODEL = 'Domains/Models/Operation.php'
+MODEL_HOOK = r'\bstatic::(?:saving|saved|creating|created|updating|updated|deleting|deleted)\s*\('
+
+
+def operation_hooks(sources):
+    """Save hooks the Operation model registers itself or through a trait no other model uses."""
+    model = sources.get(OPERATION_MODEL)
+    if model is None:
+        return 0
+    masked = without_strings(code_only(model))
+    used = re.search(r'\bclass\s+Operation\b[^{]*\{\s*use\s+([^;]+);', masked)
+    traits = {name.strip() for name in used[1].split(',')} if used else set()
+    shared = {name for path, source in sources.items() if path != OPERATION_MODEL and path.startswith('Domains/Models/')
+              for name in traits if re.search(r'\buse\s+[^;]*\b' + name + r'\s*[,;]', without_strings(code_only(source)))}
+    files = [model] + [sources.get(f'Domains/Models/{name}.php', '') for name in sorted(traits - shared)]
+    return sum(len(re.findall(MODEL_HOOK, without_strings(code_only(source)))) for source in files)
+
+
+def operation_writer(source):
+    """Saves of operation rows: an operation model's save methods, or a write on an operation query."""
+    source = code_only(source)
+    masked = without_strings(source)
+    variables = {m[1] or m[2] for m in re.finditer(r'\bOperation\s+(\$\w+)|(\$\w+)\s*=\s*Operation::', masked)}
+    for match in re.finditer(r'(\$\w+)->(?:update|save|saveQuietly|fill|forceFill|delete)\s*\(', masked):
+        if match[1] in variables or re.fullmatch(OPERATION_RECEIVER, match[1]):
+            return True
+    for match in re.finditer(r'(?:->|::)(?:update|insert|upsert|delete|increment|decrement)\s*\(', masked):
+        statement = source[masked.rfind(';', 0, match.start()) + 1:match.start()]
+        if re.match(r'\s*(?:return\s+|if\s*\(\s*!?|\$\w+\s*=\s*)?(?:' + OPERATION_QUERY + ')', statement):
+            return True
+    return False
+
+
 def reset_metrics(sources):
     metrics = Counter({name: 0 for name in INTERNAL_COUNTERS})
+    metrics['Authority/operation save hooks'] = operation_hooks(sources)
+    metrics['Authority/operation writer files'] = sum(
+        1 for path, source in sources.items() if path.startswith('Domains/') and path != OPERATION_MODEL and operation_writer(source))
     keys = {field: set() for field in JSON_FIELDS}
     for source in sources.values():
         masked = without_strings(source)
