@@ -81,6 +81,11 @@ $again=Fixtures::seedRequest($holding['holding'],'held');same([$request['request
 $seen=Fixtures::inspect(['users'=>[$user->id],'names'=>['consumer-placeholder.com'],'servers'=>[$demoServer->id,(int)$tlds[1]->server_id]]);
 same([$holding['holding'],'active',$clock->now()->modify('+10 days')->format('Y-m-d'),true,[[$request['request'],'transfer','succeeded']]],
     [$seen['holdings'][0]['holding'],$seen['holdings'][0]['status'],$seen['holdings'][0]['expires'],$seen['holdings'][0]['demo'],array_map(fn($r)=>[$r['request'],$r['action'],$r['state']],$seen['holdings'][0]['requests'])],'Inspect reports the fixture outcome');
+// A synthetic driver reads its demo holding on exactly its own account, never through another identity on that server.
+$fixtureBinding=\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$tlds[1]->server_id)->sole());
+same([['status'=>'active','expires'=>$seen['holdings'][0]['expires']],null,null],[Fixtures::demoHolding($fixtureBinding,'consumer-placeholder.com'),
+    Fixtures::demoHolding(new \Paymenter\Extensions\Servers\Domains\Data\AccountBinding($fixtureBinding->registrarKey,$fixtureBinding->serverId,$fixtureBinding->environment,'another-identity'),'consumer-placeholder.com'),
+    Fixtures::demoHolding($fixtureBinding,Domain::where('server_id',$fixtureBinding->serverId)->where('domain','!=','consumer-placeholder.com')->value('domain'))],'Demo holding read is scoped to its account and to demo holdings');
 same([[$demoServer->id,'net']],array_values(array_filter(array_map(fn($o)=>[$o['server_id'],$o['ending']],$seen['offers']),fn($o)=>$o[0]===$demoServer->id)),'Inspect reports the demo offer');
 // Paused-site check: unpaid never-sent work is contained only while the digest still matches.
 $scope=['servers'=>[(int)$d->server_id]];$ref='request:'.$op->id;
