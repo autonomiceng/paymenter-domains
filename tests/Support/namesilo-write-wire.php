@@ -12,7 +12,7 @@ Operation::updating(static function(Operation $op):void {
         $op->action==='renew' => $op->getOriginal('state')!=='running'&&$op->state==='running',
         AcquisitionAttempt::key($op->action)!==null => $op->isDirty('transition_revision')&&($facts=$op->acquisitionAttemptFacts())?->sealed()
             && $facts->operationRevision===$op->transition_revision,
-        default => ($op->getOriginal('attempt')['seal']??'absent')!=='sealed'&&($op->attempt['seal']??null)==='sealed',
+        default => $op->managementAttempt()?->sealed() ?? false,
     };
     if($sealing){
         expect($GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact durable reservation must exist before engine seal is saved');
@@ -26,8 +26,8 @@ function curl_exec($h): bool {
     if(AdmittedTransport::feature($cmd)!=='catalogue'){
         $op=Operation::findOrFail($GLOBALS['nsOperation']);$renewal=$op->action==='renew'?\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op):null;
         $purchase=AcquisitionAttempt::key($op->action)!==null;
-        same(true,$renewal?$renewal->sealed():($purchase?$op->acquisitionAttempt()?->sealed():($op->attempt['seal']??null)==='sealed'),'Durable engine seal precedes physical send');
-        expect($renewal?$renewal->sentAt()!==null:($purchase?$op->acquisitionAttempt()?->sentAt()!==null:isset($op->attempt['dispatch_attempted_at'])),'Dispatch marker precedes physical send');
+        same(true,$renewal?$renewal->sealed():($purchase?$op->acquisitionAttempt()?->sealed():$op->managementAttempt()?->sealed()),'Durable engine seal precedes physical send');
+        expect($renewal?$renewal->sentAt()!==null:($purchase?$op->acquisitionAttempt()?->sentAt()!==null:$op->managementAttempt()?->sealedAt()!==null),'Dispatch marker precedes physical send');
         same(false,$GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact grant consumed at physical handoff');
         if($op->funding_basis==='paid_invoice'){$funded = $op->action === 'renew' ? $renewal?->funded($op) : ($op->acquisitionAttempt()?->sealFunding() !== null);
             expect($funded,'Native funding sealed before paid send');}

@@ -36,8 +36,7 @@ final class SupportDetails
             $at=match (true) {
                 $op->action==='renew' => OperationAttempts::sealed((int)$op->id,StepKey::renew())?->sealedAt,
                 AcquisitionAttempt::key($op->action)!==null => RegistrarAnswers::readable($op) ? $op->acquisitionAttempt()?->sentAt() : null,
-                isset($op->attempt['dispatch_attempted_at']) => new \DateTimeImmutable((string)$op->attempt['dispatch_attempted_at']),
-                default => null,
+                default => $op->managementAttempt()?->sealedAt(),
             };
             return $at?->setTimezone(new \DateTimeZone('UTC'));
         }

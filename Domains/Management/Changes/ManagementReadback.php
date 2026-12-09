@@ -39,7 +39,7 @@ trait ManagementReadback
     public static function canReconcile(Operation $op, \DateTimeImmutable $now): bool
     {
         return !Operations::claimLive($op, $now)
-            &&in_array($op->state,['uncertain','running'],true)&&($op->attempt['seal']??null)==='sealed';
+            &&in_array($op->state,['uncertain','running'],true)&&$op->managementAttempt()?->sealed();
     }
     private function reconcileEntered(int $id, ManagementProtocol $driver, \DateTimeImmutable $deadline, bool $reviewed=false): Operation
     {
@@ -80,11 +80,11 @@ trait ManagementReadback
     private function finish(Domain $seed, int $id, ManagementProtocol $driver, ManagementResult $result, ReadToken $read, ?string $stamp = null, ?string $evidence = null): Operation
     {
         return $this->locked($seed, $id, $driver, function ($l, $op) use ($result, $stamp, $driver, $evidence, $read): Operation {
-            if(!in_array($op->state,['running','uncertain'],true)||($op->attempt['seal']??null)!=='sealed'){throw new \DomainException('Management readback no longer applicable.');}
+            if(!in_array($op->state,['running','uncertain'],true)||!$op->managementAttempt()?->sealed()){throw new \DomainException('Management readback no longer applicable.');}
             if ($stamp !== null && $l['stamp'] !== $stamp) { throw new \DomainException('Management changed during readback.'); }
             // After an expired write lease, a scheduled read may save newer records before this readback finishes.
             $newer = $evidence !== null && self::evidence($l['domain']) !== $evidence;
-            $facts = $result->facts(); $ack = $op->attempt['management_ack'] ?? [];
+            $facts = $result->facts(); $ack = $op->managementAttempt()?->ack ?? [];
             $email=$op->action==='auth_code_email'&&($ack['email_accepted']??null)===true&&($result->confirmed||$result->emailAccepted); $confirmed=$result->confirmed&&$op->action!=='auth_code_email';
             $ok = ($confirmed || $email) && ($op->action!=='contact_profile'||isset($ack['profile_id'])) && (!in_array($op->action,['privacy_purchase','privacy_renew'],true) || isset($ack['order_id']));
             if ($ok && $op->action === 'contact_profile') {
@@ -98,8 +98,8 @@ trait ManagementReadback
             // A newer saved inventory stays the record source: this older confirmed read keeps its history but ranks no higher than it.
             if ($newer && in_array($op->action,['dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'],true) && ($inventory=ObservationRecords::current($l['domain']))!==null) { $entry['sequence']=min($sequence,$inventory['sequence']); }
             $refused=$result->refused&&!$confirmed&&!$email;$terminal=$refused&&$op->funding_basis==='non_billable_management';
-            $recovery=$op->attempt['management_recovery']??null;
-            if(!$recovery&&count($op->attempt['management_reads'] ?? [])>=20){throw new \DomainException('Management read budget exhausted.');}
+            $recovery=$op->managementAttempt()?->recovery;
+            if(!$recovery&&count($op->managementAttempt()?->reads ?? [])>=20){throw new \DomainException('Management read budget exhausted.');}
             $proof = $recovery ? [...$entry, 'recovery_number'=>$recovery['number']] : $entry;
             $this->attempts->finish($op, $read, $proof, $refused, $ok ? 'succeeded' : ($terminal ? 'rejected' : null));
             Operations::apply($op, OperationEvent::Reply, [

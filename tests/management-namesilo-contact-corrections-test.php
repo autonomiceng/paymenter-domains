@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\ManagementProfiles;
 $original->update(['policy'=>[...$original->policy,'reconciliation'=>[...($original->policy['reconciliation']??[]),'observed_corrections'=>['contacts']]]]);
 for($round=0;$round<10;$round++){
     Cache::flush();$correction=\Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d,$management,$driver);
-    if($correction){($correction->attempt['seal']??null)==='sealed'?$management->reconcile($correction->id,$driver):$management->run($correction->id,$driver);}
+    if($correction){$correction->managementAttempt()?->sealed()?$management->reconcile($correction->id,$driver):$management->run($correction->id,$driver);}
 }
 same(4,count(array_filter($writes(),fn($v)=>$v[0]==='contactAdd')),'Exactly one isolated profile per frozen role');
 same(4,count(array_filter($writes(),fn($v)=>$v[0]==='contactDomainAssociate')),'Every frozen role associated once');

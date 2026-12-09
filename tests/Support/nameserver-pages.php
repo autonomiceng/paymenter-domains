@@ -45,7 +45,7 @@ $history=static function($d,$driver,string $why)use($submit,$management,$user,$s
             same(Transition::Applied, $writer->recordTerminal((int) $copy->id, $proof['outcome'], $proof['evidence']),
                 'Each history row has its own retirement proof');
         });
-        same('rejected',$copy->fresh()->state,$why);same($retired->attempt,$copy->fresh()->attempt,'History row preserves real retirement evidence');
+        same('rejected',$copy->fresh()->state,$why);same(managementEvidence($retired),managementEvidence($copy->fresh()),'History row preserves real retirement evidence');
     }
     same(101,$d->operations()->count(),'History exceeds the exact reconstruction bound');
     $after=nativeFinancialSnapshot($retired);

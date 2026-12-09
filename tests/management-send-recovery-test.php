@@ -42,12 +42,12 @@ $op=\Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d,$m
 same('auto_renew_off',$op->action,'Automatic correction uses the frozen authorization');
 $state->fault='GetRenew';$management->run($op->id,$driver);
 for($i=1;$i<20;$i++){ $delay=$i===1?60:min(21600,300*2**min(7,$i-2)); same([null,null,'management_read'],array_map(fn($s)=>\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now()->modify('+'.$s.' seconds'),true,true),[0,$delay-1,$delay]),'Management read reservation paces wakes');$management->reconcile($op->id,$driver);}
-$sealed=$op->fresh()->attempt;$funding=$op->fresh()->funding;$payload=$op->fresh()->payload;
+$sealed=managementEvidence($op->fresh());$funding=$op->fresh()->funding;$payload=$op->fresh()->payload;
 $clock->instant=$clock->now()->modify('+6 hours');$before=count($state->calls);
 $state->fault = '';
 same('uncertain', $management->reconcile($op->id,$driver)->state, 'Slow status read can leave the correction unconfirmed');
 same($before+2,count($state->calls),'Exhausted automatic correction still makes a slow status read');
-$lastRecoveryRead = $op->fresh()->attempt['management_recovery_read'];
+$lastRecoveryRead = $op->fresh()->managementAttempt()->recoveryRead;
 same([1, $op->operation_key], [$lastRecoveryRead['recovery_number'], $lastRecoveryRead['operation_key']],
     'The saved readback belongs to the first recovery of this operation');
 $state->fault = 'GetRenew';
@@ -60,8 +60,8 @@ $clock->instant=$clock->now()->modify('+15 minutes');$before=count($state->calls
 try{$staffRun($op);expect(false,'Outage must not be reported as Status checked');}
 catch(\Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused $e){expect(str_contains($e->getMessage(),'15 minutes'),'Failed staff read gives a plain retry step');}
 same($before+2,count($state->calls),'Spaced Check status performs a real read after the fast budget');
-$snapshot = $op->fresh()->attempt;
-same([2, $lastRecoveryRead], [$snapshot['management_recovery']['number'], $snapshot['management_recovery_read']],
+$snapshot = $op->fresh()->managementAttempt();
+same([2, $lastRecoveryRead], [$snapshot->recovery['number'], $snapshot->recoveryRead],
     'A failed reservation advances the count and keeps the last completed recovery read');
 $recoveryRows = DB::table(OperationSchema::EVIDENCE)->where('operation_id', $op->id)
     ->where('kind', ManagementEvidenceKind::ReserveRead->value)->where('outcome', 'recovery');
@@ -81,7 +81,7 @@ $state->during=static function()use($other,$op,$driver,$state):void{
     $before=count($state->calls);$other->reconcile($op->id,$driver);same($before,count($state->calls),'Concurrent tick cannot reserve another slow read');
 };
 same('succeeded',$management->reconcile($op->id,$driver)->state,'Automatic correction resolves alone when registrar reads recover');
-foreach($sealed as $field=>$value){if($field!=='management_read_at'){same($value,$op->fresh()->attempt[$field],'Recovery retains original sealed evidence');}}
+foreach($sealed as $field=>$value){if($field!=='readAt'){same($value,managementEvidence($op->fresh())[$field]??null,'Recovery retains original sealed evidence');}}
 same($funding,$op->fresh()->funding,'Read recovery retains all funding');same($payload,$op->fresh()->payload,'Read recovery retains frozen authorized details');
 same(1,count(array_filter($state->calls,fn($v)=>$v[0]==='SetRenew')),'Slow and staff recovery never resend the correction');
 same(true,ManagementEvidence::resolved($op->fresh(),$d->fresh()),'Recovered correction releases management and renewal blocker');
@@ -89,7 +89,7 @@ same('queued',$submit($d,$driver,'lock',['locked'=>false])->state,'Management ca
 // A completed first history remains immutable while a spaced staff read resolves it.
 [$d,$driver,$op]=$uncertain('bound-full-history-recovery');
 for($i=1;$i<20;$i++){$management->reconcile($op->id,$driver);}
-$history=$op->fresh()->attempt['management_reads'];$clock->instant=$clock->now()->modify('+15 minutes');$state->locked=false;
+$history=$op->fresh()->managementAttempt()->reads;$clock->instant=$clock->now()->modify('+15 minutes');$state->locked=false;
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\OwnerPorts::class,new \Paymenter\Extensions\Servers\Domains\Services\OwnerPorts(static fn()=>$driver));
 \Paymenter\Extensions\Servers\Domains\Services\ObservationSchema::install();
 $budget=new \Paymenter\Extensions\Servers\Domains\Services\AccountReadBudget($clock);
@@ -101,7 +101,7 @@ catch(\Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused $e){expe
 same($before,count($state->calls),'Recovery respects the normal account read budget');$budget->release($binding,$origin,$lease);
 $clock->instant=$clock->now()->modify('+15 minutes');$before=count($state->calls);$staffRun($op);
 same($before+2,count($state->calls),'Spaced staff check reads beyond a full completed history');
-same($history,$op->fresh()->attempt['management_reads'],'The first twenty completed reads stay immutable');
+same($history,$op->fresh()->managementAttempt()->reads,'The first twenty completed reads stay immutable');
 same('succeeded',$op->fresh()->state,'Staff read can settle the sealed request after the fast limit');
 same(true,ManagementEvidence::resolved($op->fresh(),$d->fresh()),'Latest recovery read supplies completion proof');
 commerceReject(fn()=>$op->fresh()->update(['state'=>'uncertain','completed_at'=>null]));

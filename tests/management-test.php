@@ -33,7 +33,7 @@ $stopped->update($acquisition);activeFixtureRepublish($fixturePorts,$fixtureCloc
 [$d,$driver]=$holding(placeholderComFixtureName('manage-unknown-placeholder.com'));$state->fault='SetRegLock';$op=$submit($d,$driver,'lock',['locked'=>false]);same('uncertain',$management->run($op->id,$driver)->state,'Malformed write and unmatched readback uncertain');$nativeBeforeReplay=nativeFinancialSnapshot($op);
 $calls=count($state->calls);$management->run($op->id,$driver);same($calls,count($state->calls),'Unknown send never replayed');
 same($nativeBeforeReplay,nativeFinancialSnapshot($op),'Unknown management replay preserves native/financial state');
-$state->fault='';$state->locked=false;same('succeeded',$management->reconcile($op->id,$driver)->state,'Explicit read-only reconciliation confirms');same(true,$op->fresh()->attempt['management_reads'][1]['confirmed'],'Reconcile appends confirming readback');same(1,count(array_filter($state->calls,fn($v)=>$v[0]==='SetRegLock')),'Reconciliation never repeats write');
+$state->fault='';$state->locked=false;same('succeeded',$management->reconcile($op->id,$driver)->state,'Explicit read-only reconciliation confirms');same(true,$op->fresh()->managementAttempt()->reads[1]['confirmed'],'Reconcile appends confirming readback');same(1,count(array_filter($state->calls,fn($v)=>$v[0]==='SetRegLock')),'Reconciliation never repeats write');
 $ledger = \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::sealed(
     (int) $op->id, \Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::management());
 expect($ledger !== null && $ledger->readToken === null, 'Management keeps the original sealed step and releases its read claim');

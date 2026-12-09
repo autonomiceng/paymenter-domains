@@ -19,7 +19,7 @@ $page=static fn($op)=>Livewire::actingAs($staff)->test(ViewOperation::class,['re
 [$d,$driver]=$holding(placeholderComFixtureName('outcome-free-placeholder.com'));$state->apply=false;
 $op=$submit($d,$driver,'lock',['locked'=>false]);same('uncertain',$management->run($op->id,$driver)->state,'The free change is unconfirmed');
 ObligationAlerts::record($d->fresh(),'operation_review',time(),(int)$op->id);
-$calls=count($state->calls);$attempt=$op->fresh()->attempt;$observation=$d->fresh()->observation;$note='Enom support found no lock change';
+$calls=count($state->calls);$attempt=managementEvidence($op->fresh());$observation=$d->fresh()->observation;$note='Enom support found no lock change';
 // The notice names Mark as failed only to staff who may use it.
 $notice=static function($page):string{$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$page->html());
     return implode(' ',array_map(fn($n)=>$n->textContent,iterator_to_array((new DOMXPath($dom))->query('//*[@data-domains-row="notice"]'))));};
@@ -34,7 +34,7 @@ $page($op)->assertActionVisible('mark_failed')
 $after=$op->fresh();
 same(['rejected',ManagementEvidence::STAFF_FAILED],[$after->state,$after->safe_code],'Staff record a final failed result');
 same($calls,count($state->calls),'Marking as failed sends nothing to the registrar');
-foreach($attempt as $field=>$value){same($value,$after->attempt[$field],'The original send evidence is kept');}
+foreach($attempt as $field=>$value){same($value,managementEvidence($after)[$field]??null,'The original send evidence is kept');}
 same($observation,$d->fresh()->observation,'The domain keeps what normal reads saved');
 $history=$after->policy['staff_actions'];$audit=end($history);
 same(['mark_failed','completed',$staff->id,$note],[$audit['action'],$audit['phase'],$audit['actor_id'],$audit['reason']],'History keeps who and the note');

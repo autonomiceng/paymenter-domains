@@ -44,7 +44,6 @@ Cache::flush(); [$engine, $writer] = $compose($b); $state->price = '8.01'; $writ
 same('held', $engine->run($op->id, $writer)->state, 'Two-year quote above saved ceiling is held');
 same('renewal_cost_overrun', $op->fresh()->safe_code, 'Over-limit reason retained');
 same($writes, $state->writes, 'No send above the saved limit');
-same([], (array) $op->fresh()->attempt, 'Over-limit debt remains unsealed');
 
 // A captured incurred charge stays held, whether it exceeds only the quote or also the staff cap.
 $staff = commerceUser();
@@ -99,7 +98,6 @@ foreach (['changed' => ['20.00', 'actual_charge_changed'], 'overrun' => ['16.00'
     same('Check status', $page->instance()->getAction('resume_reads')->getLabel(), 'Visible Check status uses the audited resume path');
     $page->callAction('resume_reads')->assertNotified('Status checks restarted')->assertSee('Status checks restarted');
     same($calls, count($state->calls), 'Staff click schedules the existing bounded read without inline provider I/O');
-    same($fresh->attempt, $held->fresh()->attempt, 'Audited resume retains the sealed attempt and captured proof');
     same(1, count($held->fresh()->policy['staff_actions']), 'Explicit read resume is audited once');
     same(['resume_reads', $staff->id], [$held->fresh()->policy['staff_actions'][0]['action'], $held->fresh()->policy['staff_actions'][0]['actor_id']], 'Real staff dispatch records the actor and resume action');
     same(['uncertain', $reason, true], [$held->fresh()->state, $held->fresh()->safe_code, $compDomain->fresh()->renewal_policy['automatic_spend_paused']], 'Staff resume retains the financial hold and spending pause');

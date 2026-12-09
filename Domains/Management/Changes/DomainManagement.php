@@ -51,7 +51,7 @@ final class DomainManagement
         if (Operations::claimEnded($op, $this->clock->now())) {
             return $this->recoverAttempt($seed, $id, expire: true);
         }
-        if (!in_array($op->state, ['queued', 'awaiting_payment'], true) || (($op->attempt ?? []) !== []&&!ManagementEvidence::retryable($op))) { return $op; }
+        if (!in_array($op->state, ['queued', 'awaiting_payment'], true) || ($op->managementAttempt()?->recorded() && !ManagementEvidence::retryable($op))) { return $op; }
         if ($op->funding_basis === 'paid_invoice' && InvoiceMoney::status($op->invoice_id) !== 'paid') { return $op; }
         $token = $read = null;
         try {
@@ -60,7 +60,7 @@ final class DomainManagement
                 if (!$this->accepted || $this->intervalSeconds < 25 || $this->intervalSeconds > 86400) { throw new \DomainException('Management acceptance required.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
                 if (!ManagementEvidence::retryable($op) && ($op->payload??[]) !== ($op->policy['management']['input']??null)) { throw new \DomainException('Management desired state changed.'); }
-                if ((($op->attempt ?? []) !== []&&!ManagementEvidence::retryable($op)) || !in_array($op->state, ['queued', 'awaiting_payment'], true)) { throw new \DomainException('Management attempt already exists.'); }
+                if (($op->managementAttempt()?->recorded() && !ManagementEvidence::retryable($op)) || !in_array($op->state, ['queued', 'awaiting_payment'], true)) { throw new \DomainException('Management attempt already exists.'); }
                 if ($op->funding_basis === 'paid_invoice') { RefundPayment::requireCurrent($op, $l,spending:true); $this->noInflight($op); }
                 if(Cache::has('domains-write-slot:'.$op->account_fingerprint)){throw new WriteHeld('write_rate_limited');}
                 $now = $this->clock->now(); $until = $now->modify('+360 seconds');
@@ -74,7 +74,7 @@ final class DomainManagement
             $records = $driver->preparedRecords();
             [$r, $stamp, $evidence] = $this->locked($seed, $id, $driver, function ($l, $op) use ($prepared, $driver, $stamp, $records): array {
                 if ($l['stamp'] !== $stamp) { throw new \DomainException('Management authority changed during preparation.'); }
-                if ($op->state !== 'running' || ($op->attempt['seal'] ?? null) !== 'absent') { throw new \DomainException('Management claim changed.'); }
+                if ($op->state !== 'running' || !$op->managementAttempt()?->unsealed()) { throw new \DomainException('Management claim changed.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action); $this->features->requireManagement();
                 $this->noInflight($op);
                 $driver->requireFrozen($op->action, $op->policy['management']['input'] ?? null, $prepared);
@@ -104,10 +104,10 @@ final class DomainManagement
                 if ($facts?->reading($this->clock->now())) { return $op; }
                 if ($facts?->current && !$facts->sealed()) { $this->attempts->stop($op, $facts->token); }
                 Operations::apply($op, OperationEvent::Expire, ['safe_code'=>'management_unconfirmed', ...($facts ? [] : ['lease_expires_at'=>null])],
-                    ($op->attempt['seal']??null)==='sealed'?'uncertain':'held');
+                    $facts?->sealed() ? 'uncertain' : 'held');
                 ManagementEvidence::finishExhausted($op, $this->clock->now());
             } elseif (!$expire && ManagementEvidence::recoverable($op)) {
-                $history = $op->attempt['management_deferrals'] ?? [];
+                $history = $op->managementAttempt()->deferrals;
                 $last = $history ? new \DateTimeImmutable(end($history)) : $op->started_at;
                 if ($last && $last <= $this->clock->now()->modify('-15 minutes')) {
                     $this->attempts->restoreDeferred($op);
@@ -137,7 +137,7 @@ final class DomainManagement
             }
 
             $defer = !$sealed && ($error instanceof ReadDeferred || $error instanceof WriteHeld && $error->reason === 'write_rate_limited')
-                && count($op->attempt['management_deferrals'] ?? []) < 5;
+                && count($op->managementAttempt()?->deferrals ?? []) < ManagementEvidence::DEFERRAL_LIMIT;
             $this->attempts->stop($op, $token, $defer);
             Operations::apply($op, OperationEvent::Reply, ['safe_code'=>$defer ? 'management_deferred' : 'management_unconfirmed'],
                 $sealed ? 'uncertain' : ($defer ? 'queued' : 'held'));
@@ -152,9 +152,9 @@ final class DomainManagement
         $read = $this->locked($g->seed, $g->operationId, $driver, function ($l, $op) use ($g, $ctx, $r, $driver): ReadToken {
             $this->features->requireManagement(); $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
             if (!$this->accepted || $l['stamp'] !== $g->stamp || $ctx->deadline < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')
-                || $op->state !== 'running' || ($op->attempt['seal'] ?? null) !== 'absent') { throw new \DomainException('Management authority changed.'); }
+                || $op->state !== 'running' || !$op->managementAttempt()?->unsealed()) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
-            if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->attempt['dispatch_attempted_at']??null;if($peer->id!==$op->id&&$peer->action===$op->action&&is_string($at)&&new \DateTimeImmutable($at)>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
+            if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
             if(!Cache::add('domains-write-slot:'.$op->account_fingerprint,true,$this->intervalSeconds)){throw new WriteHeld('write_rate_limited');}
             return $this->attempts->seal($op, $g->attempt, $ctx, $funding);
@@ -166,7 +166,7 @@ final class DomainManagement
         $g=$this->receiptGrant;
         if (!$g?->read || !$g->matches($r, $ctx, $driver)){throw new \DomainException('No live acknowledgement grant.');}
         $this->locked($g->seed, $g->operationId, $driver,function($l,$op)use($facts,$g):void{
-            if(!in_array($op->state,['running','uncertain'],true)||($op->attempt['seal']??null)!=='sealed'||array_key_exists('management_ack',$op->attempt)){throw new \DomainException('Acknowledgement unavailable.');}
+            if(!in_array($op->state,['running','uncertain'],true)||!$op->managementAttempt()?->sealed()||$op->managementAttempt()->ack!==[]){throw new \DomainException('Acknowledgement unavailable.');}
             $valid=$op->action==='auth_code_email' ? $facts===['email_accepted'=>true] : in_array($op->action,['privacy_purchase','privacy_renew'],true)&&count($facts)===1&&is_string($facts['order_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['order_id']);
             // NameSilo is the only accepted durable profile creator; no generic inventory acknowledgement.
             if($op->action==='contact_profile'&&$op->registrar_key==='namesilo'){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
@@ -176,7 +176,7 @@ final class DomainManagement
         }, authorize: false);
     }
     private function descriptor(Operation $op, array $l): ManagementRequest
-    { return new ManagementRequest(AccountBindings::binding($l['account']), $op->operation_key, $l['domain']->domain, $op->action, $op->payload ?? [], $l['domain']->provider_domain_id,$op->attempt['management_ack']['order_id']??null,$op->attempt['management_ack']['profile_id']??null, (int) $l['domain']->id, ManagementSequence::context($op,$l)); }
+    { return new ManagementRequest(AccountBindings::binding($l['account']), $op->operation_key, $l['domain']->domain, $op->action, $op->payload ?? [], $l['domain']->provider_domain_id,$op->managementAttempt()?->ack['order_id']??null,$op->managementAttempt()?->ack['profile_id']??null, (int) $l['domain']->id, ManagementSequence::context($op,$l)); }
     private function locked(Domain $seed, int $id, ManagementProtocol $driver, \Closure $use, bool $authorize = true): mixed
     {
         return FreshTransaction::run(function () use ($seed, $id, $driver, $use, $authorize): mixed {
@@ -220,7 +220,7 @@ final class DomainManagement
     private const BESIDE_EMAIL=['nameservers','dns','srv','ds_add','ds_delete','glue_add','glue_update','glue_delete'];
     /** A sent auth code email whose acceptance is unknown. It is never resent or marked sent; it only stops holding unrelated changes. */
     private static function unconfirmedEmail(Operation $op): bool
-    { return $op->action==='auth_code_email'&&$op->state==='uncertain'&&($op->attempt['seal']??null)==='sealed'; }
+    { return $op->action==='auth_code_email'&&$op->state==='uncertain'&&($op->managementAttempt()?->sealed()??false); }
     /** An open renewal with nothing recorded on its attempt rows holds no registrar change; rows that no longer read hold it. */
     private static function renewalUntouched(Operation $op): bool
     { try { return RenewalAttempt::of($op)->untouched(); } catch (\Illuminate\Contracts\Encryption\DecryptException) { return false; } }

@@ -51,10 +51,10 @@ DB::listen(static function ($query) use (&$waiting, &$wait, $clock): void {
 });
 $noSend = static function ($op, array $money) use ($nativeMoney, $state): void {
     $op->refresh(); same('held', $op->state, 'Deadline refusal holds claimed management');
-    same('absent', $op->attempt['seal'], 'Deadline refusal precedes seal');
-    same('definitely_unsent', $op->attempt['send_state'], 'Deadline refusal preserves unsent proof');
+    same(false,$op->managementAttempt()->sealed(), 'Deadline refusal precedes seal');
+    same('definitely_unsent',$op->managementAttempt()->sendState()?->value, 'Deadline refusal preserves unsent proof');
     same(null, $op->provider_order_id, 'No order proof on refusal');
-    expect(!isset($op->attempt['management_ack']) && !array_key_exists('execution', $op->attempt), 'No execution acknowledgement on refusal');
+    expect(($op->managementAttempt()?->ack ?? []) === [], 'No execution acknowledgement on refusal');
     same([], array_values(array_filter(array_column($state->calls, 0), fn ($c) => !str_starts_with($c, 'Get'))), 'No physical write');
     same($money, $nativeMoney(), 'Native finance unchanged on refusal');
 };
@@ -111,7 +111,7 @@ $state->afterWrite = static function () use ($clock, $state): void {
 };
 $result = $management->run($op->id, $driver, RequestOrigin::Background);
 same('uncertain', $result->state, 'Incomplete late readback never confirms purchase');
-same('7001', $result->attempt['management_ack']['order_id'], 'Timely final write response ID retained');
+same('7001', $result->managementAttempt()?->ack['order_id'], 'Timely final write response ID retained');
 same(['GetDomainInfo','GetWPPSInfo','GetBalance','PurchaseServices','GetDomainInfo'], array_column($state->calls, 0), 'Second physical readback blocked after shared cap');
 same($money, $nativeMoney(), 'Paid readback does not change native finance');
 

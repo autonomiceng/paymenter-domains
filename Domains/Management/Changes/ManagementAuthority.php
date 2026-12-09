@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{Money, RequestContext, SendState}
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, OperationWriter, ReadToken, SealTerms, StepKey, Transition, WireOutcome, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
-use Paymenter\Extensions\Servers\Domains\Services\{ManagementReadRecovery, StaffReviewRefused};
+use Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused;
 
 /** Called after the holding and operation locks, with the feature's binding, owner and native funding checked. */
 final readonly class ManagementAuthority
@@ -89,8 +89,7 @@ final readonly class ManagementAuthority
 
     public function reserve(Operation $op, \DateTimeImmutable $until, bool $reviewed): ?ReadToken
     {
-        $attempt = $op->attempt;
-        $mode = $this->readMode($attempt, $reviewed);
+        $mode = $this->readMode($op->managementAttempt(), $reviewed);
         if ($mode === null) { return null; }
         if ($reviewed) { self::requireReview($op); }
         $token = $this->retainedToken($op);
@@ -99,19 +98,16 @@ final readonly class ManagementAuthority
         return $read instanceof ReadToken ? $read : null;
     }
 
-    private function readMode(array $a, bool $reviewed): ?string
+    private function readMode(?ManagementAttempt $a, bool $reviewed): ?string
     {
-        if (ManagementReadRecovery::exhausted($a)) {
-            $next = ManagementReadRecovery::last($a)?->modify($reviewed ? '+15 minutes' : '+6 hours');
+        if ($a?->readsExhausted()) {
+            $next = $a->lastRead()?->modify($reviewed ? '+15 minutes' : '+6 hours');
             if (!$next || $next <= $this->clock->now()) { return 'recovery'; }
             if ($reviewed) { throw new StaffReviewRefused('A status check was requested recently. Try again at '.StaffTime::at($next->getTimestamp()).'. Automatic checks continue.'); }
             return null;
         }
-        if (array_key_exists('management_observation_attempts', $a)) {
-            $count = $a['management_observation_attempts'];
-            return is_int($count) && $count >= 1 && $count < 20 ? 'ordinary' : null;
-        }
-        return null;
+        $count = $a?->observations;
+        return $count !== null && $count >= 1 && $count < 20 ? 'ordinary' : null;
     }
 
     private static function requireReview(Operation $op): void

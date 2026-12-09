@@ -69,21 +69,20 @@ final class RequestFacts
             if ($acquisition?->sealed() && $acquisition->hasOriginalClaim() && $acquisition->sealFunding()===null) {
                 throw new \DomainException('Acquisition seal funding unavailable.');
             }
-            $a=$purchase?[]:$op->attempt??[];
             $p=$op->policy??[]; $f=$op->funding??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
             $untouched=match (true) {
                 $r!==null => $r->untouched(),
                 $purchase => $acquisition?->untouched()??true,
-                default => $a===[],
+                default => !$op->managementAttempt()?->recorded(),
             };
             if($op->state==='held'&&$op->safe_code===ContactProfileHold::CODE
                 &&($blocked=ContactProfileHold::releaseBlocked($op))!==null){
                 $out['contact_recovery']=$blocked;
             }
             if ($grants->metadata) {
-                $failure=$r?$r->sendFailure():($purchase?$acquisition?->sendFailure():$a['send_failure']??null);
+                $failure=$r?$r->sendFailure():$acquisition?->sendFailure();
                 if ($words=SendFailure::words($failure)) { $out['send_failure']=$words; }
-                if ($reply=RegistrarReply::fromArray($purchase?$acquisition?->registrarReply():$a['evidence']['registrarReply']??null)) {
+                if ($reply=RegistrarReply::fromArray($acquisition?->registrarReply())) {
                     $out['registrar_reply']=$reply->words();
                 }
             }
@@ -164,7 +163,7 @@ final class RequestFacts
             $unsent=$op->state==='held'&&in_array($op->safe_code,['acquisition_definitely_unsent','management_definitely_unsent','renewal_definitely_unsent'],true);
             $unknown=!$unsent&&!in_array($op->state,RequestStatus::FINISHED,true) && ($op->state==='uncertain' || ($r ? $r->replyRecord()===ExecutionRecord::RecordedNull || $r->sealed()
                 : ($purchase ? $acquisition?->sealed() && $acquisition->hasOriginalClaim()
-                    : (array_key_exists('execution',$a) && $a['execution']===null) || ($a['seal']??null)==='sealed')));
+                    : $op->managementAttempt()?->sealed())));
             $out['outcome']=$unknown ? PaidUncertainty::title($op) : null;
             if ($grants->costs) {
                 $c=$op->cost??[];

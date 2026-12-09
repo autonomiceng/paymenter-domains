@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
@@ -15,62 +16,56 @@ final class ManagementEvidence
     public static function staffFailed(Operation $op): bool
     {
         return $op->state==='rejected'&&$op->safe_code===self::STAFF_FAILED&&$op->funding_basis==='non_billable_management'&&$op->invoice_id===null
-            &&$op->completed_at!==null&&($op->attempt['seal']??null)==='sealed'&&isset($op->attempt['management_staff_outcome']);
+            &&$op->completed_at!==null&&($m=$op->managementAttempt())?->sealed()&&$m->staffOutcome!==null;
     }
     public static function resolved(Operation $op,Domain $d): bool
     {
-        $p=$op->policy['management']??null;$r=ManagementReadRecovery::latest($op);
+        $p=$op->policy['management']??null;$r=ManagementReadRecovery::latest($op);$m=$op->managementAttempt();
         if(!$p||$op->domain_id!==$d->id||$op->service_id!==$d->service_id||$op->server_id!==$d->server_id||$op->registrar_key!==$d->registrar_key
             ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation){return false;}
         if(self::idle($op)||self::staffFailed($op)){return true;}
-        if($op->state==='rejected'&&$op->funding_basis==='non_billable_management'&&$op->completed_at!==null&&($op->attempt['seal']??null)==='sealed'&&($op->attempt['management_refusal']??null)===['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'action'=>$op->action]){return true;}
+        if($op->state==='rejected'&&$op->funding_basis==='non_billable_management'&&$op->completed_at!==null&&$m?->sealed()&&$m->refusal===['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'action'=>$op->action]){return true;}
         if($op->state==='rejected'&&isset($op->funding['refund'])){try{RefundProof::requireUnsent($op,$d);return true;}catch(\Throwable){return false;}}
-        return $op->state==='succeeded'&&$op->completed_at!==null&&($op->attempt['seal']??null)==='sealed'
+        return $op->state==='succeeded'&&$op->completed_at!==null&&$m?->sealed()
             &&($r['operation_key']??null)===$op->operation_key&&($r['generation']??null)===$op->authority_generation&&($r['action']??null)===$op->action
             &&(($r['confirmed']??null)===true||$op->action==='auth_code_email'&&($r['email_accepted']??null)===true)
-            &&($op->action!=='auth_code_email'||($op->attempt['management_ack']['email_accepted']??null)===true)
-            &&($op->action!=='contact_profile'||isset($op->attempt['management_ack']['profile_id']))
-            &&(!in_array($op->action,['privacy_purchase','privacy_renew'],true)||isset($op->attempt['management_ack']['order_id']));
+            &&($op->action!=='auth_code_email'||($m->ack['email_accepted']??null)===true)
+            &&($op->action!=='contact_profile'||isset($m->ack['profile_id']))
+            &&(!in_array($op->action,['privacy_purchase','privacy_renew'],true)||isset($m->ack['order_id']));
     }
     /** No dispatch authority: unsent management debt never blocks the domain's renewal. */
     public static function idle(Operation $op): bool
     {
-        $a=$op->attempt??[];if(!self::deferrals($a)){return false;}
-        if (($a['management_unsent'] ?? false) === true) {
-            // Retirement can project the original refusal without creating an attempt row.
-            $sendState = $op->managementAttempt()?->facts ? 'definitely_unsent' : 'possibly_sent';
+        $m=$op->managementAttempt();
+        if(count($m?->deferrals??[])>self::DEFERRAL_LIMIT){return false;}
+        $closed=in_array($op->state,['held','rejected'],true)&&$op->provider_order_id===null;
+        if ($m?->unsent) {
             return $op->registrar_key === 'namesilo' && isset($op->policy['management']) && $op->funding_basis === 'non_billable_management'
-                && in_array($op->state, ['held', 'rejected'], true) && ($a['seal'] ?? null) === 'sealed' && ($a['send_state'] ?? null) === $sendState
-                && isset($a['management_claim'], $a['dispatch_attempted_at']) && $op->provider_order_id === null
-                && !array_key_exists('management_reads', $a) && !array_key_exists('management_ack', $a);
+                && $closed && $m->sealed() && $m->sendState() === SendState::DefinitelyUnsent && $m->reads === [] && $m->ack === [];
         }
-        if(($a['management_test_unsent']??false)===true){return isset($op->policy['management'])&&$op->funding_basis==='non_billable_management'
-            &&in_array($op->state,['held','rejected'],true)&&($a['seal']??null)==='sealed'&&($a['send_state']??null)==='definitely_unsent'
-            &&$op->provider_order_id===null&&!array_key_exists('management_reads',$a)&&!array_key_exists('management_ack',$a);}
-        if(isset($a['management_claim'])&&(!is_string($a['management_claim'])||!preg_match('/^[a-f0-9]{32}$/D',$a['management_claim'])||$op->started_at===null)){return false;}
+        if($m?->testUnsent){return isset($op->policy['management'])&&$op->funding_basis==='non_billable_management'
+            &&$closed&&$m->sealed()&&$m->sendState()===SendState::DefinitelyUnsent&&$m->reads===[]&&$m->ack===[];}
+        if($m?->claimed()&&$op->started_at===null){return false;}
         return isset($op->policy['management'])&&in_array($op->state,['queued','awaiting_payment','held','rejected'],true)
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_key_exists('seal',$op->funding??[])
-            &&($a===[]||(($a['seal']??null)==='absent'&&($a['send_state']??null)==='definitely_unsent'
-                &&!array_diff(array_keys($a),['seal','send_state','management_claim','management_terminal','management_deferrals'])));
+            &&(!$m?->recorded()||($m->unsealed()&&$m->sendState()===SendState::DefinitelyUnsent&&$m->preparationOnly()));
     }
     /** What a stopped or ended change did at the registrar, the one line staff and customers read. Null when the result really is unknown. */
     public static function outcome(Operation $op): ?string
     {
         if($op->safe_code==='management_provider_refused'){return $op->action==='nameservers'?RequestStatus::NAMESERVERS_REFUSED:RequestStatus::REFUSED;}
         if(!in_array($op->state,['held','rejected'],true)){return null;}
-        try{$unsent=self::idle($op)||$op->state==='rejected'&&($op->attempt['send_state']??null)==='definitely_unsent';}catch(\Throwable){$unsent=false;}
+        try{$unsent=self::idle($op)||$op->state==='rejected'&&$op->managementAttempt()?->sendState()===SendState::DefinitelyUnsent;}catch(\Throwable){$unsent=false;}
         return $unsent?RequestStatus::UNSENT:($op->state==='rejected'?RequestStatus::NOT_MADE:null);
     }
     public static function recoverable(Operation $op): bool
     {return $op->state==='held'&&$op->safe_code==='management_unconfirmed'&&self::idle($op)
-        &&($op->attempt['seal']??null)==='absent'&&isset($op->attempt['management_claim'])
-        &&count($op->attempt['management_deferrals']??[])<self::DEFERRAL_LIMIT&&!isset($op->funding['refund']);}
+        &&self::preparing($op)&&count($op->managementAttempt()->deferrals)<self::DEFERRAL_LIMIT&&!isset($op->funding['refund']);}
     /** Only exhausted, definitely-unsent, nonbillable preparation can close without a registrar result. */
     public static function finishExhausted(Operation $op, \DateTimeImmutable $now): void
     {
         if($op->state==='held' && $op->safe_code==='management_unconfirmed' && $op->funding_basis==='non_billable_management'
-            && self::idle($op) && ($op->attempt['seal']??null)==='absent' && isset($op->attempt['management_claim'])
-            && count($op->attempt['management_deferrals']??[])===5){
+            && self::idle($op) && self::preparing($op) && count($op->managementAttempt()->deferrals)===self::DEFERRAL_LIMIT){
             Operations::apply($op, OperationEvent::Close, ['safe_code'=>'management_preparation_failed','completed_at'=>$now,...($op->managementAttempt() ? [] : ['lease_expires_at'=>null])]);
         }
     }
@@ -78,13 +73,15 @@ final class ManagementEvidence
     public static function exhausted(Operation $op): bool
     {
         return $op->state==='rejected' && $op->safe_code==='management_preparation_failed' && $op->funding_basis==='non_billable_management'
-            && self::idle($op) && ($op->attempt['seal']??null)==='absent' && isset($op->attempt['management_claim'])
-            && count($op->attempt['management_deferrals']??[])===5 && !isset($op->attempt['management_terminal']);
+            && self::idle($op) && self::preparing($op) && count($op->managementAttempt()->deferrals)===self::DEFERRAL_LIMIT
+            && $op->managementAttempt()->terminal===null;
     }
-    public static function deferrals(array $a): bool
-    { $h=array_key_exists('management_deferrals',$a)?$a['management_deferrals']:[];return is_array($h)&&array_is_list($h)&&count($h)<=5&&!array_filter($h,fn($v)=>!is_string($v)||!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/D',$v)); }
     public static function retryable(Operation $op): bool
-    { return $op->state==='queued'&&$op->safe_code==='management_deferred'&&self::idle($op)&&isset($op->attempt['management_claim'])&&count($op->attempt['management_deferrals']??[])>0&&count($op->attempt['management_deferrals'])<=5; }
+    { return $op->state==='queued'&&$op->safe_code==='management_deferred'&&self::idle($op)&&self::preparing($op)
+        &&$op->managementAttempt()->deferrals!==[]; }
+    /** A claimed, unsealed preparation try. */
+    private static function preparing(Operation $op): bool
+    { $m=$op->managementAttempt();return $m!==null&&$m->claimed()&&$m->unsealed(); }
     public static function guard(Operation $op): void
     {
         if ($op->getRawOriginal('state') === 'succeeded' && $op->isDirty(['state', 'completed_at']) && $op->managementAttempt()) {

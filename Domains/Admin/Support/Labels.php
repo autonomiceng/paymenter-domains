@@ -38,7 +38,7 @@ final class Labels
             return 'The registrar didn’t accept these nameservers. Check them or contact support.';
         }
         if ($op->safe_code==='management_retired') {
-            $actor=$op->attempt['management_terminal']['actor_id']??null;
+            $actor=$op->managementAttempt()?->terminal['actor_id']??null;
             return $actor===null ? 'Cancelled' : 'Cancelled by '.((int)$actor===(int)$op->domain->user_id?'customer':'staff');
         }
         if($op->action==='renew'&&$op->state==='succeeded'){

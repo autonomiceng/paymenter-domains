@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, RenewalAccepta
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 $op=$prepare('full'); $r=$reconcile->run($op->id); $completed=$r;
 same('succeeded',$r->state,'Exact status, Active, flags, unique charge and full added year complete');
-same([true, null], [$r->acquisitionAttemptFacts()->purchaseEvidence->transferSeenCompleted, $r->attempt['evidence']['transferReference'] ?? null],
+same(true, $r->acquisitionAttemptFacts()->purchaseEvidence->transferSeenCompleted,
     'NameSilo completion is retained without inventing a transfer reference');
 same('7.00',$r->cost['actual']['amount'],'Original transfer charge committed'); same('9001',$r->provider_order_id,'History ID retained without invented original ID');
 same('2028-01-01',$r->domain->provider_expires_at->format('Y-m-d'),'Full year from immutable baseline'); same(1,$r->domain->confirmed_revision,'Revision committed');

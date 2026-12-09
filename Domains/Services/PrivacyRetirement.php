@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{Invoice,InvoiceItem};
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 /** Exact owner retirement of an unattempted privacy charge. Historical markers stay in review. */
 final class PrivacyRetirement
@@ -21,7 +22,7 @@ final class PrivacyRetirement
     public static function safe(Operation $op,Domain $d): bool
     {
         try {
-            $a=$op->attempt??[];$p=$op->policy??[];$m=$p['management']??[];$line=$p['privacy']['issued_line']??null;
+            $a=$op->managementAttempt();$p=$op->policy??[];$m=$p['management']??[];$line=$p['privacy']['issued_line']??null;
             if(!in_array($op->action,['privacy_purchase','privacy_renew'],true)||$op->state!=='rejected'||$op->safe_code!=='management_retired'
                 ||$op->domain_id!==$d->id||$op->service_id!==$d->service_id||$op->server_id!==$d->server_id||$op->registrar_key!==$d->registrar_key
                 ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation<1||$op->authority_generation!==$d->authority_generation
@@ -34,22 +35,19 @@ final class PrivacyRetirement
                 ||array_diff(array_keys($p['privacy']??[]),['user_id','order_id','product_id','annual_plan_id','due','base','retail','issued_line'])
                 ||($m['actor_id']??null)!==(int)$d->user_id||(int)$op->authorized_by!==(int)$d->user_id
                 ||($m['reason']??null)!=='owner_request'||($m['generation']??null)!==$op->authority_generation
-                ||($a['seal']??null)!=='absent'||($a['send_state']??null)!=='definitely_unsent'
-                ||array_diff(array_keys($a),['seal','send_state','management_terminal','management_claim','management_deferrals'])){return false;}
+                ||!$a?->unsealed()||$a->sendState()!==SendState::DefinitelyUnsent||!$a->preparationOnly()){return false;}
             $at=$op->completed_at->toDateTimeImmutable();$issued=self::instant($m['at']??null);
-            if(!$issued||$issued>$at||($a['management_terminal']??null)!==self::terminal($op,$d,(int)$d->user_id,$at)
+            if(!$issued||$issued>$at||$a->terminal!==self::terminal($op,$d,(int)$d->user_id,$at)
                 ||!is_array($line)||array_keys($line)!==['invoice_id','invoice_item_id','description','quantity','price','reference_type','reference_id']
                 ||$line['invoice_id']!==$op->invoice_id||$line['invoice_item_id']!==$op->invoice_item_id
                 ||!is_string($line['description'])||$line['description']===''||$line['quantity']!=='1'||$line['price']!==$op->amount
                 ||$line['reference_type']!==null||$line['reference_id']!==null){return false;}
-            if(array_key_exists('management_claim',$a)){
-                if(!is_string($a['management_claim'])||!preg_match('/^[a-f0-9]{32}$/D',$a['management_claim'])||!$op->started_at
-                    ||$op->started_at<$issued||$op->started_at>$at){return false;}
-            }elseif($op->started_at!==null||array_key_exists('management_deferrals',$a)){return false;}
-            if(!ManagementEvidence::deferrals($a)){return false;}
-            if(array_key_exists('management_deferrals',$a)&&$a['management_deferrals']===[]){return false;}
+            if($a->claimed()){
+                if(!$op->started_at||$op->started_at<$issued||$op->started_at>$at){return false;}
+            }elseif($op->started_at!==null||$a->deferrals!==[]){return false;}
+            if(count($a->deferrals)>ManagementEvidence::DEFERRAL_LIMIT){return false;}
             $last=$issued;
-            foreach($a['management_deferrals']??[] as $value){$date=self::instant($value);if(!$date||$date<$last||$date>$at){return false;}$last=$date;}
+            foreach($a->deferrals as $value){$date=self::instant($value);if(!$date||$date<$last||$date>$at){return false;}$last=$date;}
             return true;
         }catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
     }

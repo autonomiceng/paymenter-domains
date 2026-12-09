@@ -43,7 +43,7 @@ $children=$d->operations()->where('action','dns')->orderBy('id')->get();same(2,$
 $wire->fault='lost';$management->run($op->id,$driver);same(['dnsUpdateRecord'],$wire->writes,'Lost update is sent only once');
 $wire->fault='';$ms->route='apibatch';$driver=new DnsManagement($binding,$dnsExchange);$management->run($op->id,$driver);
 same('succeeded',$children->first()->fresh()->state,'Unique new ID readback recovers the update without its response');same(['dnsUpdateRecord'],$wire->writes,'Recovery only reads');
-$proof=$children->first()->fresh()->attempt['management_reads'];$latest=end($proof);same('made1',$latest['facts']['sequence_preimage']['records'][1]['record_id'],'Replacement ID is durably retained for remaining preimage');
+$proof=$children->first()->fresh()->managementAttempt()->reads;$latest=end($proof);same('made1',$latest['facts']['sequence_preimage']['records'][1]['record_id'],'Replacement ID is durably retained for remaining preimage');
 $ms->route='api';Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Verified predecessor permits the separately granted add');
 same(['dnsUpdateRecord','dnsAddRecord'],$wire->writes,'Exactly one provider mutation per delta');
 expect(in_array($caa,$wire->records,true),'Unsupported CAA row and TTL remain unchanged');same(3,count($wire->records),'Only one requested TXT is added');
@@ -73,14 +73,14 @@ foreach (['first','partial'] as $scenario) {
     $driver=$refusal();$op=$submit($d,$driver,'dns',['records'=>[$want,$add]]);$ms->route='apibatch';
     if($partial){$management->run($op->id,$driver,RequestOrigin::Background);Cache::flush();}
     $wire->fault='prewire';$management->run($op->id,$driver,RequestOrigin::Background);
-    $stuck=$d->operations()->where('action','dns')->where('safe_code','management_definitely_unsent')->sole();$evidence=$stuck->attempt;
+    $stuck=$d->operations()->where('action','dns')->where('safe_code','management_definitely_unsent')->sole();$evidence=managementEvidence($stuck);
     same('sealed',$evidence['seal'],'Unconsumed child retains its original seal');
     expect(!ManagementProgress::for($d)['dns']['pending'],'Proven-unsent child restores the existing save control');
     $wire->fault='';$ms->route='api';$driver=new DnsManagement($binding,$dnsExchange);Cache::flush();
     $desired=$partial?[$wire->records[0],$add]:[$want,$add];$fresh=$submit($d,$driver,'dns',['records'=>$desired]);
     expect($fresh->id!==$op->id,'Ordinary fresh save replaces the proven-unsent sequence');
     same('rejected',$stuck->fresh()->state,'Proven-unsent child closes locally');
-    same($evidence,array_diff_key($stuck->fresh()->attempt,['management_terminal'=>true]),'Closing preserves every seal and reservation proof byte');
+    same($evidence,array_diff_key(managementEvidence($stuck->fresh()),['terminal'=>true]),'Closing preserves every seal and reservation proof byte');
     $management->run($fresh->id,$driver);Cache::flush();$management->run($fresh->id,$driver);
     same('succeeded',$fresh->fresh()->state,'Fresh sequence finishes only the remaining deltas');
     same(['dnsUpdateRecord','dnsAddRecord'],$wire->writes,'Completed prefix and unsent old child never replay');

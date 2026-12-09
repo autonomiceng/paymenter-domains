@@ -26,7 +26,7 @@ foreach (['replace','add','remove','old_ip','privacy_terms'] as $mode) {
     };
     $adverse->mode=$mode; $op=$submit($d,$adverse,'lock',['locked'=>false]);
     same('held',$management->run($op->id,$adverse)->state,'Changed prepared desired state refuses');
-    same('absent',$op->fresh()->attempt['seal'],'Adverse preparation never seals');
+    same(false,$op->fresh()->managementAttempt()->sealed(),'Adverse preparation never seals');
     same(['locked'=>false],$op->fresh()->payload,'Frozen desired state preserved');
 }
 [$d,$driver,$original]=$holding('correction',false); $observe->fault='auto';

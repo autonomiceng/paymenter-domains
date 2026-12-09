@@ -211,7 +211,7 @@ final class ObligationAlerts
             $reconciled=(bool)($r['staff_alert']??false); $renewed=(bool)($e['staff_alert']??false);
             if(!$reconciled&&!$renewed){return false;}
             $sealed=$op->action==='renew'?RenewalAttempt::of($op)->authorizedCost():null;
-            $authorized=$op->action==='renew'?($sealed?['amount'=>$sealed->amount,'currency'=>$sealed->currency]:null):(in_array($op->action,['register','transfer'],true)?$op->acquisitionAttempt()?->authorizedCost():$op->attempt['authorized_cost']??null);
+            $authorized=$op->action==='renew'?($sealed?['amount'=>$sealed->amount,'currency'=>$sealed->currency]:null):(in_array($op->action,['register','transfer'],true)?$op->acquisitionAttempt()?->authorizedCost():null);
             $actual=$op->cost['actual']??null;
             if(!is_array($authorized)||!is_array($actual)){return $reconciled&&($r['reason']??null)==='actual_charge_changed'
                 ||$renewed&&in_array($e['reason']??null,['actual_cost_overrun','actual_charge_changed'],true);}

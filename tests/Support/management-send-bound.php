@@ -12,6 +12,6 @@ $uncertain = static function (string $name) use ($holding, $submit, $management,
     $state->apply = false;
     $op = $submit($d, $driver, 'lock', ['locked' => false]);
     same('uncertain', $management->run($op->id, $driver)->state, 'Unconfirmed write remains uncertain');
-    same(1, $op->fresh()->attempt['management_observation_attempts'], 'Inline readback is reserved before I/O');
+    same(1, $op->fresh()->managementAttempt()->observations, 'Inline readback is reserved before I/O');
     return [$d, $driver, $op];
 };

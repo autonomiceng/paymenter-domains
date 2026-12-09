@@ -50,7 +50,7 @@ foreach (['auth_code_email', 'nameservers'] as $action) {
         same('2028-10-18', $d->fresh()->provider_expires_at->format('Y-m-d'), 'Renewal advances confirmed expiry');
         same($before, $peer->fresh()->getRawOriginal(), 'Renewal preserves the unknown management operation byte for byte');
         same($managementCalls, $calls, 'Renewal never resends or acknowledges management');
-        expect(!isset($peer->fresh()->attempt['management_ack']), 'No management acknowledgement is invented');
+        expect(!isset($peer->fresh()->managementAttempt()?->ack), 'No management acknowledgement is invented');
         echo 'PASS renewal beside unconfirmed '.$action."\n";
     } catch (Throwable $error) {
         $failures[] = $action.': '.$error->getMessage();

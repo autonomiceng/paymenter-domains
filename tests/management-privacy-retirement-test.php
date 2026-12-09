@@ -45,7 +45,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         [$d,$driver,$op]=$issue(); $payment($op); $preparations=0; $observed=null;
         $prepare=static function () use ($op,$deferred,&$preparations,&$observed): void {
             $preparations++;
-            $entered=$op->fresh(); $observed=[$entered->state,$entered->attempt['management_claim']??null];
+            $entered=$op->fresh(); $observed=[$entered->state,$entered->managementAttempt()?->facts?->token->claimKey??null];
             if($deferred){throw new \Paymenter\Extensions\Servers\Domains\Services\ReadDeferred('Synthetic local deferral');}
             throw new RuntimeException('Synthetic preparation failure');
         };
@@ -65,11 +65,11 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         same(1,$preparations,'Real worker reaches preparation once');
         same('running',$observed[0],'Preparation observes real entered worker claim');
         expect(preg_match('/^[a-f0-9]{32}$/D',$observed[1]??'')===1,'Preparation observes valid real claim token');
-        expect(preg_match('/^[a-f0-9]{32}$/D',$entered->attempt['management_claim']??'')===1,'Failed preparation retains real claim token');
+        expect(preg_match('/^[a-f0-9]{32}$/D',$entered->managementAttempt()?->facts?->token->claimKey??'')===1,'Failed preparation retains real claim token');
         same($deferred?'queued':'held',$entered->state,'Real claim records deferral or preparation failure');
-        same('absent',$entered->attempt['seal'],'Entered failure never seals');
-        same('definitely_unsent',$entered->attempt['send_state'],'Entered failure is definitely unsent');
-        same($deferred?1:0,count($entered->attempt['management_deferrals']??[]),'Real deferred claim retains one timestamp');
+        same(false,$entered->managementAttempt()->sealed(),'Entered failure never seals');
+        same('definitely_unsent',$entered->managementAttempt()->sendState()?->value,'Entered failure is definitely unsent');
+        same($deferred?1:0,count($entered->managementAttempt()->deferrals??[]),'Real deferred claim retains one timestamp');
         expect($entered->started_at!==null,'Real entered worker retains start time');
         $finance=[]; foreach(['invoices','invoice_items','invoice_transactions','credits'] as $table){$finance[$table]=DB::table($table)->orderBy('id')->get()->toJson();}
         $before=$entered->fresh()->getRawOriginal(); $calls=$state->calls;
@@ -87,7 +87,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         if($action==='privacy_renew'||$mode!=='native'){$seedCredit();}
         $item=InvoiceItem::findOrFail($op->invoice_item_id);commerceReject(fn()=>$item->update(['description'=>'Changed pending privacy line']));$item->refresh();$itemBytes=$item->getRawOriginal();$serviceBytes=$d->service->getRawOriginal();
         if($mode==='staff'){$op->update(['policy'=>[...$op->policy,'staff_actions'=>[['action'=>'hold','phase'=>'completed','actor_id'=>$staff->id,'reason'=>'[redacted]','at'=>$clock->now()->format(DATE_ATOM)]]]]);}
-        $calls=count($state->calls);$op=$management->retire($user,$op->id);$attempt=$op->attempt;expect(PrivacyRetirement::safe($op,$d),'Exact new retirement is independently verified');
+        $calls=count($state->calls);$op=$management->retire($user,$op->id);$attempt=managementEvidence($op);expect(PrivacyRetirement::safe($op,$d),'Exact new retirement is independently verified');
         same('Cancelled by customer',\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($op)['reason'],'Retired privacy names the customer who cancelled it');
         same('cancelled',Invoice::findOrFail($op->invoice_id)->status,'Retirement cancels untouched native invoice');
         $visible($op);
@@ -100,7 +100,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         else{same(['amount'=>$op->amount,'currency'=>'USD'],$refunds->creditRejected($op->id),'Retired privacy full native funding becomes account credit');}
         $after=$balance();same($before+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),$after,'One exact account credit');
         same(null,$refunds->creditRejected($op->id),'Repeat automatic credit is inert');commerceReject(fn()=>$staffCredit($op));$refunds->retryPending();same($after,$balance(),'Staff/automatic retries never credit twice');
-        $op=$op->fresh();same('rejected',$op->state,'Retirement stays rejected');same('management_retired',$op->safe_code,'Retirement reason retained');same($attempt,$op->attempt,'Complete claim/deferral/retirement history retained');
+        $op=$op->fresh();same('rejected',$op->state,'Retirement stays rejected');same('management_retired',$op->safe_code,'Retirement reason retained');same($attempt,managementEvidence($op),'Complete claim/deferral/retirement history retained');
         same($itemBytes,$item->fresh()->getRawOriginal(),'Issued invoice line retained byte-for-byte');same($serviceBytes,$d->service->fresh()->getRawOriginal(),'Acquired native service retained');
         same($tx->id,InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole()->id,'Native payment history retained');
         same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('late_retired_payment',$op->funding['refund']['reason'],'Plain retained credit reason');
@@ -123,7 +123,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         expect(!array_key_exists('refund',$op->fresh()->funding??[]),'Funding refusal retains uncredited request');$visible($op);
     }
     foreach(['processing','failed','succeeded'] as $status){
-        [$d,$driver,$op]=$issue();$payment($op,'1.00',$status);commerceReject(fn()=>$management->retire($user,$op->id));expect(!isset($op->fresh()->attempt['management_terminal']),'Any pre-retirement native transaction blocks retirement');
+        [$d,$driver,$op]=$issue();$payment($op,'1.00',$status);commerceReject(fn()=>$management->retire($user,$op->id));expect(!$op->fresh()->managementAttempt()?->terminal!==null,'Any pre-retirement native transaction blocks retirement');
     }
     // Corrupt encrypted records via a deliberate test-only bypass; the production writer still rejects them.
     $bad=[

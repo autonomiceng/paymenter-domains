@@ -76,7 +76,7 @@ trait ManagementRequests
                 && $peer->authority_generation===$d->authority_generation && $peer->account_fingerprint===$d->account_fingerprint
                 && (ManagementProgress::pending($peer,$d) || ManagementSequence::unsent($peer,$l['operations'])));
             // A claimed/sealed write owns the setting, even if an older release queued a newer unsent choice.
-            $unsent=fn($peer)=>!ManagementSequence::started($peer,$l['operations']) && ManagementEvidence::idle($peer) && !$peer->invoice_id && (($peer->attempt['seal']??'absent')==='absent' || $peer->safe_code==='management_definitely_unsent' && ($peer->attempt['management_unsent']??false)===true);
+            $unsent=fn($peer)=>!ManagementSequence::started($peer,$l['operations']) && ManagementEvidence::idle($peer) && !$peer->invoice_id && (!$peer->managementAttempt()?->sealed() || $peer->safe_code==='management_definitely_unsent' && $peer->managementAttempt()?->unsent===true);
             $keep=$pending->first(fn($peer)=>!$unsent($peer))
                 ?? $pending->first(fn($peer)=>$peer->action===$action && (!isset($peer->policy['management']['sequence']) || $peer->policy['management']['sequence']['configuration']===ManagementSequence::configuration($l)) && !ManagementSequence::unsent($peer,$l['operations']) && ($peer->policy['management']['intent']??$peer->policy['management']['input']??null)===$clean);
             foreach ($pending as $peer) {
@@ -143,7 +143,7 @@ trait ManagementRequests
             $l=HoldingLocks::take($seed,(int)$actor->id);$op=$l['operations']->firstWhere('id',$id);
             if((int)$actor->id!==(int)$l['domain']->user_id&&(!$l['staff']||!$l['staff']->hasPermission('admin.domains.manage'))){throw new \DomainException('Management permission required.');}
             if(!$op||ManagementSequence::started($op,$l['operations'])||!ManagementEvidence::resolved($op,$l['domain'])||!ManagementEvidence::idle($op)){throw new \DomainException('Management retirement unavailable.');}
-            if(isset($op->attempt['management_terminal'])){return $op;}
+            if($op->managementAttempt()?->terminal!==null){return $op;}
             if($op->invoice_id){$invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
                 if(!$invoice||!$item||(int)$item->invoice_id!==(int)$invoice->id||(int)$invoice->user_id!==(int)$l['domain']->user_id||$invoice->currency_code!=='USD'||(string)$item->quantity!=='1'||PricingRule::minor($item->price)!==PricingRule::minor($op->amount)){throw new \DomainException('Privacy line changed.');}ManagementPrivacy::requireLine($op,$l,$invoice,$item);
                 if((int)$actor->id!==(int)$l['domain']->user_id||!$invoice||!in_array($invoice->status,['pending','cancelled'],true)||$l['transactions']->contains('invoice_id',$invoice->id)){throw new \DomainException('Privacy financial activity requires review.');}
