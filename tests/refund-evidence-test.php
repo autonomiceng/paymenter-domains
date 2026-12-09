@@ -18,9 +18,6 @@ $itemraw=App\Models\InvoiceItem::find($op->invoice_item_id)->getRawOriginal();
 $prove=static function($row) { return DB::transaction(static function()use($row){ $l=HoldingLocks::take($row->domain); RefundProof::requireUnsent($row,$l['domain']); return RefundPayment::requireCurrent($row,$l); }); };
 same($op->amount,$prove($op)['amount'],'Positive exact native line before refusal matrix');
 $cases=[];
-foreach (['execution','provider_reference','dispatch_attempted_at','charge','order_candidates','evidence','registration','unknown_key'] as $key) {
-    $cases['attempt '.$key]=static fn($row)=>$row->update(['attempt'=>[$key=>null]]);
-}
 foreach (['actual','execution','refund','order_candidates'] as $key) { $cases['cost '.$key]=static fn($row)=>$row->update(['cost'=>[...($row->cost??[]),$key=>null]]); }
 foreach (['claim','seal','grant','refund','refund_authorization'] as $key) { $cases['funding '.$key]=static fn($row)=>$row->update(['funding'=>[$key=>null]]); }
 $cases['policy null dispatch']=static fn($row)=>$row->update(['policy'=>[...$row->policy,'dispatch_attempted_at'=>null]]);

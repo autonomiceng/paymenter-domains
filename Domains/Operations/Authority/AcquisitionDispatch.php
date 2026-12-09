@@ -168,8 +168,7 @@ final readonly class AcquisitionDispatch
     {
         $attempt = $current->acquisitionAttempt();
         $saved = $snapshot->acquisitionAttempt();
-        return !$current->hasInlineAttempt() && !$snapshot->hasInlineAttempt()
-            && ($attempt && $saved ? $attempt->matchesDispatchEvidence($saved) : $attempt === $saved)
+        return ($attempt && $saved ? $attempt->matchesDispatchEvidence($saved) : $attempt === $saved)
             && $current->receiptFunding() === $snapshot->receiptFunding()
             && $current->cost === $snapshot->cost && $current->operationPolicy() === $snapshot->operationPolicy();
     }
@@ -178,7 +177,7 @@ final readonly class AcquisitionDispatch
     {
         $attempt = $op->acquisitionAttempt();
         $funding = $op->receiptFunding();
-        if ($op->hasInlineAttempt() || !AcquisitionRetryProof::settledRefusalHistory($attempt?->history() ?? [])
+        if (!AcquisitionRetryProof::settledRefusalHistory($attempt?->history() ?? [])
             || $attempt?->reply() !== null || $attempt?->decision() !== null || $attempt?->reconciliation() !== null
             || array_intersect_key($funding, ['refund' => true, 'claim' => true, 'seal' => true]) || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('dispatch_attempted_at', $op->policy ?? [])) {

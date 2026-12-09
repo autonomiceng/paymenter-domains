@@ -107,7 +107,7 @@ function reusableRenewalHolding(
             $attempt['reconciliation']['operation_key'] = $key;
             $op = (new Operation)->setRawAttributes(array_diff_key($original->getRawOriginal(), ['id' => true]))->fill([
                 'domain_id' => $holding->id, 'service_id' => $serviceId, 'invoice_id' => $invoiceId,
-                'invoice_item_id' => $itemId, 'operation_key' => $key, 'attempt' => $attempt, 'started_at' => $original->started_at,
+                'invoice_item_id' => $itemId, 'operation_key' => $key, 'started_at' => $original->started_at,
             ]);
             // Recompute the production digest for the new operation, name and frozen evidence.
             $op->request_fingerprint = (new ReflectionMethod(OperationClaims::class, 'digest'))->invoke(null, $op, $holding);
@@ -123,7 +123,7 @@ function reusableRenewalHolding(
                 'items' => collect([InvoiceItem::findOrFail($itemId)]),
                 'transactions' => collect([InvoiceTransaction::findOrFail($paymentId)]),
             ]);
-            $retained = Operation::findOrFail($copy($op, ['attempt' => null, 'funding' => null,
+            $retained = Operation::findOrFail($copy($op, ['funding' => null,
                 'started_at' => null, 'request_fingerprint' => null]));
             copyRenewalHoldingLedger($original, $retained, $attempt, $funding, $op->request_fingerprint);
             same($attempt, $retained->acquisitionAttempt()?->attempt(), 'Copied holding has its own sealed acquisition evidence');

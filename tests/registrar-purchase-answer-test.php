@@ -89,9 +89,8 @@ foreach(['accepted','not_processed','inline_claim','expired_read','inherited_rea
     expect(RegistrarCheck::attempted($op),'The status check is saved for this attempt');
     same(null,($op->acquisitionAttempt()?->attempt() ?? [])['reconciliation']??null,'An empty order history settles nothing');
     if ($scenario === 'inline_claim') {
-        // Restore the retired inline format with a saved check for the same otherwise valid claim.
+        // Restore raw claim columns with a saved check for the same otherwise valid claim.
         restoreAcquisitionFixture([...$op->getRawOriginal(),
-            'attempt' => Crypt::encryptString(json_encode($attempt, JSON_THROW_ON_ERROR)),
             'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
             'started_at' => OperationAttempts::at($op->started_at), 'request_fingerprint' => $op->request_fingerprint]);
         $op->refresh();

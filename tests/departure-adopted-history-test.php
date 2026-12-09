@@ -16,11 +16,6 @@ same(true,DepartureChecks::suspected($domain->fresh()),'The adopted holding is u
 
 $preview=HoldingDeparture::preview($domain->fresh(),$clock->now()->getTimestamp());
 same(null,$preview['block'],'Retained adoption history does not block confirmation');
-// The same history changed after adoption is not proof and still blocks.
-$bytes=$history->getRawOriginal('attempt');
-Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$history->id)->update(['attempt'=>encrypt(json_encode(['seal'=>'sealed','send_state'=>'possibly_sent']),false)]);
-expect(HoldingDeparture::preview($domain->fresh(),$clock->now()->getTimestamp())['block']!==null,'Changed acquisition history still blocks');
-Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$history->id)->update(['attempt'=>$bytes]);
 $staff=staffUser([Staff::VIEW,'admin.domains.manage',HoldingDeparture::PERMISSION]);
 $ticket=StaffHoldingReview::ticket((int)$staff->id,(int)$domain->id,HoldingDeparture::ACTION,StaffHoldingReview::stamp(HoldingLocks::take($domain->fresh(),advisory:true)),$clock);
 $result=(new HoldingDeparture($clock))->confirm($staff,(int)$domain->id,$ticket,'other_registrar','Checked the registrar account.');

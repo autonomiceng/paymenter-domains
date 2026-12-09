@@ -201,11 +201,8 @@ final readonly class AcquisitionAttempt
     /** Raw claim facts on a step-backed acquisition are contradictory. Refuse any stale worker that sees them. */
     public static function conflicts(Operation $op): bool
     {
-        if ($op->getRawOriginal('started_at') !== null || $op->getRawOriginal('request_fingerprint') !== null
-            || $op->getRawOriginal('lease_expires_at') !== null) { return true; }
-        if (!($raw = $op->getRawOriginal('attempt'))) { return false; }
-        $stored = json_decode(\Illuminate\Support\Facades\Crypt::decryptString($raw), true, 32, JSON_THROW_ON_ERROR);
-        return (bool) array_intersect_key($stored, array_flip(['claim_key', 'seal', 'dispatch_attempted_at', 'execution']));
+        return $op->getRawOriginal('started_at') !== null || $op->getRawOriginal('request_fingerprint') !== null
+            || $op->getRawOriginal('lease_expires_at') !== null;
     }
     public static function sameClaim(Operation $a, Operation $b): bool
     {

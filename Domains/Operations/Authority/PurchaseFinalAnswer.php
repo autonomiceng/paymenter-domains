@@ -111,7 +111,7 @@ final readonly class PurchaseFinalAnswer
         $token = $facts->token;
         $attempt = $op->acquisitionAttempt();
         $reply = $attempt?->reply()['evidence'] ?? [];
-        return $op->hasInlineAttempt() || !$attempt || $attempt->facts->token != $token || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
+        return !$attempt || $attempt->facts->token != $token || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || $d->provider_domain_id !== null || $d->provider_expires_at !== null
             || $facts->purchaseEvidence->ownership !== 'none'
             || ($op->action === 'register' && (($facts->purchaseEvidence->order['charged_usd'] ?? '0.00') !== '0.00'

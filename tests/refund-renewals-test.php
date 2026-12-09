@@ -115,17 +115,11 @@ foreach(['reply_lost','fallback','possible_send','observed','missing_funding'] a
     DB::table('domains_operation_evidence')->where(['attempt_id'=>$sealedRow['id'],'kind'=>'observation'])->delete();
     if($case==='missing_funding'){DB::table('domains_operation_evidence')->insert($admissionRow);}
 }
-// The rows decide: a genuine prewire refusal still proves unsent with an empty JSON envelope.
-Operation::withoutEvents(fn()=>$op->fresh()->update(['attempt'=>[]]));
-try{Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($op->fresh(),$d->fresh());$rowOnly=true;}catch(DomainException){$rowOnly=false;}
-DB::table('domains_operations')->where('id',$op->id)->update($original);expect($rowOnly,'A row-only prewire refusal proves unsent with an empty JSON envelope');
 $before=$credit(); $refunds->refundHeld($staff,$op->id,'service_cancelled');
 same($before+PricingRule::minor($op->amount),$credit(),'Proven prewire refusal credited'); same($attempt,renewalRecord($op),'Sealed audit untouched');
 // Retired cancelled debt is never dispatched on late payment. Credit once to resolve financial conflict.
 [$retired,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('refund-late-retired-placeholder.com'),false); $cycles->retireUnpaid($retired->id);
-$raw=$retired->fresh()->getRawOriginal();Operation::withoutEvents(fn()=>$retired->fresh()->update(['attempt'=>[]]));
-expect(Paymenter\Extensions\Servers\Domains\Services\RefundProof::retired($retired->fresh(),$d->fresh()),'A row-only unpaid closure stays retired with an empty JSON envelope');
-DB::table('domains_operations')->where('id',$retired->id)->update($raw);
+expect(Paymenter\Extensions\Servers\Domains\Services\RefundProof::retired($retired->fresh(),$d->fresh()),'An unpaid closure stays retired on its rows');
 commerceReject(fn()=>(new FinancialAdjustments($clock))->append($staff,$retired->id,'mint_retired',$retired->amount,'payment_correction'));
 commerceReject(fn()=>(new FinancialAdjustments($clock))->append($staff,$retired->id,'reverse_retired','-'.$retired->amount,'payment_correction'));
 same('cancelled',$bill->fresh()->status,'Correction cannot fabricate a late retired payment');
@@ -335,10 +329,9 @@ for($number=0;$number<=3;$number++){
     $retry=$next;Cache::flush();
 }
 same($writes,$state->writes,'All local refusals leave provider writes unchanged');
-// The rows prove the last refusal unsent, so a retired attempt column that no longer decrypts never blocks its refund.
-DB::table('domains_operations')->where('id',$retry->id)->update(['attempt'=>'retired-unreadable-fixture']);
+// The rows prove the last refusal unsent.
 $refunds->refundHeld($staff,$retry->id,'service_cancelled');
-same(['rejected','refund_approved'],[$retry->fresh()->state,$retry->fresh()->safe_code],'A row-proved unsent renewal refunds past an unreadable retired attempt column');
+same(['rejected','refund_approved'],[$retry->fresh()->state,$retry->fresh()->safe_code],'A row-proved unsent renewal refunds');
 // Exact old credit settlement automatically authorizes an ordinary replacement invoice, with no staff step.
 [$returned,$returnedDomain]=$makeRenewal(placeholderComFixtureName('renew-credit-replace-placeholder.com'));$clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');$returned->update(['state'=>'held','safe_code'=>'renewal_funding_or_authority']);
 $refunds->refundHeld($staff,$returned->id,'service_cancelled');

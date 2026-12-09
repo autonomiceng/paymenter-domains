@@ -58,10 +58,9 @@ same('pending', App\Models\Service::find($op->service_id)->status, 'Native activ
 same('pending', $op->fresh()->state, 'Operation remains unresolved after failed atomic completion');
 same(null, $op->fresh()->domain->provider_expires_at, 'No partial anchor after persistence failure');
 
-// An inline request with an otherwise valid claim key has no registrar-read authority.
+// Raw claim columns beside an otherwise valid claim give no registrar-read authority.
 [$op] = $prepare(placeholderComFixtureName('legacy-adoption-refused-placeholder.com'), 'captured', refreshCatalogue: false);
-$legacy = $op->acquisitionAttempt()?->attempt();
-restoreAcquisitionFixture([...$op->getRawOriginal(), 'attempt' => Crypt::encryptString(json_encode($legacy, JSON_THROW_ON_ERROR)),
+restoreAcquisitionFixture([...$op->getRawOriginal(),
     'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
     'started_at' => OperationAttempts::at($op->started_at), 'request_fingerprint' => $op->request_fingerprint]);
 $clock->instant = $clock->now()->modify('+1 second');

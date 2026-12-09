@@ -53,7 +53,7 @@ final class TransferFollowup
     private static function pendingClaim(Operation $op): bool
     {
         $attempt = $op->acquisitionAttempt();
-        if (!$attempt?->sealed() || $op->hasInlineAttempt()) { return false; }
+        if (!$attempt?->sealed()) { return false; }
         $reply = $attempt->reply()['evidence'] ?? [];
         $reference = $reply['evidence']['transferReference'] ?? null;
         return Accounts::transferStatusAddressable($op->registrar_key, $reference) && $op->state === 'uncertain'

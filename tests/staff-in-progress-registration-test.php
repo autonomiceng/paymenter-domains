@@ -31,7 +31,7 @@ $row=static function(string $status, string $state, array $op=[]) use ($seed, &$
     $d->save();
     DB::table('services')->insert(['id'=>$d->service_id,'user_id'=>$d->user_id,'order_id'=>1,'product_id'=>1,'plan_id'=>1,'status'=>'active','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
     $seed->operations()->sole()->replicate()->fill(['domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
-        'operation_key'=>$label,'action'=>'register','state'=>$state,'safe_code'=>null,'attempt'=>[],'policy'=>[],'payload'=>[],'cost'=>[],'funding'=>[],...$op])->save();
+        'operation_key'=>$label,'action'=>'register','state'=>$state,'safe_code'=>null,'policy'=>[],'payload'=>[],'cost'=>[],'funding'=>[],...$op])->save();
     return $d->fresh();
 };
 // Domain 3 two minutes after #5 was sent: created two weeks ago, sent just now, still with the registrar.

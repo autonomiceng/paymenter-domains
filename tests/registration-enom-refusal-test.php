@@ -82,7 +82,6 @@ foreach ([...$badCounts,'refusal','contradictory','lost'] as $case) {
     same(['Purchase'],$calls,'No ancillary send or replay for Purchase error: '.$case);
     same($saved,$result->fresh()->acquisitionAttempt()?->attempt(),'Original reply is immutable on later execution');
     same($money,nativeFinancialSnapshot($result),'Error/lost reply does not credit or alter invoice history');
-    if(array_key_exists('evidence',$saved)){commerceReject(fn()=>$result->update(['attempt'=>array_replace($saved,['evidence'=>[]])]));}
     $restore();
     echo 'Uncertain Purchase retained: '.$case."\n";
 }
@@ -109,14 +108,6 @@ same(['rejected','sent'],[$result->acquisitionAttempt()?->reply()['evidence']['e
 same(['Purchase'],$calls,'Definite refusal performs one original Purchase and no ancillary send');
 same($money,$nativeMoney(),'Refusal recording preserves native invoice and payment history');
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof::requireUnsent($result,$result->domain));
-// The attempt still has its seal and decision, but an inline copy cannot fill in a missing reply.
-DB::beginTransaction();
-try {
-    DB::table('domains_operations')->where('id', $result->id)->update(['attempt' => Crypt::encryptString(json_encode($result->fresh()->acquisitionAttempt()?->attempt(), JSON_THROW_ON_ERROR))]);
-    DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $result->id, 'kind' => 'reply'])->delete();
-    $current = $result->fresh();
-    same(null, RefundProof::purchaseReturn($current, $current->domain), 'A retired inline reply cannot authorize a sent return');
-} finally { DB::rollBack(); }
 foreach (['missing', 'claim_key', 'account_fingerprint', 'operation_key'] as $changed) {
     $foreign = static function (array $proof) use ($changed, $worker): array {
         if ($changed === 'missing') { unset($proof['evidence']['registrationRefusal']); }

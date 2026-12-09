@@ -408,7 +408,7 @@ foreach(['running','pending','uncertain','held'] as $state){
 }
 // Nothing sent: no charge yet, and the renewal cap reads as a spending limit, never as a cost.
 foreach(['awaiting_payment','held'] as $state){
-    $unsent=new Operation(['action'=>'renew','state'=>$state,'cost'=>null,'attempt'=>[],'funding'=>[],
+    $unsent=new Operation(['action'=>'renew','state'=>$state,'cost'=>null,'funding'=>[],
         'policy'=>['renewal'=>['cost_cap'=>['amount'=>'8.9500','currency'=>'USD']]]]);
     same(['Not charged yet','Spending limit $8.95'],$cost($unsent),'Unsent renewal shows its spending limit: '.$state);
     $unsent->action='register'; $unsent->cost=['estimated'=>'8.95','currency'=>'USD'];
@@ -446,7 +446,6 @@ foreach(['register','transfer'] as $action){
 }
 $renewal->action='renew'; Auth::setUser($viewer);
 expect(!array_key_exists('cost',RequestFacts::for($renewal)),'Renewal authorization requires staff cost rights');
-$op->attempt=[...($op->attempt??[]),'management_reads'=>[['confirmed'=>true]]];
 $op->policy=['management'=>['correction_link'=>['operation_key'=>'missing']]];
 expect(!isset(RequestFacts::for($op)['correction']),'Correction state is internal and never shown');
 $metadataUser=staffUser([Staff::VIEW,Staff::METADATA]); Auth::setUser($metadataUser);

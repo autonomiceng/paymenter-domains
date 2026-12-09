@@ -14,7 +14,7 @@ $new = static function (string $name, bool $paid = true) use ($createOperation) 
 };
 $staff=staffUser(['admin.domains.manage']);
 $setTime=static function($at)use($clock):void{$clock->instant=$at;Carbon\Carbon::setTestNow($at);Carbon\CarbonImmutable::setTestNow($at);};
-$scenarios=['accept','explicit-unsent','missing-code','invalid-code','late-code','cutoff-code','missing-stamp','invalid-stamp',
+$scenarios=['accept','missing-code','invalid-code','late-code','cutoff-code','missing-stamp','invalid-stamp',
     'precreation-stamp','unknown-payment','unpaid','reversed','possibly-sent','sent','cancelled','suspended','cancellation'];
 foreach([$user,$staff]as$actor){
     $setTime($now);$user->properties()->where('key','phone')->update(['value'=>'']);$user->unsetRelation('properties');
@@ -44,7 +44,6 @@ foreach([$user,$staff]as$actor){
         case 'unknown-payment':unset($policy['paid_at']);break;
         case 'unpaid':DB::table('invoices')->where('id',$row->invoice_id)->update(['status'=>'pending']);break;
         case 'reversed':InvoiceTransaction::create(['invoice_id'=>$row->invoice_id,'amount'=>'-0.01','status'=>'succeeded']);break;
-        case 'explicit-unsent':$row->fresh()->update(['attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent']]);break;
         case 'possibly-sent':
         case 'sent': fixturePurchaseAttempt($row, $now, $case === 'sent' ? \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'pending', []) : null); break;
         case 'cancelled':case 'suspended':Service::findOrFail($row->service_id)->update(['status'=>$case]);break;
@@ -69,7 +68,7 @@ foreach([$user,$staff]as$actor){
         foreach(['epp','registry','registry_schema','nameservers','privacy']as$key){same($before->payload[$key]??null,$result->payload[$key]??null,'Frozen independent input: '.$key);}
         same(false,$result->payload['setup_required'],'Corrected snapshot ready for review');
         same('+1.2025550100',$result->payload['contacts']['registrant']['phone'],'Fresh owner details enter by audited recovery');
-        foreach(['funding','attempt','cost','started_at','completed_at','request_fingerprint','authority_generation']as$key){same($before->$key,$result->$key,'No financial/attempt authority changed: '.$key);}
+        foreach(['funding','cost','started_at','completed_at','request_fingerprint','authority_generation']as$key){same($before->$key,$result->$key,'No financial/attempt authority changed: '.$key);}
         same(TransferInputs::deadline($before,$clock->now())?->format(DATE_ATOM),TransferInputs::deadline($result,$clock->now())?->format(DATE_ATOM),'Original deadline retained');
         commerceReject(fn()=>$inputs->submitCode($post($user,'Attempted late code change'),$row->id));
         same($result->getRawOriginal(),$row->fresh()->getRawOriginal(),'Attempted code replacement makes no write');

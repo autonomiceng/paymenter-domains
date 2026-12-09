@@ -54,6 +54,5 @@ $assertRetained = static function ($result, array $corrections): void {
     same('registration_pending', $result->domain->status, 'No expiry or active financial anchor yet');
     same(null, $result->cost['actual'] ?? null, 'Purchase amount never silently accepted as actual cost');
     same('paid', App\Models\Invoice::find($result->invoice_id)->status, 'Native paid invoice retained');
-    commerceReject(fn () => $result->update(['attempt' => array_replace($result->acquisitionAttempt()?->attempt(), ['registration' => null])])); $result->refresh();
 };
 $bindingFor = static fn ($i) => \Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id', $tlds[$i]->server_id)->sole());

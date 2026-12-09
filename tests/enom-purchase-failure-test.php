@@ -61,7 +61,6 @@ foreach ([['timeout',28,200,false],['connect',7,200,false],['tls',60,200,false],
     same($category.'; time limit '.$expectedTimeout.' ms',$facts['send_failure']??null,'Staff sees safe send failure');
     $page=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$result->id]);
     $page->assertSee('Registrar reply')->assertSee($category.'; time limit '.$expectedTimeout.' ms')->assertDontSee('SENTINEL');
-    commerceReject(fn()=>$result->update(['attempt'=>array_replace($result->acquisitionAttempt()?->attempt(),['send_failure'=>['category'=>'other','timeout_ms'=>1]])]));
 }
 $nativeSuccessful=true;echo "Safe Purchase failure retained and shown without replay or raw response.\n";
 }

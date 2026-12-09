@@ -24,7 +24,7 @@ final readonly class BalanceRetry
         if ($audit === OperationAttempts::UNREADABLE) { throw new \DomainException('Invalid balance retry terminal proof.'); }
         $terminal = in_array($audit['outcome'] ?? null, ['definitely_unsent', 'unpaid_closed'], true);
         // Stored pre-claim checks acquire identity only through the normal first claim.
-        if($r['claim_key']===null?($op->started_at!==null||$op->request_fingerprint!==null||$op->hasInlineAttempt()||$op->acquisitionAttemptFacts()!==null
+        if($r['claim_key']===null?($op->started_at!==null||$op->request_fingerprint!==null||$op->acquisitionAttemptFacts()!==null
             ||$terminal&&!self::unclaimedTerminal($op)
             ||array_intersect(['claim','seal'],array_keys($op->funding??[]))):(!$op->started_at||$r['request_fingerprint']===null)){
             throw new \DomainException('Invalid balance retry claim.');

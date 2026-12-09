@@ -88,7 +88,7 @@ final class RefundProof
         if ($a === [] && $op->started_at === null && $op->request_fingerprint === null && !array_intersect_key($f, ['claim' => true, 'seal' => true])) {
             return null;
         }
-        $allowed = ['seal', 'send_state', 'disposition', 'rejection_basis', 'terminal'];
+        $allowed = ['seal', 'send_state'];
         if (array_key_exists('management_claim', $a)) {
             $allowed = [...$allowed, 'management_claim', 'management_deferrals'];
             if (!ManagementEvidence::deferrals($a) || !is_string($a['management_claim']) || !preg_match('/^[a-f0-9]{32}$/D', $a['management_claim'])
@@ -97,11 +97,7 @@ final class RefundProof
             }
         }
         if (($a['seal'] ?? null) !== 'absent' || ($a['send_state'] ?? null) !== 'definitely_unsent'
-            || (array_key_exists('disposition', $a) && $a['disposition'] !== 'rejected')
-            || (array_key_exists('rejection_basis', $a) && $a['rejection_basis'] !== 'definitely_unsent')
-            || array_intersect_key($f, ['claim' => true, 'seal' => true]) || array_diff(array_keys($a), $allowed)
-            || (array_key_exists('terminal', $a) && (($a['terminal']['operation_key'] ?? null) !== $op->operation_key
-                || ($a['terminal']['generation'] ?? null) !== $op->authority_generation))) {
+            || array_intersect_key($f, ['claim' => true, 'seal' => true]) || array_diff(array_keys($a), $allowed)) {
             throw new \DomainException('Unresolved attempt facts prevent refund.');
         }
         return null;

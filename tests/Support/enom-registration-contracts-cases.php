@@ -137,7 +137,6 @@ same('awaiting_payment',$unpaidOp->state,'Native checkout creates its awaiting-p
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($unpaidOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Unpaid registration makes no Enom requests');expect(!isset(($unpaidOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key']),'Unpaid registration receives no worker claim');
 $forged=['phase'=>'preflight','refused_at'=>$clock->now()->format(DATE_ATOM),'dispatch_attempted_at'=>null,'authorized_cost'=>null];
-try{$unpaidOp->update(['attempt'=>['test_call_refusals'=>[$forged]]]);throw new LogicException('Refusal history cannot be added outside a cap reset.');}catch(DomainException){}
 expect(!isset(($unpaidOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']),'Unpaid operation retains no forged cap history');Cache::flush();
 DB::table('services')->where('id',$unpaidOp->service_id)->update(['status'=>'cancelled']);DB::table('invoices')->where('id',$unpaidOp->invoice_id)->update(['status'=>'cancelled']);
 fixtureScan('operation',(int)$server->id);fixtureScan('domain',(int)$server->id,$unpaidDomain->id-1);

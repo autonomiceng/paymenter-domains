@@ -24,7 +24,7 @@ app()->instance(Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,new 
 [$first,$done]=Operation::orderBy('id')->get()->all();
 DB::table('domains_operations')->update(['created_at'=>'2026-10-20 15:05:00']);
 // Request #1 is not sent for a real cause; the other states are copies of it.
-restoreAcquisitionFixture([...$first->fresh()->getRawOriginal(),'safe_code'=>'configuration_unavailable','attempt'=>null]);
+restoreAcquisitionFixture([...$first->fresh()->getRawOriginal(),'safe_code'=>'configuration_unavailable']);
 $copy=static function(string $key,array $set,array $model=[])use($first): Operation {
     $op=$first->fresh()->replicate(); $op->operation_key='render-'.$key; $op->save();
     DB::table('domains_operations')->where('id',$op->id)->update($set);

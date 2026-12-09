@@ -56,5 +56,5 @@ $domain=Paymenter\Extensions\Servers\Domains\Models\Domain::create(['server_id'=
     'user_id'=>900,'service_id'=>900,'domain'=>'reset-placeholder.com','sld'=>'reset-placeholder','tld'=>'com','status'=>'registration_pending']);
 $held=Paymenter\Extensions\Servers\Domains\Models\Operation::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
     'domain_id'=>$domain->id,'service_id'=>900,'authority_generation'=>1,'operation_key'=>'synthetic-held-account','action'=>'register','term'=>1,'currency'=>'USD','amount'=>'18.00',
-    'state'=>'held','safe_code'=>'namesilo_account_guard','attempt'=>[],'policy'=>['retained'=>'synthetic-policy'],'funding'=>['retained'=>'synthetic-funding']]);
+    'state'=>'held','safe_code'=>'namesilo_account_guard','policy'=>['retained'=>'synthetic-policy'],'funding'=>['retained'=>'synthetic-funding']]);
 $heldBefore=$held->fresh()->getRawOriginal();Illuminate\Support\Facades\Queue::fake();

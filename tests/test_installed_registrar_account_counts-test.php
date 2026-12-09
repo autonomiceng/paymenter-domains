@@ -22,7 +22,7 @@ $request=static function(string $name,string $action,string $state,array $extra=
     static $n=0;$n++;
     $d=Domain::create([...$bind,'domain'=>$name.'.com','sld'=>$name,'tld'=>'com','user_id'=>900+$n,'service_id'=>900+$n,'status'=>'registration_pending']);
     return Operation::create([...$bind,'domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
-        'operation_key'=>'counts-'.$n,'action'=>$action,'currency'=>'USD','amount'=>'10.00','state'=>$state,'payload'=>[],'attempt'=>[],'policy'=>[],'cost'=>[],'funding'=>[],...$extra]);
+        'operation_key'=>'counts-'.$n,'action'=>$action,'currency'=>'USD','amount'=>'10.00','state'=>$state,'payload'=>[],'policy'=>[],'cost'=>[],'funding'=>[],...$extra]);
 };
 $unconfirmed=$request('counts-paid-unconfirmed','register','uncertain',['funding_basis'=>'paid_invoice']);
 $request('counts-held-renewal','renew','held',['safe_code'=>'renewal_definitely_unsent']);
@@ -110,7 +110,7 @@ $alerted=static function(string $name,string $status,string $state,string $actio
     static $m=0;$m++;
     $d=Domain::create([...$bind,'domain'=>$name.'.com','sld'=>$name,'tld'=>'com','user_id'=>950+$m,'service_id'=>950+$m,'status'=>$status]);
     $op=Operation::create([...$bind,'domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
-        'operation_key'=>'alerts-'.$m,'action'=>$action,'currency'=>'USD','amount'=>'0.00','state'=>$state,'payload'=>[],'attempt'=>[],'policy'=>[],'cost'=>[],'funding'=>[]]);
+        'operation_key'=>'alerts-'.$m,'action'=>$action,'currency'=>'USD','amount'=>'0.00','state'=>$state,'payload'=>[],'policy'=>[],'cost'=>[],'funding'=>[]]);
     ObligationAlerts::record($d,'operation_review',now()->subMinute()->getTimestamp(),(int)$op->id);
     return $d;
 };

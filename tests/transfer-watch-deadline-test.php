@@ -18,18 +18,14 @@ $attempt = OperationAttempts::sealed((int) $op->id, new StepKey('transfer', 1));
 $settlement = OperationAttempts::evidence((int) $op->id, $attempt->token->attemptId, 'settlement');
 same('succeeded', $settlement['outcome'] ?? null, 'The original attempt retains the transfer settlement');
 same(null, $attempt->readToken, 'The final check closed its read claim');
-same(null, $op->fresh()->getRawOriginal('attempt'), 'Settlement leaves no copy on the obligation');
 same($sent,$state->calls,'Final check never sends another transfer');same($start->getTimestamp(),$op->fresh()->started_at->getTimestamp(),'Original deadline unchanged');
-// An old projection cannot supply a missing purchase seal or schedule.
+// Raw claim columns cannot supply a missing purchase seal or schedule.
 $op = $prepare('retained-transfer');
 $started = $op->started_at;
-$old = $op->acquisitionAttempt()?->attempt();
-$old['send_state'] = 'possibly_sent';
 $step = OperationAttempts::step((int) $op->id, new StepKey('transfer', 1));
 $operationId = (int) $op->id;
-DB::transaction(function () use ($op, $old, $started, $step, $operationId): void {
+DB::transaction(function () use ($op, $started, $step, $operationId): void {
     DB::table('domains_operations')->where('id', $operationId)->update([
-        'attempt' => Crypt::encryptString(json_encode($old, JSON_THROW_ON_ERROR)),
         'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR)),
         'request_fingerprint' => $op->request_fingerprint, 'started_at' => $started->format('Y-m-d H:i:s'),
     ]);
@@ -37,9 +33,8 @@ DB::transaction(function () use ($op, $old, $started, $step, $operationId): void
     DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)->delete();
     DB::table(OperationSchema::STEPS)->where('id', $step->id)->delete();
 });
-$raw = $op->fresh()->getRawOriginal('attempt');
 $legacy = $reconcile->run($operationId);
-same([$op->state, null, [], $raw], [$legacy->state, TransferPolling::deadline($legacy), $observe->calls, $legacy->getRawOriginal('attempt')],
+same([$op->state, null, []], [$legacy->state, TransferPolling::deadline($legacy), $observe->calls],
     'Missing seal bounds preserve the request for review with no scheduled provider read');
 same(null, OperationAttempts::sealed($operationId, new StepKey('transfer', 1)), 'A status check imports no replacement seal');
 $op=$prepare('final-capacity');$start=$op->started_at;

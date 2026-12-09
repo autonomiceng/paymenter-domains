@@ -341,7 +341,6 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
             $seal = ['attempt_id' => $attemptId, 'funding' => $issued];
             same(['seal' => $seal], $sent->funding, 'The refusal keeps one funding snapshot for the sealed attempt');
 
-            DB::table('domains_operations')->where('id', $sent->id)->update(['attempt' => 'retired-unreadable-fixture']);
             $proveUnsent = static fn () => RefundProof::requireUnsent($sent->fresh(), $d->fresh());
             $proveUnsent();
             // Use the funding cast to substitute historical and damaged evidence on the same real refusal.

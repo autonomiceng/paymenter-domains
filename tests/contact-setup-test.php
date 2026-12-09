@@ -243,11 +243,7 @@ $peer = Operation::create(['domain_id' => $held->domain_id, 'service_id' => $hel
     'state' => 'uncertain', 'operation_key' => 'contact-uncertain-peer']);
 contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Cannot ignore unresolved peer'));
 DB::table('domains_operations')->where('id', $peer->id)->delete(); // fixture-only removal, not a ledger API
-foreach ([['attempt' => ['execution' => null]], ['attempt' => ['seal' => 'unknown']], ['attempt' => ['seal' => 'sealed']],
-    ['attempt' => ['send_state' => 'sent', 'seal' => 'absent']], ['attempt' => ['provider_reference' => null]],
-    ['attempt' => ['charge' => null]], ['attempt' => ['order_candidates' => []]], ['cost' => $held->fresh()->cost + ['execution' => null]],
-    ['attempt' => ['seal' => 'absent', 'send_state' => 'definitely_unsent', 'disposition' => null]],
-    ['attempt' => ['seal' => 'absent', 'send_state' => 'definitely_unsent', 'rejection_basis' => null]],
+foreach ([['cost' => $held->fresh()->cost + ['execution' => null]],
     ['policy' => $held->fresh()->policy + ['dispatch_attempted_at' => null]], ['provider_order_id' => '123'], ['started_at' => now()],
     ['completed_at' => now()], ['lease_expires_at' => now()], ['funding' => ['refund' => null]], ['state' => 'uncertain'],
     ['request_fingerprint' => 'claimed'], ['safe_code' => 'different_hold'],
@@ -299,7 +295,7 @@ foreach ([['services', $op->service_id, ['user_id' => $other->id]], ['services',
 }
 $closed = ContactRecovery::closeUnsent($staff, $manage->id, 'Abandon the unsent contact change');
 same('rejected', $closed->state, 'Terminal disposition retained'); same('non_refundable', $closed->policy['contact_disposition']['financial'], 'Contacts never create credit');
-same('definitely_unsent', $closed->attempt['rejection_basis'], 'Explicit terminal proof');
+same('contacts_closed_unsent', $closed->safe_code, 'Explicit terminal proof');
 contactReject(static fn () => ContactRecovery::closeUnsent($staff, $manage->id, 'Duplicate disposition'));
 same($frozenName, $op->domain->fresh()->reservation_name, 'Management disposition never releases holding');
 // Synthetic 301/302 remain purchases with discrepancy; even recorded-null execution blocks recovery.

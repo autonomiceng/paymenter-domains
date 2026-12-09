@@ -158,9 +158,8 @@ final class ContactRecovery
             if (array_key_exists('contact_disposition', $policy)) { throw new \DomainException('Contact disposition already recorded.'); }
             $policy['contact_disposition'] = ['actor_id' => (int) $actor->id, 'reason' => $reason,
                 'at' => now()->toIso8601String(), 'outcome' => 'definitely_unsent', 'financial' => 'non_refundable'];
-            $attempt = ['disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent', 'send_state' => 'definitely_unsent', 'seal' => 'absent'];
             ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'contacts_closed_unsent', 'policy' => $policy,
-                'attempt' => $attempt, 'completed_at' => now()]));
+                'completed_at' => now()]));
             return $op;
         });
     }
@@ -225,16 +224,12 @@ final class ContactRecovery
             }
             return;
         }
-        $attempt = $op->attempt ?? [];
         if ($op->completed_at !== null || $op->started_at !== null || $op->lease_expires_at !== null || $op->request_fingerprint !== null
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('dispatch_attempted_at', $op->policy ?? [])
             || array_intersect(['refund', 'claim', 'seal', 'grant'], array_keys($op->funding ?? []))
-            || array_diff(array_keys($attempt), ['seal', 'send_state', 'disposition', 'rejection_basis'])
-            || ($attempt !== [] && (($attempt['seal'] ?? null) !== 'absent' || ($attempt['send_state'] ?? null) !== 'definitely_unsent'))
-            || (array_key_exists('disposition', $attempt) && $attempt['disposition'] !== 'rejected')
-            || (array_key_exists('rejection_basis', $attempt) && $attempt['rejection_basis'] !== 'definitely_unsent')) {
+            || $op->attempt !== []) {
             throw new \DomainException('This request is not proven unsent.');
         }
     }

@@ -58,7 +58,7 @@ $domain=Domain::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','ac
 $operation=Operation::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
     'domain_id'=>$domain->id,'service_id'=>701,'authority_generation'=>1,'operation_key'=>'retained-held-request',
     'action'=>'renew','currency'=>'USD','amount'=>'12.00','state'=>'held','safe_code'=>'staff_review',
-    'attempt'=>['seal'=>'synthetic-retained-seal','execution'=>null],'policy'=>[]]);
+    'policy'=>[]]);
 $retained=[$account->fresh()->getRawOriginal(),$domain->fresh()->getRawOriginal(),$operation->fresh()->getRawOriginal()];
 $history=Review::historyRows($server);$sandboxRow=$server->settings()->where('key',NameSiloSandbox::KEY)->sole()->getRawOriginal();
 same(1,$GLOBALS['enrollmentCalls'],'Legacy enrollment used the socket-free authentication fixture');

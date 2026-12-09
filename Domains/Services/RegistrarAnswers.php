@@ -29,8 +29,7 @@ final class RegistrarAnswers
             if (AcquisitionAttempt::key($op->action)) {
                 $attempt = $op->acquisitionAttempt();
                 if ($attempt?->sealed() && $attempt->sealFunding() === null) { return false; }
-                return !$op->hasInlineAttempt() && ($op->state !== 'rejected'
-                    || $op->acquisitionTerminalProof() !== OperationAttempts::UNREADABLE);
+                return $op->state !== 'rejected' || $op->acquisitionTerminalProof() !== OperationAttempts::UNREADABLE;
             }
             $op->action === 'renew' ? RenewalAttempt::of($op) : $op->attempt;
             return true;

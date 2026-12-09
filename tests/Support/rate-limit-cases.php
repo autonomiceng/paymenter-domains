@@ -18,7 +18,7 @@ try {
         same(1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Initial work is queued');
         $engine->execute($op->id); $result = $op->fresh();
         same($state, $result->state, 'Preclaim rate refusal retains resumable state');
-        foreach (['safe_code', 'started_at', 'lease_expires_at', 'request_fingerprint', 'attempt', 'funding'] as $field) {
+        foreach (['safe_code', 'started_at', 'lease_expires_at', 'request_fingerprint', 'funding'] as $field) {
             same($original[$field], $result->getRawOriginal($field), 'Preclaim rate refusal preserves '.$field);
         }
         same($reads, $preflight->calls, 'Rate refusal occurs before preflight');

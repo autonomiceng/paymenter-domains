@@ -24,7 +24,7 @@ same($heldOp->account_fingerprint,$longOp->account_fingerprint,'Both requests si
 // Two unconfirmed paid requests with sealed transfer deadlines.
 foreach ([[$heldOp, 223], [$longOp, 152]] as [$order, $hours]) {
     restoreAcquisitionFixture([...$order->getRawOriginal(),
-        'state' => 'uncertain', 'safe_code' => null, 'funding_basis' => 'paid_invoice', 'attempt' => null,
+        'state' => 'uncertain', 'safe_code' => null, 'funding_basis' => 'paid_invoice',
     ]);
     fixturePurchaseAttempt($order, now()->subHours($hours)->startOfMinute()->toDateTimeImmutable());
 }

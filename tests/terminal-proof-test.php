@@ -34,11 +34,4 @@ foreach (['sealed', 'expired'] as $mode) {
     same($op->domain->domain, $op->domain->fresh()->reservation_name, 'An unresolved or expired worker cannot release the reservation');
     $clock->instant = $now;
 }
-// Projecting a terminal envelope alone cannot replace the persisted audit.
-$forged = new \Paymenter\Extensions\Servers\Domains\Models\Operation([
-    ...$result->only(['action', 'registrar_key', 'state', 'safe_code', 'authority_generation', 'operation_key',
-        'service_id', 'server_id', 'account_fingerprint', 'domain_id']),
-    'attempt' => [...$result->fresh()->acquisitionAttempt()->attempt(), 'terminal' => $terminal['evidence']],
-]);
-expect(!OperationTerminalProof::safe($forged, $result->domain), 'Terminal send proof requires the actual purchase ledger');
 echo "Terminal proof retains paid reservations until exact unsent credit commits\n"; $nativeSuccessful = true;
