@@ -79,9 +79,7 @@ function sealTransferForPolling(Operation $op, int $start, ?int $readingUntil = 
     DB::transaction(static function () use ($op, $start, $readingUntil, $reply): void {
         $op->refresh();
         $reply ??= array_intersect_key($op->acquisitionAttempt()?->attempt() ?? [], ['execution' => true, 'corrections' => true]);
-        restoreAcquisitionFixture(array_replace($op->getRawOriginal(), [
-            'started_at' => null, 'lease_expires_at' => null, 'request_fingerprint' => null,
-        ]));
+        restoreAcquisitionFixture($op->getRawOriginal());
         $token = fixturePurchaseAttempt($op, new DateTimeImmutable('@'.$start), WireOutcome::reply(SendState::Sent, 'pending', $reply));
         if ($readingUntil !== null) {
             $until = new DateTimeImmutable('@'.$readingUntil);

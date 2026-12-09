@@ -116,7 +116,7 @@ same($plus($before,$total),$cash(),'The old total becomes credit once, however m
 same(['cancelled','pending','pending'],[Invoice::whereKey($bill->id)->value('status'),Invoice::whereKey($moved)->value('status'),Service::whereKey($service)->value('status')],'The hosting waits on its own invoice and is not started by the old one');
 
 $refused=$new(placeholderComFixtureName('late-refused-placeholder.com'),paid:false);$before=$cash();$shut($refused);
-DB::table('domains_operations')->where('id',$refused->id)->update(['started_at'=>$clock->now()]);
+expect(DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at($clock->now())->claim((int)$refused->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt::key($refused->action),$clock->now()->modify('+360 seconds'))) instanceof \Paymenter\Extensions\Servers\Domains\Operations\Authority\AttemptToken,'A worker claimed the request');
 ExtensionHelper::addPayment($refused->invoice_id,null,amount:$refused->amount);$tick();
 same([$before,1],[$cash(),$alerts($refused)],'A request that may have started stops the credit and staff are told');
 

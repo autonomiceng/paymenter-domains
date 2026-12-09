@@ -34,7 +34,7 @@ same(['Cancelled','gray'],array_slice(array_values(Labels::requestStatus(new Ope
 $manageRow=static function(array $fill) use ($doneOp): Operation {
     $op=$doneOp->fresh()->replicate();
     $op->forceFill(['operation_key'=>'manage-fixture-'.bin2hex(random_bytes(6)),'action'=>'contacts','funding_basis'=>'non_billable_management','invoice_id'=>null,'invoice_item_id'=>null,
-        'amount'=>'0.00','provider_order_id'=>null,'confirmed_expires_at'=>null,'completed_at'=>null,'funding'=>[],'policy'=>['management'=>['action'=>'contacts']],'state'=>'held','safe_code'=>'management_unconfirmed','started_at'=>now(),...$fill])->save();
+        'amount'=>'0.00','provider_order_id'=>null,'confirmed_expires_at'=>null,'completed_at'=>null,'funding'=>[],'policy'=>['management'=>['action'=>'contacts']],'state'=>'held','safe_code'=>'management_unconfirmed',...$fill])->save();
     return $op;
 };
 $dropRows=static function(Operation ...$ops): void {
@@ -42,7 +42,7 @@ $dropRows=static function(Operation ...$ops): void {
 };
 $fixtureNow=new DateTimeImmutable('now',new DateTimeZone('UTC'));
 foreach ([(int)$held->user_id=>'customer',(int)$viewer->id=>'staff'] as $actor=>$who) {
-    $retired=$manageRow(['state'=>'queued','safe_code'=>null,'started_at'=>null]);
+    $retired=$manageRow(['state'=>'queued','safe_code'=>null]);
     DB::transaction(static fn()=>same(Transition::Applied,OperationWriter::at($fixtureNow)->recordTerminal((int)$retired->id,'management_retired',['approval'=>['actor_id'=>$actor]]),'Fixture retires the change'));
     DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rejected','safe_code'=>'management_retired','authorized_by'=>$viewer->id]);
     $shown=$retired->fresh()->setRelation('domain',$held);
@@ -155,7 +155,7 @@ same('No invoice linked. No action needed.',$facts['invoice_sub']??null,'Missing
 // A free change has no money rows, finished or not.
 DB::table('domains_operations')->where('id',$heldOp->id)->update(['action'=>'nameservers','state'=>'rejected','funding_basis'=>'none']);
 same([],array_intersect_key(RequestFacts::for($heldOp->fresh()),['invoice'=>1,'cost'=>1,'refund'=>1]),'No money rows on a free change');
-$queued=$heldOp->fresh()->forceFill(['state'=>'queued','started_at'=>null,'provider_order_id'=>null,'cost'=>[]]);
+$queued=$heldOp->fresh()->forceFill(['state'=>'queued','provider_order_id'=>null,'cost'=>[]]);
 Auth::setUser(staffUser([Staff::VIEW,Staff::COSTS]));
 same([],array_intersect_key(RequestFacts::for($queued),['invoice'=>1,'cost'=>1,'refund'=>1]),'No money rows on a free change before it is sent');
 Auth::setUser($manager);

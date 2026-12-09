@@ -76,7 +76,7 @@ foreach ([44, 46] as $waitSeconds) {
         $state->during = static fn () => $clock->instant = $clock->now()->modify('+200 seconds');
         try { $result = $management->run($op->id, $deadlineDriver, RequestOrigin::Background); }
         finally { $waiting = false; }
-        same($entry->modify('+'.$waitSeconds.' seconds')->format(DATE_ATOM), $result->started_at->format(DATE_ATOM), 'Claim wait precedes durable start');
+        same($entry->modify('+'.$waitSeconds.' seconds')->format(DATE_ATOM), $result->managementAttemptFacts()->claimedAt->format(DATE_ATOM), 'Claim wait precedes durable start');
         if ($waitSeconds === 44) { same('succeeded', $result->state, 'Claim wait plus slow preflight fits'); }
         else { $noSend($result, $money); }
     };

@@ -22,7 +22,7 @@ function assertLocalNameSiloAcquisition(Closure $make, $binding, $clock, object 
     foreach([false,true] as $deferred){
         [$op,$engine]=$make($deferred?'deferred':'virgin');
         if($deferred){$claim=$claims->claim($op->id);expect($claim!==null,'Funded acquisition obtains an unsealed claim');same('queued',$claims->defer($claim[0])->state,'Capacity deferral retains an unsent claim');}
-        $evidence=$op->fresh()->acquisitionAttempt()?->attempt();$start=$op->fresh()->getRawOriginal('started_at');$finance=nativeFinancialSnapshot($op);$paid=$paidCalls();$reads=$guard->reads;
+        $evidence=$op->fresh()->acquisitionAttempt()?->attempt();$start=$op->fresh()->acquisitionAttempt()?->originClaimKey();$finance=nativeFinancialSnapshot($op);$paid=$paidCalls();$reads=$guard->reads;
         $enrollment->value='{}';$enrollment->save();
         try{
             $held=$engine->execute($op->id);
@@ -44,7 +44,7 @@ function assertLocalNameSiloAcquisition(Closure $make, $binding, $clock, object 
         Cache::forget('domains-write-slot:'.$binding->fingerprint);
         expect(in_array($engine->execute($op->id)->state,['pending','uncertain'],true),'Released acquisition checks current profile proof and sends');
         same($paid+1,$paidCalls(),'Only ticketed release permits one paid request');
-        if($deferred){same($start,$op->fresh()->getRawOriginal('started_at'),'Delayed release preserves original claim identity');}
+        if($deferred){same($start,$op->fresh()->acquisitionAttempt()?->originClaimKey(),'Delayed release preserves original claim identity');}
         same($reads,$guard->reads,'Local enrollment never establishes identity from a default contact');
     }
     [$op,$engine]=$make('limited');$finance=nativeFinancialSnapshot($op);$paid=$paidCalls();$reads=$guard->reads;
