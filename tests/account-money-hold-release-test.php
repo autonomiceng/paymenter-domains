@@ -102,4 +102,25 @@ $lostAct=static function()use($pendingOp,$staff):bool {
 same(true,$lostAct(),'A lost dispute needs review while its account hold is open');
 LostHoldGateway::$locks=0; AccountMoneyHolds::release($staff,(int)DB::table('domains_obligation_alerts')->where('alert_key',$holdKey)->value('id'));
 same([false,2],[$lostAct(),LostHoldGateway::$locks],'Release reads the locked posting facts and ledger once each and the subsequent request needs no dispute review');
+// The customer's admin page shows each open hold on their domains, with what is still owed and Release hold, until staff release it there.
+$customerHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_partial_customer'),'domain_id'=>$partOp->domain_id,
+    'operation_id'=>$partOp->id,'generation'=>$partOp->authority_generation,'code'=>'account_money_hold','first_seen'=>3,'last_seen'=>3]);
+$partOp->update(['funding'=>[...$partOp->funding,'dispute_holds'=>[...$partOp->funding['dispute_holds'],['dispute_id'=>'synthetic_partial_customer','increment'=>0,'payment_id'=>'synthetic_customer_receipt',
+    'lost_minor'=>900,'owed_minor'=>700,'removed_minor'=>100,'remainder_minor'=>600,'credit_id'=>null,'at'=>gmdate(DATE_ATOM,3)]]]]);
+$staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.users.viewAny','admin.users.view','admin.users.update']]);
+Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold::boot();
+$customerPage=fn($actor,int $customer)=>Livewire\Livewire::actingAs($actor)->test(App\Admin\Resources\UserResource\Pages\EditUser::class,['record'=>$customer])->assertSuccessful()->html();
+$holdEntry=function(string $html):?DOMElement {$dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
+    return (new DOMXPath($dom))->query('//*[@id="'.Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR.'"]')->item(0);};
+$ownerId=(int)Paymenter\Extensions\Servers\Domains\Models\Domain::findOrFail($partOp->domain_id)->user_id;
+$shown=$holdEntry($customerPage($staff,$ownerId));
+expect($shown!==null&&str_contains($shown->textContent,'$6.00'),'The owner\'s admin page shows the open hold with the amount still to repay');
+$otherCustomer=App\Models\User::create(['first_name'=>'Other','last_name'=>'Customer','email'=>'other-hold@example.test','password'=>'synthetic-password']);
+same(null,$holdEntry($customerPage($staff,$otherCustomer->id)),'Another customer\'s admin page shows no hold');
+$usersOnly=staffUser(['admin.users.viewAny','admin.users.view','admin.users.update']);
+same(null,$holdEntry($customerPage($usersOnly,$ownerId)),'Staff who can\'t view domains see no hold on the customer page');
+$holdLine=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold::class,['customer'=>$ownerId]);
+$holdLine->callAction('release_money_hold_'.$customerHold)->assertHasNoActionErrors();
+expect(DB::table('domains_obligation_alerts')->where('id',$customerHold)->value('resolved_at')!==null,'Release hold on the customer page releases that hold');
+same([null,null],[$holdEntry($holdLine->html()),$holdEntry($customerPage($staff,$ownerId))],'Once released, the customer page shows no hold');
 $nativeSuccessful=true;

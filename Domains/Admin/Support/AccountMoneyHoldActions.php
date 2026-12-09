@@ -16,9 +16,13 @@ final class AccountMoneyHoldActions
     /** Every open hold, oldest first, so staff release each one. The first is the Billing notice: what was lost, when the hold
      * started, when to release it, with Release hold. Each later hold is a row under it in the same words, with its own Release hold.
      * $release: the page's cached Release hold action by name, when this reader may release it. @return list<Row> */
-    public static function notices(Domain $d, ?callable $release=null): array
+    public static function notices(Domain $d, ?callable $release=null): array { return self::rows(self::open($d->id),$release); }
+    /** The same notice and rows on the customer's admin page, for every open hold on their domains. @return list<Row> */
+    public static function customerNotices(int $customer, ?callable $release=null): array { return self::rows(self::open(customer:$customer),$release); }
+    /** @return list<Row> */
+    private static function rows(\Illuminate\Support\Collection $alerts, ?callable $release): array
     {
-        return self::open($d)->map(function(object $alert,int $i)use($release): Row {
+        return $alerts->map(function(object $alert,int $i)use($release): Row {
             $op=Operation::find($alert->operation_id);
             $lost=$op?AccountMoneyHolds::lost($op,(string)$alert->alert_key):null;
             // The Billing notice is where the hold shows on every domain page, so it opens with the shared cause, naming the amount and invoice when known.
@@ -31,8 +35,15 @@ final class AccountMoneyHoldActions
             return Row::notice('account-hold',$value->note('Domain payouts and new domain orders for this customer wait; renewals within paid terms continue.'),$action)->target();
         })->all();
     }
-    private static function open(Domain $d): \Illuminate\Support\Collection
-    { return DB::table('domains_obligation_alerts')->where('domain_id',$d->id)->where('code','account_money_hold')->whereNull('resolved_at')->orderBy('id')->get(); }
+    /** Open holds on one domain, or on every domain the customer owns. */
+    private static function open(?int $domain=null, ?int $customer=null): \Illuminate\Support\Collection
+    {
+        return DB::table('domains_obligation_alerts as a')->where('a.code','account_money_hold')->whereNull('a.resolved_at')
+            ->when($domain!==null,fn($q)=>$q->where('a.domain_id',$domain))
+            ->when($customer!==null,fn($q)=>$q->join('domains_domains as d','d.id','=','a.domain_id')->where('d.user_id',$customer))
+            ->orderBy('a.id')->get(['a.*']);
+    }
+    public static function customerHeld(int $customer): bool { return self::open(customer:$customer)->isNotEmpty(); }
     private const UNREADABLE="Recovery amounts can't be read. Check the invoice.";
     /** What recovery settled, so staff know what is still to repay before Release hold. One sentence, no dispute id. */
     private static function recovery(Operation $op, string $key): string
@@ -48,11 +59,13 @@ final class AccountMoneyHoldActions
         return $money($r['owed_minor']).' already returned from this payment is owed back: '.$money($r['removed_minor']).' was taken from unused credit and '
             .$money($r['remainder_minor']).' is still to repay.';
     }
-    public static function actions(Domain $d): array
+    public static function actions(Domain $d): array { return self::releases(self::open($d->id)); }
+    public static function customerActions(int $customer): array { return self::releases(self::open(customer:$customer)); }
+    private static function releases(\Illuminate\Support\Collection $alerts): array
     {
         $staff=Auth::user();
         try{StaffOperationReview::requirePermission($staff,'release',null);}catch(\DomainException){return [];}
-        return self::open($d)->map(fn($alert)=>Action::make('release_money_hold_'.$alert->id)->label('Release hold')->requiresConfirmation()->modalHeading('Release hold')
+        return $alerts->map(fn($alert)=>Action::make('release_money_hold_'.$alert->id)->label('Release hold')->requiresConfirmation()->modalHeading('Release hold')
                 ->modalSubmitActionLabel('Release hold')->modalDescription('Releases the account hold. The dispute and any money still owed stay on the invoice.')
                 ->action(function()use($alert):void {
                     try{AccountMoneyHolds::release(Auth::user(),(int)$alert->id);Notification::make()->success()->title('Hold released')->send();}
