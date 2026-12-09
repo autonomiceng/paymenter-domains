@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, TransferPolling};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\ReturnOutcome, Presentation\RequestStatus, Presentation\State};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
@@ -116,17 +116,16 @@ final class RequestFacts
             // The refund row appears once money is in question: a refund was recorded, one is possible, or a paid request ended.
             $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op); $waits=false;
             if ($neverPaid) { /* No money moved, so no refund row. */ }
-            elseif ($returned=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($op)) {
+            elseif ($status=ReceiptReturns::status($op)) {
                 // A return to the card is a refund, not credit, so the row is named for what happened.
-                $out['refund']=$returned[0]; $out['refund_label']=in_array($returned[0],['Credit added',\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::ZERO[0]],true)?'Credit':'Refund';
+                $returned=ReceiptReturns::words($status); $out['refund']=$returned[0]; $out['refund_label']=in_array($status[0],['credited','zero'],true)?'Credit':'Refund';
                 // The customer's words, with the recorded amounts; a return under review gets the staff step instead.
-                $out['refund_sub']=$returned===\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::REVIEW?'Check the refund alert and gateway outcome. Do not return it again.':$returned[1];
+                $out['refund_sub']=$status[0]==='review'?'Check the refund alert and gateway outcome. Do not return it again.':$returned[1];
             }
             elseif (array_key_exists('refund',$f)||array_key_exists('late_credits',$f)) {
                 try{$money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
-                    [$out['refund'],$out['refund_sub']]=!\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::malformed($op)
-                        &&\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($op)===0
-                        ?self::creditWords($f):self::CREDIT_CHECK;
+                    // An unreadable return makes the outcome throw, so it reads as a credit check.
+                    [$out['refund'],$out['refund_sub']]=ReturnOutcome::of($op,$money)->pending()===0?self::creditWords($f):self::CREDIT_CHECK;
                 }catch(\Throwable){[$out['refund'],$out['refund_sub']]=self::CREDIT_CHECK;}
             }
             elseif (RefundCandidates::matches($op,$f) || ($p['renewal_execution']['refundable_later']??false)===true) {
@@ -649,8 +648,8 @@ final class RequestFacts
             try{
                 $refund=$op->funding['refund']??null;$original=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::originalRefund($op);
                 // What actually went back: a share released after a lost dispute no longer counts as refunded.
-                $sent=($refund['to']??null)==='original_payment'?\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::completedMinor($original,$money):null;
-                if((\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($original,$money)[0]??null)==='Refunded'
+                $sent=($refund['to']??null)==='original_payment'?ReturnOutcome::of($original,$money)->completed():null;
+                if((ReceiptReturns::status($original,$money)[0]??null)==='refunded'
                     &&$sent!==null&&$sent>0&&$sent>=ReceiptReturns::lineDebt($op)){return 'Refunded';}
                 $minor=0;foreach($reversals??[] as $row){
                 if(($row['kind']??null)==='refund'&&($row['status']??null)==='refunded'&&is_int($row['actual_minor']??null)&&$row['actual_minor']>0){$minor+=$row['actual_minor'];}
@@ -669,8 +668,8 @@ final class RequestFacts
                 // returned later, such as account credit after a won dispute, is.
                 // A closed return can be kept only as a late credit, with no refund record, so every retained return counts.
                 $money=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id);
-                if(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($op,$money)>0){return null;}
-                $minor=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::returnedMinor($op,$money);
+                $outcome=ReturnOutcome::of($op,$money);if($outcome->pending()>0){return null;}
+                $minor=$outcome->returned();
                 $line=ReceiptReturns::lineDebt($op);
                 return $minor!==null&&$minor>0&&$minor<$line
                     ?'Only '.MoneyDisplay::charge($minor).' was returned for this charge.':null;

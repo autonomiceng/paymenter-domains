@@ -3,7 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 
-use App\Models\{Credit, User};
+use App\Models\User;
+use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
@@ -86,7 +87,7 @@ trait CreditsRejectedRequests
             $returned = ReceiptReturns::release($id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred) { return $returned; }
             $seen->refresh();
-            if (ReceiptReturns::malformed($seen) || ReceiptReturns::outstanding($seen)>0) { return $returned; }
+            if (ReceiptReturns::malformed($seen) || ReturnOutcome::of($seen)->pending()>0) { return $returned; }
         }
         // A staff review is answered now on the full scope; automatic work locks only the order's invoice.
         $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),
@@ -169,10 +170,7 @@ trait CreditsRejectedRequests
         // Staff chose account credit for this answer, so the card return is skipped and the credit below applies.
         $chosen = RegistrarAnswers::creditOnly($op, $l['domain']);
         if (!$chosen && ReceiptReturns::reserve($op, $l, $payment, $money, $this->clock->now(), $prepared)) { $review?->record($l); return null; }
-        $credit = $l['credit'] ?? new Credit(['user_id' => $l['user']->id, 'currency_code' => 'USD', 'amount' => '0.00']);
-        $credit->amount = PricingRule::decimal(PricingRule::minor((string) $credit->amount) + PricingRule::minor($payment['amount']));
-        $credit->save();
-        InvoiceMoney::transfer($op,$l,ReceiptReturns::increment($op),-PricingRule::minor($payment['amount']),$credit,array_column($payment['payments'],'amount_minor','id'));
+        $credit = AccountCredit::post($l, Posting::returned($op, PricingRule::minor($payment['amount']), array_column($payment['payments'],'amount_minor','id')));
         $refund = [...$payment, 'to' => 'account_credit', 'bridge_reason' => $chosen ? 'account_credit_chosen' : 'gateway_return_unavailable', 'credit_id' => (int) $credit->id,
             'at' => $this->clock->now()->format(DATE_ATOM), 'actor_id' => $staffRequired ? ($review?->actorId??$op->funding['refund']['actor_id']??null) : ($approved['actor_id'] ?? null),
             'reason' => $approved['reason'] ?? $sentReason ?? (RefundProof::transferTimeout($op, $l['domain']) ? 'transfer_code_timeout' : (RefundProof::retired($op, $l['domain']) || PrivacyRetirement::safe($op, $l['domain']) ? 'late_retired_payment' : 'terminal_unsent'))];

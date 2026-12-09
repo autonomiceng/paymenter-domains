@@ -4,6 +4,7 @@ require __DIR__.'/Support/staff-request-invoice-cases.php';
 $nativeSuccessful=false;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,Query};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,PricingRule};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
@@ -56,10 +57,10 @@ Illuminate\Support\Facades\DB::transaction(function()use($op,$clock):void {
     $domain=$op->domain->fresh();$l=Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($domain,released:$domain->reservation_name===null);
     expect(ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$op->id),$l,$clock->now()),'The later payment has its own retained return');
 });
-same([['refunded','credited'],'Refunded'],[array_column(array_column(ReceiptReturns::allocations($op->fresh()),1),'state'),RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit preserves the full original payment refund');
+same([['refunded','credited'],'Refunded'],[array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit preserves the full original payment refund');
 MoneyReceiptGateway::$returns[$key]['state']='review'; // The bank subsequently reports a failed refund.
 MoneyReceiptGateway::credit(App\Models\Invoice::findOrFail($op->invoice_id),$key);
-same(['credited','credited'],array_column(array_column(ReceiptReturns::allocations($op->fresh()),1),'state'),'A failed original payment refund becomes account credit');
+same(['credited','credited'],array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),'A failed original payment refund becomes account credit');
 same(true,ReceiptReturns::settled($op->fresh()),'The account credit return settled');
 same('Paid',RequestFacts::for($op->fresh())['invoice_state'],'A return credited to the account stays Paid');
 // Request money follow-ups report every failing case before stopping.

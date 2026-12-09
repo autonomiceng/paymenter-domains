@@ -236,7 +236,7 @@ final class ContactRecovery
     private static function unsent(Operation $op): void
     {
         if (AcquisitionAttempt::key($op->action)) {
-            if ($op->completed_at !== null || array_intersect_key($op->receiptFunding(), ['refund' => true, 'grant' => true])
+            if ($op->completed_at !== null || array_key_exists('refund', $op->receiptFunding())
                 || OperationAttempts::purchaseSend($op)->state !== PurchaseSendState::NeverClaimed) {
                 throw new \DomainException('This request is not proven unsent.');
             }
@@ -247,7 +247,7 @@ final class ContactRecovery
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('dispatch_attempted_at', $op->policy ?? [])
-            || array_intersect(['refund', 'claim', 'seal', 'grant'], array_keys($op->funding ?? []))
+            || array_key_exists('refund', $op->funding ?? [])
             || $op->managementAttempt()?->recorded()) {
             throw new \DomainException('This request is not proven unsent.');
         }

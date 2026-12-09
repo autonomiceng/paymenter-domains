@@ -111,7 +111,7 @@ final class TransferInputs
         if ($op->action !== 'transfer' || $op->term !== 1 || !in_array($op->state, self::OPEN, true)
             || $op->completed_at !== null || $op->acquisitionStart() !== null || $op->acquisitionAttempt()?->digest() !== null
             || $l['domain']->status !== 'transfer_pending' || !in_array($l['service']->status, ['pending', 'active'], true)
-            || $l['cancel']->contains('service_id', $l['service']->id) || array_intersect(['claim', 'seal', 'refund', 'refund_authorization'], array_keys($op->funding ?? []))
+            || $l['cancel']->contains('service_id', $l['service']->id) || array_intersect(['refund', 'refund_authorization'], array_keys($op->funding ?? []))
             || $l['operations']->contains(static fn ($peer) => $peer->id !== $op->id && !OperationTerminalProof::safe($peer, $l['domain']))) {
             throw new \DomainException('Transfer inputs unavailable.');
         }

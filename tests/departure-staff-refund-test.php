@@ -5,7 +5,7 @@ require __DIR__.'/departure-late-receipt.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 use App\Models\Gateway;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney,RenewalCycles,StaffOperationReview,StaffOperations,StaffReviewRefused};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 
 $nativeSuccessful=false;
 Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
@@ -14,7 +14,7 @@ $before=$cash($owner);
 App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe','1.20','0.00','departed-staff-receipt');
 MoneyReceiptGateway::automatic($invoice->fresh(),'departed-staff-receipt',120,'pending');
 $refunds->creditRejected((int)$renewal->id);
-same(120,ReceiptReturns::outstanding($renewal->fresh()),'The departed renewal retains its in-flight card return');
+same(120,ReturnOutcome::of($renewal->fresh())->pending(),'The departed renewal retains its in-flight card return');
 same($before,$cash($owner),'An in-flight card return adds no duplicate account credit');
 $note=RenewalCycles::lateNote($renewal->fresh());
 same(true,$note!==null,'The in-flight return has a customer status');
@@ -28,7 +28,7 @@ $run=static fn($actor,$ticket)=>(new StaffOperations($clock))->run($actor,(int)$
 $review=$ticket($staff);$refused=false;try{$run($staff,$review);}catch(StaffReviewRefused){$refused=true;}
 same(true,$refused,'A valid staff review cannot retry the departed plan');
 $refunds->retryPending($renewal->id-1,1);
-same(0,ReceiptReturns::outstanding($renewal->fresh()),'Automatic recovery observes the completed departed card return');
+same(0,ReturnOutcome::of($renewal->fresh())->pending(),'Automatic recovery observes the completed departed card return');
 same([], $renewal->fresh()->policy['staff_actions']??[],'Recovery adds no staff review');
 same([1,$before],[MoneyReceiptGateway::$sends,$cash($owner)],'Automatic recovery neither sends another return nor adds duplicate credit');
 same(true,InvoiceMoney::settled(InvoiceMoney::project((int)$invoice->id)),'The departed invoice is settled after recovery');

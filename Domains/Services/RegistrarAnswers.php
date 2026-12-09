@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, PurchaseFinalAnswer, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
 final class RegistrarAnswers
 {
@@ -81,7 +82,7 @@ final class RegistrarAnswers
             $funding = $op->receiptFunding();
             if (array_key_exists('refund', $funding)
                 && (($funding['refund']['to'] ?? null) !== 'original_payment' || ReceiptReturns::malformed($op)
-                    || ReceiptReturns::outstanding(ReceiptReturns::originalRefund($op), $money) === 0)) { return false; }
+                    || ReturnOutcome::of(ReceiptReturns::originalRefund($op), $money)->pending() === 0)) { return false; }
             $attempt ??= PurchaseFinalAnswer::attempt($op, $lock);
             $prior ??= $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null;
         } catch (DecryptException|\JsonException|\DomainException) { return false; }
@@ -146,13 +147,15 @@ final class RegistrarAnswers
     public static function stoppedOrder(Operation $op): bool
     {
         if($op->registrar_key!=='enom'||$op->action!=='renew'){return false;}
+        // The request's own columns first, so a list of finished renewals reads no attempt facts.
+        $id=$op->provider_order_id;
+        if(!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)||isset($op->cost['actual'])||$op->confirmed_expires_at!==null
+            ||(int)($op->policy['renewal_polls']??0)<OperationReconciliation::POLL_LIMIT){return false;}
         try{$a=RenewalAttempt::of($op);}catch(\Illuminate\Contracts\Encryption\DecryptException){return false;}
-        $reply=$a->reply();$id=$op->provider_order_id;
-        return is_string($id)&&preg_match('/^[1-9][0-9]{0,19}$/D',$id)
-            &&$a->orderReference()===$id&&($reply['send_state']??null)==='sent'
+        $reply=$a->reply();
+        return $a->orderReference()===$id&&($reply['send_state']??null)==='sent'
             &&in_array($reply['disposition']??null,['accepted','accepted_with_discrepancy'],true)
-            &&$a->readProof()===null&&!isset($op->cost['actual'])&&$op->confirmed_expires_at===null&&!RenewalCompletion::capturedChargeHeld($op)
-            &&(int)($op->policy['renewal_polls']??0)>=OperationReconciliation::POLL_LIMIT;
+            &&$a->readProof()===null&&!RenewalCompletion::capturedChargeHeld($op);
     }
     public static function acquisitionProof(Operation $op): bool
     {

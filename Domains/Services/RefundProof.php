@@ -71,7 +71,7 @@ final class RefundProof
     public static function requireUnsent(Operation $op, Domain $d, ?RenewalAttempt $renewal = null, ?\DateTimeImmutable $at = null): ?AttemptFacts
     {
         $purchase = AcquisitionAttempt::key($op->action) !== null;
-        $f = self::requireOwned($op, $d, $purchase);
+        self::requireOwned($op, $d, $purchase);
         if ($purchase) {
             $lock = DB::transactionLevel() > 0;
             $send = OperationAttempts::purchaseSend($op, $lock);
@@ -82,19 +82,17 @@ final class RefundProof
             }
             return $send->latest;
         }
-        if ($op->action === 'renew') { self::requireRenewalUnsent($op, $f, $renewal ?? RenewalAttempt::of($op)); return null; }
+        if ($op->action === 'renew') { self::requireRenewalUnsent($op, $renewal ?? RenewalAttempt::of($op)); return null; }
         if (PrivacyRetirement::safe($op, $d)) { return null; }
 
         $m = $op->managementAttempt();
-        if (!$m?->recorded() && !array_intersect_key($f, ['claim' => true, 'seal' => true])) {
-            return null;
-        }
+        if (!$m?->recorded()) { return null; }
         if ($m?->claimed() && (count($m->deferrals) > ManagementEvidence::DEFERRAL_LIMIT
             || $m->facts->claimedAt === null || !in_array($op->safe_code, ['management_unconfirmed', 'refund_approved'], true))) {
             throw new \DomainException('Unknown privacy claim.');
         }
         if (!$m?->claimed() || !$m->unsealed() || $m->sendState() !== SendState::DefinitelyUnsent || $m->terminal !== null
-            || !$m->preparationOnly() || array_intersect_key($f, ['claim' => true, 'seal' => true])) {
+            || !$m->preparationOnly()) {
             throw new \DomainException('Unresolved attempt facts prevent refund.');
         }
         return null;
@@ -109,7 +107,7 @@ final class RefundProof
     /** Slice25 commits possibly_sent at seal; ONLY its exact typed local prewire result can override it. */
     private const REFUSAL = ['disposition' => 'rejected', 'send_state' => 'definitely_unsent', 'reason' => 'unsent', 'discrepancies' => []];
     /** Identity and money shape every payment return needs: the request still belongs to this holding and its funding is known. */
-    private static function requireOwned(Operation $op, Domain $d, bool $purchase = false): array
+    private static function requireOwned(Operation $op, Domain $d, bool $purchase = false): void
     {
         $f = FinancialAdjustments::registrarFunding($op);
         $policy = $purchase ? $op->operationPolicy() : ($op->policy ?? []);
@@ -120,40 +118,29 @@ final class RefundProof
             || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null || (!$purchase && Operations::worker($op) !== null)
             || array_diff(array_keys($c), ['estimated', 'currency', 'unit'])
-            || array_diff(array_keys($f), [...($purchase ? [] : ['claim', 'seal']), 'refund_authorization', 'refund', 'waiver_note', 'waiver_minor', 'dispute_holds', 'released', 'financial_adjustments', ...($lateCredits ? ['late_credits'] : [])])
+            || array_diff(array_keys($f), ['refund_authorization', 'refund', 'waiver_note', 'waiver_minor', 'dispute_holds', 'released', 'financial_adjustments', ...($lateCredits ? ['late_credits'] : [])])
             || array_key_exists('dispatch_attempted_at', $policy)) { throw new \DomainException('Refund lacks definitely-unsent proof.'); }
         if (in_array($op->action, ['register', 'transfer'], true) && ($d->provider_domain_id !== null || $d->provider_expires_at !== null
             || !in_array($d->status, [...($op->action === 'transfer' ? ['transfer_pending', 'transfer_rejected'] : ['registration_pending', 'registration_rejected']), ...($closed ? ['cancelled'] : [])], true))) { throw new OperationRefused(OperationFailure::ProviderEvidence); }
         if (array_key_exists('financial_adjustments', $f) && (!is_array($f['financial_adjustments']) || !array_is_list($f['financial_adjustments']))) {
             throw new \DomainException('Unknown adjustment evidence.');
         }
-        return $f;
     }
     /**
      * A renewal is unsent only through its rows; its JSON copy is not read. Never sealed means no send, so its only
      * other proof is its own terminal row. A sealed attempt is unsent only through the final transport's local refusal.
      */
-    private static function requireRenewalUnsent(Operation $op, array $f, RenewalAttempt $r): void
+    private static function requireRenewalUnsent(Operation $op, RenewalAttempt $r): void
     {
         $terminal = $r->terminal()['evidence'] ?? null;
         if ($terminal !== null && (($terminal['operation_key'] ?? null) !== $op->operation_key || ($terminal['generation'] ?? null) !== $op->authority_generation)) {
             throw new \DomainException('Foreign terminal proof.');
         }
-        if ($r->unsealed()) {
-            if (array_key_exists('claim', $f) || array_key_exists('seal', $f)) { throw new \DomainException('Unknown attempt identity.'); }
-            return;
-        }
-        $seal = $f['seal'] ?? null;
-        if (is_array($seal) && array_key_exists('attempt_id', $seal)) {
-            $authorization = $op->policy['complimentary'] ?? null;
-            $funded = $op->funding_basis === 'complimentary' && !array_key_exists('claim', $f) && is_array($authorization)
-                && $seal === ['attempt_id' => $r->attempt()->token->attemptId,
-                    'funding' => ['basis' => 'complimentary', 'authorization' => $authorization]];
-        } else {
-            $funded = $op->funding_basis === 'paid_invoice'
-                ? !$r->observed() && !array_key_exists('claim', $f) && !array_key_exists('seal', $f) && $r->funded($op)
-                : isset($f['claim'], $f['seal']) && $f['claim'] === $f['seal'];
-        }
+        if ($r->unsealed()) { return; }
+        $authorization = $op->policy['complimentary'] ?? null;
+        $funded = $op->funding_basis === 'paid_invoice' ? !$r->observed() && $r->funded($op)
+            : $op->funding_basis === 'complimentary' && is_array($authorization)
+                && $r->sealedFunding($op) === ['basis' => 'complimentary', 'authorization' => $authorization];
         $claimKey = $r->claimKey();
         if (!in_array($op->safe_code, ['renewal_definitely_unsent', 'refund_approved'], true) || !$r->locallyRefused() || $r->reply() !== self::REFUSAL
             || !is_string($claimKey) || !preg_match('/^[a-f0-9]{32}$/D', $claimKey) || $r->requestDigest() === null

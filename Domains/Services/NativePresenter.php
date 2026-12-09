@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use App\Models\{CartItem,Invoice,Service,User};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,NativeIntent,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\InvoiceOutcome, Presentation\OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\ReturnOutcome, Presentation\InvoiceOutcome, Presentation\OwnedDomain};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -93,7 +93,7 @@ final readonly class NativePresenter
         return in_array($op->action,['register','transfer'],true) && $op->safe_code===UnpaidAcquisitionProof::CODE
             && OperationTerminalProof::acquisitionAuditMatches($op, 'unpaid_closed', UnpaidAcquisitionProof::terminalEvidence($op)) === true;
     }
-    /** Return states come from the owner's plain ledger, read once per invoice. A missing row stays pending, never assumed credit. */
+    /** Return states come from the one outcome read over the owner's plain ledger, read once per invoice. A missing row stays pending, never assumed credit. */
     private function outcomeMoney(array $ops,Invoice $invoice): array
     {
         $minor=0;$states=[];$covered=[];$money=null;
@@ -101,16 +101,16 @@ final readonly class NativePresenter
         foreach($ops as $op){if(ReceiptReturns::malformed($op)){return ['pending',null];}}
         foreach($ops as $op){
             // An unreadable released credit or ledger is under review too.
-            try{$plans=ReceiptReturns::effective($op);$allocations=ReceiptReturns::allocations($op,$money);}catch(\DomainException){return ['pending',null];}
-            foreach($plans as $p){
-                $minor+=ReceiptReturns::amount($p);
+            $outcome=ReturnOutcome::of($op,$money);if($outcome->problem){return ['pending',null];}
+            $minor+=$outcome->amount();
+            foreach($outcome->plans as $p){
                 foreach($p['payments']??[] as $payment){$covered[$payment['id']]=($covered[$payment['id']]??0)+max(0,$payment['amount_minor']);}
                 if(($p['to']??null)==='account_credit'){$states[]='credit';continue;}
                 $bridge=ReceiptReturns::bridge($p);
                 if($bridge===null){$states[]='pending';continue;} // An unbalanced plan is under review, never a finished return.
                 if($bridge>0){$states[]='credit';}
             }
-            foreach($allocations as [,$e]){$states[]=match($e['state']){'refunded'=>'returned','credited'=>'credit',default=>'pending'};}
+            foreach($outcome->states() as $state){$states[]=match($state){'refunded'=>'returned','credited'=>'credit',default=>'pending'};}
         }
         foreach($invoice->transactions()->where('status',\App\Enums\InvoiceTransactionStatus::Succeeded)->get() as $row){
             if(PricingRule::minor($row->amount)>($covered[$row->id]??0)){$states[]='pending';}

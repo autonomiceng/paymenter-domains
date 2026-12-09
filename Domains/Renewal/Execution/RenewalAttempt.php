@@ -103,10 +103,14 @@ final readonly class RenewalAttempt
     /** The sealed attempt's identity, for callers that bind a write to that exact attempt; null when never sealed. */
     public function attempt(): ?AttemptFacts { return $this->sealed; }
 
-    public function reservation(Operation $op): ?RenewalReservation
+    /** The funding the seal froze on this attempt: a paid renewal's postings or the complimentary authorization; null when never sealed. */
+    public function sealedFunding(Operation $op): mixed
     { return $this->sealed?->token->operationId === (int) $op->id && ($admission = $this->evidence['admission'] ?? null)
         && ($admission['source'] ?? null) === 'local' && ($admission['outcome'] ?? null) === 'sealed'
-        ? RenewalReservation::fromSeal($op, $admission['evidence']['funding'] ?? null) : null; }
+        ? $admission['evidence']['funding'] ?? null : null; }
+
+    public function reservation(Operation $op): ?RenewalReservation
+    { return RenewalReservation::fromSeal($op, $this->sealedFunding($op)); }
 
     public function funded(Operation $op): bool
     { return $this->reservation($op)?->covers(PricingRule::minor($op->amount)) ?? false; }

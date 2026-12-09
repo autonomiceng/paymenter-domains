@@ -48,7 +48,7 @@ final class ManagementEvidence
         if($m?->claimed()&&$m->facts->claimedAt===null){return false;}
         // A worker's live claim is not idle: it may still prepare and send.
         return isset($op->policy['management'])&&in_array($op->state,['queued','waiting','held','rejected'],true)&&Operations::worker($op)===null
-            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_key_exists('seal',$op->funding??[])
+            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null
             &&(!$m?->recorded()||($m->unsealed()&&$m->sendState()===SendState::DefinitelyUnsent&&$m->preparationOnly()));
     }
     /** What a stopped or ended change did at the registrar, the one line staff and customers read. Null when the result really is unknown. */

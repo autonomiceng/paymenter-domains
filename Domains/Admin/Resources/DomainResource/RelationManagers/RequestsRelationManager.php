@@ -33,13 +33,15 @@ class RequestsRelationManager extends RelationManager
     private static function rows(Domain $domain, ?int $request, ?string $said): array
     {
         $off=DomainHistory::ordersOff($domain);
-        return array_map(function(Operation|array $entry)use($domain,$off,$request,$said): array {
-            $row=DomainHistory::row($entry,$domain,$off);
+        // The renewals' attempt facts entries() read once serve every row.
+        $entries=DomainHistory::entries($domain,$renewals);
+        return array_map(function(Operation|array $entry)use($domain,$off,$request,$said,$renewals): array {
+            $row=DomainHistory::row($entry,$domain,$off,DomainHistory::renewal($entry,$renewals));
             $sub=$row['sub']?StaffDomainStatus::sentence($row['sub']):null;
             if (DomainHistory::repeatsHead($entry,$sub,$request,$said)) { $sub=null; }
             $detail=array_filter([$row['status']['label']??null,$sub]);
             return ['time'=>$row['time']?gmdate(DATE_ATOM,$row['time']->getTimestamp()):null,'change'=>$row['event'],'reason'=>$detail===[]?null:implode(' ',array_map(StaffDomainStatus::sentence(...),$detail)),
                 'by'=>$row['by'],'url'=>$entry instanceof Operation?OperationResource::getUrl('view',['record'=>$entry]):null];
-        },DomainHistory::entries($domain));
+        },$entries);
     }
 }

@@ -68,11 +68,7 @@ final readonly class FinancialAdjustments
     public static function registrarUnattemptedFunding(Operation $op, bool $allowClaim = false): bool
     {
         $funding = self::registrarFunding($op);
-        if ($attempt = $op->acquisitionAttempt()) {
-            if ($attempt->sealed() || (!$allowClaim && $attempt->claimKey() !== null)) { return false; }
-        } elseif ($allowClaim) {
-            unset($funding['claim']);
-        }
+        if (($attempt = $op->acquisitionAttempt()) && ($attempt->sealed() || (!$allowClaim && $attempt->claimKey() !== null))) { return false; }
         if ($funding === []) { return true; }
         try {
             if ($op->funding_basis !== 'paid_invoice' || ($funding !== [] && array_keys($funding) !== ['financial_adjustments'])) { return false; }

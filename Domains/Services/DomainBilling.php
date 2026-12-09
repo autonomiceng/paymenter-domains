@@ -7,6 +7,7 @@ use App\Models\{Invoice, User};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\{Catalogue\TermSupport, Contracts\Clock, Renewal\Cycle\AutoPayAuthorization, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Holding\Adoption\AdoptionRenewalEligibility;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility, RenewalPhase};
@@ -88,8 +89,7 @@ final class DomainBilling
                 $remaining = PricingRule::minor($invoice->fresh()->remaining);
                 if (config('settings.credits_auto_use', true) && $remaining > 0
                     && $credit && PricingRule::minor($credit->amount) >= $remaining) {
-                    $credit->amount = PricingRule::decimal(PricingRule::minor($credit->amount) - $remaining); $credit->save();
-                    \App\Helpers\ExtensionHelper::addPayment($invoice->id, null, amount: PricingRule::decimal($remaining), isCreditTransaction: true);
+                    AccountCredit::post($l, Posting::autoPay((int) $invoice->id, $remaining));
                 }
                 (new AutoPayAuthorization($this->clock))->issued($operation, $invoice->fresh(), $l, $actor === null);
                 // Core's "new invoice" mail and bell row were held back above because the line did not exist yet. Send them once

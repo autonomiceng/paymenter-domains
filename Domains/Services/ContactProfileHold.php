@@ -108,7 +108,6 @@ final class ContactProfileHold
             ||!$attempt||$attempt->sealed()||$attempt->facts->sendState!==SendState::DefinitelyUnsent
             ||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')||$attempt->claimFunding()===null
             ||array_diff(array_keys($attempt->history()),['capacity_deferrals'])||!AcquisitionRetryProof::localDeferrals($attempt->history())
-            ||array_intersect_key($op->receiptFunding(),['claim'=>true,'seal'=>true])
             ||array_key_exists('dispatch_attempted_at',$op->operationPolicy())){return false;}
         // A missing step is not proof that the older direct sender sent nothing.
         try{$row=self::row($op,DB::transactionLevel()>0);}

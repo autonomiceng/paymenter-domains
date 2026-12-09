@@ -92,8 +92,7 @@ $unsentRefusal = static function (callable $call): void {
 };
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 $restore = nativeFixtureCheckpoint();
-foreach ([['funding' => ['claim' => null]],
-    ['funding' => ['seal' => null]], ['funding' => ['grant' => null]]] as $evidence) {
+foreach ([['funding' => ['refund' => null]]] as $evidence) {
     foreach ([$base, $management] as $target) {
         // Prove no independent peer/state/funding blocker before EACH injected evidence case.
         if ($target->id === $base->id) {

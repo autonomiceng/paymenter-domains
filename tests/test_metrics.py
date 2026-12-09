@@ -265,20 +265,14 @@ def wait_refusals(root, frozen, checkpoints, ordinary=None):
 # Posting sites and distinct literal keys may only disappear as money moves to
 # one owner. Native auto-pay and the constructor followed by save count too.
 FROZEN_MONEY_WRITES = {
-    'Money/Returns/CreditsRejectedRequests.php': {'Credit save': 1},
-    'Money/Returns/DisputeRecoveries.php': {'Credit update': 1},
-    'Money/Returns/ReceiptReturns.php': {'Credit save': 2},
-    'Services/DomainBilling.php': {'Credit save': 1, 'InvoiceTransaction addPayment': 1},
+    'Money/AccountCredit.php': {'Credit save': 1, 'InvoiceTransaction addPayment': 1, 'InvoiceTransaction save': 1},
     'Services/FinancialAdjustments.php': {'InvoiceTransaction create': 1},
-    'Services/InvoiceMoney.php': {'InvoiceTransaction save': 1},
-    'Services/Refunds.php': {'Credit save': 2},
 }
 FROZEN_FUNDING_KEYS = {
-    'actor_id', 'allocations', 'amount', 'at', 'attempt_id', 'authorization',
-    'basis', 'bridge_reason', 'claim', 'credit_id', 'credit_minor', 'currency',
-    'dispute_holds', 'financial_adjustments', 'funding', 'generation', 'late_credits',
+    'actor_id', 'allocations', 'amount', 'at', 'bridge_reason', 'credit_id', 'credit_minor', 'currency',
+    'dispute_holds', 'financial_adjustments', 'generation', 'late_credits',
     'operation_key', 'reason', 'refund', 'refund_authorization', 'released',
-    'seal', 'to', 'waiver_minor', 'waiver_note',
+    'to', 'waiver_minor', 'waiver_note',
 }
 MONEY_FIX = 'call the one money posting function once it lands; do not add an exception.'
 
@@ -363,6 +357,18 @@ class MetricsTest(unittest.TestCase):
         hooked = ("<?php class Hooked { protected static function booted() { static::saving(fn () => null); }"
                   " function finish(Operation $op) { $op->update(['provider_order_id' => 'x']); } }")
         self.assertTrue(operation_writer('Domains/Models/Hooked.php', hooked, sources))
+        # A query write that opens a function body is still a statement of its own.
+        opening = "<?php class Opening { function stop() { DB::table('domains_operations')->where('id', 1)->update(['provider_order_id' => 'x']); } }"
+        self.assertTrue(operation_writer('Domains/Services/Opening.php', opening, sources))
+
+    def test_writer_changes_by_position(self):
+        # The changes array is found by position: a following $to argument or a trailing comma does not hide it.
+        for call in ("Operations::apply($op, $event, ['payload' => ['epp' => $code]])",
+                     "Operations::apply($op, $event, ['payload' => ['epp' => $code]],)",
+                     "Operations::apply($op, $event, ['payload' => ['epp' => $code]], $ready ? 'queued' : $op->state)",
+                     "operationWrite($op, ['payload' => ['epp' => $code]])"):
+            self.assertEqual([1], wait_sites('<?php ' + call + ';').get('input write'), call)
+        self.assertIsNone(wait_sites("<?php Operations::apply($op, $event, [], 'queued', ['epp' => 1]);").get('input write'))
 
     def test_operation_write_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:

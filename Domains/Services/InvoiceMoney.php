@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Money\{Native\InvoiceScope, Native\MoneyLockContext, StripeGateway};
 use App\Enums\InvoiceTransactionStatus;
-use App\Models\{Credit, Invoice, InvoiceTransaction};
+use App\Models\{Invoice, InvoiceTransaction};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries, ReceiptReturns};
@@ -25,39 +25,10 @@ final class InvoiceMoney
         return $amount-$refund;
     }
 
-    private static ?array $transfer = null;
-    public static function ownsTransfer(InvoiceTransaction $row): bool
-    {
-        return self::$transfer!==null && self::$transfer[0]===$row && DB::transactionLevel()>0
-            && [$row->invoice_id,$row->transaction_id,$row->amount,$row->status,(bool)$row->is_credit_transaction,$row->gateway_id]===self::$transfer[1];
-    }
-
     public static function transferKey(int $op,string $increment,int $credit,array $split): string
     {
         ksort($split,SORT_NUMERIC);
         return 'domains-credit:'.$op.':'.hash('sha256',json_encode([$increment,$credit,$split],JSON_THROW_ON_ERROR));
-    }
-
-    /** Only called by a locked return or recovery decision, in the same commit as Credit and its retained evidence. */
-    public static function transfer(Operation $op, array $l, string $increment, int $minor, ?Credit $credit, array $split): void
-    {
-        if ($minor === 0) { return; }
-        if (DB::transactionLevel()<1 || ($l['advisory']??true)) { throw new \LogicException('Credit transfers require holding locks.'); }
-        InvoiceScope::cover($l,(int)$op->invoice_id);
-        $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
-        if(!$credit?->exists||(int)$credit->user_id!==(int)$invoice->user_id||$credit->currency_code!==$invoice->currency_code
-            ||array_sum($split)!==abs($minor)||array_diff_key($split,$l['transactions']->keyBy('id')->all())){
-            throw new OperationRefused(OperationFailure::PaymentReview,'Credit account or payment shares changed. Review the invoice and credit history before retrying.');
-        }
-        $key=self::transferKey($op->id,$increment,$credit->id,$split);
-        if ($l['transactions']->where('invoice_id',$op->invoice_id)->contains('transaction_id',$key)) { throw new OperationRefused(OperationFailure::PaymentReview,'This credit transfer already exists. Review the retained return before retrying.'); }
-        $row = new InvoiceTransaction(['invoice_id'=>$op->invoice_id,'transaction_id'=>$key,'amount'=>PricingRule::decimal($minor),
-            'status'=>InvoiceTransactionStatus::Succeeded,'is_credit_transaction'=>true,'fee'=>'0.00']);
-        self::$transfer=[$row,[$row->invoice_id,$key,$row->amount,$row->status,true,null]];
-        try {
-            if (!$row->save() || !self::ownsTransfer($row)) { throw new OperationRefused(OperationFailure::PaymentReview,'Credit transfer was not recorded. Review the invoice and retry the return.'); }
-        } finally { self::$transfer=null; }
-        $l['transactions']->push($row);
     }
 
     /** Live refusal owns one note, never the native cancellation note. The payment return is a separate decision. */

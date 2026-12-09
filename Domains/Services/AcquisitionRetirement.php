@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionClosure, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 /** Owned acquisition closure. Every decision takes the native W/A0 prefix before domain/operations. */
 final readonly class AcquisitionRetirement
 {
@@ -380,7 +381,7 @@ final readonly class AcquisitionRetirement
                 $activity=ReceiptReturns::activityTransactions($op,$transactions,$money);
                 return AcquisitionClosure::payments($activity)!==$closure['payments']||($invoice==='paid'&&$closure['invoice_status']!=='paid');
             }
-            if((isset($op->funding['refund'])||isset($op->funding['late_credits']))&&!ReceiptReturns::malformed($op)&&ReceiptReturns::outstanding($op,$money)===0){
+            if((isset($op->funding['refund'])||isset($op->funding['late_credits']))&&!ReceiptReturns::malformed($op)&&ReturnOutcome::of($op,$money)->pending()===0){
                 $credited=RefundPayment::lateCredited($op,$observedPeers);
                 // Kept peers retain their original receipt share. A new receipt still needs inspection, and so does a
                 // receipt that grew past its credit on a fully retired order, which returns every receipt in full.

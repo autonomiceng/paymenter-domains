@@ -50,7 +50,8 @@ $created=now()->subDays(3)->startOfSecond();
 foreach(['ds_add'=>['pending',$sent],'ds_delete'=>['queued',$created]] as $action=>[$state,$expected]){
     $ds=$op->replicate()->fill(['operation_key'=>'in-progress-'.$action,'action'=>$action,'state'=>$state,'policy'=>['management'=>['section'=>'dnssec']]]);
     $ds->save();DB::table('domains_operations')->where('id',$ds->id)->update(['created_at'=>$created]);
-    if($state==='pending'){require_once __DIR__.'/Support/management-attempts.php';fixtureManagementSeal($ds,$sent);}
+    // Claimed a minute before the seal, so the row shows the seal time, not the claim time.
+    if($state==='pending'){require_once __DIR__.'/Support/management-attempts.php';fixtureManagementClaim($ds,$sent->modify('-1 minute'),$sent->modify('+360 seconds'));fixtureManagementSeal($ds,$sent);}
     same($expected->getTimestamp(),DomainHistory::row($ds->fresh(),$d,false)['time']?->getTimestamp(),'The '.$action.' row is dated as the request page says');
     if(function_exists('fixtureDeleteOperationLedger')){fixtureDeleteOperationLedger([$ds->id]);}DB::table('domains_operations')->where('id',$ds->id)->delete();
 }

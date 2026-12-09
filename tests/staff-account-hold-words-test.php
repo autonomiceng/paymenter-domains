@@ -55,5 +55,25 @@ DB::disableQueryLog();
 $attributes->remove('domains.paid_uncertainty.holds');
 DB::table('domains_operations')->whereIn('id',[$heldOp->id,$longOp->id])->update(['state'=>'succeeded']);
 same(null,PaidUncertainty::accountStep((int)$heldOp->server_id),'The next request sees settled holds');
+// The hold list reads a fixed number of queries however many held renewal accounts it names: each account's oldest request decides Delayed.
+require_once __DIR__.'/Support/renewal-attempts.php';
+$renewals=0;
+$holdRenewal=static function()use($heldOp,&$renewals):void {
+    $row=(array)DB::table('domains_operations')->where('id',$heldOp->id)->first();unset($row['id']);
+    $id=(int)DB::table('domains_operations')->insertGetId([...$row,'action'=>'renew','state'=>'uncertain','safe_code'=>null,'funding_basis'=>'paid_invoice',
+        'server_id'=>900+(++$renewals),'operation_key'=>'renew:hold-count:'.$renewals,'invoice_id'=>null,'invoice_item_id'=>null]);
+    sealRenewal(Operation::findOrFail($id),at:now()->subHour()->toDateTimeImmutable());
+};
+$holdCount=static function():array {
+    DB::flushQueryLog();DB::enableQueryLog();
+    try { $holds=PaidUncertainty::holds();return [count($holds),count(DB::getQueryLog())]; }
+    finally { DB::disableQueryLog();DB::flushQueryLog(); }
+};
+$holdRenewal();$holdRenewal();
+$holdCount();[$shownTwo,$two]=$holdCount();
+for($i=0;$i<6;$i++){$holdRenewal();}
+[$shownEight,$eight]=$holdCount();
+same([2,8],[$shownTwo,$shownEight],'Each held renewal account has its own line');
+same($two,$eight,'The hold list reads a fixed number of queries however many renewal accounts are held ('.$two.' with 2, '.$eight.' with 8)');
 echo "Account hold words passed.\n";
 $nativeSuccessful=true;

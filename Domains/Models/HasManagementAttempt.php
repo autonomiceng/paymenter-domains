@@ -54,14 +54,13 @@ trait HasManagementAttempt
 
     private function updateManagement(\Illuminate\Database\Eloquent\Builder $query): bool
     {
-        if (!$this->isDirty(['payload', 'funding'])) { return parent::performUpdate($query); }
+        if (!$this->isDirty('payload')) { return parent::performUpdate($query); }
         $connection = $this->getConnection();
         $write = function () use ($query): bool {
             $this->newModelQuery()->whereKey($this->getKeyForSaveQuery())->lockForUpdate()->firstOrFail(['id']);
             $this->reloadManagementAttempt();
             self::loadManagementAttempts([$this], lock: true);
-            if (($attempt = $this->managementAttempt()) && (($this->isDirty('payload') && $attempt->facts?->sealed())
-                    || ($this->isDirty('funding') && array_key_exists('seal', $this->receiptFunding())))) {
+            if ($this->managementAttempt()?->facts?->sealed()) {
                 throw new \DomainException('Management evidence belongs to its operation attempt.');
             }
             return parent::performUpdate($query);

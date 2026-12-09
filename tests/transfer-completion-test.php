@@ -265,7 +265,7 @@ catch(RuntimeException $e){same('Synthetic reply lost after acceptance',$e->getM
 expect($lost,'Lost refund reply must surface');
 $refunds->retryPending();$original->refresh();
 same('original_payment',$original->funding['refund']['to'],'Capable gateway returns the original receipt');
-same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($original),'Lost refund reply recovers to a settled return');
+same(0,\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($original)->pending(),'Lost refund reply recovers to a settled return');
 same(1,MoneyReceiptGateway::$sends,'Recovery returns one customer payment for one finally failed transfer');
 // An exact Enom status can arrive after the expired reader was fenced by a case-backed answer.
 $late = $prepare(placeholderComFixtureName('late-enom-transfer-placeholder.com'));

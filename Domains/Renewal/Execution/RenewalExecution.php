@@ -126,14 +126,10 @@ final class RenewalExecution
         if ($until < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')) { throw new \DomainException('Renewal admission expired.'); }
         $reservedContext->requireReservedCapacity();$claim = $token->claimKey; $digest = hash('sha256', json_encode([$op->operation_key, $op->policy['renewal'], $op->payload], JSON_THROW_ON_ERROR));
         $now = $this->clock->now();
-        // The sealed attempt records the post-seal revision; for a paid renewal it identifies the reserved postings.
-        if ($funding instanceof RenewalReservation) { $reservation = []; }
-        else {
-            $reservation = ['funding' => [...($op->funding ?? []), 'seal' => ['attempt_id' => $token->attemptId, 'funding' => $funding]]];
-        }
-        Operations::apply($op, OperationEvent::Seal, $reservation);
+        // The sealed attempt records the post-seal revision and freezes its funding: the reserved postings or the complimentary authorization.
+        Operations::apply($op, OperationEvent::Seal);
         if ($this->attempts->seal($token, new SealTerms($op->transition_revision, $digest, $ready->cost, $ready->status->value, $now->modify('+360 seconds')),
-            $funding instanceof RenewalReservation ? ['funding' => $funding->seal()] : null) !== Transition::Applied) {
+            ['funding' => $funding instanceof RenewalReservation ? $funding->seal() : $funding]) !== Transition::Applied) {
             throw new \DomainException('Renewal claim changed.');
         }
         $descriptor = new AdmittedOperation($binding, new Query($name, Action::Renew, (int) $op->term), $op->operation_key, $claim,
@@ -215,11 +211,8 @@ final class RenewalExecution
         try { FreshTransaction::run(function () use ($op, $context, $grant, $writer) {
             $row = Operation::findOrFail($grant['id']); $l = HoldingLocks::take($row->domain()->firstOrFail()); $row = $l['operations']->firstWhere('id', $row->id);
             $funding = $this->standing->current($row, $l); $writer->requirePolicy($op->binding, $this->features, $this->accepted);
-            $matchesFunding = $funding instanceof RenewalReservation
-                ? RenewalAttempt::of($row)->reservation($row) == $funding
-                : !array_key_exists('claim', $row->funding ?? []) && ($row->funding['seal'] ?? null) === [
-                    'attempt_id' => $grant['attempt']->attemptId, 'funding' => $funding,
-                ];
+            $sealed = RenewalAttempt::of($row);
+            $matchesFunding = $funding instanceof RenewalReservation ? $sealed->reservation($row) == $funding : $sealed->sealedFunding($row) === $funding;
             // The sealed attempt row, not the JSON copy, carries the grant's claim, digest and revision.
             $attempt = OperationAttempts::attempt($grant['attempt'], true);
             $reservationMatches = $l['stamp'] === $grant['stamp'] && $attempt?->current && $attempt->sealed()

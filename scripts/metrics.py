@@ -203,15 +203,22 @@ def mutation_arrays(source, masked):
         yield match, dict(array_entries(source, match.end(), end)), end
 
 
+# Position of the changes array in each operation writer's arguments (Operations.php, tests/Support/commerce.php).
+WRITER_CHANGES = {'Operations::apply': 2, 'Operations::issue': 0, 'operationWrite': 1}
+
+
 def writer_arrays(masked):
-    """Change arrays handed to the operation writer (its last argument, when written as an array)."""
-    for call in re.finditer(r'\b(?:operationWrite|Operations::(?:apply|issue))\s*\(', masked):
-        close, depth, last = closing_delimiter(masked, call.end(), '(', ')'), 0, call.end()
+    """Change arrays handed to the operation writer, found by argument position when written as an array."""
+    for call in re.finditer(r'\b(operationWrite|Operations::(?:apply|issue))\s*\(', masked):
+        close, depth, starts = closing_delimiter(masked, call.end(), '(', ')'), 0, [call.end()]
         for index in range(call.end(), close):
             depth += (masked[index] in '([{') - (masked[index] in ')]}')
             if masked[index] == ',' and depth == 0:
-                last = index + 1
-        if array := re.compile(r'\s*\[').match(masked, last, close):
+                starts.append(index + 1)
+        if len(starts) > 1 and not masked[starts[-1]:close].strip():
+            starts.pop()  # a trailing comma leaves no argument
+        position = WRITER_CHANGES[call[1]]
+        if position < len(starts) and (array := re.compile(r'\s*\[').match(masked, starts[position], close)):
             yield array, None, closing_delimiter(masked, array.end(), '[', ']')
 
 
@@ -566,7 +573,7 @@ def operation_writer(path, source, sources):
         if path != OPERATION_MODEL and (match[1] in variables or re.fullmatch(OPERATION_RECEIVER, match[1])):
             return True
     for match in re.finditer(r'(?:->|::)(?:update|insert|upsert|delete|increment|decrement)\s*\(', masked):
-        statement = source[masked.rfind(';', 0, match.start()) + 1:match.start()]
+        statement = source[max(masked.rfind(mark, 0, match.start()) for mark in ';{}') + 1:match.start()]
         if path != OPERATION_MODEL and re.match(r'\s*(?:return\s+|if\s*\(\s*!?|\$\w+\s*=\s*)?(?:' + OPERATION_QUERY + ')', statement):
             return True
     return False
