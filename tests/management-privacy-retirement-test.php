@@ -123,7 +123,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         expect(!array_key_exists('refund',$op->fresh()->funding??[]),'Funding refusal retains uncredited request');$visible($op);
     }
     foreach(['processing','failed','succeeded'] as $status){
-        [$d,$driver,$op]=$issue();$payment($op,'1.00',$status);commerceReject(fn()=>$management->retire($user,$op->id));expect(!$op->fresh()->managementAttempt()?->terminal!==null,'Any pre-retirement native transaction blocks retirement');
+        [$d,$driver,$op]=$issue();$payment($op,'1.00',$status);commerceReject(fn()=>$management->retire($user,$op->id));expect($op->fresh()->managementAttempt()?->terminal===null,'Any pre-retirement native transaction blocks retirement');
     }
     // Corrupt encrypted records via a deliberate test-only bypass; the production writer still rejects them.
     $bad=[
