@@ -240,6 +240,18 @@ def mutation_arrays(source, masked):
         yield match, dict(array_entries(source, match.end(), end)), end
 
 
+def writer_arrays(masked):
+    """Change arrays handed to the operation writer (its last argument, when written as an array)."""
+    for call in re.finditer(r'\b(?:operationWrite|Operations::(?:apply|issue))\s*\(', masked):
+        close, depth, last = closing_delimiter(masked, call.end(), '(', ')'), 0, call.end()
+        for index in range(call.end(), close):
+            depth += (masked[index] in '([{') - (masked[index] in ')]}')
+            if masked[index] == ',' and depth == 0:
+                last = index + 1
+        if array := re.compile(r'\s*\[').match(masked, last, close):
+            yield array, None, closing_delimiter(masked, array.end(), '[', ']')
+
+
 def property_write(masked, field, receiver=r'\w+'):
     return re.search(r'\$' + receiver + r'->' + field + r'\b' + ASSIGN, masked)
 
@@ -548,7 +560,7 @@ def wait_sites(source):
     raw_sql = r"""\bDB::(?:insert|update|delete|statement)\s*\(\s*['"][^'"]*""" + LEDGER_NAMES
     for match in re.finditer(raw_sql, source, re.I):
         add('ledger write', match.start())
-    for match, _, end in mutation_arrays(source, masked):
+    for match, _, end in [*mutation_arrays(source, masked), *writer_arrays(masked)]:
         for key, offset in array_entries(source, match.end(), end, nested=True):
             if key in WAIT_INPUTS:
                 add('input write', offset)

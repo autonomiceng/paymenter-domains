@@ -64,7 +64,7 @@ FROZEN_WAIT_SITES = {
     'Support/frozen-contact-lifecycle.php': {'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1},
     'Support/hook-attribution.php': {'unchecked operation': 4},
     'Support/installed-fresh.php': {'ledger read': 1},
-    'Support/late-contact-matrix.php': {'input write': 9},
+    'Support/late-contact-matrix.php': {'input write': 11},
     'Support/management-attempts.php': {'ledger read': 2, 'ledger write': 3},
     'Support/mariadb-operation-schema.php': {'ledger read': 5, 'ledger write': 2},
     'Support/mariadb-receipt-lock-order.php': {'ledger read': 1, 'wait literal': 1},
@@ -95,7 +95,7 @@ FROZEN_WAIT_SITES = {
     'Support/staff-transfer.php': {'unchecked run': 1},
     'Support/transfer-completion-enom-fixture.php': {'unchecked execute': 1},
     'Support/transfer-completion-namesilo-fixture.php': {'unchecked execute': 1, 'unchecked run': 1},
-    'Support/transfer-dispatch-fixture.php': {'unchecked execute': 3},
+    'Support/transfer-dispatch-fixture.php': {'input write': 1, 'unchecked execute': 3},
     'Support/transfer-fixture.php': {
         'seed': 1, 'unchecked commerceCheckout': 1, 'unchecked commerceLegacyCheckout': 1, 'unchecked submitCode': 1,
     },
@@ -216,7 +216,7 @@ FROZEN_WAIT_SITES = {
     'transfer-dispatch-refusals-test.php': {'unchecked execute': 9, 'unchecked run': 2, 'unchecked submitCode': 1},
     'transfer-input-contacts-test.php': {'unchecked paymentAccepted': 1, 'unchecked submitCode': 1},
     'transfer-inputs-test.php': {
-        'unchecked commerceCheckout': 2, 'unchecked paymentAccepted': 5, 'unchecked submitCode': 11,
+        'input write': 2, 'unchecked commerceCheckout': 2, 'unchecked paymentAccepted': 5, 'unchecked submitCode': 11,
     },
     'transfer-watch-deadline-test.php': {'ledger write': 4},
     'unpaid-hold-test.php': {
@@ -452,6 +452,8 @@ class MetricsTest(unittest.TestCase):
                 ("$policy['paid_at'] = $now;", 'input write'),
                 ("$policy['paid_at'] ??= $now;", 'input write'),
                 ("$op->forceFill(['policy' => [...$op->policy, 'code_saved_at' => $now]])->save();", 'input write'),
+                ("operationWrite($op->fresh(), ['payload' => [...$op->payload, 'epp' => null]]);", 'input write'),
+                ("Operations::apply($op, OperationEvent::Note, ['policy' => [...$op->policy, 'paid_at' => $now]]);", 'input write'),
             ]:
                 with self.subTest(source=source):
                     extra.write_text('<?php ' + source)
