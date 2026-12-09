@@ -110,8 +110,7 @@ foreach (['domains_domains', 'domains_operations', 'domains_tlds', 'domains_pric
     $before[$table] = DB::table($table)->orderBy('id')->get()->toJson();
 }
 $saved = $operation->fresh();
-same([null, null, null, null, null, null, null], array_values($saved->only(['retry_lane', 'retry_due_at',
-    'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'])), 'New operation schedule defaults');
+same([null, null, null], array_values($saved->only(Operation::SCHEDULE_FIELDS)), 'New operation schedule defaults');
 $entry = new Domains([]);
 $entry->uninstalled();
 $entry->installed();
@@ -127,7 +126,7 @@ foreach ($operationTables as $table) {
         if ($column['type_name'] === 'datetime') { $timeColumns[$table.'.'.$column['name']] = [$column['nullable'], $column['default']]; }
     }
 }
-same(array_fill_keys(['domains_operations.confirmed_shortfall_at', 'domains_operations.window_started_at',
+same(array_fill_keys(['domains_operations.confirmed_shortfall_at',
     'domains_operations.started_at', 'domains_operations.lease_expires_at', 'domains_operations.completed_at', 'domains_operations.created_at', 'domains_operations.updated_at', 'domains_operation_attempts.claimed_at', 'domains_operation_attempts.claim_until', 'domains_operation_attempts.released_at',
     'domains_operation_attempts.sealed_at', 'domains_operation_attempts.dispatch_until', 'domains_operation_attempts.grant_consumed_at',
     'domains_operation_attempts.read_until', 'domains_operation_evidence.observed_at', 'domains_operation_evidence.recorded_at'], [true, null]),

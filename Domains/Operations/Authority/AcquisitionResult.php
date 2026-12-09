@@ -25,7 +25,7 @@ final class AcquisitionResult
             isset($row->retry_lane) ? AcquisitionLane::from($row->retry_lane) : null,
             isset($row->retry_due_at) ? (int) $row->retry_due_at : null,
             isset($row->confirmed_shortfall_at) ? AcquisitionWindow::time($row->confirmed_shortfall_at) : null,
-            self::readWindow($operation, $row),
+            self::readWindow($operation),
         );
     }
 
@@ -221,7 +221,6 @@ final class AcquisitionResult
             }
         }
 
-        $saveWindow = $admission === AcquisitionAdmission::FirstClaim || $latest !== null;
         $requiresCutoff = $operation->action === 'transfer' && $admission !== AcquisitionAdmission::ContactCorrection;
         $cutoff = $requiresCutoff ? TransferInputs::deadline($operation, $now) : null;
         if ($requiresCutoff && ($cutoff === null || $cutoff <= $now)) {
@@ -254,7 +253,7 @@ final class AcquisitionResult
                 throw new \DomainException('Acquisition worker transition changed.');
             }
         }
-        $authorityId = OperationWriter::at($now)->recordAcquisitionAdmission($id, $admission, $operation->transition_revision,
+        OperationWriter::at($now)->recordAcquisitionAdmission($id, $admission, $operation->transition_revision,
             $admission->startsWorker() ? $issued : $expectedAttempt, $proof);
         $balance = $admission === AcquisitionAdmission::Balance
             || ($admission === AcquisitionAdmission::FirstClaim && $oldLane === AcquisitionLane::BalancePurchase);
@@ -265,23 +264,21 @@ final class AcquisitionResult
         if ($operation->state === 'held') {
             $changes['retry_lane'] = $changes['retry_due_at'] = null;
         }
-        if ($saveWindow) {
-            $changes += [
-                'window_origin' => $admission->value,
-                'window_reason' => $hold,
-                'window_authority_id' => $authorityId,
-                'window_started_at' => OperationAttempts::at($now),
-            ];
-        }
         Operations::schedule($operation, $changes);
         return AcquisitionAdmissionOutcome::Applied;
     }
 
-    private static function readWindow(Operation $operation, object $row): ?AcquisitionWindow
+    /**
+     * The window is the latest admission that names an attempt: a first claim, or any admission after one. An
+     * admission before any attempt opens no window. Its evidence row holds the origin, the prior reason and the start.
+     */
+    private static function readWindow(Operation $operation): ?AcquisitionWindow
     {
-        if (!isset($row->window_started_at)) { return null; }
-        $start = AcquisitionWindow::time($row->window_started_at);
-        return new AcquisitionWindow($row->window_origin, $row->window_reason, (int) $row->window_authority_id,
+        $row = DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $operation->id, 'kind' => 'admission_window', 'source' => 'local'])
+            ->whereNotNull('attempt_id')->orderByDesc('id')->first();
+        if ($row === null) { return null; }
+        $start = AcquisitionWindow::time($row->recorded_at);
+        return new AcquisitionWindow($row->outcome, OperationAttempts::decodeEvidence($row->evidence)['reason'] ?? null, (int) $row->id,
             $start, $start->modify('+'.RunOperation::EXECUTION_SECONDS.' seconds'),
             $operation->action === 'transfer' ? TransferInputs::deadline($operation, $start) : null);
     }
