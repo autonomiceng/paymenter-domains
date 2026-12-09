@@ -355,10 +355,9 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual([], operation_write_refusals(ROOT / 'Domains', FROZEN_OPERATION_WRITES))
 
     def test_one_operation_writer(self):
-        # Operations saves every operation row and checks its invariants; the model registers no save hooks.
+        # Operations saves every operation row and checks its invariants; a save hook on the model would be a second writer.
         sources = {path.relative_to(ROOT).as_posix(): path.read_text() for path in sorted((ROOT / 'Domains').rglob('*.php'))}
-        metrics = reset_metrics(sources)
-        self.assertEqual((0, 1), (metrics['Authority/operation save hooks'], metrics['Authority/operation writer files']))
+        self.assertEqual(1, reset_metrics(sources)['Authority/operation writer files'])
 
     def test_operation_write_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:

@@ -13,10 +13,10 @@ import os
 from pathlib import Path
 import re
 
+from php_source import STRING, array_entries, closing_delimiter, code_only, without_strings
+
 ROOT = Path(__file__).resolve().parents[1]
 NAMESPACE = r'Paymenter\Extensions\Servers\Domains' + '\\'
-STRING = r"'(?:\\.|[^'\\])*'" + r'|"(?:\\.|[^"\\])*"'
-LEXICAL = re.compile(STRING + r'|/\*.*?\*/|//[^\n]*|#(?!\[)[^\n]*', re.S)
 TYPE = re.compile(r'\b(class|enum|interface|trait)\s+(\w+)(?:\s*:\s*\w+)?(?:\s+(?:extends|implements)\s+[^{};]+)?\s*\{')
 INDEX = r'(?:primary|unique|index|fullText|spatialIndex)'
 COLUMN_LITERAL = r"""(?:'\w+'|"\w+")"""
@@ -41,7 +41,6 @@ DOMAINS_TABLES = {
 }
 JSON_FIELDS = ('funding', 'policy', 'cost', 'attempt')
 INTERNAL_COUNTERS = (
-    'Authority/operation save hooks',
     'Authority/operation writer files',
     'Authority/state writer files',
     'Authority/stale claim reason writer files',
@@ -63,27 +62,6 @@ EXTERNAL_TABLE = re.compile(r"""(?:\bDB::table|->(?:join|leftJoin|rightJoin|from
 SETTINGS_SOURCE = r"""(?:\bSetting::|\bnew\s+Setting\b|(?:->|::)settings\s*\(|\bDB::table\s*\(\s*['"]settings['"])"""
 CREDIT_SOURCE = r"""(?:\bCredit::|\bnew\s+Credit\b|\bDB::table\s*\(\s*['"]credits['"])"""
 SOURCE_SUFFIXES = {'.php', '.py', '.js', '.mjs', '.cjs', '.ts', '.sh', '.sql'}
-
-
-def blank(match):
-    return re.sub(r'[^\n]', ' ', match[0])
-
-
-def code_only(source):
-    return LEXICAL.sub(lambda match: match[0] if match[0][0] in "'\"" else blank(match), source)
-
-
-def without_strings(source):
-    return re.sub(STRING, blank, source)
-
-
-def closing_delimiter(source, start, opening='{', closing='}'):
-    depth = 1
-    for token in re.finditer(re.escape(opening) + '|' + re.escape(closing), source[start:]):
-        depth += 1 if token[0] == opening else -1
-        if depth == 0:
-            return start + token.start()
-    raise ValueError('Unclosed declaration')
 
 
 def count_indexes(body, declarations):
@@ -217,21 +195,6 @@ def schema_metrics(sources, namespaces, scopes, constants):
         if not count:
             raise ValueError(f'No Blueprint table definitions in {path}')
     return tables
-
-
-def array_entries(source, start, end, nested=False):
-    """Yield literal keys and their value offsets, optionally inside nested expressions."""
-    depth = 0
-    for token in re.finditer(STRING + r'|[\[\](){}]', source[start:end]):
-        value = token[0]
-        if value in '[({':
-            depth += 1
-        elif value in '])}':
-            depth -= 1
-        elif nested or depth == 0:
-            arrow = re.match(r'\s*=>', source[start + token.end():end])
-            if arrow and re.fullmatch(r"\w+", value[1:-1]):
-                yield value[1:-1], start + token.end() + arrow.end()
 
 
 def mutation_arrays(source, masked):
@@ -588,40 +551,28 @@ OPERATION_MODEL = 'Domains/Models/Operation.php'
 MODEL_HOOK = r'\bstatic::(?:saving|saved|creating|created|updating|updated|deleting|deleted)\s*\('
 
 
-def operation_hooks(sources):
-    """Save hooks the Operation model registers itself or through a trait no other model uses."""
-    model = sources.get(OPERATION_MODEL)
-    if model is None:
-        return 0
-    masked = without_strings(code_only(model))
-    used = re.search(r'\bclass\s+Operation\b[^{]*\{\s*use\s+([^;]+);', masked)
-    traits = {name.strip() for name in used[1].split(',')} if used else set()
-    shared = {name for path, source in sources.items() if path != OPERATION_MODEL and path.startswith('Domains/Models/')
-              for name in traits if re.search(r'\buse\s+[^;]*\b' + name + r'\s*[,;]', without_strings(code_only(source)))}
-    files = [model] + [sources.get(f'Domains/Models/{name}.php', '') for name in sorted(traits - shared)]
-    return sum(len(re.findall(MODEL_HOOK, without_strings(code_only(source)))) for source in files)
-
-
-def operation_writer(source):
-    """Saves of operation rows: an operation model's save methods, or a write on an operation query."""
+def operation_writer(path, source, sources):
+    """Saves of operation rows: a save on an operation model or query, or a save hook of Operation or a trait only it uses."""
     source = code_only(source)
     masked = without_strings(source)
+    if path.startswith('Domains/Models/') and re.search(MODEL_HOOK, masked):
+        user = re.compile(r'\buse\s+[^;{]*\b' + Path(path).stem + r'\s*[,;]')
+        return path == OPERATION_MODEL or [other for other, text in sources.items() if user.search(text)] == [OPERATION_MODEL]
     variables = {m[1] or m[2] for m in re.finditer(r'\bOperation\s+(\$\w+)|(\$\w+)\s*=\s*Operation::', masked)}
     for match in re.finditer(r'(\$\w+)->(?:update|save|saveQuietly|fill|forceFill|delete)\s*\(', masked):
-        if match[1] in variables or re.fullmatch(OPERATION_RECEIVER, match[1]):
+        if path != OPERATION_MODEL and (match[1] in variables or re.fullmatch(OPERATION_RECEIVER, match[1])):
             return True
     for match in re.finditer(r'(?:->|::)(?:update|insert|upsert|delete|increment|decrement)\s*\(', masked):
         statement = source[masked.rfind(';', 0, match.start()) + 1:match.start()]
-        if re.match(r'\s*(?:return\s+|if\s*\(\s*!?|\$\w+\s*=\s*)?(?:' + OPERATION_QUERY + ')', statement):
+        if path != OPERATION_MODEL and re.match(r'\s*(?:return\s+|if\s*\(\s*!?|\$\w+\s*=\s*)?(?:' + OPERATION_QUERY + ')', statement):
             return True
     return False
 
 
 def reset_metrics(sources):
     metrics = Counter({name: 0 for name in INTERNAL_COUNTERS})
-    metrics['Authority/operation save hooks'] = operation_hooks(sources)
     metrics['Authority/operation writer files'] = sum(
-        1 for path, source in sources.items() if path.startswith('Domains/') and path != OPERATION_MODEL and operation_writer(source))
+        operation_writer(path, source, sources) for path, source in sources.items() if path.startswith('Domains/'))
     keys = {field: set() for field in JSON_FIELDS}
     for source in sources.values():
         masked = without_strings(source)
