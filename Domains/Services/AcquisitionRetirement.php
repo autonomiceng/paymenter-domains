@@ -360,7 +360,7 @@ final readonly class AcquisitionRetirement
     private static function closed($op,Domain $d,?string $service,bool $cancelled): bool
     {
         if(isset($op->policy['native_acquisition_closure'])){return true;}
-        if(isset($op->funding['refund_authorization'])){return true;}
+        if($op->closeAuthority()!==null){return true;}
         if($op->state==='succeeded'){return false;}
         return $op->safe_code===UnpaidAcquisitionProof::CODE||isset($op->funding['refund'])
             ||(($service==='cancelled'||$cancelled)&&in_array($d->status,['registration_pending','transfer_pending','cancelled'],true));
@@ -373,7 +373,7 @@ final readonly class AcquisitionRetirement
     { AcquisitionClosure::retain($op, $transactions, $invoice, $at, $cancelled); }
     private static function activity($op,?string $service,?string $invoice,\Illuminate\Support\Collection $transactions,?array $money,?\Illuminate\Support\Collection $observedPeers=null): bool
     {
-        if($service==='active'&&(isset($op->policy['native_acquisition_cancelled_at'])||!isset($op->funding['refund_authorization'])||isset($op->funding['refund']))){return true;}
+        if($service==='active'&&(isset($op->policy['native_acquisition_cancelled_at'])||isset($op->funding['refund'])||$op->closeAuthority()===null)){return true;}
         try{
             if(!$money||InvoiceMoney::returnBlocked($money)||$money['pending']){return true;}
             $closure=$op->policy['native_acquisition_closure']??null;

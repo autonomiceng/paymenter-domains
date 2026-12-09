@@ -7,7 +7,7 @@ use App\Models\User;
 use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
     OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers,
@@ -22,7 +22,7 @@ trait CreditsRejectedRequests
             $l = HoldingLocks::take($seed, (int) $actor->id, foreignInvoices:true); $review?->check($l); $staffId = StaffFinancialRights::require($l, $reason);
             $op = $l['operations']->firstWhere('id', $id);
             if (!$op) { throw new \DomainException('Missing refund obligation.'); }
-            if (array_key_exists('refund_authorization', $op->funding ?? [])) {
+            if ($op->closeAuthority(true) !== null) {
                 if ($review || $op->state !== 'rejected') { throw new \DomainException('Invalid retained refund disposition.'); }
                 return false;
             }
@@ -50,15 +50,10 @@ trait CreditsRejectedRequests
                 : RefundProof::requireUnsent($op, $l['domain']);
             RefundPayment::requireCurrent($op, $l, closing:true);
             if ($purchase) { OperationTerminalProof::recordUnsent($op, $prior, $now); }
-            $audit = ['actor_id' => $staffId, 'reason' => $reason, 'at' => $now->format(DATE_ATOM),
-                'operation_key' => $op->operation_key, 'generation' => $op->authority_generation];
             // Retain the decision if credit fails; retryPending independently rechecks funding and negative proof.
-            ContactRecovery::financialDisposition($op, [...($op->funding ?? []), 'refund_authorization' => $audit]);
+            ContactRecovery::financialDisposition($op, ['actor_id' => $staffId, 'reason' => $reason,
+                'operation_key' => $op->operation_key, 'generation' => $op->authority_generation], $now);
             if ($purchase) { TransferInputs::clearTerminalCode($op); }
-            // The customer pending-refund step belongs only to this paid held-order cancellation, never a zero receipt or registrar refusal.
-            if(in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'){
-                Operations::apply($op, OperationEvent::Note, ['policy'=>[...($op->policy??[]),'held_order_refund'=>true]]);
-            }
             AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
                 $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$this->clock->now());
             // The order and its service end in this commit, before any money moves: a refund that fails later leaves
@@ -120,11 +115,9 @@ trait CreditsRejectedRequests
             && in_array($op->action, ['register', 'transfer'], true);
         // Existing receipt plans resume above. A registrar answer alone never starts a paid purchase return.
         if ($staffRequired && !$review && !$existing) { return null; }
-        $approved = $op->funding['refund_authorization'] ?? null;
-        if (array_key_exists('refund_authorization', $op->funding ?? []) && (!is_array($approved)
-            || array_keys($approved) !== ['actor_id', 'reason', 'at', 'operation_key', 'generation']
-            || !is_int($approved['actor_id']) || $approved['actor_id'] < 1 || !is_string($approved['at'])
-            || !is_string($approved['reason']) || !preg_match('/^[a-z][a-z0-9_]{4,63}$/D', $approved['reason'])
+        $approved = $op->closeAuthority(true);
+        if ($approved !== null && (array_keys($approved) !== ['actor_id', 'reason', 'operation_key', 'generation']
+            || !is_int($approved['actor_id']) || $approved['actor_id'] < 1 || !is_string($approved['reason']) || !preg_match('/^[a-z][a-z0-9_]{4,63}$/D', $approved['reason'])
             || $approved['operation_key'] !== $op->operation_key || $approved['generation'] !== $op->authority_generation)) {
             throw new \DomainException('Refund authorization identity changed.');
         }

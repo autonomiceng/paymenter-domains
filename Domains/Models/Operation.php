@@ -7,7 +7,7 @@ namespace Paymenter\Extensions\Servers\Domains\Models;
 use Illuminate\Database\Eloquent\{Builder, Model};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AttemptFacts, AttemptToken, OperationAttempts, OperationSchema, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
 
 class Operation extends Model
@@ -32,7 +32,7 @@ class Operation extends Model
     /** Written only by Operations::schedule. */
     public const SCHEDULE_FIELDS = ['retry_lane', 'due_at', 'deadline_at'];
     protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', ...self::SCHEDULE_FIELDS];
-    protected $casts = ['transition_revision' => 'integer', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
+    protected $casts = ['transition_revision' => 'integer', 'funding' => 'encrypted:array', 'waiver_note_id' => 'integer', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
 
     /** The first terminal audit. Locked callers load it under the operation lock or read it with a lock here. */
     public function acquisitionTerminalProof(bool $lock = false): array
@@ -44,6 +44,10 @@ class Operation extends Model
         if ($lock) { return OperationAttempts::evidence((int) $this->id, null, 'terminal', true) ?? []; }
         return $this->terminalProof ??= OperationAttempts::evidence((int) $this->id, null, 'terminal') ?? [];
     }
+
+    /** The staff authority that closed this request for a return (actor_id, reason, operation_key, generation), or null. */
+    public function closeAuthority(bool $lock = false): ?array
+    { return OperationAttempts::evidence((int) $this->id, null, OperationWriter::CLOSE_AUTHORITY, $lock)['evidence'] ?? null; }
 
     /** Receipt returns and money facts are owned by the operation; claim and seal funding live on the attempt ledger. */
     public function receiptFunding(): array { return $this->funding ?? []; }

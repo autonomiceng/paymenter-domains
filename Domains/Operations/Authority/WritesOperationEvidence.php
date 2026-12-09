@@ -12,6 +12,12 @@ use Paymenter\Extensions\Servers\Domains\Services\FreshTransaction;
 
 trait WritesOperationEvidence
 {
+    public const CLOSE_AUTHORITY = 'close_authority';
+
+    /** Staff authority to close a request and return its payment. Recorded once: a second close writes nothing. */
+    public function recordCloseAuthority(int $operationId, array $authority): Transition
+    { self::requireTransaction(); return $this->append($operationId, null, self::CLOSE_AUTHORITY, 'staff_review', 'approved', $authority, self::CLOSE_AUTHORITY) ? Transition::Applied : Transition::Stale; }
+
     public function mergePurchaseEvidence(ReadToken $read, AttemptEvidence $original, PurchaseReadFact $fact, \DateTimeImmutable $observedAt): Transition
     {
         return FreshTransaction::run(function () use ($read, $original, $fact, $observedAt): Transition {

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{Operations, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{Operations, OperationEvent, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
 
 /**
@@ -65,10 +65,11 @@ final class MoneyFacts
         Operations::apply($op, OperationEvent::Note, ['funding' => [...$f, 'dispute_holds' => [...($f['dispute_holds'] ?? []), ...$losses]]]);
     }
 
-    /** Record the staff reason that authorizes a return. */
-    public static function authorize(Operation $op, string $reason): void
+    /** Record staff user $actor's close authority for a return, with its reason, through the production writer. */
+    public static function authorize(Operation $op, int $actor, string $reason): void
     {
-        Operations::apply($op, OperationEvent::Note, ['funding' => [...$op->refresh()->receiptFunding(), 'refund_authorization' => ['reason' => $reason]]]);
+        $authority = ['actor_id' => $actor, 'reason' => $reason, 'operation_key' => $op->refresh()->operation_key, 'generation' => $op->authority_generation];
+        DB::transaction(static fn () => OperationWriter::at(new \DateTimeImmutable())->recordCloseAuthority((int) $op->id, $authority));
     }
 
     /** One operation's money for the pure invoice record: its return and recorded losses. */
@@ -157,7 +158,7 @@ final class MoneyFacts
      * The attribute change for a named fault, for an update through the model or for forge(). Faults: 'unknown-record' (an unrecognized
      * record), 'return-destination' (the refund goes to $value), 'return-marker' (a refund with no amounts), 'return-null' (a null
      * refund beside the rest of the record), 'late-removed' (the later returns removed), 'return-cleared',
-     * 'authorization-cleared', 'adjustments-empty' (the only record), 'late-credit-owner'
+     * 'adjustments-empty' (the only record), 'late-credit-owner'
      * (the first late return names Credit $value), 'late-payment' (its shares become $value), 'late-amount' (its total becomes
      * $value minor), 'late-allocation' (its first allocation has an unreadable amount and an unobserved key), and 'late-coverage'
      * (the late history becomes one account credit of payment $value whose share cannot be read).
@@ -174,7 +175,6 @@ final class MoneyFacts
             'return-null' => [...$f, 'refund' => null],
             'late-removed' => array_diff_key($f, ['late_credits' => true]),
             'return-cleared' => ['refund' => null],
-            'authorization-cleared' => ['refund_authorization' => null],
             'adjustments-empty' => ['financial_adjustments' => []],
             'late-credit-owner' => $late(['credit_id' => $value]),
             'late-payment' => $late(['amount' => PricingRule::decimal(array_sum($value)), 'payments' => self::shares($value)]),
@@ -223,15 +223,15 @@ final class MoneyFacts
     /** The staff reason that authorized a return: null with no authorization, '' for one with no reason. */
     public static function authorization(Operation $op): ?string
     {
-        $a = $op->receiptFunding()['refund_authorization'] ?? null;
+        $a = $op->closeAuthority();
         return $a === null ? null : (string) ($a['reason'] ?? '');
     }
 
     /** The unpaid line debt a return waived and the credit note that records it. */
     public static function waiver(Operation $op): array
     {
-        $f = $op->receiptFunding();
-        return ['minor' => $f['waiver_minor'] ?? null, 'note' => $f['waiver_note'] ?? null];
+        $note = $op->waiver_note_id === null ? null : \App\Models\AdjustmentNote::find($op->waiver_note_id);
+        return ['minor' => $note === null ? null : -PricingRule::minor($note->amount), 'note' => $op->waiver_note_id];
     }
 
     /** The staff payment corrections, for comparing before and after; read no further into them. */

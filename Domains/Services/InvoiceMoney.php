@@ -56,7 +56,7 @@ final class InvoiceMoney
         $note = new \App\Models\AdjustmentNote(['invoice_id'=>$invoice->id,'type'=>'credit','amount'=>PricingRule::decimal(-$minor),
             'description'=>'Waived domain line #'.$op->invoice_item_id,'status'=>\App\Enums\AdjustmentNoteStatus::Active]);
         if (!$note->save()) { throw new OperationRefused(OperationFailure::PaymentReview,'Credit note was not recorded. Review the invoice and retry the closure.'); }
-        Operations::apply($op, OperationEvent::Note, ['funding'=>[...($op->funding??[]),'waiver_note'=>(int)$note->id,'waiver_minor'=>$minor]]);
+        Operations::apply($op, OperationEvent::Note, ['waiver_note_id'=>(int)$note->id]);
         $invoice->adjustmentNotes->push($note);
     }
 
@@ -78,13 +78,13 @@ final class InvoiceMoney
 
     public static function waiverNote(Operation $op,Invoice $invoice): ?int
     {
-        $f=$op->funding??[];if(!array_key_exists('waiver_note',$f)&&!array_key_exists('waiver_minor',$f)){return null;}
-        $id=$f['waiver_note']??null;$minor=$f['waiver_minor']??null;$note=$invoice->adjustmentNotes->firstWhere('id',$id);
-        if(!is_int($id)||!is_int($minor)||$minor<=0||!$note||$note->type!=='credit'||$note->status!==\App\Enums\AdjustmentNoteStatus::Active
-            ||PricingRule::minor($note->amount)!==-$minor||$note->description!=='Waived domain line #'.$op->invoice_item_id){
+        if($op->waiver_note_id===null){return null;}
+        $note=$invoice->adjustmentNotes->firstWhere('id',$op->waiver_note_id);
+        if(!$note||$note->type!=='credit'||$note->status!==\App\Enums\AdjustmentNoteStatus::Active
+            ||PricingRule::minor($note->amount)>=0||$note->description!=='Waived domain line #'.$op->invoice_item_id){
             throw new OperationRefused(OperationFailure::PaymentReview,'The credit note changed. Review the invoice and retained credit note before retrying.');
         }
-        return $id;
+        return (int)$note->id;
     }
 
     private static function debt(int $T,bool $cancelled): array

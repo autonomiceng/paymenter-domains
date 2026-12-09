@@ -151,13 +151,13 @@ def main():
     forced = steps['unknown-forced']
     assert not forced['modalOpen'], 'An unknown registrar reply cannot open the refund dialog'
     unsure = refused['unknown']
-    assert unsure['state'] == 'uncertain' and not {'refund_authorization', 'refund'} & set(unsure['funding_keys']), 'Nothing is refunded for an unknown reply'
+    assert unsure['state'] == 'uncertain' and not unsure['close_authority'] and 'refund' not in unsure['funding_keys'], 'Nothing is refunded for an unknown reply'
     warning = 'Cancelled, refund not finished'
     assert any(n.startswith(warning) for n in steps['failed']['notifications']), f'A failed refund says so: {steps["failed"]["notifications"]}'
     assert steps['failed']['notificationDurations'] == ['persistent'], 'The failure notice has no auto-close duration'
     assert any(n.startswith(warning) for n in steps['failed-later']['notifications']), 'The failure stays on screen'
     failing = refused['failing']
-    assert failing['state'] == 'rejected' and 'refund_authorization' in failing['funding_keys'] and 'refund' not in failing['funding_keys'], \
+    assert failing['state'] == 'rejected' and failing['close_authority'] and 'refund' not in failing['funding_keys'], \
         f'A failed refund keeps the decision and stays retryable: {failing}'
     assert saved['refusals']['credits'] == [], f'A refused or failed refund adds no credit: {saved["refusals"]["credits"]}'
     print('Staff Cancel and refund closes a held paid renewal once, from the dialog button, in Chromium, and refuses or reports the rest.')

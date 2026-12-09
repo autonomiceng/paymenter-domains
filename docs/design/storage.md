@@ -777,7 +777,8 @@ Slice 26 `Refunds` locks the owner, USD credit, native ledger and holding before
 positive line. The whole invoice needs positive net succeeded native funding; processing/failed payments and status labels grant
 nothing. Only exact typed 25 prewire refusals can override a sealed renewal's possibly-sent marker. Unknown/fallback facts, even
 null-valued keys, refuse credit. Refunding retains invoice/payment history and reservations. Held disposition records fresh
-domain-manage + invoice-update rights, bounded reason and actor; contact holds use their recovery seam. The rejected decision
+domain-manage + invoice-update rights, bounded reason and actor in one close_authority evidence row, written once; a waived
+unpaid line links its credit note in `waiver_note_id`; contact holds use their recovery seam. The rejected decision
 survives credit failure. Credit and immutable funding.refund commit together, once; bounded retries recheck current evidence.
 FinancialAdjustments appends signed native transactions and bounded immutable audits under the same locks plus native
 transaction-create rights; cumulative corrections cannot add net funds. Original payments stay immutable. Installed native action

@@ -28,8 +28,7 @@ final class RenewalReplacements
             ||$op->base_expires_at?->format('Y-m-d')!==$l['domain']->provider_expires_at?->format('Y-m-d')
             ||array_key_exists('renewal_replacement',$op->policy??[])||!self::settled($op,$l)) { throw new \DomainException('Exact unsent refund for the current cycle required.'); }
         Operations::apply($op, OperationEvent::Note, ['policy'=>[...($op->policy??[]),'renewal_replacement'=>['actor_id'=>$review?->actorId,'operation_key'=>$op->operation_key,
-            'generation'=>$op->authority_generation,'expiry'=>$op->base_expires_at->format('Y-m-d'),
-            'refund_hash'=>hash('sha256',json_encode($op->funding['refund'],JSON_THROW_ON_ERROR)),'at'=>$clock->now()->format(DATE_ATOM)]]]);
+            'generation'=>$op->authority_generation,'expiry'=>$op->base_expires_at->format('Y-m-d'),'at'=>$clock->now()->format(DATE_ATOM)]]]);
     }
     public static function recover(Operation $op,array $l,Clock $clock): void
     {
@@ -42,14 +41,13 @@ final class RenewalReplacements
     public static function reviewed(Operation $op,Domain $d): bool
     {
         if ($op->action !== 'renew' || $op->state !== 'rejected' || $op->safe_code !== 'refund_approved') { return false; }
-        // An unreadable policy or refund proof is never a reviewed replacement.
+        // An unreadable policy or refund proof is never a reviewed replacement. requireSettled proves the exact return from native rows.
         try { $p=$op->policy['renewal_replacement']??null; RefundProof::requireReturnable($op,$d); }
         catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}
         return is_array($p)
-            &&array_keys($p)===['actor_id','operation_key','generation','expiry','refund_hash','at']&&($p['actor_id']===null||is_int($p['actor_id'])&&$p['actor_id']>0)
+            &&array_keys($p)===['actor_id','operation_key','generation','expiry','at']&&($p['actor_id']===null||is_int($p['actor_id'])&&$p['actor_id']>0)
             &&$p['operation_key']===$op->operation_key&&$p['generation']===$d->authority_generation
-            &&$p['expiry']===$op->base_expires_at?->format('Y-m-d')&&in_array($op->funding['refund']['to']??null,['account_credit','original_payment'],true)
-            &&$p['refund_hash']===hash('sha256',json_encode($op->funding['refund'],JSON_THROW_ON_ERROR));
+            &&$p['expiry']===$op->base_expires_at?->format('Y-m-d')&&in_array($op->funding['refund']['to']??null,['account_credit','original_payment'],true);
     }
     public static function requireSettled(Operation $op,array $l): void
     {
@@ -88,8 +86,7 @@ final class RenewalReplacements
         $rows=$l['transactions']->where('invoice_id',$invoice->id);
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
         $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
-        $note=$invoice->adjustmentNotes->firstWhere('id',$op->funding['waiver_note']??null);
-        if(!$note||$note->status!==\App\Enums\AdjustmentNoteStatus::Active||$note->type!=='credit'||PricingRule::minor($note->amount)!==-($op->funding['waiver_minor']??0)){return false;}
+        if(InvoiceMoney::waiverNote($op,$invoice)===null){return false;}
         if(PricingRule::minor($invoice->total)!==0 || $money['N']!==0 || $money['F']!==0){return false;}
         if(!InvoiceMoney::settled($money)||$money['deficit']!==0||!empty($op->funding['dispute_holds'])
             ||array_sum(array_column($money['receipts'],'gross'))!==$total||array_sum(array_column($money['receipts'],'credit'))!==$bridge

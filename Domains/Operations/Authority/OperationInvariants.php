@@ -17,7 +17,7 @@ final class OperationInvariants
     private const BINDING = ['id', 'domain_id', 'service_id', 'server_id', 'registrar_key', 'account_fingerprint', 'authority_generation', 'action',
         'term', 'currency', 'amount', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason'];
     /** Checkout evidence present once is never changed or removed. */
-    private const FROZEN_POLICY = ['native_acquisition_cancelled_at', 'native_acquisition_closure', 'held_order_refund', 'unpaid_retirement', 'price',
+    private const FROZEN_POLICY = ['native_acquisition_cancelled_at', 'native_acquisition_closure', 'unpaid_retirement', 'price',
         'seller_revision', 'calendar', 'renewal', 'renewal_auto_pay', 'complimentary', 'management', 'privacy'];
     /** Append-only lists and their bounds. */
     private const HISTORY = ['staff_actions' => 100, 'renewal_resumptions' => 20];
@@ -73,6 +73,7 @@ final class OperationInvariants
             throw new \DomainException('Completion evidence is frozen.');
         }
         self::funding($op->getOriginal('funding') ?? [], $op->funding ?? []);
+        if ($op->getOriginal('waiver_note_id') !== null && $op->isDirty('waiver_note_id')) { throw new \DomainException('Claim funding evidence is frozen.'); }
     }
 
     private static function terms(Operation $op): void
@@ -99,7 +100,7 @@ final class OperationInvariants
 
     private static function funding(array $before, array $after): void
     {
-        foreach (['refund_authorization', 'refund', 'waiver_note', 'waiver_minor'] as $key) {
+        foreach (['refund'] as $key) {
             if (array_key_exists($key, $before) && (!array_key_exists($key, $after) || $after[$key] !== $before[$key])) {
                 throw new \DomainException('Claim funding evidence is frozen.');
             }

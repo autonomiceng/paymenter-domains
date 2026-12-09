@@ -34,7 +34,7 @@ final class StaffOperationWrites
     public static function disposition(Operation $op,array $l): void
     {
         if(!in_array($op->state,['succeeded','rejected'],true)) { throw new \DomainException('Terminal request required.'); }
-        $refunded=$op->state==='rejected'&&$op->safe_code==='refund_approved'&&isset($op->funding['refund_authorization'],$op->funding['refund']);
+        $refunded=$op->state==='rejected'&&$op->safe_code==='refund_approved'&&isset($op->funding['refund'])&&$op->closeAuthority()!==null;
         if($refunded){RefundProof::requireUnsent($op,$l['domain']);RefundPayment::requireCurrent($op,$l);}
         $completed=$op->state==='succeeded'&&in_array($op->action,['register','transfer','renew'],true)
             &&RenewalAuthority::resolved($op,$l['domain'],AccountBindings::binding($l['account']));

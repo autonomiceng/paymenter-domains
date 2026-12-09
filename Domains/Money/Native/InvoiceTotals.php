@@ -80,14 +80,9 @@ final class InvoiceTotals
         $relation=$row instanceof AdjustmentNote?'adjustmentNotes':'items';
         $previous=$invoice->{$relation}->firstWhere('id',$row->getRawOriginal('id'));
         if ($row->exists && !$previous) { self::refuse('This invoice entry changed. Refresh the invoice before retrying.'); }
-        if ($row instanceof AdjustmentNote && $previous) {
-            foreach (Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(['id','funding']) as $peer) {
-                try { $waiver=$peer->receiptFunding()['waiver_note']??null; }
-                catch (DecryptException) { self::refuse('The domain credit notes cannot be checked. Review the requests on the Domains page before changing the invoice.'); }
-                if ($waiver===$previous->id) {
-                    self::refuse('This credit note closed a domain charge. Keep it and review the request on the Domains page.');
-                }
-            }
+        if ($row instanceof AdjustmentNote && $previous
+            && Operation::where('invoice_id',$invoice->id)->orderBy('id')->lockForUpdate()->get(['id','waiver_note_id'])->contains('waiver_note_id',(int)$previous->id)) {
+            self::refuse('This credit note closed a domain charge. Keep it and review the request on the Domains page.');
         }
         if ($row instanceof AdjustmentNote && !$row->exists && $row->status===null) { $row->status=AdjustmentNoteStatus::Active; }
         if ($row instanceof InvoiceItem && !$row->exists && $row->quantity===null) { $row->quantity=1; }
