@@ -57,17 +57,16 @@ $operation = Operation::create($binding + ['id' => 71, 'domain_id' => 41, 'servi
     'invoice_id' => 81, 'invoice_item_id' => 91, 'operation_key' => 'fixture:register', 'authority_generation' => 1,
     'action' => 'register', 'state' => 'uncertain', 'currency' => 'USD', 'amount' => '12.34',
     'payload' => ['epp' => 'synthetic-code'], 'policy' => ['refund' => null], 'cost' => ['amount' => '9.1234'],
-    'attempt' => ['execution' => null], 'funding' => ['invoice' => 81]]);
+    'funding' => ['invoice' => 81]]);
 foreach (['snapshot', 'renewal_policy', 'observation'] as $field) {
     expect(!str_contains($domain->getRawOriginal($field), 'synthetic'), 'Encrypted domain field');
     expect(!array_key_exists($field, $domain->toArray()), 'Domain field hidden');
 }
-foreach (['payload', 'policy', 'cost', 'attempt', 'funding'] as $field) {
+foreach (['payload', 'policy', 'cost', 'funding'] as $field) {
     $raw = $operation->getRawOriginal($field);
     expect(is_string($raw) && !str_starts_with($raw, '{'), 'Encrypted operation field');
     expect(!array_key_exists($field, $operation->toArray()), 'Operation field hidden');
 }
-same(['execution' => null], $operation->fresh()->attempt, 'Recorded null is retained');
 same('12.34', $operation->fresh()->amount, 'Exact legacy invoice amount');
 $unverified = $operation->replicate();
 $unverified->fill(['operation_key' => 'legacy:unverified', 'invoice_item_id' => null,
@@ -187,7 +186,7 @@ try { FoundationSchema::install(); expect(false, 'Partial reservation index acce
 catch (RuntimeException $e) { expect(str_contains($e->getMessage(), 'schema mismatch'), 'Partial index refusal'); }
 DB::statement('DROP INDEX partial_reservation');
 Schema::table('domains_domains', static fn (Blueprint $t) => $t->unique('reservation_name'));
-Schema::table('domains_operations', static fn (Blueprint $t) => $t->dropColumn('attempt'));
+Schema::table('domains_operations', static fn (Blueprint $t) => $t->dropColumn('cost'));
 try { FoundationSchema::install(); expect(false, 'Missing evidence column accepted'); }
 catch (RuntimeException $e) { expect(str_contains($e->getMessage(), 'schema mismatch'), 'Column refusal'); }
 $afterVerification = Schema::getTableListing(); sort($afterVerification);

@@ -38,7 +38,7 @@ same('succeeded',$management->run($changed->id,$driver)->state,'History fixture 
 $preserved=$d->fresh()->observation['sections'];
 $raw=$changed->fresh()->getRawOriginal();unset($raw['id']);
 // Unsent rejected history is resolved without borrowing another operation's readback.
-$raw['state']='rejected';$raw['attempt']=null;
+$raw['state']='rejected';
 for ($i=$d->operations()->count();$i<100;$i++) {
     $raw['operation_key']=hash('sha256','history-bound-'.$i);DB::table('domains_operations')->insert($raw);
 }

@@ -57,13 +57,13 @@ $renew=static function(Domain $d,string $state='awaiting_payment',array $extra=[
     $op = Operation::create([...$d->only(['server_id','registrar_key','account_fingerprint','service_id','authority_generation']),
         'domain_id'=>$d->id,'operation_key'=>'balance-renew-'.$d->id,'action'=>'renew','term'=>1,'currency'=>'USD','amount'=>'10.00',
         'invoice_id'=>$invoice->id,'funding_basis'=>'paid_invoice','state'=>$state,'base_expires_at'=>$d->provider_expires_at,
-        'payload'=>[],'policy'=>[],'attempt'=>[],'funding'=>[],...$extra]);
+        'payload'=>[],'policy'=>[],'funding'=>[],...$extra]);
     if (isset($line)) {
         $reservation = RenewalReservation::forOperation($op->refresh(), [
             new RenewalAllocation(PostingSource::Item, (int) $line->id, 1000),
             new RenewalAllocation(PostingSource::Payment, (int) $payment->id, 1000),
         ]);
-        sealRenewal($op, $extra['attempt'] ?? [], amount: '8.00', reply: $refused ? RenewalReply::localRefusal() : null, funding: $reservation->seal());
+        sealRenewal($op, amount: '8.00', reply: $refused ? RenewalReply::localRefusal() : null, funding: $reservation->seal());
     }
     return $op;
 };
@@ -202,33 +202,20 @@ $undated->update(['billing_managed'=>false]);
 $server=App\Models\Server::find($a->server_id);$server->settings()->create(['key'=>'domains_due_days','value'=>'invalid']);
 $d->update(['billing_managed'=>true,'provider_expires_at'=>'2026-11-15']);same('8.000000',$forecast()['total'],'Only confirmed expiry remains known with invalid calendar');
 $server->settings()->where('key','domains_due_days')->delete();$d->update(['billing_managed'=>false]);
-$far=$make(placeholderComFixtureName('balance-open-placeholder.com'),'2027-06-01');$op=$renew($far,'held',['attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent']]);
+$far=$make(placeholderComFixtureName('balance-open-placeholder.com'),'2027-06-01');$op=$renew($far,'held');
 same('8.000000',$forecast()['total'],'Open unsent obligation outside horizon counts');
 sealRenewal($op,at:$clock->now());
 same(0,$forecast()['count'],'Sent obligation excluded');
 $far->update(['billing_managed'=>false]);$proven=$make(placeholderComFixtureName('balance-prewire-placeholder.com'),'2027-06-01');
 $proof=['safe_code'=>'renewal_definitely_unsent','lease_expires_at'=>null,'started_at'=>$clock->now(),'request_fingerprint'=>str_repeat('a',64),
-    'attempt'=>['claim_key'=>str_repeat('b',32),'seal'=>'sealed','dispatch_attempted_at'=>$clock->now()->format(DATE_ATOM),
-        'send_state'=>'possibly_sent','authorized_cost'=>['amount'=>'8.00','currency'=>'USD'],'renewal_mode'=>'ordinary',
-        'execution'=>['disposition'=>'rejected','send_state'=>'definitely_unsent','reason'=>'unsent','discrepancies'=>[]]],
     'reserved'=>true,'transition_revision'=>3,'cost'=>['estimated'=>'8.00','currency'=>'USD','unit'=>'term_total']];
 $validProof = [...$proof, 'refused' => true];
 $renew($proven,'held',$validProof);
 same('8.000000',$forecast()['total'],'Validated sealed prewire refusal remains open outside horizon');
 $proven->update(['billing_managed'=>false]);$unproven=$make(placeholderComFixtureName('balance-unproven-placeholder.com'),'2027-06-01');
-$proof['attempt']['execution']['discrepancies']=['unknown'];$renew($unproven,'held',$proof);
+$renew($unproven,'held',$proof);
 same(0,$forecast()['count'],'Unvalidated sealed refusal cannot borrow definitely-unsent proof');
-$unproven->update(['billing_managed'=>false]);$split=$make(placeholderComFixtureName('balance-split-placeholder.com'),'2027-06-01');
-$renew($split,'held',[...$validProof,'refused'=>false]);
-same(0,$forecast()['count'],'An unsent JSON copy cannot outweigh a sealed attempt still possibly sent');
-$split->update(['billing_managed'=>false]);
-// The attempt row, not its JSON copy, classifies a sealed send.
-foreach(['empty'=>[],'unsealed'=>['seal'=>'absent','send_state'=>'definitely_unsent']] as $case=>$copy){
-    $rowOnly=$make(placeholderComFixtureName('balance-row-'.$case.'-placeholder.com'),'2027-06-01');$sent=$renew($rowOnly,'held',[...$validProof,'refused'=>false]);
-    Operation::withoutEvents(fn()=>$sent->update(['attempt'=>$copy]));
-    same(0,$forecast()['count'],'A row-sealed send with an '.$case.' JSON copy is not an open obligation');
-    $rowOnly->update(['billing_managed'=>false]);
-}
+$unproven->update(['billing_managed'=>false]);
 $ownerOff=$make(placeholderComFixtureName('balance-owner-off-placeholder.com'));$ownerOff->update(['renewal_policy'=>['owner_auto_renew'=>false]]);
 same(0,$forecast()['count'],'Owner Off excludes unissued renewals');$ownerDebt=$renew($ownerOff);
 same(1,$forecast()['count'],'Owner Off preserves issued unsent debt forecast');$ownerOff->update(['billing_managed'=>false]);

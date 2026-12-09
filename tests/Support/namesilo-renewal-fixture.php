@@ -60,6 +60,5 @@ $completeRenewal = static function (Operation $renewal) use ($completion,$holdin
     $completed = $completion->run($renewal->id);
     same('succeeded',$completed->state,'Accepted renewal history and owned expiry complete no-ID renewal');
     same(null,$holding->fresh()->provider_domain_id,'No invented provider domain ID');
-    same(null,$renewal->fresh()->getRawOriginal('attempt'),'Original nonpremium evidence remains on registration only');
     return $completed;
 };

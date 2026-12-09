@@ -15,7 +15,7 @@ fixtureBusinessChoice(SiteDnsDefault::KEY,(string)$profile->id);
 $renewal=$original->replicate(['invoice_item_id']);
 $renewal->fill(['operation_key'=>'renew:correction-blocker','action'=>'renew','state'=>'uncertain',
     'safe_code'=>'renewal_confirmation_required','completed_at'=>null,'confirmed_expires_at'=>null,
-    'attempt'=>['seal'=>'sealed','send_state'=>'possibly_sent'],'policy'=>[]]);
+    'policy'=>[]]);
 $id=DB::table('domains_operations')->insertGetId($renewal->getAttributes());
 $peer=Operation::findOrFail($id);
 $rows=DB::table('domains_operations')->where('domain_id',$d->id)->orderBy('id')->get()->toJson();

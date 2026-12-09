@@ -19,7 +19,7 @@ $held=[];$renewals=[];
 foreach ([$released, $unreleased] as $d) {
     $held[$d->id]=(int)$d->operations()->sole()->id;
     $op=$d->operations()->sole()->replicate()->fill(['action'=>'renew','operation_key'=>'held-alert-'.$d->id,
-        'base_expires_at'=>$d->provider_expires_at,'state'=>'queued','attempt'=>[],'policy'=>[]]);
+        'base_expires_at'=>$d->provider_expires_at,'state'=>'queued','policy'=>[]]);
     $op->save(); $renewals[$d->id]=(int)$op->id;
     $policy=$op->policy;
     if ($d->id===$released->id) {

@@ -178,7 +178,7 @@ final class AcquisitionRetryProof
     }
     public static function unsealed(Operation $op): bool
     {
-        return !$op->hasInlineAttempt() && !$op->acquisitionAttempt()?->sealed()
+        return !$op->acquisitionAttempt()?->sealed()
             && $op->provider_order_id === null
             && !array_key_exists('execution', $op->cost ?? []) && !array_key_exists('actual', $op->cost ?? [])
             && !array_key_exists('dispatch_attempted_at', $op->policy ?? []);

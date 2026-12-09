@@ -19,9 +19,6 @@ $nativeBeforeReplay = nativeFinancialSnapshot($op);
 $before=count($state->calls);$management->run($op->id,$driver);same($before,count($state->calls),'Completed write never replayed');same(true,ManagementEvidence::resolved($op->fresh(),$d),'Durable proof resolves management');
 same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');
 commerceReject(fn()=>$op->fresh()->update(['policy'=>array_diff_key($op->fresh()->policy,['management'=>true])]));
-foreach([array_diff_key($op->fresh()->attempt,['management_reads'=>true]),[...$op->fresh()->attempt,'management_reads'=>[]]] as $changed){
-    commerceReject(fn()=>$op->fresh()->update(['attempt'=>$changed]));
-}
 $r=new ManagementRequest($driver->capabilities()->binding,'forged',$d->domain,'lock',['locked'=>true],'456');$ctx=new RequestContext($r->binding,RequestOrigin::Interactive,$clock->now()->modify('+100 seconds'),new RequestBudget(10),$clock);
 commerceReject(fn()=>$driver->perform($r,$ctx,$management));same($before,count($state->calls),'Forged descriptor no wire authority');
 Cache::flush();$ns=$submit($d,$driver,'nameservers',['nameservers'=>['NS3.Example.com.','ns4.example.com']]);same('succeeded',$management->run($ns->id,$driver)->state,'Canonical nameservers read back');
@@ -37,7 +34,6 @@ $stopped->update($acquisition);activeFixtureRepublish($fixturePorts,$fixtureCloc
 $calls=count($state->calls);$management->run($op->id,$driver);same($calls,count($state->calls),'Unknown send never replayed');
 same($nativeBeforeReplay,nativeFinancialSnapshot($op),'Unknown management replay preserves native/financial state');
 $state->fault='';$state->locked=false;same('succeeded',$management->reconcile($op->id,$driver)->state,'Explicit read-only reconciliation confirms');same(true,$op->fresh()->attempt['management_reads'][1]['confirmed'],'Reconcile appends confirming readback');same(1,count(array_filter($state->calls,fn($v)=>$v[0]==='SetRegLock')),'Reconciliation never repeats write');
-same(null, $op->fresh()->getRawOriginal('attempt'), 'Management readback has no shadow attempt envelope');
 $ledger = \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::sealed(
     (int) $op->id, \Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::management());
 expect($ledger !== null && $ledger->readToken === null, 'Management keeps the original sealed step and releases its read claim');

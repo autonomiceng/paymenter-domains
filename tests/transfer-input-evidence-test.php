@@ -20,7 +20,7 @@ $recoverCandidate=static function()use($restoreCandidate,$fixtureCandidate,$cloc
     same($fixtureCandidate->getRawOriginal(),$candidate->getRawOriginal(),'Each authority fault starts from the exact genuine native checkout');
     return $candidate;
 };
-foreach([['attempt'=>['execution'=>null]],['attempt'=>['seal'=>'sealed']],['attempt'=>['fallback'=>null]],['cost'=>['execution'=>null]],
+foreach([['cost'=>['execution'=>null]],
     ['started_at'=>$now],['state'=>'uncertain'],['provider_order_id'=>'synthetic'],['funding'=>['claim'=>null]]] as $i=>$changes){
     $candidate=$recoverCandidate();$inputs->paymentAccepted($candidate->id);if(isset($changes['cost'])){$changes['cost']=[...$candidate->cost,...$changes['cost']];}$candidate->update($changes);$clock->instant=$now->modify('+30 days');
     commerceReject(fn()=>$inputs->expireMissingCode($candidate->id));commerceReject(fn()=>$inputs->submitCode($post($user,'replacement'),$candidate->id));$clock->instant=$now;

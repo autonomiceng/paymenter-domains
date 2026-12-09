@@ -71,8 +71,7 @@ foreach (['spending','anchor','prior','price','service','domain'] as $case) {
     if($case==='prior'){
         $prior=Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,
             'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,
-            'operation_key'=>'owner-unresolved-nameservers','action'=>'nameservers','term'=>1,'state'=>'uncertain','currency'=>'USD','amount'=>'0.00',
-            'attempt'=>['seal'=>'sealed','send_state'=>'possibly_sent']]);
+            'operation_key'=>'owner-unresolved-nameservers','action'=>'nameservers','term'=>1,'state'=>'uncertain','currency'=>'USD','amount'=>'0.00']);
         same($rawSource,$source->fresh()->getRawOriginal(),'Separate prior outcome keeps completed anchor valid');
     }
     if($case==='price'){DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>'complimentary']);}

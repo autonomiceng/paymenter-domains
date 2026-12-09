@@ -6,10 +6,6 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingAnchor, HoldingLocks};
 extract(adoptedRenewalFixture(retainedHistory: true));
-$history = $domain->operations()->sole(); $historyBytes = $history->getRawOriginal('attempt');
-DB::table('domains_operations')->where('id', $history->id)->update(['attempt' => encrypt(json_encode(['seal' => 'sealed', 'send_state' => 'possibly_sent']), false)]);
-try { holdingRefused(fn () => $billing->invoice($domain->id, $owner), 'Changed previous-generation history requires review'); }
-finally { DB::table('domains_operations')->where('id', $history->id)->update(['attempt' => $historyBytes]); }
 $original = $domain->getRawOriginal('snapshot');
 same(1, $domain->operations()->count(), 'Only retained proved-unsent history exists');
 same(null, $domain->snapshot['checkout'] ?? null, 'Adoption has no checkout');

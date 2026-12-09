@@ -23,7 +23,6 @@ $used=enomTestSendCount();config(['domains.enom_test_sends_per_day'=>$used+3]);
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($capOp->id);same(['Check','PE_GetProductPrice','GetBalance'],array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),'Cap refuses Purchase before send');same('held',$capOp->fresh()->state,'Cap held');same('enom_test_call_cap',$capOp->fresh()->safe_code,'Safe staff reason');
 same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']??[]),'Refused claim retained as retryable cap evidence');expect(!isset(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key'],($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']),'No uncertain or sealed attempt remains');
 same('purchase',$capOp->fresh()->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase']??null,'The limit refused the Purchase itself, at send');
-try{$capOp->fresh()->update(['attempt'=>[]]);throw new LogicException('Refusal history cannot be erased.');}catch(DomainException){}
 same(1,count(($capOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['test_call_refusals']??[]),'Cap refusal history remains append-only');
 same('Not sent: stopped by our test send check',Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::reason('enom_test_call_cap'),'Staff wording directs safe cap recovery and states the USD evidence requirement');
 expect(str_contains(EnomTestSendLimit::facts('test-uid'),'Limit reached. Try again later.'),'Staff sees the reached limit');

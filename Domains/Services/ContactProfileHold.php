@@ -105,7 +105,7 @@ final class ContactProfileHold
         $attempt = $op->acquisitionAttempt();
         if($op->registrar_key!=='namesilo'||!in_array($op->action,['register','transfer'],true)||$op->funding_basis!=='paid_invoice'
             ||$op->lease_expires_at!==null||$op->completed_at!==null||$op->provider_order_id!==null
-            ||$op->hasInlineAttempt()||!$attempt||$attempt->sealed()||$attempt->facts->sendState!==SendState::DefinitelyUnsent
+            ||!$attempt||$attempt->sealed()||$attempt->facts->sendState!==SendState::DefinitelyUnsent
             ||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')||$attempt->claimFunding()===null
             ||array_diff(array_keys($attempt->history()),['capacity_deferrals'])||!AcquisitionRetryProof::localDeferrals($attempt->history())
             ||array_intersect_key($op->receiptFunding(),['claim'=>true,'seal'=>true])

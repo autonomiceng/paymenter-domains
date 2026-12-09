@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 storefrontViews();
 $norm=static fn(string $html)=>preg_replace('/\s+/',' ',trim(html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5)));
 $d=static fn(array $more=[])=>(new Domain)->forceFill(['status'=>'registration_pending','registrar_key'=>'enom',...$more]);
-$op=static fn(array $more=[])=>(new Operation)->forceFill(['action'=>'register','state'=>'queued','safe_code'=>null,'policy'=>[],'attempt'=>[],'payload'=>[],...$more]);
+$op=static fn(array $more=[])=>(new Operation)->forceFill(['action'=>'register','state'=>'queued','safe_code'=>null,'policy'=>[],'payload'=>[],...$more]);
 $invoice=static function(string $status){$i=(new Invoice)->forceFill(['id'=>11,'status'=>$status]);$i->exists=true;return $i;};
 
 // Which order state each case reaches.
@@ -156,7 +156,7 @@ expect(str_contains(DomainPage::notice($owned($transferCredit),'/tickets/create'
 $failure=new ReflectionMethod(OwnedDomains::class,'failure');
 same('The registrar did not take this change.',$failure->invoke(null,$op(['safe_code'=>'management_provider_refused'])),'Refused change');
 same('The registrar did not take this change. The customer can try again.',Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::reason('management_provider_refused'),'Staff read the same sentence');
-same('Not sent. Nothing changed at the registrar.',$failure->invoke(null,$op(['state'=>'rejected','safe_code'=>'management_unconfirmed','policy'=>['management'=>['action'=>'nameservers']],'attempt'=>[]])),'Customers read the staff line for a change that never went out');
+same('Not sent. Nothing changed at the registrar.',$failure->invoke(null,$op(['state'=>'rejected','safe_code'=>'management_unconfirmed','policy'=>['management'=>['action'=>'nameservers']]])),'Customers read the staff line for a change that never went out');
 same('We couldn’t make this change.',$failure->invoke(null,$op(['safe_code'=>'anything_else'])),'Any other failure still gets a reason');
 $domain=new OwnedDomain('order.example','Active','ok',null,'',null,['show'=>'/domains/1'],[['label'=>'Nameservers','state'=>'Failed','date'=>'2026-10-27','note'=>'The registrar refused this change.','retry'=>true],['label'=>'Contacts','state'=>'Under review','date'=>'2026-10-20']],[],[],[],false);
 $table=storefrontDom(view('domains::partials.activity',['domain'=>$domain])->render());

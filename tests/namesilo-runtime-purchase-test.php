@@ -7,7 +7,7 @@ require __DIR__.'/native-app.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use App\Models\{Credit,Role};
-use Illuminate\Support\Facades\{Crypt, DB};
+use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
@@ -99,14 +99,8 @@ foreach(['success','unsent','timeout','cap','off'] as $mode){
         same(['held','acquisition_definitely_unsent'],[$result->state,$result->safe_code],'Local sealed refusal retains definitely-unsent result');
         same('sealed',($result->acquisitionAttempt()?->attempt() ?? [])['seal'],'Seal never reset for retry');same(0,$writes,'Local refusal has zero physical purchase');
         same($deferrals,($result->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals'],'Sealed local refusal retains capacity deferral');
-        $malformed = array_replace($result->acquisitionAttempt()?->attempt(), ['capacity_deferrals' => ['invalid']]);
-        commerceReject(fn () => $result->fresh()->update(['attempt' => $malformed]));
-        commerceReject(fn()=>$result->update(['attempt'=>array_replace($result->acquisitionAttempt()?->attempt(),['execution'=>null]) ]));$result->refresh();
+        $result->refresh();
         RefundProof::requireUnsent($result, $result->domain);
-        $row = DB::table('domains_operations')->where('id', $result->id);
-        $row->update(['attempt' => Crypt::encryptString(json_encode(['seal'=>'sealed','send_state'=>'possibly_sent'], JSON_THROW_ON_ERROR))]);
-        try { commerceReject(fn () => RefundProof::requireUnsent($result->fresh(), $result->domain)); }
-        finally { $row->update(['attempt' => $result->getRawOriginal('attempt')]); }
         $restore = changeAcquisitionEvidence($result, 'claim', static function (array $evidence): array {
             $evidence['identity'] = str_repeat('0', 32);
             return $evidence;

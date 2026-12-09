@@ -32,7 +32,6 @@ same(RenewalCode::Admitted, $decision->code, 'Below-cost NameSilo renewal remain
 same('below_cost', $decision->staffAlert, 'Below-cost NameSilo renewal only alerts staff'); $wire->price = '8.95';
 $raw = $result->fresh();
 same(false, $raw->acquisitionAttempt()?->registrationAdmission()['premium'], 'Sealed registration retains explicit nonpremium admission');
-commerceReject(fn () => $raw->update(['attempt' => array_diff_key($raw->acquisitionAttempt()?->attempt(), ['registration_admission' => true])]));
 $before = serialize(DB::table('invoices')->get());
 $ops = serialize(DB::table('domains_operations')->get());
 $check();
@@ -104,7 +103,6 @@ foreach ([null, ['premium' => true], ['premium' => null], ['name' => 'another-pl
         return $facts;
     });
     try {
-        if ($change === null) { commerceReject(fn () => $result->fresh()->update(['attempt' => ['registration_admission' => $originalAdmission]])); }
         same(RenewalCode::Cost, $check()->code, 'Missing/contradictory local nonpremium proof refuses');
     } finally { $restore(); }
 }

@@ -14,13 +14,13 @@ final class RequestAlerts
     private const WORDS=['under_review'=>['Registrar request needs a check',' is under review.'],'failed'=>['Registrar request failed',' failed.']];
     public static function changed(Operation $op): void
     {
-        if ($op->wasChanged(['state', 'attempt'])) { self::notify($op); }
+        if ($op->wasChanged('state')) { self::notify($op); }
     }
 
     /** A committed ledger readback can leave the operation state unchanged. */
     public static function readback(Operation $op): void
     {
-        if (!$op->wasChanged(['state', 'attempt'])) { self::notify($op); }
+        if (!$op->wasChanged('state')) { self::notify($op); }
     }
 
     private static function notify(Operation $op): void

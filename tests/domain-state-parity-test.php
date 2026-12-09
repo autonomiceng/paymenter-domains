@@ -70,9 +70,7 @@ $cases=[
         DB::table('domains_operations')->where('id',$cycle->id)->update(['state'=>'rejected','safe_code'=>'renewal_cancelled_unpaid','completed_at'=>$clock->now()]);},
     // The cutoff's closed state over a charged receipt: billing refuses a complimentary close it cannot match, so both views check it.
     'complimentary renewal closed over a charged receipt'=>function()use($invoice,$cycle,$clock){DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'paid']);$closed=Operation::findOrFail($cycle->id);
-        $closed->forceFill(['funding_basis'=>'complimentary','state'=>'rejected','safe_code'=>Paymenter\Extensions\Servers\Domains\Services\FundsWaits::RENEWAL_CLOSED,'completed_at'=>$clock->now(),
-            'attempt'=>['terminal'=>['operation_key'=>$closed->operation_key,'generation'=>$closed->authority_generation,'invoice_id'=>$closed->invoice_id],'disposition'=>'rejected',
-                'rejection_basis'=>'definitely_unsent','send_state'=>'definitely_unsent','seal'=>'absent']])->saveQuietly();},
+        $closed->forceFill(['funding_basis'=>'complimentary','state'=>'rejected','safe_code'=>Paymenter\Extensions\Servers\Domains\Services\FundsWaits::RENEWAL_CLOSED,'completed_at'=>$clock->now()])->saveQuietly();},
     'renewal sent, not confirmed'=>fn()=>DB::table('domains_operations')->where('id',$cycle->id)->update(['state'=>'uncertain']),
     'renewal due, auto-renew off'=>fn()=>DB::table('domains_domains')->where('id',$d->id)->update(['renewal_policy'=>$off]),
     'renewal due past expiry'=>function()use($clock,$expiry){$clock->instant=new DateTimeImmutable($expiry.'T12:00:00Z');},

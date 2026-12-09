@@ -49,7 +49,7 @@ function staffFilterLookalikes(Domain $seed, bool $expiry = false): array
         $operation = $seed->operations()->sole()->replicate()->fill(['domain_id' => $domain->id,
             'service_id' => $domain->service_id, 'authority_generation' => $domain->authority_generation,
             'operation_key' => $label, 'action' => $action, 'state' => $state, 'funding_basis' => $basis,
-            'safe_code' => $reason, 'attempt' => [], 'policy' => [], 'payload' => [], 'cost' => [],
+            'safe_code' => $reason, 'policy' => [], 'payload' => [], 'cost' => [],
             'funding' => $key === 'credited_timeout' ? ['refund' => ['to' => 'account_credit']] : []]);
         $operation->save();
         $rows[$key] = ['domain' => $domain, 'operation' => $operation];

@@ -470,8 +470,6 @@ $cases = [
         same((float)$beforeCredit+(float)$legacy->amount,(float)$credit(),'Pre-claim cancellation credits the paid order');
         $refunds->creditRejected((int)$legacy->id);same((float)$beforeCredit+(float)$legacy->amount,(float)$credit(),'Pre-claim credit is idempotent');
         $lowEngine->execute((int)$legacy->id);same($beforeSend,$writer->calls,'Closed retry cannot send');
-        $foreign=clone $legacy;$attempt=['terminal'=>$foreign->acquisitionTerminalProof()['evidence']];$attempt['terminal']['generation']++;
-        commerceReject(fn()=>$foreign->update(['attempt'=>$attempt]));
         $dirty=clone $legacy;$dirty->cost=[...$dirty->cost,'actual'=>null];commerceReject(fn()=>$dirty->save());
     },
 ];

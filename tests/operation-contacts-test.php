@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, ContactSetup
 
 // Privileged fixture injection simulates retained/corrupt evidence, never a runtime editing API.
 $inject = static function (Operation $op, array $changes): void {
-    foreach (['payload', 'attempt', 'policy', 'funding'] as $key) {
+    foreach (['payload', 'policy', 'funding'] as $key) {
         if (array_key_exists($key, $changes)) { $changes[$key] = Crypt::encryptString(json_encode($changes[$key])); }
     }
     DB::table('domains_operations')->where('id', $op->id)->update($changes);
@@ -49,7 +49,6 @@ foreach (['flags', 'registry', 'contacts', 'schema'] as $bad) {
         commerceReject(fn () => $recovered->fresh()->update(['payload' => array_replace($recovered->payload, ['contacts' => []])]));
         $result = $engine->execute($recovered->id);
         same($audit, $result->policy['contact_readmissions'], 'Claim/seal/finish retain contact audit');
-        commerceReject(fn () => $result->fresh()->update(['attempt' => []]));
         foreach ([[], ['contact_readmissions' => []], ['contact_readmissions' => [['reason' => 'rewritten']]],
             ['contact_readmissions' => array_fill(0, 11, [])]] as $change) {
             commerceReject(fn () => $result->fresh()->update(['policy' => array_replace(array_diff_key($result->policy, ['contact_readmissions' => true]), $change)]));
@@ -97,8 +96,7 @@ $unsentRefusal = static function (callable $call): void {
 };
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 $restore = nativeFixtureCheckpoint();
-foreach ([['attempt' => ['claim_key' => null]], ['attempt' => ['seal' => 'sealed']], ['attempt' => ['execution' => null]],
-    ['attempt' => ['authorized_cost' => null]], ['attempt' => ['grant' => null]], ['funding' => ['claim' => null]],
+foreach ([['funding' => ['claim' => null]],
     ['funding' => ['seal' => null]], ['funding' => ['grant' => null]], ['request_fingerprint' => 'digest'],
     ['started_at' => '2026-10-18 12:00:00'], ['lease_expires_at' => '2026-10-18 12:06:00']] as $evidence) {
     foreach ([$base, $management] as $target) {

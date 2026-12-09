@@ -57,13 +57,13 @@ if (!function_exists('sealRenewal')) {
      * saved as a misleading JSON envelope that no reader may trust, and $columns sets other operation columns in the same save.
      * A $reply is recorded on the sealed attempt; a registrar reply first spends the wire grant, a local refusal does not.
      */
-    function sealRenewal(Operation $op, array $attempt = [], array $columns = [], ?RenewalReply $reply = null,
+    function sealRenewal(Operation $op, array $columns = [], ?RenewalReply $reply = null,
         ?DateTimeImmutable $at = null, string $amount = '8.95', string $mode = 'ordinary', ?array $funding = null): Operation
     {
         expect($op->action === 'renew', 'Only a renewal has a renewal attempt');
         $at ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $cost = new Money($amount, 'USD');
-        DB::transaction(static function () use ($op, $attempt, $columns, $reply, $at, $cost, $mode, $funding): void {
+        DB::transaction(static function () use ($op, $columns, $reply, $at, $cost, $mode, $funding): void {
             $writer = OperationWriter::at($at);
             $row = DB::table('domains_operations')->where('id', $op->id)->lockForUpdate()->first(['id', 'transition_revision', 'request_fingerprint', 'operation_key']);
             expect($row !== null, 'The sealed renewal row exists');
@@ -85,7 +85,6 @@ if (!function_exists('sealRenewal')) {
                 if ($reply->kind === 'reply') { $writer->consumeGrant($token); }
                 expect($writer->recordReply($token, $reply->outcome()) === Transition::Applied, 'The renewal fixture records its reply');
             }
-            $columns = $attempt ? [...$columns, 'attempt' => $attempt] : $columns;
             // One quiet write with the model's casts, as saveQuietly writes it, without reading the model first.
             if ($columns) { Operation::whereKey($op->id)->update((new Operation)->forceFill($columns)->getAttributes()); }
         });
@@ -96,13 +95,13 @@ if (!function_exists('sealRenewal')) {
      * Runs $check against a temporarily sealed renewal with an optional $reply, then puts the operation row and every step,
      * attempt and evidence row back as they were, including earlier rows the seal replaced.
      */
-    function withSealedRenewal(Operation $op, Closure $check, array $attempt = [], ?DateTimeImmutable $at = null, ?RenewalReply $reply = null): mixed
+    function withSealedRenewal(Operation $op, Closure $check, ?DateTimeImmutable $at = null, ?RenewalReply $reply = null): mixed
     {
         $raw = (array) DB::table('domains_operations')->where('id', $op->id)->first();
         $steps = DB::table(OperationSchema::STEPS)->where('operation_id', $op->id)->get();
         $attempts = DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', $steps->pluck('id'))->get();
         $evidence = DB::table(OperationSchema::EVIDENCE)->where('operation_id', $op->id)->get();
-        try { return $check(sealRenewal($op, $attempt, reply: $reply, at: $at)); }
+        try { return $check(sealRenewal($op, reply: $reply, at: $at)); }
         finally {
             // Remove what the seal added, children first, then put each earlier row back parents first.
             DB::table(OperationSchema::EVIDENCE)->where('operation_id', $op->id)->whereNotIn('id', $evidence->pluck('id'))->delete();

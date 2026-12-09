@@ -57,11 +57,10 @@ $op = Operation::create(['domain_id' => $original->id, 'service_id' => $original
     'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => $accounts[1]['account_fingerprint'],
     'authority_generation' => 1, 'operation_key' => 'terminal:register', 'action' => 'register', 'state' => 'rejected', 'currency' => 'USD']);
 $reject(static fn () => DomainReservations::releaseTerminal('x.test')); // missing proof
-$unsent = ['disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent', 'send_state' => 'definitely_unsent', 'seal' => 'absent'];
-$op->update(['attempt' => $unsent, 'funding' => ['refund' => ['to' => 'account_credit']]]);
+$op->update(['funding' => ['refund' => ['to' => 'account_credit']]]);
 $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
-same('x.test', $original->fresh()->reservation_name, 'Inline closure and credit markers cannot release the name');
-DB::table('domains_operations')->where('id', $op->id)->update(['attempt' => null, 'funding' => null]);
+same('x.test', $original->fresh()->reservation_name, 'A credit marker cannot release the name');
+DB::table('domains_operations')->where('id', $op->id)->update(['funding' => null]);
 $op->refresh();
 $record = static function (Operation $op): void {
     DB::transaction(static fn () => OperationTerminalProof::recordUnsent(
@@ -107,13 +106,12 @@ $replacement = $make('x.test', ['server_id' => 2, 'registrar_key' => 'namesilo',
 same(null, $original->fresh()->reservation_name, 'Safe terminal reservation released');
 same('x.test', $replacement->reservation_name, 'Replacement holds same global name');
 same('terminal:register', $op->fresh()->operation_key, 'Financial deduplication retained');
-// A retired sent marker cannot release a name either, even after a claimed credit.
+// A transfer without terminal proof cannot release a name either, even after a claimed credit.
 $replacement->update(['status' => 'transfer_rejected']);
 $proof = $op->replicate();
 $proof->fill(['domain_id' => $replacement->id, 'service_id' => $replacement->service_id,
     'registrar_key' => 'namesilo', 'server_id' => 2, 'account_fingerprint' => $accounts[2]['account_fingerprint'],
-    'operation_key' => 'provider:transfer', 'action' => 'transfer',
-    'attempt' => ['disposition' => 'rejected', 'rejection_basis' => 'provider_proof', 'send_state' => 'sent', 'charge_absent' => true]]);
+    'operation_key' => 'provider:transfer', 'action' => 'transfer']);
 $proof->save();
 $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
 // All operations, including ancillary work, must be terminal and resolved.

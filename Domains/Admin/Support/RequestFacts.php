@@ -73,7 +73,7 @@ final class RequestFacts
             $p=$op->policy??[]; $f=$op->funding??[]; $r=$op->action==='renew'?$renewal??RenewalAttempt::of($op):null;
             $untouched=match (true) {
                 $r!==null => $r->untouched(),
-                $purchase => ($acquisition?->untouched()??true)&&!$op->hasInlineAttempt(),
+                $purchase => $acquisition?->untouched()??true,
                 default => $a===[],
             };
             if($op->state==='held'&&$op->safe_code===ContactProfileHold::CODE

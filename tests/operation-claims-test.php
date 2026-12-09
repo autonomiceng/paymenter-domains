@@ -21,9 +21,6 @@ $cases['claims'] = static function () use ($new, $engine, $writer, $assertNoSend
     same('possibly_sent', $result->acquisitionAttempt()?->reply()['evidence']['execution']['send_state'], 'Normalized execution retained');
     $assertNoSend($result, 'uncertain'); commerceReject(fn () => $engine->consume($writer->last, $writer->context, new WriteAcceptance($writer->last->binding,catalogue: $GLOBALS['caps']??null)));
     $forged = clone $writer->last; commerceReject(fn () => $engine->consume($forged, $writer->context, new WriteAcceptance($forged->binding,catalogue: $GLOBALS['caps']??null)));
-    foreach (['execution', 'dispatch_attempted_at', 'claim_key', 'seal'] as $key) {
-        $attempt = $result->acquisitionAttempt()?->attempt(); unset($attempt[$key]); commerceReject(fn () => $result->fresh()->update(['attempt' => $attempt]));
-    }
 };
 $cases['money-readmission'] = static function () use ($new,$engine,$claims,$writer,$preflight,$clock,$user): void {
     $actual=[];
@@ -90,27 +87,11 @@ $cases['attempt-authority'] = static function () use ($new, $engine, $writer): v
         expect($attempt !== null && $attempt->grantConsumedAt !== null, 'Acquisition seal and grant are durable across reload');
         same('unknown', OperationAttempts::evidence((int) $result->id, $attempt->token->attemptId, 'reply')['outcome'] ?? null,
             'The active attempt owns the reply');
-        same([null, null, null], [$result->getRawOriginal('attempt'), $result->getRawOriginal('request_fingerprint'),
-            $result->getRawOriginal('lease_expires_at')], 'The operation has no mirrored claim or reply');
+        same([null, null], [$result->getRawOriginal('request_fingerprint'), $result->getRawOriginal('lease_expires_at')],
+            'The operation has no mirrored claim or reply');
         $engine->execute($result->id);
         same($before + 1, $writer->calls, 'A restarted worker cannot send again');
     }
-};
-$cases['possibly-sent-capacity-retry'] = static function () use ($new, $claims, $clock): void {
-    $op = $new('capacity-prior-send.example.com');
-    [$claimed] = $claims->claim($op->id);
-    $attempt = [...$claimed->acquisitionAttempt()?->attempt(), 'send_state' => 'possibly_sent',
-        'capacity_deferrals' => [$clock->now()->format(DATE_ATOM)]];
-    restoreAcquisitionFixture([...$claimed->getRawOriginal(), 'state' => 'queued', 'safe_code' => 'write_rate_limited',
-        'attempt' => Crypt::encryptString(json_encode($attempt, JSON_THROW_ON_ERROR)),
-        'funding' => Crypt::encryptString(json_encode($claimed->funding, JSON_THROW_ON_ERROR)),
-        'started_at' => OperationAttempts::at($claimed->started_at), 'request_fingerprint' => $claimed->request_fingerprint]);
-
-    $retry = $claims->claim($op->id);
-    $current = $op->fresh();
-    same([false, 'uncertain', 'prior_attempt', 'possibly_sent'],
-        [$retry !== null, $current->state, $current->safe_code, $current->attempt['send_state']],
-        'A legacy capacity deferral preserves possible send evidence and gives no worker another claim');
 };
 $cases['capacity-deferral-limit'] = static function () use ($new, $claims, $clock): void {
     $op = $new('deferral-limit.example.com');
@@ -133,28 +114,21 @@ $cases['capacity-deferral-limit'] = static function () use ($new, $claims, $cloc
 $cases['stale-claim-evidence'] = static function () use ($new, $engine, $preflight, $writer): void {
     $op = $new('stale-claim.example.com');
     $op->update(['state' => 'queued']);
-    $staleAttempt = $op->fresh();
+    $originalReader = $op->fresh();
     $staleFunding = Operation::withAcquisitionStep()->findOrFail($op->id);
-    same('queued', $staleAttempt->state, 'The stale model predates the claim');
-    same([], $staleAttempt->acquisitionAttempt()?->attempt() ?? [], 'The stale snapshot has no recorded attempt');
+    same('queued', $originalReader->state, 'The stale model predates the claim');
     same([], $staleFunding->acquisitionAttempt()?->attempt() ?? [], 'The stale funding writer has no attempt');
-    $originalReader = clone $staleAttempt;
 
     $refused = [];
     $readsCurrentClaim = false;
-    $preflight->during = static function (Operation $claimed) use ($staleAttempt, $staleFunding, $originalReader, &$refused, &$readsCurrentClaim): void {
+    $preflight->during = static function (Operation $claimed) use ($staleFunding, $originalReader, &$refused, &$readsCurrentClaim): void {
         $claimKey = ($claimed->acquisitionAttempt()?->attempt() ?? [])['claim_key'];
         $readsCurrentClaim = $originalReader->fresh()->acquisitionAttempt()?->claimKey() === $claimKey;
-        foreach ([
-            [$staleAttempt, 'attempt', ['claim_key' => str_repeat('a', 32)]],
-            [$staleFunding, 'funding', ['claim' => []]],
-        ] as [$stale, $field, $value]) {
-            try {
-                $stale->update([$field => $value]);
-                $refused[$field] = false;
-            } catch (\DomainException) {
-                $refused[$field] = true;
-            }
+        try {
+            $staleFunding->update(['funding' => ['claim' => []]]);
+            $refused['funding'] = false;
+        } catch (\DomainException) {
+            $refused['funding'] = true;
         }
     };
     $before = $writer->calls;
@@ -162,10 +136,9 @@ $cases['stale-claim-evidence'] = static function () use ($new, $engine, $preflig
     $preflight->during = null;
 
     $seal = OperationAttempts::sealed((int) $result->id, new StepKey('register', 1));
-    $expected = ['original_reads_claim' => true, 'attempt_refused' => true, 'funding_refused' => true,
+    $expected = ['original_reads_claim' => true, 'funding_refused' => true,
         'sends' => 1, 'sealed_and_consumed' => true];
-    $actual = ['original_reads_claim' => $readsCurrentClaim, 'attempt_refused' => $refused['attempt'] ?? false,
-        'funding_refused' => $refused['funding'] ?? false, 'sends' => $writer->calls - $before,
+    $actual = ['original_reads_claim' => $readsCurrentClaim, 'funding_refused' => $refused['funding'] ?? false, 'sends' => $writer->calls - $before,
         'sealed_and_consumed' => $seal?->grantConsumedAt !== null];
     same($expected, $actual, 'Stale claim regression: '.json_encode($actual, JSON_THROW_ON_ERROR));
 };

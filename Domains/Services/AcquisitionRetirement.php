@@ -221,7 +221,7 @@ final readonly class AcquisitionRetirement
         if(!$attempt?->sealed()){RefundProof::requireUnsent($op,$d);return true;}
         // Only a normal funded send makes unpaid closure obsolete.
         $reply=$attempt->reply()['evidence']??[];$execution=$reply['execution']??null;
-        if($op->hasInlineAttempt()||!InvoiceFunding::sameFunding($attempt->claimFunding(),$paid)||!InvoiceFunding::sameFunding($attempt->sealFunding(),$paid)
+        if(!InvoiceFunding::sameFunding($attempt->claimFunding(),$paid)||!InvoiceFunding::sameFunding($attempt->sealFunding(),$paid)
             ||$attempt->facts->sendState===SendState::DefinitelyUnsent||!preg_match('/^[a-f0-9]{32}$/D',$attempt->claimKey()??'')
             ||array_diff(array_keys($reply),['reason','execution','evidence','charge','order_candidates'])
             ||array_diff(array_keys($attempt->decision()['evidence']??[]),['registration','corrections'])

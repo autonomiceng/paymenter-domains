@@ -18,14 +18,13 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,AcquisitionRe
 // Money, send and sibling refusals, then age and native cancellation cases, share one retirement fixture;
 // each case makes its own unpaid order and the reset restores rows, config, clock and the retirement service after it.
 $fixture=compact('new','retirement','staff','ticket','cancel','clock');
-foreach(['processing','reversed','unexplained','sent','null_execution','claim','provider','sibling'] as $case){
+foreach(['processing','reversed','unexplained','sent','claim','provider','sibling'] as $case){
 $cases[$case]=static function()use($fixture,$case):void{extract($fixture);
     $op=$new(placeholderComFixtureName('unpaid-'.str_replace('_','-',$case).'-placeholder.com'),paid:false);
     if(in_array($case,['processing','reversed','unexplained'],true)){
         if($case!=='reversed'){ExtensionHelper::addPayment($op->invoice_id,null,'1.00','0.00');}
         App\Models\InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$case==='processing'?'1.00':'-1.00','fee'=>'0.00','status'=>$case==='processing'?'processing':'succeeded']);
     }elseif($case==='sent'){fixturePurchaseAttempt($op,$clock->now());}
-    elseif($case==='null_execution'){$op->update(['attempt'=>['execution'=>null]]);}
     elseif($case==='claim'){fixturePurchaseAttempt($op, $clock->now(), seal: false);}
     elseif($case==='provider'){$op->domain->update(['provider_domain_id'=>'synthetic-provider']);}
     else{Operation::create(['domain_id'=>$op->domain_id,'service_id'=>$op->service_id,'server_id'=>$op->server_id,'registrar_key'=>$op->registrar_key,'account_fingerprint'=>$op->account_fingerprint,'authority_generation'=>1,'operation_key'=>'other:'.$op->id,'action'=>'renew','term'=>1,'state'=>'queued','amount'=>'1.00','currency'=>'USD']);}

@@ -15,7 +15,6 @@ $unknown = static function ($d, string $action, string $basis = 'non_billable_ma
         'operation_key' => 'unconfirmed-record:'.$d->id, 'funding_basis' => $basis,
         'state' => 'uncertain', 'amount' => $basis === 'non_billable_management' ? '0.00' : '1.00', 'currency' => 'USD',
         'payload' => [], 'policy' => ['management' => ['generation' => $d->authority_generation, 'input' => []]],
-        'attempt' => ['seal' => 'sealed', 'send_state' => 'possibly_sent'],
     ]);
 };
 $failures = [];

@@ -13,7 +13,7 @@ function receiptRenewalSeed(Operation $op,string $base='2027-10-18'): void
     $policy=['renewal'=>['user_id'=>(int)$s->user_id,'order_id'=>(int)$s->order_id,'product_id'=>(int)$s->product_id,'annual_plan_id'=>(int)$s->plan_id,'term'=>$term],
         'calendar'=>['due'=>$invoice->due_at?->format('Y-m-d')]];
     DB::table($op->getTable())->where('id',$op->id)->update(['action'=>'renew','state'=>'awaiting_payment','safe_code'=>null,
-        'attempt'=>null,'cost'=>null,'funding'=>null,'policy'=>Crypt::encryptString(json_encode($policy,JSON_THROW_ON_ERROR)),
+        'cost'=>null,'funding'=>null,'policy'=>Crypt::encryptString(json_encode($policy,JSON_THROW_ON_ERROR)),
         'base_expires_at'=>$anchor->format('Y-m-d'),'expected_expires_at'=>$anchor->modify('+'.$term.' years')->format('Y-m-d'),
         'provider_order_id'=>null,'started_at'=>null,'request_fingerprint'=>null,'confirmed_expires_at'=>null,'lease_expires_at'=>null,'completed_at'=>null]);
 }

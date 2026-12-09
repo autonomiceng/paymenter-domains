@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Services\WriteAcceptance;
 $pinned = [$clock->now(), Carbon\Carbon::getTestNow(), Carbon\CarbonImmutable::getTestNow()];
 $pin = static function () use ($clock, $pinned): void { [$clock->instant, $native, $immutable] = $pinned; Carbon\Carbon::setTestNow($native); Carbon\CarbonImmutable::setTestNow($immutable); };
 $boundaryCases = ['funding', 'seal-reference', 'owner', 'generation', 'reservation', 'pause', 'peer', 'acceptance', 'lease',
-    'context', 'budget', 'reference', 'charge', 'cost', 'policy', 'candidates', 'refund'];
+    'context', 'budget', 'cost', 'policy', 'refund'];
 foreach ($boundaryCases as $change) {
     $cases[$change] = static function () use ($change, $new, $pin, $build, $enomBinding, $dispatch, $transport, $bindings, $clock, $fixturePorts, $fixtureClock, &$engine): void {
         $pin();
@@ -41,10 +41,6 @@ foreach ($boundaryCases as $change) {
                     'server_id' => $op->server_id, 'registrar_key' => 'enom', 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1, 'action' => 'contacts', 'state' => 'uncertain']),
                 'acceptance' => fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$enomBinding, []),
                 'lease' => $clock->instant = $op->fresh()->lease_expires_at->toDateTimeImmutable(),
-                'reference', 'charge', 'candidates' => (static function () use ($change, $op) {
-                    $current = $op->fresh(); $key = ['reference' => 'provider_reference', 'charge' => 'charge', 'candidates' => 'order_candidates'][$change];
-                    $current->update(['attempt' => [...$current->acquisitionAttempt()?->attempt(), $key => null]]);
-                })(),
                 'refund' => (static function () use ($op) { $current = $op->fresh(); $current->update(['funding' => [...$current->funding, 'refund' => null]]); })(),
                 'cost' => (static function () use ($op) { $current = $op->fresh(); $current->update(['cost' => [...$current->cost, 'actual' => null]]); })(),
                 'policy' => (static function () use ($op) { $current = $op->fresh(); $current->update(['policy' => [...$current->policy, 'dispatch_attempted_at' => null]]); })(),

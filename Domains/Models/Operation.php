@@ -36,17 +36,13 @@ class Operation extends Model
     protected $attributes = ['retry_number' => 0, 'acquisition_revision' => 0];
     private const CONTINUATION_FIELDS = ['acquisition_revision', 'retry_lane', 'retry_due_at', 'confirmed_shortfall_at',
         'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'];
-    protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'attempt', 'renewal_previous_proof', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', 'request_fingerprint', ...self::CONTINUATION_FIELDS];
-    protected $casts = ['transition_revision' => 'integer', 'acquisition_revision' => 'integer', 'retry_number'=>'integer', 'attempt' => 'encrypted:array', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'lease_expires_at' => 'immutable_datetime', 'started_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
+    protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'renewal_previous_proof', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', 'request_fingerprint', ...self::CONTINUATION_FIELDS];
+    protected $casts = ['transition_revision' => 'integer', 'acquisition_revision' => 'integer', 'retry_number'=>'integer', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'lease_expires_at' => 'immutable_datetime', 'started_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
 
-    /**
-     * The retained attempt record. A renewal's attempt lives in its attempt and evidence rows, so its retired column reads
-     * as empty and is never decrypted: an unreadable copy cannot block a refund, a save guard or any other reader.
-     * Writes still encrypt through the cast.
-     */
+    /** Read-only management attempt facts projected from the attempt ledger; empty for every other action. */
     protected function attempt(): Attribute
     {
-        return $this->retainedEvidence('attempt');
+        return Attribute::get(fn (): array => $this->managementAttempt()?->attempt ?? [])->withoutObjectCaching();
     }
 
     protected function funding(): Attribute { return $this->retainedEvidence('funding'); }
@@ -68,8 +64,6 @@ class Operation extends Model
 
     private function readEvidence(string $field, ?string $value, array $row): ?array
     {
-        if ($field === 'attempt' && ($row['action'] ?? null) === 'renew') { return []; }
-        if ($field === 'attempt' && ($management = $this->managementAttempt())) { return $management->attempt; }
         $stored = $this->decodeEvidence($value);
         $management = $this->managementProjection($field);
         return $management ? array_replace($stored ?? [], $management) : $stored;
@@ -91,10 +85,6 @@ class Operation extends Model
         return $value === null ? null : $this->fromJson($this->fromEncryptedString($value));
     }
 
-    /** Unexpected inline acquisition facts can deny authority after migration to the attempt ledger. */
-    public function hasInlineAttempt(): bool
-    { return (bool) $this->decodeEvidence($this->attributes['attempt'] ?? null); }
-
     /** Receipt returns are owned by the operation, independently of claim and seal funding. */
     public function receiptFunding(): array
     {
@@ -109,7 +99,7 @@ class Operation extends Model
 
     public function getOriginal($key = null, $default = null)
     {
-        if ($this->validatingUpdate && in_array($key, ['attempt', 'funding', 'policy'], true)) {
+        if ($this->validatingUpdate && in_array($key, ['funding', 'policy'], true)) {
             // The save checks compare both versions against the same retained attempt.
             return $this->readEvidence($key, Arr::get($this->original, $key, $default), $this->original);
         }
@@ -281,23 +271,21 @@ class Operation extends Model
     {
         $identity = $this->isDirty(['started_at', 'request_fingerprint', 'lease_expires_at']);
         $payload = $this->isDirty('payload');
-        $inline = $this->isDirty('attempt');
         $funding = $this->isDirty('funding') && array_intersect_key(
             $this->receiptFunding() + ($this->decodeEvidence($this->getRawOriginal('funding')) ?? []),
             ['claim' => true, 'seal' => true],
         );
-        if (!$identity && !$payload && !$inline && !$funding) { return parent::performUpdate($query); }
+        if (!$identity && !$payload && !$funding) { return parent::performUpdate($query); }
 
         $connection = $this->getConnection();
-        $write = function () use ($query, $identity, $payload, $inline, $funding): bool {
+        $write = function () use ($query, $identity, $payload, $funding): bool {
             // The attempt writer holds the same operation lock. Read through old snapshots before saving.
             $this->newModelQuery()->whereKey($this->getKeyForSaveQuery())->lockForUpdate()->firstOrFail(['id']);
             $this->reloadAcquisitionAttempt();
             self::loadAcquisitionAttempts([$this], lock: true);
             $attempt = $this->acquisition($this->original);
             $sealedPayloadChange = $payload && $attempt?->sealed() && !TransferInputs::clearingCode($this);
-            if (($attempt && ($inline || $funding || $identity || $sealedPayloadChange))
-                || ($inline && $this->acquisitionTerminalProof(true) !== [])) {
+            if ($attempt && ($funding || $identity || $sealedPayloadChange)) {
                 throw new \DomainException('Acquisition authority belongs to its operation attempt.');
             }
             return parent::performUpdate($query);

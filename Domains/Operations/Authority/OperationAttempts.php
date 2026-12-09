@@ -84,8 +84,6 @@ final class OperationAttempts
 
             $raw = $op->getAttributes();
             if (isset($raw['started_at']) || isset($raw['request_fingerprint']) || isset($raw['lease_expires_at'])) { return $unresolved; }
-            $stored = isset($raw['attempt']) ? self::decodeEvidence($raw['attempt']) : [];
-            if ($stored !== []) { return $unresolved; }
             if (!$rows) { return new PurchaseSendDecision(PurchaseSendState::NeverClaimed); }
 
             $evidence = self::evidenceMany([$id], ['claim', 'admission', 'test_capacity', 'capacity'], $lock, [$id => (int) $step->id])[$id] ?? [];
