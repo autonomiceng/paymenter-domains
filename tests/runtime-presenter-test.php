@@ -29,5 +29,80 @@ foreach(['servers'=>$server->id,'services'=>$d->service_id] as $kind=>$id){
 foreach($open as $page){$page->call('$refresh')->assertSuccessful();} // Pages mounted before the cache change still hydrate.
 $router->setRoutes($allRoutes);app('url')->setRoutes($allRoutes);
 expect($router->getRoutes()->getByName('filament.admin.resources.domains.view')!==null,'Native discovered domain route survives cache fixture');
+// Published reads answer from the owner's records and never for another account.
+use App\Models\Service;
+use Paymenter\Extensions\Servers\Domains\Contracts\{NoticeChanged,Notices,Reads};
+$service=Service::findOrFail($d->service_id);$op=$op->fresh();
+expect(Reads::ownsHolding($user,$d->id)&&!Reads::ownsHolding($foreign,$d->id),'Holding ownership needs the native owner');
+expect(Reads::ownsInvoice((int)$op->invoice_id)&&!Reads::ownsInvoice(0),'Issued request binds its invoice');
+expect(Reads::hasHoldingForServices([0,$d->service_id])&&!Reads::hasHoldingForServices([0]),'Holding found by native service');
+same(['pending','reserved',null],[Reads::reservationStatus($d->domain,$user),Reads::reservationStatus($d->domain,$foreign),Reads::reservationStatus('free-'.$d->domain,$user)],'Unfinished order reserves its name');
+same([null,null],[Reads::effectiveExpiry($service),Service::whereKey($service->id)->selectRaw(Reads::effectiveExpirySql().' as e')->value('e')],'No expiry before the registrar confirms one');
+DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'active','provider_expires_at'=>'2027-03-04']);
+same(['2027-03-04','2027-03-04'],[Reads::effectiveExpiry($service),substr((string)Service::whereKey($service->id)->selectRaw(Reads::effectiveExpirySql().' as e')->value('e'),0,10)],'Registrar expiry replaces the service date');
+same([[strtolower($d->domain)],[],null],[Reads::activeNames($user),Reads::activeNames($foreign),Reads::reservationStatus($d->domain,$user)],'Active names are the owner\'s only');
+DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$d->status,'provider_expires_at'=>null]);
+$account=DB::table('domains_accounts')->where('server_id',$d->server_id)->first();same(false,Reads::hasLiveAccount(),'Test accounts are not live');
+DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>'live','processing_enabled'=>false]);same(true,Reads::hasLiveAccount(),'A disabled live account still counts');
+DB::table('domains_accounts')->where('id',$account->id)->update(['environment'=>$account->environment,'processing_enabled'=>$account->processing_enabled]);
+$reader=auth()->user();auth()->setUser($user);same(null,Reads::staffServiceStatus($service),'Customers get no staff status');
+auth()->setUser($staff);$status=\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::status($d->fresh());
+same(['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>\Paymenter\Extensions\Servers\Domains\Admin\Support\DomainFacts::statusLine($status)],Reads::staffServiceStatus($service),'Staff status matches the Domains page');
+$reader?auth()->setUser($reader):auth()->forgetUser();
+same(false,Reads::complimentary($user),'No complimentary grant');
+// Notice facts: after-commit change, then a locked read inside the sender's transaction.
+$seen=[];\Illuminate\Support\Facades\Event::listen(NoticeChanged::class,function(NoticeChanged $e)use(&$seen){$seen[]=[$e->serviceId,$e->kind,$e->ref];});
+DB::transaction(function()use($op,&$seen){$op->update(['safe_code'=>'contact_details_required']);same([],$seen,'No notice event before commit');});
+same([[(int)$d->service_id,'domain',(int)$d->id]],$seen,'Registration change publishes its holding after commit');
+try{Notices::noticeFacts($service,'domain',$d->id);expect(false,'Notice facts outside the sender transaction refused');}catch(LogicException){}
+DB::transaction(function()use($d,$op,$service,$user){
+    same(['key'=>(int)$op->id,'domain'=>$d->domain,'domain_id'=>(int)$d->id,'notice'=>'details_required'],Notices::noticeFacts($service,'domain',$d->id),'Contact hold notice facts');
+    $other=Service::where('user_id',$user->id)->whereKeyNot($service->id)->firstOrFail();
+    same([null,null,null],[Notices::noticeFacts($other,'domain',$d->id),Notices::noticeFacts($service,'renewed',$op->id),Notices::noticeFacts($service,'hosting',$d->id)],'Another service, kind or request gets no facts');
+});
+$seen=[];DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['safe_code'=>'staff_review_required'])));same(1,count($seen),'Each committed change publishes once');
+DB::transaction(fn()=>same(null,Notices::noticeFacts($service,'domain',$d->id),'A staff hold sends no notice'));
 $pricingNoticeScopes();
+// Consumer fixture adapter: each method once, as the consumer's demo seed, flows and paused-site check call it.
+require_once __DIR__.'/Support/ConsumerFixtures.php';
+use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
+$demoServer=\App\Models\Server::withoutEvents(fn()=>\App\Models\Server::create(['name'=>'Synthetic demo','type'=>'server','extension'=>'Domains','enabled'=>true]));
+same(['server_id'=>$demoServer->id,'registrar'=>'enom','environment'=>'test'],Fixtures::seedAccount($demoServer->id,'enom',['token'=>'demo-enom']),'Demo account seeded');
+expect(\Paymenter\Extensions\Servers\Domains\Support\DemoData::is(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$demoServer->id)->sole())
+    &&$demoServer->settings()->where('key','domains_billing_enabled')->sole()->value===false,'Demo account has the demo identity and renewal billing off');
+$offer=Fixtures::seedOffer($demoServer->id,'net',['retail'=>'15.99']);same(['net','15.99'],[$offer['ending'],$offer['retail']],'Demo offer keeps its retail');
+$fixtureProduct=$native->product($tlds[1],'register');$fixtureOrder=\App\Models\Order::withoutEvents(fn()=>\App\Models\Order::create(['user_id'=>$user->id,'currency_code'=>'USD']));
+$fixtureService=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$fixtureProduct->id,'plan_id'=>$native->annualPlan($fixtureProduct)->id,'quantity'=>1,'price'=>'10.40','currency_code'=>'USD','status'=>'active']));
+\App\Models\Property::withoutEvents(fn()=>$fixtureService->properties()->create(['key'=>'domain','value'=>'consumer-fixture.com']));
+$holding=Fixtures::seedHolding($fixtureService->id,'expiring');$request=Fixtures::seedRequest($holding['holding'],'held');
+same(['held','configuration_unavailable'],[$request['state'],$request['safe_code']],'Held demo request seeded');
+same(['request'=>$request['request'],'state'=>'succeeded'],Fixtures::complete($request['request'],'succeeded'),'Open demo request completes');
+$again=Fixtures::seedRequest($holding['holding'],'held');same([$request['request'],'succeeded'],[$again['request'],$again['state']],'A repeated seed returns the request as it is now');
+$seen=Fixtures::inspect(['users'=>[$user->id],'names'=>['consumer-fixture.com'],'servers'=>[$demoServer->id,(int)$tlds[1]->server_id]]);
+same([$holding['holding'],'active',$clock->now()->modify('+10 days')->format('Y-m-d'),true,[[$request['request'],'transfer','succeeded']]],
+    [$seen['holdings'][0]['holding'],$seen['holdings'][0]['status'],$seen['holdings'][0]['expires'],$seen['holdings'][0]['demo'],array_map(fn($r)=>[$r['request'],$r['action'],$r['state']],$seen['holdings'][0]['requests'])],'Inspect reports the fixture outcome');
+same([[$demoServer->id,'net']],array_values(array_filter(array_map(fn($o)=>[$o['server_id'],$o['ending']],$seen['offers']),fn($o)=>$o[0]===$demoServer->id)),'Inspect reports the demo offer');
+// Paused-site check: unpaid never-sent work is contained only while the digest still matches.
+$scope=['servers'=>[(int)$d->server_id]];$ref='request:'.$op->id;
+\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$op->update(['state'=>'awaiting_payment','safe_code'=>null]));
+// The public read pool is global: an active lease in it is running work, whatever servers the scope names.
+$dns=new \Paymenter\Extensions\Servers\Domains\Storefront\Search\PublicDnsQuota();$lease=$dns->acquire($clock->now()->getTimestamp());
+expect($lease!==null&&!Fixtures::lifecycleSnapshot($scope)['paused'],'An active public read lease is not paused');$dns->release($lease);
+$snapshot=Fixtures::lifecycleSnapshot($scope);expect($snapshot['paused'],'A released lease is paused again');
+// A staff change to any protected holding column after the plan refuses the containment.
+$mode=DB::table('domains_domains')->where('id',$d->id)->value('price_mode');
+DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode==='complimentary'?'standard':'complimentary']);
+try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));expect(false,'A changed holding price mode refuses the plan');}catch(DomainException){}
+DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode]);
+expect(in_array(['request'=>$ref,'state'=>'awaiting_payment','safe_code'=>null,'invoice_id'=>(int)$op->invoice_id,'never_sent'=>true],$snapshot['requests'],true),'Unpaid checkout request is never-sent open work');
+try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,hash('sha256','stale'),[$ref]));expect(false,'Stale digest refused');}catch(DomainException){}
+// A payment Domains has not applied yet still refuses containment.
+$status=DB::table('invoices')->where('id',$op->invoice_id)->value('status');DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
+try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));expect(false,'A paid invoice refuses containment');}catch(DomainException $e){expect(str_contains($e->getMessage(),'has a payment'),'The refusal names the payment');}
+DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$status]);
+$contained=DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));
+same(['cancelled',$contained['digest']],[$op->fresh()->state,Fixtures::lifecycleSnapshot($scope)['digest']],'Contained request is cancelled and the new digest matches');
+try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-fixture.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
+$removed=DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$user->id],'names'=>['consumer-fixture.com']]));
+same([1,1,[]],[$removed['holdings'],$removed['requests'],Fixtures::inspect(['names'=>['consumer-fixture.com']])['holdings']],'Cleanup removes the fixture holding and its request');
 echo "Installed paired native checkout, held status, service/batch/invoice DTO and foreign-owner refusal passed.\n";$nativeSuccessful=true;

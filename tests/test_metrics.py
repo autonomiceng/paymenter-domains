@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 sys.path.insert(0, str(ROOT / 'scripts'))
-from metrics import operation_write_sites
+from metrics import code_only, json_key_sites, money_write_sites, operation_write_sites, without_strings
 
 # Existing operation writes and local lease decisions. Counts may only decrease;
 # remove a kind (and then the file) when its last site moves to the owner.
@@ -108,9 +108,9 @@ FROZEN_OPERATION_WRITES = {
 }
 
 
-def operation_write_refusals(root, frozen):
+def write_refusals(root, frozen, scanner, fix):
     actual = {str(path.relative_to(root)): sites for path in sorted(root.rglob('*.php'))
-              if (sites := operation_write_sites(path.read_text()))}
+              if (sites := scanner(path.read_text()))}
     problems = []
     for file in sorted(actual.keys() | frozen.keys()):
         found, allowed = actual.get(file, {}), frozen.get(file, {})
@@ -122,13 +122,106 @@ def operation_write_refusals(root, frozen):
                 problems.append(f'{file}: {kind}: remove the empty frozen entry.')
             elif len(lines) > count:
                 problems.append(f'{file}:{",".join(map(str, lines))}: {kind}: '
-                                f'{len(lines)} writes, {count} frozen; call the operation owner instead.')
+                                f'{len(lines)} writes, {count} frozen; {fix}')
             elif len(lines) < count:
                 problems.append(f'{file}: {kind}: {len(lines)} writes, {count} frozen; shrink the frozen list.')
     return problems
 
 
+def operation_write_refusals(root, frozen):
+    return write_refusals(root, frozen, operation_write_sites, 'call the operation owner instead.')
+
+
+# Posting sites and distinct literal keys may only disappear as money moves to
+# one owner. Native auto-pay and the constructor followed by save count too.
+FROZEN_MONEY_WRITES = {
+    'Money/Returns/CreditsRejectedRequests.php': {'Credit save': 1},
+    'Money/Returns/DisputeRecoveries.php': {'Credit update': 1},
+    'Money/Returns/ReceiptReturns.php': {'Credit save': 2},
+    'Services/DomainBilling.php': {'Credit save': 1, 'InvoiceTransaction addPayment': 1},
+    'Services/FinancialAdjustments.php': {'InvoiceTransaction create': 1},
+    'Services/InvoiceMoney.php': {'InvoiceTransaction save': 1},
+    'Services/Refunds.php': {'Credit save': 2},
+}
+FROZEN_FUNDING_KEYS = {
+    'actor_id', 'allocations', 'amount', 'at', 'attempt_id', 'authorization',
+    'basis', 'bridge_reason', 'claim', 'contact_disposition', 'contact_readmissions',
+    'credit_id', 'credit_minor', 'currency', 'dispute_holds', 'financial_adjustments',
+    'funding', 'generation', 'late_credits', 'operation_key', 'reason',
+    'reconciliation_resumptions', 'refund', 'refund_authorization', 'released',
+    'renewal_replacement', 'seal', 'to', 'waiver_minor', 'waiver_note',
+}
+MONEY_FIX = 'call the one money posting function once it lands; do not add an exception.'
+
+
+def money_refusals(root, frozen_writes, frozen_keys):
+    problems = write_refusals(root, frozen_writes, money_write_sites, MONEY_FIX)
+    actual_keys = set()
+    for path in sorted(root.rglob('*.php')):
+        source = code_only(path.read_text())
+        sites = json_key_sites(source, without_strings(source), 'funding', guard=True)
+        actual_keys.update(sites)
+        for key in sorted(sites.keys() - frozen_keys):
+            lines = ','.join(map(str, sites[key]))
+            problems.append(f'{path.relative_to(root)}:{lines}: new funding key {key}; {MONEY_FIX}')
+    for key in sorted(frozen_keys - actual_keys):
+        problems.append(f'tests/test_metrics.py: funding key {key} no longer found; remove the frozen key.')
+    return problems
+
+
 class MetricsTest(unittest.TestCase):
+    def test_money_boundary(self):
+        self.assertEqual([], money_refusals(ROOT / 'Domains', FROZEN_MONEY_WRITES, FROZEN_FUNDING_KEYS))
+
+    def test_money_ratchet(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            path = root / 'Writer.php'
+            writer = "<?php $credit->save(); $op->update(['funding' => ['refund' => []]]);"
+            frozen = {'Writer.php': {'Credit save': 1}}
+            keys = {'refund'}
+            path.write_text(writer)
+            self.assertEqual([], money_refusals(root, frozen, keys))
+            extra = root / 'Extra.php'
+            for source, kind in [
+                ("$credit->save();", 'Credit save'),
+                ("Credit::where('id', 1)->increment('amount', 1);", 'Credit increment'),
+                ("$row = new Credit(); $row->save();", 'Credit save'),
+                ("$l['credit']->update(['amount' => 1]);", 'Credit update'),
+                ("InvoiceTransaction::create($data);", 'InvoiceTransaction create'),
+                ("$row = new InvoiceTransaction($data); $row->save();", 'InvoiceTransaction save'),
+                ("$row = new InvoiceTransaction; $row->amount = 10; $row->save();", 'InvoiceTransaction save'),
+                ("$invoice->transactions()->create($data);", 'InvoiceTransaction create'),
+                ("ExtensionHelper::addPayment(1, null, amount: 10);", 'InvoiceTransaction addPayment'),
+                ("DB::table('invoice_transactions')->insert($data);", 'InvoiceTransaction insert'),
+                ("$op->funding['new_key'] = true;", 'funding key new_key'),
+                ("$op->update(['funding' => [...$op->funding, 'new_key' => 1]]);", 'funding key new_key'),
+                ("$f = $op->funding; $f['new_key'] = true;", 'funding key new_key'),
+                ("$f = $op->funding; $f = array_merge($f, ['new_key' => true]);", 'funding key new_key'),
+                ("$op->update(['funding' => array_replace($op->funding ?? [], ['new_key' => true])]);", 'funding key new_key'),
+                ("$op->update(['funding' => array_replace($op->funding, ['new_key' => true])]);", 'funding key new_key'),
+            ]:
+                with self.subTest(source=source):
+                    extra.write_text('<?php ' + source)
+                    problems = money_refusals(root, frozen, keys)
+                    self.assertEqual(1, len(problems), problems)
+                    self.assertIn('Extra.php:1:', problems[0])
+                    self.assertIn(kind, problems[0])
+                    self.assertIn(MONEY_FIX, problems[0])
+            extra.unlink()
+            path.write_text(writer + ' $credit->save();')
+            self.assertEqual(1, len(money_refusals(root, frozen, keys)))
+            path.write_text("<?php $credit->amount; // $credit->save();\n"
+                            "Credit::where('id', 1)->first(); InvoiceTransaction::where('id', 1)->get();\n"
+                            "$message = '$op->funding[\"new_key\"]';")
+            problems = money_refusals(root, frozen, keys)
+            self.assertEqual(2, len(problems), problems)
+            self.assertTrue(any('Writer.php' in p and 'Credit save' in p for p in problems), problems)
+            self.assertTrue(any('funding key refund' in p for p in problems), problems)
+            self.assertTrue(money_refusals(root, {'Writer.php': {'Credit save': 0}}, set()))
+            self.assertTrue(money_refusals(root, {'Writer.php': {}}, set()))
+            self.assertEqual([], money_refusals(root, {}, set()))
+
     def test_operation_write_boundary(self):
         self.assertEqual([], operation_write_refusals(ROOT / 'Domains', FROZEN_OPERATION_WRITES))
 
@@ -234,6 +327,7 @@ final class WidgetSchema {
             alternate = root / 'Domains/Alternate.php'
             alternate.write_text(r"""<?php
                 $op->state = 'held'; $op->save();
+                $op->update(['safe_code' => $ok ? 'confirmed' : 'stale_claim']);
                 $credit->update(['amount' => 11]);
                 $domain->provider_expires_at = $expiry; $domain->save();
                 $setting = $server->settings()->firstOrNew(['key' => 'domains_cursor']);
@@ -257,7 +351,7 @@ final class WidgetSchema {
             result = subprocess.check_output([*command, '--json'], text=True)
             counts = {
                 'Authority/state writer files': 2,
-                'Authority/stale claim reason writer files': 1,
+                'Authority/stale claim reason writer files': 2,
                 'Money/credit writer files': 2,
                 'Holding/expiry writer files': 2,
                 'Ownership/settings writer files': 2,

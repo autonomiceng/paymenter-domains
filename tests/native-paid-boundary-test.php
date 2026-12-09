@@ -8,7 +8,8 @@ use App\Admin\Resources\InvoiceResource\RelationManagers\TransactionsRelationMan
 use App\Helpers\ExtensionHelper;
 use App\Http\Requests\Api\Admin\Invoices\UpdateInvoiceRequest;
 use App\Models\{AdjustmentNote, Credit, Gateway, Invoice, InvoiceTransaction, Service};
-use Illuminate\Support\Facades\{DB, Event, Http};
+use Illuminate\Support\Facades\{DB, Event, Http, Schema};
+use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 $paired = defined('NATIVE_PAID_PAIR');if ($paired) { require __DIR__.'/Support/ae-pair.php'; $user->properties()->create(['key'=>'stripe_id','value'=>'cus_fixture']); } else { echo "boot mode: native-only\n"; }
 config(['settings.immutable_invoices_enabled'=>false]);$staff=staffUser(['admin.domains.view','admin.invoices.viewAny','admin.invoices.view','admin.invoices.update','admin.invoice_transactions.viewAny','admin.invoice_transactions.create','admin.invoice_transactions.update']);$hosting=commerceHosting();
@@ -156,21 +157,29 @@ foreach($paired?['native-funded','outside-return','late-closed']:['native-funded
             DB::table('extensions')->where('id',$ae->id)->update(['deleted_at'=>null]);}
         foreach([false,true] as $locked){try {$locked?DB::transaction(fn()=>$api($bill,'paid')):$api($bill,'paid');}catch(Symfony\Component\HttpKernel\Exception\HttpException $e){}
             same(['pending',$before,$events],[$bill->fresh()->status,$effects($host),count($paidEvents)],'Underfunded manual Paid must be refused without peer effects');}
-        if($case==='ae-unavailable'){same(2,$bill->transactions()->count(),'Retained receipts remain recorded');echo "native case: AE unavailable refused\n";continue;}echo "native case: underfunded manual Paid refused\n";}
+        if($case==='ae-unavailable'){same(2,$bill->transactions()->count(),'Retained receipts remain recorded');echo "native case: AE unavailable refused\n";continue;}echo "native case: underfunded manual Paid refused\n";
+        // AE install history without its source or gateway row cannot prove there are no card receipts.
+        DB::table('migrations')->insert(['migration'=>'2026_10_22_000001_create_ae_stripe_payment_fees','batch'=>1]);ExtensionHelper::addPayment($bill,null,$total/100);
+        same(['pending',1,$before,$events],[$bill->fresh()->status,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Missing AE with install history vetoes Paid but keeps the payment');
+        DB::table('migrations')->where('migration','2026_10_22_000001_create_ae_stripe_payment_fees')->delete();}
     if($case==='late-closed'){
         DB::transaction(fn()=>$bill->update(['status'=>'cancelled']));$capture($bill,$total);
         same(['cancelled',1,$before,$events],[$bill->fresh()->status,$bill->transactions()->where('status','succeeded')->count(),$effects($host),count($paidEvents)],'Late capture retained without reopening or peer effects');
         echo "paired case: late-closed\n";continue;}
     $stale=$bill->fresh();if($paired){auth()->login($staff);$edit=Livewire\Livewire::test(EditInvoice::class,['record'=>$bill->id]);auth()->login($user);}
     if($case==='outside-return'){
-        $id=$capture($bill,$total-400);
+        same(false,StripeGateway::receipts($bill),'No AE receipt before capture');$id=$capture($bill,$total-400);
+        same([true,true],[StripeGateway::receipts($bill),DB::transaction(fn()=>StripeGateway::receipts($bill,true))],'AE receipt presence reads plain and locked');
+        Schema::rename('ae_stripe_receipts','ae_stripe_receipts_unread');try{StripeGateway::receipts($bill);$read='read';}catch(DomainException $e){$read=$e->getMessage();}
+        Schema::rename('ae_stripe_receipts_unread','ae_stripe_receipts');
+        same('Card payment records could not be read. Restore database access and reconcile the invoice before retrying.',$read,'Unreadable AE ledger refuses, never reads as no receipts');
         $refund=['id'=>'re_fixtureOutside','payment_intent'=>$id,'amount'=>200,'currency'=>'usd','status'=>'pending','created'=>time()];
         $refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);ExtensionHelper::addPayment($bill,null,4);
         same(['pending',0.0,2,$before,$events],[$bill->fresh()->status,(float)$bill->fresh()->remaining,$bill->transactions()->count(),$effects($host),count($paidEvents)],'Pending outside return blocks mixed Paid without discarding receipts');
         echo "paired case: outside-return\n";
         $refund['status']='succeeded';$refunds[$refund['id']]=$refund;$deliver('refund.updated',$refund);
         same(2.0,(float)$bill->fresh()->remaining,'Confirmed return exposes actual debt');ExtensionHelper::addPayment($bill,null,2);
-    }else{ExtensionHelper::addPayment($bill,null,$total/100);}
+    }elseif($paired){ExtensionHelper::addPayment($bill,null,$total/100);}else{DB::transaction(fn()=>$api($bill,'paid'));}
     same(['paid','active',$before[2]+3,$events+1],[$bill->fresh()->status,$host->fresh()->status,$credit(),count($paidEvents)],'Funded invoice processes both peers once');
     $after=$effects($host);
     if($paired){auth()->login($staff);$edit->set('data.status','paid')->call('save');$api($stale,'paid');auth()->login($user);echo "paired case: stale Edit and API\n";}

@@ -1,0 +1,55 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Contracts;
+use App\Models\{Service,User};
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\{DomainFacts,Staff};
+use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryAccounts,OwnedDomains};
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+/** Published reads for native consumers: native keys in, plain values out. No tables, models or policy cross this line. */
+final class Reads
+{
+    /** SQL for a native services row: the registrar expiry Domains holds, else the service's own. */
+    public static function effectiveExpirySql(): string
+    { return 'COALESCE((SELECT provider_expires_at FROM '.(new Domain)->getTable().' WHERE service_id = services.id), services.expires_at)'; }
+    /** The same expiry for one service, as a Y-m-d day. */
+    public static function effectiveExpiry(Service $service): ?string
+    { return Domain::where('service_id',$service->id)->first(['provider_expires_at'])?->provider_expires_at?->format('Y-m-d') ?? $service->expires_at?->toDateString(); }
+    /** An issued Domains request is bound to this invoice. */
+    public static function ownsInvoice(int $invoiceId): bool { return Operation::where('invoice_id',$invoiceId)->exists(); }
+    /** Any of these native services is a Domains holding, whatever its state. */
+    public static function hasHoldingForServices(array $serviceIds): bool { return Domain::whereIn('service_id',$serviceIds)->exists(); }
+    /** A live registrar account exists, enabled or not. */
+    public static function hasLiveAccount(): bool { return Account::where('environment','live')->exists(); }
+    /** 'pending' when the name waits on this user's unfinished order, 'reserved' for another account, null when it is free or registered. */
+    public static function reservationStatus(string $name, ?User $user): ?string
+    {
+        $d=Domain::where('reservation_name',$name)->first(['user_id','status','provenance','provider_domain_id','provider_expires_at']);
+        if($d===null||$d->status==='active'||str_starts_with((string)$d->status,'transfer_')||in_array('adoption_pending',[$d->status,$d->provenance],true)
+            ||$d->provider_domain_id!==null||$d->provider_expires_at!==null){return null;}
+        return $user!==null&&(int)$d->user_id===(int)$user->id?'pending':'reserved';
+    }
+    /** Active domain names in this account, lower case and sorted. */
+    public static function activeNames(User $user): array
+    {
+        return Domain::where('user_id',$user->id)->where('status','active')->orderBy('domain')->pluck('domain')
+            ->map(fn($name)=>rtrim(strtolower((string)$name),'.'))->filter()->unique()->values()->all();
+    }
+    /** Staff status of a domain service, read under the current staff grant; null without view access or a holding.
+     * @return array{label:string,tone:string,tooltip:?string}|null */
+    public static function staffServiceStatus(Service $service): ?array
+    {
+        try{Staff::requireView();}catch(HttpException $error){if($error->getStatusCode()!==403){throw $error;}return null;}
+        $d=Domain::where('service_id',$service->id)->where('user_id',$service->user_id)->first();if(!$d){return null;}
+        $status=DomainFacts::status($d);
+        return ['label'=>$status['label'],'tone'=>$status['tone'],'tooltip'=>DomainFacts::statusLine($status)];
+    }
+    /** The user owns this holding by both the native service and order and the Domains record. */
+    public static function ownsHolding(User $user, int $id): bool
+    { try{app(OwnedDomains::class)->owned($user,$id);return true;}catch(ModelNotFoundException){return false;} }
+    /** The account has a current complimentary grant. */
+    public static function complimentary(User $user): bool { return ComplimentaryAccounts::authorization((int)$user->id)!==null; }
+}

@@ -248,7 +248,7 @@ def saved_property_write(masked, field):
                for m in re.finditer(r'(\$\w+)->' + field + r'\b' + ASSIGN, masked))
 
 
-def json_keys(source, masked, field):
+def json_key_sites(source, masked, field, *, guard=False):
     """Literal keys reached through field access, file-local aliases and inline array values."""
     prop = r'->' + field + r'\b'
     aliases = re.findall(r'(\$\w+)\s*=\s*\$\w+' + prop, masked)
@@ -257,20 +257,42 @@ def json_keys(source, masked, field):
         if masked[m.start():m.start() + 1].strip():
             aliases.append(m[1])
     access = prop + ''.join(r'|' + re.escape(alias) + r'\b' for alias in sorted(set(aliases)))
-    keys = set()
+    sites = defaultdict(set)
+
+    def add(key, offset):
+        sites[key].add(source.count('\n', 0, offset) + 1)
+
     for match in re.finditer(r'(?:' + access + r')((?:\s*\[\s*[\'"]\w+[\'"]\s*\])+)', source):
         # A matching access inside a quoted example is not code.
         if masked[match.start():match.start() + 1].strip():
-            keys.update(re.findall(r"""['"](\w+)['"]""", match[1]))
+            for key in re.finditer(r"""['"](\w+)['"]""", match[1]):
+                add(key[1], match.start(1) + key.start())
     for match in re.finditer(r"""\barray_key_exists\s*\(\s*['"](\w+)['"]\s*,\s*(?:\$\w+)?(?:"""
                              + access + r')', source):
         if masked[match.start():match.start() + 1].strip():
-            keys.add(match[1])
+            add(match[1], match.start(1))
     for match in re.finditer(r"""(?:['"]""" + field + r"""['"]\s*=>|""" + prop + ASSIGN + r')\s*\[', source):
         if masked[match.end() - 1] == '[':
             end = closing_delimiter(masked, match.end(), '[', ']')
-            keys.update(key for key, _ in array_entries(source, match.end(), end, nested=True))
-    return keys
+            for key, offset in array_entries(source, match.end(), end, nested=True):
+                add(key, offset)
+    if guard:
+        # Also catch literal array unions and merges of an existing field or
+        # its local alias, without changing the historical metrics definition.
+        for pattern in (
+            r'(?:' + access + r')\s*\+\s*\[',
+            r'\barray_(?:merge|replace)(?:_recursive)?\s*\(\s*(?:\$\w+)?(?:' + access + r')\s*(?:\?\?\s*\[\s*\]\s*)?,\s*\[',
+        ):
+            for match in re.finditer(pattern, source):
+                if masked[match.start():match.start()+1].strip() and masked[match.end()-1] == '[':
+                    end = closing_delimiter(masked, match.end(), '[', ']')
+                    for key, offset in array_entries(source, match.end(), end, nested=True):
+                        add(key, offset)
+    return {key: sorted(lines) for key, lines in sites.items()}
+
+
+def json_keys(source, masked, field):
+    return set(json_key_sites(source, masked, field))
 
 
 def model_writer(source, masked, model_source):
@@ -392,6 +414,64 @@ def operation_write_sites(source):
     return dict(sites)
 
 
+# Count posting calls, not both the attribute assignment and the ensuing save.
+# Include the native helper that creates an invoice transaction on auto-pay.
+def money_write_sites(source):
+    source = code_only(source)
+    masked = without_strings(source)
+    sites = defaultdict(list)
+    imported = dict(imports(source))
+
+    def add(kind, offset):
+        sites[kind].append(source.count('\n', 0, offset) + 1)
+
+    for model, table, relation, methods in (
+        ('Credit', 'credits', 'credits',
+         r'save|saveQuietly|saveMany|update|updateQuietly|delete|deleteQuietly|increment|decrement|create|createQuietly|createMany|insert|insertOrIgnore|upsert|updateOrInsert|updateOrCreate|firstOrCreate'),
+        ('InvoiceTransaction', 'invoice_transactions', 'transactions',
+         r'save|saveQuietly|saveMany|create|createQuietly|createMany|insert|insertOrIgnore|upsert|updateOrInsert|updateOrCreate|firstOrCreate'),
+    ):
+        names = {model} | {name for name, target in imported.items() if target == 'App\\Models\\' + model}
+        name = r'\b(?:' + '|'.join(map(re.escape, sorted(names))) + r')\b'
+        # PHP allows `new Model;` without parentheses.
+        origin = (name + r'\s*::|\bnew\s+(?:[\w\\]+\\)?' + name +
+                  r'\s*[(;]|->' + relation + r'\s*\(|\bDB::table\s*\(\s*[\'"]' + table + r'[\'"]')
+        if model == 'Credit':
+            origin += r'|\$\w+\s*\[\s*[\'"]credit[\'"]\s*\]'
+        variables = {m[1] for m in re.finditer(name + r'\s+(\$\w+)', masked)}
+        if model == 'Credit':
+            variables.add('$credit')  # HoldingLocks also supplies this row.
+        direct = []
+        for match in re.finditer(origin, source):
+            if not masked[match.start():match.start()+1].strip():
+                continue
+            start = masked.rfind(';', 0, match.start()) + 1
+            if alias := re.search(r'(\$\w+)\s*=(?!=|>)\s*[^;]*$', masked[start:match.start()]):
+                variables.add(alias[1])
+            direct.append(match.start())
+        for match in re.finditer(r'(?:->|::)(' + methods + r')\s*\(', masked):
+            start = masked.rfind(';', 0, match.start()) + 1
+            prefix = masked[start:match.start()]
+            receiver = re.search(r'(\$\w+)\s*$', prefix)
+            if (receiver and receiver[1] in variables) or (
+                    not receiver and any(start <= offset < match.start() for offset in direct)):
+                add(model + ' ' + match[1], match.start())
+        # Literal SQL mutations also bypass the model.
+        sql = (r'update|insert\s+(?:ignore\s+)?into|replace\s+into|delete\s+from' if model == 'Credit'
+               else r'insert\s+(?:ignore\s+)?into|replace\s+into')
+        for match in re.finditer(
+                r'\bDB::(?:insert|update|delete|statement|unprepared)\s*\(\s*[\'"]\s*(?:' +
+                sql + r')\s+[`"]?' + table + r'\b', source, re.I):
+            if masked[match.start():match.start()+1].strip():
+                add(model + ' raw SQL', match.start())
+    helpers = {'ExtensionHelper'} | {name for name, target in imported.items()
+                                     if target == 'App\\Helpers\\ExtensionHelper'}
+    for match in re.finditer(r'\b(?:' + '|'.join(map(re.escape, sorted(helpers))) +
+                             r')::addPayment\s*\(', masked):
+        add('InvoiceTransaction addPayment', match.start())
+    return dict(sites)
+
+
 def reset_metrics(sources):
     metrics = Counter({name: 0 for name in INTERNAL_COUNTERS})
     keys = {field: set() for field in JSON_FIELDS}
@@ -402,7 +482,7 @@ def reset_metrics(sources):
         if any('state' in fields and match[1] in {'update', 'fill', 'forceFill'}
                for match, fields, _ in mutations) or saved_property_write(masked, 'state'):
             metrics['Authority/state writer files'] += 1
-        if any('safe_code' in fields and re.match(r"""\s*(?:[^,;]*?\?\s*)?['"]stale_claim['"]""",
+        if any('safe_code' in fields and re.match(r"""\s*(?:[^,;]*?\?(?:[^,;:]*:)?\s*)?['"]stale_claim['"]""",
                    source[fields['safe_code']:end]) for _, fields, end in mutations):
             metrics['Authority/stale claim reason writer files'] += 1
         if model_writer(source, masked, CREDIT_SOURCE) or property_write(masked, 'amount', 'credit') or any(

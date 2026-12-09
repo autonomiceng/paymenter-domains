@@ -21,10 +21,9 @@ class DomainRenewalGateway extends MoneyReceiptGateway
     public static $during = null, $beforeConfirm = null;
     public static int $generation = 0;
     public function autoPayGeneration(\App\Models\User $user, bool $lock = false): int { return self::$generation; }
-    // The same test can run against the pre-cut revision without a production compatibility path.
-    public static function authority(): object {
-        $published = \Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization::class;
-        return app(is_file(__DIR__.'/../Domains/Renewal/Cycle/AutoPayAuthorization.php') ? $published : RenewalAutoPay::class);
+    // Resolve the published contract, as the payment gateway does.
+    public static function authority(): \Paymenter\Extensions\Servers\Domains\Contracts\RenewalAuthority {
+        return app(\Paymenter\Extensions\Servers\Domains\Contracts\RenewalAuthority::class);
     }
     public function chargeDomainsRenewal(Invoice $invoice): bool {
         if (self::$mode === 'missed') { throw new RuntimeException('Synthetic missed reservation'); }

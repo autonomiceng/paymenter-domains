@@ -5,14 +5,14 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation};
 use Illuminate\Support\Facades\{DB, Log};
-use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, DomainStateInputs, DomainStates, FreshTransaction, HoldingIdentitySource, HoldingLocks, HoldingNativeIdentity, MoneyDecisions, NativeCancellation, OperationClaims, PricingRule, RenewalBillingSettings, RenewalCycles, RenewalFunding, RenewalOwnership, RenewalStop};
 
 /** Public retained renewal authority; the gateway owns all attempts and results. */
-final readonly class AutoPayAuthorization
+final readonly class AutoPayAuthorization implements RenewalAuthority
 {
     public function __construct(private Clock $clock) {}
 
