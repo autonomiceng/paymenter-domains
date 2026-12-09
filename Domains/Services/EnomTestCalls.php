@@ -19,6 +19,9 @@ final class EnomTestCalls
     public static function refuse(string $reason='send_check'): never {++self::$refusalGeneration;self::$refusalReason=$reason;throw new EnomTestCallLimit($reason);}
     public static function refusalReason(): string { return self::$refusalReason; }
     public static function refusedSince(int $generation): bool { return self::$refusalGeneration!==$generation; }
+    /** The error or one of its causes is the typed refusal. */
+    public static function refusedBy(\Throwable $error): bool
+    { for($cause=$error;$cause!==null;$cause=$cause->getPrevious()){if($cause instanceof EnomTestCallLimit){return true;}} return false; }
     /** A LIVE reservation is valid only on its UTC day. TEST scopes are armed with '' and have no day. */
     public static function assertReservedDay(string $day): void
     { if ($day!==''&&$day!==self::day()) { ++self::$refusalGeneration;throw new EnomTestCallLimit; } }
