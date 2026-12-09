@@ -59,8 +59,8 @@ same(ObligationAlerts::UNKNOWN,ObligationAlerts::review($op->fresh(),$moved->ope
 expect(!ObligationAlerts::outdated($originalReview,$op->fresh(),$moved->operations()->get(),$moved),'Unreadable renewal policy cannot make the review outdated or interrupt inspection');
 DB::table('domains_operations')->where('id',$op->id)->update(['policy'=>$policy]);DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>$expiry->format('Y-m-d')]);
 
-// Cancelled unpaid, refused and other finished requests must settle an already-open margin alert.
-foreach([['rejected','renewal_cancelled_unpaid'],['rejected','renewal_term_refused'],['disposed',null],['cancelled',null]] as $i=>[$status,$code]){
+// Cancelled unpaid and refused requests must settle an already-open margin alert.
+foreach([['rejected','renewal_cancelled_unpaid'],['rejected','renewal_term_refused']] as $i=>[$status,$code]){
     [$closed,$domain,,$bill]=$makeRenewal(placeholderComFixtureName('closed-margin-'.$i.'-placeholder.com'),false,beforeBill:$belowCost);
     $seen=$clock->now()->getTimestamp()-300;
     ObligationAlerts::record($domain,'below_cost',$seen,(int)$closed->id);

@@ -75,7 +75,7 @@ Illuminate\Support\Facades\Auth::setUser($staff);$facts=DomainFacts::for($d);sam
 // Missing expiry must not present reopened debt from a terminal renewal as current.
 $holdingBefore=$d->fresh()->getRawOriginal();$debtBefore=$debt->fresh()->getRawOriginal();
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>null]);
-foreach(['succeeded','rejected','disposed','cancelled'] as $terminal){
+foreach(['succeeded','rejected'] as $terminal){
     DB::table('domains_operations')->where('id',$debt->id)->update(['state'=>$terminal]);
     expect(!isset(DomainFacts::for($d->fresh())['Open invoice']),'Terminal '.$terminal.' renewal debt is not current when expiry is missing');
 }

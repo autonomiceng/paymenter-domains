@@ -27,7 +27,7 @@ expect(ViewDomain::renewalUnsettled($d->fresh()),'A renewal of the current expir
 // Done and the expiry moved on: the next cycle is free to renew.
 DB::table('domains_domains')->where('id',$d->id)->update(['provider_expires_at'=>(new DateTimeImmutable($expiry))->modify('+1 year')->format('Y-m-d')]);
 expect(!ViewDomain::renewalUnsettled($d->fresh()),'A renewal of an earlier expiry does not block');$page()->assertActionVisible('complimentary_renewal');
-foreach(['rejected','cancelled'] as $closed){$set(['state'=>$closed,'base_expires_at'=>$expiry]);expect(!ViewDomain::renewalUnsettled($d->fresh()),'A '.$closed.' renewal does not block');$page()->assertActionVisible('complimentary_renewal');}
+$set(['state'=>'rejected','base_expires_at'=>$expiry]);expect(!ViewDomain::renewalUnsettled($d->fresh()),'A rejected renewal does not block');$page()->assertActionVisible('complimentary_renewal');
 // A renewal read that fails offers no terms instead of failing the page.
 $terms=new ReflectionMethod(ViewDomain::class,'complimentaryTerms');
 expect($terms->invoke(null,$d->fresh())!==[],'A settled domain is offered priced terms');

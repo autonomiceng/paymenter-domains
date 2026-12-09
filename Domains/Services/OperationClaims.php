@@ -401,7 +401,7 @@ final class OperationClaims
             Operations::apply($op, OperationEvent::Reply, $changes, $to);
             if ($op->state === 'held') {
                 self::recordHold($op, $now, $holdCost);
-            } elseif (!in_array($op->state, ['succeeded', 'rejected', 'disposed'], true)) {
+            } elseif (!in_array($op->state, ['succeeded', 'rejected'], true)) {
                 AcquisitionResult::schedule($op, null, null);
             }
             return $op;

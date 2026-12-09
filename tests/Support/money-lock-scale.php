@@ -16,7 +16,8 @@ $seedDomain=$seed->domain;
 $rows=[];
 foreach(['operations'=>['domains_operations',$seed->id], 'domains'=>['domains_domains',$seed->domain_id], 'services'=>['services',$seed->service_id], 'invoices'=>['invoices',$seed->invoice_id], 'items'=>['invoice_items',$seed->invoice_item_id], 'orders'=>['orders',Service::findOrFail($seed->service_id)->order_id]] as $k=>[$table,$id]){$rows[$k]=(array)DB::table($table)->find($id);}
 $rows['property']=(array)DB::table('properties')->where('model_type',(new Service)->getMorphClass())->where('model_id',$seed->service_id)->where('key','domain')->sole();
-DB::table('domains_operations')->where('id',$seed->id)->update(['state'=>'cancelled']);
+// Finished fixtures are marked succeeded so no later scan selects them.
+DB::table('domains_operations')->where('id',$seed->id)->update(['state'=>'succeeded']);
 $account=Account::where('server_id',$seed->server_id)->sole();
 $insert=static function(string $table,array $row,array $replace=[]):int {unset($row['id']);return DB::table($table)->insertGetId(array_replace($row,$replace));};
 $serial=0;
@@ -212,7 +213,7 @@ foreach ($moneyScaleCells as [$n,$customers]) { foreach ([false,true] as $closed
         same($phase === 'fresh' ? count($ops) : 0,$done,'Complete pass returns each fresh payment exactly once');
         $funding = $checkMoney($ops,$owners,$closed,$phase === 'settled' ? $funding : []);
     }
-    DB::table('domains_operations')->whereIn('id',array_column($ops,'id'))->update(['state'=>'cancelled']);
+    DB::table('domains_operations')->whereIn('id',array_column($ops,'id'))->update(['state'=>'succeeded']);
 }}
 // Keep the exact target fixed while unrelated invoices/items/payments grow on the same owner.
 foreach ($moneyScaleHistory ? [false,true] : [] as $closed) {
@@ -223,7 +224,7 @@ foreach ($moneyScaleHistory ? [false,true] : [] as $closed) {
     foreach ([0,10] as $history) {
         for ($j=0;$j<$history;$j++) {
             $other = $make($owner->id,$closed ? 'closed_fresh' : 'refund_fresh');
-            DB::table('domains_operations')->where('id',$other->id)->update(['state'=>'cancelled']);
+            DB::table('domains_operations')->where('id',$other->id)->update(['state'=>'succeeded']);
         }
         MoneyScaleMeter::start([$target]);
         try { $pass([$target],$closed); } finally { MoneyScaleMeter::$active = false; }
@@ -242,7 +243,7 @@ foreach ($moneyScaleHistory ? [false,true] : [] as $closed) {
         }
         $previous = $counts; $checkMoney([$target],[$owner->id],$closed,$before);
     }
-    DB::table('domains_operations')->where('id',$target->id)->update(['state'=>'cancelled']);
+    DB::table('domains_operations')->where('id',$target->id)->update(['state'=>'succeeded']);
 }
 expect($failures === [], 'Money scaling exceeded: '.implode(', ', $failures));
 same(0,$writer->calls,'No provider writes'); $nativeSuccessful = true;

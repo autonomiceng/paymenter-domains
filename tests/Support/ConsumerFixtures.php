@@ -12,7 +12,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{CostUnit, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, RenewalBillingSettings};
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 /**
@@ -32,8 +33,7 @@ final class ConsumerFixtures
     private const HOLDINGS = ['expiring' => ['active', 10], 'active' => ['active', 90], 'review' => ['needs_review', null]];
     /** Request scenario => [state, safe code]. These states have no real transition from a fixture. */
     private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified']];
-    private const RESULTS = ['succeeded', 'rejected', 'cancelled'];
-    private const TERMINAL = ['succeeded', 'rejected', 'cancelled'];
+    private const TERMINAL = ['succeeded', 'rejected'];
     private const OPEN = ['awaiting_payment', 'held'];
     private const LEDGER_COLUMNS = ['turn', 'due_at', 'leases', 'claim', 'offer_claim'];
 
@@ -159,7 +159,7 @@ final class ConsumerFixtures
     /** Ends an open demo request with a normal result through the guarded model save under the holding locks. */
     public static function complete(string $requestRef, string $result): array
     {
-        if (!in_array($result, self::RESULTS, true)) { throw new \DomainException('Unknown request result: '.$result.'.'); }
+        if (!in_array($result, self::TERMINAL, true)) { throw new \DomainException('Unknown request result: '.$result.'.'); }
         return DB::transaction(static function () use ($requestRef, $result): array {
             $id = self::id($requestRef, 'request');
             $domain = Domain::whereKey(Operation::whereKey($id)->value('domain_id'))->firstOrFail();
@@ -258,39 +258,62 @@ final class ConsumerFixtures
     }
 
     /**
-     * Cancels never-sent unpaid requests in the consumer's open transaction, only while the scope still matches the
-     * snapshot digest; afterwards everything except those requests' state must be unchanged. Returns the new digest.
+     * Closes never-sent unpaid orders in the consumer's open transaction through the Domains unpaid retirement, only while
+     * the scope still matches the snapshot digest. Each order's invoice is locked before its paid check, so a payment
+     * recorded after the check finds the order closed and the invoice cancelled, and the closed order sweep returns it.
+     * Cancelling an invoice closes every order on it, so each open order on a named order's invoice must be named too.
+     * Rows outside the closed orders' holdings must be unchanged. Returns the new digest.
      */
     public static function containNeverSent(array $scope, string $expectedDigest, array $refs): array
     {
-        if (DB::transactionLevel() === 0) { throw new \LogicException('Containment runs inside the consumer transaction.'); }
+        if (DB::transactionLevel() !== 1) { throw new \LogicException('Containment runs inside the consumer transaction.'); }
         $ids = array_map(static fn ($ref) => self::id($ref, 'request'), $refs);
         if (!$ids || count(array_unique($ids)) !== count($ids)) { throw new \DomainException('Name each request to contain once.'); }
+        // The Domains lock order: each order's native rows and invoice first, then the scope's holdings and requests.
+        $locks = array_map(self::retirementLocks(...), $ids);
         $state = self::lifecycleState($scope, true);
         if (!hash_equals(self::digest($state), $expectedDigest)) { throw new \DomainException('Domains state changed since the snapshot. Take a new snapshot.'); }
         $rows = array_column($state['requests'], null, 'id');
-        // A payment the Domains wake-up has not applied yet still marks the request paid. The wake-up needs the holding
-        // lock held here, so a payment recorded after this read finds the request cancelled and is returned by that path.
-        $invoices = array_values(array_filter(array_map(static fn ($id) => $rows[$id]['invoice_id'] ?? null, $ids)));
-        $paid = $invoices ? DB::table('invoices')->useWritePdo()->whereIn('id', $invoices)->where(static fn ($q) => $q->where('status', 'paid')
-            ->orWhereExists(static fn ($t) => $t->from('invoice_transactions')->whereColumn('invoice_transactions.invoice_id', 'invoices.id')))
-            ->pluck('id')->map(static fn ($id) => (int) $id)->all() : [];
-        foreach ($ids as $id) {
+        foreach ($ids as $i => $id) {
             $row = $rows[$id] ?? throw new \DomainException('request:'.$id.' is outside the scope.');
             if ($row['state'] !== 'awaiting_payment' || !$row['never_sent']) { throw new \DomainException('request:'.$id.' is not never-sent unpaid work.'); }
-            if (in_array((int) $row['invoice_id'], $paid, true)) {
+            // A payment the Domains wake-up has not applied yet still marks the order paid.
+            $invoice = $locks[$i]['invoices']->firstWhere('id', $row['invoice_id']) ?? throw new \DomainException('request:'.$id.' has no invoice to close.');
+            if ($invoice->status === 'paid' || $locks[$i]['transactions']->contains('invoice_id', $invoice->id)) {
                 throw new \DomainException('request:'.$id.' has a payment on its invoice, so it is not unpaid work. Leave it for the payment wake-up or staff.');
             }
-            $rows[$id]['state'] = 'cancelled';
+            $peer = DB::table('domains_operations')->where('invoice_id', $invoice->id)->whereIn('action', ['register', 'transfer'])
+                ->whereNotIn('state', ['succeeded', 'rejected'])->whereNotIn('id', $ids)->value('id');
+            if ($peer !== null) {
+                throw new \DomainException('request:'.$id.' shares invoice '.$invoice->id.' with open request:'.$peer.', and closing the invoice closes both. Name every open request on that invoice, or none.');
+            }
         }
-        $changed = DB::table('domains_operations')->whereIn('id', $ids)->where('state', 'awaiting_payment')->whereNull('started_at')
-            ->whereNull('lease_expires_at')->whereNull('completed_at')->update(['state' => 'cancelled']);
-        $state['requests'] = array_values($rows);
+        $holdings = [];
+        foreach ($ids as $id) {
+            // Fresh rows: an earlier order in this call may have closed a shared invoice.
+            $l = self::retirementLocks($id);
+            app(AcquisitionRetirement::class)->closeLocked($l, UnpaidAcquisitionProof::require($l), null, 'Paused site closed unpaid work', PayCheck::notice('cancelled'));
+            $holdings[] = (int) $l['domain']->id;
+        }
         $after = self::lifecycleState($scope, true);
-        if ($changed !== count($ids) || self::digest($after) !== self::digest($state)) {
-            throw new \DomainException('Containment changed more than the named requests. Roll back and take a new snapshot.');
+        if (self::digest(self::without($after, $holdings)) !== self::digest(self::without($state, $holdings))) {
+            throw new \DomainException('Containment changed more than the named orders. Roll back and take a new snapshot.');
         }
-        return ['cancelled' => $refs, 'digest' => self::digest($after)];
+        return ['closed' => $refs, 'digest' => self::digest($after)];
+    }
+
+    private static function retirementLocks(int $id): array
+    {
+        $domain = DB::table('domains_operations')->where('id', $id)->value('domain_id') ?? throw new \DomainException('request:'.$id.' is outside the scope.');
+        return HoldingLocks::take(Domain::findOrFail($domain), foreignInvoices: true);
+    }
+
+    /** The lifecycle state less the named holdings and their requests. */
+    private static function without(array $state, array $holdings): array
+    {
+        $state['holdings'] = array_values(array_filter($state['holdings'], static fn ($row) => !in_array((int) $row['id'], $holdings, true)));
+        $state['requests'] = array_values(array_filter($state['requests'], static fn ($row) => !in_array((int) $row['domain_id'], $holdings, true)));
+        return $state;
     }
 
     private static function lifecycleState(array $scope, bool $lock): array

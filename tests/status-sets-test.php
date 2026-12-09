@@ -50,7 +50,6 @@ foreach ([
     'uncertain'=>$pill('Under review','warning','Registrar has not confirmed the result'),
     'succeeded'=>$pill('Completed','success'),
     'rejected'=>$pill('Failed','danger'),
-    'disposed'=>$pill('Cancelled','gray'),
     'something_new'=>$pill('Under review','warning','Status missing'),
 ] as $state=>$expected) { same($expected,RequestStatus::for($state),'Request state '.$state); }
 same($pill('Under review','warning',"Not sent: couldn't load the registrar account's settings"),

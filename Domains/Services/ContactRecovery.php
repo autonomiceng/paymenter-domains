@@ -122,7 +122,7 @@ final class ContactRecovery
         if (!in_array($op->action, ['register', 'transfer'], true) || $op->state !== 'held' || $op->safe_code !== 'contact_details_required'
             || $domain->status !== ($op->action === 'register' ? 'registration_pending' : 'transfer_pending')
             || $domain->provider_domain_id !== null || $domain->provider_expires_at !== null
-            || $l['operations']->contains(static fn ($peer) => $peer->id !== $op->id && !in_array($peer->state, ['rejected', 'disposed'], true))) {
+            || $l['operations']->contains(static fn ($peer) => $peer->id !== $op->id && $peer->state !== 'rejected')) {
             throw new \DomainException('Contact recovery unavailable.');
         }
         if ($op->action === 'transfer') {

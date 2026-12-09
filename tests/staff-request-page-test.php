@@ -29,7 +29,7 @@ same(['Under review','warning',"Not sent: couldn't load the registrar account's 
     array_values(Labels::requestStatus(new Operation(['state'=>'held','safe_code'=>'configuration_unavailable']))),'Held request keeps its real cause');
 same(['Under review','warning','Registrar has not confirmed the result'],array_values(Labels::requestStatus(new Operation(['state'=>'uncertain']))),'Unconfirmed request');
 same(['In progress','info',null],array_values(Labels::requestStatus(new Operation(['state'=>'running']))),'Sending is In progress');
-same(['Cancelled','gray',null],array_values(Labels::requestStatus(new Operation(['state'=>'disposed']))),'Closed by staff is Cancelled');
+same(['Cancelled','gray'],array_slice(array_values(Labels::requestStatus(new Operation(['state'=>'rejected','safe_code'=>'refund_approved']))),0,2),'Closed by staff is Cancelled');
 // The cancellation actor can differ from the person who created the request.
 // Stored management rows, built from the completed request, carry their attempt facts in the ledger.
 $manageRow=static function(array $fill) use ($doneOp): Operation {

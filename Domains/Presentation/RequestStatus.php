@@ -27,7 +27,7 @@ final class RequestStatus
         'awaiting_payment' => [DomainStatus::STATES['awaiting_payment'][0], 'Customer has not paid the invoice. Not sent yet.'], 'awaiting_code' => [DomainStatus::STATES['awaiting_code'][0], 'Auth code needed'],
         'queued' => ['in_progress', null], 'running' => ['in_progress', null], 'pending' => ['in_progress', null],
         'held' => [DomainStatus::STATES['held'][0], 'Not sent'], 'uncertain' => [DomainStatus::STATES['uncertain'][0], self::UNCONFIRMED],
-        'succeeded' => ['completed', null], 'rejected' => ['failed', null], 'disposed' => ['cancelled', null], 'cancelled' => [DomainStatus::STATES['cancelled'][0], null],
+        'succeeded' => ['completed', null], 'rejected' => ['failed', null],
     ];
     /** Held until the customer finishes setup. Its domain reads setup_required (DomainStates::managed). */
     public const SETUP_CODES = ['contact_details_required', 'nameservers_required'];
@@ -37,7 +37,7 @@ final class RequestStatus
     public const READS_AS = [
         'setup_required' => ['held', self::SETUP_CODES, false],
         'held' => ['queued', null, true],
-        'disposed' => ['rejected', self::CLOSED_CODES, false],
+        'cancelled' => ['rejected', self::CLOSED_CODES, false],
     ];
     /** The state whose word a request reads. $ordersOff: Orders are off for the request's own account (OperationQueries::ordersOff). */
     public static function readsAs(?string $state, ?string $code, bool $ordersOff = false): ?string
@@ -51,7 +51,7 @@ final class RequestStatus
     public static function key(?string $state): string
     { return (self::STATES[$state] ?? DomainStatus::STATES[$state] ?? ['under_review'])[0]; }
     /** A request in any other state is still open. */
-    public const FINISHED = ['succeeded', 'rejected', 'disposed', 'cancelled'];
+    public const FINISHED = ['succeeded', 'rejected'];
     /** Rejected requests that ended on purpose: closed unpaid, cancelled by staff, or cancelled with account credit. They read Cancelled, not Failed. */
     public const CLOSED_CODES = ['acquisition_cancelled_unpaid', 'renewal_cancelled_unpaid', 'refund_approved', 'management_retired', 'name_unavailable', 'premium_name', 'order_not_supported'];
     public static function closed(?string $state, ?string $code): bool

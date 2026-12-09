@@ -54,7 +54,7 @@ final class BalanceForecast
                 if(RenewalStop::stopped($stop)){continue;}
                 $expiry=$d->provider_expires_at?->format('Y-m-d');
                 $cycle=$ops->filter(fn($o)=>$o->base_expires_at?->format('Y-m-d')===$expiry);
-                if($cycle->contains(fn($o)=>self::sent($o,$d,$attempts[$o->id]??null)||in_array($o->state,['succeeded','rejected','cancelled'],true)
+                if($cycle->contains(fn($o)=>self::sent($o,$d,$attempts[$o->id]??null)||in_array($o->state,['succeeded','rejected'],true)
                     ||$o->safe_code==='renewal_cancelled_unpaid'||self::cancelledInvoice($o,$invoices)||RenewalReplacements::reviewed($o,$d))){continue;}
                 $due=$expiry&&$timing?BillingCalendar::dates($d->provider_expires_at,...$timing)['due']:null;
                 // A retained invoice may provide the only known date; it is never derived from native service expiry.

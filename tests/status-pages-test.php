@@ -37,7 +37,7 @@ $cases=[
     'review'=>[['status'=>'needs_review'],['state'=>'succeeded'],'Under review',null],
     'registration-rejected'=>[['status'=>'registration_rejected'],['action'=>'register','state'=>'rejected'],'Failed','Registration did not finish'],
     'transfer-rejected'=>[['status'=>'transfer_rejected'],['state'=>'rejected'],'Failed','Transfer did not finish'],
-    'cancelled'=>[['status'=>'cancelled'],['state'=>'disposed'],'Cancelled',null],
+    'cancelled'=>[['status'=>'cancelled'],['state'=>'rejected','safe_code'=>'acquisition_cancelled_unpaid'],'Cancelled',null],
     'adoption'=>[['status'=>'adoption_pending'],['state'=>'succeeded'],'Under review','Import not confirmed'],
 ];
 $base=['status'=>'transfer_pending','provider_expires_at'=>null,'renewal_policy'=>null];
