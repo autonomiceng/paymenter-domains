@@ -2,6 +2,7 @@
 // Synthetic installed charge recovery; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/enom-history.php';
+require_once __DIR__.'/money-facts.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{Action,Environment,HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;

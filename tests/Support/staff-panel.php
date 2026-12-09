@@ -3,6 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Fixture registration only.
 declare(strict_types=1);
 require_once __DIR__.'/acquisition-evidence-fixture.php';
+require_once __DIR__.'/money-facts.php';
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\{Auth, Route};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource};
