@@ -64,7 +64,7 @@ $driver=new Management($binding,static function($origin,$cmd,$p,$ms)use(&$unread
 $input=['role'=>'tech','contact'=>$original->payload['contacts']['tech']];$old=$submit($d,$driver,'contacts',$input);
 $step=$d->operations()->where('action','contact_profile')->sole();$unreadable=true;$sent=count($writes());
 for($round=0;$round<8&&$step->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($old->id,$driver);}
-same(['rejected','management_preparation_failed','absent'],[$step->fresh()->state,$step->fresh()->safe_code,$step->fresh()->attempt['seal']],'The prerequisite closes unsealed after five unsent preparation tries');
+same(['rejected','management_preparation_failed',false],[$step->fresh()->state,$step->fresh()->safe_code,$step->fresh()->managementAttempt()->sealed()],'The prerequisite closes unsealed after five unsent preparation tries');
 $unreadable=false;Cache::flush();
 require __DIR__.'/Support/owner-pages.php';storefrontViews();$owners=new OwnedDomains($clock,new OwnerPorts(fn($b)=>$driver),$management);
 $get=Request::create('/domains/'.$d->id);$get->setUserResolver(fn()=>$user);$get->setLaravelSession(app('request')->session());
@@ -164,17 +164,17 @@ $GLOBALS['nsReply']=static fn($cmd,$p)=>$managementExchange('https://ote.namesil
 $input=['role'=>'all','contact'=>$original->payload['contacts']['registrant']];$old=$submit($d,$driver,'contacts',$input);
 $child=$d->operations()->where('action','contact_profile')->sole();$GLOBALS['nsOperation']=$child->id;
 config(['domains.provider_send_guard'=>static function():void {
-    if((\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($GLOBALS['nsOperation'])->attempt['seal']??null)==='sealed'){throw new RuntimeException('Synthetic prewire refusal');}
+    if(\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($GLOBALS['nsOperation'])->managementAttempt()?->sealed()){throw new RuntimeException('Synthetic prewire refusal');}
 }]);
 $management->run($old->id,$driver,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);$child->refresh();
 same(['held','management_definitely_unsent'],[$child->state,$child->safe_code],'The prerequisite retains exact unconsumed grant proof');
-$evidence=$child->attempt;same('sealed',$evidence['seal'],'The failed prerequisite keeps its seal');
+$evidence=managementEvidence($child);same(true,$child->managementAttempt()->sealed(),'The failed prerequisite keeps its seal');
 expect(!ManagementProgress::for($d)['contacts']['pending'],'Proven-unsent creation restores the ordinary save control');
 config(['domains.provider_send_guard'=>null]);Cache::flush();
 $fresh=$submit($d,$driver,'contacts',$input);
 expect($fresh->id!==$old->id,'A fresh ordinary save replaces a proven-unsent pair even for identical details');
 same(['rejected','rejected'],[$old->fresh()->state,$child->fresh()->state],'Replacement closes both old operations');
-same($evidence,array_diff_key($child->fresh()->attempt,['management_terminal'=>true]),'Retirement keeps every original seal and proof field');
+same($evidence,array_diff_key(managementEvidence($child->fresh()),['terminal'=>true]),'Retirement keeps every original seal and proof field');
 $newChild=$d->operations()->where('action','contact_profile')->orderByDesc('id')->first();$GLOBALS['nsOperation']=$newChild->id;
 $management->run($fresh->id,$driver,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background);Cache::flush();$GLOBALS['nsOperation']=$fresh->id;
 same('succeeded',$management->run($fresh->id,$driver,\Paymenter\Extensions\Servers\Domains\Data\RequestOrigin::Background)->state,'Fresh contact save completes automatically');

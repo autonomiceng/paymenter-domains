@@ -42,7 +42,7 @@ $reset();$op=$ask('nameservers',['nameservers'=>['ns3.example.com','ns4.example.
 config(['domains.enom_test_sends_per_day'=>$recent()+1]);$before=$sends();$op=$engine->run($op->id,$driver)->fresh();
 same(['GetDomainInfo'],$commands(),'The refused write never reaches cURL');same($before+1,$sends(),'Only the preparation read is counted');
 same(['held','enom_test_management_call_cap'],[$op->state,$op->safe_code],'A limit refusal before the write is held');
-same(['sealed','definitely_unsent',true],[$op->attempt['seal'],$op->attempt['send_state'],$op->attempt['management_test_unsent']??null],'The sealed write keeps durable unsent proof');
+same([true,'definitely_unsent',true],[$op->managementAttempt()->sealed(),$op->managementAttempt()->sendState()?->value,$op->managementAttempt()->testUnsent],'The sealed write keeps durable unsent proof');
 expect(ManagementEvidence::idle($op),'A proven unsent write does not block the owner');
 config(['domains.enom_test_sends_per_day'=>1000]);$engine->retire($user,$op->id);
 $reset();$retry=$ask('nameservers',['nameservers'=>['ns3.example.com','ns4.example.com']]);
@@ -53,8 +53,8 @@ same(['ns3.example.com','ns4.example.com'],$state->ns,'The provider holds the re
 $reset();$op=$ask('lock',['locked'=>false]);
 config(['domains.enom_test_sends_per_day'=>$recent()+2]);$op=$engine->run($op->id,$driver)->fresh();
 same(['GetDomainInfo','SetRegLock'],$commands(),'The write is sent and the following read is refused');
-same(['uncertain','sealed','possibly_sent'],[$op->state,$op->attempt['seal'],$op->attempt['send_state']],'A refusal after a sent write stays uncertain');
-expect(!isset($op->attempt['management_test_unsent'])&&!ManagementEvidence::idle($op),'A sent write never gets unsent proof');
+same(['uncertain',true,'possibly_sent'],[$op->state,$op->managementAttempt()->sealed(),$op->managementAttempt()->sendState()?->value],'A refusal after a sent write stays uncertain');
+expect(!$op->managementAttempt()->testUnsent&&!ManagementEvidence::idle($op),'A sent write never gets unsent proof');
 $engine->run($op->id,$driver);same(['GetDomainInfo','SetRegLock'],$commands(),'An uncertain write is never resent');
 config(['domains.enom_test_sends_per_day'=>1000]);$reset();
 same('succeeded',$engine->reconcile($op->id,$driver)->state,'Reads alone confirm the sent write');expect(!in_array('SetRegLock',$commands(),true),'Confirmation never resends');
@@ -63,8 +63,8 @@ same('succeeded',$engine->reconcile($op->id,$driver)->state,'Reads alone confirm
 $reset();$op=$ask('lock',['locked'=>true]);
 $GLOBALS['enomWire']['during']=static function(array $form):void {if($form['Command']==='SetRegLock'){throw new EnomTestCallLimit;}};
 $op=$engine->run($op->id,$driver)->fresh();
-same(['uncertain','possibly_sent'],[$op->state,$op->attempt['send_state']],'A refusal after cURL received the write stays uncertain');
-expect(!isset($op->attempt['management_test_unsent']),'The consumed scope gives no unsent marker');same(1,count(array_keys($commands(),'SetRegLock')),'One write, no resend');
+same(['uncertain','possibly_sent'],[$op->state,$op->managementAttempt()->sendState()?->value],'A refusal after cURL received the write stays uncertain');
+expect(!$op->managementAttempt()->testUnsent,'The consumed scope gives no unsent marker');same(1,count(array_keys($commands(),'SetRegLock')),'One write, no resend');
 app()->offsetUnset(Runtime::class);
 echo "Send-limit refusals: management write unsent only before cURL; after a sent write, uncertain and never resent.\n";
 $nativeSuccessful=true;

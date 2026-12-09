@@ -29,7 +29,7 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
     }
     $before=nsUsage($binding);$financial=$money();
     if($mode==='unsent'){config(['domains.provider_send_guard'=>static function():void {
-        if((\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($GLOBALS['nsOperation'])->attempt['seal']??null)==='sealed'){throw new \RuntimeException('Synthetic prewire refusal');}
+        if(\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($GLOBALS['nsOperation'])->managementAttempt()?->sealed()){throw new \RuntimeException('Synthetic prewire refusal');}
     }]);}
     if($mode==='lost'){$ms->fault='lost';}
     if($mode==='cap'){config([$GLOBALS['nsAccountKey'].'.daily_call_cap'=>$before['used']+1]);}
@@ -43,12 +43,12 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
         same($before['used']+3,nsUsage($binding)['used'],'Prepare, separately reserved mutation, and readback each counted once');
     }elseif($mode==='unsent'){
         same(['held','management_definitely_unsent'],[$result->state,$result->safe_code],'Unconsumed local grant retains strict unsent management evidence');
-        same('sealed',$result->attempt['seal'],'Unsent management keeps seal');expect(ManagementEvidence::idle($result),'Proven unsent nonfinancial work cannot block renewal');same([],$physicalWrites(),'Local refusal has zero mutation');
+        same(true,$result->managementAttempt()->sealed(),'Unsent management keeps seal');expect(ManagementEvidence::idle($result),'Proven unsent nonfinancial work cannot block renewal');same([],$physicalWrites(),'Local refusal has zero mutation');
     }elseif($mode==='lost'){
         same('uncertain',$result->state,'Consumed email with lost acknowledgement stays uncertain');same(['retrieveAuthCode'],$physicalWrites(),'One email request');
         expect(!ManagementEvidence::idle($result),'Lost reply is not an unsent peer');
         $ms->fault='';Cache::flush();same('uncertain',$management->reconcile($result->id,$driver)->state,'Readback cannot invent an email acknowledgement');
-    }else{same([],$physicalWrites(),'Cap/Off/current authority refuses mutation');expect(($result->attempt['seal']??'absent')==='absent','Refusal precedes seal');}
+    }else{same([],$physicalWrites(),'Cap/Off/current authority refuses mutation');expect(!$result->managementAttempt()?->sealed(),'Refusal precedes seal');}
     $physical=$physicalWrites();$management->run($result->id,$driver,RequestOrigin::Background);same($physical,$physicalWrites(),'No duplicate mutation on later run');
 }
 // A funded acquisition correction receives its own durable operation and own grant.
@@ -75,7 +75,7 @@ foreach(['parent-reversed','lost-correction'] as $case){
     $financial=$money();$result=$management->run($correction->id,$driver,RequestOrigin::Background);
     same($financial,$money(),'Correction preserves current parent finance');
     if($case==='parent-reversed'){
-        same([],$physicalWrites(),'Reversed parent cannot authorize correction');expect(($result->attempt['seal']??'absent')==='absent','Invalid parent cannot seal correction');
+        same([],$physicalWrites(),'Reversed parent cannot authorize correction');expect(!$result->managementAttempt()?->sealed(),'Invalid parent cannot seal correction');
     }else{
         same('uncertain',$result->state,'Lost correction remains retained');same($correction->id,CorrectionWork::produce($d,$management,$driver)->id,'Producer retains the uncertain correction identity');
         $management->run($correction->id,$driver,RequestOrigin::Background);same(['removeAutoRenewal'],$physicalWrites(),'Unknown correction cannot repeat its mutation');

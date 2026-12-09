@@ -65,9 +65,9 @@ final class RuntimeCandidates
         }else{return null;}
         if(!in_array($op->state,['pending','uncertain','running'],true)){return null;}
         if($handler==='management_read'){
-            $attempt=$op->attempt;$n=$attempt['management_observation_attempts']??0;
-            $last=ManagementReadRecovery::last($attempt)?->getTimestamp()??0;
-            if(ManagementReadRecovery::exhausted($attempt)){return $last+21600<=$now->getTimestamp()?$handler:null;}
+            $attempt=$op->managementAttempt();$n=$attempt?->observations??0;
+            $last=$attempt?->lastRead()?->getTimestamp()??0;
+            if($attempt?->readsExhausted()){return $last+21600<=$now->getTimestamp()?$handler:null;}
             return $n>=1&&(!$dispatch||$last+($n===1?60:min(21600,300*2**min(7,$n-2)))<=$now->getTimestamp())?$handler:null;
         }
         return (!$dispatch||RegistrarCheck::due($op,$now))?$handler:null;

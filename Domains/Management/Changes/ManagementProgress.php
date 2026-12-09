@@ -41,7 +41,7 @@ final class ManagementProgress
         };
     }
     public static function pending(Operation $op, Domain $d): bool
-    { return !isset($op->attempt['management_terminal']) && (!ManagementEvidence::resolved($op,$d)
+    { return $op->managementAttempt()?->terminal===null && (!ManagementEvidence::resolved($op,$d)
         || in_array($op->state,['queued','awaiting_payment','running','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
     public static function for(Domain $d): array
     {
@@ -88,13 +88,13 @@ final class ManagementProgress
     }
     private static function row(Operation $op, Domain $d): array
     {
-        $deferrals=$op->attempt['management_deferrals']??[];
+        $deferrals=$op->managementAttempt()?->deferrals??[];
         $since=$deferrals?new \DateTimeImmutable(end($deferrals)):$op->created_at;
         $pending=self::pending($op,$d);$slow=$pending && $since->getTimestamp()<=now()->getTimestamp()-120;
-        $sent=($op->attempt['seal']??null)==='sealed';
+        $sent=$op->managementAttempt()?->sealed()??false;
         $refused=!$pending && $op->action==='nameservers' && $op->safe_code==='management_provider_refused';
         // A read can't confirm an email the registrar's send reply never confirmed, so the customer gets a step, not a wait.
-        $unconfirmedEmail=$op->action==='auth_code_email'&&$pending&&$sent&&$op->state==='uncertain'&&($op->attempt['management_ack']['email_accepted']??null)!==true;
+        $unconfirmedEmail=$op->action==='auth_code_email'&&$pending&&$sent&&$op->state==='uncertain'&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
         $text=match(true){
             $slow&&$unconfirmedEmail=>"We couldn't confirm the registrar sent the auth code email to the ".OwnedDomains::authCodeRecipient($d).". If it hasn't arrived, contact support.",
             $slow=>"This is taking longer than usual. We'll keep trying.",
@@ -140,7 +140,7 @@ final class ManagementProgress
     /** Retained sequence facts only: an unsent parent must not hide its prerequisite's outcome. */
     private static function sequence(Operation $op, Domain $d, array $row, Collection $related, ?string &$configuration): array
     {
-        if (isset($op->policy['management']['sequence']) && !isset($op->attempt['management_terminal'])) {
+        if (isset($op->policy['management']['sequence']) && $op->managementAttempt()?->terminal===null) {
             $done=0;$members=ManagementSequence::members($op, $related);$blocked=null;
             foreach ($members as $child) {
                 if ($child->state==='succeeded' && ManagementEvidence::resolved($child,$d)) { $done++; }
@@ -166,7 +166,7 @@ final class ManagementProgress
             return [...$row,'text'=>$prefix.'Saving the remaining changes.'];
         }
         $key=$op->policy['management']['prerequisite']['key']??null;
-        if ($op->action!=='contacts' || !is_string($key) || isset($op->attempt['management_terminal'])) { return $row; }
+        if ($op->action!=='contacts' || !is_string($key) || $op->managementAttempt()?->terminal!==null) { return $row; }
         $step = $related->get($key);
         if (!$step || $step->action !== 'contact_profile' || $step->authority_generation !== $d->authority_generation
             || $step->account_fingerprint !== $d->account_fingerprint
@@ -179,8 +179,8 @@ final class ManagementProgress
         if (!ManagementEvidence::idle($op)) { return $row; }
         if ($verified) { return [...$row,'text'=>'Contact details saved. Applying them to the domain.']; }
         $row=[...self::row($step,$d),'id'=>(int)$op->id];
-        if ($step->state==='uncertain' && ($step->attempt['seal']??null)==='sealed'
-            && !isset($step->attempt['management_ack']['profile_id'])) {
+        if ($step->state==='uncertain' && $step->managementAttempt()?->sealed()
+            && !isset($step->managementAttempt()?->ack['profile_id'])) {
             $row['text']="We couldn't confirm the new contact details. Nothing else was changed. Contact support and we'll sort it out.";
             $row['tone']='warning';
         }

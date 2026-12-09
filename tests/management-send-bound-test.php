@@ -18,8 +18,8 @@ for ($i = 2; $i <= 20; $i++) {
     $before = count($state->calls);
     $management->reconcile($op->id, $driver);
     same($before + 2, count($state->calls), 'Throwing read reaches both provider fakes');
-    same($i, $op->fresh()->attempt['management_observation_attempts'], 'Throwing read consumes one durable observation');
-    same(1, count($op->fresh()->attempt['management_reads']), 'Throwing read adds no completed history');
+    same($i, $op->fresh()->managementAttempt()->observations, 'Throwing read consumes one durable observation');
+    same(1, count($op->fresh()->managementAttempt()->reads), 'Throwing read adds no completed history');
 }
 $before = count($state->calls);
 for ($i = 0; $i < 2; $i++) { $management->reconcile($op->id, $driver); $management->run($op->id, $driver); }
@@ -33,15 +33,15 @@ $op = $submit($d, $driver, 'lock', ['locked' => false]);
 for ($i = 1; $i <= 5; $i++) {
     $state->during = static function () use ($op): void { Cache::put('domains-write-slot:'.$op->account_fingerprint, true, 25); };
     same('queued', $management->run($op->id, $driver)->state, 'Preparation defers before seal');
-    same($i, count($op->fresh()->attempt['management_deferrals']), 'Deferral is durable');
-    same(false, isset($op->fresh()->attempt['management_observation_attempts']), 'Unsealed preparation has no readback');
+    same($i, count($op->fresh()->managementAttempt()->deferrals), 'Deferral is durable');
+    same(false, isset($op->fresh()->managementAttempt()->observations), 'Unsealed preparation has no readback');
     same($i, count($state->calls), 'Each deferred preparation used one ownership wire');
     Cache::flush();
 }
 same('uncertain', $management->run($op->id, $driver)->state, 'Sixth preparation can perform one write');
 for ($i = 1; $i < 20; $i++) { $management->reconcile($op->id, $driver); }
 same(47, count($state->calls), 'Worst case is 6 prepares + 1 write + 20 pairs');
-same(20, count($op->fresh()->attempt['management_reads']), 'Completed history remains bounded at twenty');
+same(20, count($op->fresh()->managementAttempt()->reads), 'Completed history remains bounded at twenty');
 $before = count($state->calls);
 $management->reconcile($op->id, $driver);
 same($before, count($state->calls), 'Full history refuses before I/O');
@@ -53,7 +53,7 @@ for ($i = 0; $i < 6; $i++) {
     $management->run($op->id, $driver); Cache::flush();
 }
 same('rejected', $op->fresh()->state, 'Sixth deferral closes definitely-unsent nonbillable preparation');
-same(5, count($op->fresh()->attempt['management_deferrals']), 'Deferral history cannot grow past five');
+same(5, count($op->fresh()->managementAttempt()->deferrals), 'Deferral history cannot grow past five');
 same(true, ManagementEvidence::idle($op->fresh()), 'Exhausted unsent operation retains its renewal-safe proof');
 $before = count($state->calls); $management->run($op->id, $driver);
 same($before, count($state->calls), 'Held preparation cannot retry');
@@ -64,7 +64,7 @@ for ($i = 1; $i < 19; $i++) { $management->reconcile($op->id, $driver); }
 $other = new DomainManagement($bindings, $clock, new WriteFeatures(management: true), true);
 $before = count($state->calls);
 $state->during = static function () use ($other, $op, $driver, $state): void {
-    same(20, $op->fresh()->attempt['management_observation_attempts'], 'Last slot committed before provider callback');
+    same(20, $op->fresh()->managementAttempt()->observations, 'Last slot committed before provider callback');
     $before = count($state->calls); $other->reconcile($op->id, $driver);
     same($before, count($state->calls), 'Concurrent observer cannot spend the same last slot');
 };

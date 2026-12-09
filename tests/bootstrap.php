@@ -23,6 +23,16 @@ function same(mixed $expected, mixed $actual, string $message): void
     expect($expected === $actual, $message);
 }
 
+/** A management request's recorded attempt fields, for comparing snapshots of its evidence. */
+function managementEvidence(\Paymenter\Extensions\Servers\Domains\Models\Operation $op): array
+{
+    $m = $op->managementAttempt();
+    if ($m === null) { return []; }
+    $fields = ['claim' => $m->facts?->token->claimKey, 'sealed_at' => $m->sealedAt()?->format(DATE_ATOM), 'send_state' => $m->sendState()?->value]
+        + array_diff_key(get_object_vars($m), ['facts' => true, 'funding' => true]);
+    return array_filter($fields, static fn ($v) => $v !== null && $v !== [] && $v !== false);
+}
+
 /** Synthetic fixtures explicitly accept processing without installing a provider runtime. */
 function syntheticActivation(): Closure
 {

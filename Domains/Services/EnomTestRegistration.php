@@ -28,7 +28,7 @@ final class EnomTestRegistration
         if(OperationAttempts::sealedMany((clone $open)->where('action','renew')->pluck('id')->all(),StepKey::renew())!==[]){return true;}
         foreach($open->where('action','!=','renew')->cursor() as $op){
             try {
-                if (AcquisitionAttempt::key($op->action) ? $op->acquisitionAttempt()?->sealed() : ($op->attempt['seal'] ?? null) === 'sealed') { return true; }
+                if (AcquisitionAttempt::key($op->action) ? $op->acquisitionAttempt()?->sealed() : $op->managementAttempt()?->sealed()) { return true; }
             } catch (\Throwable) { continue; }
         }
         return false;

@@ -65,12 +65,12 @@ $management->run($op->id,$driver);same([1],$wire->writes,'One entry consumes onl
 same('Request #'.$op->id.': 1 of 3 changes verified. Saving the remaining changes.',ManagementProgress::for($d)['dns']['text'],'Staff and owner share retained partial progress');
 $wire->lost=true;Cache::flush();$management->run($op->id,$driver);same([1,2],$wire->writes,'Second delta is sent once despite a lost reply');
 $child=$steps[1]->fresh();same('uncertain',$child->state,'The lost child retains uncertainty');
-$oldAttempt=$child->attempt;$management->run($child->id,$driver);same([1,2],$wire->writes,'Direct child entry cannot replay a sent delta');
+$oldAttempt=managementEvidence($child);$management->run($child->id,$driver);same([1,2],$wire->writes,'Direct child entry cannot replay a sent delta');
 $wire->lost=false;$driver=new SyntheticSequence($binding,$exchangeSequence);Cache::flush();$management->run($op->id,$driver);
 same('succeeded',$child->fresh()->state,'A reconstructed driver recovers only from independent readback');same([1,2],$wire->writes,'Readback cannot mutate');
 Cache::flush();same('succeeded',$management->run($op->id,$driver)->state,'Final delta completes the original request');same([1,2,3],$wire->writes,'Exactly one grant per intended delta');
 same('Request #'.$op->id.': all 3 changes verified.',ManagementProgress::for($d)['dns']['text'],'Only complete retained proof reports full success');
-foreach($steps as $s){expect(isset($s->fresh()->attempt['dispatch_attempted_at']),'Each mutation retains its own seal');}
+foreach($steps as $s){expect($s->fresh()->managementAttempt()?->sealedAt()!==null,'Each mutation retains its own seal');}
 $management->run($op->id,$driver);same([1,2,3],$wire->writes,'Completed sequence cannot replay');
 [$d,$driver]=$setup('stale-config');$op=$submit($d,$driver,'dns',$intent);$management->run($op->id,$driver);
 \App\Models\Server::findOrFail($d->server_id)->settings()->create(['key'=>'synthetic_revision','value'=>'changed']);Cache::flush();$management->run($op->id,$driver);
@@ -107,13 +107,13 @@ expect($progress['pending'],'Slow unclaimed sequence retains the setting');same(
 [$d,$driver]=$setup('exhausted-step');$op=$submit($d,$driver,'dns',$intent);$management->run($op->id,$driver);same([1],$wire->writes,'The first change is confirmed');
 $steps=$d->operations()->where('action','dns')->orderBy('id')->get();$wire->unreadable=true;
 for($round=0;$round<8&&$steps[1]->fresh()->state!=='rejected';$round++){$clock->instant=$clock->now()->modify('+16 minutes');Cache::flush();$management->run($op->id,$driver);}
-$spent=$steps[1]->fresh();same(['rejected','management_preparation_failed',5],[$spent->state,$spent->safe_code,count($spent->attempt['management_deferrals'])],'The middle step closes after five unsent preparation tries');
-same('absent',$spent->attempt['seal'],'The closed step was never sealed');same([1],$wire->writes,'Preparation failures send nothing');
+$spent=$steps[1]->fresh();same(['rejected','management_preparation_failed',5],[$spent->state,$spent->safe_code,count($spent->managementAttempt()->deferrals)],'The middle step closes after five unsent preparation tries');
+same(false,$spent->managementAttempt()->sealed(),'The closed step was never sealed');same([1],$wire->writes,'Preparation failures send nothing');
 $wire->unreadable=false;Cache::flush();$replacement=$submit($d,$driver,'dns',$intent);
 expect($replacement->id!==$op->id,'An identical save replaces the sequence held by an exhausted unsent step');
 same(['rejected','management_retired'],[$op->fresh()->state,$op->fresh()->safe_code],'The old request is retired');
 same('succeeded',$steps[0]->fresh()->state,'The confirmed first change stays confirmed');
-same($spent->attempt,array_diff_key($steps[1]->fresh()->attempt,['management_terminal'=>true]),'Retirement keeps the exhausted step history');
+same(managementEvidence($spent),array_diff_key(managementEvidence($steps[1]->fresh()),['terminal'=>true]),'Retirement keeps the exhausted step history');
 same([1],$replacement->policy['management']['sequence']['preimage'],'The new sequence starts from the confirmed change');
 foreach($steps as $s){$management->run($s->id,$driver);}same([1],$wire->writes,'Old steps never send again');
 same([2,3],array_column(array_column($replacement->policy['management']['sequence']['steps'],'input'),'delta'),'The new sequence holds only the remaining changes');

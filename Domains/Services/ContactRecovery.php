@@ -229,7 +229,7 @@ final class ContactRecovery
             || array_key_exists('execution', $op->cost ?? []) || array_key_exists('actual', $op->cost ?? [])
             || array_key_exists('dispatch_attempted_at', $op->policy ?? [])
             || array_intersect(['refund', 'claim', 'seal', 'grant'], array_keys($op->funding ?? []))
-            || $op->attempt !== []) {
+            || $op->managementAttempt()?->recorded()) {
             throw new \DomainException('This request is not proven unsent.');
         }
     }

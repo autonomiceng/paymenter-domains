@@ -70,9 +70,9 @@ foreach(['contact_profile','contacts'] as $i=>$action){
     };
     $result=$management->run($op->id,$driver);
     same('held',$result->state,'Expired contact facts must refuse before the send: '.$result->state.'; calls='.implode(',',$wire->calls));
-    same('absent',$result->attempt['seal'],'Expired contact facts must leave the grant unsealed');
-    same('definitely_unsent',$result->attempt['send_state'],'Expired contact facts retain definitely-unsent evidence');
+    same(false,$result->managementAttempt()->sealed(),'Expired contact facts must leave the grant unsealed');
+    same('definitely_unsent',$result->managementAttempt()->sendState()?->value,'Expired contact facts retain definitely-unsent evidence');
     same([],array_values(array_diff($wire->calls,['getDomainInfo','contactList'])),'Expired contact facts emit no profile creation or association');
-    expect(!isset($result->attempt['dispatch_attempted_at']),'Expired facts do not record dispatch');
+    expect($result->managementAttempt()?->sealedAt()===null,'Expired facts do not record dispatch');
 }
 $nativeSuccessful=true;echo "Contact profile and association freshness is rechecked at the locked send seal.\n";

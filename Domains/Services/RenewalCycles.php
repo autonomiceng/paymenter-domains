@@ -308,7 +308,7 @@ final readonly class RenewalCycles
         $untouched = match (true) {
             $op->action === 'renew' => RenewalAttempt::of($op)->untouched(),
             AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::virgin($op),
-            default => ($op->attempt ?? []) === [],
+            default => !$op->managementAttempt()?->recorded(),
         };
         return $untouched && ($op->cost ?? []) === [] && FinancialAdjustments::registrarUnattemptedFunding($op)
             && $op->provider_order_id === null && $op->confirmed_expires_at === null && $op->started_at === null && $op->request_fingerprint === null

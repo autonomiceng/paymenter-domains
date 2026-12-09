@@ -22,7 +22,7 @@ final class ManagementCheck
             $at='Checked '.StaffTime::at((new \DateTimeImmutable($read['at']))->getTimestamp()).'.';
         }catch(\Throwable){return null;}
         $email=$op->action==='auth_code_email';
-        $confirmed=$op->state==='succeeded';$failed=$op->state==='rejected';$lost=$email&&($op->attempt['management_ack']['email_accepted']??null)!==true;
+        $confirmed=$op->state==='succeeded';$failed=$op->state==='rejected';$lost=$email&&($op->managementAttempt()?->ack['email_accepted']??null)!==true;
         $detail=match(true){$confirmed=>$email?'The registrar accepted the auth code email request.':'The change is confirmed.',$failed=>Labels::operationReason($op)??RequestStatus::REFUSED.' The customer can try again.',$lost=>self::EMAIL,
             default=>'The registrar does not show this change yet. Automatic checks continue.'};
         return ['title'=>$confirmed?self::CONFIRMED:($failed?RequestStatus::SET['failed'][0]:self::UNCONFIRMED),'at'=>$at,'detail'=>$detail,'body'=>$at.' '.$detail,'confirmed'=>$confirmed];

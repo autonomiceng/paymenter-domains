@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -84,20 +85,16 @@ final class RefundProof
         if ($op->action === 'renew') { self::requireRenewalUnsent($op, $f, $renewal ?? RenewalAttempt::of($op)); return null; }
         if (PrivacyRetirement::safe($op, $d)) { return null; }
 
-        $a = $op->attempt ?? [];
-        if ($a === [] && $op->started_at === null && $op->request_fingerprint === null && !array_intersect_key($f, ['claim' => true, 'seal' => true])) {
+        $m = $op->managementAttempt();
+        if (!$m?->recorded() && $op->started_at === null && $op->request_fingerprint === null && !array_intersect_key($f, ['claim' => true, 'seal' => true])) {
             return null;
         }
-        $allowed = ['seal', 'send_state'];
-        if (array_key_exists('management_claim', $a)) {
-            $allowed = [...$allowed, 'management_claim', 'management_deferrals'];
-            if (!ManagementEvidence::deferrals($a) || !is_string($a['management_claim']) || !preg_match('/^[a-f0-9]{32}$/D', $a['management_claim'])
-                || !$op->started_at || $op->request_fingerprint !== null || !in_array($op->safe_code, ['management_unconfirmed', 'refund_approved'], true)) {
-                throw new \DomainException('Unknown privacy claim.');
-            }
+        if ($m?->claimed() && (count($m->deferrals) > ManagementEvidence::DEFERRAL_LIMIT
+            || !$op->started_at || $op->request_fingerprint !== null || !in_array($op->safe_code, ['management_unconfirmed', 'refund_approved'], true))) {
+            throw new \DomainException('Unknown privacy claim.');
         }
-        if (($a['seal'] ?? null) !== 'absent' || ($a['send_state'] ?? null) !== 'definitely_unsent'
-            || array_intersect_key($f, ['claim' => true, 'seal' => true]) || array_diff(array_keys($a), $allowed)) {
+        if (!$m?->claimed() || !$m->unsealed() || $m->sendState() !== SendState::DefinitelyUnsent || $m->terminal !== null
+            || !$m->preparationOnly() || array_intersect_key($f, ['claim' => true, 'seal' => true])) {
             throw new \DomainException('Unresolved attempt facts prevent refund.');
         }
         return null;

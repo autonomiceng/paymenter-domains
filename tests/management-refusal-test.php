@@ -30,7 +30,7 @@ foreach ([false,true] as $ambiguous) {
     $op->refresh();
     same($ambiguous?'management_unconfirmed':'management_provider_refused',$op->safe_code,'Refusal ambiguity retains the correct reason');
     same($ambiguous,null===$op->completed_at,'Only clean documented refusal completes');
-    same('sealed',$op->attempt['seal'],'Provider reply never makes the send unsent');
+    same(true,$op->managementAttempt()->sealed(),'Provider reply never makes the send unsent');
     same(!$ambiguous,ManagementEvidence::resolved($op,$d),'Ambiguous refusal retains the domain blocker');
     same(['GetDomainInfo','SetRegLock','GetDomainInfo','GetRegLock'],array_column($state->calls,0),'One write and inconclusive owned readback');
     $nativeBeforeReplay=nativeFinancialSnapshot($op);

@@ -103,8 +103,10 @@ final class AcquisitionResult
 
     private static function neverAttempted(Operation $operation): bool
     {
+        // Only a NameSilo order has a profile step, so other orders skip the lookup.
         return AcquisitionRetryProof::virgin($operation)
-            && OperationAttempts::step((int) $operation->id, StepKey::profile(), DB::transactionLevel() > 0) === null;
+            && (!ProfileAttempt::applies($operation)
+                || OperationAttempts::step((int) $operation->id, StepKey::profile(), DB::transactionLevel() > 0) === null);
     }
 
     /** A queued worker can use the window's exact held attempt or a deferred worker on that same admission. */

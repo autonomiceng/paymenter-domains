@@ -32,7 +32,7 @@ foreach ([['nameservers',['nameservers'=>['NS3.EXAMPLE.NET.','ns4.example.net']]
     $before=$ms->calls; $management->run($op->id,$driver); same($before,$ms->calls,'Completed operation never replays');
     same($nativeBeforeReplay, nativeFinancialSnapshot($op), 'Replay preserves native/financial state');
 }
-same(['email_accepted'=>true],$op->fresh()->attempt['management_ack'],'Email acceptance only');
+same(['email_accepted'=>true],$op->fresh()->managementAttempt()?->ack,'Email acceptance only');
 try { $submit($d,$driver,'auth_code_email'); throw new LogicException('Missing cooldown'); } catch (DomainException) {}
 $before=Invoice::count(); $calls=$ms->calls;
 foreach (['privacy_purchase','privacy_renew','dns','ds_add','glue_add','auth_code_display'] as $action) {

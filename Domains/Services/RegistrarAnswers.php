@@ -31,7 +31,7 @@ final class RegistrarAnswers
                 if ($attempt?->sealed() && $attempt->sealFunding() === null) { return false; }
                 return $op->state !== 'rejected' || $op->acquisitionTerminalProof() !== OperationAttempts::UNREADABLE;
             }
-            $op->action === 'renew' ? RenewalAttempt::of($op) : $op->attempt;
+            $op->action === 'renew' ? RenewalAttempt::of($op) : $op->managementAttempt();
             return true;
         } catch (DecryptException|\DomainException|\JsonException) { return false; }
     }
@@ -48,7 +48,7 @@ final class RegistrarAnswers
         $purchase = $op->acquisitionAttempt();
         $renewal = $op->action === 'renew' ? ($renewal ?? RenewalAttempt::of($op)) : null;
         $attempt = $renewal?->identity()
-            ?? (in_array($op->action, ['register', 'transfer'], true) ? $purchase?->attempt() ?? [] : $op->attempt ?? []);
+            ?? (in_array($op->action, ['register', 'transfer'], true) ? $purchase?->attempt() ?? [] : ['token' => $op->managementAttempt()?->facts?->token]);
         if ($renewal === null) { unset($attempt['reconciliation']); }
         // A retained fingerprint preserves the exact input used for saved answer and read hashes.
         $digest = in_array($op->action, ['register', 'transfer'], true) ? $purchase?->digest()

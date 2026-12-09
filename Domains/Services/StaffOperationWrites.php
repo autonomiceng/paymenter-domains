@@ -45,10 +45,10 @@ final class StaffOperationWrites
     /** A free change whose send is unknown. Reads alone never settle it, so only staff can. The offer and the writer use this one test. */
     public static function failable(Operation $op): bool
     {
-        try { $p=$op->policy['management']??null; $seal=$op->attempt['seal']??null; } catch (\Throwable) { return false; }
+        try { $p=$op->policy['management']??null; $sealed=$op->managementAttempt()?->sealed()??false; } catch (\Throwable) { return false; }
         return is_array($p)&&!array_intersect_key($p,array_flip(['sequence','sequence_parent','prerequisite']))
             &&!($op->managementAttempt()?->facts?->reading(app(Clock::class)->now()) ?? false)
-            &&$op->funding_basis==='non_billable_management'&&$op->invoice_id===null&&$op->state==='uncertain'&&$seal==='sealed'&&$op->lease_expires_at===null;
+            &&$op->funding_basis==='non_billable_management'&&$op->invoice_id===null&&$op->state==='uncertain'&&$sealed&&$op->lease_expires_at===null;
     }
     /** Records the final failed result. Sends nothing; the domain's real settings still come from the normal reads. */
     public static function markFailed(Operation $op,array $l,\DateTimeImmutable $now): void
@@ -63,7 +63,7 @@ final class StaffOperationWrites
         $unattempted = match (true) {
             $op->action === 'renew' => RenewalCycles::registrarVirgin($op),
             AcquisitionAttempt::key($op->action) !== null => AcquisitionRetryProof::virgin($op),
-            default => ($op->attempt ?? []) === [],
+            default => !$op->managementAttempt()?->recorded(),
         };
         if(!$unattempted||$op->started_at!==null||$op->request_fingerprint!==null||$op->completed_at!==null
             ||$op->lease_expires_at!==null||!FinancialAdjustments::registrarUnattemptedFunding($op)) { throw new \DomainException('An original attempt cannot be readmitted.'); }

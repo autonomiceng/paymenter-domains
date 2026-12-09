@@ -62,7 +62,7 @@ $bindings->setProcessing($d->server_id, true, syntheticActivation());$op=$manage
 same('auto_renew',$op->policy['management']['correction_link']['section'],'Frozen section link');same('succeeded',$management->run($op->id,$driver)->state,'Separate correction execution');
 $clock->instant=$clock->now()->modify('+1 minute');$observer->run($d->id);
 same('readback_confirmed_awaiting_review',$d->fresh()->observation['corrections'][0]['state'],'Readback projection never closes correction');
-same($op->policy['management']['correction_link'],$op->fresh()->attempt['management_reads'][0]['correction_link'],'Separate append-only progress links original section');
+same($op->policy['management']['correction_link'],$op->fresh()->managementAttempt()->reads[0]['correction_link'],'Separate append-only progress links original section');
 same($before,$original->fresh()->getAttributes(),'Original corrections retained byte-for-byte');
 $policy=$op->fresh()->policy;$policy['management']['correction_link']['section']='contacts';commerceReject(fn()=>$op->fresh()->update(['policy'=>$policy]));
 // Same-clock legacy requests created A/B but executed B/A project the final physical readback.

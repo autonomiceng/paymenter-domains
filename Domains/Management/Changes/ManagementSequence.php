@@ -30,23 +30,23 @@ final class ManagementSequence
     {
         if (isset($op->policy['management']['sequence'])) {
             foreach (self::members($op,$operations) as $child) {
-                if (($child->attempt??[])!==[] && !ManagementEvidence::idle($child)
+                if ($child->managementAttempt()?->recorded() && !ManagementEvidence::idle($child)
                     && !($child->state==='succeeded' && ManagementEvidence::resolved($child,$op->domain))) { return true; }
             } return false;
         }
         $key=$op->policy['management']['prerequisite']['key']??null;
-        return is_string($key) && ($operations->firstWhere('operation_key',$key)?->attempt??[])!==[] && !self::unsent($op,$operations);
+        return is_string($key) && $operations->firstWhere('operation_key',$key)?->managementAttempt()?->recorded() && !self::unsent($op,$operations);
     }
     /** Only the retained unconsumed-grant proof permits replacement after sealing. An exhausted unsealed step was never sent. */
     public static function unsent(Operation $parent, $operations): bool
     {
         if (isset($parent->policy['management']['sequence'])) {
             return self::members($parent,$operations)->contains(fn($child)=>ManagementEvidence::idle($child)
-                && ($child->safe_code==='management_definitely_unsent' && ($child->attempt['management_unsent']??false)===true
-                    || $child->state==='held' && ($child->attempt['seal']??'absent')==='absent' || ManagementEvidence::exhausted($child)));
+                && ($child->safe_code==='management_definitely_unsent' && $child->managementAttempt()?->unsent===true
+                    || $child->state==='held' && !$child->managementAttempt()?->sealed() || ManagementEvidence::exhausted($child)));
         }
         $step=$operations->firstWhere('operation_key',$parent->policy['management']['prerequisite']['key']??null);
-        return $step && ManagementEvidence::idle($step) && ($step->safe_code==='management_definitely_unsent' && ($step->attempt['management_unsent']??false)===true || ManagementEvidence::exhausted($step));
+        return $step && ManagementEvidence::idle($step) && ($step->safe_code==='management_definitely_unsent' && $step->managementAttempt()?->unsent===true || ManagementEvidence::exhausted($step));
     }
     /** Close an untouched or proven-unsent prerequisite under the holding lock, retaining its seal. */
     public static function retirePrerequisite(Operation $parent, $operations, int $actor, \DateTimeImmutable $at): void
@@ -71,7 +71,7 @@ final class ManagementSequence
     {
         $parent=Operation::findOrFail($id);
         if (isset($parent->policy['management']['sequence']) && !isset($parent->policy['management']['sequence_parent'])) {
-            if (!in_array($parent->state,['queued','held'],true) || isset($parent->attempt['management_terminal'])) { return true; }
+            if (!in_array($parent->state,['queued','held'],true) || $parent->managementAttempt()?->terminal!==null) { return true; }
             try {
                 foreach (self::members($parent,self::retained($parent,$parent->domain)) as $child) {
                     self::pairPlan($parent,$child);
@@ -87,7 +87,7 @@ final class ManagementSequence
         if (!is_string($key) || !in_array($parent->state,['queued','held'],true)) { return true; }
         try {
             $step=Operation::where('operation_key',$key)->sole();self::pair($parent,$step);
-            if (isset($parent->attempt['management_terminal'])) { return false; }
+            if ($parent->managementAttempt()?->terminal!==null) { return false; }
             if ($step->state!=='succeeded') {
                 $step=DomainManagement::canReconcile($step,$now)
                     ? $engine->reconcile((int)$step->id,$driver) : $engine->run((int)$step->id,$driver,$origin,$interactiveSeconds);
@@ -109,7 +109,7 @@ final class ManagementSequence
         $step=$parentKey ? $op : $locked['operations']->firstWhere('operation_key',$stepKey);
         if (!$parent || !$step) { throw new \DomainException('Management prerequisite missing.'); }
         self::pair($parent,$step);
-        if (isset($parent->attempt['management_terminal']) || !in_array($parent->state,['queued','running'],true)
+        if ($parent->managementAttempt()?->terminal!==null || !in_array($parent->state,['queued','running'],true)
             || (!$parentKey && ($step->state!=='succeeded' || !ManagementEvidence::resolved($step,$locked['domain'])))) {
             throw new \DomainException('Management prerequisite unavailable.');
         }
@@ -188,7 +188,7 @@ final class ManagementSequence
         $parent=$l['operations']->firstWhere('operation_key',$parentKey);
         if (!$parent) { throw new \DomainException('Management sequence missing.'); }
         self::pairPlan($parent,$op);
-        if (isset($parent->attempt['management_terminal']) || !in_array($parent->state,['queued','running'],true)
+        if ($parent->managementAttempt()?->terminal!==null || !in_array($parent->state,['queued','running'],true)
             || $parent->policy['management']['sequence']['configuration']!==self::configuration($l)) { throw new \DomainException('Management sequence configuration changed.'); }
         foreach (self::members($parent,$l['operations']) as $child) {
             self::pairPlan($parent,$child);
@@ -208,7 +208,7 @@ final class ManagementSequence
             && !isset($peer->policy['management']['sequence_parent']) && ($peer->policy['management']['intent']??null)===$intent
             && $peer->authority_generation===$l['domain']->authority_generation && $peer->account_fingerprint===$l['domain']->account_fingerprint
             && ($peer->state==='rejected' && $peer->safe_code==='management_retired'
-                || in_array($peer->state,['queued','held'],true) && !isset($peer->attempt['management_terminal'])
+                || in_array($peer->state,['queued','held'],true) && $peer->managementAttempt()?->terminal===null
                     && self::unsent($peer,$l['operations']) && !self::started($peer,$l['operations'])))->sortByDesc('id')->take(5);
         $steps=[];
         foreach ($parents as $parent) {
@@ -239,7 +239,7 @@ final class ManagementSequence
             $preimage=ManagementReadRecovery::latest($previous)['facts']['sequence_preimage']??null;
             if (!is_array($preimage)) { throw new \DomainException('Management preimage missing.'); }
         }
-        return ['preimage'=>$preimage,'ack'=>$op->attempt['management_ack']??[]];
+        return ['preimage'=>$preimage,'ack'=>$op->managementAttempt()?->ack??[]];
     }
     private static function pair(Operation $parent, Operation $step): void
     {

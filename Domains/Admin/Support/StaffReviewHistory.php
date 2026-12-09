@@ -88,10 +88,9 @@ final class StaffReviewHistory
                 $sent=$attempt?->facts->sendState===SendState::Sent;
             } catch (\Throwable) { $sent=false; }
         } else {
-            try { $a=$op->attempt??[]; } catch (\Throwable) { $a=[]; }
-            $send=$a['transfer_terminal']['send_state']??$a['execution']['send_state']??$a['send_state']??null;
-            if($send==='definitely_unsent'){return null;}
-            $sent=$send==='sent';
+            try { $send=$op->managementAttempt()?->sendState(); } catch (\Throwable) { $send=null; }
+            if($send===SendState::DefinitelyUnsent){return null;}
+            $sent=$send===SendState::Sent;
         }
         return $sent||in_array($op->state,['pending','succeeded'],true)?self::SENT:RequestStatus::STATES['uncertain'][1];
     }
@@ -104,8 +103,7 @@ final class StaffReviewHistory
         } elseif (AcquisitionAttempt::key($op->action)) {
             try { if ($at=$op->acquisitionAttempt()?->sentAt()) { return $at; } } catch (\Throwable) {}
         } else {
-            try { $at=$op->attempt['dispatch_attempted_at']??null; } catch (\Throwable) { $at=null; }
-            if (is_string($at)) { try { return new \DateTimeImmutable($at); } catch (\Throwable) {} }
+            try { if ($at=$op->managementAttempt()?->sealedAt()) { return $at; } } catch (\Throwable) {}
         }
         return $op->started_at?\DateTimeImmutable::createFromInterface($op->started_at):null;
     }

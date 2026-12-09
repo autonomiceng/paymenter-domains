@@ -50,7 +50,7 @@ final class ManagementProfiles
         $users = Operation::where('domain_id', $d->id)->where('action', 'contacts')->orderBy('id')->get()
             ->filter(fn ($peer) => ($peer->policy['management']['input']['profile_operation'] ?? null) === $key);
         if ($users->count() !== 1 || $users->first()->operation_key !== $r->key) { throw new \DomainException('Profile staging already consumed.'); }
-        $id = $op->attempt['management_ack']['profile_id'] ?? null;
+        $id = $op->managementAttempt()?->ack['profile_id'] ?? null;
         if (!is_string($id) || $op->profile_fingerprint !== ProfileContactOperations::fingerprint($r->binding, $id)) {
             throw new \DomainException('Profile evidence changed.');
         }

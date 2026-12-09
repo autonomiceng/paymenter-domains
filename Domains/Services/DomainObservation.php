@@ -123,7 +123,7 @@ final class DomainObservation
         if (!ObservationEligibility::allows($locked['domain'],$locked['operations'])) { throw new ReadDeferred('Acquisition not submitted.'); }
         foreach ($locked['operations'] as $op) {
             if (Operations::claimLive($op,$this->clock->now())
-                || ($op->state==='queued'&&isset($op->attempt['management_claim']))) { throw new ReadDeferred('Holding authority busy.'); }
+                || ($op->state==='queued'&&$op->managementAttempt()?->claimed())) { throw new ReadDeferred('Holding authority busy.'); }
         }
     }
 }
