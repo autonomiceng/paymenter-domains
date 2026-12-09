@@ -400,7 +400,7 @@ same(['$8.95','Authorized $8.95'],$cost($renewal),'Historic renewal shows author
 same($retained,$renewal->getAttributes(),'Reading renewal facts never backfills retained cost evidence');
 $renewal->cost=['estimated'=>'7.00','currency'=>'USD'];
 same([null,'Authorized $8.95'],$cost($renewal),'Renewal authorization stays distinct from an existing estimate');
-foreach(['running','pending','uncertain','held'] as $state){
+foreach(['pending','uncertain','held'] as $state){
     $renewal->state=$state;
     same(['Not confirmed','Authorized $8.95'],$cost($renewal),'Retained authorization survives unresolved renewal states');
 }

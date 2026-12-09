@@ -68,8 +68,9 @@ final class RenewalExecution
         $op = $locks->operation($id);
         if ($op?->action !== 'renew') { return null; }
         $l = $locks->facts();
-        $claimed = OperationAttempts::current((int) $op->id, StepKey::renew(), true);
-        $next = RenewalDecision::admission($op->state, $op->lease_expires_at, $claimed?->claiming($this->clock->now()) ? $claimed->claimUntil : null, $this->clock->now());
+        $claimed = OperationAttempts::current((int) $op->id, StepKey::renew(), true); $worker = Operations::worker($op);
+        $next = RenewalDecision::admission($op->state, $worker?->sealed() ? Operations::workerUntil($worker) : null,
+            $claimed?->claiming($this->clock->now()) ? $claimed->claimUntil : null, $this->clock->now());
         if ($next === 'quarantine') {
             Operations::apply($op, OperationEvent::Expire, [
                 'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => 'stale_claim', 'refundable_later' => false]]]); return null;
@@ -90,7 +91,8 @@ final class RenewalExecution
         $token = $this->attempts->claim((int) $op->id, StepKey::renew(), $this->clock->now()->modify('+360 seconds'));
         if (!$token instanceof AttemptToken) { return null; }
         // The claim is also an operation transition, so a worker holding an older revision cannot seal.
-        Operations::apply($op, OperationEvent::Claim, to: $op->state, revise: true); $claim = $op->transition_revision;
+        // A renewal claim keeps its state; the ledger names the worker.
+        Operations::apply($op, OperationEvent::Claim, to: $op->state); $claim = $op->transition_revision;
         $d = $l['domain']; return [new RenewalRequest($d->id, $d->authority_generation, $d->confirmed_revision,
             $d->provider_expires_at->format('Y-m-d'), $d->provider_domain_id, (int) $op->term, $op->operation_key), [$claim, $token]];
     }
@@ -180,11 +182,12 @@ final class RenewalExecution
             if ($this->attempts->recordReply($token, self::outcome($result, $failure, $descriptor)) !== Transition::Applied) { return $op; }
             $facts = $result?->evidence()->renewalExecution;
             $unsent = $result?->sendState === SendState::DefinitelyUnsent;
-            $transition = RenewalDecision::reply($op->state, $op->safe_code, $result?->sendState, $result?->disposition,
+            $worker = Operations::worker($op)?->token->attemptId === $token->attemptId;
+            $transition = RenewalDecision::reply($worker, $op->state, $op->safe_code, $result?->sendState, $result?->disposition,
                 $context->deadline > $this->clock->now());
             // The recorded reply advances the renewal's revision once, whether or not its state changes.
-            // A reply that reaches a renewal no longer running keeps its state and its evidence.
-            Operations::apply($op, $op->state === 'running' ? OperationEvent::Reply : OperationEvent::Note, ['provider_order_id' => $facts?->orderReference, 'safe_code' => $transition['safe_code'], 'lease_expires_at' => null,
+            // A reply that reaches a renewal its worker no longer holds keeps its state and its evidence.
+            Operations::apply($op, $worker ? OperationEvent::Reply : OperationEvent::Note, ['provider_order_id' => $facts?->orderReference, 'safe_code' => $transition['safe_code'], 'lease_expires_at' => null,
                 'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => $unsent ? 'renewal_definitely_unsent' : 'awaiting_unique_charge', 'refundable_later' => $unsent && $this->hasPayment($op, $locks->facts())]]],
                 $transition['state'], revise: true); return $op;
         }) ?? Operation::findOrFail($id);
@@ -222,7 +225,7 @@ final class RenewalExecution
             $reservationMatches = $l['stamp'] === $grant['stamp'] && $attempt?->current && $attempt->sealed()
                 && $attempt->requestDigest === $grant['digest'] && $attempt->operationRevision === $grant['revision'];
             if (!RenewalDecision::canSend($grant['revision'], $row->transition_revision, $row->state,
-                $reservationMatches, $matchesFunding, $row->lease_expires_at, $context->deadline, $this->clock->now())
+                $reservationMatches, $matchesFunding, $attempt ? Operations::workerUntil($attempt) : null, $context->deadline, $this->clock->now())
                 || $this->attempts->consumeGrant($grant['attempt']) !== Transition::Applied) {
                 throw new \DomainException('Sealed renewal authority changed.');
             }

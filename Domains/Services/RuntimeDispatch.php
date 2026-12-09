@@ -69,7 +69,7 @@ final readonly class RuntimeDispatch
             $paidTest = $op->action === 'register' && $op->state === 'waiting'
                 && InvoiceMoney::status($op->invoice_id) === 'paid'
                 && RuntimeWork::paidRegistrationEnabled($account);
-            if ($recovering || $paidTest || $op->state === 'queued'
+            if ($recovering || $paidTest || $op->state === 'queued' && Operations::unclaimed($op)
                 && ($op->acquisitionAttemptFacts() || BalanceRetries::active($op))) {
                 app(OperationClaims::class)->holdUnclaimed($id, 'processing');
                 return null;
@@ -119,6 +119,6 @@ final readonly class RuntimeDispatch
 
     private static function statusWork(Operation $op): bool
     {
-        return in_array($op->state, ['pending','uncertain','running'], true) || TransferPolling::applies($op);
+        return in_array($op->state, ['pending','uncertain'], true) || Operations::worker($op) !== null || TransferPolling::applies($op);
     }
 }

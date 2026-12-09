@@ -71,7 +71,8 @@ final readonly class OwnedDomains
         if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }
         if (!in_array($d->status,['registration_pending','transfer_pending'],true)) { return []; }
         if ($op->state==='rejected') { return RequestStatus::closed($op->state,$op->safe_code)?[]:['state'=>'failed','kind'=>$kind]; }
-        if ($closed && in_array($op->state,['waiting','queued'],true)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
+        // A closed service cancels work nobody has picked up; a worker's claim is still being finished.
+        if ($closed && Operations::unclaimed($op)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
         if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice)]; }
         if (Operations::waitsForPayment($op) && $invoice?->status==='cancelled') { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
         // A lost reply keeps its answer deadline on the page even while another read is scheduled.
@@ -83,7 +84,7 @@ final readonly class OwnedDomains
             $d->registrar_key!=='enom'&&!isset($op->policy['owner_setup'])&&in_array($op->state,['waiting','queued'],true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
-        return $invoice?->status==='paid'&&in_array($op->state,['waiting','queued','running','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
+        return $invoice?->status==='paid'&&in_array($op->state,['waiting','queued','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
     }
     private static function creditUnsafe(Operation $op): bool
     {
@@ -201,7 +202,7 @@ final readonly class OwnedDomains
                 && ($op->state!=='held'||TransferInputs::holdTakesCode($op));
             $transfer['held']=!$transfer['open'];
             $transfer['phase']=$transfer['open']?'editing':match(true) {
-                in_array($op->state,['running','pending'],true)=>'pending', $op->state==='uncertain'=>'review',
+                $op->state==='pending'||Operations::worker($op)!==null=>'pending', $op->state==='uncertain'=>'review',
                 $deadline!==null&&$this->clock->now()>=$deadline=>'cutoff',
                 $transfer['paid']&&$deadline===null=>'payment',default=>'held' };
             if (!$transfer['open']) {

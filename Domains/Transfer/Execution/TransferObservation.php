@@ -22,7 +22,9 @@ final class TransferObservation
         }
         $policy['reconciliation']['transfer_privacy_blocked'] = $transfer === TransferStatus::NeedsAction && $observation->facts->transferPrivacyBlocked;
         $policy['reconciliation']['transfer_status'] = $transfer->value; $policy['reconciliation']['read_at'] = $now; unset($policy['reconciliation']['read_failed']);
-        if ($op->safe_code === 'transfer_needs_action') { Operations::apply($op, OperationEvent::Review, ['safe_code' => 'reconciliation_required']); }
+        // The old registrar's approval was outstanding. This read decides again, so clear that code and keep the transfer pending;
+        // a conflict, a rejection or a read without proof still goes to staff below and in the caller.
+        if ($op->safe_code === 'transfer_needs_action') { Operations::apply($op, OperationEvent::Note, ['safe_code' => 'reconciliation_required']); }
         if ($observation->transferConflict) {
             $policy['reconciliation']['reason'] = $transfer === TransferStatus::Rejected ? 'transfer_rejection_contradiction' : 'transfer_status_contradiction';
             Operations::apply($op, OperationEvent::Review, ['policy' => $policy]); return true;

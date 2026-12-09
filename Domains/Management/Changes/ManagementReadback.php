@@ -39,7 +39,7 @@ trait ManagementReadback
     public static function canReconcile(Operation $op, \DateTimeImmutable $now): bool
     {
         return !Operations::claimLive($op, $now)
-            &&in_array($op->state,['uncertain','running'],true)&&$op->managementAttempt()?->sealed();
+            &&($op->state==='uncertain'||Operations::worker($op)!==null)&&$op->managementAttempt()?->sealed();
     }
     private function reconcileEntered(int $id, ManagementProtocol $driver, \DateTimeImmutable $deadline, bool $reviewed=false): Operation
     {
@@ -80,7 +80,7 @@ trait ManagementReadback
     private function finish(Domain $seed, int $id, ManagementProtocol $driver, ManagementResult $result, ReadToken $read, ?string $stamp = null, ?string $evidence = null): Operation
     {
         return $this->locked($seed, $id, $driver, function ($l, $op) use ($result, $stamp, $driver, $evidence, $read): Operation {
-            if(!in_array($op->state,['running','uncertain'],true)||!$op->managementAttempt()?->sealed()){throw new \DomainException('Management readback no longer applicable.');}
+            if(($op->state!=='uncertain'&&Operations::worker($op)===null)||!$op->managementAttempt()?->sealed()){throw new \DomainException('Management readback no longer applicable.');}
             if ($stamp !== null && $l['stamp'] !== $stamp) { throw new \DomainException('Management changed during readback.'); }
             // After an expired write lease, a scheduled read may save newer records before this readback finishes.
             $newer = $evidence !== null && self::evidence($l['domain']) !== $evidence;

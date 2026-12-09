@@ -104,7 +104,7 @@ final class DomainStates
             $invoice->status === 'cancelled' => RenewalCycles::canRetireUnpaid($cycle, $l) ? 'cancelled' : 'review',
             $cycle->state === 'waiting' && $invoice->status === 'pending' => 'pending',
             $cycle->funding_basis === 'complimentary' && FundsWaits::closedRenewal($cycle, $domain) => 'closed',
-            $invoice->status === 'paid' && in_array($cycle->state, ['waiting', 'queued', 'running', 'pending', 'succeeded'], true) => 'paid',
+            $invoice->status === 'paid' && in_array($cycle->state, ['waiting', 'queued', 'pending', 'succeeded'], true) => 'paid',
             default => 'review',
         };
     }

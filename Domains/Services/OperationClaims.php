@@ -99,26 +99,23 @@ final class OperationClaims
         self::outside();
         $route = Operation::findOrFail($id);
         $now = $this->clock->now();
-        $recover = $route->state !== 'queued'
-            && (AcquisitionRetryProof::localRecovery($route, $now) || ContactProfileHold::forReadmission($route, $now) !== null);
-        if ($route->state === 'running' && !$recover) {
+        $recover = AcquisitionRetryProof::localRecovery($route, $now)
+            || $route->state !== 'queued' && ContactProfileHold::forReadmission($route, $now) !== null;
+        if (Operations::worker($route) !== null && !$recover) {
             $this->retireExpiredWorker($route);
             return null;
         }
         if (!$recover && !in_array($route->state, ['queued', 'waiting'], true)) { return null; }
         return $this->locked($id, function ($op, $domain, $all, $funding, $server, $account) use ($startedAt, $recover): ?array {
             $op->setRelation('domain', $domain);
-            if ($op->state !== 'queued') {
-                $routeAt = $this->clock->now();
-                $contact = ContactProfileHold::forReadmission($op, $routeAt, true);
-                if ($contact || AcquisitionRetryProof::localRecovery($op, $routeAt)) {
-                    return $this->recoverUnsent($op, $domain, $all, $funding, $server, $account, $contact);
-                }
-                if ($op->state === 'running') {
-                    $this->authority->expire($op, $routeAt);
-                    return null; // Other expired claims continue to reconciliation.
-                }
-            } elseif ($recover) {
+            $routeAt = $this->clock->now();
+            $contact = $op->state !== 'queued' ? ContactProfileHold::forReadmission($op, $routeAt, true) : null;
+            if ($contact || AcquisitionRetryProof::localRecovery($op, $routeAt)) {
+                return $this->recoverUnsent($op, $domain, $all, $funding, $server, $account, $contact);
+            }
+            // A live worker keeps its claim; one whose lease ended continues to reconciliation.
+            if ($recover || Operations::worker($op) !== null) {
+                if (!$recover) { $this->authority->expire($op, $routeAt); }
                 return null;
             }
             if (!in_array($op->state, ['queued', 'waiting'], true)) { return null; }
@@ -303,13 +300,14 @@ final class OperationClaims
         AcquisitionResult::schedule($op, null, null);
     }
 
-    private function retireExpiredWorker(Operation $route): void
+    /** Expiry only: retires a worker whose lease ended and never claims a replacement. */
+    public function retireExpiredWorker(Operation $route): void
     {
         DB::transaction(function () use ($route): void {
             $domain = Domain::whereKey($route->domain_id)->lockForUpdate()->firstOrFail();
             if ($domain->adoptionPending()) { return; }
             $op = Operation::where('domain_id', $domain->id)->orderBy('id')->lockForUpdate()->get()->firstWhere('id', $route->id);
-            if ($op?->state === 'running') { $this->authority->expire($op); }
+            if ($op) { $this->authority->expire($op); }
         });
     }
 
@@ -361,7 +359,7 @@ final class OperationClaims
                 return $op;
             }
             if (!$sealed && Operations::expiredClaim($op, $now)) { return $op; }
-            $expired = $late || Operations::ended($op->lease_expires_at, $now);
+            $expired = $late || Operations::claimEnded($op, $now);
             if (!$sealed && !$expired) {
                 $reason = $holdReason ?? 'pre_send_interrupted';
                 AcquisitionResult::holdPreSeal($op, $worker, $reason, $this->attempts);
@@ -400,7 +398,8 @@ final class OperationClaims
             };
             $changes = array_replace(['safe_code' => $reason, 'lease_expires_at' => null], $completion ?? []);
             $to = $changes['state'] ?? $state; unset($changes['state']);
-            Operations::apply($op, OperationEvent::Reply, $changes, $to);
+            // A worker whose claim ended before its seal has no reply: its lease expired.
+            Operations::apply($op, $sealed ? OperationEvent::Reply : OperationEvent::Expire, $changes, $to);
             if ($op->state === 'held') {
                 self::recordHold($op, $now, $holdCost);
             } elseif (!in_array($op->state, ['succeeded', 'rejected'], true)) {
@@ -454,7 +453,7 @@ final class OperationClaims
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();
             if (AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED
-                || Operations::ended($op->lease_expires_at, $now)) { return $op; }
+                || !Operations::claimLive($op, $now)) { return $op; }
             $release = $deferrals >= 6
                 ? $this->attempts->releasePreSeal($claimed->acquisitionWorker)
                 : $this->attempts->deferClaim($claimed->acquisitionWorker);
@@ -527,7 +526,7 @@ final class OperationClaims
             if ($held->adoptionPending()) { return $op; }
             if ($op->action === 'transfer' && Operations::waitsForCode($op) && !TransferInputs::validCode($op->payload['epp'] ?? null)) { return $op; }
             $continuation = $checkCutoff ? AcquisitionResult::continuation($op, true) : null;
-            $prior = $checkCutoff && in_array($op->state, ['running', 'uncertain'], true)
+            $prior = $checkCutoff && (Operations::worker($op) !== null || $op->state === 'uncertain')
                 ? AcquisitionAttempt::of((int) $op->id, $op->action, true) : null;
             $now = $this->clock->now();
             $expired = Operations::expiredClaim($op, $now);
@@ -538,7 +537,7 @@ final class OperationClaims
                 if ($prior) {
                     $this->holdRecovered($op, $prior, ExecutionWindow::pastTransferCutoff($op, $now) ? 'transfer_setup_review_required' : $reason, $now);
                 }
-            } elseif ($op->state === 'running') {
+            } elseif (Operations::worker($op) !== null) {
                 $this->authority->expire($op, $now);
             } elseif (in_array($op->state, ['queued', 'waiting'], true)) {
                 $window = ($continuation ?? AcquisitionResult::continuation($op, true))?->window;
@@ -577,7 +576,7 @@ final class OperationClaims
             $binding = AccountBindings::binding($account);
             $now = $this->clock->now();
             if (AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $attempt) !== AcquisitionAuthority::FUNDS_PROCEED
-                || Operations::ended($op->lease_expires_at, $now)) { return false; }
+                || !Operations::claimLive($op, $now)) { return false; }
             $ready->requireCurrent($binding, self::query($op, $domain), self::payloadDigest($op), $now);
             AcquisitionResult::clearShortfall($op, $continuation);
             return true;

@@ -7,6 +7,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\{Row, Trace, Value};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Presentation\{Fact, Missing, Reader, State};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** A registrar request's status, facts and history (RequestFacts, StaffReviewHistory) as panel rows and a trace, for
  * the Detail page type. A missing value takes Not read yet when its cause says nothing is needed, else Couldn't read. */
 final class RequestRows
@@ -16,7 +17,7 @@ final class RequestRows
     public static function state(array $status, Operation $op): State
     {
         return State::tryFrom(strtolower(str_replace(' ', '_', $status['label'])))
-            ?? match ($status['label']) { 'In progress' => in_array($op->state, ['queued', 'waiting'], true) ? State::Queued : State::Checking, default => State::UnderReview };
+            ?? match ($status['label']) { 'In progress' => Operations::unclaimed($op) ? State::Queued : State::Checking, default => State::UnderReview };
     }
     /** The sheet's first row: the notice's cause and next step, with its one action. A cause staff must act on reads the
      * request's word when that word already asks staff to act, else Needs review; a page that can't be read reads Couldn't read.

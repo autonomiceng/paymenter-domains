@@ -15,11 +15,12 @@ final class RenewalDecision
         return in_array($state, ['waiting', 'queued'], true);
     }
 
-    /** The caller reads registrar evidence only for work that can enter admission. */
-    public static function admission(string $state, ?\DateTimeInterface $lease, ?\DateTimeInterface $admissionUntil,
+    /** The caller reads registrar evidence only for work that can enter admission. $sentUntil is the lease of the sealed
+     * send its worker still holds, null without one; $admissionUntil is a live claim's lease. */
+    public static function admission(string $state, ?\DateTimeInterface $sentUntil, ?\DateTimeInterface $admissionUntil,
         \DateTimeImmutable $now): ?string
     {
-        if ($state === 'running' && Operations::ended($lease, $now)) { return 'quarantine'; }
+        if ($sentUntil !== null && Operations::ended($sentUntil, $now)) { return 'quarantine'; }
         if (self::awaitsAdmission($state) && Operations::ended($admissionUntil, $now)) { return 'admit'; }
         return null;
     }
@@ -28,14 +29,15 @@ final class RenewalDecision
         bool $reservationMatches, bool $fundingMatches, ?\DateTimeInterface $lease,
         \DateTimeImmutable $deadline, \DateTimeImmutable $now): bool
     {
-        return $reservedRevision === $currentRevision && $state === 'running' && $reservationMatches && $fundingMatches
+        return $reservedRevision === $currentRevision && $state === 'pending' && $reservationMatches && $fundingMatches
             && !Operations::ended($lease, $now) && $deadline >= $now->modify('+25 seconds');
     }
 
-    public static function reply(string $state, ?string $code, ?SendState $send, ?Disposition $disposition,
+    /** $worker: the sealed send's worker still holds it, so its reply decides the state. */
+    public static function reply(bool $worker, string $state, ?string $code, ?SendState $send, ?Disposition $disposition,
         bool $inTime): array
     {
-        if ($state !== 'running') {
+        if (!$worker) {
             return ['state' => $state, 'safe_code' => $code];
         }
         if ($send === SendState::DefinitelyUnsent) {

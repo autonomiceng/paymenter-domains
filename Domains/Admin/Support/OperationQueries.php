@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class OperationQueries
 {
     public static function bound(Builder $q): Builder
@@ -26,7 +27,7 @@ final class OperationQueries
         $in=fn(string $state)=>in_array(RequestStatus::key($state),$keys,true);
         $automatic=[];$delayed=[];$staff=[];
         (clone $q)->reorder()->withAcquisitionStep()->where(fn($q)=>$q
-            ->where(fn($q)=>$q->where('action','transfer')->whereIn('state',['pending','uncertain','running','held']))
+            ->where(fn($q)=>$q->where('action','transfer')->whereIn('state',['pending','uncertain','held']))
             ->orWhere(fn($q)=>$q->whereIn('action',['register','renew'])->where('state','uncertain'))
             ->orWhere(RefundCandidates::staffCandidates(...)))
             ->chunkById(200,function($rows)use(&$automatic,&$delayed,&$staff):void{
@@ -68,7 +69,7 @@ final class OperationQueries
     {
         return $q->where(fn($q)=>$q->where('action','register')->where(fn($q)=>$q
             ->where(fn($q)=>$q->where('state','held')->where(fn($q)=>$q->whereNull('safe_code')->orWhereNotIn('safe_code',RequestStatus::SETUP_CODES)))
-            ->orWhere(fn($q)=>self::whereOrdersOff($q->where('state','queued'),$ordersOff))))
+            ->orWhere(fn($q)=>self::whereOrdersOff($q->where('state','queued')->whereNot(fn($q)=>Operations::whereClaimed($q)),$ordersOff))))
             ->orWhere(fn($q)=>$q->where('action','transfer')->where('state','held')->where('safe_code',RequestFacts::HELD_TRANSFER_CODE));
     }
     /** Orders are off for the request's own account. The word (RequestFacts::status) and the filter (whereOrdersOff) use this one rule.
@@ -121,12 +122,13 @@ final class OperationQueries
     {
         [$state,$codes,$off]=$rule; $q->where('state',$state);
         if ($codes!==null) { $q->whereNotNull('safe_code')->whereIn('safe_code',$codes); }
-        return $off ? self::whereOrdersOff($q,$ordersOff) : $q;
+        // Orders off holds queued work no worker has claimed (RequestFacts::status).
+        return $off ? self::whereOrdersOff($q->whereNot(fn($q)=>Operations::whereClaimed($q)),$ordersOff) : $q;
     }
     public static function paidUncertainty(Builder $q): Builder
     {
         return $q->where('funding_basis','paid_invoice')->where(function($q) {
-            $q->whereIn('state',['running','pending','uncertain'])->orWhere('safe_code','transfer_provider_rejected')
+            $q->whereIn('state',['pending','uncertain'])->orWhere(fn($q)=>Operations::whereClaimed($q))->orWhere('safe_code','transfer_provider_rejected')
                 ->orWhereIn('safe_code',['transfer_needs_action','management_provider_refused']);
         });
     }

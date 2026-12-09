@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Management\Changes;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ManagementEvidence, ManagementPayload};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Explicit nonfinancial correction authority; never acquisition completion, refund or replay. */
 final class ManagementCorrections
 {
@@ -18,7 +19,7 @@ final class ManagementCorrections
         $op = $key === null ? null : $l['operations']->firstWhere('operation_key', $key); $d = $l['domain'];
         if (!$op || !in_array($action, ['nameservers','contacts','contact_profile','privacy_enable','privacy_disable','auto_renew_off'], true)
             || !in_array($d->status, ['registration_pending','transfer_pending','active'], true) || !in_array($l['service']->status, ['pending','active'], true)
-            || (!in_array($op->action, ['register','transfer'], true)&&!($op->action==='renew'&&$action==='auto_renew_off')) || !in_array($op->state, ['pending','uncertain','succeeded'], true)
+            || (!in_array($op->action, ['register','transfer'], true)&&!($op->action==='renew'&&$action==='auto_renew_off')) || !in_array($op->state, ['pending','uncertain','succeeded'], true) || Operations::worker($op) !== null
             || $op->account_fingerprint !== $d->account_fingerprint || $op->authority_generation !== $d->authority_generation
             || !CorrectionProgress::sealed($op) || isset($op->funding['refund']) || ($op->action === 'transfer' && $op->acquisitionTerminalProof() !== [])) { return false; }
         foreach($l['operations'] as $peer){

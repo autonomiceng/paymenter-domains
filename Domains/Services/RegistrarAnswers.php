@@ -121,7 +121,7 @@ final class RegistrarAnswers
                 $settled = $attempt->readProof() !== null;
             } else { return false; }
             return $sentAt !== null && $sentAt <= $now->modify('-24 hours') && !$answered && !$settled
-                && in_array($op->state, ['running', 'pending', 'uncertain'], true)
+                && in_array($op->state, ['pending', 'uncertain'], true)
                 && !Operations::claimLive($op, $now)
                 && ((($op->provider_order_id === null || $op->provider_order_id === self::capturedReference($op))
                     && ($op->registrar_key === 'namesilo' || !$accepted)) || self::stoppedOrder($op));

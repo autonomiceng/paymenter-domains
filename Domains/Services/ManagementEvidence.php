@@ -46,7 +46,8 @@ final class ManagementEvidence
         if($m?->testUnsent){return isset($op->policy['management'])&&$op->funding_basis==='non_billable_management'
             &&$closed&&$m->sealed()&&$m->sendState()===SendState::DefinitelyUnsent&&$m->reads===[]&&$m->ack===[];}
         if($m?->claimed()&&$op->started_at===null){return false;}
-        return isset($op->policy['management'])&&in_array($op->state,['queued','waiting','held','rejected'],true)
+        // A worker's live claim is not idle: it may still prepare and send.
+        return isset($op->policy['management'])&&in_array($op->state,['queued','waiting','held','rejected'],true)&&Operations::worker($op)===null
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_key_exists('seal',$op->funding??[])
             &&(!$m?->recorded()||($m->unsealed()&&$m->sendState()===SendState::DefinitelyUnsent&&$m->preparationOnly()));
     }

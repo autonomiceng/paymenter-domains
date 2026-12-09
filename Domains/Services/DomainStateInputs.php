@@ -53,7 +53,7 @@ final class DomainStateInputs
         $serviceIds = array_map(fn ($d) => (int) $d->service_id, array_values($domains));
         $in->cancel = NativeCancellation::withIntents(ServiceCancellation::whereIn('service_id', $serviceIds)->get(), $serviceIds, true);
         // A renewal still being confirmed reads its account, domain and server for the registrar check.
-        $waiting = $in->cycles->whereIn('state', ['running', 'pending', 'uncertain'])->each(fn ($op) => $op->setRelation('domain', $domains[$op->domain_id]));
+        $waiting = $in->cycles->whereIn('state', ['pending', 'uncertain'])->each(fn ($op) => $op->setRelation('domain', $domains[$op->domain_id]));
         $in->servers = Server::with('settings')->whereIn('id', [...array_map(fn ($d) => $d->server_id, $domains), ...$waiting->pluck('server_id')->all()])->get()->keyBy('id');
         // One read of the current cycles' attempt facts serves every registrar check line on the page.
         $in->renewals = RenewalAttempt::loaded($in->cycles);

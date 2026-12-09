@@ -17,7 +17,7 @@ final class StaffDomainStatus
     /** Domain statuses that wait on the latest acquisition request. */
     public const ACQUIRING = ['registration_pending', 'transfer_pending', 'needs_review'];
     /** Request states that move on their own. */
-    public const MOVING = ['queued', 'running', 'pending'];
+    public const MOVING = ['queued', 'pending'];
     /** Same words as the request page (RequestStatus). */
     private const UNPAID = 'Customer has not paid the invoice. Not sent yet.';
     private const NO_CODE = 'Customer has not added the auth code. Not sent yet.';
@@ -98,8 +98,11 @@ final class StaffDomainStatus
                 return [$ready.self::ordersOrCheck($readyOp,$ready,$accounts),true,$op->id];
             }
             if (RequestStatus::needsStaff($op->state, $op->safe_code)) { return [self::stopped($op,$accounts,$release), true, $op->id]; }
-            // A sent transfer whose reads stopped is a staff check, by the rule its review alert uses.
-            if (ObligationAlerts::sentTransferReview($op, $d, app(Clock::class)->now()->getTimestamp())) {
+            // A sent transfer whose reads stopped is a staff check, by the rule its review alert uses. That rule reads saved
+            // data, so a row that can't be read names the check instead of breaking the list.
+            try { $review=ObligationAlerts::sentTransferReview($op, $d, app(Clock::class)->now()->getTimestamp()); }
+            catch (\Throwable) { return [DomainFacts::UNREADABLE.self::check($op->id),true,$op->id]; }
+            if ($review) {
                 return [self::sentence(RequestFacts::delayedTransfer($op) ? 'Transfer is taking too long.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
             }
             if ($state === 'awaiting_payment') { return [self::UNPAID, false, null]; }

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Services\{ReconciliationEvidence,StaffSettingsReview as Review,StaffSettingsWrites};
 /** One click on a TEST Enom renewal held by a lost reply: the system can't prove from a lost reply whether Enom finished, so a person
  * lets it read Enom's order history. The saved values then cover this account's later renewals too. Enom registrations can't use it:
@@ -49,7 +50,8 @@ final class HistoryRecovery
     }
     private static function lost(Operation $op): ?AttemptEvidence
     {
-        if($op->action!=='renew'||$op->registrar_key!=='enom'||!in_array($op->state,['pending','uncertain'],true)){return null;}
+        // A sealed renewal its worker still holds has no reply yet; that is not a lost one.
+        if($op->action!=='renew'||$op->registrar_key!=='enom'||!in_array($op->state,['pending','uncertain'],true)||Operations::worker($op)!==null){return null;}
         try{
             $a=Account::where('server_id',$op->server_id)->sole();
             if($a->environment!=='test'){return null;}

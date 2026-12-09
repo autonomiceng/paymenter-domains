@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, Operations};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -92,7 +92,8 @@ final class StaffReviewHistory
             if($send===SendState::DefinitelyUnsent){return null;}
             $sent=$send===SendState::Sent;
         }
-        return $sent||in_array($op->state,['pending','succeeded'],true)?self::SENT:RequestStatus::STATES['uncertain'][1];
+        // A seal makes the request pending before its worker sends, so pending proves a send only once no worker holds it.
+        return $sent||$op->state==='succeeded'||$op->state==='pending'&&Operations::worker($op)===null?self::SENT:RequestStatus::STATES['uncertain'][1];
     }
     /** When the request went to the registrar: its seal time. A retry keeps the first claim's started_at, so that time can be days before the send. */
     public static function sentAt(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeImmutable

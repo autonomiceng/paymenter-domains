@@ -9,11 +9,12 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use App\Models\{Gateway,Invoice,InvoiceTransaction};
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalReservation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, SealTerms, StepKey, Transition, WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationEvent, Operations, OperationWriter, SealTerms, StepKey, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
-use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule,RenewalRetries};
+use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule,RenewalRetries,RuntimeDispatch};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
+use Paymenter\Extensions\Servers\Domains\Admin\Support\HistoryRecovery;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 require __DIR__.'/Support/money-receipt.php';
 class RetiredLossGateway extends MoneyReceiptGateway
@@ -110,6 +111,14 @@ same([$money,1],[nativeFinancialSnapshot($next->fresh()),Operation::where('invoi
 $stale=static fn()=>DB::transaction(fn()=>[OperationWriter::at($clock->now())->recordReply($refused->token,WireOutcome::reply(SendState::Sent,'accepted',[])),
     OperationWriter::at($clock->now())->consumeGrant($refused->token)]);
 same([Transition::Stale,Transition::Stale],$stale(),'The refused attempt can take no reply or send once released');
+// A worker claims the queued retry, then stops before its seal. Once the claim runs out, dispatch sends the request
+// back to renewal execution, which claims again and sends once (checked below).
+DB::transaction(function()use($op,$clock):void{
+    OperationWriter::at($clock->now())->claim((int)$op->id,StepKey::renew(),$clock->now()->modify('+360 seconds'));
+    $row=Operation::lockForUpdate()->findOrFail($op->id);Operations::apply($row,OperationEvent::Claim,to:$row->state);});
+$clock->instant=$clock->now()->modify('+361 seconds');
+same(['queued','renewal'],[$op->fresh()->state,(new RuntimeDispatch($clock))->route($op->fresh(),true)[2]??null],
+    'A queued renewal whose claim ran out before its seal goes back to renewal execution');
 Cache::flush();$retried=$runRenewal($op,$binding);$after=renewalSeals($op);
 same([1,'pending',2,false,'accepted',$seals[0]['funding']],[$state->writes-$before,$retried->state,count($after),$after[1]['released'],$after[1]['reply'],$after[1]['funding']],
     'The retry sends once and freezes the same native postings in its own seal');
@@ -129,7 +138,7 @@ foreach (['status'=>['status'=>'adoption_pending','provenance'=>null],'provenanc
         $clock->instant=$clock->now()->modify('+361 seconds');$holding=$d->fresh()->only(['status','provenance','billing_managed']);
         DB::table('domains_domains')->where('id',$d->id)->update([...$pending,'billing_managed'=>true]);
         $row=(array)DB::table('domains_operations')->where('id',$op->id)->first();$sealed=OperationAttempts::sealed((int)$op->id,StepKey::renew());
-        $ledger=retainedLedger((int)$op->id);$original=get_object_vars($sealed->token);$expired=['running',true]===[$row['state'],new DateTimeImmutable($row['lease_expires_at'])<$clock->now()];
+        $ledger=retainedLedger((int)$op->id);$original=get_object_vars($sealed->token);$expired=['pending',true]===[$row['state'],new DateTimeImmutable($row['lease_expires_at'])<$clock->now()];
         $claims->holdUnclaimed($op->id,'gate_off');$reclaimed=$claims->claim($op->id);
         $interrupted=[$d->fresh()->adoptionPending(),$expired,$reclaimed,$row===(array)DB::table('domains_operations')->where('id',$op->id)->first(),
             $ledger===retainedLedger((int)$op->id),$original===get_object_vars(OperationAttempts::sealed((int)$op->id,StepKey::renew())->token)];
@@ -139,6 +148,15 @@ foreach (['status'=>['status'=>'adoption_pending','provenance'=>null],'provenanc
         'Pending '.$marker.': the interrupted renewal keeps its one sealed attempt, sends once and goes on to its reply');
     same([true,true,null,true,true,true],$interrupted,'Pending '.$marker.': a pending import never holds, reclaims or changes a renewal whose claim lapsed on the wire');
 }
+// A sealed renewal is on the wire, with no reply yet, a day after its seal. Its worker still holds it, so staff history
+// recovery does not read it as a lost reply.
+[$op,,$binding]=$makeRenewal(placeholderComFixtureName('renewal-on-wire-history-placeholder.com'));
+[$engine,$writer]=$compose($binding);$onWire=null;
+$state->afterWrite=static function()use($op,$clock,&$onWire):void{
+    $at=$clock->instant;$clock->instant=$clock->now()->modify('+86401 seconds');
+    try{$row=$op->fresh();$onWire=[$row->state,Operations::worker($row)!==null,HistoryRecovery::tooOld($row)];}finally{$clock->instant=$at;}};
+try{$engine->run($op->id,$writer);}finally{$state->afterWrite=null;}
+same(['pending',true,false],$onWire,'A sealed renewal its worker holds is not a lost reply for history recovery');
 [$op,$d,,$invoice]=$makeRenewal('retired-loss-guard-placeholder.com',false);
 $cycles->retireUnpaid($op->id);
 $payment=InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>$op->amount,'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_retired_loss']);

@@ -72,9 +72,9 @@ final class DomainManagement
             $driver->preparedRecords();
             $prepared = $driver->prepare($r, $ctx);
             $records = $driver->preparedRecords();
-            [$r, $stamp, $evidence] = $this->locked($seed, $id, $driver, function ($l, $op) use ($prepared, $driver, $stamp, $records): array {
+            [$r, $stamp, $evidence] = $this->locked($seed, $id, $driver, function ($l, $op) use ($prepared, $driver, $stamp, $records, $token): array {
                 if ($l['stamp'] !== $stamp) { throw new \DomainException('Management authority changed during preparation.'); }
-                if ($op->state !== 'running' || !$op->managementAttempt()?->unsealed()) { throw new \DomainException('Management claim changed.'); }
+                if (!self::holds($op, $token, false)) { throw new \DomainException('Management claim changed.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action); $this->features->requireManagement();
                 $this->noInflight($op);
                 $driver->requireFrozen($op->action, $op->policy['management']['input'] ?? null, $prepared);
@@ -126,7 +126,7 @@ final class DomainManagement
             if (!$op) { throw new \DomainException('Management unavailable.'); }
             if ($read && !$this->attempts->close($read)) { return $op; }
             $facts = $token ? OperationAttempts::attempt($token, true) : null;
-            if (!$facts?->current || $op->state !== 'running' || (!$read && $facts->sealed())) { return $op; }
+            if (!$token || !self::holds($op, $token, $facts?->sealed() ?? false) || (!$read && $facts->sealed())) { return $op; }
 
             $sealed = $facts->sealed();
             $refusal = $driver->sendRefusal($op, AccountBindings::binding($l['account']), $sealed, $error, $refusals);
@@ -139,7 +139,7 @@ final class DomainManagement
             $defer = !$sealed && ($error instanceof ReadDeferred || $error instanceof WriteHeld && $error->reason === 'write_rate_limited')
                 && count($op->managementAttempt()?->deferrals ?? []) < ManagementEvidence::DEFERRAL_LIMIT;
             $this->attempts->stop($op, $token, $defer);
-            Operations::apply($op, OperationEvent::Reply, ['safe_code'=>$defer ? 'management_deferred' : 'management_unconfirmed'],
+            Operations::apply($op, $sealed ? OperationEvent::Reply : OperationEvent::Defer, ['safe_code'=>$defer ? 'management_deferred' : 'management_unconfirmed'],
                 $sealed ? 'uncertain' : ($defer ? 'queued' : 'held'));
             ManagementEvidence::finishExhausted($op, $this->clock->now());
             return $op;
@@ -152,7 +152,7 @@ final class DomainManagement
         $read = $this->locked($g->seed, $g->operationId, $driver, function ($l, $op) use ($g, $ctx, $r, $driver): ReadToken {
             $this->features->requireManagement(); $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
             if (!$this->accepted || $l['stamp'] !== $g->stamp || $ctx->deadline < $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+25 seconds')
-                || $op->state !== 'running' || !$op->managementAttempt()?->unsealed()) { throw new \DomainException('Management authority changed.'); }
+                || !self::holds($op, $g->attempt, false)) { throw new \DomainException('Management authority changed.'); }
             $driver->requireAtSeal($r, $ctx);
             if($op->action==='auth_code_email'){foreach($l['operations'] as $peer){$at=$peer->managementAttempt()?->sealedAt();if($peer->id!==$op->id&&$peer->action===$op->action&&$at!==null&&$at>$this->clock->now()->modify('-10 minutes')){throw new \DomainException('Transfer code cooldown active.');}}}
             $this->noInflight($op); $funding=$op->funding_basis==='paid_invoice'?RefundPayment::requireCurrent($op,$l,spending:true):[];
@@ -166,7 +166,7 @@ final class DomainManagement
         $g=$this->receiptGrant;
         if (!$g?->read || !$g->matches($r, $ctx, $driver)){throw new \DomainException('No live acknowledgement grant.');}
         $this->locked($g->seed, $g->operationId, $driver,function($l,$op)use($facts,$g):void{
-            if(!in_array($op->state,['running','uncertain'],true)||!$op->managementAttempt()?->sealed()||$op->managementAttempt()->ack!==[]){throw new \DomainException('Acknowledgement unavailable.');}
+            if((!self::holds($op,$g->read->attempt,true)&&$op->state!=='uncertain')||!$op->managementAttempt()?->sealed()||$op->managementAttempt()->ack!==[]){throw new \DomainException('Acknowledgement unavailable.');}
             $valid=$op->action==='auth_code_email' ? $facts===['email_accepted'=>true] : in_array($op->action,['privacy_purchase','privacy_renew'],true)&&count($facts)===1&&is_string($facts['order_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['order_id']);
             // NameSilo is the only accepted durable profile creator; no generic inventory acknowledgement.
             if($op->action==='contact_profile'&&$op->registrar_key==='namesilo'){$valid=count($facts)===1&&is_string($facts['profile_id']??null)&&preg_match('/^[1-9][0-9]{0,19}$/D',$facts['profile_id']);}
@@ -175,6 +175,9 @@ final class DomainManagement
             $this->attempts->acknowledge($op, $g->read, $facts);
         }, authorize: false);
     }
+    /** This worker still holds its own attempt, before or after the seal. */
+    private static function holds(Operation $op, AttemptToken $token, bool $sealed): bool
+    { return ($worker = Operations::worker($op)) !== null && $worker->token == $token && $worker->sealed() === $sealed; }
     private function descriptor(Operation $op, array $l): ManagementRequest
     { return new ManagementRequest(AccountBindings::binding($l['account']), $op->operation_key, $l['domain']->domain, $op->action, $op->payload ?? [], $l['domain']->provider_domain_id,$op->managementAttempt()?->ack['order_id']??null,$op->managementAttempt()?->ack['profile_id']??null, (int) $l['domain']->id, ManagementSequence::context($op,$l)); }
     private function locked(Domain $seed, int $id, ManagementProtocol $driver, \Closure $use, bool $authorize = true): mixed

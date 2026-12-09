@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, ManagementReadRecovery, ObservationProjection, OwnedDomains};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Stored state only. Shared by both controls and the owner status endpoint. */
 final class ManagementProgress
 {
@@ -42,7 +43,7 @@ final class ManagementProgress
     }
     public static function pending(Operation $op, Domain $d): bool
     { return $op->managementAttempt()?->terminal===null && (!ManagementEvidence::resolved($op,$d)
-        || in_array($op->state,['queued','waiting','running','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
+        || in_array($op->state,['queued','waiting','pending','uncertain'],true) || ManagementEvidence::recoverable($op)); }
     public static function for(Domain $d): array
     {
         $rows=[];$priorities=[];$finished=[];
@@ -55,7 +56,7 @@ final class ManagementProgress
         $deferrals = DB::table(OperationSchema::EVIDENCE)->selectRaw('COUNT(*)')->whereColumn('operation_id', 'domains_operations.id')
             ->where('kind', ManagementEvidenceKind::Deferral->value);
         // An exhausted unsent hold is resolved debt, so it never hides an older recoverable hold for the same setting.
-        $pending = (clone $scope)->where(fn ($q) => $q->whereIn('state', ['queued','waiting','running','pending','uncertain'])
+        $pending = (clone $scope)->where(fn ($q) => $q->whereIn('state', ['queued','waiting','pending','uncertain'])
             ->orWhere(fn ($held) => $held->where('state', 'held')->where('safe_code', 'management_unconfirmed')->whereExists($step)
                 ->where($deferrals, '<', ManagementEvidence::DEFERRAL_LIMIT)))
             ->selectRaw('MAX(id)')->groupBy('action');
@@ -155,11 +156,12 @@ final class ManagementProgress
                 || $op->policy['management']['sequence']['configuration']!==($configuration ??= ManagementSequence::currentConfiguration($d)) && !ManagementSequence::unsent($op,$members)) {
                 return [...$row,'text'=>$prefix.'The account or ownership changed. Contact support to finish the remaining changes.','tone'=>'warning'];
             }
-            if ($blocked?->state==='queued' && $row['slow']) {
+            $working = $blocked && Operations::worker($blocked) !== null;
+            if ($blocked?->state==='queued' && !$working && $row['slow']) {
                 return [...$row,'text'=>$prefix.'This is taking longer than usual. Contact support to finish the remaining changes.','tone'=>'warning'];
             }
             if ($blocked && ($blocked->state==='uncertain' || $blocked->state==='held' || $blocked->state==='rejected'
-                || $blocked->state==='running' && $row['slow'])) {
+                || $working && $row['slow'])) {
                 $unsent=ManagementEvidence::idle($blocked);
                 return [...$row,'pending'=>!$unsent,'text'=>$prefix.($unsent?'The remaining changes were not sent. Save again to retry.':'The result is not confirmed. Contact support before making more changes.'),'tone'=>'warning'];
             }

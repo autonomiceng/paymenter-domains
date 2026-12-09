@@ -7,15 +7,16 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\PrivacyMode;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceDescription, ManagementEvidence, PricingRule, PrivacyRetirement, RetailLine};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class ManagementPrivacy
 {
     /** Same-action debt admission is independent of whether an unsent request blocks renewal. */
     public static function pending(array $l,string $action): ?\Paymenter\Extensions\Servers\Domains\Models\Operation
     {
         $op=$l['operations']->first(fn($op)=>$op->action===$action&&isset($op->policy['management'])
-            &&in_array($op->state,['waiting','queued','held','running','pending','uncertain'],true));
+            &&in_array($op->state,['waiting','queued','held','pending','uncertain'],true));
         if(!$op){return null;}
-        if($op->funding_basis!=='paid_invoice'||!ManagementEvidence::resolved($op,$l['domain'])&&!in_array($op->state,['running','pending','uncertain'],true)){throw new \DomainException('Privacy obligation requires review.');}
+        if($op->funding_basis!=='paid_invoice'||!ManagementEvidence::resolved($op,$l['domain'])&&!in_array($op->state,['pending','uncertain'],true)&&Operations::worker($op)===null){throw new \DomainException('Privacy obligation requires review.');}
         RefundPayment::requireLine($op,$l);return $op;
     }
     public static function invoice(array $data, array $l, ManagementProtocol $driver, Clock $clock): array

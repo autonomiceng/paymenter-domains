@@ -263,7 +263,7 @@ class ViewOperation extends RecordDetailPage
     }
     private static function sentAt(Operation $op, ?RenewalAttempt $renewal): ?\DateTimeImmutable
     {
-        return ($op->started_at || in_array($op->state,['running','pending','uncertain','succeeded'],true))
+        return ($op->started_at || in_array($op->state,['pending','uncertain','succeeded'],true))
             && StaffReviewHistory::sendEvent($op,$renewal)===StaffReviewHistory::SENT ? StaffReviewHistory::sentAt($op,$renewal) : null;
     }
     /** A renewal's attempt facts, read once by each part of the page that shows them: head, sections, rail and answer.

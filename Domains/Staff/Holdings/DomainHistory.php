@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingDeparture,StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** One domain's history: registrar requests, staff holds, releases and renewal changes, customer auto-renew changes and departure reads, newest first. Read by the History tab and the Activity rail. */
 final class DomainHistory
 {
@@ -110,7 +111,7 @@ final class DomainHistory
     { return !Account::where('server_id',$domain->server_id)->value('processing_enabled'); }
     /** A request row's time: when it was sent while it waits on the registrar (the request page's Sent row), else when it was created. */
     public static function when(Operation $op): ?\DateTimeInterface
-    { return $op->started_at!==null&&in_array($op->state,['running','pending','uncertain'],true)?StaffReviewHistory::sentAt($op):$op->created_at; }
+    { return $op->started_at!==null&&(in_array($op->state,['pending','uncertain'],true)||Operations::worker($op)!==null)?StaffReviewHistory::sentAt($op):$op->created_at; }
     /** @return array{time:?\DateTimeInterface,event:string,sub:?string,status:?array,by:string} */
     public static function row(Operation|array $entry, Domain $domain, bool $ordersOff): array
     {
@@ -127,7 +128,7 @@ final class DomainHistory
         }
         $status=RequestFacts::status($entry,$ordersOff,$domain);
         $reason=$status['reason'];
-        if ($entry->state==='queued'&&$ordersOff&&$reason!==null) { $reason=StaffDomainStatus::sentence($reason).RequestFacts::ordersStep($reason); }
+        if ($entry->state==='queued'&&$ordersOff&&$reason!==null&&Operations::worker($entry)===null) { $reason=StaffDomainStatus::sentence($reason).RequestFacts::ordersStep($reason); }
         // Keep an evidence warning when the separate terminal event does not express it.
         if($entry->completed_at!==null&&in_array($entry->state,['succeeded','rejected'],true)
             &&$status['label']===Labels::requestStatus($entry)['label']){$status=null;}

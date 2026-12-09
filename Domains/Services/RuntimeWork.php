@@ -82,7 +82,7 @@ final readonly class RuntimeWork
     private function operations(Account $a): void
     {
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
-                ->where(fn($q)=>$q->whereIn('state',['waiting','queued','pending','uncertain','running'])
+                ->where(fn($q)=>$q->whereIn('state',['waiting','queued','pending','uncertain'])
             ->orWhere(fn($held)=>$held->where('state','held')->whereIn('retry_lane',[AcquisitionLane::BalanceWait->value, AcquisitionLane::PriceWait->value, AcquisitionLane::ContactWait->value]))
             ->orWhere(fn($held)=>$held->whereIn('action',['register','transfer'])->where('state','held')->whereIn('safe_code',AcquisitionRetryProof::INTERRUPTED_HOLDS))
             ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code','contact_details_required'))

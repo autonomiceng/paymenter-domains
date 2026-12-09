@@ -19,7 +19,8 @@ trait HasManagementAttempt
         return $this->managementAttempt;
     }
 
-    private function currentManagementFacts(): ?AttemptFacts
+    /** The management step's latest attempt, read without its encrypted evidence. */
+    public function managementAttemptFacts(): ?AttemptFacts
     {
         if (!$this->managementLoaded) { self::loadManagementAttempts([$this]); }
         return $this->managementFacts;
