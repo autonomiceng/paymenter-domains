@@ -560,7 +560,8 @@ def wait_sites(source):
     for offset in loose:
         add('loose checkpoint', offset)
     spans = spans + attempt_spans(masked)
-    if 'StoredWait' in masked or any(seam in source for seam in WAIT_SEAMS):
+    # A wait file, or a file that proves attempts with checkedAttempt, counts every action outside a checked span.
+    if 'StoredWait' in masked or re.search(CHECKED_ATTEMPT, masked) or any(seam in source for seam in WAIT_SEAMS):
         for match in re.finditer(WAIT_ACTIONS, masked):
             if not any(start <= match.start() < end for start, end in spans):
                 add('unchecked ' + next(name for name in match.groups() if name), match.start())

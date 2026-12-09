@@ -14,18 +14,21 @@ foreach(['register','transfer','register'] as $i=>$action){
     $clock->at=$clock->at->modify('+61 seconds');Cache::flush();
     $op=$new(placeholderComFixtureName('authenticated-'.$i.'-placeholder.com'),$action);
     config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true]);resetWire(['reply'=>$reply]);
-    $seen=false;$GLOBALS['enomWire']['during']=static function()use(&$seen,$op,$worker,$auth,$binding,$clock,$limiter){
-        if($seen){return;}$seen=true;
-        // Reentrant workers model an overlapping delivery after sealing, before the reply.
-        $held=$op->fresh();$sealed=$held->acquisitionAttemptFacts();$worker->operation($op->id);$after=$op->fresh();$kept=$after->acquisitionAttemptFacts();
-        same([$sealed?->token->attemptId,true,false,$held->transition_revision],[$kept?->token->attemptId,$kept?->sealed(),$kept?->released,$after->transition_revision],'Duplicate worker cannot steal live seal');
+    // Reentrant workers model an overlapping delivery after sealing, before the reply. The transport turns anything thrown
+    // here into a failed send, so the hook only records what it saw and the checks run after the worker returns.
+    $duplicate=[];$GLOBALS['enomWire']['during']=static function(array $form)use(&$duplicate,$op,$worker,$binding,$clock,$limiter){
+        if($duplicate!==[]||!in_array($form['Command']??null,['Purchase','TP_CreateOrder'],true)){return;}
+        $held=$op->fresh();$sealed=$held->acquisitionAttemptFacts();$duplicate[]=null;$worker->operation($op->id);$after=$op->fresh();$kept=$after->acquisitionAttemptFacts();
         $context=new RequestContext($binding,RequestOrigin::Interactive,$clock->now()->modify('+20 seconds'),new RequestBudget(1),$clock,$limiter);
-        $entered=false;
-        try{$context->withinRead($binding,static function()use(&$entered){$entered=true;});throw new LogicException('Expected shared physical limit');}
-        catch(Paymenter\Extensions\Servers\Domains\Services\ReadDeferred){}
-        expect(!$entered,'Interactive reader shares physical slot with background write');
+        $entered=false;$shared=false;
+        try{$context->withinRead($binding,static function()use(&$entered){$entered=true;});}
+        catch(Paymenter\Extensions\Servers\Domains\Services\ReadDeferred){$shared=true;}
+        $duplicate=[[[$sealed?->token->attemptId,true,true,false,$held->transition_revision],[$kept?->token->attemptId,$sealed?->sealed(),$kept?->sealed(),$kept?->released,$after->transition_revision],[$shared,$entered]]];
     };
     $worker->operation($op->id);
+    same(1,count($duplicate),'The duplicate worker runs once, during the sealed send');
+    same($duplicate[0][0]??'expected values',$duplicate[0][1]??'hook did not finish','Duplicate worker cannot steal live seal');
+    same([true,false],$duplicate[0][2]??null,'Interactive reader shares physical slot with background write');
     $monetaryForms = array_filter($GLOBALS['enomWire']['forms'], static fn($form) => in_array($form['Command'] ?? null, ['Purchase', 'TP_CreateOrder', 'Extend'], true));
     same(1,count($monetaryForms),'One authenticated monetary send: '.json_encode([
         'state'=>$op->fresh()->state,'safe_code'=>$op->fresh()->safe_code,'attempt'=>$op->fresh()->acquisitionAttempt()?->attempt(),

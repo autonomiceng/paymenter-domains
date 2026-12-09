@@ -449,6 +449,11 @@ class MetricsTest(unittest.TestCase):
                 with self.subTest(source=source):
                     extra.write_text(wait + source)
                     self.assertIn('extra-test.php:1: unchecked execute', ' '.join(wait_refusals(root, frozen, checkpoints)))
+            # A file that uses checkedAttempt with no StoredWait still counts an action left outside the call.
+            extra.write_text("<?php checkedAttempt([1], fn () => $engine->execute($id), fn () => [1], 'Sent');")
+            self.assertEqual([], wait_refusals(root, frozen, checkpoints))
+            extra.write_text("<?php checkedAttempt([1], fn () => null, fn () => [1], 'Sent'); $engine->execute($id);")
+            self.assertIn('extra-test.php:1: unchecked execute', ' '.join(wait_refusals(root, frozen, checkpoints)))
             extra.write_text("<?php checkedAttempt([1], fn () => StoredWait::unpaid($op), fn () => [1], 'Sent');")
             self.assertIn('loose checkpoint', ' '.join(wait_refusals(root, frozen, checkpoints)))
             # Reading a saved input is not a write, and outside a wait file an action is not counted.

@@ -18,12 +18,16 @@ $state->during=static function()use($off,$op,$driver,$clock,$state,&$crash):void
     $crash=[$live,$claim?->sealed(),$after->state,count($state->calls)-$calls,$after->managementAttempt()?->facts?->token->attemptId===$claim?->token->attemptId];
     throw new RuntimeException('Synthetic worker stop');};
 $management->run($op->id,$driver);same([true,false,'held',0,true],$crash,'Expired unsealed claims quarantine with writes off and no network');same($op->fresh()->getAttributes(),$management->reconcile($op->id,$driver)->getAttributes(),'Unsealed held operation remains unchanged');
-[$d,$driver]=$holding(placeholderComFixtureName('manage-duplicate-delivery-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$duplicate=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);$state->during=static function()use($duplicate,$op,$driver,$clock,$state){
-    $nativeBeforeDuplicate=nativeFinancialSnapshot($op);
+[$d,$driver]=$holding(placeholderComFixtureName('manage-duplicate-delivery-placeholder.com'));$op=$submit($d,$driver,'lock',['locked'=>false]);$duplicate=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);$seen=[];
+// Anything thrown inside the exchange hook becomes a failed exchange, so the hook records and the checks run afterwards.
+$state->during=static function()use($duplicate,$op,$driver,$clock,$state,&$seen){
+    $nativeBeforeDuplicate=nativeFinancialSnapshot($op);$seen[]=null;
     $held=$op->fresh();$claim=$held->managementAttempt()?->facts;$calls=count($state->calls);$after=$duplicate->run($op->id,$driver);$kept=$after->managementAttempt()?->facts;
-    same([$claim?->token->attemptId,true,$held->transition_revision,$calls],[$kept?->token->attemptId,$kept?->claiming($clock->now()),$after->transition_revision,count($state->calls)],'Duplicate delivery preserves winning claim and sends nothing');
-    same($nativeBeforeDuplicate,nativeFinancialSnapshot($op),'Duplicate management worker preserves native/financial state');
+    $seen=[[[$claim?->token->attemptId,true,$held->transition_revision,$calls,$nativeBeforeDuplicate],
+        [$kept?->token->attemptId,$kept?->claiming($clock->now()),$after->transition_revision,count($state->calls),nativeFinancialSnapshot($op)]]];
 };same('succeeded',$management->run($op->id,$driver)->state,'Winning worker completes one write');
+same(1,count($seen),'The duplicate delivery runs once, while the winning claim is live');
+same($seen[0][0]??'expected values',$seen[0][1]??'hook did not finish','Duplicate delivery preserves the winning claim, sends nothing and leaves native/financial state unchanged');
 [$d,$driver]=$holding(placeholderComFixtureName('manage-free-privacy-placeholder.com'));$freeEnabled=true;$freeCalls=[];
 $free=new class($driver->capabilities()->binding,static function($origin,$command,$parameters,$timeout)use(&$freeEnabled,&$freeCalls){$freeCalls[]=$command;if($command==='toggle'){$freeEnabled=$parameters['enabled'];}return $freeEnabled?'1':'0';}) extends \Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol {
     public function capabilities(): \Paymenter\Extensions\Servers\Domains\Data\Capabilities { return new \Paymenter\Extensions\Servers\Domains\Data\Capabilities($this->binding,['privacy'=>new \Paymenter\Extensions\Servers\Domains\Data\Capability(\Paymenter\Extensions\Servers\Domains\Data\Support::Supported)],\Paymenter\Extensions\Servers\Domains\Data\PrivacyMode::Free); }

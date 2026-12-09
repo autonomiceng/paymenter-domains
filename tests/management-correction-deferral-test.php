@@ -92,4 +92,20 @@ if($failure){throw $failure;}
 same([get_object_vars(RenewalAttempt::of($op->fresh())->attempt()->token)],$sentOn,'The deferral checks ran inside the send of the attempt the renewal keeps');
 same(true,$checked,'The deferral checks ran during the sealed send');
 same('pending',$sent->state,'The sealed renewal goes on to its own reply');
-$nativeSuccessful=true;echo "Registration correction defers behind a sealed renewal; an untouched paid renewal lets it through.\n";
+
+// A renewal sent with its reply lost stays unresolved, so the correction keeps waiting and a direct request is refused.
+[$op,$d,$b]=$makeRenewal(placeholderComFixtureName('correction-lost-renewal-placeholder.com'));
+$original=$d->operations()->where('action','register')->sole();
+[$engine,$writer]=$compose($b);$writes=$state->writes;$state->lost=true;
+try{checkedAttempt([1,'uncertain'],fn()=>$engine->run($op->id,$writer),fn(Operation $done)=>[$state->writes-$writes,$done->state],'The renewal is sent once and its reply is lost');}
+finally{$state->lost=false;}
+$rows=$snapshot($d);$money=nativeFinancialSnapshot($original);$wires=$calls;
+for($round=0;$round<3;$round++){
+    Cache::flush();
+    same(null,CorrectionWork::produce($d,$management,$manage($b)),'A correction waits for the unresolved renewal without failing its job');
+}
+commerceReject(fn()=>$management->request($user,$d->id,'nameservers',['nameservers'=>$original->payload['nameservers']],
+    hash('sha256','direct-correction-after-lost-reply'),$manage($b),correction:$original->operation_key));
+same([$rows,$money,$wires,'uncertain'],[$snapshot($d),nativeFinancialSnapshot($original),$calls,$op->fresh()->state],
+    'Deferral and the refused request keep every request row, the money, the unresolved renewal and make no management call');
+$nativeSuccessful=true;echo "Registration correction defers behind a sealed or lost-reply renewal; an untouched paid renewal lets it through.\n";
