@@ -1,6 +1,7 @@
 <?php
 // Synthetic Enom 444f31c transfer inputs/dispatch scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/operation-row.php';
 require_once __DIR__.'/stored-waits.php';
 require dirname(__DIR__).'/native-app.php';
 require __DIR__.'/commerce.php';
@@ -62,11 +63,11 @@ $historicalTransfer = static function(string $name,int $i)use($user,$native,$pri
         $domain=Paymenter\Extensions\Servers\Domains\Services\DomainReservations::reserve(['service_id'=>$service->id,'user_id'=>$user->id,'domain'=>$name,
             'server_id'=>$t->server_id,'registrar_key'=>$t->registrar_key,'account_fingerprint'=>$t->account_fingerprint,'authority_generation'=>1,
             'status'=>'transfer_pending','snapshot'=>['checkout'=>$checkout],'renewal_policy'=>$snapshot($renew)],[$t->tld]);
-        $op=Operation::create(['domain_id'=>$domain->id,'service_id'=>$service->id,'server_id'=>$t->server_id,'registrar_key'=>$t->registrar_key,
-            'account_fingerprint'=>$t->account_fingerprint,'authority_generation'=>1,'invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'operation_key'=>'invoice-item:'.$item->id,
-            'action'=>'transfer','term'=>1,'funding_basis'=>'paid_invoice',...StoredWait::seed('payment'),'amount'=>$decimal($price->retail),'currency'=>'USD',
+        $op=Operation::create(operationRow(['domain_id'=>$domain->id,'service_id'=>$service->id,'server_id'=>$t->server_id,'registrar_key'=>$t->registrar_key,
+            'account_fingerprint'=>$t->account_fingerprint,'authority_generation'=>1,'operation_key'=>'invoice-item:'.$item->id,
+            'action'=>'transfer','term'=>1,'funding_basis'=>'paid_invoice',...StoredWait::seed('payment'),
             'policy'=>['checkout'=>$checkout,'price'=>$snapshot($price),'seller_revision'=>1],'cost'=>['estimated'=>$price->wholesale,'currency'=>'USD','unit'=>'term_total'],
-            'payload'=>Paymenter\Extensions\Servers\Domains\Services\ContactSetup::capture($user,$t)]);
+            'payload'=>Paymenter\Extensions\Servers\Domains\Services\ContactSetup::capture($user,$t)],$item));
         InvoiceBinding::requireIdentity($op,$domain,$service,$invoice,$item);return $op;
     });
 };

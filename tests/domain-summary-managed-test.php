@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/adoption-confirm.php';
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,7 @@ same(null,$r->one($staff,$d->id,$now),'Foreign ledger locator is refused');
 // The batched list preserves acquisition states without per-row capability reads.
 foreach(['transfer_pending'=>['domain.transfer','>Pending transfer<','info'],'cancelled'=>['domain.cancelled','>Cancelled<','muted']] as $status=>[$key,$copy,$tone]){DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$status]);$entry=$r->one($owner,$d->id,$now+62);$list=view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$entry],1,25)])->render();expect(in_array($key,$entry->stateKeys,true)&&str_contains($list,$copy),'List preserves '.$status);same($tone,\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::summary($entry)['tone'],'D3 managed state tone '.$status);expect(str_contains($list,'domains-tone-'.$tone),'D3 managed list tone '.$status);}
 DB::table('domains_domains')->where('id',$d->id)->update(['status'=>'registration_pending']);
-$acq=Paymenter\Extensions\Servers\Domains\Models\Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'summary-acquisition','action'=>'register','currency'=>'USD','amount'=>'14.00',...StoredWait::seed('payment')]);
+$acq=Paymenter\Extensions\Servers\Domains\Models\Operation::create(operationRow(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'summary-acquisition','action'=>'register',...StoredWait::seed('payment')]));
 foreach([[StoredWait::seed('payment'),'domain.awaiting_payment','>Awaiting payment<','info'],[['state'=>'held'],'domain.processing','>Under review<','info'],[['state'=>'uncertain'],'domain.processing','>Pending registration<','info']] as [$row,$key,$copy,$tone]){$state=$row['state'];DB::table('domains_operations')->where('id',$acq->id)->update($row);$entry=$r->one($owner,$d->id,$now+62);$list=view('domains::index',['domains'=>new Illuminate\Pagination\LengthAwarePaginator([$entry],1,25)])->render();expect(in_array($key,$entry->stateKeys,true)&&str_contains($list,$copy),'List preserves '.$state);same($tone,\Paymenter\Extensions\Servers\Domains\Presentation\StatusPill::summary($entry)['tone'],'D3 acquisition tone '.$state);expect(str_contains($list,'domains-tone-'.$tone),'D3 acquisition list tone '.$state);}
 // A cancelled service never offers to take payment, on the list as on the page.
 $serviceStatus=DB::table('services')->where('id',$d->service_id)->value('status');DB::table('domains_operations')->where('id',$acq->id)->update(StoredWait::seed('payment'));DB::table('services')->where('id',$d->service_id)->update(['status'=>'cancelled']);

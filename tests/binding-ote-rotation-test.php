@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/binding-local.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 use App\Models\Server;
@@ -45,9 +46,9 @@ foreach ([30 => true, 31 => false] as $id => $upgradeFirst) {
     $retained = Server::findOrFail($id)->settings()->where('key', NameSiloSandbox::KEY)->sole()->getRawOriginal();
     $domain = DomainReservations::reserve(['domain' => placeholderComFixtureName('rotation-'.$id.'-placeholder.com'), 'service_id' => $id, 'user_id' => $id,
         'status' => 'pending', 'server_id' => $id, 'registrar_key' => 'namesilo', 'account_fingerprint' => $binding->fingerprint], ['com']);
-    $op = Operation::create(['domain_id' => $domain->id, 'service_id' => $id, 'authority_generation' => 1,
+    $op = Operation::create(operationRow(['domain_id' => $domain->id, 'service_id' => $id, 'authority_generation' => 1,
         'server_id' => $id, 'registrar_key' => 'namesilo', 'account_fingerprint' => $binding->fingerprint,
-        'operation_key' => 'ote:rotation:'.$id, 'action' => 'register', 'state' => 'held', 'currency' => 'USD']);
+        'operation_key' => 'ote:rotation:'.$id, 'action' => 'register', 'state' => 'held']));
     $holding = $domain->fresh()->getRawOriginal(); $operation = $op->fresh()->getRawOriginal();
     $usage->reserve($binding, new Money('1.25', 'USD'));
     $counters = $usage->usage($binding);

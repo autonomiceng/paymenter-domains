@@ -4,6 +4,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 require __DIR__.'/native-app.php';
+require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/namesilo-enrollment-wire.php';
 require __DIR__.'/Support/staff-tlds.php';
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
@@ -55,10 +56,10 @@ $account=Account::where('server_id',$server->id)->sole();$binding=AccountBinding
 $domain=Domain::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
     'service_id'=>701,'user_id'=>$staff->id,'domain'=>'example.com','sld'=>'example','tld'=>'com','status'=>'active',
     'provenance'=>'purchased','provider_expires_at'=>'2027-01-01','snapshot'=>['history'=>'synthetic holding']]);
-$operation=Operation::create(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
+$operation=Operation::create(\operationRow(['server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
     'domain_id'=>$domain->id,'service_id'=>701,'authority_generation'=>1,'operation_key'=>'retained-held-request',
-    'action'=>'renew','currency'=>'USD','amount'=>'12.00','state'=>'held','safe_code'=>'staff_review',
-    'policy'=>[]]);
+    'action'=>'renew','state'=>'held','safe_code'=>'staff_review',
+    'policy'=>[]]));
 $retained=[$account->fresh()->getRawOriginal(),$domain->fresh()->getRawOriginal(),$operation->fresh()->getRawOriginal()];
 $history=Review::historyRows($server);$sandboxRow=$server->settings()->where('key',NameSiloSandbox::KEY)->sole()->getRawOriginal();
 same(1,$GLOBALS['enrollmentCalls'],'Legacy enrollment used the socket-free authentication fixture');

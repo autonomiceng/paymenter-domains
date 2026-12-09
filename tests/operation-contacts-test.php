@@ -1,6 +1,7 @@
 <?php
 // Synthetic slice18/19 integration; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 $fixtureReadyRegistration = true;
 require __DIR__.'/Support/operation-fixture.php';
@@ -82,10 +83,10 @@ $role = Role::create(['name' => 'Synthetic contact manager', 'permissions' => ['
 $staff = commerceUser(); $staff->update(['role_id' => $role->id]);
 $base = $new(placeholderComFixtureName('contact-evidence-matrix-placeholder.com'));
 $manageBase = $new(placeholderComFixtureName('contact-close-evidence-matrix-placeholder.com'));
-$management = Operation::create(['domain_id' => $manageBase->domain_id, 'service_id' => $manageBase->service_id, 'server_id' => $manageBase->server_id,
+$management = Operation::create(operationRow(['domain_id' => $manageBase->domain_id, 'service_id' => $manageBase->service_id, 'server_id' => $manageBase->server_id,
     'registrar_key' => $manageBase->registrar_key, 'account_fingerprint' => $manageBase->account_fingerprint, 'authority_generation' => 1,
-    'operation_key' => 'contact-finance-close', 'action' => 'contacts', 'term' => 1, 'currency' => 'USD', 'amount' => '0.00',
-    'state' => 'held', 'safe_code' => 'contact_details_required', 'funding_basis' => 'non_billable_management']);
+    'operation_key' => 'contact-finance-close', 'action' => 'contacts', 'term' => 1,
+    'state' => 'held', 'safe_code' => 'contact_details_required', 'funding_basis' => 'non_billable_management']));
 $inject($base, ['state' => 'held', 'safe_code' => 'contact_details_required']);
 $unsentRefusal = static function (callable $call): void {
     try { $call(); expect(false, 'Expected finance evidence refusal'); }

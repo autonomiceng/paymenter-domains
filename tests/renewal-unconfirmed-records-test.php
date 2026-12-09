@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require __DIR__.'/Support/renewal-execution.php';
 use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -8,14 +9,14 @@ use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, HoldingLocks, 
 
 // Retained sealed requests whose original reply was lost and whose desired record never read back.
 $unknown = static function ($d, string $action, string $basis = 'non_billable_management'): Operation {
-    return Operation::create([
+    return Operation::create(operationRow([
         'domain_id' => $d->id, 'service_id' => $d->service_id, 'server_id' => $d->server_id,
         'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint,
         'authority_generation' => $d->authority_generation, 'action' => $action, 'term' => 1,
         'operation_key' => 'unconfirmed-record:'.$d->id, 'funding_basis' => $basis,
-        'state' => 'uncertain', 'amount' => $basis === 'non_billable_management' ? '0.00' : '1.00', 'currency' => 'USD',
+        'state' => 'uncertain',
         'payload' => [], 'policy' => ['management' => ['generation' => $d->authority_generation, 'input' => []]],
-    ]);
+    ]));
 };
 $failures = [];
 foreach (['dns', 'srv', 'ds_add', 'ds_delete', 'glue_add', 'glue_update', 'glue_delete'] as $action) {

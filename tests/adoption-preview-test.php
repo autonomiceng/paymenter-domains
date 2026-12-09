@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/operation-row.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/adoption-preview.php';
@@ -106,19 +107,19 @@ $count = count($wire->calls); same('expiry_unconfirmed', $reader->preview($targe
 DB::table('domains_domains')->where('id', $pending->id)->update(['renewal_policy' => encrypt(json_encode(['source_expiry' => '2027-10-20']), false)]);
 // Terminal labels never replace negative proof. These uncertain rows exist only in the disposable fixture.
 foreach (['failed', 'succeeded'] as $state) {
-    $op = Operation::create(['domain_id' => $pending->id, 'service_id' => $service->id, 'server_id' => $binding->serverId,
+    $op = Operation::create(operationRow(['domain_id' => $pending->id, 'service_id' => $service->id, 'server_id' => $binding->serverId,
         'registrar_key' => 'enom', 'account_fingerprint' => $binding->fingerprint, 'authority_generation' => 1, 'action' => 'register',
-        'operation_key' => 'synthetic-uncertain-'.$state, 'term' => 1, 'currency' => 'USD', 'amount' => '10.00', 'state' => $state,
-        'policy' => [], 'payload' => []]);
+        'operation_key' => 'synthetic-uncertain-'.$state, 'term' => 1, 'state' => $state,
+        'policy' => [], 'payload' => []]));
     fixturePurchaseAttempt($op, $clock->now());
     $count = count($wire->calls); same('unresolved_debt', $reader->preview($target, $context)->code, 'Unproved terminal label refuses: '.$state); same($count, count($wire->calls), 'Unresolved retained attempt zero wire');
     restoreAcquisitionFixture($op->getRawOriginal());
     DB::table('domains_operations')->where('id', $op->id)->delete();
 }
-$unsent = Operation::create(['domain_id' => $pending->id, 'service_id' => $service->id, 'server_id' => $binding->serverId,
+$unsent = Operation::create(operationRow(['domain_id' => $pending->id, 'service_id' => $service->id, 'server_id' => $binding->serverId,
     'registrar_key' => 'enom', 'account_fingerprint' => $binding->fingerprint, 'authority_generation' => 1, 'action' => 'register',
-    'operation_key' => 'synthetic-proved-unsent', 'term' => 1, 'currency' => 'USD', 'amount' => '10.00', 'state' => 'rejected',
-    'policy' => [], 'payload' => []]);
+    'operation_key' => 'synthetic-proved-unsent', 'term' => 1, 'state' => 'rejected',
+    'policy' => [], 'payload' => []]));
 DB::transaction(fn () => \Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::recordUnsent($unsent, null, $clock->now()));
 same('ready', $reader->preview($target, $context)->code, 'Existing bound definitive-unsent proof may be reviewed without authority');
 $before = count($wire->calls);

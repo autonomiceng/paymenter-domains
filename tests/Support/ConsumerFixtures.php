@@ -17,6 +17,8 @@ use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisition
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings, Runtime};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
+require_once __DIR__.'/operation-row.php';
+
 /**
  * Test fixture adapter for consumer scripts and tests. It is loaded explicitly from the pinned Domains source, never
  * from the extension package or its autoloader. Native keys go in; native keys, opaque references ("holding:<id>",
@@ -178,12 +180,12 @@ final class ConsumerFixtures
                 // A retry returns the request as it is now, which may have moved on since it was seeded.
                 return [(int) $existing->id, $existing->state, $existing->safe_code];
             }
-            return [(int) Operation::create([
+            return [(int) Operation::create(\operationRow([
                 'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'server_id' => $domain->server_id,
                 'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint,
                 'authority_generation' => $domain->authority_generation, 'operation_key' => $key, 'action' => 'transfer',
-                'state' => $state, 'currency' => 'USD', 'safe_code' => $code, 'policy' => ['offline_demo' => true], 'funding_basis' => 'offline_demo',
-            ])->id, $state, $code];
+                'state' => $state, 'safe_code' => $code, 'policy' => ['offline_demo' => true], 'funding_basis' => 'offline_demo',
+            ]))->id, $state, $code];
         });
         return ['request' => 'request:'.$id, 'state' => $state, 'safe_code' => $code];
     }
