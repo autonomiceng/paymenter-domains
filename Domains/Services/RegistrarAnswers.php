@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, PurchaseFinalAnswer, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
 final class RegistrarAnswers
 {
@@ -81,7 +82,7 @@ final class RegistrarAnswers
             $funding = $op->receiptFunding();
             if (array_key_exists('refund', $funding)
                 && (($funding['refund']['to'] ?? null) !== 'original_payment' || ReceiptReturns::malformed($op)
-                    || ReceiptReturns::outstanding(ReceiptReturns::originalRefund($op), $money) === 0)) { return false; }
+                    || ReturnOutcome::of(ReceiptReturns::originalRefund($op), $money)->pending() === 0)) { return false; }
             $attempt ??= PurchaseFinalAnswer::attempt($op, $lock);
             $prior ??= $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null;
         } catch (DecryptException|\JsonException|\DomainException) { return false; }

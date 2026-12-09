@@ -198,7 +198,7 @@ same($before,$credit(),'Confirmed gateway refund leaves account credit alone');
 // A bank can fail a previously succeeded refund. The gateway reclassifies that same return as credit.
 $key=array_key_last(MoneyReceiptGateway::$returns);$sends=MoneyReceiptGateway::$sends;
 MoneyReceiptGateway::$returns[$key]['state']='review';
-$returnState=static fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::allocations($original->fresh())[0][1]['state'];
+$returnState=static fn()=>\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($original->fresh())->active()[0][1]['state'];
 $refunds->creditRejected($original->id);same('review',$returnState(),'Disputed late failure remains visible without another payment');
 $receipt=InvoiceTransaction::where('transaction_id','receipt_synthetic_original')->sole();
 same(PricingRule::minor($original->amount),PricingRule::minor($receipt->refunded_amount),'Confirmed cash is projected on the receipt');
@@ -232,7 +232,7 @@ foreach(['reserved','pending','review'] as $outcome){
     $key=array_key_last(MoneyReceiptGateway::$returns);
     $refunds->creditRejected($waiting->id);same($sends+1,MoneyReceiptGateway::$sends,'Unfinished retries preserve one gateway allocation');same($before,$credit(),'Unfinished allocation cannot create bridge credit');
     MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($waiting->invoice_id),$key);
-    $refunds->creditRejected($waiting->id);same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($waiting->fresh()),'Completed original allocation is recovered');
+    $refunds->creditRejected($waiting->id);same(0,\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($waiting->fresh())->pending(),'Completed original allocation is recovered');
     same(null,$refunds->creditRejected($waiting->id),'Recovered completion returns once');
 }
 // A completed status without its exact native reversal cannot clear the obligation or authorize another credit.
@@ -242,7 +242,7 @@ $refunds->refundHeld($staff,$broken->id,'customer_cancelled');$key=array_key_las
 MoneyReceiptGateway::$returns[$key]['state']='refunded';
 commerceReject(fn()=>$refunds->creditRejected($broken->id));
 MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($broken->invoice_id),$key);
-$refunds->creditRejected($broken->id);same(0,\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::outstanding($broken->fresh()),'Restored native reversal repairs the same allocation');
+$refunds->creditRejected($broken->id);same(0,\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($broken->fresh())->pending(),'Restored native reversal repairs the same allocation');
 same(null,$refunds->creditRejected($broken->id),'Native reversal repair never duplicates money');
 MoneyReceiptGateway::$outcome='refunded';
 echo "Account credit, retry, staff rights, mixed funding and contact disposition passed\n"; $nativeSuccessful=true;

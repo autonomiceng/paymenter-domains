@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 
 use App\Models\User;
-use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting};
+use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
@@ -87,7 +87,7 @@ trait CreditsRejectedRequests
             $returned = ReceiptReturns::release($id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred) { return $returned; }
             $seen->refresh();
-            if (ReceiptReturns::malformed($seen) || ReceiptReturns::outstanding($seen)>0) { return $returned; }
+            if (ReceiptReturns::malformed($seen) || ReturnOutcome::of($seen)->pending()>0) { return $returned; }
         }
         // A staff review is answered now on the full scope; automatic work locks only the order's invoice.
         $decision = ReceiptReturns::close($seen, self::request($seen, $review ? null : self::REJECTED, $review?->actorId),

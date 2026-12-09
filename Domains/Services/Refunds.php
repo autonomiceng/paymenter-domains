@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
-use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting};
+use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
@@ -212,7 +212,7 @@ final readonly class Refunds
         $fresh=$seen->fresh();
         // An unreadable return stays with staff before any allocation arithmetic; release() records a plan's repair itself.
         if (ReceiptReturns::malformed($fresh)) { RefundRepairs::failed((int)$seen->id, $this->clock->now()->getTimestamp()); return null; }
-        if (ReceiptReturns::outstanding($fresh)>0) { return null; }
+        if (ReturnOutcome::of($fresh)->pending()>0) { return null; }
         $decision = ReceiptReturns::close($seen, self::request($seen, self::CLOSED, released: true), function (array $l, array $prepared) use ($seen): ?array {
             $op = $l['operations']->firstWhere('id', $seen->id);
             if (!$op || !UnpaidAcquisitionProof::terminal($op, $l['domain'])) { throw new \DomainException('Closed order proof is unavailable.'); }
@@ -236,7 +236,7 @@ final readonly class Refunds
             $returned = ReceiptReturns::release((int) $seen->id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred) { return $returned; }
             $fresh = $seen->fresh();
-            if (ReceiptReturns::malformed($fresh) || ReceiptReturns::outstanding($fresh) > 0) { return $returned; }
+            if (ReceiptReturns::malformed($fresh) || ReturnOutcome::of($fresh)->pending() > 0) { return $returned; }
         }
         $decision = MoneyDecisions::run(self::request($seen, $review ? null : self::REJECTED, $review?->actorId, true), function (array $l) use ($seen, $review): ?array {
             $review?->check($l); $op = self::departedOperation($l, (int) $seen->id);

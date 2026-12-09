@@ -10,7 +10,7 @@ use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\OwnedDomain, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill, Renewal\BillingCalendar};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\ReturnOutcome, Presentation\OwnedDomain, Presentation\RequestStatus, Presentation\StaffTime, Presentation\StatusPill, Renewal\BillingCalendar};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,Offers,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -49,8 +49,8 @@ final readonly class OwnedDomains
         if (!$op) { return []; }
         $kind=$op->action==='transfer'?'transfer':'registration';
         if($op->state==='rejected'){
-            try{$return=ReceiptReturns::customerSummary($op);$returned=$return&&$return!==ReceiptReturns::REVIEW&&!ReceiptReturns::malformed($op)&&ReceiptReturns::outstanding($op)===0
-                &&InvoiceMoney::project((int)$op->invoice_id)['N']>=0;}
+            try{$status=ReceiptReturns::status($op);$return=($status[0]??'zero')==='zero'?null:ReceiptReturns::words($status); // A zero return has no customer words.
+                $returned=in_array($status[0]??null,['refunded','credited','returned'],true);}
             catch(\Throwable){$return=ReceiptReturns::REVIEW;$returned=false;}
             if($return){return ['state'=>'cancelled','kind'=>$kind,'return'=>$return[1],'returned'=>$returned];}
         }
@@ -59,7 +59,7 @@ final readonly class OwnedDomains
         // Account credit has no return summary, so the page says its recorded amount. Unreadable or blocked invoice money still keeps it in review.
         $credit=null;
         if($approved&&isset($op->funding['refund'])||$late){
-            try{$credit=self::creditUnsafe($op)?null:array_sum(array_map(fn($p)=>PricingRule::minor($p['amount']),ReceiptReturns::effective($op)));}catch(\Throwable){}
+            try{$credit=self::creditUnsafe($op)?null:ReturnOutcome::plans($op)->amount();}catch(\Throwable){}
             if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'return'=>ReceiptReturns::REVIEW[1],'returned'=>false];}
         }
         $added=$credit?['credit'=>ReceiptReturns::credited($credit)]:[];

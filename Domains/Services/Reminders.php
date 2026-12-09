@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\DisputeRecoveries, Money\Returns\ReceiptReturns};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\ReturnOutcome, Money\Returns\DisputeRecoveries, Money\Returns\ReceiptReturns};
 /** Dormant explicit worker. No provider calls, financial mutation, registration or default activation. */
 final readonly class Reminders
 {
@@ -92,9 +92,9 @@ final readonly class Reminders
     {
         $d=$l['domain'];
         foreach($l['operations'] as $op){
-            if(ReceiptReturns::malformed($op)){continue;} // An unreadable return sends no credit notice until staff review it.
+            // An unreadable return or released credit sends no credit notice until staff review it.
             // A closed order can credit more than once, and each credit gets its own notice.
-            try{ReceiptReturns::effective($op);}catch(\DomainException){continue;}
+            if(ReturnOutcome::plans($op)->problem){continue;}
             $plans=[];$credits=[];$removed=[];
             if(isset($op->funding['refund'])){$plans['refund:'.$op->id]=$op->funding['refund'];}
             foreach(array_values($op->funding['late_credits']??[]) as $i=>$late){$plans['refund:'.$op->id.':'.$i]=$late;}

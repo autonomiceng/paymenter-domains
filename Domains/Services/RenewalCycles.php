@@ -15,6 +15,7 @@ use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 /** Explicit internal financial transitions. Native UI/scheduling are separate consumers. */
 final readonly class RenewalCycles
 {
@@ -195,8 +196,7 @@ final readonly class RenewalCycles
         // Account credit alone has no original-payment plan for summary(); unreadable coverage still reads as a check.
         if(ReceiptReturns::malformed($op)){return ReceiptReturns::REVIEW[1];}
         try{$money=InvoiceMoney::project((int)$op->invoice_id);if(InvoiceMoney::returnBlocked($money)){return ReceiptReturns::REVIEW[1];}}catch(\Throwable){return ReceiptReturns::REVIEW[1];}
-        try{$plans=ReceiptReturns::effective($op);}catch(\DomainException){return ReceiptReturns::REVIEW[1];} // An unreadable released credit.
-        $minor = array_sum(array_map(fn($p)=>PricingRule::minor($p['amount']),$plans));
+        try{$minor=ReturnOutcome::plans($op)->amount();}catch(\DomainException){return ReceiptReturns::REVIEW[1];} // An unreadable released credit.
         return $minor > 0 ? RequestStatus::lateCredit(MoneyDisplay::notice(PricingRule::decimal($minor))) : null;
     }
     /** Read-only eligibility proof, independent of expiry. Writes require the current locked ledger. */

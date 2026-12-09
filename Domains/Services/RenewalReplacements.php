@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns,RefundPayment};
 /** Explicit replacement authority for an exactly refunded unsent renewal. No new invoice or send here. */
 final class RenewalReplacements
@@ -81,10 +82,9 @@ final class RenewalReplacements
     /** A returned receipt is no longer spendable funding. Prove only the exact replacement settlement. */
     private static function returnSettled(Operation $op,array $l,array $refund): bool
     {
-        [$invoice,$item]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);
-        $bridge=($refund['to']??null)==='account_credit'?PricingRule::minor($refund['amount']):ReceiptReturns::bridge($refund);
-        if($invoice->status!=='paid'||$bridge===null||!empty($op->funding['late_credits'])
-            ||($bridge>0&&!ReceiptReturns::ownsCredits($invoice,[$refund['credit_id']??null],$l['credit']??null))){return false;}
+        [$invoice,$item]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);$plans=ReturnOutcome::plans($op);
+        if($invoice->status!=='paid'||$plans->problem||!empty($op->funding['late_credits'])
+            ||(($bridge=$plans->local())>0&&!ReceiptReturns::ownsCredits($invoice,[$refund['credit_id']??null],$l['credit']??null))){return false;}
         $rows=$l['transactions']->where('invoice_id',$invoice->id);
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
         $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
@@ -98,10 +98,10 @@ final class RenewalReplacements
             'invoice_total_minor'=>0,'succeeded_net_minor'=>$total,'payments'=>[]];
         foreach($money['receipts'] as $id=>$receipt){$proof['payments'][]=['id'=>(int)$id,'amount_minor'=>$receipt['gross']];}
         foreach($proof as $key=>$value){if(($refund[$key]??null)!==$value){return false;}}
-        // The money record verifies the exact receipt, allocation amount and matched reversal.
-        $credited=[];
-        foreach($refund['allocations']??[] as $a){
-            $entry=InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key']);
+        // The money record verifies the exact receipt, allocation amount and matched reversal. A released share is no exact return.
+        $outcome=ReturnOutcome::of($op,$money);$credited=[];
+        if($outcome->problem||count($outcome->active())!==count($refund['allocations']??[])){return false;}
+        foreach($outcome->active() as [$a,$entry]){
             $receipt=$money['receipts'][$a['transaction_id']];
             if(!in_array($entry['state']??null,['refunded','credited'],true)||$receipt['gross']!==$a['amount_minor']||$receipt['completed']!==$a['amount_minor']
                 ||$rows->whereStrict('transaction_id',$entry['return_key']??$entry['key'])->contains(fn($row)=>(bool)$row->is_credit_transaction!==($entry['state']==='credited'))){return false;}

@@ -8,7 +8,7 @@ require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::c
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 
 // Account credit has finished even when an old action reaches the exception handler again.
 $op=$held('staff-completed-credit-placeholder.com');
@@ -29,12 +29,12 @@ $op=$held('staff-completed-gateway-placeholder.com');
 DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'receipt_completed_warning']);
 MoneyReceiptGateway::$lost=false;MoneyReceiptGateway::$outcome='pending';
 $run($op,'refund');
-expect(ReceiptReturns::outstanding($op->fresh())>0,'The gateway return is unfinished');
+expect(ReturnOutcome::of($op->fresh())->pending()>0,'The gateway return is unfinished');
 same('Cancelled, refund not finished',OperationActions::refundPending($op->fresh(),'guard_refused')?->getTitle(),'A pending gateway return keeps its warning');
 $key=array_key_last(MoneyReceiptGateway::$returns);$sends=MoneyReceiptGateway::$sends;
 MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($op->invoice_id),$key);
 app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id);
-same(0,ReceiptReturns::outstanding($op->fresh()),'The gateway return finished');
+same(0,ReturnOutcome::of($op->fresh())->pending(),'The gateway return finished');
 same(null,OperationActions::refundPending($op->fresh(),'guard_refused'),'A completed gateway return needs no retry warning');
 same($sends,MoneyReceiptGateway::$sends,'Completion reuses the same return');
 echo "Completed refunds do not show an unfinished refund warning.\n";

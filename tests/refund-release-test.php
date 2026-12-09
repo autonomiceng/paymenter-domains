@@ -83,7 +83,7 @@ foreach(['credited','refunded'] as $outcome){$case('refund destination '.$outcom
     $op=$makeTen('destination-'.$outcome);$a=$reserve($op);
     if($outcome==='credited'){MoneyReceiptGateway::credit(Invoice::findOrFail($op->invoice_id),$a['key']);}
     $refunds->creditRejected($op->id);$saved=$op->fresh();
-    $equal(0,ReceiptReturns::outstanding($saved),'Destination is checked after the allocation completes');
+    $equal(0,\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($saved)->pending(),'Destination is checked after the allocation completes');
     $equal($outcome==='credited'?'Credit added':'Refunded',ReceiptReturns::summary($saved)[0]??null,'The recorded outcome follows the completed allocation: '.$outcome);
 });}
 $case('same key resend',function()use($make,$refunds,$staff,$equal,$balance):void{
@@ -92,7 +92,7 @@ $case('same key resend',function()use($make,$refunds,$staff,$equal,$balance):voi
     $equal(false,isset($op->fresh()->funding['refund']),'A crash before the gateway reserves rolls the whole close back');
     $refunds->creditRejected($op->id);$a=$op->fresh()->funding['refund']['allocations'][0];
     $equal([[$a['key'],$a['amount_minor']],[$a['key'],$a['amount_minor']]],array_slice(ReleaseGateway::$attempts,-2),'Resend uses the same key and amount');
-    $equal(0,ReceiptReturns::outstanding($op->fresh()),'Resent allocation completes');
+    $equal(0,\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($op->fresh())->pending(),'Resent allocation completes');
     $equal($before,$balance(),'Resend creates no local credit');
 });
 $case('saved reservation with no gateway row',function()use($make,$reserve,$refunds,$equal,$repaired):void{
@@ -106,7 +106,7 @@ $case('replaced refund id',function()use($make,$refunds,$staff,$equal,$repaired)
     $a=$op->fresh()->funding['refund']['allocations'][0];MoneyReceiptGateway::$returns[$a['key']]['refund_id']='synthetic-outside-refund';
     MoneyReceiptGateway::complete(Invoice::findOrFail($op->invoice_id),$a['key']);try{$refunds->creditRejected($op->id);}catch(DomainException){}
     $native=InvoiceTransaction::findOrFail($a['transaction_id'])->refunded_amount;
-    $equal([$op->amount,0,'Refunded',false],[$native,ReceiptReturns::outstanding($op->fresh()),ReceiptReturns::summary($op->fresh())[0]??null,$repaired($op)],
+    $equal([$op->amount,0,'Refunded',false],[$native,\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($op->fresh())->pending(),ReceiptReturns::summary($op->fresh())[0]??null,$repaired($op)],
         'The owner ledger and its one native reversal finish the return and its repair after the refund ID changes');
 });
 // Release postings are money decisions on the order's invoice: contention retries once, then queues the order with no repair.
@@ -200,7 +200,7 @@ $case('released receipt coverage',function()use($make,$pending,$void,$poll,$obse
     $prefix['on']=true;try{$poll($op);}finally{$prefix['on']=false;}$saved=$op->fresh();$r=$saved->funding['released'][$a['key']];
     $equal($prefix['begins'],$prefix['takes'],'Each release transaction takes the holding locks once');
     $equal([$minor,$before+$minor,$sends],[$r['credit_minor'],$balance(),MoneyReceiptGateway::$sends],'Release pays only the remaining share without a new card return');
-    $equal([0,0],[ReceiptReturns::outstanding($saved),ReceiptReturns::completedMinor($saved,InvoiceMoney::project((int)$op->invoice_id))],'Release is terminal without a native reversal');
+    $equal([0,0],[\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($saved)->pending(),\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($saved)->completed()],'Release is terminal without a native reversal');
     $equal('Credit added',ReceiptReturns::summary($saved)[0]??null,'Summary identifies released account credit');
     $equal([$a['transaction_id']=>$minor],RefundPayment::lateCredited($saved),'Coverage excludes lost amount');
     $equal($minor,ReceiptReversals::forInvoice(Invoice::findOrFail($op->invoice_id))[0]['domains_credited_minor'],'Staff reversal attributes actual credit to its receipt');

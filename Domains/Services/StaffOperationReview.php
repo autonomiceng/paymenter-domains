@@ -10,6 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, ProfileAttempt, PurchaseFinalAnswer, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 /** One-use, actor/action/domain-bound review. All mutation checks run under the writer's locks. */
 final class StaffOperationReview
@@ -60,7 +61,7 @@ final class StaffOperationReview
         // Credit eligibility reads the locked ledger.
         if($this->action==='credit'&&$op&&isset($op->funding['refund'])&&!ReceiptReturns::malformed($op)){
             $money=InvoiceMoney::load($l,(int)$op->invoice_id);
-            if(ReceiptReturns::outstanding($op,$money)>0){throw new StaffReviewRefused('A payment return is still processing. Check its progress before retrying.');}
+            if(ReturnOutcome::of($op,$money)->pending()>0){throw new StaffReviewRefused('A payment return is still processing. Check its progress before retrying.');}
             if(ReceiptReturns::remainingLine($op,$money)===0){throw new StaffReviewRefused('This payment has already been returned. No further action is needed.');}
         }
         StaffReason::require($this->reason);

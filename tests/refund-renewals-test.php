@@ -258,7 +258,7 @@ same([],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Return
 // Completion can precede Domains observing the positive receipt and its matching negative native row.
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_later']);
 MoneyReceiptGateway::automatic($bill,'receipt_later',50);
-$refunds->creditRejected($card->id);same(2,count(\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::allocations($card->fresh())),'Already-completed automatic return is adopted even with zero net funding');
+$refunds->creditRejected($card->id);same(2,count(\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($card->fresh())->active()),'Already-completed automatic return is adopted even with zero net funding');
 same(null,$refunds->creditRejected($card->id),'Later automatic return is once-only');
 same($before,$credit(),'Gateway returns cannot also mint account credit');same(2,MoneyReceiptGateway::$sends,'Only the gateway produces two automatic returns');
 // Mixed late money cannot credit the capable receipt while its automatic handoff is pending.

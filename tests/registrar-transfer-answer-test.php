@@ -327,7 +327,7 @@ foreach ([false, true] as $gatewayAccepted) {
     $funding = $interrupted->fresh()->funding;
     $index = $gatewayAccepted ? 1 : 0;
     $allocation = $funding['refund']['allocations'][$index] ?? null;
-    $state = static fn () => isset($interrupted->fresh()->funding['refund']) ? \Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::allocations($interrupted->fresh())[$index][1]['state'] : null;
+    $state = static fn () => isset($interrupted->fresh()->funding['refund']) ? \Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($interrupted->fresh())->active()[$index][1]['state'] : null;
     same($gatewayAccepted ? 'pending' : null, $state(), 'An accepted close keeps its owner return; an interrupted close keeps nothing');
     $revision = OperationAttempts::attempt($sealed->token)->purchaseEvidence->revision;
     same(Transition::Applied, $writer->mergePurchaseEvidence($read, $originalAttempt,

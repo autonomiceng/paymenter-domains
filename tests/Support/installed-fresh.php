@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
-use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,NativeCatalogue,OperationClaims,PricingRule,Refunds};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 
@@ -157,11 +157,11 @@ function assertInstalledPartialReturn(Operation $op): void
 {
     $plan = $op->funding['refund'];
     same(100, $plan['bridge_minor'], 'The non-gateway receipt becomes account credit');
-    $money = null; [[, $settled], [, $pending]] = ReceiptReturns::allocations($op, $money);
+    $money = null; [[, $settled], [, $pending]] = ReturnOutcome::of($op, $money)->active();
     same(['refunded','pending'], [$settled['state'], $pending['state']], 'One gateway share reversed and one still outstanding');
-    same(PricingRule::minor($op->amount)-300, ReceiptReturns::outstanding($op), 'The exact pending share remains reserved');
+    same(PricingRule::minor($op->amount)-300, ReturnOutcome::of($op)->pending(), 'The exact pending share remains reserved');
     $reversal = App\Models\InvoiceTransaction::where('invoice_id', $op->invoice_id)->whereKey($plan['allocations'][0]['transaction_id'])->sole();
-    same([200, 200], [ReceiptReturns::completedMinor($op, $money), PricingRule::minor((string) $reversal->refunded_amount)], 'One exact signed native reversal backs the gateway result');
+    same([200, 200], [ReturnOutcome::of($op, $money)->completed(), PricingRule::minor((string) $reversal->refunded_amount)], 'One exact signed native reversal backs the gateway result');
 }
 
 function verifyInstalledFreshRetention(string $receipt): void

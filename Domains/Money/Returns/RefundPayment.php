@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\{Models\Operation, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, InvoiceBinding, InvoiceMoney, OperationFailure, OperationRefused, PricingRule, PrivacyRetirement, RefundProof, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
+use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPrivacy;
 /** Exact issued line and complete signed native funding, under HoldingLocks. No lifecycle/price inference. */
@@ -76,9 +77,7 @@ final class RefundPayment
         foreach ($ops as $row) {
             // An unreadable retained return stays with staff before its coverage is read.
             if (ReceiptReturns::malformed($row)) { throw new OperationRefused(OperationFailure::PaymentReview,'Payment return history is invalid. Review the invoice and credit history before retrying.'); }
-            foreach (ReceiptReturns::effective($row) as $credit) {
-                foreach ($credit['payments'] as $payment) { $done[$payment['id']] = ($done[$payment['id']] ?? 0) + $payment['amount_minor']; }
-            }
+            foreach (ReturnOutcome::plans($row)->covered() as $id => $minor) { $done[$id] = ($done[$id] ?? 0) + $minor; }
         }
         return $done;
     }
