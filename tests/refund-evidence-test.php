@@ -19,7 +19,7 @@ $prove=static function($row) { return DB::transaction(static function()use($row)
 same($op->amount,$prove($op)['amount'],'Positive exact native line before refusal matrix');
 $cases=[];
 foreach (['actual','execution','refund','order_candidates'] as $key) { $cases['cost '.$key]=static fn($row)=>$row->update(['cost'=>[...($row->cost??[]),$key=>null]]); }
-foreach (['unknown','refund','refund_authorization'] as $key) { $cases['funding '.$key]=static fn($row)=>$row->update(['funding'=>[$key=>null]]); }
+foreach (['unknown'=>'unknown-record','refund'=>'return-cleared','refund_authorization'=>'authorization-cleared'] as $key=>$fault) { $cases['funding '.$key]=static fn($row)=>$row->update(MoneyFacts::changes($row,$fault)); }
 $cases['policy null dispatch']=static fn($row)=>$row->update(['policy'=>[...$row->policy,'dispatch_attempted_at'=>null]]);
 $cases['provider order']=static fn($row)=>$row->update(['provider_order_id'=>'9003']);
 foreach(['pending','uncertain','succeeded','queued'] as $stateName){ $cases['state '.$stateName]=static fn($row)=>$row->update(['state'=>$stateName]); }
@@ -77,7 +77,7 @@ expect(array_diff($paid,$page)===[],'Twenty-five earlier unproven complimentary 
 expect(array_search($eligible->id,$page,true)<array_search($unproven[0],$page,true),'Paid returns run before complimentary closures');
 $credit=Credit::sum('amount');
 foreach($page as $id){$row=Operation::find($id);if($row&&RefundCandidates::automatic($row)){try{$refunds->creditRejected((int)$id);}catch(DomainException){}}}
-expect(isset($eligible->fresh()->funding['refund'])&&PricingRule::minor((string)Credit::sum('amount'))===PricingRule::minor((string)$credit)+PricingRule::minor($eligible->amount),'The paid return is credited in the same turn');
+expect(MoneyFacts::returnOf($eligible->fresh())!==null&&PricingRule::minor((string)Credit::sum('amount'))===PricingRule::minor((string)$credit)+PricingRule::minor($eligible->amount),'The paid return is credited in the same turn');
 same($retained[0],$held()[0],'Unproven complimentary refusals stay unchanged');
 foreach($unproven as $id){$row=Operation::findOrFail($id);expect(!RefundCandidates::automatic($row),'Unproven complimentary refusal stays out of native refund locks');commerceReject(fn()=>$refunds->creditRejected($id));}
 same($retained[0],$held()[0],'Direct credit still refuses unproven complimentary refusals');

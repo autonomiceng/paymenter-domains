@@ -60,7 +60,7 @@ foreach([0,1]as$i){
     $action->setup($r,$d->id);$after=$op->fresh();expect(isset($after->policy['owner_setup']),'Setup without a privacy choice saves after refusal');
     same(false,$after->payload['privacy'],'Setup without privacy preserves the stored choice');
     same($exact,$after->payload['epp'],'Setup preserves code');same($before->policy['paid_at'],$after->policy['paid_at'],'Setup preserves paid clock');
-    same($before->payload['contacts'],$after->payload['contacts'],'Setup preserves contacts');same($before->funding,$after->funding,'Setup grants no funding');
+    same($before->payload['contacts'],$after->payload['contacts'],'Setup preserves contacts');same(MoneyFacts::evidence($before),MoneyFacts::evidence($after),'Setup grants no funding');
     commerceReject(fn()=>operationWrite($after->fresh(),['payload'=>[...$after->payload,'privacy'=>!$after->payload['privacy']]]));
     commerceReject(fn()=>$setup->save($user,$d->id,['nameservers'=>['ns3.example.com','ns4.example.com'],'privacy'=>false]));
     $r=$req($d,'code',['transfer_code'=>'replacement']);$action->code($r,$d->id);same('replacement',$op->fresh()->payload['epp'],'Setup freeze permits separate code correction');

@@ -57,10 +57,10 @@ $op = Operation::create(['domain_id' => $original->id, 'service_id' => $original
     'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => $accounts[1]['account_fingerprint'],
     'authority_generation' => 1, 'operation_key' => 'terminal:register', 'action' => 'register', 'state' => 'rejected', 'currency' => 'USD']);
 $reject(static fn () => DomainReservations::releaseTerminal('x.test')); // missing proof
-$op->update(['funding' => ['refund' => ['to' => 'account_credit']]]);
+MoneyFacts::retain($op, MoneyFacts::credit(null, []));
 $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
 same('x.test', $original->fresh()->reservation_name, 'A credit marker cannot release the name');
-DB::table('domains_operations')->where('id', $op->id)->update(['funding' => null]);
+MoneyFacts::restore($op, null);
 $op->refresh();
 $record = static function (Operation $op): void {
     DB::transaction(static fn () => OperationTerminalProof::recordUnsent(
@@ -90,7 +90,7 @@ $original->refresh();
 // Paid registrations retain the name until committed account credit, even with unsent proof.
 $reject(static fn () => DomainReservations::releaseTerminal('x.test'));
 // Synthetic marker only: native refund/staff suites verify the actual once-only credit writer.
-$op->update(['funding'=>['refund'=>['to'=>'account_credit']]]);
+MoneyFacts::retain($op,MoneyFacts::credit(null,[]));
 // A checkout failure restores both terminal reservation and native writes.
 try {
     DB::transaction(static function () use ($make): void {

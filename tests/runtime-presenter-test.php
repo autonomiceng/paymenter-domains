@@ -127,7 +127,7 @@ DB::transaction(fn()=>\App\Helpers\ExtensionHelper::addPayment($op->invoice_id,n
 $refunds=app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);$account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
 \Illuminate\Support\Facades\Cache::flush();$refunds->creditRetired($account);$refunds->creditRetired($account);$op=$op->fresh();
 same(['rejected','cancelled',$before+\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)$op->amount),1],
-    [$op->state,DB::table('invoices')->where('id',$op->invoice_id)->value('status'),$credit(),count($op->funding['late_credits']??[])],'The late payment returns once as account credit and the order stays closed');
+    [$op->state,DB::table('invoices')->where('id',$op->invoice_id)->value('status'),$credit(),count(MoneyFacts::lateReturns($op))],'The late payment returns once as account credit and the order stays closed');
 try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-placeholder.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}
 $removed=DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$user->id],'names'=>['consumer-placeholder.com']]));
 same([1,1,[]],[$removed['holdings'],$removed['requests'],Fixtures::inspect(['names'=>['consumer-placeholder.com']])['holdings']],'Cleanup removes the fixture holding and its request');

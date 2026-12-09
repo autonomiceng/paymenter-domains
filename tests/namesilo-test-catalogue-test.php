@@ -271,7 +271,7 @@ $reviewOrder('credit');
 app(Refunds::class)->creditRejected($op->id);
 $op->refresh();
 same(['rejected', $creditActor->id, true, PricingRule::minor($op->amount), $beforeGate], [$op->state,
-    $op->funding['refund']['actor_id'] ?? null, OperationTerminalProof::safe($op, $op->domain),
+    \MoneyFacts::actorOf($op), OperationTerminalProof::safe($op, $op->domain),
     $credit() - $beforeCredit, $GLOBALS['nsCatalogueCalls']], 'The reviewed cancel and credit retry return payment once');
 config([$config => true]);
 

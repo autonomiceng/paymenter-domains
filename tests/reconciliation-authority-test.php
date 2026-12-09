@@ -60,7 +60,7 @@ same(null, $op->fresh()->domain->provider_expires_at, 'No partial anchor after p
 // A request whose attempt ledger is missing gives no registrar-read authority.
 [$op] = $prepare(placeholderComFixtureName('legacy-adoption-refused-placeholder.com'), 'captured', refreshCatalogue: false);
 restoreAcquisitionFixture([...$op->getRawOriginal(),
-    'funding' => Crypt::encryptString(json_encode($op->funding, JSON_THROW_ON_ERROR))]);
+    'funding' => MoneyFacts::inlined($op)]);
 $clock->instant = $clock->now()->modify('+1 second');
 $result = $reconcile->run($op->id);
 same([], $observation->calls, 'A refused adoption grants no registrar read');

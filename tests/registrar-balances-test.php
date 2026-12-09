@@ -58,7 +58,7 @@ $renew=static function(Domain $d,?string $state=null,array $extra=[])use($user):
     $op = Operation::create([...$d->only(['server_id','registrar_key','account_fingerprint','service_id','authority_generation']),
         'domain_id'=>$d->id,'operation_key'=>'balance-renew-'.$d->id,'action'=>'renew','term'=>1,'currency'=>'USD','amount'=>'10.00',
         'invoice_id'=>$invoice->id,'funding_basis'=>'paid_invoice',...($state===null?StoredWait::seed('payment'):['state'=>$state]),'base_expires_at'=>$d->provider_expires_at,
-        'payload'=>[],'policy'=>[],'funding'=>[],...$extra]);
+        'payload'=>[],'policy'=>[],...MoneyFacts::blank(),...$extra]);
     if (isset($line)) {
         $reservation = RenewalReservation::forOperation($op->refresh(), [
             new RenewalAllocation(PostingSource::Item, (int) $line->id, 1000),

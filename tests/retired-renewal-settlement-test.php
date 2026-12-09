@@ -48,7 +48,7 @@ $gateway = Gateway::create(['extension'=>'AeStripe','name'=>'Offline settlement 
 InvoiceTransaction::create(['invoice_id'=>$pendingInvoice->id, 'amount'=>$pending->amount, 'fee'=>'0.00', 'status'=>'succeeded',
     'gateway_id'=>$gateway->id, 'transaction_id'=>'synthetic_pending_retirement']);
 MoneyReceiptGateway::automatic($pendingInvoice, 'synthetic_pending_retirement', PricingRule::minor($pending->amount), 'pending');
-expect(empty($pending->fresh()->funding['late_credits']), 'The pending gateway return has not been adopted');
+expect(MoneyFacts::lateReturns($pending->fresh())===[], 'The pending gateway return has not been adopted');
 DB::transaction(function() use ($pending, $pendingDomain, $pendingInvoice, $check): void {
     $l = HoldingLocks::take($pendingDomain->fresh()); $money = InvoiceMoney::load($l, (int)$pendingInvoice->id);
     same(0, InvoiceMoney::held($money), 'Gateway reservation leaves no money available for a new payout');
@@ -62,7 +62,7 @@ $check($blocked && $rows() === $before, 'Unobserved pending gateway return block
 if ($blocked) {
     $sends = MoneyReceiptGateway::$sends;
     $refunds->creditRejected($pending->id);
-    same(['excess'], array_column($pending->fresh()->funding['late_credits'][0]['allocations'],'gateway_key'), 'The existing pending return is adopted once');
+    same(['excess'], array_column(MoneyFacts::lateReturns($pending->fresh())[0]['allocations'],'gateway_key'), 'The existing pending return is adopted once');
     same(false, InvoiceMoney::project((int)$pendingInvoice->id)['settled'], 'Adopting the pending return does not complete it');
     commerceReject(fn()=>$billing->invoice($pendingDomain->id, $user));
     MoneyReceiptGateway::complete($pendingInvoice, 'synthetic_pending_retirement:excess');
@@ -109,7 +109,7 @@ DB::transaction(function() use ($lost, $lostDomain, $lostInvoice, $minor, $check
     same([-$minor,true], [$money['pool'],$money['ownerHold']], 'Locked discovery records the loss and holds the owner');
     $check(!RefundPayment::retiredSettled($lost->fresh(), $l), 'Negative pool blocks locked retired settlement');
 });
-same($minor, $lost->fresh()->funding['dispute_holds'][0]['remainder_minor'], 'Spent credit leaves the full loss owed');
+same($minor, MoneyFacts::losses($lost->fresh())[0]['remainder'], 'Spent credit leaves the full loss owed');
 
 // The same owner's separate, exactly settled receipt must also refuse retirement while the hold is open.
 $money = InvoiceMoney::project((int)$creditedInvoice->id);

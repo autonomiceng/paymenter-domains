@@ -209,7 +209,7 @@ same($failOp->invoice_id, $paidProof($failOp)->invoiceId, 'Late lost-response se
 unset(DomainRenewalGateway::$openPayments[$failInvoice->id]);
 commerceReject(fn () => $cycles->retireUnpaid($failOp->id));
 $billing->invoice($failed->id); same($count+1, count(DomainRenewalGateway::$calls), 'Failed charge never automatically retries');
-expect(!str_contains(serialize($failOp->funding), 'private gateway'), 'No exception text retained');
+expect(!str_contains(serialize(MoneyFacts::evidence($failOp)), 'private gateway'), 'No exception text retained');
 
 // Gateway retries get current Domains authority, never an inferred native service reference.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class,$bindings);

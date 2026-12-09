@@ -35,10 +35,10 @@ same(['amount'=>$op->amount,'currency'=>'USD'],$refunds->refundHeld($staff,$op->
 same($before+PricingRule::minor($op->amount),$credit(),'Account credit exact'); $returnedHistory($history,$op);
 same('cancelled',Service::find($op->service_id)->status,'Unsent acquisition cancels only its service');
 same($op->domain->domain,$op->domain->fresh()->reservation_name,'Refund retains name reservation');
-same($staff->id,$op->fresh()->funding['refund']['actor_id'],'Staff audit retained');
+same($staff->id,MoneyFacts::actorOf($op->fresh()),'Staff audit retained');
 same(null,$refunds->refundHeld($staff,$op->id,'customer_cancelled'),'Staff repeated call gives no second credit');
 same(null,$refunds->creditRejected($op->id),'Refund-once marker rechecked');
-commerceReject(fn () => operationWrite($op->fresh(), ['funding'=>[]]));
+commerceReject(fn () => operationWrite($op->fresh(), MoneyFacts::changes($op->fresh(),'evidence-cleared')));
 // Failed credit keeps an authorized rejection, and retry independently checks current funding.
 $retry=$held('refund-retry-placeholder.com'); $before=$credit();
 DB::unprepared("CREATE TRIGGER refuse_credit BEFORE UPDATE ON credits BEGIN SELECT RAISE(ABORT, 'synthetic credit failure'); END");
@@ -46,7 +46,7 @@ try { $refunds->refundHeld($staff,$retry->id,'customer_cancelled'); expect(false
 catch (Illuminate\Database\QueryException) {}
 DB::unprepared('DROP TRIGGER refuse_credit');
 same('rejected',$retry->fresh()->state,'Authorized disposition survives credit failure'); same($before,$credit(),'Failed credit rolls back');
-same(false,array_key_exists('refund',$retry->fresh()->funding),'No marker on failed credit');
+same(false,array_key_exists('refund',MoneyFacts::returnRecords($retry->fresh())),'No marker on failed credit');
 require dirname(__DIR__).'/Domains/routes/owned.php';app('router')->getRoutes()->refreshNameLookups();NativeIntentSchema::install();ObservationSchema::install();$owner=new OwnedDomains($clock,new OwnerPorts());
 $sees=static function(Operation $op)use($owner):array{$d=$owner->present($op->fresh()->domain()->firstOrFail());$notice=DomainPage::notice($d,'https://support.example.com');$expires=DomainPage::expires($d,null,'https://support.example.com');
     return [$d->status,$notice['text'],$notice['action']['label']??null,$expires['missing'],$expires['cause']??null,$expires['fix']['label']??null];};
@@ -57,11 +57,11 @@ $seen=$sees($retry);same(['Cancelled',true,null,false,null,null],[$seen[0],str_c
 // Failure writing the refund marker rolls the credit back in the same transaction.
 $marker=$held('refund-marker-failure-placeholder.com'); $before=$credit(); $failMarker=true;
 Operation::updating(static function($row)use($marker,&$failMarker){
-    if($failMarker && $row->id===$marker->id && array_key_exists('refund',$row->funding??[])){throw new DomainException('Synthetic marker failure');}
+    if($failMarker && $row->id===$marker->id && array_key_exists('refund',MoneyFacts::returnRecords($row))){throw new DomainException('Synthetic marker failure');}
 });
 commerceReject(fn()=>$refunds->refundHeld($staff,$marker->id,'customer_cancelled'));
 same($before,$credit(),'Marker failure rolls credit back'); same('rejected',$marker->fresh()->state,'Decision survives marker failure');
-same(false,array_key_exists('refund',$marker->fresh()->funding),'Marker absent after rollback');
+same(false,array_key_exists('refund',MoneyFacts::returnRecords($marker->fresh())),'Marker absent after rollback');
 $failMarker=false; $refunds->creditRejected($marker->id); same($before+PricingRule::minor($marker->amount),$credit(),'Marker retry credits once');
 // Local callers cannot run a credit under a partially-held/nested transaction.
 $nested=$held('refund-nested-placeholder.com'); DB::beginTransaction();
@@ -121,11 +121,11 @@ foreach([false,true] as $mixedNote){
     if($mixedNote){DB::transaction(fn()=>$bill->items()->create(['quantity'=>1,'price'=>$op->amount,'description'=>'Kept charge']));}
     DB::transaction(fn()=>$bill->adjustmentNotes()->create(['type'=>'credit','amount'=>'-2.00','status'=>'active','description'=>'Invoice discount']));
     $waiver=$line-($mixedNote?100:200); App\Helpers\ExtensionHelper::addPayment($bill,null,($mixedNote?2*$line:PricingRule::minor($bill->fresh()->total))/100); $before=$credit();
-    try{$refunds->refundHeld($staff,$op->id,'customer_cancelled'); $funding=$op->fresh()->funding; $refunds->creditRejected($op->id);
-        $actual[]=[ $credit()-$before,$funding['waiver_minor']??null,PricingRule::minor($bill->adjustmentNotes()->findOrFail($funding['waiver_note'])->amount),PricingRule::minor($bill->fresh()->total),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),$funding===$op->fresh()->funding];
+    try{$refunds->refundHeld($staff,$op->id,'customer_cancelled'); $funding=MoneyFacts::evidence($op->fresh());$waived=MoneyFacts::waiver($op->fresh()); $refunds->creditRejected($op->id);
+        $actual[]=[ $credit()-$before,$waived['minor'],PricingRule::minor($bill->adjustmentNotes()->findOrFail($waived['note'])->amount),PricingRule::minor($bill->fresh()->total),PricingRule::minor($bill->fresh()->remaining),$bill->adjustmentNotes()->count(),$funding===MoneyFacts::evidence($op->fresh())];
         if ($mixedNote) {
             same(['paid','rejected'],[$bill->fresh()->status,$op->fresh()->state],'Actual paid order returns only its rejected line');
-            $note=$bill->adjustmentNotes()->findOrFail($funding['waiver_note']);$retained=$note->getRawOriginal();
+            $note=$bill->adjustmentNotes()->findOrFail($waived['note']);$retained=$note->getRawOriginal();
             commerceReject(fn()=>DB::transaction(fn()=>$note->update(['status'=>'voided'])));
             commerceReject(fn()=>DB::transaction(fn()=>$note->delete()));
             same($retained,$note->fresh()->getRawOriginal(),'Real returned line keeps its retained credit note active');
@@ -152,7 +152,7 @@ foreach (['forward'=>[0,1],'reverse'=>[1,0],'later'=>[0,1],'three'=>[0,1,2]] as 
     $before=$credit();$actual=[];
     foreach($order as $i){
         $op=$ops[$i]->fresh();$op->update(['state'=>'held','safe_code'=>'staff_review']);
-        try{$refunds->refundHeld($staff,$op->id,'customer_cancelled');$refunds->creditRejected($op->id);$actual[$i]=$op->fresh()->funding['waiver_minor']??null;}
+        try{$refunds->refundHeld($staff,$op->id,'customer_cancelled');$refunds->creditRejected($op->id);$actual[$i]=MoneyFacts::waiver($op->fresh())['minor'];}
         catch(DomainException $e){$actual[$i]=$e->getMessage();}
         if($case==='later'&&$i===0){$note('-0.50');}
     }
@@ -190,7 +190,7 @@ $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money rec
 $original=$held('original-payment-refund-placeholder.com');
 DB::table('invoice_transactions')->where('invoice_id',$original->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'receipt_synthetic_original']);
 $before=$credit();try{$refunds->refundHeld($staff,$original->id,'customer_cancelled');expect(false,'Lost refund reply must surface');}catch(RuntimeException){}
-same('original_payment',$original->fresh()->funding['refund']['to'],'Original method plan survives reply loss');
+same('original_payment',MoneyFacts::returnOf($original->fresh())['to'],'Original method plan survives reply loss');
 same($before,$credit(),'Unknown gateway result cannot also issue account credit');
 $refunds->creditRejected($original->id);$refunds->creditRejected($original->id);
 same(1,MoneyReceiptGateway::$sends,'Restart and repeated ticks reuse the one allocation');

@@ -69,7 +69,7 @@ $evidence=static function()use($op):array {
 };
 $closed=$evidence();$serviceClosed=Service::findOrFail($op->service_id)->getRawOriginal();$clock->instant=$clock->now()->modify('+1 minute');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());$runtime->tick();
 same($serviceClosed,Service::findOrFail($op->service_id)->getRawOriginal(),'Later worker replay does not rewrite the closed native service');same($closed,$evidence(),'Repeated worker closure retains original evidence; native closure bookkeeping may be recorded separately');
-foreach($controls as $case=>[$id,$serviceId,$status]){same($status,Service::findOrFail($serviceId)->status,'Unproved or invalid complimentary order stays open: '.$case);expect(!isset(\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($id)->receiptFunding()['refund']),'No refund authority from '.$case);}
+foreach($controls as $case=>[$id,$serviceId,$status]){same($status,Service::findOrFail($serviceId)->status,'Unproved or invalid complimentary order stays open: '.$case);expect(MoneyFacts::returnOf(\Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($id))===null,'No refund authority from '.$case);}
 same(0,$badLocks,'Unchanged invalid complimentary refusal evidence never enters native refund locks');
 $repair=$controls['missing_proof'];$restoreEvidence['missing_proof']();
 $clock->instant=$clock->now()->modify('+1 minute');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());$runtime->tick();

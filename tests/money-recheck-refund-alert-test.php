@@ -24,9 +24,9 @@ $refunds->creditRejected($op->id);
 $refunds->creditRejected($op->id);
 $op=$op->fresh();$domain=$op->domain->fresh();
 same(true,OperationTerminalProof::safe($op,$domain),'Original registration is terminal and definitely unsent');
-same('original_payment',$op->funding['refund']['to'],'Refund used original payment');
+same('original_payment',MoneyFacts::returnOf($op)['to'],'Refund used original payment');
 same(false,isset($op->policy['native_acquisition_closure']),'Ordinary refund has no native closure snapshot');
-same(false,isset($op->funding['refund']['allocations'][0]['gateway_key']),'Ordinary refund is not a gateway-owned excess return');
+same(false,isset(MoneyFacts::returnOf($op)['allocations'][0]['gateway_key']),'Ordinary refund is not a gateway-owned excess return');
 $rows=InvoiceTransaction::where('invoice_id',$op->invoice_id)->orderBy('id')->get();
 same([PricingRule::minor($op->amount)],[...$rows->map(fn($r)=>PricingRule::minor($r->refunded_amount))],'Only original payment and its exact reversal exist');
 $record=DB::transaction(fn()=>InvoiceMoney::load(HoldingLocks::take($domain),(int)$op->invoice_id));
@@ -79,7 +79,7 @@ DB::table('invoice_transactions')->where('id',$retiredPayment->id)->update(['amo
 DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rejected','safe_code'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE]);
 $cid=MoneyReceiptGateway::local($retired,'late:0',-100,[$retiredPayment->id=>100]);
 DB::transaction(fn()=>Invoice::findOrFail($retired->invoice_id)->update(['status'=>'cancelled']));
-$retired->refresh()->update(['funding'=>['late_credits'=>[['to'=>'account_credit','amount'=>'1.00','currency'=>'USD','credit_id'=>$cid,'payments'=>[['id'=>(int)$retiredPayment->id,'amount_minor'=>100]]]]]]);
+MoneyFacts::retainLate($retired,MoneyFacts::credit($cid,[(int)$retiredPayment->id=>100]));
 $activity=new ReflectionMethod(AcquisitionRetirement::class,'activity');
 $retiredActivity=static fn()=>$activity->invoke(null,$retired->fresh(),'cancelled','cancelled',
     InvoiceMoney::postings($retired->invoice_id)->orderBy('id')->get(),InvoiceMoney::project((int)$retired->invoice_id));

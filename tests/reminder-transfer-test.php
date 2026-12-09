@@ -50,7 +50,7 @@ foreach([0,1] as $i){
     same(false,$reminders->remind($d->id),'Credit notice deduplicates');
     $last=Mail::queued(DomainNotice::class)->last();same('domains_domain_order_refunded',$last->emailTemplate->key,'Account credit wording');
     expect(!str_contains($last->render(),'registry did not accept'),'No invented registry rejection');
-    $credited=$op->fresh();$credited->update(['funding'=>[...$credited->funding,'late_credits'=>[[...$credited->funding['refund'],'amount'=>'1.00']]]]);expect($reminders->remind($d->id),'A later credit on the same request gets its own notice');same(false,$reminders->remind($d->id),'Later credit notice deduplicates');
+    $credited=$op->fresh();$initial=MoneyFacts::returnOf($credited);MoneyFacts::retainLate($credited,MoneyFacts::credit($initial['credit'],$initial['paid'],$initial['at'],100));expect($reminders->remind($d->id),'A later credit on the same request gets its own notice');same(false,$reminders->remind($d->id),'Later credit notice deduplicates');
 }
 same($renders[0],$renders[1],'Identical customer message for both holders');
 // Domains amounts ignore the administrator's native USD format.
@@ -87,7 +87,7 @@ $op=$newTransfer(placeholderComFixtureName('historical-credit-placeholder.com'),
 $clock->instant=$now->modify('+33 days');expect($reminders->remind($op->domain_id),'Never-handed old credit recovers automatically');
 same(hash('sha256',$op->domain_id.':refund:'.$op->id),fixtureNoticeEvents($op->domain_id)->sole()->notice_key,'Recovery keeps original delivery key');
 same(false,(new Reminders($clock,$bindings))->remind($op->domain_id),'Recovered overdue credit stays once-only after restart');
-$credited=$op->fresh();$credited->update(['funding'=>[...$credited->funding,'late_credits'=>[[...$credited->funding['refund'],'amount'=>'1.00']]]]);
+$credited=$op->fresh();$initial=MoneyFacts::returnOf($credited);MoneyFacts::retainLate($credited,MoneyFacts::credit($initial['credit'],$initial['paid'],$initial['at'],100));
 expect($reminders->remind($op->domain_id),'Never-handed overdue late credit also recovers');
 same(false,$reminders->remind($op->domain_id),'Overdue late credit sends once');
 $clock->instant=$now;

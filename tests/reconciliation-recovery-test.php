@@ -7,7 +7,7 @@ require __DIR__.'/Support/reconciliation-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\HistoryAcceptance;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, StaffOperationReview, StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{HistoryAcceptances, PricingRule, StaffOperationReview, StaffOperations};
 $acceptedWriter = new class($writer) implements \Paymenter\Extensions\Servers\Domains\Contracts\AdmittedRegistrarDriver {
     public function __construct(private $inner) {}
     public function register($admitted, $context): \Paymenter\Extensions\Servers\Domains\Data\DriverResult {
@@ -78,12 +78,12 @@ foreach(['accepted','not_processed'] as $outcome){
         expect(\Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority::completed($op->fresh(),$op->domain->fresh(),\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole())),'Supported completion independently reconstructs its evidence');
         expect(!in_array(\Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand::Orders,$observation->calls,true),'Support order never searches outside the history window');
     }else{
-        same(null, $op->funding['refund'] ?? null, 'Final no-order/no-charge answer leaves the payment for Staff Credit');
+        same(null, MoneyFacts::returnOf($op), 'Final no-order/no-charge answer leaves the payment for Staff Credit');
         $domain = $op->domain;
         $ticket = StaffOperationReview::ticket($staff->id, $domain->id, $op->id, 'credit', StaffOperationReview::stamp($op, $domain), $clock);
         (new StaffOperations($clock))->run($staff, $domain->id, $op->id, 'credit', $ticket, 'Return the confirmed failed Enom purchase');
         $op->refresh();
-        same($op->amount, $op->funding['refund']['amount'] ?? null, 'Staff Credit settles the original payment');
+        same(PricingRule::minor($op->amount), MoneyFacts::returnOf($op)['minor'] ?? null, 'Staff Credit settles the original payment');
         same(null,app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id),'Payment returns once');
         expect(\Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::safe($op,$op->domain),'Exact supported negative answer is terminal');
     }
@@ -202,7 +202,7 @@ same([['uncertain', 19, 1], ['uncertain', 19, 2], ['uncertain', 17, 3]], $turns,
 $scan = $dense->fresh()->policy['history_scan']['state'];
 same([49, 49, true, 2, 0], [$scan['in_window'], $scan['resolved'], $scan['complete'], $scan['refusal_totals']['read_budget'], count(array_filter($scan['orders'], fn ($o) => str_starts_with($o, 'c:')))], 'The saved scan holds the counts and the sanitized refusal totals');
 same(5, $dense->fresh()->policy['history_resumption']['prior_polls'], 'The resumption records the exhausted read count');
-same([null, $before], [$dense->fresh()->funding['refund'] ?? null, $writer->calls], 'No order found is not a refund and nothing is sent again');
+same([null, $before], [MoneyFacts::returnOf($dense->fresh()), $writer->calls], 'No order found is not a refund and nothing is sent again');
 $day->placed = true; $day->forms = []; \Illuminate\Support\Facades\Cache::flush();
 same('succeeded', $denseReconcile->run($dense->id)->state, 'The order listed later completes the registration');
 same([3, 'accepted_history', $before], [count($day->forms), $dense->fresh()->acquisitionAttempt()?->reconciliation()['source'], $writer->calls], 'Both pages and only the new order are read; no Purchase is sent');
