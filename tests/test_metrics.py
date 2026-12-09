@@ -358,6 +358,10 @@ class MetricsTest(unittest.TestCase):
         # A query write that opens a function body is still a statement of its own.
         opening = "<?php class Opening { function stop() { DB::table('domains_operations')->where('id', 1)->update(['provider_order_id' => 'x']); } }"
         self.assertTrue(operation_writer('Domains/Services/Opening.php', opening, sources))
+        # Braces inside the query's own arguments do not end the statement.
+        matched = ("<?php $mode = 1;\nOperation::where('id', match ($mode) {\n    1 => 10, default => 20\n})"
+                   "->update(['provider_order_id' => 'fixture']);")
+        self.assertTrue(operation_writer('Domains/Services/Matched.php', matched, sources))
 
     def test_writer_changes_by_position(self):
         # The changes array is found by position: a following $to argument or a trailing comma does not hide it.
