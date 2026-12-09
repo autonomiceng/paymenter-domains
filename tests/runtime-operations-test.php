@@ -30,7 +30,7 @@ $missed=$newTransfer(placeholderComFixtureName('operation-missed-paid-placeholde
 DB::table('invoices')->where('id',$missed->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$missed->invoice_id,'amount'=>$missed->amount,'fee'=>'0.00','status'=>'succeeded']);
 Queue::fake();ReminderSchedules::accounts()->update(['reminder_revision'=>null]);
 $tables=['domains_domains','domains_tlds','domains_prices','domains_observation_work','invoices','invoice_items','invoice_transactions','services','credits'];
-$snapshot=static fn()=>[...array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),$tables),ReminderSchedules::accounts()->orderBy('id')->get(['id','reminder_revision','reminders_enabled','reminder_before_days','reminder_after_days'])->toJson()];
+$snapshot=static fn()=>[...array_map(static fn($t)=>DB::table($t)->orderBy('id')->get()->toJson(),$tables),DB::table('domains_accounts')->orderBy('id')->get(['id','reminder_revision','reminders_enabled','reminder_before_days','reminder_after_days'])->toJson()];
 $before=$snapshot();$extra=0;$narrow=new RuntimePorts;$narrow->registerInitialManagedRecordObservations(static function()use(&$extra){$extra++;});
 $runtime=new RuntimeWork($clock,$narrow);$seen=static fn()=>Queue::pushed(RunOperation::class)->map(fn($job)=>$job->operationId)->unique()->values()->all();
 // The first reordered transfer enters dispatch; time then runs out while all lower IDs still await their visit.
