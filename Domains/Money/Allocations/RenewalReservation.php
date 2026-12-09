@@ -5,14 +5,14 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Allocations;
 
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 
-/** Exact native postings frozen for one attempt against an immutable renewal debt. */
+/** Exact native postings frozen for one attempt against an immutable renewal debt. The attempt's admission evidence holds it. */
 final readonly class RenewalReservation
 {
     /** @var list<RenewalAllocation> */
     public array $allocations;
 
     /** @param list<RenewalAllocation> $allocations */
-    private function __construct(public int $invoiceId, public int $invoiceItemId, public int $retryNumber, array $allocations)
+    private function __construct(public int $invoiceId, public int $invoiceItemId, array $allocations)
     {
         usort($allocations, static fn (RenewalAllocation $a, RenewalAllocation $b) =>
             [$a->source->value, $a->postingId] <=> [$b->source->value, $b->postingId]);
@@ -25,11 +25,11 @@ final readonly class RenewalReservation
         if ($op->action !== 'renew' || $op->funding_basis !== 'paid_invoice' || !$op->invoice_id || !$op->invoice_item_id) {
             throw new \DomainException('A paid renewal reservation needs its native invoice and item.');
         }
-        return new self((int) $op->invoice_id, (int) $op->invoice_item_id, $op->retry_number, $allocations);
+        return new self((int) $op->invoice_id, (int) $op->invoice_item_id, $allocations);
     }
 
     public function seal(): array
-    { return ['debt' => [$this->invoiceId, $this->invoiceItemId, $this->retryNumber], 'postings' => array_map(static fn (RenewalAllocation $a) =>
+    { return ['debt' => [$this->invoiceId, $this->invoiceItemId], 'postings' => array_map(static fn (RenewalAllocation $a) =>
         [$a->source->value, $a->postingId, $a->amountMinor], $this->allocations)]; }
 
     public static function fromSeal(Operation $op, mixed $seal): ?self

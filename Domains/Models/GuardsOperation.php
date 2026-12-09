@@ -26,7 +26,6 @@ trait GuardsOperation
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::guard($operation));
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::guard($operation));
         static::updating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::guard($operation));
-        static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::guardCreation($operation));
         static::creating(static fn (self $operation) => CheckoutEvidence::guardFormat($operation->policy ?? []));
         static::updating(static function (self $operation): void {
             $dirty = array_keys($operation->getDirty());
@@ -38,7 +37,7 @@ trait GuardsOperation
                     throw new \DomainException(in_array('payload', $dirty, true) ? 'Sealed desired state is frozen.' : 'Original attempt identity is frozen.');
                 }
             }
-            if (array_intersect($dirty, ['id', 'domain_id', 'service_id', 'server_id', 'registrar_key', 'account_fingerprint', 'authority_generation', 'action', 'term', 'currency', 'amount', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason', 'retry_number', 'renewal_previous_proof'])) {
+            if (array_intersect($dirty, ['id', 'domain_id', 'service_id', 'server_id', 'registrar_key', 'account_fingerprint', 'authority_generation', 'action', 'term', 'currency', 'amount', 'invoice_id', 'invoice_item_id', 'operation_key', 'funding_basis', 'authorized_by', 'funding_reason'])) {
                 throw new \DomainException('Operation binding and action are immutable.');
             }
         });

@@ -35,8 +35,8 @@ $drift=static function(callable $break,callable $restore,string $label)use($togg
     $record()->update(['value'=>$version]);
 };
 foreach([['domains_domains',['reservation_name']],['domains_operations',['operation_key']],
-    ['domains_operations',['invoice_item_id','action','retry_number']]] as [$table,$columns]){
-    $name=$columns===['invoice_item_id','action','retry_number']?$table.'_debt_retry_u':$table.'_'.implode('_',$columns).'_unique';
+    ['domains_operations',['invoice_item_id','action']]] as [$table,$columns]){
+    $name=$columns===['invoice_item_id','action']?$table.'_debt_u':$table.'_'.implode('_',$columns).'_unique';
     $drift(static fn()=>Schema::table($table,static fn($t)=>$t->dropUnique($name)),
         static fn()=>Schema::table($table,static fn($t)=>$t->unique($columns,$name)),'lost uniqueness on '.$table.'.'.implode(',',$columns));
 }

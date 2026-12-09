@@ -101,7 +101,6 @@
       "tests/departure-history-lead-test.php",
       "tests/departure-money-review-attention-test.php",
       "tests/departure-refund-repair-test.php",
-      "tests/departure-retry-snapshot-test.php",
       "tests/departure-staff-refund-test.php",
       "tests/test_departure_renders.py"
     ],

@@ -186,8 +186,6 @@ final class HoldingDeparture
             if(!in_array($op->state,[...self::OPEN,...self::TERMINAL],true)){$block(self::AT_REGISTRAR,$invoice,(int)$op->id);continue;}
             if(in_array($op->state,self::OPEN,true)&&$generation&&RenewalCycles::canRetireUnpaid($op,$l)){$close[]=$op;continue;}
             if(in_array($op->state,self::OPEN,true)&&$generation&&$r!==null&&self::paidUnsent($op,$l)){$credit[]=$op;continue;}
-            // A retry predecessor shares its paid invoice with the child that completed it: history of the kept child.
-            if($op->state==='rejected'&&self::retriedToSuccess($op,$l)){continue;}
             // Closed earlier with nothing left on its invoice: history, not part of this closure.
             if(in_array($op->state,self::TERMINAL,true)&&$r!==null&&InvoiceMoney::settled($r)){continue;}
             // Closed unsent earlier with money still free on its invoice: the same credit closure, without closing it again.
@@ -219,16 +217,6 @@ final class HoldingDeparture
     {
         if(!isset(RenewalAttempt::of($op)->terminal()['evidence']['transactions'])||!FundsWaits::closedRenewal($op,$l['domain'])){return false;}
         try{RefundProof::requireUnsent($op,$l['domain']);RefundPayment::requireLine($op,$l);return true;}catch(\DomainException){return false;}
-    }
-    /** Proved unsent retry history whose chain on the same paid debt ends in a completed renewal. */
-    private static function retriedToSuccess(Operation $op,array $l): bool
-    {
-        for($i=0;$i<=3&&$op->state==='rejected';$i++){
-            if(!RenewalRetries::resolved($op,$l['domain'],$l['operations'])){return false;}
-            $op=RenewalRetries::successor($op,$l['operations']);
-            if(!$op){return false;}
-        }
-        return $op->state==='succeeded';
     }
     private static function creditMinor(array $l): int
     { return PricingRule::minor((string)(\App\Models\Credit::where('user_id',$l['user']->id)->where('currency_code','USD')->value('amount')??'0.00')); }

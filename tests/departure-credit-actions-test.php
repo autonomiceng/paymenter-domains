@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{DB,Mail};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,RegistrarAnswers,FundsWaits,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,MoneyRequest,PricingRule,Refunds,RenewalCycles,RenewalRetries,StaffHoldingReview};
+use Paymenter\Extensions\Servers\Domains\Services\{DepartureProof,FundsWaits,HoldingDeparture,HoldingLocks,InvoiceMoney,MoneyDecisions,MoneyOutcome,MoneyRequest,PricingRule,Refunds,RenewalCycles,StaffHoldingReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
 // Every case starts from the same issued renewal followed by the registrar's definite absence. Each case adds its own
 // payment history, then runs the real staff departure decision or refund sweep against it.
@@ -149,32 +149,6 @@ $cases['receipt-status']=static function()use($fixed):void {extract($fixed);
     (new Refunds($clock))->creditRejected((int)$renewal->id);
     same($before+120,$cash($owner),'A second pass credits nothing more');
     same(['departed',null,true],[$d->fresh()->status,$d->fresh()->reservation_name,DepartureProof::verified($d->fresh())],'Receipt admission restores no holding authority');
-};
-
-// Resolved retry history follows its completed child at departure.
-$cases['retry-history']=static function()use($fixed):void {extract($fixed);
-    $pin();
-    $first=$renewal;
-    // The renewal was paid, its first attempt was refused before sending and a retry on the same paid invoice completed.
-    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),null,$first->amount,'0.00','departure-retry-paid');
-    $childKey=$first->operation_key.':replacement:1';
-    $row=$first->fresh()->getRawOriginal();unset($row['id']);
-    $row=[...$row,'operation_key'=>$childKey,'retry_number'=>1,'state'=>'succeeded',
-        'renewal_previous_proof'=>RegistrarAnswers::identity($first)];
-    DB::table('domains_operations')->insert($row);
-    $child=Operation::where('operation_key',$childKey)->sole();
-    $first->fresh()->update(['state'=>'rejected','safe_code'=>'renewal_definitely_unsent']);
-    same(true,RenewalRetries::resolved($first->fresh(),$d->fresh()),'The first attempt is resolved retry history');
-    $before=$cash($owner);
-    $preview=HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp());
-    same(null,$preview['block'],'Resolved retry history with a completed child does not block confirmation');
-    same([[],[],[(int)$child->id]],[$preview['close'],$preview['credit'],$preview['kept']],'The completed child keeps the paid invoice');
-    $result=$confirm();
-    same([MoneyOutcome::Applied,null],[$result->outcome,$result->error?->getMessage()],'Confirmation completes with resolved retry history');
-    $held=$d->fresh();
-    same(['departed',0],[$held->status,$held->renewal_policy['departure']['credit_minor']],'No credit is returned for the earned renewal');
-    same([['operation_id'=>(int)$child->id,'invoice_id'=>(int)$invoice->id,'outcome'=>'kept']],$held->renewal_policy['departure']['invoices'],'The record keeps the completed child invoice');
-    same([$before,'paid','rejected','succeeded'],[$cash($owner),$invoice->fresh()->status,$first->fresh()->state,$child->fresh()->state],'Money, invoice and both attempts stay as they were');
 };
 
 // An expired review has no authority to cancel the customer's payment.

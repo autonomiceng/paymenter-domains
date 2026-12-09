@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\{DB, Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, PricingRule, RefundProof, RenewalRetries};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, PricingRule, RefundProof};
 
 final class InvoiceTotals
 {
@@ -119,7 +119,7 @@ final class InvoiceTotals
             if (!FundsWaits::closedRenewal($op,$domain) || !RenewalAttempt::of($op)->closedBeforeSeal($op)) { return false; }
             RefundProof::requireUnsent($op,$domain);
             RefundPayment::requireLine($op,['domain'=>$domain,'service'=>$service,'invoices'=>collect([$invoice]),'items'=>$invoice->items]);
-            return $peers->every(fn($peer)=>$peer->id===$op->id || RenewalRetries::resolved($peer,$domain,$peers));
+            return $peers->every(fn($peer)=>$peer->id===$op->id);
         } catch (\DomainException|DecryptException) { return false; }
     }
 

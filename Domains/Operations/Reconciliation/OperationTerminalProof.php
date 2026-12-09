@@ -45,7 +45,7 @@ final class OperationTerminalProof
     {
         $writer = OperationWriter::at($at);
         if ($prior?->current && ($prior->sealed()
-            ? $writer->releaseUnsentAcquisition($prior->token)
+            ? $writer->releaseUnsent($prior->token)
             : $writer->releasePreSeal($prior->token)) !== Transition::Applied) {
             throw new \DomainException('Purchase attempt changed.');
         }

@@ -305,28 +305,31 @@ $corrections->append($staff,$retry->id,'retry_reverse','-1.00','payment_correcti
 Operation::updated(static function($row)use(&$retryTarget,$retryDomain){if($row->id===$retryTarget&&$row->state==='running'){DB::table('services')->where('id',$retryDomain->service_id)->update(['status'=>'cancelled']);}});
 $writes=$state->writes;$root=$retry;
 $payments = $retryInvoice->transactions()->get()->mapWithKeys(fn ($row) => [(int) $row->id => PricingRule::minor($row->amount)])->all(); ksort($payments);
+$recover=static fn()=>\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock);
 for($number=0;$number<=3;$number++){
-    $retryTarget=$retry->id;same('held',$engine->run($retry->id,$writer)->state,'Typed refusal held before send');$sealed=renewalRecord($retry);expect($sealed['attempt']!==null&&$sealed['reply']!==null,'The refused retry has a sealed attempt and reply');
+    same('held',$engine->run($retry->id,$writer)->state,'Typed refusal held before send');$sealed=renewalSeals($retry);
+    same([$number+1,'unsent',false],[count($sealed),end($sealed)['reply'],end($sealed)['released']],'The refused attempt is sealed with its local refusal');
     DB::table('services')->where('id',$retryDomain->service_id)->update(['status'=>'active']);
-    same($retry->id,\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock)->id,'Retry delay is enforced');
-    $clock->instant=$clock->now()->modify('+16 minutes');$next=\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock);
-    same($sealed,renewalRecord($retry),'Retry never resets its sealed predecessor');
-    $reservations = Operation::where('invoice_item_id', $retry->invoice_item_id)->where('action', 'renew')->where('retry_number', '<=', $number)
-        ->orderBy('retry_number')->get()->map(fn ($row) => renewalAttempt($row)?->reservation($row));
-    same(range(0, $number), $reservations->pluck('retryNumber')->all(), 'Each attempt retains its own funding against the original billed line');
-    foreach ($reservations as $reservation) { same($payments, $reservation->postings(\Paymenter\Extensions\Servers\Domains\Money\Allocations\PostingSource::Payment), 'Every retry preserves the original signed postings'); }
-    if($number===3){same($retry->id,$next->id,'Our three-retry bound ends unsent automation');break;}
-    expect($next->id!==$retry->id,'Fresh attempt created only from proved no send');same($root->invoice_id,$next->invoice_id,'Retry retains original paid debt');
-    same($next->id,\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::recover($retry->id,$clock)->id,'Duplicate recovery converges on same attempt');
+    same('held',$recover()->state,'Retry delay is enforced');
+    $clock->instant=$clock->now()->modify('+16 minutes');$next=$recover();
+    same([$root->id,$root->invoice_id,$root->invoice_item_id],[$next->id,$next->invoice_id,$next->invoice_item_id],'Every attempt stays on the same request and paid debt');
+    $kept=$number<3?[...array_slice($sealed,0,-1),[...end($sealed),'released'=>true]]:$sealed;
+    same($kept,renewalSeals($retry),'Retry keeps each sealed attempt, its reply and its frozen funding');
+    foreach ($kept as $seal) {
+        same($payments, \Paymenter\Extensions\Servers\Domains\Money\Allocations\RenewalReservation::fromSeal($root, $seal['funding'])?->postings(\Paymenter\Extensions\Servers\Domains\Money\Allocations\PostingSource::Payment),
+            'Every attempt preserves the original signed postings');
+    }
+    if($number===3){same('held',$next->state,'Our three-retry bound ends unsent automation');break;}
+    same('queued',$next->state,'A fresh attempt is queued only from proved no send');
+    same(['queued',$kept],[$recover()->state,renewalSeals($retry)],'Duplicate recovery converges on the same queued request');
     $beforeRefundSweep=nativeFinancialSnapshot($retry);
     \Paymenter\Extensions\Servers\Domains\Money\Returns\RefundRepairs::failed($retry->id,$clock->now()->getTimestamp());
-    same(null,$refunds->creditRejected($retry->id),'Proved retry predecessor has no refund obligation');
+    same(null,$refunds->creditRejected($retry->id),'A queued retry has no refund obligation');
     same($beforeRefundSweep,nativeFinancialSnapshot($retry->fresh()),'Refund sweep leaves the retry payment untouched');
-    same(0,DB::table('domains_obligation_alerts')->where('operation_id',$retry->id)->where('code','refund_repair')->whereNull('resolved_at')->count(),'Retry predecessor creates no false refund repair alert');
-    commerceReject(fn()=>$next->update(['retry_number'=>0]));
+    same(0,DB::table('domains_obligation_alerts')->where('operation_id',$retry->id)->where('code','refund_repair')->whereNull('resolved_at')->count(),'A queued retry creates no false refund repair alert');
     $duplicate=$next->getRawOriginal();unset($duplicate['id']);$duplicate['operation_key'].=':duplicate';
-    try{DB::table('domains_operations')->insert($duplicate);expect(false,'Duplicate debt attempt must remain unique');}catch(\Illuminate\Database\QueryException){}
-    $retry=$next;Cache::flush();
+    try{DB::table('domains_operations')->insert($duplicate);expect(false,'A second request on the same paid debt must be refused');}catch(\Illuminate\Database\QueryException){}
+    $retry=$next->fresh();Cache::flush();
 }
 same($writes,$state->writes,'All local refusals leave provider writes unchanged');
 // The rows prove the last refusal unsent.

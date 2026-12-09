@@ -16,14 +16,6 @@ final class RenewalFunding
     public static function requireAuthority(Operation $op,array $l,bool $sent=false):void
     {
         FinancialAdjustments::requireHistory($op, $l);
-        // Retry debt keeps its original native adjustments on the sealed predecessor.
-        foreach ($l['operations'] as $retry) {
-            if ($retry->renewal_previous_proof === null) { continue; }
-            $previous = $l['operations']->first(static fn (Operation $peer) => $peer->action === 'renew'
-                && $peer->invoice_item_id === $retry->invoice_item_id && $peer->retry_number === $retry->retry_number - 1);
-            if (!$previous) { throw new \DomainException('Renewal retry lacks its previous attempt.'); }
-            FinancialAdjustments::requireHistory($previous, $l);
-        }
         $d = $l['domain']; $s = $l['service']; $r = $op->policy['renewal'] ?? [];
         $binding = AccountBindings::binding($l['account']);
         if ($op->action !== 'renew' || $op->domain_id !== $d->id || $op->service_id !== $d->service_id

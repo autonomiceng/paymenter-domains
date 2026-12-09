@@ -107,7 +107,6 @@ $l = DB::transaction(fn () => HoldingLocks::take($d));
 $counterfactual = $l; $counterfactual['advisory']=true; $counterfactual['domain'] = clone $d; $counterfactual['domain']->snapshot = ['holding' => [...$d->snapshot['holding'], 'do_not_renew' => false]]; $counterfactual['cancel'] = collect();
 $reservation = RenewalFunding::requireCurrent($op, $counterfactual);
 expect($reservation instanceof RenewalReservation, 'Funded fixture has no independent funding refusal masking DNR');
-same($op->fresh()->retry_number, $reservation->retryNumber, 'New paid renewal uses its stored attempt number');
 try {
     RenewalFunding::requireCurrent($op, $l);
     throw new LogicException('Funded issued execution admitted a stopped renewal');

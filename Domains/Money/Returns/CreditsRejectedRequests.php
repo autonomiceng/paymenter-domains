@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
-    OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers, RenewalRetries,
+    OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers,
     StaffFinancialRights, StaffOperationReview, StaffReviewRefused, TransferInputs, TransferRejections};
 
 trait CreditsRejectedRequests
@@ -114,7 +114,6 @@ trait CreditsRejectedRequests
             $priorMoney=InvoiceMoney::load($l,(int)$op->invoice_id);
             if(ReceiptReturns::remainingLine($op,$priorMoney)===0||$priorMoney['returnable']===0){$release=true;$review?->record($l);return null;}
         }
-        if(RenewalRetries::resolved($op,$l['domain'])){$review?->record($l);return null;} // Its paid debt belongs to the proved retry, not a refund.
         RefundProof::requireReturnable($op, $l['domain'], $sentReason);
         $staffRequired = $sentReason !== null && $op->funding_basis === 'paid_invoice'
             && in_array($op->action, ['register', 'transfer'], true);

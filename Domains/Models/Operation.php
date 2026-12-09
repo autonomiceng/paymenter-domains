@@ -33,11 +33,11 @@ class Operation extends Model
     protected $table = 'domains_operations';
     protected $guarded = [];
     // Keep schema defaults on the model returned by create().
-    protected $attributes = ['retry_number' => 0, 'acquisition_revision' => 0];
+    protected $attributes = ['acquisition_revision' => 0];
     private const CONTINUATION_FIELDS = ['acquisition_revision', 'retry_lane', 'retry_due_at', 'confirmed_shortfall_at',
         'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'];
-    protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'renewal_previous_proof', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', 'request_fingerprint', ...self::CONTINUATION_FIELDS];
-    protected $casts = ['transition_revision' => 'integer', 'acquisition_revision' => 'integer', 'retry_number'=>'integer', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'lease_expires_at' => 'immutable_datetime', 'started_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
+    protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', 'request_fingerprint', ...self::CONTINUATION_FIELDS];
+    protected $casts = ['transition_revision' => 'integer', 'acquisition_revision' => 'integer', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'lease_expires_at' => 'immutable_datetime', 'started_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
 
     /** Read-only management attempt facts projected from the attempt ledger; empty for every other action. */
     protected function attempt(): Attribute

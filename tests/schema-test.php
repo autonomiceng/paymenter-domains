@@ -210,12 +210,12 @@ try {
     FoundationSchema::verify(); OperationSchema::verify();
     DB::table('domains_operations')->insert($operationRow);
     $rejectDuplicate('domains_operations',array_replace($operationRow,['operation_key'=>'other-key']));
-    $retryIndexes=array_values(array_filter(Schema::getIndexes('domains_operations'),fn($i)=>$i['columns']===['invoice_item_id','action','retry_number']&&$i['unique']));
-    same(1,count($retryIndexes),'One exact retry identity index');
-    Schema::table('domains_operations',static fn(Blueprint $t)=>$t->dropUnique($retryIndexes[0]['name']));
-    try{OperationSchema::verify();expect(false,'Missing retry uniqueness accepted');}
-    catch(RuntimeException $e){expect(str_contains($e->getMessage(),'schema mismatch'),'Retained retry drift refuses');}
-    Schema::table('domains_operations',static fn(Blueprint $t)=>$t->unique(['invoice_item_id','action','retry_number'],$t->getTable().'_debt_retry_u'));
+    $debtIndexes=array_values(array_filter(Schema::getIndexes('domains_operations'),fn($i)=>$i['columns']===['invoice_item_id','action']&&$i['unique']));
+    same(1,count($debtIndexes),'One exact debt identity index');
+    Schema::table('domains_operations',static fn(Blueprint $t)=>$t->dropUnique($debtIndexes[0]['name']));
+    try{OperationSchema::verify();expect(false,'Missing debt uniqueness accepted');}
+    catch(RuntimeException $e){expect(str_contains($e->getMessage(),'schema mismatch'),'Retained debt drift refuses');}
+    Schema::table('domains_operations',static fn(Blueprint $t)=>$t->unique(['invoice_item_id','action'],$t->getTable().'_debt_u'));
     Schema::table('domains_domains', static fn (Blueprint $t) => $t->dropUnique(['reservation_name']));
     try { FoundationSchema::verify(); expect(false, 'Prefixed missing reservation index accepted'); }
     catch (RuntimeException $e) { same('Retained Domains schema mismatch: domains_domains', $e->getMessage(), 'Prefixed missing index refusal'); }

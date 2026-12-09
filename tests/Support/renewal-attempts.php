@@ -121,6 +121,17 @@ if (!function_exists('sealRenewal')) {
         }
     }
 
+    /** Every sealed attempt on the renewal's step, oldest first: ordinal, release, send state, reply outcome and frozen funding. */
+    function renewalSeals(Operation $op): array
+    {
+        $step = OperationAttempts::step((int) $op->id, StepKey::renew());
+        if (!$step) { return []; }
+        return DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)->whereNotNull('sealed_at')->orderBy('ordinal')->get()
+            ->map(static fn ($row) => ['ordinal' => (int) $row->ordinal, 'released' => $row->released_at !== null, 'send_state' => $row->send_state,
+                'reply' => OperationAttempts::evidence((int) $op->id, (int) $row->id, 'reply')['outcome'] ?? null,
+                'funding' => OperationAttempts::evidence((int) $op->id, (int) $row->id, 'admission')['evidence']['funding'] ?? null])->all();
+    }
+
     /** The renewal's sealed attempt as the production reader reads it now; null before the seal. */
     function renewalAttempt(Operation $op): ?RenewalAttempt
     { $facts = RenewalAttempt::of(Operation::findOrFail($op->id)); return $facts->sealed() ? $facts : null; }
