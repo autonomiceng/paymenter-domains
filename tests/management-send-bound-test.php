@@ -25,9 +25,6 @@ $before = count($state->calls);
 for ($i = 0; $i < 2; $i++) { $management->reconcile($op->id, $driver); $management->run($op->id, $driver); }
 same($before, count($state->calls), 'Fast observation limit refuses repeated entries before I/O');
 same(42, $before, 'No-deferral case uses 1 prepare + 1 write + 20 pairs');
-commerceReject(fn () => $op->fresh()->update(['attempt' => [...$op->fresh()->attempt, 'management_observation_attempts' => 19]]));
-commerceReject(fn () => $op->fresh()->update(['attempt' => array_diff_key($op->fresh()->attempt, ['management_observation_attempts' => true])]));
-commerceReject(fn () => $op->fresh()->update(['attempt' => [...$op->fresh()->attempt, 'management_observation_attempts' => 21]]));
 
 // Five preparation deferrals retain their own durable history. A sixth can send.
 [$d, $driver] = $holding(placeholderComFixtureName('bound-defer-placeholder.com'));
@@ -48,11 +45,6 @@ same(20, count($op->fresh()->attempt['management_reads']), 'Completed history re
 $before = count($state->calls);
 $management->reconcile($op->id, $driver);
 same($before, count($state->calls), 'Full history refuses before I/O');
-// An inconsistent restored fixture must also honor the independent history gate.
-$attempt = [...$op->fresh()->attempt, 'management_observation_attempts' => 19];
-restoreLegacyManagement($op, $attempt);
-$management->reconcile($op->id, $driver);
-same($before, count($state->calls), 'Full completed history refuses independently of the attempt counter');
 
 [$d, $driver] = $holding(placeholderComFixtureName('bound-defer-exhausted-placeholder.com'));
 $op = $submit($d, $driver, 'lock', ['locked' => false]);

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/staff-operation-fixture.php';
+require_once __DIR__.'/Support/management-attempts.php';
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
@@ -95,16 +96,17 @@ restoreAcquisitionFixture($base);
 // DNSSEC completion needs independent confirmation before domain activity reports it.
 $ds = $op->fresh();
 foreach (['ds_add', 'ds_delete'] as $action) {
-    $ds->forceFill(['action'=>$action,'state'=>'succeeded','completed_at'=>$endedAt,
-        'policy'=>['management'=>['action'=>$action]],'attempt'=>['seal'=>'sealed']])->saveQuietly();
+    fixtureDeleteOperationLedger([$ds->id]);
+    $ds->forceFill(['action'=>$action,'state'=>'succeeded','completed_at'=>$endedAt,'policy'=>['management'=>['action'=>$action]]])->saveQuietly();
+    fixtureManagementSeal($ds, $claimAt);
     $event = $holdingEvents()[$endedKey];
     same(State::UnderReview->label(), $event['event'], 'A succeeded DS change without readback remains under review: '.$action);
     same($endedAt->getTimestamp(), $event['time']->getTimestamp(), 'The DS review retains its completion instant');
-    $ds->forceFill(['attempt'=>['seal'=>'sealed','management_reads'=>[['operation_key'=>$ds->operation_key,
-        'generation'=>$ds->authority_generation,'action'=>$action,'confirmed'=>true,'facts'=>['records'=>[]]]]]])->saveQuietly();
+    fixtureManagementSeal($ds, $claimAt, [['operation_key'=>$ds->operation_key,
+        'generation'=>$ds->authority_generation,'action'=>$action,'confirmed'=>true,'facts'=>['records'=>[]]]]);
     same(State::Completed->label(), $holdingEvents()[$endedKey]['event'], 'An independently confirmed DS change is complete: '.$action);
     foreach (['rejected', 'disposed', 'cancelled'] as $state) {
-        $ds->forceFill(['state'=>$state,'attempt'=>[]])->saveQuietly();
+        $ds->forceFill(['state'=>$state])->saveQuietly();
         same(Labels::requestStatus($ds)['label'], $holdingEvents()[$endedKey]['event'], 'Other terminal DS outcomes retain their state: '.$state);
     }
 }

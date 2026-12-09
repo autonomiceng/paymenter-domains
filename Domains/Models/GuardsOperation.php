@@ -23,13 +23,11 @@ trait GuardsOperation
                 }
             }
         });
-        static::saving(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\ManagementProgressIndex::capture($operation));
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::guard($operation));
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::guard($operation));
         static::updating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\CapturedChargeReview::guard($operation));
         static::creating(static fn(self $operation)=>\Paymenter\Extensions\Servers\Domains\Services\RenewalRetries::guardCreation($operation));
         static::creating(static fn (self $operation) => CheckoutEvidence::guardFormat($operation->policy ?? []));
-        static::creating(self::guardManagementCreation(...));
         static::updating(static function (self $operation): void {
             $dirty = array_keys($operation->getDirty());
             Operations::revise($operation);
@@ -72,14 +70,6 @@ trait GuardsOperation
         static::updated(static fn (self $operation) => \Paymenter\Extensions\Servers\Domains\Services\RequestAlerts::changed($operation));
         static::updating(self::guardRetainedHistory(...));
         static::deleting(static function (): never { throw new \DomainException('Operation ledger rows are retained.'); });
-    }
-
-    private static function guardManagementCreation(self $operation): void
-    {
-        $attempt = $operation->attempt ?? [];
-        if (array_key_exists('management_unsent', $attempt) || array_key_exists('management_test_unsent', $attempt)) {
-            throw new \DomainException('Unsent management proof requires a live dispatched operation.');
-        }
     }
 
     private static function guardRetainedHistory(self $operation): void

@@ -4,28 +4,60 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{ManagementEvidenceKind, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Data\Money;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, ManagementEvidenceKind, OperationAttempts, OperationSchema, OperationWriter, ReadToken, SealTerms, StepKey, Transition};
 
-/** A deployment predating the attempt ledger stored this envelope directly on its operation. */
-function restoreLegacyManagement(Operation $op, array $attempt): void
+/** A management claim taken at $at with a lease until $until, as a worker that stopped before its seal leaves it. */
+function fixtureManagementClaim(Operation $op, DateTimeImmutable $at, DateTimeImmutable $until): AttemptToken
 {
-    $op = $op->fresh();
-    $started = $op->started_at;
-    $lease = $op->lease_expires_at;
-    $funding = $op->funding;
-    DB::transaction(function () use ($op, $attempt, $started, $lease, $funding): void {
-        $evidence = DB::table(OperationSchema::EVIDENCE)->where('operation_id', $op->id);
-        $steps = DB::table(OperationSchema::STEPS)->where('operation_id', $op->id);
-        $attempts = DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', (clone $steps)->select('id'));
-        $evidence->delete();
-        $attempts->delete();
-        $steps->delete();
-        DB::table('domains_operations')->where('id', $op->id)->update([
-            'attempt'=>Crypt::encryptString(json_encode($attempt, JSON_THROW_ON_ERROR)),
-            'funding'=>$funding ? Crypt::encryptString(json_encode($funding, JSON_THROW_ON_ERROR)) : null,
-            'started_at'=>$started, 'lease_expires_at'=>$lease,
-        ]);
+    $token = DB::transaction(fn () => OperationWriter::at($at)->claim((int) $op->id, StepKey::management(), $until));
+    expect($token instanceof AttemptToken, 'The management fixture claims its step');
+    $op->reloadManagementAttempt();
+    return $token;
+}
+
+/** Unsent preparation deferrals recorded by the writer at each of $times, oldest first. */
+function fixtureManagementDeferrals(Operation $op, array $times): void
+{
+    foreach ($times as $at) {
+        $token = fixtureManagementClaim($op, $at, $at->modify('+1 second'));
+        expect(DB::transaction(fn () => OperationWriter::at($at)->deferManagement($token)) === Transition::Applied, 'The management fixture defers its claim');
+    }
+    $op->reloadManagementAttempt();
+}
+
+/**
+ * A management attempt sealed at $at, unless one is already sealed, then each of $reads as a finished readback.
+ * A confirmed final read settles the attempt as succeeded; otherwise it stays possibly sent.
+ */
+function fixtureManagementSeal(Operation $op, DateTimeImmutable $at, array $reads = []): void
+{
+    $writer = OperationWriter::at($at);
+    $op->reloadManagementAttempt();
+    $token = $op->managementAttempt()?->facts?->token ?? fixtureManagementClaim($op, $at, $at->modify('+360 seconds'));
+    DB::transaction(function () use ($writer, $token, $op, $at, $reads): void {
+        if (!OperationAttempts::attempt($token, true)?->sealed()) {
+            $terms = new SealTerms((int) $op->transition_revision, hash('sha256', 'fixture|'.$op->operation_key), new Money('0.00', 'USD'), 'management', $at->modify('+60 seconds'));
+            expect($writer->seal($token, $terms) === Transition::Applied && $writer->consumeGrant($token) === Transition::Applied, 'The management fixture seals its claim');
+        }
+        foreach ($reads as $i => $entry) {
+            $read = $writer->openManagementRead($token, $at->modify('+60 seconds'), ['mode'=>'ordinary']);
+            $final = $i === array_key_last($reads) && ($entry['confirmed'] ?? false) === true;
+            expect($read instanceof ReadToken && $writer->finishManagementRead($read, ['readback'=>$entry, 'refused'=>false], $final ? 'succeeded' : null) === Transition::Applied,
+                'The management fixture records its readback');
+            $writer->closeRead($read);
+        }
     });
+    $op->reloadManagementAttempt();
+}
+
+/** Fixture-only removal of the step, attempt and evidence rows of $ids, so the operations themselves can be removed. */
+function fixtureDeleteOperationLedger(array $ids): void
+{
+    $steps = DB::table(OperationSchema::STEPS)->whereIn('operation_id', $ids)->pluck('id');
+    DB::table(OperationSchema::EVIDENCE)->whereIn('operation_id', $ids)->delete();
+    DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', $steps)->delete();
+    DB::table(OperationSchema::STEPS)->whereIn('id', $steps)->delete();
 }
 
 /** Fixture-only adjustment of saved, encrypted registrar evidence. */

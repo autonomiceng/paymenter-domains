@@ -10,6 +10,8 @@ final class ManagementEvidence
 {
     /** Staff marked an unconfirmed free change as failed. */
     public const STAFF_FAILED='management_staff_failed';
+    /** Unsent preparation tries before a held change is exhausted, resolved debt. */
+    public const DEFERRAL_LIMIT=5;
     public static function staffFailed(Operation $op): bool
     {
         return $op->state==='rejected'&&$op->safe_code===self::STAFF_FAILED&&$op->funding_basis==='non_billable_management'&&$op->invoice_id===null
@@ -62,7 +64,7 @@ final class ManagementEvidence
     public static function recoverable(Operation $op): bool
     {return $op->state==='held'&&$op->safe_code==='management_unconfirmed'&&self::idle($op)
         &&($op->attempt['seal']??null)==='absent'&&isset($op->attempt['management_claim'])
-        &&count($op->attempt['management_deferrals']??[])<5&&!isset($op->funding['refund']);}
+        &&count($op->attempt['management_deferrals']??[])<self::DEFERRAL_LIMIT&&!isset($op->funding['refund']);}
     /** Only exhausted, definitely-unsent, nonbillable preparation can close without a registrar result. */
     public static function finishExhausted(Operation $op, \DateTimeImmutable $now): void
     {
@@ -85,57 +87,8 @@ final class ManagementEvidence
     { return $op->state==='queued'&&$op->safe_code==='management_deferred'&&self::idle($op)&&isset($op->attempt['management_claim'])&&count($op->attempt['management_deferrals']??[])>0&&count($op->attempt['management_deferrals'])<=5; }
     public static function guard(Operation $op): void
     {
-        if ($op->managementAttempt()) {
-            if ($op->getRawOriginal('state') === 'succeeded' && $op->isDirty(['state', 'completed_at'])) {
-                throw new \DomainException('Management completion frozen.');
-            }
-            return;
+        if ($op->getRawOriginal('state') === 'succeeded' && $op->isDirty(['state', 'completed_at']) && $op->managementAttempt()) {
+            throw new \DomainException('Management completion frozen.');
         }
-        ManagementReadRecovery::guard($op);
-        $old=$op->getOriginal('attempt')??[];$new=$op->attempt??[];
-        if(array_key_exists('management_unsent',$old)&&($new['management_unsent']??null)!==$old['management_unsent']){throw new \DomainException('Unsent management proof frozen.');}
-        foreach (['management_unsent', 'management_test_unsent'] as $key) {
-            if (!array_key_exists($key, $old) && array_key_exists($key, $new)) {
-                throw new \DomainException('Unsent management reservation required.');
-            }
-        }
-        if (array_key_exists('management_test_unsent', $old) && ($new['management_test_unsent'] ?? null) !== $old['management_test_unsent']) {
-            throw new \DomainException('Unsent management proof frozen.');
-        }
-        $x=$old['management_deferrals']??[];$y=$new['management_deferrals']??[];if(!self::deferrals($new)||count($y)<count($x)||array_slice($y,0,count($x))!==$x){throw new \DomainException('Management deferrals frozen.');}
-        if(isset($old['management_refusal'])&&($new['management_refusal']??null)!==$old['management_refusal']){throw new \DomainException('Management refusal frozen.');}
-        // A sealed operation owns its first twenty observation attempts. Never reconstruct
-        // unknown usage from completed reads: failed reads did not leave history.
-        $count = $new['management_observation_attempts'] ?? null;
-        if (array_key_exists('management_observation_attempts', $new)) {
-            if (!is_int($count) || $count < 1 || $count > 20 || ($new['seal'] ?? null) !== 'sealed') { throw new \DomainException('Invalid management observation count.'); }
-            if (!array_key_exists('management_observation_attempts', $old)
-                && (($old['seal'] ?? null) === 'sealed' || $count !== 1)) { throw new \DomainException('Unknown management observation history.'); }
-        }
-        if (array_key_exists('management_observation_attempts', $old)
-            && (!is_int($count) || $count < $old['management_observation_attempts'] || $count > $old['management_observation_attempts'] + 1)) { throw new \DomainException('Management observation count cannot reset.'); }
-        $legacy='management_legacy_observation_attempts';
-        if(array_key_exists($legacy,$new)){
-            $value=$new[$legacy];$prior=array_key_exists($legacy,$old)?$old[$legacy]:0;
-            if(!is_int($value) || !is_int($prior) || $value<1 || $value>20 || $value<$prior || $value>$prior+1
-                || ($old['seal']??null)!=='sealed' || array_key_exists('management_observation_attempts',$old)
-                || array_key_exists('management_observation_attempts',$new)){
-                throw new \DomainException('Invalid legacy management recovery count.');
-            }
-            if($value!==$prior){
-                $history=$op->policy['staff_actions']??[];$review=$history?end($history):[];
-                if(($review['action']??null)!=='recheck' || ($review['phase']??null)!=='read_requested'
-                    || ($review['operation_key']??null)!==$op->operation_key || ($review['generation']??null)!==$op->authority_generation){
-                    throw new \DomainException('Reviewed legacy management recovery required.');
-                }
-            }
-        }elseif(array_key_exists($legacy,$old)){throw new \DomainException('Legacy management recovery count cannot reset.');}
-        $before=$old['management_reads']??[];$after=$new['management_reads']??[];
-        if(!is_array($before)||!array_is_list($before)||!is_array($after)||!array_is_list($after)||count($after)>20||count($after)<count($before)||array_slice($after,0,count($before))!==$before){throw new \DomainException('Management reads are append-only.');}
-        if(array_key_exists('management_staff_outcome',$old)&&($new['management_staff_outcome']??null)!==$old['management_staff_outcome']){throw new \DomainException('Staff outcome frozen.');}
-        if(array_key_exists('management_terminal',$old)&&($new['management_terminal']??null)!==$old['management_terminal']){throw new \DomainException('Management retirement frozen.');}
-        if(array_key_exists('management_claim',$old)&&($new['management_claim']??null)!==$old['management_claim']){throw new \DomainException('Management claim frozen.');}
-        if(array_key_exists('management_ack',$old)&&($new['management_ack']??null)!==$old['management_ack']){throw new \DomainException('Management acknowledgement frozen.');}
-        if((isset($old['management_reads'])||isset($old['management_recovery_read']))&&$op->getOriginal('state')==='succeeded'&&$op->isDirty(['state','completed_at'])){throw new \DomainException('Management completion frozen.');}
     }
 }

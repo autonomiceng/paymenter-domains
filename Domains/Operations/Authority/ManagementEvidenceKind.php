@@ -8,5 +8,4 @@ enum ManagementEvidenceKind: string
     case ReserveRead = 'management_read_reserved';
     case Readback = 'management_readback';
     case Deferral = 'management_deferral';
-    case Retained = 'management_retained';
 }

@@ -5,7 +5,7 @@ require __DIR__.'/Support/management.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
-use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement as Policy, EnomTestWriteReservation as Reservation, EnomTestCallLimit, ManagementEvidence, WriteFeatures};
+use Paymenter\Extensions\Servers\Domains\Services\{EnomTestManagement as Policy, EnomTestWriteReservation as Reservation, EnomTestCallLimit, WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 app()->instance(Clock::class,$clock);
 [$d,$driver]=$holding(placeholderComFixtureName('management-test-policy-placeholder.com'));$b=$driver->capabilities()->binding;
@@ -44,41 +44,13 @@ $liveSetting->value=json_encode(['fingerprint'=>$live->fingerprint,'feature'=>'m
 expect(Policy::stored($live)&&!Policy::accepted($live),'New Live consent still requires activation');
 $engine=new DomainManagement($bindings,$clock,new WriteFeatures(management:true),true);
 foreach(['domains.enom_writes.management'=>false,'domains.enom_catalogue.enabled'=>false,'domains.enom_identity.environment'=>'live'] as $key=>$value){$old=config($key);config([$key=>$value]);commerceReject(fn()=>$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256',$key),$driver));config([$key=>$old]);}
-$op=$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256','proof'),$driver);$valid=['seal'=>'sealed','send_state'=>'definitely_unsent','management_claim'=>str_repeat('a',32),'management_test_unsent'=>true];
-foreach (['management_unsent', 'management_test_unsent'] as $marker) {
-    $forged = $op->replicate(['operation_key']);
-    $forged->forceFill(['operation_key' => 'manage:'.$d->id.':'.hash('sha256', $marker), 'state' => 'held',
-        'safe_code' => 'enom_test_management_call_cap', 'attempt' => [...array_diff_key($valid, ['management_test_unsent' => true]), $marker => true]]);
-    commerceReject(fn () => $forged->save());
-}
-// A copied marker never creates proof without the exact live operation reservation.
-$op->state='held';$op->safe_code='enom_test_management_call_cap';$op->attempt=$valid;commerceReject(fn()=>ManagementEvidence::guard($op));$op->refresh();
+$op=$engine->request($user,$d->id,'lock',['locked'=>false],hash('sha256','proof'),$driver);
+// Unsent proof needs the exact live operation reservation.
 $refuse=static function(Closure $f):void{try{$f();throw new LogicException('Reservation should refuse');}catch(EnomTestCallLimit){}};
-Reservation::run($b,'management',(int)$op->id,function()use($b,$op,$valid,$refuse){
+Reservation::run($b,'management',(int)$op->id,function()use($b,$op,$refuse){
     expect(!Reservation::unconsumed($b,'management',(int)$op->id),'Reservation must exist before unsent proof');Reservation::reserve($b,'management');
     expect(Reservation::unconsumed($b,'management',(int)$op->id),'Exact live unconsumed reservation');expect(!Reservation::unconsumed($b,'renewal',(int)$op->id)&&!Reservation::unconsumed($b,'management',(int)$op->id+1),'Action and operation bound');$wrong=new AccountBinding('enom',$b->serverId+1,Environment::Test,'another-account');expect(!Reservation::unconsumed($wrong,'management',(int)$op->id),'Reservation fingerprint bound');
-    $op->state='held';$op->safe_code='enom_test_management_call_cap';$op->attempt=$valid;
-    commerceReject(fn()=>ManagementEvidence::guard($op)); // no original sealed transition
-    $op->attempt=['seal'=>'sealed','send_state'=>'possibly_sent'];$op->syncOriginalAttribute('attempt');
-    $op->attempt=$valid;commerceReject(fn()=>ManagementEvidence::guard($op)); // Only the writer may retain the proof.
-    $op->syncOriginalAttribute('attempt');
-    ManagementEvidence::guard($op);
-    expect(ManagementEvidence::idle($op), 'Writer-retained nonfinancial proof is idle');
-    $op->attempt = [...$valid, 'management_test_unsent' => false];
-    commerceReject(fn () => ManagementEvidence::guard($op));
-    foreach (['seal' => 'absent', 'send_state' => 'possibly_sent', 'management_reads' => [], 'management_ack' => []] as $key => $value) {
-        $op->attempt = [...$valid, $key => $value];
-        expect(!ManagementEvidence::idle($op), 'Invalid attempt field cannot prove idle: '.$key);
-    }
-    $op->attempt = $valid;
-    foreach (['provider_order_id' => '900', 'state' => 'uncertain', 'funding_basis' => 'paid_invoice'] as $key => $value) {
-        $original = $op->$key;
-        $op->$key = $value;
-        expect(!ManagementEvidence::idle($op), 'Invalid request field cannot prove idle: '.$key);
-        $op->$key = $original;
-    }
     $day=Reservation::prepare($b,'management');same('',$day,'TEST arms the scope without a day');Reservation::consume($b,'management',$day);expect(!Reservation::unconsumed($b,'management',(int)$op->id),'Consumed wire cannot become unsent');
     $refuse(fn()=>Reservation::reserve($b,'management'));expect(!Reservation::unconsumed($b,'management',(int)$op->id),'Consumed is sticky for the scope');
 });
-$op->attempt=$valid;$op->syncOriginalAttribute('attempt');$op->attempt=array_diff_key($valid,['management_test_unsent'=>true]);commerceReject(fn()=>ManagementEvidence::guard($op));
 echo "TEST management current policy and unsent-proof guards passed\n";$nativeSuccessful=true;

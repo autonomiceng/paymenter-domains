@@ -13,8 +13,7 @@ Carbon\Carbon::setTestNow($clock->now()->modify('+120 seconds'));
 expect(ManagementProgress::for($d->fresh())['nameservers']['slow'],'Without deferrals the grace period starts at creation');
 // An old request gets a fresh grace period after its latest unsent deferral.
 $deferred=$clock->now()->modify('+10 minutes');
-$op->update(['safe_code'=>'management_deferred','attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent',
-    'management_deferrals'=>[$clock->now()->format(DATE_ATOM),$deferred->format(DATE_ATOM)]]]);
+fixtureManagementDeferrals($op,[$clock->now(),$deferred]);$op->update(['safe_code'=>'management_deferred']);
 Carbon\Carbon::setTestNow($deferred->modify('+45 seconds'));
 $row=ManagementProgress::for($d->fresh())['nameservers'];
 expect($row['pending']&&!$row['slow']&&!str_contains($row['text'],'longer'),'Latest deferral grants a fresh grace period despite the old creation time');

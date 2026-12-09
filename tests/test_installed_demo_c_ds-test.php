@@ -2,7 +2,7 @@
 // Native DS presentation: no provider or registry grants. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/native-app.php';require __DIR__.'/Support/storefront.php';
-require_once __DIR__.'/Support/FakeRegistrar.php';
+require_once __DIR__.'/Support/FakeRegistrar.php';require_once __DIR__.'/Support/management-attempts.php';
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\{DsState,OwnedDomain};
@@ -30,34 +30,28 @@ foreach(['registration_pending','transfer_pending','expired','closed'] as $statu
 }
 $d->status='active';$check(!isset(DsState::owner($base,$d,false)->management['ds']),'No DS row without form/capability context');
 $d->registrar_key='enom';$check(!DsState::off($d),'NameSilo policy does not disable Enom DS');
-$op=new Operation(['id'=>84,'action'=>'ds_add','state'=>'queued','attempt'=>[],'policy'=>[],'created_at'=>now(),'authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64)]);
+$op=new Operation(['id'=>84,'action'=>'ds_add','state'=>'queued','policy'=>[],'created_at'=>now(),'authority_generation'=>1,'account_fingerprint'=>str_repeat('a',64)]);
 $same('Waiting',DsState::event($op,$d)['state'],'A queued request waits before its first read');
 $check(str_contains(DsState::event($op,$d)['text'],'Nothing was sent')&&str_contains(DsState::event($op,$d,true)['text'],'Waiting'),'Before-send copy distinguishes unknown inventory for each audience');
-$op->attempt=['seal'=>'sealed'];$check(!str_contains(DsState::event($op,$d)['text'],'Sent.'),'A seal alone does not prove dispatch');$op->attempt=['seal'=>'sealed','dispatch_attempted_at'=>now()->toIso8601String()];$check(str_contains(DsState::event($op,$d,true)['text'],'independent registrar read'),'Staff sent copy names independent evidence');$check(!str_contains(DsState::event($op,$d)['text'],'Sent.'),'Seal timestamp is not transport evidence');
-$op->created_at=now()->subSeconds(31);$check(str_contains(DsState::event($op,$d)['text'],'longer'),'After 30 seconds keeps checking');
 $op->state='uncertain';$same('info',DsState::event($op,$d)['tone'],'Customer result not confirmed is cyan');
 $same('warning',DsState::event($op,$d,true)['tone'],'Staff readback incomplete needs review');
 $check(str_contains(DsState::event($op,$d,true)['text'],'Check request #84'),'Staff gets the request number');
 $op->state='rejected';$same('Under review',DsState::event($op,$d)['state'],'Unconfirmed rejection never claims nothing changed');
-$op->state='succeeded';$op->domain_id=$d->id;$op->service_id=$d->service_id;$op->server_id=$d->server_id;$op->registrar_key=$d->registrar_key;$op->operation_key='ds-proof';$op->policy=['management'=>['action'=>'ds_add']];$op->completed_at=now();
-$op->attempt=['seal'=>'sealed','management_reads'=>[['operation_key'=>'ds-proof','generation'=>1,'action'=>'ds_add','confirmed'=>true,'facts'=>['records'=>[]]]]];
-$check(str_contains(DsState::event($op,$d,true)['text'],'all other DS records were checked'),'Staff confirmed copy checks siblings');
-$same('Completed',DsState::event($op,$d)['state'],'Independent confirmed readback completes the DS change');
-$op->action='ds_delete';$op->attempt=['seal'=>'sealed','management_reads'=>[['operation_key'=>'ds-proof','generation'=>1,'action'=>'ds_delete','confirmed'=>true,'facts'=>['records'=>[]]]]];
-$check(str_contains(DsState::event($op,$d)['text'],'last DS record'),'Confirmed empty readback names final deletion');
-$check(str_contains(DsState::event($op,$d,true)['text'],'complete independent read confirmed the empty list'),'Staff final deletion names complete independent empty read');
 require __DIR__.'/Support/staff-panel.php';
 staffPanel();[$held,$active,$long]=staffData();
 Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domains/resources/views');
 Illuminate\Support\Facades\Auth::login(staffUser([Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
 $html=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$active->id])->html();
 $check(str_contains($html,'DNSSEC')&&str_contains($html,'DS records'),'Real staff domain sheet includes the DS section');
-$pending=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-pending-ui','action'=>'ds_add','state'=>'queued','amount'=>'0.00','currency'=>'USD','policy'=>['management'=>['action'=>'ds_add']],'attempt'=>['seal'=>'sealed','dispatch_attempted_at'=>now()->toIso8601String()]]);
+$pending=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-pending-ui','action'=>'ds_add','state'=>'queued','amount'=>'0.00','currency'=>'USD','policy'=>['management'=>['action'=>'ds_add']]]);
+$fixtureAt=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);fixtureManagementSeal($pending,$fixtureAt);
 $fact=DsState::staff($active);$same('Checking the result…',$fact['value'],'Staff DS row shows in-flight state');
 $check(str_contains($fact['progress']['text'],'independent registrar read'),'Staff DS row has staff progress words');
 $same('We’re checking this change with the registrar. Nothing to do yet.',DsState::progress($active)['ds']['text'],'Customer polling does not infer dispatch from the seal');
+$pending=$pending->fresh();$check(!str_contains(DsState::event($pending,$active)['text'],'Sent.')&&str_contains(DsState::event($pending,$active,true)['text'],'independent registrar read'),'A seal is not transport evidence; staff copy names independent evidence');
+$pending->created_at=now()->subSeconds(31);$check(str_contains(DsState::event($pending,$active)['text'],'longer'),'After 30 seconds keeps checking');
 $held->update(['status'=>'active']);
-Operation::create(['domain_id'=>$held->id,'service_id'=>$held->service_id,'server_id'=>$held->server_id,'registrar_key'=>$held->registrar_key,'authority_generation'=>$held->authority_generation,'account_fingerprint'=>$held->account_fingerprint,'operation_key'=>'ds-before-send-ui','action'=>'ds_add','state'=>'queued','amount'=>'0.00','currency'=>'USD','policy'=>['management'=>['action'=>'ds_add']],'attempt'=>[]]);
+Operation::create(['domain_id'=>$held->id,'service_id'=>$held->service_id,'server_id'=>$held->server_id,'registrar_key'=>$held->registrar_key,'authority_generation'=>$held->authority_generation,'account_fingerprint'=>$held->account_fingerprint,'operation_key'=>'ds-before-send-ui','action'=>'ds_add','state'=>'queued','amount'=>'0.00','currency'=>'USD','policy'=>['management'=>['action'=>'ds_add']]]);
 $same('Waiting',DsState::progress($held)['ds']['state'],'Customer polling waits before the first read');
 $unknown=DsState::owner(new OwnedDomain(...[...get_object_vars($base),'name'=>$held->domain]),$held,true);
 $html=view('domains::partials.owner-management',['domain'=>$unknown,'caps'=>['ds']])->render();
@@ -75,7 +69,7 @@ $row=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($hel
 $check(str_contains($row['sub'],'Turn them on in Registrars.'),'Queued DS history preserves account pause guidance');
 // Stored unreadable evidence must reach the DS-specific review state on both staff surfaces.
 $queued=$held->operations()->where('action','ds_add')->sole();
-foreach(['attempt','policy','funding'] as $field){
+foreach(['policy','funding'] as $field){
     $raw=$queued->getRawOriginal($field);
     Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$queued->id)->update([$field=>'unreadable-synthetic-evidence']);
     try{
@@ -87,6 +81,16 @@ foreach(['attempt','policy','funding'] as $field){
         $check(count($steps)===1,'Unreadable '.$field.' still produces an Activity step');
     }catch(Illuminate\Contracts\Encryption\DecryptException){$check(false,'Unreadable '.$field.' broke staff History and Activity');}
     Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$queued->id)->update([$field=>$raw]);
+}
+// A confirmed independent readback completes a DS change; an empty one names the final deletion.
+foreach(['ds_add','ds_delete'] as $action){
+    $done=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-proof-'.$action,'action'=>$action,'state'=>'queued','amount'=>'0.00','currency'=>'USD','policy'=>['management'=>['action'=>$action]]]);
+    fixtureManagementSeal($done,$fixtureAt,[['operation_key'=>$done->operation_key,'generation'=>(int)$active->authority_generation,'action'=>$action,'confirmed'=>true,'facts'=>['records'=>[]]]]);
+    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$done->id)->update(['state'=>'succeeded','completed_at'=>now()]);
+    $done=$done->fresh();$same('Completed',DsState::event($done,$active)['state'],'Independent confirmed readback completes the DS change: '.$action);
+    if($action==='ds_add'){$check(str_contains(DsState::event($done,$active,true)['text'],'all other DS records were checked'),'Staff confirmed copy checks siblings');continue;}
+    $check(str_contains(DsState::event($done,$active)['text'],'last DS record'),'Confirmed empty readback names final deletion');
+    $check(str_contains(DsState::event($done,$active,true)['text'],'complete independent read confirmed the empty list'),'Staff final deletion names complete independent empty read');
 }
 expect($failures===[],implode("; ",$failures));
 $nativeSuccessful=true;echo "Demo C DS UI passed.\n";

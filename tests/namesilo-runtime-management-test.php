@@ -44,13 +44,9 @@ foreach(['unlock','nameservers','email','unsent','lost','cap','off','drift','int
     }elseif($mode==='unsent'){
         same(['held','management_definitely_unsent'],[$result->state,$result->safe_code],'Unconsumed local grant retains strict unsent management evidence');
         same('sealed',$result->attempt['seal'],'Unsent management keeps seal');expect(ManagementEvidence::idle($result),'Proven unsent nonfinancial work cannot block renewal');same([],$physicalWrites(),'Local refusal has zero mutation');
-        commerceReject(fn()=>$result->update(['attempt'=>array_diff_key($result->attempt,['management_unsent'=>true])]));$result->refresh();
     }elseif($mode==='lost'){
         same('uncertain',$result->state,'Consumed email with lost acknowledgement stays uncertain');same(['retrieveAuthCode'],$physicalWrites(),'One email request');
         expect(!ManagementEvidence::idle($result),'Lost reply is not an unsent peer');
-        commerceReject(fn()=>$result->update(['state'=>'held','safe_code'=>'management_definitely_unsent','attempt'=>[...$result->attempt,'management_unsent'=>true]]));$result->refresh();
-        $forged=$result->replicate();$forged->operation_key.=':forged';$forged->state='held';$forged->safe_code='management_definitely_unsent';
-        $forged->attempt=[...$result->attempt,'management_unsent'=>true];commerceReject(fn()=>$forged->save());
         $ms->fault='';Cache::flush();same('uncertain',$management->reconcile($result->id,$driver)->state,'Readback cannot invent an email acknowledgement');
     }else{same([],$physicalWrites(),'Cap/Off/current authority refuses mutation');expect(($result->attempt['seal']??'absent')==='absent','Refusal precedes seal');}
     $physical=$physicalWrites();$management->run($result->id,$driver,RequestOrigin::Background);same($physical,$physicalWrites(),'No duplicate mutation on later run');

@@ -39,22 +39,17 @@ final readonly class ManagementAttempt
         $deferrals = [];
         $retirement = null;
         foreach ($rows as $row) {
-            // A legacy attempt can be adopted between the facts and evidence reads.
+            // An attempt can be claimed between the facts and evidence reads.
             if (!$facts && $row['attempt_id'] !== 0) { return null; }
             if ($row['unreadable'] ?? false) { throw new DecryptException('Management attempt evidence is unreadable.'); }
             $proof = $row['evidence'];
             $kind = $row['kind'];
-            if ($kind === 'terminal' && $row['outcome'] === 'management_retired') {
-                $retirement = $proof['approval'];
-                $attempt = array_replace($attempt, $proof['retained'] ?? []);
-            }
-            if ($kind === 'claim') { array_push($deferrals, ...($proof['management_preparation']['management_deferrals'] ?? [])); }
+            if ($kind === 'terminal' && $row['outcome'] === 'management_retired') { $retirement = $proof['approval']; }
             if ($kind === ManagementEvidenceKind::Deferral->value) { $deferrals[] = $row['recorded_at']; }
             if ($row['attempt_id'] !== $facts?->token->attemptId) { continue; }
             match ($kind) {
                 'admission' => $funding = isset($proof['funding']) ? ['seal'=>$proof['funding']] : [],
                 'reply' => self::reply($attempt, $row),
-                ManagementEvidenceKind::Retained->value => [$attempt, $funding] = [$proof['attempt'], $proof['funding']],
                 ManagementEvidenceKind::ReserveRead->value => self::reservation($attempt, $row),
                 ManagementEvidenceKind::Readback->value => self::readback($attempt, $row),
                 'management_failed' => $attempt['management_staff_outcome'] = $proof,
@@ -87,8 +82,7 @@ final readonly class ManagementAttempt
                 'at'=>$at, 'reviewed'=>$row['evidence']['reviewed']];
             return;
         }
-        $field = $mode === 'legacy' ? 'management_legacy_observation_attempts' : 'management_observation_attempts';
-        $attempt[$field] = ($attempt[$field] ?? 0) + 1;
+        $attempt['management_observation_attempts'] = ($attempt['management_observation_attempts'] ?? 0) + 1;
     }
 
     private static function readback(array &$attempt, array $row): void

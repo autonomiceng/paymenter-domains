@@ -37,9 +37,9 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         foreach(get_object_vars($fixtureState) as $key=>$value){$state->$key=$value;}
         $op=$fixtureOperation->fresh();
         same($fixtureOperation->getRawOriginal(),$op->getRawOriginal(),'Privacy starts from the exact issued request');
-        if($claim!==''){$a=['seal'=>'absent','send_state'=>'definitely_unsent','management_claim'=>str_repeat('a',32)];
-            if($claim==='deferral'){$a['management_deferrals']=[$clock->now()->format(DATE_ATOM),$clock->now()->format(DATE_ATOM)];}
-            $op->update(['state'=>$claim==='deferral'?'queued':'held','safe_code'=>$claim==='deferral'?'management_deferred':'management_unconfirmed','started_at'=>$clock->now(),'attempt'=>$a]);}
+        if($claim==='claim'){fixtureManagementClaim($op,$clock->now(),$clock->now());}
+        if($claim==='deferral'){fixtureManagementDeferrals($op,[$clock->now(),$clock->now()]);}
+        if($claim!==''){$op->update(['state'=>$claim==='deferral'?'queued':'held','safe_code'=>$claim==='deferral'?'management_deferred':'management_unconfirmed']);}
         return [$fixtureDomain->fresh(),$fixtureDriver,$op->fresh()];};
     foreach ([false,true] as $deferred) {
         [$d,$driver,$op]=$issue(); $payment($op); $preparations=0; $observed=null;
@@ -105,7 +105,6 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         same($tx->id,InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole()->id,'Native payment history retained');
         same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('late_retired_payment',$op->funding['refund']['reason'],'Plain retained credit reason');
         same($op->id,$management->run($op->id,$driver)->id,'Retired operation never reopens');same(true,ManagementEvidence::resolved($op,$d),'Retirement remains peer-resolved');same($calls,count($state->calls),'Retirement/payment/credit/retries never call registrar');
-        commerceReject(fn()=>$op->update(['attempt'=>array_replace($op->attempt,['management_terminal'=>null])]));
         commerceReject(fn()=>$op->update(['policy'=>array_replace($op->policy,['privacy'=>[]])]));
     }
     // A native write failure rolls back both credit and once marker; the same staff action can retry.
@@ -128,55 +127,31 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     }
     // Corrupt encrypted records via a deliberate test-only bypass; the production writer still rejects them.
     $bad=[
-        'send-state'=>fn($op)=>['attempt'=>array_replace($op->attempt,['send_state'=>'possibly_sent'])],
         'fingerprint'=>fn($op)=>['request_fingerprint'=>str_repeat('b',64)],
         'lease'=>fn($op)=>['lease_expires_at'=>$clock->now()->modify('+1 minute')],
         'funding-authorization'=>fn($op)=>['funding'=>['refund_authorization'=>null]],
         'funding-adjustments'=>fn($op)=>['funding'=>['financial_adjustments'=>[]]],
-        'wrong-actor'=>fn($op)=>['attempt'=>array_replace($op->attempt,['management_terminal'=>array_replace($op->attempt['management_terminal'],['actor_id'=>999])])],
         'wrong-reason'=>fn($op)=>['policy'=>array_replace($op->policy,['management'=>array_replace($op->policy['management'],['reason'=>'foreign_reason'])])],
         'issued-price'=>fn($op)=>['policy'=>array_replace($op->policy,['privacy'=>array_replace($op->policy['privacy'],['issued_line'=>array_replace($op->policy['privacy']['issued_line'],['price'=>'0.01'])])])],
-        'seal'=>fn($op)=>['attempt'=>array_replace($op->attempt,['seal'=>'sealed'])],
-        'ack-null'=>fn($op)=>['attempt'=>[...$op->attempt,'management_ack'=>null]],
-        'dispatch-null'=>fn($op)=>['attempt'=>[...$op->attempt,'dispatch_attempted_at'=>null]],
-        'execution-null'=>fn($op)=>['attempt'=>[...$op->attempt,'execution'=>null]],
-        'unknown-null'=>fn($op)=>['attempt'=>[...$op->attempt,'unknown'=>null]],
         'funding-seal-null'=>fn($op)=>['funding'=>['seal'=>null]],
         'funding-claim-null'=>fn($op)=>['funding'=>['claim'=>null]],
         'provider-order'=>fn($op)=>['provider_order_id'=>'7001'],
         'policy-dispatch-null'=>fn($op)=>['policy'=>[...$op->policy,'dispatch_attempted_at'=>null]],
-        'foreign-key'=>fn($op)=>['attempt'=>array_replace($op->attempt,['management_terminal'=>array_replace($op->attempt['management_terminal'],['operation_key'=>'foreign'])])],
-        'generation'=>fn($op)=>['attempt'=>array_replace($op->attempt,['management_terminal'=>array_replace($op->attempt['management_terminal'],['generation'=>99])])],
-        'invoice'=>fn($op)=>['attempt'=>array_replace($op->attempt,['management_terminal'=>array_replace($op->attempt['management_terminal'],['invoice_id'=>99])])],
-        'transactions'=>fn($op)=>['attempt'=>array_replace($op->attempt,['management_terminal'=>array_replace($op->attempt['management_terminal'],['transactions'=>[1]])])],
-        'audit-time'=>fn($op)=>['attempt'=>array_replace($op->attempt,['management_terminal'=>array_replace($op->attempt['management_terminal'],['at'=>'2026-02-30T12:00:00+00:00'])])],
-        'claim-null'=>fn($op)=>['attempt'=>[...$op->attempt,'management_claim'=>null]],
-        'deferral-no-claim'=>fn($op)=>['attempt'=>[...$op->attempt,'management_deferrals'=>['2026-10-18T12:00:00+00:00']]],
-        'legacy-marker'=>fn($op)=>['attempt'=>array_replace($op->attempt,['management_terminal'=>['actor_id'=>(int)$user->id,'at'=>$clock->now()->format(DATE_ATOM)]])],
         'stale-binding'=>fn($op)=>['authority_generation'=>$op->authority_generation+1],
     ];
     foreach($bad as $kind=>$corrupt){
         [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$payment($op);
         $changes = $corrupt($op);
-        if (isset($changes['attempt'])) { restoreLegacyManagement($op, $changes['attempt']); }
-        else {
-            foreach (['funding', 'policy'] as $field) {
-                if (isset($changes[$field])) { $changes[$field] = \Illuminate\Support\Facades\Crypt::encryptString(json_encode($changes[$field], JSON_THROW_ON_ERROR)); }
-            }
-            DB::table('domains_operations')->where('id', $op->id)->update($changes);
+        foreach (['funding', 'policy'] as $field) {
+            if (isset($changes[$field])) { $changes[$field] = \Illuminate\Support\Facades\Crypt::encryptString(json_encode($changes[$field], JSON_THROW_ON_ERROR)); }
         }
+        DB::table('domains_operations')->where('id', $op->id)->update($changes);
         expect(!PrivacyRetirement::safe($op->fresh(),$d),'Verifier itself refuses '.$kind);$before=$balance();$calls=count($state->calls);
         commerceReject(fn()=>$refunds->creditRejected($op->id));same($before,$balance(),'Forged/sent '.$kind.' cannot credit');expect(!isset($op->fresh()->funding['refund']),'Unsafe proof retains no credit marker');same($calls,count($state->calls),'Unsafe retirement never calls registrar');
     }
     foreach(['description'=>'Changed issued line','quantity'=>2,'price'=>'1.00','reference_type'=>'foreign','reference_id'=>99] as $field=>$value){
         [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$payment($op);DB::table('invoice_items')->where('id',$op->invoice_item_id)->update([$field=>$value]);$before=$balance();
         commerceReject(fn()=>$refunds->creditRejected($op->id));same($before,$balance(),'Changed exact issued line refuses credit');$visible($op);
-    }
-    foreach(['2026-10-18T11:59:59+00:00','2026-10-18T12:00:01+00:00'] as $outside){
-        [$d,$driver,$op]=$issue('claim');$op=$management->retire($user,$op->id);$payment($op);DB::table('domains_operations')->where('id',$op->id)->update(['started_at'=>$outside]);expect(!PrivacyRetirement::safe($op->fresh(),$d),'Claim start outside issued/retired window refuses');commerceReject(fn()=>$refunds->creditRejected($op->id));
-    }
-    foreach([['management_claim'=>'bad'],['management_deferrals'=>['2026-02-30T12:00:00+00:00']],['management_deferrals'=>['2026-10-18T12:00:01+00:00']],['management_deferrals'=>[]]] as $corrupt){
-        [$d,$driver,$op]=$issue('deferral');$op=$management->retire($user,$op->id);$payment($op);restoreLegacyManagement($op, array_replace($op->attempt,$corrupt));commerceReject(fn()=>$refunds->creditRejected($op->id));
     }
     $restore();
 }

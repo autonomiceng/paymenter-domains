@@ -35,7 +35,7 @@ same(1,count(array_filter($state->calls,fn($call)=>$call[0]==='SetRegLock'&&$cal
 $actor=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW,'admin.domains.manage']);
 same($op->id,$management->request($actor,$d->id,'lock',['locked'=>false],$key(),$driver)->id,'Staff and customer share the existing request');
 // A legacy newer unsent row must neither outrank nor mask the older sealed request.
-$legacy=$op->replicate();$legacy->fill(['operation_key'=>'manage:'.$d->id.':'.$key(),'state'=>'queued','attempt'=>[],
+$legacy=$op->replicate();$legacy->fill(['operation_key'=>'manage:'.$d->id.':'.$key(),'state'=>'queued',
     'safe_code'=>null,'started_at'=>null,'completed_at'=>null,'lease_expires_at'=>null,'payload'=>['locked'=>true],
     'policy'=>['management'=>[...$op->policy['management'],'input'=>['locked'=>true]]]]);$legacy->save();
 same($op->id,$submit($d,$driver,'lock',['locked'=>true])->id,'The sealed legacy request retains the setting');
@@ -179,13 +179,12 @@ foreach ([['at'=>$saved['at']],['facts'=>['nameservers'=>['NS4.EXAMPLE.NET.','ns
 $d->update(['observation'=>$observation]);
 // Exhausted, definitely-unsent holds are resolved debt, so later requests can accumulate behind a stalled queued setting.
 Cache::flush();$queuedLock=$submit($d,$driver,'lock',['locked'=>false]);
-$recoverable=$nameservers->replicate();$recoverable->fill(['operation_key'=>'manage:'.$d->id.':'.$key(),'state'=>'held','safe_code'=>'management_unconfirmed',
-    'started_at'=>$clock->now(),'attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent','management_claim'=>str_repeat('b',32),
-        'management_deferrals'=>array_fill(0,4,$clock->now()->format(DATE_ATOM))]]);$recoverable->save();
+$deferrals=static fn(int $n)=>array_map(static fn($i)=>$clock->now()->modify('-'.(10-$i).' seconds'),range(0,$n-1));
+$recoverable=$nameservers->replicate();$recoverable->fill(['operation_key'=>'manage:'.$d->id.':'.$key(),'state'=>'held','safe_code'=>'management_unconfirmed']);
+$recoverable->save();fixtureManagementDeferrals($recoverable,$deferrals(4));fixtureManagementClaim($recoverable,$clock->now()->modify('-2 seconds'),$clock->now()->modify('-1 second'));
 for($i=0;$i<100;$i++) {
-    $held=$nameservers->replicate();$held->fill(['operation_key'=>'manage:'.$d->id.':'.$key(),'state'=>'held','safe_code'=>'management_unconfirmed',
-        'started_at'=>$clock->now(),'attempt'=>['seal'=>'absent','send_state'=>'definitely_unsent','management_claim'=>str_repeat('a',32),
-            'management_deferrals'=>array_fill(0,5,$clock->now()->format(DATE_ATOM))]]);$held->save();
+    $held=$nameservers->replicate();$held->fill(['operation_key'=>'manage:'.$d->id.':'.$key(),'state'=>'held','safe_code'=>'management_unconfirmed']);
+    $held->save();fixtureManagementDeferrals($held,$deferrals(5));
 }
 same([],$management->available($user,$d->fresh(),$driver,['lock']),'Overflow hides advisory controls');
 same($queuedLock->id,$submit($d,$driver,'lock',['locked'=>false])->id,'Advisory overflow does not bound the request path');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 require_once __DIR__.'/Support/FakeRegistrar.php';
+require_once __DIR__.'/Support/management-attempts.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 use App\Models\Invoice;
 use Illuminate\Support\Facades\{Auth, DB, Schema};
@@ -35,7 +36,7 @@ $row=static function(string $status, ?string $action, ?string $state, ?string $c
     DB::table('services')->insert(['id'=>$d->service_id,'user_id'=>$d->user_id,'order_id'=>1,'product_id'=>1,'plan_id'=>1,'status'=>'pending','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
     if ($action) {
         $seed->operations()->sole()->replicate()->fill(['domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
-            'operation_key'=>$label,'action'=>$action,'state'=>$state,'safe_code'=>$code,'attempt'=>[],'policy'=>[],'payload'=>[],'cost'=>[],'funding'=>$funding])->save();
+            'operation_key'=>$label,'action'=>$action,'state'=>$state,'safe_code'=>$code,'policy'=>[],'payload'=>[],'cost'=>[],'funding'=>$funding])->save();
     }
     foreach ($alerts as $alert) { ObligationAlerts::record($d,$alert,$timestamp); }
     return $d->fresh();
@@ -102,23 +103,23 @@ $cases['order: closed with an open invoice']=[$d,'under_review','Under review','
 $request=static function(Domain $d, string $action, string $state, array $extra=[]) use ($seed, &$n): Operation {
     $n++;
     $op=$seed->operations()->sole()->replicate()->fill(['domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
-        'operation_key'=>'w2-request-'.$n,'action'=>$action,'state'=>$state,'safe_code'=>null,'attempt'=>[],'policy'=>[],'payload'=>[],'cost'=>[],'funding'=>[],...$extra]);
+        'operation_key'=>'w2-request-'.$n,'action'=>$action,'state'=>$state,'safe_code'=>null,'policy'=>[],'payload'=>[],'cost'=>[],'funding'=>[],...$extra]);
     $op->save(); return $op;
 };
 $sent=static fn(Domain $d)=>['base_expires_at'=>$d->provider_expires_at->format('Y-m-d')];
 // Domain 1: the registration flagged a nameserver fix. Request #14 made it, and renewal #18 is unpaid.
-$confirmed=static fn(Operation $op)=>['completed_at'=>now(),'attempt'=>['seal'=>'sealed',
-    'management_reads'=>[['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'action'=>'nameservers','confirmed'=>true]]]];
-$renewing=static function(?string $fix) use ($row, $request, $sent, $confirmed, $instant, $timestamp): array {
+$renewing=static function(?string $fix) use ($row, $request, $sent, $instant, $timestamp): array {
     $d=$row('active',null,null,null,730);
     $original=$request($d,'register','succeeded',['safe_code'=>'registration_correction_required','completed_at'=>now(),
         'policy'=>['reconciliation'=>['staff_alert'=>true,'reason'=>'correction_required','observed_corrections'=>[]]]]);
     fixturePurchaseAttempt($original, $instant, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::reply(\Paymenter\Extensions\Servers\Domains\Data\SendState::Sent, 'accepted_with_discrepancy',
         ['corrections' => ['nameservers' => ['state' => 'authorization_required', 'readback_required' => true]]]));
     $correction=$fix===null?null:$request($d,'nameservers',$fix,['operation_key'=>$original->operation_key.'-fix','provider_order_id'=>null,'confirmed_expires_at'=>null,
-        'attempt'=>$fix==='rejected'?['seal'=>'absent','send_state'=>'definitely_unsent']:[],
         'policy'=>['management'=>['correction'=>$original->operation_key,'correction_link'=>['operation_key'=>$original->operation_key,'section'=>'nameservers','generation'=>$d->authority_generation]]]]);
-    if ($fix==='succeeded') { $correction->fill($confirmed($correction))->saveQuietly(); }
+    if ($fix==='succeeded') {
+        fixtureManagementSeal($correction, $instant, [['operation_key'=>$correction->operation_key,'generation'=>$correction->authority_generation,'action'=>'nameservers','confirmed'=>true]]);
+        $correction->fill(['completed_at'=>now()])->saveQuietly();
+    }
     $renewal=$request($d,'renew','awaiting_payment',$sent($d));
     ObligationAlerts::record($d,'operation_review',$timestamp-60,(int)$original->id);
     return [$d->fresh(),$original,$renewal,$correction];
@@ -205,8 +206,9 @@ $open=static fn(Domain $d,string $code,?int $id)=>DB::table('domains_obligation_
     ->where('operation_id',$id)->whereNull('resolved_at')->exists();
 $check=static function(string $name,mixed $want,mixed $got) use (&$wrong): void { if ($want!==$got) { $wrong[]=$name.': got '.json_encode($got).', want '.json_encode($want); } };
 [$moving,$movingOriginal,,$fix]=$renewing('queued'); $apart($moving); $seen=[];
-foreach ([['queued',[]],['running',[]],['succeeded',$confirmed($fix)],['succeeded',[]]] as [$state,$extra]) {
-    $fix->fill(['state'=>$state,...$extra])->saveQuietly(); $inspect($moving);
+foreach ([['queued',false],['running',false],['succeeded',true],['succeeded',false]] as [$state,$confirm]) {
+    if ($confirm) { fixtureManagementSeal($fix, $instant, [['operation_key'=>$fix->operation_key,'generation'=>$fix->authority_generation,'action'=>'nameservers','confirmed'=>true]]); }
+    $fix->fill(['state'=>$state,...($confirm?['completed_at'=>now()]:[])])->saveQuietly(); $inspect($moving);
     $seen[]=[$state,$open($moving,'operation_review',$movingOriginal->id),DomainFacts::status($moving->fresh())['step']];
 }
 $review='Registrar request needs a check. Check request #'.$movingOriginal->id.'.'; $paying='Customer has not paid the invoice. Not sent yet.';

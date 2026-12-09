@@ -4,9 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Installation\TableSchema;
-use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementProgress;
 
 /**
  * Operations, their steps, keyed attempts and append-only evidence.
@@ -71,11 +69,10 @@ final class OperationSchema extends TableSchema
                 $t->timestamp('completed_at')->nullable();
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
-                $t->boolean('management_pending')->nullable();
                 $t->unsignedTinyInteger('retry_number')->default(0);
                 $t->char('renewal_previous_proof', 64)->nullable();
                 $t->index(['server_id', 'account_fingerprint', 'id']);
-                $t->index(['domain_id', 'authority_generation', 'account_fingerprint', 'action', 'management_pending', 'id'], $t->getTable().'_management_progress_i');
+                $t->index(['domain_id', 'authority_generation', 'account_fingerprint', 'action', 'id'], $t->getTable().'_management_progress_i');
                 $t->unique(['invoice_item_id', 'action', 'retry_number'], $t->getTable().'_debt_retry_u');
             },
             self::STEPS => static function (Blueprint $t): void {
@@ -138,13 +135,4 @@ final class OperationSchema extends TableSchema
     /** Constraint names are unique per database on MariaDB, so they carry the connection prefix. */
     private static function name(Blueprint $t, string $suffix): string
     { return $t->getPrefix().$t->getTable().'_'.$suffix; }
-
-    public static function verify(): void
-    {
-        parent::verify();
-        if (DB::table('domains_operations')->whereIn('action', ManagementProgress::ACTIONS)
-            ->where('state', 'held')->whereNotNull('attempt')->whereNull('management_pending')->exists()) {
-            throw new \RuntimeException('Retained management operation has no progress state.');
-        }
-    }
 }
