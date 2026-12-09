@@ -24,6 +24,9 @@ foreach (['older','newer'] as $age) {
 DB::beginTransaction();DB::connection()->getPdo()->rollBack();
 try{$notes[0]->update(['amount'=>'2.00']);}catch(DomainException|HttpException){}finally{DB::rollBack();}
 $check($notes[0]->fresh()->amount==='1.00','Lost database transaction cannot save a managed note');
+// A consumer refuses its own invoice rule through the published refusal; outside invoice pages it is a plain DomainException.
+try{Paymenter\Extensions\Servers\Domains\Contracts\InvoiceRefusal::refuse('Consumer rule.');$check(false,'Published refusal throws');}
+catch(DomainException $e){$check($e->getMessage()==='Consumer rule.','Published refusal keeps the consumer reason');}
 
 config(['settings.immutable_invoices_enabled'=>true]);
 App\Models\Setting::updateOrCreate(['key'=>'immutable_invoices_enabled'],['value'=>true,'type'=>'boolean']);
