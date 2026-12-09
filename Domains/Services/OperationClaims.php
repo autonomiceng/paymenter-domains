@@ -300,7 +300,8 @@ final class OperationClaims
         AcquisitionResult::schedule($op, null, null);
     }
 
-    private function retireExpiredWorker(Operation $route): void
+    /** Expiry only: retires a worker whose lease ended and never claims a replacement. */
+    public function retireExpiredWorker(Operation $route): void
     {
         DB::transaction(function () use ($route): void {
             $domain = Domain::whereKey($route->domain_id)->lockForUpdate()->firstOrFail();

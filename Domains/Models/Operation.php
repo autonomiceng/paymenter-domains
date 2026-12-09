@@ -227,7 +227,7 @@ class Operation extends Model
             $facts = $this->acquisitionRow($row)['facts'] ?? $this->managementAttemptFacts();
             if (!$facts) { return $value === null ? null : $this->asDateTime($value)->toImmutable(); }
             $worker = Operations::worker($this);
-            return $worker ? $this->asDateTime($worker->claimUntil)->toImmutable() : null;
+            return $worker?->claimUntil === null ? null : $this->asDateTime($worker->claimUntil)->toImmutable();
         })->withoutObjectCaching();
     }
 
