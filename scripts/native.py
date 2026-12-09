@@ -24,7 +24,7 @@ COMMIT = '252cafa9d7fb10e5bf9b7185ad0718ed9a16c4d2'
 ARCHIVE_SHA256 = '6b57464a641af8d2f023065ec4c06ab4af061100f4d2f0b4022b793bbbd9b1e6'
 LOCK_SHA256 = '89c94866efab3e702f619098d8fc172d8279a577bba5077fd31e3921d880e6a4'
 # The AE Stripe commit whose published contracts native tests load. This line is the only AE pin.
-AE_COMMIT = '2ba0a2eff605324f52f7d7f45bc94b5239ab882a'
+AE_COMMIT = '1b8069113fa6d1bd526c5ce22dbc2a8895a33028'
 AE_FIX = ('set DOMAINS_TEST_AE to a paymenter-stripe checkout that has AE_COMMIT in scripts/native.py, as '
           '.github/workflows/native.yml does, and delete a .cache/ae-pair export of another commit')
 
