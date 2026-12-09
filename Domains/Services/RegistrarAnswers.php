@@ -147,13 +147,15 @@ final class RegistrarAnswers
     public static function stoppedOrder(Operation $op): bool
     {
         if($op->registrar_key!=='enom'||$op->action!=='renew'){return false;}
+        // The request's own columns first, so a list of finished renewals reads no attempt facts.
+        $id=$op->provider_order_id;
+        if(!is_string($id)||!preg_match('/^[1-9][0-9]{0,19}$/D',$id)||isset($op->cost['actual'])||$op->confirmed_expires_at!==null
+            ||(int)($op->policy['renewal_polls']??0)<OperationReconciliation::POLL_LIMIT){return false;}
         try{$a=RenewalAttempt::of($op);}catch(\Illuminate\Contracts\Encryption\DecryptException){return false;}
-        $reply=$a->reply();$id=$op->provider_order_id;
-        return is_string($id)&&preg_match('/^[1-9][0-9]{0,19}$/D',$id)
-            &&$a->orderReference()===$id&&($reply['send_state']??null)==='sent'
+        $reply=$a->reply();
+        return $a->orderReference()===$id&&($reply['send_state']??null)==='sent'
             &&in_array($reply['disposition']??null,['accepted','accepted_with_discrepancy'],true)
-            &&$a->readProof()===null&&!isset($op->cost['actual'])&&$op->confirmed_expires_at===null&&!RenewalCompletion::capturedChargeHeld($op)
-            &&(int)($op->policy['renewal_polls']??0)>=OperationReconciliation::POLL_LIMIT;
+            &&$a->readProof()===null&&!RenewalCompletion::capturedChargeHeld($op);
     }
     public static function acquisitionProof(Operation $op): bool
     {

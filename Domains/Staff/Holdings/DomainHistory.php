@@ -16,8 +16,9 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class DomainHistory
 {
     private const HOLDINGS = ['stop' => 'Auto-renew turned off', 'resume' => 'Auto-renew turned on', 'reprice' => 'Renewal price updated', 'resume_observation' => 'Sync resumed'];
-    /** @return list<Operation|array> */
-    public static function entries(Domain $domain): array
+    /** @param-out array<int,RenewalAttempt> $renewals the renewals' attempt facts the rows were sorted by, for row(), steps() and trace()
+     * @return list<Operation|array> */
+    public static function entries(Domain $domain, ?array &$renewals = null): array
     {
         [$rows, $renewals] = self::operationEntries($domain);
         $holdings=[]; $audits=[];
@@ -114,8 +115,9 @@ final class DomainHistory
     /** A request row's time: when it was sent while it waits on the registrar (the request page's Sent row), else when it was created. */
     public static function when(Operation $op, ?RenewalAttempt $renewal = null): ?\DateTimeInterface
     { return StaffReviewHistory::startedAt($op,$renewal)!==null&&(in_array($op->state,['pending','uncertain'],true)||Operations::worker($op,$renewal?->attempt())!==null)?StaffReviewHistory::sentAt($op,$renewal):$op->created_at; }
-    /** @return array{time:?\DateTimeInterface,event:string,sub:?string,status:?array,by:string} */
-    public static function row(Operation|array $entry, Domain $domain, bool $ordersOff): array
+    /** $renewal is the request's attempt facts from entries(); without it a renewal reads its own.
+     * @return array{time:?\DateTimeInterface,event:string,sub:?string,status:?array,by:string} */
+    public static function row(Operation|array $entry, Domain $domain, bool $ordersOff, ?RenewalAttempt $renewal = null): array
     {
         if (is_array($entry)) { return $entry; }
         $dsAction=in_array($entry->action,['ds_add','ds_delete'],true);
@@ -126,7 +128,7 @@ final class DomainHistory
         }
         if($dsAction&&!$idle){
             $ds=\Paymenter\Extensions\Servers\Domains\Presentation\DsState::event($entry,$domain,true);
-            return ['time'=>self::when($entry),'event'=>'Request #'.$entry->id.' DNSSEC','sub'=>$ds['text'],'status'=>['label'=>$ds['state'],'tone'=>$ds['tone']],'by'=>self::requester($entry,$domain)];
+            return ['time'=>self::when($entry,$renewal),'event'=>'Request #'.$entry->id.' DNSSEC','sub'=>$ds['text'],'status'=>['label'=>$ds['state'],'tone'=>$ds['tone']],'by'=>self::requester($entry,$domain)];
         }
         $status=RequestFacts::status($entry,$ordersOff,$domain);
         $reason=$status['reason'];
@@ -134,17 +136,18 @@ final class DomainHistory
         // Keep an evidence warning when the separate terminal event does not express it.
         if($entry->completed_at!==null&&in_array($entry->state,['succeeded','rejected'],true)
             &&$status['label']===Labels::requestStatus($entry)['label']){$status=null;}
-        return ['time'=>self::when($entry),'event'=>'Request #'.$entry->id.' '.Labels::action($entry->action),
+        return ['time'=>self::when($entry,$renewal),'event'=>'Request #'.$entry->id.' '.Labels::action($entry->action),
             'sub'=>$reason,
             'status'=>$status,'by'=>self::requester($entry,$domain)];
     }
     /** The newest entries as Sheet::trace steps: the reason, then when and who.
-     * $said is the page's status line, which names request $request: that request's reason is not said again. */
-    public static function steps(Domain $domain, array $entries, ?int $request = null, ?string $said = null): array
+     * $said is the page's status line, which names request $request: that request's reason is not said again.
+     * $renewals are the renewals' attempt facts from entries(). */
+    public static function steps(Domain $domain, array $entries, ?int $request = null, ?string $said = null, array $renewals = []): array
     {
         $off=self::ordersOff($domain);
-        return array_map(function(Operation|array $entry) use($domain,$off,$request,$said): array {
-            $row=self::row($entry,$domain,$off);
+        return array_map(function(Operation|array $entry) use($domain,$off,$request,$said,$renewals): array {
+            $row=self::row($entry,$domain,$off,self::renewal($entry,$renewals));
             $sub=$row['sub']?StaffDomainStatus::sentence($row['sub']):null;
             if (self::repeatsHead($entry,$sub,$request,$said)) { $sub=null; }
             return Sheet::event($row['event'],$sub,$row['time']?->getTimestamp(),$row['by'],$row['status']['tone']??'gray',$row['status']['label']??null);
@@ -152,11 +155,11 @@ final class DomainHistory
     }
     /** The same steps as a panel trace, for the domain's Detail page rail. A step's word comes from its request status; a
      * staff note or sync event has no state of its own. */
-    public static function trace(Domain $domain, array $entries, ?int $request = null, ?string $said = null): \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace
+    public static function trace(Domain $domain, array $entries, ?int $request = null, ?string $said = null, array $renewals = []): \Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace
     {
         $off=self::ordersOff($domain); $trace=\Paymenter\Extensions\Servers\Domains\Admin\Support\Panel\Trace::make(\Paymenter\Extensions\Servers\Domains\Presentation\Reader::Staff);
         foreach ($entries as $entry) {
-            $row=self::row($entry,$domain,$off);
+            $row=self::row($entry,$domain,$off,self::renewal($entry,$renewals));
             $sub=$row['sub']?StaffDomainStatus::sentence($row['sub']):null;
             if (self::repeatsHead($entry,$sub,$request,$said)) { $sub=null; }
             $label=$row['status']['label']??null;
@@ -171,6 +174,9 @@ final class DomainHistory
      * Other requests, and every status, keep their words. */
     public static function repeatsHead(Operation|array $entry, ?string $sentence, ?int $request, ?string $said): bool
     { return $sentence!==null&&$said!==null&&$entry instanceof Operation&&(int)$entry->id===$request&&str_contains($said,$sentence); }
+    /** An entry's attempt facts from the $renewals entries() gave: null for other rows and for a renewal left out as unreadable. */
+    public static function renewal(Operation|array $entry, array $renewals): ?RenewalAttempt
+    { return $entry instanceof Operation?$renewals[$entry->id]??null:null; }
     /** A management request names who asked for it. Everything else runs on its own. */
     private static function requester(Operation $op, Domain $domain): string
     {

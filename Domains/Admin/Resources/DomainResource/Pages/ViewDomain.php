@@ -369,10 +369,10 @@ class ViewDomain extends RecordDetailPage
     /** The rail: the newest history, with the History tab holding the rest. */
     protected function rail(): array
     {
-        $d=$this->getRecord(); $entries=DomainHistory::entries($d);
+        $d=$this->getRecord(); $entries=DomainHistory::entries($d,$renewals);
         if ($entries===[]) { return [Section::make('Activity',[Row::make('History',Value::state(State::NotSet,Reader::Staff,'No history yet.'))])]; }
         $url=DomainResource::getUrl('view',['record'=>$d->id,'relation'=>'0']);
-        return [Section::make('Activity',[DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),DomainFacts::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said())])
+        return [Section::make('Activity',[DomainHistory::trace($d,array_slice($entries,0,Sheet::RAIL_STEPS),DomainFacts::headRequest($d,$this->status(),$this->edits()['request'],$this->notice()),$this->said(),$renewals)])
             ->link(Sheet::link('view_history','View all '.count($entries),$url))];
     }
     /** Every open account hold in Billing, the first as its notice, each with Release hold when this reader may release it (P-ACT-11). @return list<Row> */
