@@ -139,8 +139,8 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
             $wake->handle($worker);
             $current=AcquisitionResult::continuation($op->fresh());
-            same([$before,$reads+1,$original->shortfallAt?->getTimestamp(),$retry->dueAt],
-                [$state->sends,$readCount(),$current->shortfallAt?->getTimestamp(),$current->dueAt],'An old wake after Orders resumes keeps the original shortfall and cannot run before the new due time');
+            same([$before,$reads+1,$original->deadlineAt,$retry->dueAt],
+                [$state->sends,$readCount(),$current->deadlineAt,$current->dueAt],'An old wake after Orders resumes keeps the original shortfall and cannot run before the new due time');
             $state->funds='0.00'; // An empty account still needs bounded quote refresh, not an eternal old price.
             foreach([[1800,3600],[3600,7200],[7200,14400],[14400,21600],[21600,21600]] as [$wait,$next]){
                 $advance($wait);$reads=$readCount();$worker->operation($op->id);

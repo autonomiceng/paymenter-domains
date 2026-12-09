@@ -126,7 +126,7 @@ foreach ($operationTables as $table) {
         if ($column['type_name'] === 'datetime') { $timeColumns[$table.'.'.$column['name']] = [$column['nullable'], $column['default']]; }
     }
 }
-same(array_fill_keys(['domains_operations.confirmed_shortfall_at',
+same(array_fill_keys([
     'domains_operations.started_at', 'domains_operations.lease_expires_at', 'domains_operations.completed_at', 'domains_operations.created_at', 'domains_operations.updated_at', 'domains_operation_attempts.claimed_at', 'domains_operation_attempts.claim_until', 'domains_operation_attempts.released_at',
     'domains_operation_attempts.sealed_at', 'domains_operation_attempts.dispatch_until', 'domains_operation_attempts.grant_consumed_at',
     'domains_operation_attempts.read_until', 'domains_operation_evidence.observed_at', 'domains_operation_evidence.recorded_at'], [true, null]),

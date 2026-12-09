@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactRecovery, ContactStepRetries, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold, ContactRecovery, ContactStepRetries, FundsWaits, TransferInputs};
 
 /** Admission, pre-seal holds and retry schedules for an acquisition. Writes hold the operation lock. */
 final class AcquisitionResult
@@ -23,8 +23,8 @@ final class AcquisitionResult
         $row = (object) $operation->getRawOriginal();
         return new AcquisitionContinuation(
             isset($row->retry_lane) ? AcquisitionLane::from($row->retry_lane) : null,
-            isset($row->retry_due_at) ? (int) $row->retry_due_at : null,
-            isset($row->confirmed_shortfall_at) ? AcquisitionWindow::time($row->confirmed_shortfall_at) : null,
+            isset($row->due_at) ? (int) $row->due_at : null,
+            isset($row->deadline_at) ? (int) $row->deadline_at : null,
             self::readWindow($operation),
         );
     }
@@ -52,28 +52,28 @@ final class AcquisitionResult
         return Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason, 'lease_expires_at' => null]);
     }
 
-    /** Retry outcomes never change the existing admission or the attempt's sealed bounds. */
+    /**
+     * Retry outcomes never change the existing admission or the attempt's sealed bounds. Only a timed retry has a due
+     * time. The first confirmed shortfall sets the funds deadline, and later shortfalls keep it.
+     */
     public static function schedule(Operation $operation, ?AcquisitionLane $lane, ?int $dueAt,
         ?\DateTimeImmutable $confirmedShortfall = null): void
     {
-        if (($lane === null) !== ($dueAt === null)
+        if (($dueAt !== null) !== ($lane?->timed() === true)
             || $confirmedShortfall !== null && !in_array($lane, [AcquisitionLane::BalanceWait, AcquisitionLane::FundsWait], true)) {
             throw new \LogicException('Invalid acquisition retry outcome.');
         }
-        $row = self::row($operation, true);
-        $start = $row->confirmed_shortfall_at;
-        if ($start === null && $confirmedShortfall !== null) {
-            $start = OperationAttempts::at($confirmedShortfall->setTimezone(new \DateTimeZone('UTC')));
-        }
-        if ($row->retry_lane === $lane?->value && ($row->retry_due_at === null ? null : (int) $row->retry_due_at) === $dueAt
-            && $row->confirmed_shortfall_at === $start) { return; }
-        Operations::schedule($operation, ['retry_lane' => $lane?->value, 'retry_due_at' => $dueAt, 'confirmed_shortfall_at' => $start]);
+        $row = self::readContinuation(self::row($operation, true));
+        $deadline = $row->deadlineAt ?? ($confirmedShortfall === null ? null : FundsWaits::deadline($confirmedShortfall));
+        if ($lane === AcquisitionLane::FundsWait && $deadline === null) { throw new \LogicException('A funds wait needs its deadline.'); }
+        if ($row->lane === $lane && $row->dueAt === $dueAt && $row->deadlineAt === $deadline) { return; }
+        Operations::schedule($operation, ['retry_lane' => $lane?->value, 'due_at' => $dueAt, 'deadline_at' => $deadline]);
     }
 
     public static function clearShortfall(Operation $operation, AcquisitionContinuation $continuation): void
     {
-        if ($continuation->shortfallAt !== null) {
-            Operations::schedule($operation, ['confirmed_shortfall_at' => null]);
+        if ($continuation->deadlineAt !== null) {
+            Operations::schedule($operation, ['deadline_at' => null]);
         }
     }
 
@@ -81,8 +81,8 @@ final class AcquisitionResult
     public static function close(Operation $operation): void
     {
         $row = self::row($operation, true);
-        if ($row->retry_lane !== null || $row->confirmed_shortfall_at !== null) {
-            Operations::schedule($operation, ['retry_lane' => null, 'retry_due_at' => null, 'confirmed_shortfall_at' => null]);
+        if ($row->retry_lane !== null || $row->due_at !== null || $row->deadline_at !== null) {
+            Operations::schedule($operation, ['retry_lane' => null, 'due_at' => null, 'deadline_at' => null]);
         }
     }
 
@@ -204,8 +204,7 @@ final class AcquisitionResult
                 ? AcquisitionRetryProof::currentTestRefusal($operation, true) : null;
             $valid = match ($admission) {
                 AcquisitionAdmission::TestCapacity => $refusal !== null,
-                AcquisitionAdmission::Balance => $oldLane === AcquisitionLane::BalanceWait
-                    && (int) $row->retry_due_at <= $now->getTimestamp()
+                AcquisitionAdmission::Balance => $oldLane === AcquisitionLane::BalanceWait && $continuation->due($now)
                     && AcquisitionRetryProof::balanceRefusalRetryable($operation),
                 AcquisitionAdmission::Price => $hold === 'registrar_price_increased',
                 AcquisitionAdmission::CostApproval => $hold === 'registrar_price_increased' && $approve !== null,
@@ -257,14 +256,9 @@ final class AcquisitionResult
             $admission->startsWorker() ? $issued : $expectedAttempt, $proof);
         $balance = $admission === AcquisitionAdmission::Balance
             || ($admission === AcquisitionAdmission::FirstClaim && $oldLane === AcquisitionLane::BalancePurchase);
-        $changes = [
-            'retry_lane' => $balance ? AcquisitionLane::BalancePurchase->value : AcquisitionLane::Purchase->value,
-            'retry_due_at' => $now->getTimestamp(),
-        ];
-        if ($operation->state === 'held') {
-            $changes['retry_lane'] = $changes['retry_due_at'] = null;
-        }
-        Operations::schedule($operation, $changes);
+        // An admitted purchase is due now, so only its lane is saved; a held correction keeps no lane.
+        $lane = $operation->state === 'held' ? null : ($balance ? AcquisitionLane::BalancePurchase : AcquisitionLane::Purchase);
+        Operations::schedule($operation, ['retry_lane' => $lane?->value, 'due_at' => null]);
         return AcquisitionAdmissionOutcome::Applied;
     }
 

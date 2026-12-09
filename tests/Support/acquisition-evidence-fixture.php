@@ -7,7 +7,6 @@ use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionLane, AcquisitionResult,
     AcquisitionWindow, AttemptToken, OperationSchema, OperationWriter, ReadToken, SealTerms, Transition, WireOutcome};
-use Paymenter\Extensions\Servers\Domains\Services\FundsWaits;
 
 /** These closure fixtures start from an already-confirmed provider shortfall. */
 function fixtureAcquisitionFundsWait(Operation $operation, DateTimeImmutable $started): void
@@ -15,8 +14,7 @@ function fixtureAcquisitionFundsWait(Operation $operation, DateTimeImmutable $st
     DB::transaction(static function () use ($operation, $started): void {
         $current = Operation::whereKey($operation->id)->lockForUpdate()->firstOrFail();
         $current->update(['state' => 'held', 'safe_code' => 'registrar_balance_insufficient']);
-        AcquisitionResult::schedule($current, AcquisitionLane::FundsWait,
-            $started->modify('+'.FundsWaits::WAIT_DAYS.' days')->getTimestamp(), $started);
+        AcquisitionResult::schedule($current, AcquisitionLane::FundsWait, null, $started);
     });
 }
 

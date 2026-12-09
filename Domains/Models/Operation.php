@@ -33,7 +33,7 @@ class Operation extends Model
     protected $table = 'domains_operations';
     protected $guarded = [];
     /** Written only by Operations::schedule. */
-    public const SCHEDULE_FIELDS = ['retry_lane', 'retry_due_at', 'confirmed_shortfall_at'];
+    public const SCHEDULE_FIELDS = ['retry_lane', 'due_at', 'deadline_at'];
     protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', 'request_fingerprint', ...self::SCHEDULE_FIELDS];
     protected $casts = ['transition_revision' => 'integer', 'funding' => 'encrypted:array', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'lease_expires_at' => 'immutable_datetime', 'started_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
 

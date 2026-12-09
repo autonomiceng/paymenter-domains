@@ -276,8 +276,7 @@ final class OperationReconciliation
     private function reading(Operation $op): bool
     {
         $now = $this->clock->now();
-        return $op->acquisitionAttemptFacts()?->reading($now)
-            ?? (($op->policy['reconciliation']['reading_until'] ?? 0) > $now->getTimestamp());
+        return $op->acquisitionAttemptFacts()?->reading($now) ?? false;
     }
 
     private function matchesRead(Operation $op, Domain $domain, string $stamp, ReadToken $token, ?HistoryScan $scan = null): bool

@@ -91,10 +91,8 @@ final readonly class RuntimeDispatch
         }
         if (self::statusWork($op) || $op->completed_at !== null) { return [$op, null]; }
         $continuation = AcquisitionResult::continuation($op);
-        if (FundsWaits::deadlinePassed($continuation?->shortfallAt, $instant)) { return null; }
+        if (FundsWaits::deadlinePassed($continuation?->deadlineAt, $instant)) { return null; }
         $lane = $continuation?->lane;
-        if (in_array($lane, [AcquisitionLane::Purchase, AcquisitionLane::BalancePurchase], true)
-            && !$continuation->due($instant)) { return null; }
         if ($op->state === 'held') {
             if (in_array($lane, [AcquisitionLane::BalanceWait, AcquisitionLane::ContactWait, AcquisitionLane::PriceWait], true)) {
                 if (!$continuation->due($instant)) { return null; }
@@ -106,8 +104,7 @@ final readonly class RuntimeDispatch
                 };
                 if (!$readmitted || !($ready = $op->fresh()) || $ready->state !== 'queued') { return null; }
                 $admitted = AcquisitionResult::continuation($ready);
-                if (!in_array($admitted?->lane, [AcquisitionLane::Purchase, AcquisitionLane::BalancePurchase], true)
-                    || !$admitted->due($this->clock->now())) { return null; }
+                if (!in_array($admitted?->lane, [AcquisitionLane::Purchase, AcquisitionLane::BalancePurchase], true)) { return null; }
                 return [$ready, (int) $ready->transition_revision];
             }
             if (!AcquisitionRetryProof::localRecovery($op, $instant)

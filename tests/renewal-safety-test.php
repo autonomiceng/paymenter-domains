@@ -25,7 +25,7 @@ foreach(['topup','return','unknown'] as $case){
     $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
     $clock->instant=new DateTimeImmutable('2027-10-12T12:00:00Z');$state->balance='0.00';$writes=$state->writes;
     same('queued',$engine->run($op->id,$writer)->state,'Paid funds-short renewal waits without sending');
-    $until=new DateTimeImmutable($op->fresh()->policy['funds_wait_until']);same('2027-10-18T12:00:00+00:00',$until->format(DATE_ATOM),'Funds wait retains the exact existing ordinary expiry');
+    $until=new DateTimeImmutable('@'.\Paymenter\Extensions\Servers\Domains\Services\FundsWaits::renewalDeadline($op->fresh()));same('2027-10-18T12:00:00+00:00',$until->format(DATE_ATOM),'Funds wait retains the exact existing ordinary expiry');
     $clock->instant=$clock->now()->modify('+1 day');Cache::flush();same('queued',$engine->run($op->id,$writer)->state,'Funds-short renewal retries on the same obligation');
     $clock->instant=new DateTimeImmutable('2027-10-16T12:00:00Z');Cache::flush(); // Native cache TTL uses wall time; these jumps stand for separate daily ticks.
     \Paymenter\Extensions\Servers\Domains\Services\FundsWaits::sweep($account,$clock->now());same('queued',$op->fresh()->state,'No three-day renewal cutoff');

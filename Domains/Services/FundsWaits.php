@@ -24,14 +24,32 @@ final class FundsWaits
     {
         if($op->action==='renew'){
             return (($deadline=LateRenewalQuote::deadline($op))!==null&&$deadline<=$now)
-                ||(isset($op->policy['funds_wait_until'])&&new \DateTimeImmutable($op->policy['funds_wait_until'])<=$now);
+                ||self::deadlinePassed(self::renewalDeadline($op),$now);
         }
-        return self::deadlinePassed(AcquisitionResult::continuation($op, $lock)?->shortfallAt, $now);
+        return self::deadlinePassed(AcquisitionResult::continuation($op, $lock)?->deadlineAt, $now);
     }
 
-    public static function deadlinePassed(?\DateTimeImmutable $at, \DateTimeImmutable $now): bool
+    /** A new order's funds wait ends this long after its first confirmed shortfall. */
+    public static function deadline(\DateTimeImmutable $shortfall): int
     {
-        return $at !== null && $at->modify('+'.self::WAIT_DAYS.' days') <= $now;
+        return $shortfall->getTimestamp() + self::WAIT_DAYS * 86400;
+    }
+
+    public static function deadlinePassed(?int $deadline, \DateTimeImmutable $now): bool
+    {
+        return $deadline !== null && $deadline <= $now->getTimestamp();
+    }
+
+    /** A renewal's funds deadline, set once by its first balance refusal. */
+    public static function renewalDeadline(Operation $op): ?int
+    {
+        return ($at = $op->getRawOriginal('deadline_at')) === null ? null : (int) $at;
+    }
+
+    /** The first balance refusal sets the renewal's funds deadline; a later one keeps it. The caller holds the operation lock. */
+    public static function startRenewalWait(Operation $op, \DateTimeImmutable $until): void
+    {
+        if (self::renewalDeadline($op) === null) { Operations::schedule($op, ['deadline_at' => $until->getTimestamp()]); }
     }
 
     private static function due(Operation $op, \DateTimeImmutable $now, bool $lock = false): bool
@@ -77,7 +95,7 @@ final class FundsWaits
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
             ->where(fn($q)=>$q->where(fn($renew)=>$renew->where('action','renew')->whereIn('state',['held','queued','waiting']))
                 ->orWhere(fn($purchase)=>$purchase->whereIn('action',['register','transfer'])->whereIn('state',['held','queued'])
-                    ->whereNotNull('confirmed_shortfall_at')));
+                    ->whereNotNull('deadline_at')));
         $failure=null;
         foreach(FairDueScan::rows('funds_wait',(int)$a->server_id,$q,100) as $op){try {
             if($op->action==='renew'){
@@ -86,7 +104,7 @@ final class FundsWaits
                         $d=$op->domain()->lockForUpdate()->firstOrFail();$current=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
                         if(!in_array($current->state,['held','queued','waiting'],true)||$current->safe_code!=='registrar_balance_insufficient_or_unknown'){return;}
                         ObligationAlerts::record($d,'renewal_funds',$now->getTimestamp(),(int)$current->id);
-                        if(!isset($current->policy['funds_wait_until'])&&DomainBilling::expired($d,$now)){ObligationAlerts::record($d,'funds_wait_review',$now->getTimestamp(),(int)$current->id);}
+                        if(self::renewalDeadline($current)===null&&DomainBilling::expired($d,$now)){ObligationAlerts::record($d,'funds_wait_review',$now->getTimestamp(),(int)$current->id);}
                     });
                 }
             }

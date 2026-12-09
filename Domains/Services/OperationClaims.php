@@ -291,9 +291,7 @@ final class OperationClaims
             || ContactStepRetries::schedule($op, $now)
             || BalanceRetries::held($op, $now, $cost, $shortfall)) { return; }
         if ($shortfall) {
-            $start = AcquisitionResult::continuation($op, true)?->shortfallAt ?? $now;
-            AcquisitionResult::schedule($op, AcquisitionLane::FundsWait,
-                $start->modify('+'.FundsWaits::WAIT_DAYS.' days')->getTimestamp(), $now);
+            AcquisitionResult::schedule($op, AcquisitionLane::FundsWait, null, $now);
             return;
         }
         AcquisitionResult::schedule($op, null, null);
@@ -344,7 +342,7 @@ final class OperationClaims
     public function finish(Operation $claimed, ?DriverResult $result = null, ?string $holdReason = null, ?Money $holdCost = null, bool $locallyUnsent = false, ?SendFailure $failure = null): Operation
     {
         self::outside();
-        $checkCutoff = AcquisitionRetryProof::unsealed($claimed) && AcquisitionResult::continuation($claimed)?->shortfallAt !== null;
+        $checkCutoff = AcquisitionRetryProof::unsealed($claimed) && AcquisitionResult::continuation($claimed)?->deadlineAt !== null;
         $complete = function (Operation $op, Domain $domain) use ($claimed, $result, $holdReason, $holdCost, $locallyUnsent, $failure, $checkCutoff): Operation {
             $sealed = !AcquisitionRetryProof::unsealed($op);
             $late = $sealed && $op->state === 'uncertain'
@@ -520,7 +518,7 @@ final class OperationClaims
     public function holdUnclaimed(int $id, string $reason): Operation
     {
         self::outside(); $route = Operation::findOrFail($id);
-        $checkCutoff = AcquisitionResult::continuation($route)?->shortfallAt !== null;
+        $checkCutoff = AcquisitionResult::continuation($route)?->deadlineAt !== null;
         $hold = function (Operation $op, Domain $held) use ($reason, $checkCutoff): Operation {
             if ($held->adoptionPending()) { return $op; }
             if ($op->action === 'transfer' && Operations::waitsForCode($op) && !TransferInputs::validCode($op->payload['epp'] ?? null)) { return $op; }
@@ -567,7 +565,7 @@ final class OperationClaims
     /** Successful preflight can end a shortfall even when a later local gate stops the send. */
     public function confirmFunds(Operation $claimed, DispatchReadiness $ready): bool
     {
-        if (AcquisitionResult::continuation($claimed)?->shortfallAt === null) { return true; }
+        if (AcquisitionResult::continuation($claimed)?->deadlineAt === null) { return true; }
         return $this->locked((int) $claimed->id, function ($op, $domain, $all, $funding, $server, $account) use ($claimed, $ready): bool {
             $attempt = AcquisitionAttempt::lockedClaim($op, $claimed);
             if ($attempt === null || !AcquisitionRetryProof::unsealed($op)) { return false; }

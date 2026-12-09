@@ -13,7 +13,7 @@ $enable=fn()=>ComplimentaryAccounts::set($user->id,$staff,true,'Staff account gi
 $disable=fn()=>ComplimentaryAccounts::set($user->id,$staff,false,'Gift ended',$clock);
 [$op,$d,$b,$invoice]=$makeRenewal(placeholderComFixtureName('account-renew-placeholder.com'),false,1,false,$enable);
 same(['complimentary','queued','0.00','paid',0.0,0],[$op->funding_basis,$op->state,$op->amount,$invoice->status,(float)$invoice->total,$invoice->transactions()->count()],'Renewal is complimentary with a paid zero receipt');
-$op->update(['state'=>'held','safe_code'=>'registrar_balance_insufficient_or_unknown','policy'=>[...$op->policy,'funds_wait_until'=>$clock->now()->format(DATE_ATOM)]]);
+$op->update(['state'=>'held','safe_code'=>'registrar_balance_insufficient_or_unknown']);DB::table('domains_operations')->where('id',$op->id)->update(['deadline_at'=>$clock->now()->getTimestamp()]);
 // The same native sweep must refuse sent/uncertain attempts and damaged receipts.
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();$virgin=$op->fresh()->getRawOriginal();
 foreach(['attempt','state'] as $field){
