@@ -56,7 +56,7 @@ EXTERNAL_COUNTERS = (
 )
 RESET_COUNTERS = INTERNAL_COUNTERS + EXTERNAL_COUNTERS
 MUTATIONS = r'(?:update|fill|forceFill|create|insert|upsert|updateOrCreate|firstOrCreate)'
-ASSIGN = r'\s*(?:[+\-*/.]?=)(?!=|>)'
+ASSIGN = r'\s*(?:(?:\?\?|[+\-*/.])?=)(?!=|>)'
 EXTERNAL_TABLE = re.compile(r"""(?:\bDB::table|->(?:join|leftJoin|rightJoin|from))\s*\(\s*['"]ae_stripe_\w+['"]""")
 SETTINGS_SOURCE = r"""(?:\bSetting::|\bnew\s+Setting\b|(?:->|::)settings\s*\(|\bDB::table\s*\(\s*['"]settings['"])"""
 CREDIT_SOURCE = r"""(?:\bCredit::|\bnew\s+Credit\b|\bDB::table\s*\(\s*['"]credits['"])"""
@@ -482,6 +482,8 @@ WAIT_INPUTS = {'epp', 'code_saved_at', 'paid_at', 'code_cleared'}
 WAIT_ACTIONS = (r'(?:->|::)(paymentAccepted|submitCode|execute|run|holdUnclaimed|operation|addPayment|retireUnpaid'
                 r'|creditRetired|stop)\s*\(|->(invoice)\s*\(\s*\$|(?<!function )\b(commerce(?:Legacy)?Checkout)\s*\(')
 WAIT_SEAMS = ('transfer-fixture.php', 'transfer-input-fixture.php')
+# An attempted action inside one balanced checkedAttempt call is proved by its consumers' observations.
+CHECKED_ATTEMPT = r'(?<!function )\bcheckedAttempt\s*\('
 LEDGER_NAMES = r'domains_operation_(?:attempts|steps|evidence)'
 LEDGER_TABLE = r"""(?:OperationSchema::(?:ATTEMPTS|STEPS|EVIDENCE)|['"]""" + LEDGER_NAMES + r"""['"])"""
 LEDGER_WRITE = r'->(?:insert\w*|update\w*|upsert|delete|increment|decrement|truncate)\s*\('
@@ -503,6 +505,27 @@ def wait_checkpoints(source):
     return checked, loose, spans
 
 
+def statement_end(masked, start):
+    """The first ';' after start outside nested delimiters, so a closure's own statements stay inside the statement."""
+    depth = 0
+    for token in re.finditer(r'[(\[{]|[)\]}]|;', masked[start:]):
+        if token[0] == ';' and depth <= 0:
+            return start + token.start()
+        depth += 1 if token[0] in '([{' else -1 if token[0] != ';' else 0
+    return len(masked)
+
+
+def attempt_spans(masked):
+    """The argument span of each balanced checkedAttempt call; an unclosed call proves nothing."""
+    spans = []
+    for match in re.finditer(CHECKED_ATTEMPT, masked):
+        try:
+            spans.append((match.end(), closing_delimiter(masked, match.end(), '(', ')')))
+        except ValueError:
+            pass
+    return spans
+
+
 def wait_sites(source):
     source = code_only(source)
     masked = without_strings(source)
@@ -516,7 +539,7 @@ def wait_sites(source):
             add('wait literal', token.start())
     sites['seed'] = [source.count('\n', 0, m.start()) + 1 for m in re.finditer(r'\bStoredWait::seed\s*\(', masked)]
     for match in re.finditer(r'\bDB::table\s*\(\s*' + LEDGER_TABLE, source):
-        end = masked.find(';', match.end())
+        end = statement_end(masked, match.start())
         add('ledger write' if re.search(LEDGER_WRITE, masked[match.start():end]) else 'ledger read', match.start())
     raw_sql = r"""\bDB::(?:insert|update|delete|statement)\s*\(\s*['"][^'"]*""" + LEDGER_NAMES
     for match in re.finditer(raw_sql, source, re.I):
@@ -536,7 +559,9 @@ def wait_sites(source):
     _, loose, spans = wait_checkpoints(source)
     for offset in loose:
         add('loose checkpoint', offset)
-    if 'StoredWait' in masked or any(seam in source for seam in WAIT_SEAMS):
+    spans = spans + attempt_spans(masked)
+    # A wait file, or a file that proves attempts with checkedAttempt, counts every action outside a checked span.
+    if 'StoredWait' in masked or re.search(CHECKED_ATTEMPT, masked) or any(seam in source for seam in WAIT_SEAMS):
         for match in re.finditer(WAIT_ACTIONS, masked):
             if not any(start <= match.start() < end for start, end in spans):
                 add('unchecked ' + next(name for name in match.groups() if name), match.start())

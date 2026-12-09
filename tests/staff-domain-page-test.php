@@ -281,16 +281,7 @@ $note=DomainFacts::note(DomainFacts::status($held),null)['text'];
 same('<span class="domains-link">Check request #'.$heldRequest.'</span>. '.e(rtrim(substr($note,0,-strlen('Check request #'.$heldRequest.'.')))),(string)DomainFacts::noteStep($note,DomainFacts::status($held)),'A Note leads with its step, which looks like a link');
 same('Sync failed. Use Resume sync on the domain.',DomainFacts::noteStep('Sync failed. Use Resume sync on the domain.',DomainFacts::status($held)),'A Note with no request step stays plain');
 
-// An old sweep failure must not conceal a definitely-unsent order's actual staff reason.
-$unsent=Domain::create(['server_id'=>$held->server_id,'registrar_key'=>$held->registrar_key,'account_fingerprint'=>$held->account_fingerprint,
-    'user_id'=>$held->user_id,'service_id'=>99991,'domain'=>'unsent-ui.example.com','sld'=>'unsent-ui','tld'=>'example.com','status'=>'transfer_pending']);
-$unsent->operations()->create(['server_id'=>$unsent->server_id,'registrar_key'=>$unsent->registrar_key,'account_fingerprint'=>$unsent->account_fingerprint,
-    'service_id'=>$unsent->service_id,'authority_generation'=>$unsent->authority_generation,'operation_key'=>'unsent-ui','action'=>'transfer','state'=>'held','safe_code'=>'transfer_needs_action','currency'=>'USD','amount'=>'18.00','funding'=>[],'cost'=>[]]);
-DB::table('domains_observation_work')->insert(['server_id'=>$unsent->server_id,'account_fingerprint'=>$unsent->account_fingerprint,
-    'domain_id'=>$unsent->id,'generation'=>$unsent->authority_generation,'due_at'=>0,'safe_code'=>'read_failed','tries'=>1]);
-Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$unsent->id])->assertSee('Transfer not sent: old registrar needs approval.')
-    ->assertDontSee('Sync stopped')->assertDontSee('Sync failed')->assertDontSee('Resume sync');
-Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($unsent->domain)->assertDontSee('Sync failed');
+// An old sweep failure hiding the old registrar's step is checked on a real transfer: staff-transfer-status-test.php.
 
 // A terminal read refusal stops immediately; transient failures keep their automatic retry.
 $work=DB::table('domains_observation_work')->insertGetId(['server_id'=>$active->server_id,'account_fingerprint'=>$active->account_fingerprint,

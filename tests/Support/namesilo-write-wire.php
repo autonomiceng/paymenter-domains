@@ -6,17 +6,19 @@ namespace Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\LiveReservations;
-Operation::updating(static function(Operation $op):void {
-    if ((int)$op->id!==($GLOBALS['nsOperation']??null)) { return; }
-    $sealing=match (true) {
-        $op->action==='renew' => $op->getOriginal('state')!=='running'&&$op->state==='running',
-        AcquisitionAttempt::key($op->action)!==null => $op->isDirty('transition_revision')&&($facts=$op->acquisitionAttemptFacts())?->sealed()
-            && $facts->operationRevision===$op->transition_revision,
-        default => false,
-    };
-    if($sealing){
-        expect($GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact durable reservation must exist before engine seal is saved');
-    }
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
+// When a renewal or purchase seal commits, its unspent attempt must find the durable reservation; that attempt's full
+// token is kept for its one physical send, which uses it up. A retry's seal keeps its own token.
+$GLOBALS['nsSealChecks']=[];
+$nsStep=static fn(Operation $op):?StepKey=>$op->action==='renew'?StepKey::renew():AcquisitionAttempt::key($op->action);
+Operation::updated(static function(Operation $op)use($nsStep):void {
+    if((int)$op->id!==($GLOBALS['nsOperation']??null)||!($step=$nsStep($op))){return;}
+    \Illuminate\Support\Facades\DB::afterCommit(static function()use($op,$step):void{
+        $facts=OperationAttempts::current((int)$op->id,$step);
+        if(!$facts?->sealed()||$facts->released||$facts->grantConsumedAt!==null||array_key_exists($facts->token->attemptId,$GLOBALS['nsSealChecks'])){return;}
+        expect($GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact durable reservation must exist when the engine seal commits');
+        $GLOBALS['nsSealChecks'][$facts->token->attemptId]=$facts->token;
+    });
 });
 function curl_init(): object {return new \stdClass;}
 function curl_setopt_array($h,array $options): bool {$GLOBALS['nsOptions']=array_replace($GLOBALS['nsOptions']??[],$options);return true;}
@@ -27,6 +29,11 @@ function curl_exec($h): bool {
         $op=Operation::findOrFail($GLOBALS['nsOperation']);$renewal=$op->action==='renew'?\Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op):null;
         $purchase=AcquisitionAttempt::key($op->action)!==null;
         same(true,$renewal?$renewal->sealed():($purchase?$op->acquisitionAttempt()?->sealed():$op->managementAttempt()?->sealed()),'Durable engine seal precedes physical send');
+        if($renewal||$purchase){$current=OperationAttempts::current((int)$op->id,$renewal?StepKey::renew():AcquisitionAttempt::key($op->action));
+            $kept=$current?($GLOBALS['nsSealChecks'][$current->token->attemptId]??null):null;
+            if($current){unset($GLOBALS['nsSealChecks'][$current->token->attemptId]);}
+            same([true,true,$current?get_object_vars($current->token):'a current attempt'],[$current?->sealed(),$current?->grantConsumedAt!==null,$kept?get_object_vars($kept):null],
+                'The send spends the grant of the current sealed attempt whose seal found its reservation, once');}
         expect($renewal?$renewal->sentAt()!==null:($purchase?$op->acquisitionAttempt()?->sentAt()!==null:$op->managementAttempt()?->sealedAt()!==null),'Dispatch marker precedes physical send');
         same(false,$GLOBALS['nsTransport']->reservation->unconsumed((int)$op->id),'Exact grant consumed at physical handoff');
         if($op->funding_basis==='paid_invoice'){$funded = $op->action === 'renew' ? $renewal?->funded($op) : ($op->acquisitionAttempt()?->sealFunding() !== null);

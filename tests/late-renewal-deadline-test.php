@@ -7,6 +7,7 @@ use App\Models\{BillingAgreement,Gateway,Invoice};
 use Illuminate\Support\Facades\{Cache,Mail};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Environment};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts,StepKey};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling,EnomLateRenewal,EnomTestRenewal,PricingRule,RenewalAutoPay,StaffSettingsReview};
 // Review reproductions: switch pause/resume and the exact frozen funds deadline.
 require __DIR__.'/Support/reminder-mail.php';
@@ -14,6 +15,10 @@ $cash=static fn()=>PricingRule::minor((string)(\App\Models\Credit::where('user_i
 $refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole();
 $observed=[];$expected=[];
+// The sealed history of an unresolved renewal: its raw ledger rows, its sealed token, its invoice and line, and the money on that invoice.
+$retained=static fn(Operation $op):array=>[retainedLedger((int)$op->id),get_object_vars(renewalAttempt($op)?->attempt()->token),$op->fresh()->only(['invoice_id','invoice_item_id','amount','currency']),
+    (array)\Illuminate\Support\Facades\DB::table('invoices')->where('id',$op->invoice_id)->first(),(array)\Illuminate\Support\Facades\DB::table('invoice_items')->where('id',$op->invoice_item_id)->first(),
+    \Illuminate\Support\Facades\DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->orderBy('id')->get()->map(fn($t)=>(array)$t)->all()];
 [$paused,$pbind]=$holder('review-switch-pause');$toggle(true);Cache::flush();$pinv=$lateBilling->invoice($paused->id,$user,1);$pop=Operation::where('invoice_id',$pinv->id)->sole();
 \App\Helpers\ExtensionHelper::addPayment($pinv,null,$pop->amount);$toggle(false);[$pe,$pw]=$compose($pbind);$before=$state->writes;
 $pe->run($pop->id,$pw);$observed['off']=[$pop->fresh()->state,$pop->fresh()->safe_code,$state->writes-$before];$expected['off']=['queued','late_renewal_paused',0];
@@ -25,12 +30,27 @@ foreach(['on','off','unknown'] as $case){
     [$dead,$dbind]=$holder('review-deadline-'.$case);Cache::flush();$dinv=$lateBilling->invoice($dead->id,$user,1);$dop=Operation::where('invoice_id',$dinv->id)->sole();
     \App\Helpers\ExtensionHelper::addPayment($dinv,null,$dop->amount);[$de,$dw]=$compose($dbind);
     if($case==='off'){$toggle(false);$de->run($dop->id,$dw);}
-    if($case==='unknown'){sealRenewal($dop,at:$clock->now());}
-    $clock->instant=new DateTimeImmutable($dop->policy['renewal']['late']['deadline']);$before=$state->writes;$cashBefore=$cash();$de->run($dop->id,$dw);
-    $cycles->expireUnpaid($dead->id);$refunds->closeRefused($account);$refunds->retryPending();
+    if($case==='unknown'){
+        // The worker sealed and sent this paid renewal and lost the reply, so the send is unresolved when the deadline comes.
+        $atWire=null;$state->lost=true;$state->afterWrite=static function()use($dop,&$atWire):void{$atWire=get_object_vars(OperationAttempts::current((int)$dop->id,StepKey::renew())->token);};
+        Cache::flush();$sends=$state->writes;
+        try{checkedAttempt([1,true,'possibly_sent'],fn()=>$de->run($dop->id,$dw),
+            function()use($state,$sends,$dop,&$atWire):array{return [$state->writes-$sends,$atWire!==null&&$atWire===get_object_vars(renewalAttempt($dop)?->attempt()->token),renewalAttempt($dop)?->sendState()->value];},
+            'The renewal is sent once on its sealed attempt and its reply is lost');}
+        finally{$state->lost=false;$state->afterWrite=null;}
+        $history=$retained($dop);
+    }
+    // Expiry may add its own operation-level outcome, but no step, attempt or attempt evidence row changes.
+    $attemptRows=static fn():array=>[...($rows=retainedLedger((int)$dop->id)),'evidence'=>array_values(array_filter($rows['evidence'],static fn(array $e):bool=>$e['attempt_id']!==null))];
+    $clock->instant=new DateTimeImmutable($dop->policy['renewal']['late']['deadline']);$before=$state->writes;$cashBefore=$cash();
+    checkedAttempt($attemptRows(),fn()=>[$de->run($dop->id,$dw),$cycles->expireUnpaid($dead->id),$refunds->closeRefused($account),$refunds->retryPending()],
+        $attemptRows,'Expiry claims, seals and reads nothing: '.$case);
     $observed[$case]=[$dop->fresh()->state,$dop->fresh()->safe_code,$cash()-$cashBefore,$state->writes-$before];
-    $expected[$case]=$case==='unknown'?[...array_values(StoredWait::seed('payment')),0,0]:['rejected','renewal_funds_expired',PricingRule::minor($dop->amount),0];
-    if($case==='unknown'){continue;}
+    $expected[$case]=$case==='unknown'?['uncertain','renewal_confirmation_required',0,0]:['rejected','renewal_funds_expired',PricingRule::minor($dop->amount),0];
+    if($case==='unknown'){
+        same($history,$retained($dop),'After expiry the sealed history keeps its seal, invoice, line and money');
+        continue;
+    }
     $refunds->closeRefused($account);$refunds->creditRejected($dop->id);$de->run($dop->id,$dw);
     $observed[$case.'-replay']=[$cash()-$cashBefore,$state->writes-$before,$dinv->fresh()->status];$expected[$case.'-replay']=[PricingRule::minor($dop->amount),0,'cancelled'];
     if($dop->fresh()->state==='rejected'){

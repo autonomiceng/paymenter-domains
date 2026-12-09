@@ -2,18 +2,21 @@
 // A request whose invoice is paid tells staff it is paid on the request list and its page, never that the customer has not paid.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/staff-operation-fixture.php';
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
-$op=$held('staff-request-paid-placeholder.com');\Illuminate\Support\Facades\Auth::setUser($staff);
-DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'awaiting_payment','safe_code'=>null]);
-DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'pending']);
+use Paymenter\Extensions\Servers\Domains\Data\{Disposition,DriverResult,Evidence,RegistrationEvidence,ResultReason,SendState};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
+$op=$new('staff-request-paid-placeholder.com',false);\Illuminate\Support\Facades\Auth::setUser($staff);
+StoredWait::unpaid($op,'pending')->check('Fixture: a real order the customer has not paid');
 $unpaid=RequestFacts::status($op->fresh());
 same(['Awaiting payment','Customer has not paid the invoice. Not sent yet.'],[$unpaid['label'],$unpaid['reason']],'An unpaid request waits on the customer');
 same('Not paid',RequestFacts::for($op->fresh())['invoice_state']??null,'The invoice row says an open invoice is not paid');
-DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
+checkedWait(StoredWait::paidUnclaimed($op),fn()=>\App\Helpers\ExtensionHelper::addPayment($op->invoice,null,$op->invoice->remaining),fn()=>$writer->calls,'Fixture: paid, and no worker has picked it up');
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$op->server_id)->sole();
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);
 $paid=RequestFacts::status($op->fresh());
@@ -21,24 +24,40 @@ same(['In progress','Paid. It goes to the registrar automatically. Nothing to do
 Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$op->id])->assertSee('Paid. It goes to the registrar automatically.')->assertDontSee('Customer has not paid the invoice');
 same('Paid',RequestFacts::for($op->fresh())['invoice_state']??null,'The invoice row says the invoice is paid');
 // The request list's Note reads what its Status column does: paid, never that the customer has not paid.
-$note=static function()use($staff,$op):?string{\Illuminate\Support\Facades\Auth::setUser($staff);
-    return Livewire::actingAs($staff)->test(ListOperations::class)->instance()->getTable()->getColumn('note')->record($op->fresh())->getState();};
+$note=static function($record=null)use($staff,$op):?string{\Illuminate\Support\Facades\Auth::setUser($staff);
+    return Livewire::actingAs($staff)->test(ListOperations::class)->instance()->getTable()->getColumn('note')->record(($record??$op)->fresh())->getState();};
 same('Paid. It goes to the registrar automatically. Nothing to do yet.',$note(),'The list note reads paid while the request waits to be picked up');
-// Picked up and sent, the paid request keeps saying where it is until the registrar answers, on the list and the request page.
-same('paid_invoice',$op->fresh()->funding_basis,'Fixture: the order was paid by invoice');
-foreach(['queued'=>'Paid. It goes to the registrar automatically. Nothing to do yet.','running'=>'Paid. Sending to the registrar now. Nothing to do yet.',
-    'pending'=>'Paid. Sent to the registrar. Waiting for it to confirm. Nothing to do yet.'] as $state=>$words){
-    DB::table('domains_operations')->where('id',$op->id)->update(['state'=>$state,'safe_code'=>null]);
-    same([$words,$words],[$note(),RequestFacts::status($op->fresh())['reason']],'A paid '.$state.' request says where it is');
-}
+// A paid order keeps saying where it is from its worker's claim and seal to the registrar's reply, on the list and the request page.
+$sent=$new('staff-request-sent-placeholder.com');
+same(['paid_invoice',null],[$sent->funding_basis,$sent->acquisitionAttemptFacts()],'Fixture: a paid order no worker has picked up');
+$says=static function(string $case,string $words)use($sent,$note):void{same([$words,$words],[$note($sent),RequestFacts::status($sent->fresh())['reason']],'A paid request '.$case.' says where it is');};
+$says('not yet picked up','Paid. It goes to the registrar automatically. Nothing to do yet.');
+$sending='Paid. Sending to the registrar now. Nothing to do yet.';$seen=['claimed'=>[],'sealed'=>[]];$wires=$writer->calls;
+$preflight->during=static function()use($sent,$says,$sending,$clock,&$seen):void{
+    $facts=$sent->fresh()->acquisitionAttemptFacts();expect($facts?->claiming($clock->now())===true,'Fixture: the worker holds a live claim before its seal');
+    $says('picked up',$sending);$seen['claimed'][]=get_object_vars($facts->token);};
+$writer->during=static function(Operation $saved)use($says,$sending,$writer,&$seen):DriverResult{
+    $facts=$saved->acquisitionAttemptFacts();
+    same([true,null],[$facts?->sealed(),OperationAttempts::evidence((int)$saved->id,$facts?->token->attemptId,'reply')],'Fixture: sealed with no reply yet');
+    $says('sealed without a reply',$sending);$seen['sealed'][]=get_object_vars($facts->token);
+    return new DriverResult($writer->last->binding,Disposition::Accepted,SendState::Sent,ResultReason::Acknowledged,
+        new Evidence(registration:new RegistrationEvidence($writer->last->query,'9001',null,null,[])));};
+$reply=static fn():?array=>OperationAttempts::evidence((int)$sent->id,$sent->fresh()->acquisitionAttemptFacts()?->token->attemptId,'reply');
+try{checkedAttempt([1,'reply','accepted'],fn()=>$engine->execute($sent->id),fn()=>[$writer->calls-$wires,$reply()['source']??null,$reply()['outcome']??null],
+    'The paid order is sent once and its reply is the acceptance');}
+finally{$preflight->during=null;$writer->during=null;}
+$token=get_object_vars($sent->fresh()->acquisitionAttemptFacts()->token);
+same(['claimed'=>[$token],'sealed'=>[$token]],$seen,'The claim and the wire each saw the answered attempt once');
+// The registrar's real acceptance carries its own words: sent, waiting for the charge, still in progress and never unpaid.
+same(['pending','In progress'],[$sent->fresh()->state,RequestFacts::status($sent->fresh())['label']],'An accepted paid request is in progress');
+$says('accepted and waiting for its charge','Sent. Waiting for the registrar charge.');
 // A paid transfer still waiting on its auth code is not on its way, so it never says it goes on its own.
-$saved=DB::table('domains_operations')->where('id',$op->id)->first(['action','payload']);
+$saved=DB::table('domains_operations')->where('id',$op->id)->first(['action','payload','state','safe_code']);
 DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued','safe_code'=>null,'action'=>'transfer']);
 $transfer=$op->fresh();$transfer->payload=[...($transfer->payload??[]),'epp'=>''];
 same('code',Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions::customerOwes($transfer),'Fixture: the transfer has no auth code');
 expect(!str_contains((string)RequestFacts::reason($transfer,false),'goes to the registrar automatically'),'A transfer without its auth code does not read as on its way');
-DB::table('domains_operations')->where('id',$op->id)->update(['action'=>$saved->action,'payload'=>$saved->payload]);
-DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'awaiting_payment','safe_code'=>null]);
+DB::table('domains_operations')->where('id',$op->id)->update((array)$saved);
 DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
 same('Paid. Not sent. Orders are off for this account.',RequestFacts::status($op->fresh())['reason'],'A paid request waiting on Orders says so');
 // The rendered list note is one clause, and a paid request that can't go out keeps what blocks it there.

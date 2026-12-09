@@ -2,6 +2,7 @@
 // Enom d1392a8 complimentary/cancelled-unpaid cycles; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/Support/reserved-fixtures.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 require __DIR__.'/Support/renewal-cycle-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require __DIR__.'/Support/money-receipt.php';
@@ -317,13 +318,8 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
         commerceReject(fn () => $cycles->complimentary($d->id, $staff, 2, new Money('16.00','USD'), 'staff_reviewed'));
         commerceReject(fn () => $comp->update(['authorized_by'=>$user->id])); commerceReject(fn () => $comp->fresh()->update(['funding_reason'=>'other']));
         [$engine,$writer,$completion] = $compose($b); $writes = $state->writes;
-        if ($case === 'revoked') {
-            Operation::updated(static function (Operation $row) use ($comp, $d): void {
-                if ($row->id === $comp->id && $row->state === 'running') {
-                    $d->refresh()->update(['renewal_policy' => array_diff_key($d->renewal_policy, ['complimentary' => true])]);
-                }
-            });
-        }
+        $revoke = $case === 'revoked' ? AttemptPhase::arm($comp->id, \Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(), 'seal',
+            static function () use ($d): void { $d->refresh()->update(['renewal_policy' => array_diff_key($d->renewal_policy, ['complimentary' => true])]); }) : null;
         if ($case === 'unknown') { $state->price='?'; }
         if ($case === 'over') { $state->price='8.01'; }
         if ($case === 'unauthorized') { $role->update(['permissions'=>[]]); }
@@ -331,6 +327,8 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
         $state->years = $years;
         $sent = $engine->run($comp->id,$writer);
         $refused = in_array($case,['revoked','unknown','over'],true);
+        same([$case === 'revoked' ? get_object_vars($revoke->fired('Complimentary revoked after the seal')) : null, !in_array($case, ['unknown','over'], true)],
+            [$case === 'revoked' ? get_object_vars(renewalAttempt($comp)?->attempt()->token) : null, renewalAttempt($comp) !== null], 'Complimentary '.$case.' attempt: sealed only past admission, and refused on the attempt whose seal saw the revocation');
         same($refused ? 'held':'pending', $sent->state, 'Complimentary '.$case.' disposition');
         same($writes+($refused?0:1),$state->writes,'Complimentary bounded send');
         if ($case === 'revoked') {

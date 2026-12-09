@@ -64,8 +64,6 @@ foreach ([['status'=>'adoption_pending','provenance'=>null],['status'=>'active',
     if($pending['status']==='adoption_pending'){commerceReject(fn()=>$d->update(['status'=>'active']));$d->refresh();}
     $claims->holdUnclaimed($debt->id,'gate_off');
     same($opBefore,$d->operations()->orderBy('id')->get()->map(fn($o)=>$o->getRawOriginal())->all(),'Unclaimed pending obligation is immediately unchanged');
-    $running=$debt->getRawOriginal();DB::table('domains_operations')->where('id',$debt->id)->update(['state'=>'running','lease_expires_at'=>'2020-01-01 00:00:00']);
-    $kept=(array)DB::table('domains_operations')->where('id',$debt->id)->first();$claims->holdUnclaimed($debt->id,'gate_off');same($kept,(array)DB::table('domains_operations')->where('id',$debt->id)->first(),'Pending interrupted hold never resolves state');same(null,$claims->claim($debt->id),'Pending running claim is never reclaimed');same($kept,(array)DB::table('domains_operations')->where('id',$debt->id)->first(),'Pending running state remains byte-for-byte unresolved');DB::table('domains_operations')->where('id',$debt->id)->update($running);
     commerceReject(fn()=>$d->update(['provenance'=>'adopted']));$d->refresh();
     commerceReject(fn()=>$d->update(['status'=>'active','billing_managed'=>false]));$d->refresh();
     same($opBefore,$d->operations()->orderBy('id')->get()->map(fn($o)=>$o->getRawOriginal())->all(),'Pending reads do not resolve old operations');

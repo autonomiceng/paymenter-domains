@@ -47,9 +47,15 @@ echo "Free unconfirmed change marked as failed.\n";
 $queued=$submit($d->fresh(),$driver,'lock',['locked'=>true]);same('queued',$queued->state,'A new change can follow');
 $page($queued)->assertActionHidden('mark_failed');commerceReject(fn()=>$run($queued));
 [$busyDomain,$busyDriver]=$holding(placeholderComFixtureName('outcome-busy-placeholder.com'));
-$state->apply=false;Cache::flush();$busy=$submit($busyDomain,$busyDriver,'lock',['locked'=>false]);same('uncertain',$management->run($busy->id,$busyDriver)->state,'A second unconfirmed change');
-DB::table('domains_operations')->where('id',$busy->id)->update(['state'=>'running']);
-$page($busy)->assertActionHidden('mark_failed');commerceReject(fn()=>$run($busy));same('running',$busy->fresh()->state,'A change being sent is left alone');
+$state->apply=false;Cache::flush();$busy=$submit($busyDomain,$busyDriver,'lock',['locked'=>false]);$inFlight=[];
+// The worker's own sealed attempt is on the wire with no reply yet: staff can't close it from the page or the service.
+$state->afterWrite=static function()use($busy,$page,$run,&$inFlight):void{$attempt=$busy->fresh()->managementAttempt();
+    $before=$busy->fresh()->only(['state','safe_code','transition_revision']);
+    $page($busy)->assertActionHidden('mark_failed');commerceReject(fn()=>$run($busy));
+    $inFlight=[$attempt?->sealed(),$attempt?->ack,$attempt?->facts?->token->attemptId,$before===$busy->fresh()->only(['state','safe_code','transition_revision'])];};
+same('uncertain',$management->run($busy->id,$busyDriver)->state,'A second unconfirmed change');
+$sealed=$busy->fresh()->managementAttempt()?->facts?->token->attemptId;
+same([true,[],$sealed,true],$inFlight,'A change being sent, sealed on its own attempt with no reply, is left alone');
 // A confirmed change is already settled.
 $state->apply=true;[$doneDomain,$doneDriver]=$holding(placeholderComFixtureName('outcome-done-placeholder.com'));
 Cache::flush();$done=$submit($doneDomain,$doneDriver,'lock',['locked'=>false]);same('succeeded',$management->run($done->id,$doneDriver)->state,'A confirmed change');

@@ -157,3 +157,25 @@ function refusedWait(StoredWait $expected, Closure $action, Closure $sends, stri
     $before = $sends(); commerceReject($action);
     same($before, $sends(), $label.': no send'); $expected->check($label);
 }
+
+/**
+ * Runs one attempted action and compares what its own consumers saw with what the test expects: $observed($result)
+ * returns those observations (tokens by value, each callback reached, the outcome and the send count). An attempt is
+ * proved by these observations only; it never stands in for a wait checkpoint.
+ */
+function checkedAttempt(array $expected, Closure $action, Closure $observed, string $label): mixed
+{
+    $result = $action();
+    $actual = $observed($result);
+    same($expected, $actual, $label.': expected '.json_encode($expected).', found '.json_encode($actual));
+    return $result;
+}
+
+/** Every step, attempt and evidence row of one operation, in id order and exactly as stored. */
+function retainedLedger(int $operationId): array
+{
+    $rows = static fn ($query): array => $query->orderBy('id')->get()->map(static fn ($row): array => (array) $row)->all();
+    $steps = DB::table(OperationSchema::STEPS)->where('operation_id', $operationId);
+    return ['steps' => $rows(clone $steps), 'attempts' => $rows(DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', (clone $steps)->select('id'))),
+        'evidence' => $rows(DB::table(OperationSchema::EVIDENCE)->where('operation_id', $operationId))];
+}

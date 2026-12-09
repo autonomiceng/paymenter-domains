@@ -289,7 +289,8 @@ if (getenv('OTE_SELF_TEST_NATIVE')) {
     $nativeSuccessful = false; // Require completion of the assertions below after the registration helper returns.
     if ($mode === '--profile-read') {
         same($scenario === 'profile-read-claim' ? 0 : 1, $wire->receipt['request_count'], 'Read-only probe has bounded reads');
-        expect($op->fresh()->state !== 'running', 'Read-only probe always finishes its synthetic claim');
+        $probe = $op->fresh()->acquisitionAttemptFacts();
+        expect($probe === null || $probe->released, 'Read-only probe always finishes its synthetic claim');
         same(false, $wire->attempted('contactAdd'), 'Read-only probe creates no contact');
         same(false, $wire->attempted('registerDomain'), 'Read-only probe cannot purchase');
         if ($scenario === 'profile-read-claim') {

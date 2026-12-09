@@ -2,9 +2,10 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/management-send-bound.php';
+require_once __DIR__.'/Support/stored-waits.php';
 
 use Illuminate\Support\Facades\{Cache, DB};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory;
 use Paymenter\Extensions\Servers\Domains\Services\WriteFeatures;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
@@ -36,17 +37,28 @@ same($before + 3, count($state->calls), 'Successor uses only its two read wires'
 [$d, $driver] = $holding(placeholderComFixtureName('bound-stale-send-placeholder.com'));
 $op = $submit($d, $driver, 'lock', ['locked' => false]);
 $recovery = new Fiber(fn () => $other->reconcile($op->id, $driver));
-$state->afterWrite = static function () use ($state, $clock, $recovery): void {
+$atRead = $atWire = null;
+// The sender's wire records its full token; the successor's read records every raw ledger row and the token it reads.
+$state->afterWrite = static function () use ($state, $clock, $recovery, $op, &$atRead, &$atWire): void {
+    $atWire = get_object_vars($op->fresh()->managementAttempt()->facts->token);
     $clock->instant = $clock->now()->modify('+361 seconds');
-    $state->during = static fn () => Fiber::suspend();
+    $state->during = static function () use ($op, &$atRead): void {
+        $atRead = [retainedLedger((int) $op->id), get_object_vars($op->fresh()->managementAttempt()->facts->token)]; Fiber::suspend();
+    };
     $recovery->start();
     throw new RuntimeException('Synthetic expired send reply');
 };
 $stale = $management->run($op->id, $driver);
 expect($recovery->isSuspended(), 'Successor is waiting on the registrar with its read reserved');
+// The stale sender's return changes no ledger row while the successor reads the sender's own attempt.
+$successor = $op->fresh()->managementAttempt()->facts;
+$unchanged = $atRead !== null && $atRead === [retainedLedger((int) $op->id), get_object_vars($successor->token)] && $atRead[1] === $atWire
+    && $successor->reading($clock->now());
 $recovery->resume();
+$after = $op->fresh()->managementAttempt()->facts;
 $findings = [];
-if ($recovery->getReturn()->state !== 'succeeded' || $stale->state !== 'running'
+if ($recovery->getReturn()->state !== 'succeeded' || !$unchanged || get_object_vars($after->token) !== $atWire
+    || OperationAttempts::evidence((int) $op->id, $after->token->attemptId, 'reply') !== null
     || $op->fresh()->managementAttempt()->observations !== 2) {
     $findings[] = 'The stale sender invalidated its successor’s confirmed read';
 }

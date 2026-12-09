@@ -217,22 +217,28 @@ $paymentBefore=[(string)App\Models\Credit::where('user_id',$user->id)->value('am
 config(['domains.enom_live.accounts.live-uid.evidence'=>null]);
 $paymentNotice=app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id));
 expect($paymentNotice!==null,'Removed evidence must stop payment on an already issued registration invoice');
-$pendingSale->update(['state'=>'held']);expect(app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id))!==null,'An unsent held invoice also refuses payment');
+$paymentWait=$pendingSale->fresh()->only(['state','safe_code']);$pendingSale->update(['state'=>'held']);expect(app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id))!==null,'An unsent held invoice also refuses payment');
 $payCalls=count($GLOBALS['enomWire']['forms']);
 Livewire::actingAs($user)->test(App\Livewire\Invoices\Show::class,['invoice'=>App\Models\Invoice::findOrFail($pendingSale->invoice_id)])->set('selectedMethod','credit')->call('processPayment')
     ->assertDispatched('notify',fn($event,$params)=>$params[0]===['message'=>'Domains can’t be ordered right now. Please try again later.','type'=>'error']);
 same($paymentBefore,[(string)App\Models\Credit::where('user_id',$user->id)->value('amount'),App\Models\InvoiceTransaction::where('invoice_id',$pendingSale->invoice_id)->count(),App\Models\Invoice::findOrFail($pendingSale->invoice_id)->status],'Refused payment keeps credit and invoice unchanged');
 same($payCalls,count($GLOBALS['enomWire']['forms']),'Local payment refusal makes no provider request');
 config(['domains.enom_live.accounts'=>['live-uid'=>$accountConfig]]);
-$pendingSale->update(['state'=>'awaiting_payment']);same(null,app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id)),'Restored acceptance lets the unchanged unpaid invoice proceed');
+$pendingSale->update($paymentWait);same(null,app(Paymenter\Extensions\Servers\Domains\Services\PayCheck::class)->stop(App\Models\Invoice::findOrFail($pendingSale->invoice_id)),'Restored acceptance lets the unchanged unpaid invoice proceed');
 $unpaid=$new(placeholderComFixtureName('live-unpaid-placeholder.com'),false);$before=count($GLOBALS['enomWire']['forms']);$worker->operation($unpaid->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Live unpaid invoice refuses before send');
-$unpaidState=$unpaid->fresh()->state;$unpaid->update(['state'=>'running']);config(['domains.enom_live.registration'=>false,'domains.enom_live.renewal'=>false,'domains.enom_live.management'=>false]);
-expect(!$ports->accepted($a->fresh()),'An unsealed unresolved operation grants no recovery composition');
-$unpaid->update(['state'=>$unpaidState]);config(['domains.enom_live.registration'=>true,'domains.enom_live.renewal'=>true,'domains.enom_live.management'=>true]);
 $blocked=$new(placeholderComFixtureName('live-off-placeholder.com'));config(['domains.enom_live.registration'=>false]);$before=count($GLOBALS['enomWire']['forms']);$worker->operation($blocked->id);same($before,count($GLOBALS['enomWire']['forms']),'Registration off sends no request');expect(!isset(($blocked->fresh()->acquisitionAttempt()?->attempt() ?? [])['dispatch_attempted_at']),'Registration off remains unsealed');config(['domains.enom_live.registration'=>true]);
-$op=$new(placeholderComFixtureName('live-paid-placeholder.com'));$before=count($GLOBALS['enomWire']['forms']);
-$worker->operation($op->id);same('pending',$op->fresh()->state,'Live registration acknowledged: '.json_encode([$op->fresh()->state,$op->fresh()->safe_code]));
+$op=$new(placeholderComFixtureName('live-paid-placeholder.com'));$before=count($GLOBALS['enomWire']['forms']);$unsealed=null;
+// While the claim reads its preflight it is unsealed: with the switches off it grants no recovery composition.
+$GLOBALS['enomWire']['during']=static function(array $p)use($op,$ports,$a,&$unsealed):void{
+    if($p['Command']!=='Check'||$unsealed!==null){return;}
+    $facts=$op->fresh()->acquisitionAttemptFacts();
+    config(['domains.enom_live.registration'=>false,'domains.enom_live.renewal'=>false,'domains.enom_live.management'=>false]);
+    $unsealed=[$facts!==null&&!$facts->released,$facts?->sealed(),$ports->accepted($a->fresh())];
+    config(['domains.enom_live.registration'=>true,'domains.enom_live.renewal'=>true,'domains.enom_live.management'=>true]);
+};
+$worker->operation($op->id);$GLOBALS['enomWire']['during']=null;
+same([true,false,false],$unsealed,'An unsealed unresolved operation grants no recovery composition');same('pending',$op->fresh()->state,'Live registration acknowledged: '.json_encode([$op->fresh()->state,$op->fresh()->safe_code]));
 same(['Check','PE_GetProductPrice','GetBalance','Purchase'],array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),'Identical registration preflight and single send');
 $GLOBALS['testRegisteredName']=$op->domain->domain;config(['domains.enom_live.registration'=>false,'domains.enom_live.renewal'=>false,'domains.enom_live.management'=>false]);Cache::flush();$worker->operation($op->id);
 same('succeeded',$op->fresh()->state,'Live registration confirmed by original charge and full-term expiry');

@@ -2,16 +2,18 @@
 // Enom d1392a8 grace and covered renewal observation; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/renewal-execution.php';
+require_once __DIR__.'/Support/attempt-phase.php';
 use Illuminate\Support\Facades\Cache;
 use Paymenter\Extensions\Servers\Domains\Data\{RenewalCode, RenewalRequest};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\Api\ReadCommand;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, EnomLateRenewal, EnomTestRenewal, RenewalRefused};
 // Native funding, claim ownership and original support answers require the shared financial fixture.
 [$op,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('renew-prewire-placeholder.com')); [$engine,$writer]=$compose($b); $writes=$state->writes;
-Paymenter\Extensions\Servers\Domains\Models\Operation::updated(static function($row)use($op,$bill){
-    if($row->id===$op->id && $row->state==='running'){ Illuminate\Support\Facades\DB::table('invoices')->where('id',$bill->id)->update(['status'=>'cancelled']); }
+$cancel=AttemptPhase::arm($op->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew(),'seal',static function()use($bill):void{
+    Illuminate\Support\Facades\DB::table('invoices')->where('id',$bill->id)->update(['status'=>'cancelled']);
 });
 same('held',$engine->run($op->id,$writer)->state,'Changed sealed authority retains positive prewire refusal');
+same(get_object_vars($cancel->fired('Invoice cancelled after the seal')),get_object_vars(renewalAttempt($op)->attempt()->token),'The refusal is on the attempt whose seal saw the invoice cancelled');
 same($writes,$state->writes,'Known prewire refusal never enters exchange'); same('definitely_unsent',renewalAttempt($op)->sendState()->value,'Typed definitely-unsent evidence retained');
 $engine->run($op->id,$writer); same($writes,$state->writes,'Sealed prewire refusal cannot replay');
 [$op,$d,$b]=$makeRenewal(placeholderComFixtureName('renew-postsend-cancel-placeholder.com')); [$engine,$writer,$completion]=$compose($b); $engine->run($op->id,$writer);

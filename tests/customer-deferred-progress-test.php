@@ -20,8 +20,10 @@ expect($row['pending']&&!$row['slow']&&!str_contains($row['text'],'longer'),'Lat
 Carbon\Carbon::setTestNow($deferred->modify('+120 seconds'));
 $row=ManagementProgress::for($d->fresh())['nameservers'];
 expect($row['slow']&&str_contains($row['text'],'longer'),'A queued deferral taking 120 seconds warns the customer');
-Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'running']);
-Carbon\Carbon::setTestNow($deferred->modify('+3 minutes'));
-$row=ManagementProgress::for($d->fresh())['nameservers'];
-expect($row['slow'],'Reclaiming a deferred change cannot hide a long wait');
+// The worker reclaims the deferred change; while its new claim is live the customer still sees the long wait.
+$clock->instant=$deferred->modify('+3 minutes');Carbon\Carbon::setTestNow($clock->now());$seen=null;
+$state->during=static function()use($d,$op,$clock,&$seen):void{$facts=$op->fresh()->managementAttempt()?->facts;
+    $seen=[$facts?->claiming($clock->now()),ManagementProgress::for($d->fresh())['nameservers']['slow']??null];};
+$management->run($op->id,$driver);
+same([true,true],$seen,'Reclaiming a deferred change cannot hide a long wait');
 $nativeSuccessful=true; echo "Customer deferred progress passed.\n";
