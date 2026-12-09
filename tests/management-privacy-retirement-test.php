@@ -25,7 +25,7 @@ $seq=0;
 $seedCredit=static fn()=>Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'3.00']);
 $visible=static function($op){
     expect(RefundCandidates::query(Operation::query())->whereKey($op->id)->exists(),'Request credit-review SQL includes retired privacy independently of eligibility');
-    expect(RefundCandidates::matches($op->fresh(),$op->fresh()->funding??[]),'Presentation candidate includes uncredited retirement');};
+    expect(RefundCandidates::matches($op->fresh(),MoneyFacts::evidence($op->fresh())),'Presentation candidate includes uncredited retirement');};
 foreach(['privacy_purchase','privacy_renew'] as $action){
     // Each action keeps a real registration, privacy request and native invoice. Only repeated setup is restored.
     [$fixtureDomain,$fixtureDriver]=$holding(placeholderComFixtureName('privacy-retired-'.++$seq.'-placeholder.com'));
@@ -102,7 +102,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         $op=$op->fresh();same('rejected',$op->state,'Retirement stays rejected');same('management_retired',$op->safe_code,'Retirement reason retained');same($attempt,managementEvidence($op),'Complete claim/deferral/retirement history retained');
         same($itemBytes,$item->fresh()->getRawOriginal(),'Issued invoice line retained byte-for-byte');same($serviceBytes,$d->service->fresh()->getRawOriginal(),'Acquired native service retained');
         same($tx->id,InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole()->id,'Native payment history retained');
-        same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('late_retired_payment',$op->funding['refund']['reason'],'Plain retained credit reason');
+        same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('late_retired_payment',MoneyFacts::returnOf($op)['reason'],'Plain retained credit reason');
         same($op->id,$management->run($op->id,$driver)->id,'Retired operation never reopens');same(true,ManagementEvidence::resolved($op,$d),'Retirement remains peer-resolved');same($calls,count($state->calls),'Retirement/payment/credit/retries never call registrar');
         commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>array_replace($op->policy,['privacy'=>[]])]));
     }
@@ -112,22 +112,22 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     $seedCredit();$before=$balance();
     DB::unprepared("CREATE TRIGGER privacy_credit_fail BEFORE UPDATE ON credits BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END");
     try{$refunds->creditRejected($op->id);expect(false,'Expected native credit failure');}catch(\Illuminate\Database\QueryException){}
-    DB::unprepared('DROP TRIGGER privacy_credit_fail');same($before,$balance(),'Failed credit transaction rolls back');expect(!array_key_exists('refund',$op->fresh()->funding??[]),'Failed credit has no once marker');$staffCredit($op);
+    DB::unprepared('DROP TRIGGER privacy_credit_fail');same($before,$balance(),'Failed credit transaction rolls back');same(null,MoneyFacts::returnOf($op->fresh()),'Failed credit has no once marker');$staffCredit($op);
     foreach(['partial','failed','reversed'] as $kind){
         [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$visible($op);
         if($kind==='partial'){$payment($op,'1.00');}elseif($kind==='failed'){$payment($op,null,'failed');}else{$payment($op);$payment($op,'-1.00');}
         // Retained inconsistent status: the refusal must depend on money, not the historical Paid label.
         DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);$before=$balance();$calls=count($state->calls);
         commerceReject(fn()=>$refunds->creditRejected($op->id));commerceReject(fn()=>$staffCredit($op));same($before,$balance(),'Partial/failed/reversed funding cannot credit');same($calls,count($state->calls),'Funding refusal is local');
-        expect(!array_key_exists('refund',$op->fresh()->funding??[]),'Funding refusal retains uncredited request');$visible($op);
+        same(null,MoneyFacts::returnOf($op->fresh()),'Funding refusal retains uncredited request');$visible($op);
     }
     foreach(['processing','failed','succeeded'] as $status){
         [$d,$driver,$op]=$issue();$payment($op,'1.00',$status);commerceReject(fn()=>$management->retire($user,$op->id));expect($op->fresh()->managementAttempt()?->terminal===null,'Any pre-retirement native transaction blocks retirement');
     }
     // Corrupt encrypted records via a deliberate test-only bypass; the production writer still rejects them.
     $bad=[
-        'funding-authorization'=>fn($op)=>['funding'=>['refund_authorization'=>null]],
-        'funding-adjustments'=>fn($op)=>['funding'=>['financial_adjustments'=>[]]],
+        'funding-authorization'=>fn($op)=>['money'=>'authorization-cleared'],
+        'funding-adjustments'=>fn($op)=>['money'=>'adjustments-empty'],
         'wrong-reason'=>fn($op)=>['policy'=>array_replace($op->policy,['management'=>array_replace($op->policy['management'],['reason'=>'foreign_reason'])])],
         'issued-price'=>fn($op)=>['policy'=>array_replace($op->policy,['privacy'=>array_replace($op->policy['privacy'],['issued_line'=>array_replace($op->policy['privacy']['issued_line'],['price'=>'0.01'])])])],
         'provider-order'=>fn($op)=>['provider_order_id'=>'7001'],
@@ -137,12 +137,11 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     foreach($bad as $kind=>$corrupt){
         [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$payment($op);
         $changes = $corrupt($op);
-        foreach (['funding', 'policy'] as $field) {
-            if (isset($changes[$field])) { $changes[$field] = \Illuminate\Support\Facades\Crypt::encryptString(json_encode($changes[$field], JSON_THROW_ON_ERROR)); }
-        }
-        DB::table('domains_operations')->where('id', $op->id)->update($changes);
+        if (isset($changes['money'])) { MoneyFacts::forge($op, $changes['money']); unset($changes['money']); }
+        if (isset($changes['policy'])) { $changes['policy'] = \Illuminate\Support\Facades\Crypt::encryptString(json_encode($changes['policy'], JSON_THROW_ON_ERROR)); }
+        if ($changes) { DB::table('domains_operations')->where('id', $op->id)->update($changes); }
         expect(!PrivacyRetirement::safe($op->fresh(),$d),'Verifier itself refuses '.$kind);$before=$balance();$calls=count($state->calls);
-        commerceReject(fn()=>$refunds->creditRejected($op->id));same($before,$balance(),'Forged/sent '.$kind.' cannot credit');expect(!isset($op->fresh()->funding['refund']),'Unsafe proof retains no credit marker');same($calls,count($state->calls),'Unsafe retirement never calls registrar');
+        commerceReject(fn()=>$refunds->creditRejected($op->id));same($before,$balance(),'Forged/sent '.$kind.' cannot credit');same(null,MoneyFacts::returnOf($op->fresh()),'Unsafe proof retains no credit marker');same($calls,count($state->calls),'Unsafe retirement never calls registrar');
     }
     foreach(['description'=>'Changed issued line','quantity'=>2,'price'=>'1.00','reference_type'=>'foreign','reference_id'=>99] as $field=>$value){
         [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$payment($op);DB::table('invoice_items')->where('id',$op->invoice_item_id)->update([$field=>$value]);$before=$balance();

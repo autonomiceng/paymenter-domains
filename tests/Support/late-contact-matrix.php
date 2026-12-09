@@ -67,7 +67,7 @@ foreach([$user,$staff]as$actor){
         foreach(['epp','registry','registry_schema','nameservers','privacy']as$key){same($before->payload[$key]??null,$result->payload[$key]??null,'Frozen independent input: '.$key);}
         same(false,$result->payload['setup_required'],'Corrected snapshot ready for review');
         same('+1.2025550100',$result->payload['contacts']['registrant']['phone'],'Fresh owner details enter by audited recovery');
-        foreach(['funding','cost','completed_at','authority_generation']as$key){same($before->$key,$result->$key,'No financial/attempt authority changed: '.$key);}
+        foreach(['cost','completed_at','authority_generation']as$key){same($before->$key,$result->$key,'No financial/attempt authority changed: '.$key);}same(MoneyFacts::evidence($before),MoneyFacts::evidence($result),'No money evidence changed');
         same(TransferInputs::deadline($before,$clock->now())?->format(DATE_ATOM),TransferInputs::deadline($result,$clock->now())?->format(DATE_ATOM),'Original deadline retained');
         commerceReject(fn()=>$inputs->submitCode($post($user,'Attempted late code change'),$row->id));
         same($result->getRawOriginal(),$row->fresh()->getRawOriginal(),'Attempted code replacement makes no write');

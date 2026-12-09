@@ -250,7 +250,7 @@ foreach($matrix as $case){
     same($gap?6000:($card?0:4000),$cash()-$before,'Exactly the deposit is returned to account credit for non-card payments');
     same($card||$gap?1:0,$sends-$priorSends,'Card deposit is returned once through its real gateway owner');
     if($card){same(4000,end($cardReturns)['amount'],'Card return covers the deposit');}
-    if($gap){same('-40.00',$bill->transactions()->where('transaction_id','like','domains-credit:%')->sole()->amount,'Only the original 40 deposit is returned by Domains');}
+    if($gap){same('-40.00',MoneyFacts::creditRows($bill)->sole()->amount,'Only the original 40 deposit is returned by Domains');}
     $replayed=$retirement->closeUnpaid($bill->id,PayCheck::notice('cancelled'));$retirement->inspect($op->domain_id);$sweep();
     same($newId,$replayed['invoice'],'Released terminal replay keeps its replacement link');
     expect(!DB::table('domains_obligation_alerts')->whereIn('domain_id',array_filter([$op->domain_id,$sibling?->domain_id]))->where('code','acquisition_retirement_review')->whereNull('resolved_at')->exists(),'Released terminal replay does not raise retirement review');

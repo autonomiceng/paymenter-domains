@@ -246,7 +246,7 @@ contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Canno
 DB::table('domains_operations')->where('id', $peer->id)->delete(); // fixture-only removal, not a ledger API
 foreach ([['cost' => $held->fresh()->cost + ['execution' => null]],
     ['policy' => $held->fresh()->policy + ['dispatch_attempted_at' => null]], ['provider_order_id' => '123'],
-    ['completed_at' => now()], ['funding' => ['refund' => null]], ['state' => 'uncertain'],
+    ['completed_at' => now()], MoneyFacts::changes($held->fresh(), 'return-cleared'), ['state' => 'uncertain'],
     ['safe_code' => 'different_hold']] as $changes) {
     DB::beginTransaction(); ContactSetup::recoveryWrite(static fn () => $held->fresh()->update($changes)); DB::commit();
     contactReject(static fn () => ContactRecovery::replace($staff, $held->id, 'Reviewed corrected details'));

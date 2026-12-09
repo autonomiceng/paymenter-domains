@@ -47,9 +47,9 @@ function staffFilterLookalikes(Domain $seed, bool $expiry = false, array $real =
         $operation = $seed->operations()->sole()->replicate()->fill(['domain_id' => $domain->id,
             'service_id' => $domain->service_id, 'authority_generation' => $domain->authority_generation,
             'operation_key' => $label, 'action' => $action, 'state' => $state, 'funding_basis' => $basis, 'invoice_id' => null, 'invoice_item_id' => null,
-            'safe_code' => $reason, 'policy' => [], 'payload' => [], 'cost' => [],
-            'funding' => $key === 'credited_timeout' ? ['refund' => ['to' => 'account_credit']] : []]);
+            'safe_code' => $reason, 'policy' => [], 'payload' => [], 'cost' => [], ...MoneyFacts::none()]);
         $operation->save();
+        if ($key === 'credited_timeout') { MoneyFacts::retain($operation, MoneyFacts::credit(null, [])); }
         $rows[$key] = ['domain' => $domain, 'operation' => $operation];
     }
     return $rows;

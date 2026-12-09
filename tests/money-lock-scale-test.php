@@ -22,6 +22,6 @@ App\Models\Invoice::retrieved(static function($invoice)use($old,$clock,&$interru
 });
 $runtime=new Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new Paymenter\Extensions\Servers\Domains\Services\RuntimePorts);
 for($turn=0;$turn<5;$turn++){Illuminate\Support\Facades\Cache::flush();$clock->instant=$clock->now()->modify('+61 seconds');$runtime->tickOperations();if($turn===0){same([$old[0]->invoice_id],array_keys($visited),'No second money row enters after the tick budget expires');}}
-expect($interrupted&&isset($late->fresh()->funding['late_credits']),'Interrupted receipt pass recovers the late payment beyond 100 settled invoices through cache loss');
+expect($interrupted&&MoneyFacts::lateReturns($late->fresh())!==[],'Interrupted receipt pass recovers the late payment beyond 100 settled invoices through cache loss');
 $minor=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(...);same($minor($before)+$minor($late->amount),$minor($credit->fresh()->amount),'Late payment posts exactly once');
 $nativeSuccessful=true;

@@ -19,14 +19,14 @@ app()->bind(AcquisitionRetirement::class,static fn()=>throw new RuntimeException
 try{$transfers->expireMissingCode($gap->id);expect(false,'Credit failure expected');}catch(RuntimeException $e){same('Synthetic credit interruption',$e->getMessage(),'Credit interruption is after closure: '.$e->getMessage());}
 app()->instance(AcquisitionRetirement::class,$retirement);
 expect(isset($gap->fresh()->policy['native_acquisition_closure']),'Timeout snapshot survives both lost wake and credit failure');
-same('rejected',$gap->fresh()->state,'Timeout closure committed before credit');same(null,$gap->fresh()->funding['refund']??null,'Credit not yet issued');same(0,$alerts($gap)->count(),'Original payment in credit gap stays quiet without any inspection');
+same('rejected',$gap->fresh()->state,'Timeout closure committed before credit');same(null,MoneyFacts::returnOf($gap->fresh()),'Credit not yet issued');same(0,$alerts($gap)->count(),'Original payment in credit gap stays quiet without any inspection');
 InvoiceTransaction::create(['invoice_id'=>$gap->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'processing']);$retirement->inspect($gap->domain_id);$retirement->inspect($gap->domain_id);expect($alerts($gap)->count()>0,'Credit failure and lost wake cannot hide late payment');$clock->instant=$now;
 // Staff refund authorization is durable before credit, even if Service is not yet Cancelled.
 $phone->update(['value'=>'']);
 $staffGap=$new(placeholderComFixtureName('paid-staff-refund-gap-placeholder.com'),paid:false,setup:false);$paid($staffGap);$failCredit=true;
 $phone->update(['value'=>$savedPhone]);
 try{$refunds->refundHeld($staff,$staffGap->id,'customer_cancelled');expect(false,'Staff credit failure expected');}catch(RuntimeException $e){same('Synthetic credit interruption',$e->getMessage(),'Staff credit interrupted after authorization');}
-same('rejected',$staffGap->fresh()->state,'Staff closure survives credit interruption');same(null,$staffGap->fresh()->funding['refund']??null,'Staff credit still pending');
+same('rejected',$staffGap->fresh()->state,'Staff closure survives credit interruption');same(null,MoneyFacts::returnOf($staffGap->fresh()),'Staff credit still pending');
 $retirement->inspect($staffGap->domain_id);same(0,$alerts($staffGap)->count(),'Original authorized payment stays quiet');
 $staffGap->domain->service->fresh()->update(['status'=>'cancelled']);$staffGap->domain->service->fresh()->update(['status'=>'active']);
 $retirement->inspect($staffGap->domain_id);same(1,$alerts($staffGap)->count(),'Reactivation after authorization but before credit is visible');

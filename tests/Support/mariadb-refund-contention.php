@@ -88,7 +88,7 @@ $contend=static function()use(&$armed,&$attempts,$signal,$wait,$root,$credits,$b
     $attempts++;[$case,$rounds,$op]=[$armed['case'],$armed['rounds'],$armed['op']];
     same(1,DB::transactionLevel(),$case.': the credit write runs in the one outer transaction');
     // Inside the retry, nothing of the first attempt remains on the operation.
-    same(null,Operation::findOrFail($op->id)->funding['refund']??null,$case.' attempt '.$attempts.': no earlier refund survives');
+    same(null,MoneyFacts::returnOf(Operation::findOrFail($op->id)),$case.' attempt '.$attempts.': no earlier refund survives');
     $inversion=str_starts_with($case,'inversion-');
     // Each attempt writes the whole refund once: nothing of a rolled-back attempt is added to it.
     if($inversion){same(PricingRule::minor($op->amount),$balance($op),$case.' attempt '.$attempts.': the credit row holds this attempt only');}

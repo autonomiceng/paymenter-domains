@@ -34,10 +34,10 @@ $cash=fn()=>PricingRule::minor((string)($user->credits()->where('currency_code',
 $payment=DB::transaction(fn()=>App\Helpers\ExtensionHelper::addPayment($creditInvoice,null,'12.50','0.00','renewal-history-late')->fresh()->getRawOriginal());
 $refunds=new Refunds($clock);$refunds->creditRejected($renewal->id);
 $return=MoneyReceiptGateway::signedCredit($renewal,'late:0',[$payment['id']=>1250])->getRawOriginal();
-$history=fn()=>$creditInvoice->transactions()->orderBy('id')->get()->map->getRawOriginal()->all();$late=$renewal->fresh()->funding['late_credits'];
+$history=fn()=>$creditInvoice->transactions()->orderBy('id')->get()->map->getRawOriginal()->all();$late=MoneyFacts::lateReturns($renewal->fresh());
 same([[$payment,$return],$before+1250,1],[$history(),$cash(),count($late)],'The original payment and exact signed return are retained');
 $refunds->creditRejected($renewal->id);
-same([[$payment,$return],$before+1250,$late],[$history(),$cash(),$renewal->fresh()->funding['late_credits']],'Replay preserves the actual late payment return and Credit');
+same([[$payment,$return],$before+1250,$late],[$history(),$cash(),MoneyFacts::lateReturns($renewal->fresh())],'Replay preserves the actual late payment return and Credit');
 same([['Cancelled','Paid after this invoice closed. We added $12.50 to account credit. You can apply it on an invoice.']],
     array_map(static fn($row)=>[$row['state'],$row['note']],$rows()),'A closed early renewal with late money names the account credit');
 $nativeSuccessful=true; echo "Customer renewal history passed.\n";

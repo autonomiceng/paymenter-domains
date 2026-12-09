@@ -42,7 +42,7 @@ $op=\Paymenter\Extensions\Servers\Domains\Services\CorrectionWork::produce($d,$m
 same('auto_renew_off',$op->action,'Automatic correction uses the frozen authorization');
 $state->fault='GetRenew';$management->run($op->id,$driver);
 for($i=1;$i<20;$i++){ $delay=$i===1?60:min(21600,300*2**min(7,$i-2)); same([null,null,'management_read'],array_map(fn($s)=>\Paymenter\Extensions\Servers\Domains\Services\RuntimeCandidates::handler($op->fresh(),$clock->now()->modify('+'.$s.' seconds'),true,true),[0,$delay-1,$delay]),'Management read reservation paces wakes');$management->reconcile($op->id,$driver);}
-$sealed=managementEvidence($op->fresh());$funding=$op->fresh()->funding;$payload=$op->fresh()->payload;
+$sealed=managementEvidence($op->fresh());$funding=MoneyFacts::evidence($op->fresh());$payload=$op->fresh()->payload;
 $clock->instant=$clock->now()->modify('+6 hours');$before=count($state->calls);
 $state->fault = '';
 same('uncertain', $management->reconcile($op->id,$driver)->state, 'Slow status read can leave the correction unconfirmed');
@@ -82,7 +82,7 @@ $state->during=static function()use($other,$op,$driver,$state):void{
 };
 same('succeeded',$management->reconcile($op->id,$driver)->state,'Automatic correction resolves alone when registrar reads recover');
 foreach($sealed as $field=>$value){if($field!=='readAt'){same($value,managementEvidence($op->fresh())[$field]??null,'Recovery retains original sealed evidence');}}
-same($funding,$op->fresh()->funding,'Read recovery retains all funding');same($payload,$op->fresh()->payload,'Read recovery retains frozen authorized details');
+same($funding,MoneyFacts::evidence($op->fresh()),'Read recovery retains all funding');same($payload,$op->fresh()->payload,'Read recovery retains frozen authorized details');
 same(1,count(array_filter($state->calls,fn($v)=>$v[0]==='SetRenew')),'Slow and staff recovery never resend the correction');
 same(true,ManagementEvidence::resolved($op->fresh(),$d->fresh()),'Recovered correction releases management and renewal blocker');
 same('queued',$submit($d,$driver,'lock',['locked'=>false])->state,'Management can continue after autonomous readback');

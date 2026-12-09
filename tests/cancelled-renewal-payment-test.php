@@ -7,7 +7,7 @@ $reuseRenewalHolding = true;
 require __DIR__.'/Support/renewal-execution.php';
 use App\Models\{Credit,Gateway,InvoiceTransaction};
 use App\Helpers\ExtensionHelper;
-use Illuminate\Support\Facades\{Crypt,DB,Event};
+use Illuminate\Support\Facades\{DB,Event};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,OwnedDomains,OwnerPorts,PricingRule,Refunds,RenewalFunding};
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
@@ -183,19 +183,16 @@ foreach (['after-cancel', 'before-cancel', 'late-observation', 'full-after-closu
         commerceReject(fn () => $billing->invoice($holding->id));
         continue;
     }
-    $tampered = [...$closed->funding, 'unproved' => []];
-    $unknown = $closed->funding;
-    if ($case !== 'before-cancel') {
-        $unknown['late_credits'][0]['credit_id'] = 99999999;
-    }
-    foreach ([$tampered, $unknown] as $index => $unproved) {
+    $stored = MoneyFacts::stored($closed);
+    foreach ([['unknown-record', null], $case === 'before-cancel' ? null : ['late-credit-owner', 99999999]] as $index => $fault) {
         if ($index === 1 && $case === 'before-cancel') { MoneyReceiptGateway::$returns[$reference.':excess']['state'] = 'unknown'; }
-        DB::table($closed->getTable())->where('id', $closed->id)->update(['funding' => Crypt::encryptString(json_encode($unproved, JSON_THROW_ON_ERROR))]);
+        MoneyFacts::restore($closed, $stored);
+        if ($fault) { MoneyFacts::forge($closed, ...$fault); }
         commerceReject(fn () => $billing->requestOptions($holding));
         commerceReject(fn () => $billing->invoice($holding->id, $user));
         if ($index === 1 && $case === 'before-cancel') { MoneyReceiptGateway::$returns[$reference.':excess']['state'] = 'refunded'; }
     }
-    DB::table($closed->getTable())->where('id', $closed->id)->update(['funding' => $closed->getRawOriginal('funding')]);
+    MoneyFacts::restore($closed, $stored);
     try {
         expect(in_array(1, $billing->requestOptions($holding)['terms'], true), 'Settled early closure offers renewal');
         expect(isset($owned->present($holding->fresh())->renewNow['url']), 'The owner can request the fresh invoice');

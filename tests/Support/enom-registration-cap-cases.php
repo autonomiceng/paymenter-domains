@@ -60,7 +60,7 @@ $before=count($GLOBALS['enomWire']['forms']);
 $worker->operation($refundOp->id);same(['held','enom_test_call_cap'],[$refundOp->fresh()->state,$refundOp->fresh()->safe_code],'Refund case starts from a proven-unsent cap hold');
 $refunds=app(Refunds::class);
 same(['amount'=>$refundOp->amount,'currency'=>'USD'],$refunds->refundHeld($staff,$refundOp->id,'enom_test_call_cap'),'Cap-held operation returns the original payment');
-expect(isset($refundOp->fresh()->funding['refund']),'Cap refusal history remains valid through account credit');
+same('account_credit',MoneyFacts::returnOf($refundOp->fresh())['to']??null,'Cap refusal history remains valid through account credit');
 same(null,$refunds->refundHeld($staff,$refundOp->id,'enom_test_call_cap'),'Repeating the refund returns nothing');
 expect(!in_array('Purchase',array_column(array_slice($GLOBALS['enomWire']['forms'],$before),'Command'),true),'Cancellation sends no purchase');
 

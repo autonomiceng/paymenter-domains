@@ -97,7 +97,7 @@ foreach(['register','transfer'] as $action){
             $token=fixturePurchaseAttempt($bad,$clock->now());
             DB::table(OperationSchema::ATTEMPTS)->where('id',$token->attemptId)->update(['send_state'=>SendState::DefinitelyUnsent->value]);
         }
-        if($fault==='money'){$bad->update(['funding'=>['unconfirmed_payment'=>true]]);}
+        if($fault==='money'){$bad->update(MoneyFacts::changes($bad,'unknown-record'));}
         $money=$nativeMoney();$retirement->closeUnpaid((int)$bad->invoice_id,PayCheck::notice('expired'));
         $retirement->inspect($bad->domain_id);$retirement->expireUnpaid($account);$retirement->expireUnpaid($account);
         same(1,$open($bad),$action.' '.$fault.' retains a real review after repeated sweeps');

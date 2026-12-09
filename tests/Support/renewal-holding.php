@@ -123,7 +123,7 @@ function reusableRenewalHolding(
                 'items' => collect([InvoiceItem::findOrFail($itemId)]),
                 'transactions' => collect([InvoiceTransaction::findOrFail($paymentId)]),
             ]);
-            $retained = Operation::findOrFail($copy($op, ['funding' => null]));
+            $retained = Operation::findOrFail($copy($op, MoneyFacts::none()));
             copyRenewalHoldingLedger($original, $retained, $attempt, $funding, $digest);
             same($attempt, $retained->acquisitionAttempt()?->attempt(), 'Copied holding has its own sealed acquisition evidence');
             HoldingObservationWork::queueInitial($holding, $clock->now());

@@ -2,6 +2,7 @@
 // Answers one browser request with the seeded fixture app's own HTTP kernel. MIT, Copyright (c) 2026 Autonomic Engineering.
 // refund-browser.cjs writes the request as JSON on stdin and reads the reply as JSON from descriptor 3; nothing listens on a port.
 declare(strict_types=1);
+require_once __DIR__.'/money-facts.php';
 $fixture=(string)getenv('PAYMENTER_TEST_FIXTURE');
 $wire=json_decode((string)stream_get_contents(STDIN),true,8,JSON_THROW_ON_ERROR);
 // The app runs as an HTTP request, as under the PHP web server: in console mode Laravel skips the CSRF check.
@@ -43,8 +44,8 @@ $app->booted(static function()use($app):void{
         foreach(['refund','failing','unknown'] as $key){
             if(!isset($seed[$key])){continue;}
             $op=Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($seed[$key]['id']);$invoice=App\Models\Invoice::findOrFail($seed[$key]['invoice']);
-            $ops[$key]=['state'=>$op->state,'safe_code'=>$op->safe_code,'funding_keys'=>array_keys($op->funding??[]),
-                'staff_actions'=>array_map(fn($a)=>[$a['action'],$a['phase'],$a['reason']],$op->policy['staff_actions']??[]),'refund'=>$op->funding['refund']??null,
+            $ops[$key]=['state'=>$op->state,'safe_code'=>$op->safe_code,'funding_keys'=>array_keys(MoneyFacts::evidence($op)),
+                'staff_actions'=>array_map(fn($a)=>[$a['action'],$a['phase'],$a['reason']],$op->policy['staff_actions']??[]),'refund'=>($r=MoneyFacts::returnOf($op))?['amount'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($r['minor']),'to'=>$r['to']]:null,
                 'invoice'=>['status'=>$invoice->status,'transactions'=>$invoice->transactions()->get(['amount','gateway_id','transaction_id'])->toArray()]];
         }
         return response()->json(['operations'=>$ops,

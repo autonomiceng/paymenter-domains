@@ -77,7 +77,7 @@ $cycles->expireUnpaid($partialDomain->id);$refunds->closeRefused($account);$refu
 $actual=[$partialInvoice->fresh()->status,$partialOp->fresh()->state,$cash(),$state->writes-$sent];
 same(['cancelled','rejected',100,0],$actual,'Frozen cutoff must cancel collection and return a definitely-unsent native partial payment');
 $refunds->closeRefused($account);$refunds->creditRejected($partialOp->id);$partialEngine->run($partialOp->id,$partialWriter);
-same([100,0,'1.00'],[$cash(),$state->writes-$sent,$partialOp->fresh()->funding['late_credits'][0]['amount']],'Repeated closure returns only the settled dollar once, never the unpaid balance');
+same([100,0,100],[$cash(),$state->writes-$sent,MoneyFacts::lateReturns($partialOp->fresh())[0]['minor']],'Repeated closure returns only the settled dollar once, never the unpaid balance');
 \Paymenter\Extensions\Servers\Domains\Services\ReminderSchedules::enroll($partialOp->server_id);
 $notices=new \Paymenter\Extensions\Servers\Domains\Services\Reminders($clock,$renewBindings);
 expect($notices->remind($partialDomain->id),'Partial return sends the existing closed-renewal notice');same(false,$notices->remind($partialDomain->id),'Partial return notice sends once');

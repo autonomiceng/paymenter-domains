@@ -43,11 +43,7 @@ foreach ([400, 1000] as $returned) {
     $first = $cash() - $before;
     $refunds->creditRetired($account); $refunds->creditRenewalReceipts((int) $invoice->id); $refunds->creditRetired($account);
     $credited = 0;
-    foreach ($op->fresh()->funding['late_credits'] ?? [] as $credit) {
-        foreach ($credit['payments'] ?? [] as $payment) {
-            if ((int) $payment['id'] === (int) $receipt->id) { $credited += $payment['amount_minor']; }
-        }
-    }
+    foreach (MoneyFacts::lateReturns($op->fresh()) as $credit) { $credited += $credit['paid'][(int) $receipt->id] ?? 0; }
     $actual[$returned] = [$first, $cash() - $before, $credited, $stateOf($op, $invoice),
         $invoice->transactions()->where('amount','>',0)->orderBy('id')->get()->map(static fn ($row) => $row->getRawOriginal())->all(), MoneyReceiptGateway::$sends - $sends];
     same(1000-$returned,-(int)round(100*$invoice->transactions()->where('amount','<',0)->sum('amount')),'A signed account credit backs exactly the new return');
