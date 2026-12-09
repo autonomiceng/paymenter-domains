@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Native funded lifecycle checks after account edits.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 require_once __DIR__.'/reserved-fixtures.php';
 // Parent supplies the native owner, registration product and contactProperty helper.
 use App\Models\InvoiceTransaction;
@@ -19,8 +20,8 @@ foreach([false,true]as$invalid){
     ContactRecovery::hold($row->id);$after=$row->fresh();
     same($snapshot,$after->payload,'Real funded lifecycle uses the frozen snapshot after a native account edit');
     if($invalid){same($rawPayload,$after->getRawOriginal('payload'),'Contact-validation hold preserves encrypted payload bytes');}
-    same($invalid?'held':'awaiting_payment',$after->state,'Lifecycle readiness follows frozen contacts');
-    same($invalid?'contact_details_required':null,$after->safe_code,'Only invalid frozen contacts need readmission');
+    if($invalid){same(['state'=>'held','safe_code'=>'contact_details_required'],$after->only(['state','safe_code']),'Lifecycle readiness follows frozen contacts; only invalid ones need readmission');}
+    else{StoredWait::paidUnclaimed($after)->check('Lifecycle readiness follows frozen contacts; only invalid ones need readmission');}
     if($invalid){
         contactReject(fn()=>ContactSetup::requireReady($after));
         $fixed=ContactRecovery::replace($user,$row->id,'Owner corrected native account phone');

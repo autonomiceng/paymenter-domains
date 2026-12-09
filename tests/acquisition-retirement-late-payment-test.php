@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
@@ -32,7 +33,7 @@ same('cancelled',$lateBill->fresh()->status,'Native cancellation has closed the 
 // A repeated native status save need not emit another update. Recover from durable state.
 $retirement->inspect((int)$lateNative->domain_id);
 expect($lateRetirementRefused,'Sweep recovery attempted automatic retirement after native cancellation');
-same('awaiting_payment',$lateNative->fresh()->state,'A refused retirement retains the native cancellation window');
+StoredWait::unpaid($lateNative,'cancelled')->check('A refused retirement retains the native cancellation window');
 $paidEvent=false;
 Illuminate\Support\Facades\Event::listen(App\Events\Invoice\Paid::class,static function($event)use($lateBill,&$paidEvent):void {
     if($event->invoice->id===$lateBill->id){$paidEvent=true;}
@@ -43,5 +44,5 @@ same('succeeded',$lateBill->transactions()->sole()->status->value,'The late rece
 same('cancelled',$lateBill->fresh()->status,'The late receipt leaves the acquisition invoice cancelled');
 $closedOutcome=$invoicePresenter->invoiceOutcome($user,(int)$lateBill->id);
 same(['acquisition_cancelled_unpaid','pending',null,[$lateNative->domain->domain]],[$closedOutcome?->kind,$closedOutcome?->money,$closedOutcome?->amount,$closedOutcome?->domains],'Owner sees native acquisition cancellation before terminal retirement');
-same('awaiting_payment',$lateNative->fresh()->state,'The money read does not finish refused retirement');
+StoredWait::lateReceipt($lateNative)->check('The money read does not finish refused retirement');
 echo "Unpaid acquisition retirement case passed.\n";$nativeSuccessful=true;

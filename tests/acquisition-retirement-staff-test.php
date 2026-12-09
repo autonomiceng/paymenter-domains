@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
@@ -33,9 +34,10 @@ commerceReject(fn()=>$retirement->retire($staffOp->domain_id,$staff,$key,"Bad\nr
 $staffOp->domain->service->forceFill(['label'=>'Changed after review'])->save();commerceReject(fn()=>$retirement->retire($staffOp->domain_id,$staff,$key,'Stale review refuses'));
 $key=$ticket($staffOp);$staff->role->update(['permissions'=>['admin.domains.view']]);commerceReject(fn()=>$retirement->retire($staffOp->domain_id,$staff,$key,'Revoked staff refuses'));$staff->role->update(['permissions'=>$permissions]);
 $key=$ticket($staffOp);$other=staffUser($permissions);commerceReject(fn()=>$retirement->retire($staffOp->domain_id,$other,$key,'Wrong actor refuses'));
+$prior=$staffOp->fresh();StoredWait::unpaid($prior,'pending')->check('Refused retirements leave the unpaid order waiting');same('pending',App\Models\Invoice::find($staffOp->invoice_id)->status,'Refused retirements leave the unpaid order waiting');
 $retirement->retire($staffOp->domain_id,$staff,$ticket($staffOp),str_repeat('🦦',500));
 same(null,$staffOp->domain->fresh()->reservation_name,'Staff action releases unpaid name');same('cancelled',App\Models\Invoice::find($staffOp->invoice_id)->status,'Staff action closes sole pending debt');
-$audit=$staffOp->fresh()->policy['unpaid_retirement'];same($staff->id,$audit['actor_id'],'Staff audit actor');same(str_repeat('🦦',500),$audit['reason'],'Staff audit reason');same('awaiting_payment',$audit['before']['operation'],'Staff audit prior state');
+$audit=$staffOp->fresh()->policy['unpaid_retirement'];same($staff->id,$audit['actor_id'],'Staff audit actor');same(str_repeat('🦦',500),$audit['reason'],'Staff audit reason');same($prior->state,$audit['before']['operation'],'Staff audit prior state');
 commerceReject(fn()=>$retirement->retire($staffOp->domain_id,$staff,$key,'Replay cannot retire again'));
 commerceReject(fn()=>$staffOp->fresh()->update(['policy'=>array_diff_key($staffOp->fresh()->policy,['unpaid_retirement'=>true])]));
 // Released names stay released after money arrives; terminal work remains nonspendable.

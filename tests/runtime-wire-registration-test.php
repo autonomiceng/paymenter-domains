@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 $fixtureReadyRegistration = true;
 require __DIR__.'/Support/registration-fixture.php';require __DIR__.'/Support/WireLimit.php';
 use Paymenter\Extensions\Servers\Domains\Services\{Runtime,WriteFeatures};
@@ -44,7 +45,7 @@ $batch=\Paymenter\Extensions\Servers\Domains\Models\Operation::whereHas('domain'
 Illuminate\Support\Facades\DB::table('invoices')->where('id',$batch[0]->invoice_id)->update(['status'=>'paid']);App\Models\InvoiceTransaction::create(['invoice_id'=>$batch[0]->invoice_id,'amount'=>$batch->sum('amount'),'fee'=>'0.00','status'=>'succeeded']);
 app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);\Paymenter\Extensions\Servers\Domains\Services\RuntimeSchema::install();Illuminate\Support\Facades\Queue::fake();(new \Paymenter\Extensions\Servers\Domains\Services\RuntimeWork($clock,new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts))->invoice($batch[0]->invoice_id);Illuminate\Support\Facades\Queue::assertPushed(\Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,2);
 $limit->allowed=100;$limit->calls=0;Illuminate\Support\Facades\Cache::flush();Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());$before=count($purchases);
-$first=$runRegistration($batch[0]);same('pending',$first->state,'First native invoice acquisition accepted');$second=$runRegistration($batch[1]);same('awaiting_payment',$second->state,'Shared slot refusal leaves funded acquisition retryable');same($before+1,count($purchases),'Second purchase waits for slot');
+$first=$runRegistration($batch[0]);same('pending',$first->state,'First native invoice acquisition accepted');$second=$runRegistration($batch[1]);StoredWait::paidUnclaimed($second)->check('Shared slot refusal leaves funded acquisition retryable');same($before+1,count($purchases),'Second purchase waits for slot');
 same('succeeded',$reconcile->run($first->id)->state,'First purchase settles before more account spending');$clock->instant=$clock->now()->modify('+61 seconds');Carbon\Carbon::setTestNow($clock->now());Carbon\CarbonImmutable::setTestNow($clock->now());
 $ports=new \Paymenter\Extensions\Servers\Domains\Services\RuntimePorts;$authority=new \Paymenter\Extensions\Servers\Domains\Services\RenewalAuthority($freshBindings,$clock,offers: $GLOBALS['caps']??null);$renewAccept=new \Paymenter\Extensions\Servers\Domains\Services\RenewalAcceptance($binding,true,true,25);$features=new WriteFeatures(true,true,true,true);
 $renewal=new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalExecution($freshBindings,$authority,new \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAdmission($authority,$freshBindings,$renewAccept,$clock),$renewAccept,$features,$clock);

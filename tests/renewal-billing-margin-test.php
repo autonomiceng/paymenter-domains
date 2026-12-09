@@ -1,6 +1,7 @@
 <?php
 // Enom 444f31c/b561b9f domain-billing and billing-integration scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/reconciliation-fixture.php';
 use App\Models\{Invoice, Service};
 use Illuminate\Support\Facades\{Artisan, DB, Queue};
@@ -40,7 +41,7 @@ config(['domains.enom_identity.environment' => 'test']); same($bill->id, $billin
 $low = Operation::where('invoice_id', $bill->id)->sole();
 same('Domain renewal: billing-below-placeholder.com (1 year, Oct 18, 2027 to Oct 18, 2028)', $bill->items->sole()->description, 'Annual renewal dates');
 same('1.00', $low->amount, 'Below-cost renewal invoices without floor, subsidy or hold: '.$low->amount);
-same('awaiting_payment', $low->state, 'Below-cost obligation remains billable');
+StoredWait::unpaid($low,'pending')->check('Below-cost obligation remains billable');same('pending',$bill->fresh()->status,'Below-cost obligation remains billable');
 same('below_cost', $next->domain->fresh()->observation['renewal_price_alert']['code'], 'Fresh below-cost margin alerts staff');
 same($bill->id, $billing->invoice($next->domain_id)->id, 'Repeated scheduled run is idempotent');
 foreach ([App\Jobs\Server\CreateJob::class, App\Jobs\Server\UnsuspendJob::class,

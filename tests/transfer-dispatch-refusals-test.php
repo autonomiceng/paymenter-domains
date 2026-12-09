@@ -1,6 +1,7 @@
 <?php
 // Enom 444f31c request-gates/provider-disposition/transfer-codes; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/transfer-dispatch-fixture.php';
 require __DIR__.'/Support/staff-panel.php';
@@ -18,14 +19,14 @@ $permissions=[Staff::VIEW,'admin.domains.manage','admin.domains.fund','admin.inv
 $staff=staffUser($permissions);Illuminate\Support\Facades\Auth::setUser($staff);$staffOperations=new StaffOperations($clock);
 // The same staff action the request page runs, with its real ticket.
 $act=fn($op,$action)=>$staffOperations->run($staff,$op->domain_id,$op->id,$action,StaffOperationReview::ticket($staff->id,$op->domain_id,$op->id,$action,StaffOperationReview::stamp($op->fresh(),$op->domain->fresh()),$clock),'Reviewed current evidence');
-$state->mode=''; $state->calls=[]; $op=$newTransfer(placeholderComFixtureName('no-paid-placeholder.com'),0,false); $makeTransfer(); $engine->execute($op->id); same([],$state->calls,'Unpaid transfer never writes');
-$op=$newTransfer(placeholderComFixtureName('no-code-placeholder.com'),0,true,false); $makeTransfer(); same('awaiting_code',$engine->execute($op->id)->state,'Missing code retains editable input state'); same([],$state->calls,'Missing code never writes');
+$state->mode=''; $state->calls=[]; $op=$newTransfer(placeholderComFixtureName('no-paid-placeholder.com'),0,false); $makeTransfer(); checkedWait(StoredWait::heldBeforeAttempt($op,'claim_authority_invalid','pending'),fn()=>$engine->execute($op->id),fn()=>$state->calls,'An unpaid transfer with its code is held before any claim'); same([],$state->calls,'Unpaid transfer never writes');
+$op=$newTransfer(placeholderComFixtureName('no-code-placeholder.com'),0,true,false); $makeTransfer(); checkedWait(StoredWait::missingCode($op),fn()=>$engine->execute($op->id),fn()=>$state->calls,'Missing code retains editable input state'); same([],$state->calls,'Missing code never writes');
 $slot='domains-write-slot:'.$binding->fingerprint; same(null,Illuminate\Support\Facades\Cache::get($slot),'Missing code reserves no slot');
 foreach ([true,false] as $enabled) {
     $makeTransfer(0,new Paymenter\Extensions\Servers\Domains\Services\WriteFeatures(transfer:$enabled)); Illuminate\Support\Facades\Cache::put($slot,'other-dispatch',25);
-    same('awaiting_code',$engine->execute($op->id)->state,'Busy slot or disabled feature cannot trap missing code');
+    checkedWait(StoredWait::missingCode($op),fn()=>$engine->execute($op->id),fn()=>$state->calls,'Busy slot or disabled feature cannot trap missing code');
     same('other-dispatch',Illuminate\Support\Facades\Cache::get($slot),'Other dispatch slot untouched');
-    same('awaiting_code',$claims->holdUnclaimed($op->id,'write_rate_limited')->state,'Defensive unclaimed hold preserves editable input');
+    checkedWait(StoredWait::missingCode($op),fn()=>$claims->holdUnclaimed($op->id,'write_rate_limited'),fn()=>$state->calls,'Defensive unclaimed hold preserves editable input');
 }
 $request=Illuminate\Http\Request::create('/internal-transfer-input','POST'); $request->request->set('transfer_code',str_repeat('x',12)); $request->setUserResolver(fn()=>$user); $inputs->submitCode($request,$op->id);
 expect(Paymenter\Extensions\Servers\Domains\Services\TransferInputs::validCode($op->fresh()->payload['epp']??null),'Later owner input remains editable');

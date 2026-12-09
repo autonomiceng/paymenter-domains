@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering. Registrar and payment transports are synthetic.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/departure-fixture.php';
 $invoice=$issueDepartureRenewal();
 require_once __DIR__.'/Support/staff-panel.php';
@@ -198,7 +199,7 @@ $cases['batch-open-payment']=static function()use($fixed):void {extract($fixed);
     $before=$cash($owner);$result=$confirm();
     same([MoneyOutcome::Failed,HoldingDeparture::PAYMENT_PROCESSING],[$result->outcome,$result->error?->block['line']??null],'One remaining payment blocks the whole departure');
     same([(int)$invoice->id,(int)$older->id],MoneyReceiptGateway::$cancelledInvoices,'All open invoices in the locked close and credit set are cancelled');
-    same(['pending','awaiting_payment',$before],[$invoice->fresh()->status,$renewal->fresh()->state,$cash($owner)],'Neither renewal closes or credits before full clearance');
+    StoredWait::unpaid($renewal,'pending')->check('Neither renewal closes or credits before full clearance');same(['pending',$before],[$invoice->fresh()->status,$cash($owner)],'Neither renewal closes or credits before full clearance');
     MoneyReceiptGateway::$openPayments[(int)$invoice->id]='cancellable';
     same(MoneyOutcome::Applied,$confirm()->outcome,'The entire departure replays once the remaining payment clears');
     same(['cancelled','rejected',$before+$amount],[$invoice->fresh()->status,$renewal->fresh()->state,$cash($owner)],'Both debts settle in the replayed departure');

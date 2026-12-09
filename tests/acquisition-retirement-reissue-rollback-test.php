@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
@@ -22,6 +23,6 @@ $closed=$retirement->closeUnpaid((int)$refusedReissue->invoice_id,Paymenter\Exte
 expect($refusedOnce,'The close refused after creating its replacement invoice');
 same(null,$closed['invoice'],'A rolled-back replacement invoice never becomes a payment link');
 same($invoiceCount,App\Models\Invoice::count(),'The refused close rolls back the replacement invoice');
-same(['pending','awaiting_payment',$refusedReissue->domain->domain],[App\Models\Invoice::findOrFail($refusedReissue->invoice_id)->status,$refusedReissue->fresh()->state,$refusedReissue->domain->fresh()->reservation_name],'A refused close retains the unpaid order and reserved name');
+StoredWait::unpaid($refusedReissue,'pending')->check('A refused close retains the unpaid order and reserved name');same($refusedReissue->domain->domain,$refusedReissue->domain->fresh()->reservation_name,'A refused close retains the unpaid order and reserved name');
 
 $nativeSuccessful=true;

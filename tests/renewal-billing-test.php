@@ -1,6 +1,7 @@
 <?php
 // Enom 444f31c/b561b9f domain-billing and billing-integration scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/reconciliation-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Renewal\BillingCalendar;
 use App\Models\{Invoice, Service};
@@ -125,8 +126,10 @@ commerceReject(fn () => $op->fresh()->update(['base_expires_at' => '2028-10-18']
 commerceReject(fn () => $op->fresh()->update(['expected_expires_at' => '2031-10-18']));
 commerceReject(fn () => $op->update(['policy' => [...$op->policy, 'calendar' => []]]));
 $renewal = $renewal->fresh(); $op = $op->fresh();
-\App\Helpers\ExtensionHelper::addPayment($renewal,null,$renewal->total,'0.00');
-same('awaiting_payment', $op->fresh()->state, 'Payment does not dispatch or grant renewal authority');
+// Payment leaves the renewal paid and unclaimed: no attempt row on any step, no registrar exchange, no terminal record.
+checkedWait(StoredWait::paidUnclaimed($op), fn () => \App\Helpers\ExtensionHelper::addPayment($renewal,null,$renewal->total,'0.00'),
+    fn () => $observation->calls, 'Payment does not claim, seal or send the renewal or grant renewal authority');
+expect(Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op->fresh())->untouched(), 'Payment records no renewal terminal proof');
 same('2027-10-18', $d->fresh()->provider_expires_at->format('Y-m-d'), 'Payment cannot advance confirmed provider expiry');
 same(null, $s->fresh()->expires_at, 'Renewal payment leaves native expiry null');
 // Native cron must ignore domain service dates and leave issued invoices untouched.

@@ -1,6 +1,7 @@
 <?php
 // Menu counts: each one is the page's own "needs a person" filter, and zero shows nothing. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/staff-panel.php';
 use Illuminate\Support\Facades\{Auth, DB, Log};
@@ -21,7 +22,7 @@ same(['warning','warning'],[DomainResource::getNavigationBadgeColor(),OperationR
 $op($long)->update(['state'=>'uncertain']);$advance();
 same('2',OperationResource::getNavigationBadge(),'Under review counts too');
 // Awaiting payment waits on the customer, and a request left behind by an older registration is not on the list.
-$op($long)->update(['state'=>'awaiting_payment']);$op($held)->update(['authority_generation'=>2]);
+$op($long)->update(StoredWait::seed('payment'));$op($held)->update(['authority_generation'=>2]);
 same('2',OperationResource::getNavigationBadge(),'Changed requests wait for the minute cache');
 $advance();
 same(null,OperationResource::getNavigationBadge(),'Nothing to act on: no count');

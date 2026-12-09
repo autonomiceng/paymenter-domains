@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
 require __DIR__.'/Support/native-commerce.php';
@@ -225,6 +226,6 @@ DB::transaction(static fn () => commerceReject(static fn () => $rolledBack->requ
 DB::transaction(static fn () => commerceReject(static fn () => $expired->requirePaid($op->fresh(), $domain->fresh())));
 commerceReject(static fn () => InvoiceFunding::lock($invoiceId));
 
-same('awaiting_payment', $op->fresh()->state, 'Funding evidence does not claim or dispatch operation');
+StoredWait::paidShort($op)->check('Funding evidence does not claim or dispatch operation');
 same(0, DB::transactionLevel(), 'No checkout or funding transaction leaked');
 $nativeSuccessful = true; echo "Synchronous invoice binding, global account reservations, annual transitions and full-invoice net funding passed.\n";

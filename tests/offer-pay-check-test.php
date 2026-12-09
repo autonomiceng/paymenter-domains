@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 // Real native obligations are required for retirement, frozen evidence and once-only late credit.
 require __DIR__.'/native-app.php';
 require __DIR__.'/Support/commerce.php';
@@ -21,9 +22,9 @@ $op = Operation::sole(); $invoice = Invoice::findOrFail($op->invoice_id); $befor
 Cache::put('domains.pay-check.'.$op->id, 'clear', 60);
 $revision = offerCommerceAsStaff(static fn () => $ports->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision);
 $ports->apply(Edit::override($binding, 'com', new Intent(sell: false)), $revision);
-same('unavailable', $pay->stop($invoice)['why'] ?? null, 'Stale local evidence refuses payment instead of trusting the old clear cache');
-same(['pending', 'awaiting_payment', $before], [$invoice->fresh()->status, $op->fresh()->state, $reads->calls], 'Local staleness neither retires nor reads the provider');
-$op->update(['state'=>'held']);same('unavailable',$pay->stop($invoice)['why']??null,'An unsent held invoice still checks the current local offer before payment');same($before,$reads->calls,'Held payment refusal is local only');$op->update(['state'=>'awaiting_payment']);
+$stop = checkedWait(StoredWait::unpaid($op, 'pending'), fn () => $pay->stop($invoice), fn () => $reads->calls, 'Local staleness neither retires nor reads the provider');
+same(['unavailable', $before], [$stop['why'] ?? null, $reads->calls], 'Stale local evidence refuses payment instead of trusting the old clear cache');
+$op->update(['state'=>'held']);same('unavailable',$pay->stop($invoice)['why']??null,'An unsent held invoice still checks the current local offer before payment');same($before,$reads->calls,'Held payment refusal is local only');
 // Restore public selling, then use the same native fixture for unsent/frozen payment behavior.
 $ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true)),
     offerCommerceAsStaff(static fn () => $ports->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision));
@@ -71,7 +72,7 @@ $op = $new('read-race-placeholder.com'); $invoice = Invoice::findOrFail($op->inv
 $original = DB::table('domains_tlds')->where('id', $tlds[0]->id)->value('catalogue_facts');
 $live->duringRead = static fn () => DB::table('domains_tlds')->where('id', $tlds[0]->id)->update(['catalogue_facts' => null]);
 same('unavailable', $pay->stop($invoice)['why'] ?? null, 'Local change after provider observation gets a temporary refusal');
-same(['pending', 'awaiting_payment'], [$invoice->fresh()->status, $op->fresh()->state], 'Stale taken answer cannot retire an invoice');
+StoredWait::unpaid($op,'pending')->check('Stale taken answer cannot retire an invoice');same('pending',$invoice->fresh()->status,'Stale taken answer cannot retire an invoice');
 $live->duringRead = null; DB::table('domains_tlds')->where('id', $tlds[0]->id)->update(['catalogue_facts' => $original]);
 // The same fence is checked again after native retirement locks, before catalogue/domain locks.
 $op = $new('retire-race-placeholder.com'); $invoice = Invoice::findOrFail($op->invoice_id); $onRetire = true;
@@ -80,7 +81,7 @@ Illuminate\Support\Facades\Event::listen(Illuminate\Database\Events\TransactionB
 });
 same('unavailable', $pay->stop($invoice)['why'] ?? null, 'Local change before locked retirement is temporary, not taken');
 same(false, $onRetire, 'Retirement transaction was reached after the provider observation');
-same(['pending', 'awaiting_payment'], [$invoice->fresh()->status, $op->fresh()->state], 'Locked guard rolls back retirement');
+StoredWait::unpaid($op,'pending')->check('Locked guard rolls back retirement');same('pending',$invoice->fresh()->status,'Locked guard rolls back retirement');
 // With definite current evidence the existing no-send retirement and late-credit proof own closure.
 $op = $new('definite-retire-placeholder.com'); $invoice = Invoice::findOrFail($op->invoice_id);
 same('taken', $pay->stop($invoice)['why'] ?? null, 'Definite current provider refusal closes the unpaid acquisition');

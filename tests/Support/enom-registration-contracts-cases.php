@@ -1,6 +1,7 @@
 <?php
 // Installed TEST deployment, socket-free cURL; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 require_once __DIR__.'/enom-history.php';
 use App\Models\{Currency,Server};
 use Illuminate\Support\Facades\{Auth,Cache,DB,Queue};
@@ -133,7 +134,7 @@ same($beforeServices+1,App\Models\Service::count(),'Opt-in native checkout creat
 same($beforeInvoices+1,App\Models\Invoice::count(),'Opt-in native checkout creates its invoice');
 $unpaidDomain=Domain::where('domain','unpaid-test-placeholder.com')->sole();$unpaidOp=$unpaidDomain->operations()->sole();
 same('unpaid-test-placeholder.com',$unpaidDomain->reservation_name,'Native checkout creates the domain reservation');
-same('awaiting_payment',$unpaidOp->state,'Native checkout creates its awaiting-payment operation');
+StoredWait::unpaid($unpaidOp,'pending')->check('Native checkout creates its operation waiting for payment');
 $before=count($GLOBALS['enomWire']['forms']);$worker->operation($unpaidOp->id);
 same($before,count($GLOBALS['enomWire']['forms']),'Unpaid registration makes no Enom requests');expect(!isset(($unpaidOp->fresh()->acquisitionAttempt()?->attempt() ?? [])['claim_key']),'Unpaid registration receives no worker claim');
 $forged=['phase'=>'preflight','refused_at'=>$clock->now()->format(DATE_ATOM),'dispatch_attempted_at'=>null,'authorized_cost'=>null];

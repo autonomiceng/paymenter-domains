@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 require __DIR__.'/native-paid-cases.php';
 use App\Models\{Credit,Invoice,InvoiceTransaction,Service};
 use Illuminate\Support\Facades\{DB,Event,Queue};
@@ -43,7 +44,7 @@ $dispatch=app(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::cla
 app()->bind(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class,static fn()=>throw new RuntimeException('Synthetic unavailable queue'));
 $manual($wakeFailure);$paid($wakeFailure);
 same('active',$host->fresh()->status,'Hosting continues when domain wake fails');same('5.00',number_format((float)$user->credits()->sole()->amount,2,'.',''),'Credit continues when domain wake fails');
-same('awaiting_payment',$wakeFailure->fresh()->state,'Failed wake remains recoverable');
+StoredWait::paidUnclaimed($wakeFailure)->check('Failed wake remains recoverable');
 app()->instance(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class,$dispatch);
 
 $nativeSuccessful=true;

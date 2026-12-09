@@ -1,6 +1,7 @@
 <?php
 // Synthetic saved-method collection; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/reconciliation-fixture.php';
 require_once __DIR__.'/Support/renewal-holding.php';
@@ -148,11 +149,13 @@ $issueCounts = [Invoice::count(), Operation::count()];
 DomainRenewalGateway::$during = static function ($op) use ($billing): void {
     same($op->invoice_id, $billing->invoice($op->domain_id)->id, 'Concurrent-style re-fetch while outcome uncertain reuses invoice');
 };
-$i = $billing->invoice($d->id); $op = $operation($i);
+$wire = $observation->calls; $i = $billing->invoice($d->id); $op = $operation($i);
 same([2, $issueCounts[0] + 1, $issueCounts[1] + 1], [$issueAttempts, Invoice::count(), Operation::count()], 'A contended issue rolls back the first debt and retries once');
 same(1, count(DomainRenewalGateway::$calls), 'Issued scheduled invoice charges once');
 same('paid', $i->fresh()->status, 'Successful native payment marks renewal invoice paid');
-same('awaiting_payment', $op->state, 'Payment alone does not dispatch registrar renewal');
+// Auto Pay leaves the renewal paid and unclaimed: no attempt row on any step, no registrar exchange, no terminal record.
+StoredWait::paidUnclaimed($op)->check('Payment alone does not claim, seal or send the registrar renewal');
+same([$wire, true], [$observation->calls, Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt::of($op)->untouched()], 'Auto Pay makes no registrar exchange and records no terminal proof');
 same($op->invoice_id, $paidProof($op)->invoiceId, 'Auto Pay uses existing paid-invoice funding path');
 same($i->id, $billing->invoice($d->id)->id, 'Scheduler rerun returns existing invoice');
 same($i->id, $billing->invoice($d->id, $user)->id, 'Owner existing path returns same invoice');

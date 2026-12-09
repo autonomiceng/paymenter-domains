@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 use App\Models\{Service,ServiceCancellation};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
@@ -44,7 +45,7 @@ same('cancelled',$deposit->fresh()->status,'Cron cancels the part-paid invoice')
 same(['credit','-100.00'],[$deposit->adjustmentNotes()->sole()->type,$deposit->adjustmentNotes()->sole()->amount],'Native cancellation offsets the full invoice');
 same(2,Service::whereIn('id',$depositServices)->where('status','cancelled')->count(),'Cron cancels both services on the part-paid invoice');
 same('40.00',$deposit->transactions()->sole()->amount,'Deposit remains recorded');
-same('awaiting_payment',$partial->fresh()->state,'Order remains open for retirement');
+StoredWait::unpaid($partial,'cancelled')->check('Order remains open for retirement');
 same($partial->domain->domain,$partial->domain->fresh()->reservation_name,'Name remains reserved');
 same('cancelled',$shared->fresh()->status,'Vanilla cron cancels the whole shared invoice');same('cancelled',$mixed->domain->service->fresh()->status,'Vanilla cron cancels managed service');
 same(3,$invoiceEvents,'Vanilla cron emits an Invoice update event for each cancelled invoice');

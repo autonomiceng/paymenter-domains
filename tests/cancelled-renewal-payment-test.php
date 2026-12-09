@@ -1,6 +1,7 @@
 <?php
 // Native payment on a cancelled renewal is recorded, then returned as account credit; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 $fixtureReadyRegistration = true;
 $reuseRenewalHolding = true;
 require __DIR__.'/Support/renewal-execution.php';
@@ -70,7 +71,9 @@ foreach(['succeeded','failed'] as $settles){
     if($settles==='succeeded'){ExtensionHelper::addPayment($xi,null,$processing->amount,'0.00','processing-before-cancel-'.$settles);}
     else{$xi->transactions()->where('amount','>',0)->sole()->update(['status'=>'failed']);}
     // A failed callback moved no money: the renewal stays unpaid on its cancelled invoice for the normal unpaid retirement.
-    same([$settles,'cancelled',$settles==='succeeded'?'rejected':'awaiting_payment'],[$xi->transactions()->where('amount','>',0)->sole()->status->value,$xi->fresh()->status,$processing->fresh()->state],'The callback keeps its real result and the renewal stays closed');
+    if($settles==='succeeded'){same(['state'=>'rejected','safe_code'=>'renewal_funds_expired'],$processing->fresh()->only(['state','safe_code']),'The callback keeps its real result and the renewal stays closed');}
+    else{StoredWait::unpaid($processing,'cancelled')->check('The callback keeps its real result and the renewal stays closed');}
+    same([$settles,'cancelled'],[$xi->transactions()->where('amount','>',0)->sole()->status->value,$xi->fresh()->status],'The callback keeps its real result and the renewal stays closed');
     same(0,$send($processing,$xb),'A processing callback cannot send the cancelled renewal');
     (new Refunds($clock))->creditRejected($processing->id);
     same($beforeCredit+($settles==='succeeded'?PricingRule::minor($processing->amount):0),$cash(),'Only settled money returns, once');
@@ -92,7 +95,7 @@ foreach(['failed','missed'] as $case){
     else{app()->bind(Refunds::class,static fn()=>throw new RuntimeException('Synthetic lost worker'));}
     ExtensionHelper::addPayment($li,null,$late->amount,'0.00','handler-'.$case);
     app()->offsetUnset(Refunds::class);$abort=false;
-    same(['succeeded','cancelled','awaiting_payment',$before],[$li->transactions()->sole()->status->value,$li->fresh()->status,$late->fresh()->state,$cash()],'The receipt is recorded and the invoice stays cancelled: '.$case);
+    StoredWait::lateReceipt($late)->check('The receipt is recorded and the invoice stays cancelled: '.$case);same(['succeeded','cancelled',$before],[$li->transactions()->sole()->status->value,$li->fresh()->status,$cash()],'The receipt is recorded and the invoice stays cancelled: '.$case);
     same(0,$send($late,$lb),'A missed handler sends nothing: '.$case);
     $refunds=new Refunds($clock);$account=Account::where('server_id',$late->server_id)->sole();
     $refunds->creditRetired($account);$refunds->creditRetired($account);
@@ -233,7 +236,7 @@ $earlyTime=new DateTimeImmutable('2027-09-26T12:00:00Z');
 $clock->instant=$earlyTime;$closing[]=(int)$original->id;$sweep=new Refunds($clock);$account=Account::where('server_id',$early->server_id)->sole();
 MoneyReceiptGateway::$openPayments[$original->id]='kept';DB::transaction(fn()=>$original->refresh()->update(['status'=>'cancelled']));$before=$cash();
 ExtensionHelper::addPayment($original,null,'1.00','0.00','clearance-race');$sweep->creditRetired($account);
-same(['awaiting_payment',$before],[$early->fresh()->state,$cash()],'An open AE payment keeps the receipt close waiting');
+StoredWait::unpaid($early,'cancelled')->check('An open AE payment keeps the receipt close waiting');same([$before,'cancelled'],[$cash(),$original->fresh()->status],'An open AE payment keeps the receipt close waiting');
 MoneyReceiptGateway::$openPayments[$original->id]='cancellable';$sweep->creditRetired($account);
 same(['rejected',$before+100],[$early->fresh()->state,$cash()],'Once AE cancels it the receipt closes and returns once');
 // A still-payable renewal can start another payment between cancellation and the locked replay.
@@ -241,7 +244,7 @@ same(['rejected',$before+100],[$early->fresh()->state,$cash()],'Once AE cancels 
 $closing[]=(int)$raceInvoice->id;MoneyReceiptGateway::$openPayments[$raceInvoice->id]='cancellable';
 MoneyReceiptGateway::$afterCancel=static function(int $id):void{MoneyReceiptGateway::$openPayments[$id]='kept';};$checks=count(MoneyReceiptGateway::$openChecks);
 commerceReject(fn()=>$cycles->retireUnpaid($race->id));
-same(['pending','awaiting_payment'],[$raceInvoice->fresh()->status,$race->fresh()->state],'A new open payment prevents retirement on replay');
+StoredWait::unpaid($race,'pending')->check('A new open payment prevents retirement on replay');same('pending',$raceInvoice->fresh()->status,'A new open payment prevents retirement on replay');
 expect(in_array([(int)$raceInvoice->id,1,(int)$user->id],array_slice(MoneyReceiptGateway::$openChecks,$checks),true),'The retirement rechecks the invoice under the owner scope');
 unset(MoneyReceiptGateway::$openPayments[$raceInvoice->id]);$cycles->retireUnpaid($race->id);
 $clock->instant=$earlyTime;$billing->invoice($holding->id,$user);
@@ -266,14 +269,13 @@ $clock->instant=new DateTimeImmutable('2027-09-27T12:00:00Z');$cancelledBefore=M
 ClearanceReceiptGateway::$scopeUnavailable=true;
 try{
     same($ui->id,$billing->invoice($ud->id,$user)->id,'Existing debt needs no clearance');
-    commerceReject(fn()=>$cycles->retireUnpaid($unreadable->id));
-    same(['pending','awaiting_payment',$cancelledBefore],[$ui->fresh()->status,$unreadable->fresh()->state,MoneyReceiptGateway::$cancelledInvoices],'Unreadable owner scope cannot retire debt or cancel payments');
+    refusedWait(StoredWait::unpaid($unreadable,'pending'),fn()=>$cycles->retireUnpaid($unreadable->id),fn()=>MoneyReceiptGateway::$cancelledInvoices,'Unreadable owner scope cannot retire debt or cancel payments');same(['pending',$cancelledBefore],[$ui->fresh()->status,MoneyReceiptGateway::$cancelledInvoices],'Unreadable owner scope cannot retire debt or cancel payments');
 }finally{ClearanceReceiptGateway::$scopeUnavailable=false;}
 
 // Rejected receipt rerouting must not close the target invoice as a side effect.
 [$target,$td,$tb,$ti]=$makeRenewal(placeholderComFixtureName('cancelled-payment-rerouting-placeholder.com'),false);
 DB::transaction(fn()=>$ti->update(['status'=>'cancelled']));$routed=$ni->transactions()->sole();$routed->invoice_id=$ti->id;
 commerceReject(fn()=>$routed->save());
-same('awaiting_payment',$target->fresh()->state,'Immutable routing refuses the move');
+StoredWait::unpaid($target,'cancelled')->check('Immutable routing refuses the move');same('cancelled',$ti->fresh()->status,'Immutable routing refuses the move');
 same(0,$ti->transactions()->count(),'Receipt rerouting adds no payment to the target invoice');
 echo "A cancelled renewal payment is recorded and returned once as account credit.\n";$nativeSuccessful=true;

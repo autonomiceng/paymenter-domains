@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 // Full fixture: the stop has to be proven on the real Livewire pay call, native invoice rows and the holding locks.
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/acquisition-retirement.php';
@@ -110,7 +111,7 @@ $cases['money']=static function()use($fixed):void {extract($fixed);
     $row->update(['policy'=>$original]);
     same(['unavailable','unavailable'],[$first,$remainder],'Unreadable checkout blocks first payment and a mismatched digest blocks the balance');
     same(null,$stop($invoice),'Restoring checkout evidence keeps the unpaid balance payable');
-    same(['awaiting_payment',0],[$op->fresh()->state,$live->reads],'A partly paid order stays open, with no read');
+    StoredWait::unpaid($op,'pending')->check('A partly paid order stays open, with no read');same(0,$live->reads,'A partly paid order stays open, with no read');
     $funds();$pay(Invoice::findOrFail($op->invoice_id));same(['paid',0],[Invoice::findOrFail($op->invoice_id)->status,$live->reads],'A TEST partly paid invoice still accepts the rest without a name read');
     same(null,$stop(Invoice::findOrFail($op->invoice_id)),'A fully paid TEST invoice stays outside the pay gate');same(0,$live->reads,'A fully paid TEST invoice makes no name read');
     // A declined card is not money, so it does not keep the name.

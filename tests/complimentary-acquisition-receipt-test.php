@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require __DIR__.'/Support/operation-fixture.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
@@ -35,10 +36,10 @@ foreach (['register', 'transfer'] as $action) {
         $name = placeholderComFixtureName('comp-receipt-'.$action.'-'.str_replace('_', '-', $path).'-placeholder.com');
         $op = $checkout($name, $action);
         if ($action === 'register') { $op->update(['state' => 'held', 'safe_code' => 'nameservers_required']); }
-        else { same('awaiting_code', $op->state, 'The transfer has yet to receive its code'); }
+        else { StoredWait::missingCode($op)->check('The transfer has yet to receive its code'); }
         $invoice = Invoice::findOrFail($op->invoice_id); $account = Account::where('server_id', $op->server_id)->sole();
         same(['complimentary', 'paid', 0.0, 0], [$op->funding_basis, $invoice->status, (float) $invoice->total, $invoice->transactions()->count()], 'Acquisition starts with a paid zero invoice');
-        $before = $credit(); $priorState = $op->state; $priorService = Service::findOrFail($op->service_id)->status;
+        $before = $credit(); $priorService = Service::findOrFail($op->service_id)->status;
         $reference = 'comp-acquisition-'.$action.'-'.$path;
         $pay = static fn () => ExtensionHelper::addPayment($invoice, null, '1.00', '0.00', $reference);
         if ($path === 'sweep') {
@@ -57,9 +58,11 @@ foreach (['register', 'transfer'] as $action) {
         $fresh = $op->fresh(); $key = $action.':'.$path;
         $orders[$key] = $fresh;
         $results[$key] = [$first, $credit() - $before, $invoice->transactions()->count(), $invoice->fresh()->status,
-            $fresh->state, Service::findOrFail($fresh->service_id)->status, $fresh->funding_basis, (float) $invoice->fresh()->total,
+            Service::findOrFail($fresh->service_id)->status, $fresh->funding_basis, (float) $invoice->fresh()->total,
             count($fresh->funding['late_credits'] ?? [])];
-        $expected[$key] = [100, 100, 2, 'paid', $priorState, $priorService, 'complimentary', 0.0, 1];
+        $expected[$key] = [100, 100, 2, 'paid', $priorService, 'complimentary', 0.0, 1];
+        if ($action === 'transfer') { StoredWait::missingCode($fresh)->check('The returned receipt leaves the complimentary transfer waiting for its code'); }
+        else { same(['state' => 'held', 'safe_code' => 'nameservers_required'], $fresh->only(['state', 'safe_code']), 'The returned receipt leaves the complimentary registration held for nameservers'); }
 
         try {
             if ($action === 'register') {
@@ -121,8 +124,7 @@ DB::transaction(static function () use ($split, &$inputFailures): void {
         $inputFailures['pending return'] = 'Reserved funds authorized owner input.';
     } catch (DomainException) {}
 });
-commerceReject(fn () => $transfers->submitCode($request, $split->id));
-same('awaiting_code', $split->fresh()->state, 'A pending return leaves transfer input unchanged');
+refusedWait(StoredWait::missingCode($split), fn () => $transfers->submitCode($request, $split->id), $credit, 'A pending return leaves transfer input unchanged');
 MoneyReceiptGateway::complete($invoice, $reference.':excess');
 app(Refunds::class)->creditRenewalReceipts((int) $invoice->id);
 try {

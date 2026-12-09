@@ -1,6 +1,7 @@
 <?php
 // Fresh processes and synthetic exchanges only. MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 use App\Models\{Invoice,Service};
 use Illuminate\Support\Facades\{Cache,DB,Event,Log};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
@@ -192,7 +193,7 @@ if($phase==='missing'){
         same(['message'=>'Domains paid operation deferred: required Service listeners missing.',
             'context'=>['operation_id'=>$id,...$expectedContext]],$deferred[$i],'Exact operation diagnostic context');
         $op=Operation::findOrFail($id);same('paid',Invoice::findOrFail($op->invoice_id)->status,'Paid state retained');
-        same('awaiting_payment',$op->state,'Unsent work retained without a permanent hold');
+        StoredWait::paidUnclaimed($op)->check('Unsent work retained without a permanent hold');
     }
 }else{
     foreach($ops as$id){

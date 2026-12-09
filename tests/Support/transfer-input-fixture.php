@@ -6,6 +6,7 @@ require __DIR__.'/commerce.php';
 require __DIR__.'/native-commerce.php';
 require_once __DIR__.'/native-financial-snapshot.php';
 require_once __DIR__.'/reserved-fixtures.php';
+require_once __DIR__.'/stored-waits.php';
 use App\Models\{Credit, InvoiceTransaction, Service};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +28,9 @@ $user = commerceUser(); $other = commerceUser(); $product = $native->product($tl
 $refunds = new Refunds($clock); $inputs = new TransferInputs($clock,$refunds);
 $new = static function (string $name, bool $paid=true) use($user,$product): Operation {
     $cart=commerceCart($user); commerceAdd($cart,$product,$name); commerceLegacyCheckout($user,$cart);
-    $op=Domain::where('domain',$name)->sole()->operations()->sole();
-    if($paid){ App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount); }
+    $op=Domain::where('domain',$name)->sole()->operations()->sole();StoredWait::unpaid($op,'pending')->check('Checkout leaves '.$name.' unpaid');
+    // Native payment accepts the payment, so the paid transfer waits for its code.
+    if($paid){ App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount); StoredWait::missingCode($op)->check('Paid '.$name.' waits for its code'); }
     return $op->fresh();
 };
 $post = static function ($actor, mixed $code, string $method='POST', bool $query=false): Request {

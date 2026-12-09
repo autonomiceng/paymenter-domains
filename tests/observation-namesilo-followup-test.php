@@ -1,13 +1,14 @@
 <?php
 // Synthetic offline transfer observation; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/observation-namesilo.php';
 use Paymenter\Extensions\Servers\Domains\Services\{AccountReadBudget,DomainObservation,ObservationSchema,ObservationWork};
 // Separate candidate cursors are fair, persist across calls and grant no financial mutation.
 same([$enom],array_keys(fixtureCandidates('refund',1)),'First candidate account');same([$ns],array_keys(fixtureCandidates('refund',1)),'Candidate fairness independent of observation backlog');
 $clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);$missing=$newTransfer(placeholderComFixtureName('missing-observation-code-placeholder.com'),1,true,false);$work->tick(2);
 $bindings->setProcessing($ns,false);$selected=fixtureCandidates('timeout',2);expect(in_array($missing->id,$selected[$ns],true),'Missing-code candidate selected even without processing');
-same('awaiting_code',$missing->fresh()->state,'Selection does not timeout or credit');
+StoredWait::missingCode($missing)->check('Selection does not timeout or credit');
 $bindings->setProcessing($ns, true, syntheticActivation());
 // Resume advances the catalogue revision; publish locally before creating the follow-up transfer.
 activeFixtureRepublish($fixturePorts,$fixtureClock, Paymenter\Extensions\Servers\Domains\Models\Tld::where(['server_id'=>$ns,'tld'=>'com'])->sole());

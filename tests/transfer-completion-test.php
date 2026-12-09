@@ -1,6 +1,7 @@
 <?php
 // Enom 444f31c/f7175ff transfer reconciliation; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/acquisition-evidence-fixture.php';
 require_once __DIR__.'/Support/fixture-checkpoint.php';
 require __DIR__.'/Support/transfer-completion-enom-fixture.php';
@@ -328,7 +329,7 @@ App\Models\Server::find($completed->server_id)->settings()->updateOrCreate(['key
 $billing=new Paymenter\Extensions\Servers\Domains\Services\DomainBilling($bindings,$guard,$clock,catalogue: $GLOBALS['caps']??null);
 $invoice=$billing->invoice($completed->domain_id,$user); $renew=Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$invoice->id)->sole();
 same('2028-01-01',$renew->base_expires_at->format('Y-m-d'),'Transfer full-term anchor starts next billing cycle');
-same('2029-01-01',$renew->expected_expires_at->format('Y-m-d'),'One complete renewal year'); same('awaiting_payment',$renew->state,'Billing grants no write authority');
+same('2029-01-01',$renew->expected_expires_at->format('Y-m-d'),'One complete renewal year'); StoredWait::unpaid($renew,'pending')->check('Billing grants no write authority');same('pending',$invoice->fresh()->status,'Billing grants no write authority');
 same($invoice->id,$billing->invoice($completed->domain_id,$user)->id,'Transfer renewal billing is idempotent');
 same(null,$invoice->items->sole()->reference_id,'Renewal debt has no native service dispatch');
 // A pending wait stays quiet only while its reads work and will continue.

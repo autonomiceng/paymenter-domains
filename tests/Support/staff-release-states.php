@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 require __DIR__ . "/staff-release-fixture.php";
 use Illuminate\Support\Facades\{Auth,DB};
 use Livewire\Livewire;
@@ -37,7 +38,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
         $domain=$row->domain()->firstOrFail();
         if(str_starts_with($fault,'complimentary')){$cycles->retireUnpaid($row->id);$row=$cycles->complimentary($domain->id,$staff,1,new \Paymenter\Extensions\Servers\Domains\Data\Money('8.95','USD'),'reviewed_gift');}
     }
-    if($fault==='unpaid'&&$kind==='register'){same('awaiting_payment',$row->state,'Genuine unpaid registration before staff hold');}
+    if($fault==='unpaid'&&$kind==='register'){StoredWait::unpaid($row,'pending')->check('Genuine unpaid registration before staff hold');}
     if($fault!=='contact-recovery'){$user->properties()->where('key','phone')->update(['value'=>'+1.2025550100']);}
     if($fault==='registry'){
         \Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$row->update(['payload'=>array_replace($row->payload,['registry_schema'=>[['name'=>'unaccepted']],'registry_supported'=>false])]));

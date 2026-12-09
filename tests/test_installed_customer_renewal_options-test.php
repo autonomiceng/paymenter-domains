@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 // Native ownership, encrypted account binding and Blade must run together to catch hidden renewal actions.
 require __DIR__.'/Support/reconciliation-fixture.php';
 $cataloguePorts=$ports;
@@ -104,7 +105,7 @@ expect($summary->renewalInvoiceReview&&!$summary->renewalInvoicePaid,'Held compl
 same('Under review',Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($owners->present($d->fresh()),$summary,null)['value'],'Held complimentary detail matches list');
 
 // Cancellation is only a presentation verdict after complete ledger membership validation.
-$held->update(['state'=>'awaiting_payment']);$invoice->forceFill(['status'=>'cancelled'])->saveQuietly();
+$held->update(StoredWait::seed('payment'));$invoice->forceFill(['status'=>'cancelled'])->saveQuietly();
 $summary=(new Paymenter\Extensions\Servers\Domains\Services\DomainSummaries)->one($user,$d->id,$clock->now()->getTimestamp());
 // Complimentary cancelled receipts are not ordinary debt: they remain under review.
 same('Under review',Paymenter\Extensions\Servers\Domains\Presentation\DomainPage::nextInvoice($owners->present($d->fresh()),$summary,null)['value'],'Cancelled complimentary receipt cannot masquerade as ordinary cancelled debt');

@@ -1,6 +1,7 @@
 <?php
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/reserved-fixtures.php';
 require __DIR__.'/Support/acquisition-retirement.php';
 require_once __DIR__.'/Support/fixture-cases.php';
@@ -204,7 +205,7 @@ foreach($matrix as $case){
         if($gap){
             $failCard=true;$deposits[]=$capture($bill,6000,true);$failCard=false;
             $pre=InvoiceMoney::project($bill->fresh());
-            same([10000,4000,0,6000,'awaiting_payment',1],[$pre['T'],$pre['N'],$pre['F'],$cash(),$op->fresh()->state,$sends-$priorSends],'Real AE fallback posts -60 before the first Domains closure');
+            StoredWait::unpaid($op,'cancelled')->check('Real AE fallback posts -60 before the first Domains closure');same([10000,4000,0,6000,1],[$pre['T'],$pre['N'],$pre['F'],$cash(),$sends-$priorSends],'Real AE fallback posts -60 before the first Domains closure');
             same('-60.00',$bill->transactions()->where('amount','<',0)->sole()->amount,'AE owns the signed return');
             $retirement->inspect($op->domain_id);
             same('rejected',$op->fresh()->state,'Reconciled AE return does not block closure of the remaining deposit');

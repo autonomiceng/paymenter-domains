@@ -1,6 +1,7 @@
 <?php
 // Adapted from Enom 444f31c transfer-codes; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/transfer-input-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/money-receipt.php';
@@ -23,7 +24,7 @@ nativeFixtureCases([
         $pin();
         $op=$new(placeholderComFixtureName('transfer-input-placeholder.com')); $inputs->paymentAccepted($op->id);
         same('Domain transfer: transfer-input-placeholder.com (1 year, added to the current expiry date)', App\Models\InvoiceItem::findOrFail($op->invoice_item_id)->description, 'Transfer promises an added year without guessing an unknown expiry');
-        $paid=$op->fresh()->policy['paid_at']; same('awaiting_code',$op->fresh()->state,'Paid code missing');
+        $paid=$op->fresh()->policy['paid_at']; StoredWait::missingCode($op)->check('Paid code missing');
         $nativeBeforeReplay=nativeFinancialSnapshot($op);$operationBeforeReplay=$op->fresh()->getRawOriginal();
         $inputs->paymentAccepted($op->id); same($paid,$op->fresh()->policy['paid_at'],'Payment replay preserves cutoff');
         same($operationBeforeReplay,$op->fresh()->getRawOriginal(),'Payment replay preserves operation bytes');
@@ -56,7 +57,7 @@ nativeFixtureCases([
         commerceReject(fn()=>$op->fresh()->update(['payload'=>[...$op->fresh()->payload,'epp'=>'ordinary-edit']]));
         commerceReject(fn()=>$op->fresh()->update(['policy'=>[...$op->fresh()->policy,'paid_at'=>$now->modify('+1 day')->format(DATE_ATOM)]]));
         $unpaid=$new(placeholderComFixtureName('transfer-unpaid-placeholder.com'),false); $inputs->submitCode($post($user,'prepaid'),$unpaid->id);
-        expect(!isset($unpaid->fresh()->policy['paid_at']),'Unpaid code never starts clock');
+        StoredWait::codeBeforePayment($unpaid)->check('Unpaid code never starts clock or claims the transfer');
     },
     'cutoff' => static function () use ($pin, $new, $inputs, $post, $user, $other, $now, $clock, $product, $refunds): void {
         $pin();

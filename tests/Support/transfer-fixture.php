@@ -1,6 +1,7 @@
 <?php
 // Synthetic Enom 444f31c transfer inputs/dispatch scenarios; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/stored-waits.php';
 require dirname(__DIR__).'/native-app.php';
 require __DIR__.'/commerce.php';
 require_once __DIR__.'/namesilo-account-guard.php';
@@ -63,7 +64,7 @@ $historicalTransfer = static function(string $name,int $i)use($user,$native,$pri
             'status'=>'transfer_pending','snapshot'=>['checkout'=>$checkout],'renewal_policy'=>$snapshot($renew)],[$t->tld]);
         $op=Operation::create(['domain_id'=>$domain->id,'service_id'=>$service->id,'server_id'=>$t->server_id,'registrar_key'=>$t->registrar_key,
             'account_fingerprint'=>$t->account_fingerprint,'authority_generation'=>1,'invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'operation_key'=>'invoice-item:'.$item->id,
-            'action'=>'transfer','term'=>1,'funding_basis'=>'paid_invoice','state'=>'awaiting_payment','amount'=>$decimal($price->retail),'currency'=>'USD',
+            'action'=>'transfer','term'=>1,'funding_basis'=>'paid_invoice',...StoredWait::seed('payment'),'amount'=>$decimal($price->retail),'currency'=>'USD',
             'policy'=>['checkout'=>$checkout,'price'=>$snapshot($price),'seller_revision'=>1],'cost'=>['estimated'=>$price->wholesale,'currency'=>'USD','unit'=>'term_total'],
             'payload'=>Paymenter\Extensions\Servers\Domains\Services\ContactSetup::capture($user,$t)]);
         InvoiceBinding::requireIdentity($op,$domain,$service,$invoice,$item);return $op;
@@ -74,15 +75,22 @@ $newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=tru
     if (class_exists(FixtureSetup::class, false)) { $fixtureTimer = new FixtureSetup; }
     $policy = DB::table('domains_sales_policies')->where('tld','com')->first();
     if ((int) $policy->server_id !== $tlds[$i]->server_id) { activeFixtureSeller($fixturePorts,'com',$policy->revision,$tlds[$i]->server_id,true,true); }
+    $complimentary=false;
     if($startsWithRetainedTransfer||Account::where('server_id',$tlds[$i]->server_id)->sole()->environment==='live'){$op=$historicalTransfer($name,$i);}
     else{$cart = commerceCart($user); commerceAdd($cart,$native->product($tlds[$i],'transfer'),$name);
         // Synthetic retained transfers can have incomplete contacts from the former checkout.
         try { \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::validate($tlds[$i]->registrar_key, \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::collect($user)); $legacyContacts=false; }
         catch (\Paymenter\Extensions\Servers\Domains\Services\ContactValidation) { $legacyContacts=true; }
         $legacyContacts?commerceLegacyCheckout($user,$cart):commerceCheckout($user,$cart);
-        $op = Domain::where('domain',$name)->sole()->operations()->sole();}
-    if ($paid) { App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount); $inputs->paymentAccepted($op->id); }
-    if ($code) { $r = Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']); $r->setUserResolver(fn()=>$user); $inputs->submitCode($r,$op->id); }
+        $op = Domain::where('domain',$name)->sole()->operations()->sole();
+        // A complimentary account (set by the test) funds checkout at once, so the transfer waits for its code.
+        $complimentary=\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::authorization($user->id)!==null;}
+    // Each phase checks the wait it leaves: checkout unpaid, native payment missing its code, a code saved before payment.
+    if ($complimentary) { StoredWait::missingCode($op)->check('Complimentary checkout leaves '.$name.' waiting for its code'); }
+    else { StoredWait::unpaid($op,'pending')->check('Checkout leaves '.$name.' unpaid'); }
+    if ($paid) { App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount); $inputs->paymentAccepted($op->id); StoredWait::missingCode($op)->check('Paid '.$name.' waits for its code'); }
+    if ($code) { $r = Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']); $r->setUserResolver(fn()=>$user); $inputs->submitCode($r,$op->id);
+        if (!$paid && !$complimentary) { StoredWait::codeBeforePayment($op)->check('Saving the code for unpaid '.$name.' claims nothing'); } }
     if ($i === 1) { $op->refresh()->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]); }
     $state->query = OperationClaims::query($op,$op->domain); return $op->fresh();
 };

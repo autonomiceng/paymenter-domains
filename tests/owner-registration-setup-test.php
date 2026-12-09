@@ -2,6 +2,7 @@
 // Native owner POSTs need real checkout, encrypted payloads, native sessions and Blade.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
+require_once __DIR__.'/Support/stored-waits.php';
 require_once __DIR__.'/Support/site-dns-default.php';
 require __DIR__.'/Support/owner-actions.php';
 use Illuminate\Http\Request;
@@ -47,6 +48,6 @@ foreach([0,1]as$i){
     siteDnsFixture(null);
     expect(isset($registration->fresh()->policy['owner_setup']),'Registration desired settings captured before dispatch');
     same(false,$registration->fresh()->payload['privacy'],'Setup without privacy keeps the stored choice');
-    same('awaiting_payment',$registration->fresh()->state,'Setup creates no financial or processing authority');
+    StoredWait::unpaid($registration,'pending')->check('Setup creates no financial or processing authority');
 }
 $nativeSuccessful=true;echo "Native owner action matrix passed.\n";
