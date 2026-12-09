@@ -16,10 +16,9 @@ trait GuardsOperation
             // A new row may carry empty copies (replicate); only the profile writer sets a value.
             if ($operation->isDirty('profile_fingerprint') && ($operation->exists || $operation->getAttributes()['profile_fingerprint'] !== null)) { throw new \DomainException('Profile operation authority required.'); }
             $attributes = $operation->getAttributes();
-            foreach (self::CONTINUATION_FIELDS as $c) {
-                if ($operation->exists ? $operation->isDirty($c) : (array_key_exists($c, $attributes)
-                    && !in_array($attributes[$c], $c === 'acquisition_revision' ? [0, '0'] : [null], true))) {
-                    throw new \DomainException('Acquisition continuation authority required.');
+            foreach (self::SCHEDULE_FIELDS as $c) {
+                if ($operation->exists ? $operation->isDirty($c) : ($attributes[$c] ?? null) !== null) {
+                    throw new \DomainException('Operation schedule authority required.');
                 }
             }
         });

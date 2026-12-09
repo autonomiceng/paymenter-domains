@@ -42,7 +42,7 @@ function restoreAcquisitionFixture(array $raw): void
         DB::table(OperationSchema::EVIDENCE)->where('operation_id', $raw['id'])->delete();
         DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', (clone $steps)->select('id'))->delete();
         $steps->delete();
-        DB::table('domains_operations')->where('id', $raw['id'])->update([...$raw, 'acquisition_revision' => 0,
+        DB::table('domains_operations')->where('id', $raw['id'])->update([...$raw,
             ...array_fill_keys(['retry_lane', 'retry_due_at', 'confirmed_shortfall_at', 'window_origin',
                 'window_reason', 'window_authority_id', 'window_started_at'], null)]);
     });

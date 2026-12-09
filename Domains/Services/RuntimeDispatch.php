@@ -98,7 +98,7 @@ final readonly class RuntimeDispatch
         if ($op->state === 'held') {
             if (in_array($lane, [AcquisitionLane::BalanceWait, AcquisitionLane::ContactWait, AcquisitionLane::PriceWait], true)) {
                 if (!$continuation->due($instant)) { return null; }
-                if ($lane === AcquisitionLane::BalanceWait && !$delivered) { return [$op, $continuation->revision]; }
+                if ($lane === AcquisitionLane::BalanceWait && !$delivered) { return [$op, (int) $op->transition_revision]; }
                 $readmitted = match ($lane) {
                     AcquisitionLane::BalanceWait => app(OperationClaims::class)->readmitBalance($id),
                     AcquisitionLane::ContactWait => ContactStepRetries::readmit($id, $this->clock),
@@ -108,13 +108,13 @@ final readonly class RuntimeDispatch
                 $admitted = AcquisitionResult::continuation($ready);
                 if (!in_array($admitted?->lane, [AcquisitionLane::Purchase, AcquisitionLane::BalancePurchase], true)
                     || !$admitted->due($this->clock->now())) { return null; }
-                return [$ready, $admitted->revision];
+                return [$ready, (int) $ready->transition_revision];
             }
             if (!AcquisitionRetryProof::localRecovery($op, $instant)
                 && !ContactProfileHold::forReadmission($op, $instant) && !TransferPolling::applies($op)) { return null; }
         }
         if ($lane === AcquisitionLane::FundsWait) { return null; }
-        return [$op, $lane === null ? null : $continuation->revision];
+        return [$op, $lane === null ? null : (int) $op->transition_revision];
     }
 
     private static function statusWork(Operation $op): bool

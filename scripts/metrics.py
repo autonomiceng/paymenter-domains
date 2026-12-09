@@ -313,8 +313,8 @@ def model_writer(source, masked, model_source):
 
 # This ratchet deliberately recognizes ordinary code shapes, not PHP data flow.
 # Keep the original transition counters comparable; the guard also counts issue,
-# reasons, both revisions and the indirect writes that the metrics omit.
-OPERATION_REVISIONS = {'transition_revision', 'acquisition_revision'}
+# reasons, the revision and the indirect writes that the metrics omit.
+OPERATION_REVISIONS = {'transition_revision'}
 OPERATION_RECEIVER = r'\$(?:op|operation|current)\b'
 OPERATION_FIELDS = {'state', 'safe_code'} | OPERATION_REVISIONS
 OPERATION_TABLE = r"\bDB::table\s*\(\s*['\"]domains_operations['\"]"
@@ -367,7 +367,7 @@ def operation_write_sites(source):
     for match in re.finditer(r'\b(?:Operation\s*::\s*(?:query\s*\(\s*\)\s*->\s*)?(?:create|insert|upsert|updateOrCreate|firstOrCreate)|new\s+Operation)\s*\(', masked):
         add('issue', match.start())
 
-    for match in re.finditer(r'(\$\w+)->(state|safe_code|transition_revision|acquisition_revision)\b' + ASSIGN, masked):
+    for match in re.finditer(r'(\$\w+)->(state|safe_code|transition_revision)\b' + ASSIGN, masked):
         receiver, field = match.groups()
         if re.search(re.escape(receiver) + r'->(?:save|update)\s*\(', masked) or (
                 field in OPERATION_REVISIONS and is_operation(receiver)):

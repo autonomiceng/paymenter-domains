@@ -6,7 +6,6 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 final readonly class AcquisitionContinuation
 {
     public function __construct(
-        public int $revision,
         public ?AcquisitionLane $lane,
         public ?int $dueAt,
         public ?\DateTimeImmutable $shortfallAt,

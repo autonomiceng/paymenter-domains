@@ -110,8 +110,8 @@ foreach (['domains_domains', 'domains_operations', 'domains_tlds', 'domains_pric
     $before[$table] = DB::table($table)->orderBy('id')->get()->toJson();
 }
 $saved = $operation->fresh();
-same([0, null, null, null, null, null, null, null], array_values($saved->only(['acquisition_revision', 'retry_lane', 'retry_due_at',
-    'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'])), 'New acquisition continuation defaults');
+same([null, null, null, null, null, null, null], array_values($saved->only(['retry_lane', 'retry_due_at',
+    'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'])), 'New operation schedule defaults');
 $entry = new Domains([]);
 $entry->uninstalled();
 $entry->installed();

@@ -126,14 +126,14 @@ $retry=static function(string $case,array &$failures)use($fixed):void {extract($
             $worker->operation($op->id);same($before+1,$state->sends,'Price recovery cannot send twice');
         }elseif($case==='short'){
             $original=AcquisitionResult::continuation($held);
-            $wake=new RunOperation($op->id,$original->revision);
+            $wake=new RunOperation($op->id,(int)$held->transition_revision);
             $advance(899);$worker->operation($op->id);same($before,$state->sends,'Early retry sends nothing');
             $advance(1);$reads=$readCount();$worker->operation($op->id);
             same($clock->now()->getTimestamp()+1800,$due($op),'Still short uses the next backoff');
             same(['balance'],end($state->readers)->calls,'Still short stops after one fresh balance read');
             same($reads+1,$readCount(),'Shortfall uses only one read');same($before,$state->sends,'Still short sends nothing');
             same($funding,$op->fresh()->acquisitionAttempt()->claimFunding(),'Shortfall retains original funding');same($money,$nativeMoney(),'Retry moves no native money');
-            $retry=AcquisitionResult::continuation($op->fresh());expect($retry->revision>$original->revision,'Backoff replaces the wake revision');
+            $retry=AcquisitionResult::continuation($op->fresh());
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>false]);
             $wake->handle($worker);
             DB::table('domains_accounts')->where('id',$account->id)->update(['processing_enabled'=>true]);

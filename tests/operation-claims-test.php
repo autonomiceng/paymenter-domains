@@ -48,7 +48,7 @@ $cases['money-readmission'] = static function () use ($new,$engine,$claims,$writ
         $actual[$phase]=$record;
     }
     $op=$new('expired-staff-money.example.com');[$worker]=$claims->claim($op->id);$claims->finish($worker,holdReason:'staff_review_required');
-    $claims->locked($op->id,static function($held)use($clock){AcquisitionResult::admit($held,AcquisitionAdmission::StaffRelease,AcquisitionResult::revision($held),
+    $claims->locked($op->id,static function($held)use($clock){AcquisitionResult::admit($held,AcquisitionAdmission::StaffRelease,
         $held->acquisitionAttemptFacts()->token,$clock,static fn()=>['safe_code'=>null])->requireApplied();});
     $bill=Invoice::findOrFail($op->invoice_id);$note=$bill->adjustmentNotes()->create(['type'=>'debit','amount'=>'1.00','status'=>'active','description'=>'Additional charge']);
     $held=$engine->execute($op->id);Auth::setUser($staff);$original=$clock->now();$clock->instant=AcquisitionResult::window($held)->end->modify('+1 second');$note->update(['status'=>'voided']);
@@ -100,7 +100,7 @@ $cases['capacity-deferral-limit'] = static function () use ($new, $claims, $cloc
     for ($i = 0; $i < 7; $i++) {
         if ($op->state === 'held') {
             $claims->locked($op->id, static function (Operation $held) use ($clock): void {
-                AcquisitionResult::admit($held, AcquisitionAdmission::StaffRelease, AcquisitionResult::revision($held),
+                AcquisitionResult::admit($held, AcquisitionAdmission::StaffRelease,
                     $held->acquisitionAttemptFacts()->token, $clock,
                     static fn () => ['safe_code' => null])->requireApplied();
             });

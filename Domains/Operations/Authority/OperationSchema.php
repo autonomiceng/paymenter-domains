@@ -49,7 +49,6 @@ final class OperationSchema extends TableSchema
                 $t->string('request_fingerprint', 64)->nullable();
                 $t->string('safe_code', 64)->nullable();
                 $t->unsignedBigInteger('transition_revision')->default(0);
-                $t->unsignedBigInteger('acquisition_revision')->default(0);
                 $t->string('retry_lane', 24)->nullable();
                 $t->unsignedBigInteger('retry_due_at')->nullable();
                 $t->dateTime('confirmed_shortfall_at')->nullable();

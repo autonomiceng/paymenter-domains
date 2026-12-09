@@ -105,7 +105,7 @@ final class ContactRecovery
                     'safe_code' => $op->action === 'register' ? null : 'transfer_setup_review_required'];
             };
             ContactSetup::recoveryWrite(static fn () => AcquisitionResult::admit($op, AcquisitionAdmission::ContactCorrection,
-                AcquisitionResult::revision($op), null, $clock, $correction))->requireApplied();
+                null, $clock, $correction))->requireApplied();
             $review?->record($locked);
             if ($contact !== null && $saveAccount) { OrderContact::saveAccount($owner, $contacts['registrant']); }
             return $op;

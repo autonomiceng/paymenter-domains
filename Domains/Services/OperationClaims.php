@@ -64,7 +64,7 @@ final class OperationClaims
                 AcquisitionResult::schedule($op, null, null);
                 return false;
             }
-            return AcquisitionResult::admit($op, AcquisitionAdmission::Balance, $continuation->revision,
+            return AcquisitionResult::admit($op, AcquisitionAdmission::Balance,
                 $op->acquisitionAttemptFacts()?->token, $this->clock, static function (\DateTimeImmutable $at) use ($op): array {
                     $retry = BalanceRetry::held($op, $at, null)->admitted($op, $at);
                     return ['safe_code' => null, 'policy' => [...$op->policy, 'balance_retry' => $retry->record]];
@@ -123,7 +123,6 @@ final class OperationClaims
             if (in_array($continuation->lane, [AcquisitionLane::BalanceWait, AcquisitionLane::FundsWait,
                 AcquisitionLane::PriceWait, AcquisitionLane::ContactWait], true)) { return null; }
             if ($op->action === 'transfer' && !TransferInputs::validCode($op->payload['epp'] ?? null)) { return null; }
-            $revision = $continuation->revision;
             $window = $continuation->window;
             $prior = AcquisitionAttempt::of((int) $op->id, $op->action, true);
             $first = AcquisitionResult::unclaimed($op);
@@ -145,7 +144,7 @@ final class OperationClaims
                 && ($startedAt > $now || $startedAt < $now->modify('-'.RunOperation::EXECUTION_SECONDS.' seconds'));
             if ($first && $failure === null && $contactReady && !$transferExpired && !$entryExpired) {
                 $digest = self::digest($op, $domain);
-                $outcome = AcquisitionResult::admit($op, AcquisitionAdmission::FirstClaim, $revision, null, $this->clock,
+                $outcome = AcquisitionResult::admit($op, AcquisitionAdmission::FirstClaim, null, $this->clock,
                     function (\DateTimeImmutable $at) use ($op, $domain, $all, $digest, $paid): array {
                         ObservationWork::discardUnsent($domain, $at, $all);
                         return $this->claimWorker($op, null, $digest, $paid, $at);
@@ -224,7 +223,7 @@ final class OperationClaims
         if ($window !== null && !AcquisitionResult::ownsAttempt($op, $window, $send->latest, true)) { return null; }
         if ($window && !$window->fits($now) && $failure === null && !$transferExpired) {
             $admission = $contact === null ? AcquisitionAdmission::WorkerRecovery : AcquisitionAdmission::SavedContactRecovery;
-            $outcome = AcquisitionResult::admit($op, $admission, $continuation->revision, $prior->facts->token, $this->clock,
+            $outcome = AcquisitionResult::admit($op, $admission, $prior->facts->token, $this->clock,
                 fn (\DateTimeImmutable $at) => $this->claimWorker($op, $prior, $digest, $paid, $at, $contact !== null),
                 expectedContact: $contact?->facts->token->claimKey);
             if ($outcome === AcquisitionAdmissionOutcome::Unavailable) {

@@ -99,8 +99,8 @@ try {
         'operation_key' => 'result-creation', 'action' => 'register', 'state' => 'waiting', 'currency' => 'USD',
     ]);
     $saved = $acquisition->fresh();
-    same([0, null, null, null, null, null, null, null], array_values($saved->only(['acquisition_revision', 'retry_lane', 'retry_due_at',
-        'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'])), 'New acquisition continuation defaults');
+    same([null, null, null, null, null, null, null], array_values($saved->only(['retry_lane', 'retry_due_at',
+        'confirmed_shortfall_at', 'window_origin', 'window_reason', 'window_authority_id', 'window_started_at'])), 'New operation schedule defaults');
 } finally {
     DB::rollBack();
 }

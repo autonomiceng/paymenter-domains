@@ -10,12 +10,12 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
 
 /**
- * The one writer of an operation's state, reason and revisions, the one lease rule and the one owner of a worker's
+ * The one writer of an operation's state, reason and revision, the one lease rule and the one owner of a worker's
  * claim and its expiry, which it reads from the attempt ledger. Callers hold the operation's locks. Saves still run the model's hooks.
  */
 final class Operations
 {
-    private const OWNED = ['state', 'transition_revision', 'acquisition_revision'];
+    private const OWNED = ['state', 'transition_revision'];
     /** The reason a paid transfer waits with until its owner saves a code. Every other wait is for payment. */
     public const CODE_WAIT = 'transfer_code_required';
     /** Paid, and waiting only for its transfer code. */
@@ -27,14 +27,14 @@ final class Operations
     public static function issue(array $attributes): Operation
     {
         if (!in_array($attributes['state'] ?? null, OperationEvent::Issue->table()[1], true)
-            || array_intersect(array_keys($attributes), ['transition_revision', 'acquisition_revision'])) {
+            || array_key_exists('transition_revision', $attributes)) {
             throw new \LogicException('An operation is issued waiting, ready or held.');
         }
         return Operation::create($attributes);
     }
 
     /**
-     * Record one event. $changes holds the reason and other columns, never the state or a revision. $to names the state
+     * Record one event. $changes holds the reason and other columns, never the state or the revision. $to names the state
      * when the event may enter several. A caller whose view of the state or revision is stale, or whose event the
      * current state does not allow, changes nothing and is told to reload. Every state change, claim and reply advances
      * the revision; $revise also advances it for another event that keeps the state.
@@ -81,13 +81,16 @@ final class Operations
         }
     }
 
-    /** The acquisition continuation's checked revision; the caller holds the operation lock. */
-    public static function advance(Operation $operation, int $revision, array $changes): void
+    /**
+     * The one writer of the schedule columns: the retry lane, its due time and the funds deadline. The caller holds the
+     * operation lock. A schedule paces work and is not a command, so it never advances the revision.
+     */
+    public static function schedule(Operation $operation, array $changes): void
     {
-        $changes = ['acquisition_revision' => $revision + 1, ...$changes];
-        if (DB::table('domains_operations')->where('id', $operation->id)->where('acquisition_revision', $revision)->update($changes) !== 1) {
-            throw new \DomainException('Acquisition admission revision changed.');
+        if (array_diff(array_keys($changes), Operation::SCHEDULE_FIELDS) || DB::transactionLevel() === 0) {
+            throw new \LogicException('Schedule writes hold the operation lock.');
         }
+        DB::table('domains_operations')->where('id', $operation->id)->update($changes);
         $operation->forceFill($changes)->syncOriginalAttributes(array_keys($changes));
     }
 
