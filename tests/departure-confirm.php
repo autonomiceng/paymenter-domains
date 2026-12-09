@@ -60,13 +60,13 @@ $blocked(fn()=>$confirm($staff),HoldingDeparture::OVERDRAWN,'Line 4');
 DB::table('invoice_transactions')->where('id',$refund->id)->delete();
 
 // Line 1: unreadable money evidence stays blocked, linked to its invoice.
-$raw=DB::table('domains_operations')->where('id',$renewal->id)->value('funding');
+$raw=MoneyFacts::stored($renewal);
 // Synthetic retained-data variant: a return plan the shared reader cannot read.
-DB::table('domains_operations')->where('id',$renewal->id)->update(['funding'=>Illuminate\Support\Facades\Crypt::encryptString(json_encode([...($renewal->fresh()->funding??[]),'refund'=>['to'=>'nowhere']]))]);
+MoneyFacts::forge($renewal,'return-destination','nowhere');
 $block=HoldingDeparture::preview($d->fresh(),$clock->now()->getTimestamp())['block'];
 same([HoldingDeparture::UNREADABLE,(int)$invoice->id],[$block['line'],$block['invoice']],'The preview shows line 1 with its invoice');
 $blocked(fn()=>$confirm($staff),HoldingDeparture::UNREADABLE,'Line 1');
-DB::table('domains_operations')->where('id',$renewal->id)->update(['funding'=>$raw]);
+MoneyFacts::restore($renewal,$raw);
 
 // Line 9: an absence read older than 24 hours needs Check again first.
 $at=$clock->instant;$clock->instant=$clock->now()->modify('+25 hours');

@@ -30,7 +30,7 @@ same(2,$lateFaults,'Both late-money paths tested');same(2,count($lateLogs),'One 
 // An unreadable retained operation must not abort expiry of independent unpaid invoices.
 $corrupt=$new(placeholderComFixtureName('review-decrypt-placeholder.com'));
 \Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($corrupt->domain,'acquisition_retirement_review',$clock->now()->getTimestamp());
-DB::table('domains_operations')->where('id',$corrupt->id)->update(['funding'=>'undecryptable synthetic ciphertext']);
+MoneyFacts::forge($corrupt,'unreadable');$unreadable=MoneyFacts::stored($corrupt);
 $expiring=$new(placeholderComFixtureName('review-decrypt-expiring-placeholder.com'),paid:false);
 DB::table('domains_operations')->where('id',$expiring->id)->update(['created_at'=>$clock->now()->modify('-2 hours')]);
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$corrupt->server_id)->sole();
@@ -40,5 +40,5 @@ same('cancelled',App\Models\Invoice::findOrFail($expiring->invoice_id)->status,'
 same(null,$expiring->domain->fresh()->reservation_name,'Independent unpaid expiry releases its reservation');
 expect(!$escaped,'Review decryption failure stays inside the sweep');
 expect(DB::table('domains_obligation_alerts')->where('domain_id',$corrupt->domain_id)->where('code','acquisition_retirement_review')->whereNull('resolved_at')->exists(),'Unreadable evidence retains the unresolved review');
-same('undecryptable synthetic ciphertext',DB::table('domains_operations')->where('id',$corrupt->id)->value('funding'),'The sweep preserves unreadable retained evidence');
+same($unreadable,MoneyFacts::stored($corrupt),'The sweep preserves unreadable retained evidence');
 $nativeSuccessful=true;

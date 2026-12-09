@@ -2,6 +2,7 @@
 // Synthetic installed charge recovery; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require_once __DIR__.'/enom-history.php';
+require_once __DIR__.'/money-facts.php';
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Data\{Action,Environment,HistoryAcceptance};
 use Paymenter\Extensions\Servers\Domains\Registrars\Enom\ReadAdapter;
@@ -60,7 +61,7 @@ require_once __DIR__.'/staff-panel.php';
         $op->refresh();$d=$op->domain()->firstOrFail();
         same('registration_pending',$d->status,$why.' keeps customer processing');same($d->domain,$d->reservation_name,$why.' retains reservation');
         same([null,null,null,null,null],[$op->cost['actual']??null,$op->confirmed_expires_at,$d->provider_expires_at,$d->provider_domain_id,$d->renewal_policy['billing_anchor']??null],$why.' records no financial completion');
-        expect(!isset($op->funding['refund']),$why.' grants no refund');expect(!$account->fresh()->processing_enabled,'Read recovery leaves processing paused');
+        same(null,MoneyFacts::returnOf($op),$why.' grants no refund');expect(!$account->fresh()->processing_enabled,'Read recovery leaves processing paused');
         same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn($form)=>($form['Command']??null)==='Purchase')),$why.' never resends Purchase');
     };
     $op=$prepare(placeholderComFixtureName('history-uncertain-placeholder.com'));$before=$money();$rebuild()->run($op->id);

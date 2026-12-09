@@ -38,7 +38,7 @@ $make=static function(int $owner,string $mode)use($rows,$seed,$seedDomain,$inser
  DB::table('invoice_transactions')->insert(['invoice_id'=>$invoiceId,'amount'=>$seed->amount,'fee'=>'0.00','status'=>'succeeded']);
  $op=clone $seed;$op->setRawAttributes($rows['operations']);
  $op->forceFill(['operation_key'=>$key,'domain_id'=>$domainId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,'state'=>'rejected','safe_code'=>$closed?UnpaidAcquisitionProof::CODE:'refund_approved','completed_at'=>$clock->now(),'policy'=>[...$seed->policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($d,$c)]]);
- $op->forceFill(['funding'=>[]]);
+ $op->forceFill(MoneyFacts::blank());
  $persisted=Operation::findOrFail($insert('domains_operations',$op->getAttributes()));
  DB::transaction(static function () use ($closed, $persisted, $clock): void {
      if (!$closed) {
@@ -185,8 +185,8 @@ $checkMoney = static function(array $ops, array $owners, bool $closed, array $be
             PricingRule::minor(Credit::where('user_id',$owner)->where('currency_code','USD')->sole()->amount), 'Exact credit per owner');
     }
     foreach ($ops as $op) {
-        $saved = $op->fresh(); $funding[$op->id] = $saved->funding;
-        if ($before) { same($before[$op->id],$saved->funding,'Settled replay preserves complete immutable funding'); }
+        $saved = $op->fresh(); $funding[$op->id] = MoneyFacts::evidence($saved);
+        if ($before) { same($before[$op->id],$funding[$op->id],'Settled replay preserves complete immutable funding'); }
         $plans = $closed ? $saved->funding['late_credits'] ?? [] : [$saved->funding['refund'] ?? []];
         same(1,count($plans),'Exactly one retained credit plan'); $plan = $plans[0];
         same($op->amount,$plan['amount'],'Plan amount exact'); same('USD',$plan['currency'],'Plan currency exact');

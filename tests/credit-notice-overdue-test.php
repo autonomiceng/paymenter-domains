@@ -18,10 +18,8 @@ $committed=$clock->now()->modify('-59 minutes');
 DB::table('domains_operations')->where('id',$peer->id)->update(['invoice_id'=>$op->invoice_id,'state'=>'rejected']);$peer->refresh();
 $payment=\App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>','0')->sole();
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'5.00']);
-$peer->update(['funding'=>['refund'=>['to'=>'account_credit','amount'=>'3.00','payments'=>[['id'=>(int)$payment->id,'amount_minor'=>300]]],'dispute_holds'=>[
-    ['dispute_id'=>$dispute,'payment_id'=>(int)$payment->id,'lost_minor'=>300,'owed_minor'=>100,'removed_minor'=>100,
-        'remainder_minor'=>0,'credit_id'=>null,'at'=>$committed->format(DATE_ATOM)],
-]]]);
+MoneyFacts::retain($peer,MoneyFacts::credit(null,[(int)$payment->id=>300]));
+MoneyFacts::hold($peer,MoneyFacts::loss($dispute,(int)$payment->id,300,100,100,null,$committed->format(DATE_ATOM)));
 DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('account_money_hold',$dispute),
     'domain_id'=>$domain->id,'generation'=>$domain->authority_generation,'code'=>'account_money_hold',
     'operation_id'=>$op->id,'first_seen'=>$committed->getTimestamp(),'last_seen'=>$committed->getTimestamp()]);
@@ -48,9 +46,8 @@ same(1,$delivery()->count(),'Repeated reminder checks do not duplicate the credi
 $reminders->remind((int)$peer->domain_id);
 same(1,fixtureNoticeEvents(null,'domains_credit_removed')->count(),'Peer checks preserve one removal notice per dispute');
 // G11: a recent first notice cannot hide a later dispute's overdue notice while delivery is paused.
-$hold=static fn(string $id,int $minutes)=>['dispute_id'=>$id,'payment_id'=>(int)$payment->id,'lost_minor'=>300,'owed_minor'=>50,'removed_minor'=>50,
-    'remainder_minor'=>0,'credit_id'=>null,'at'=>$clock->now()->modify('-'.$minutes.' minutes')->format(DATE_ATOM)];
-$peer->refresh()->update(['funding'=>[...$peer->funding,'dispute_holds'=>[...$peer->funding['dispute_holds'],$hold('synthetic_notice_recent',10),$hold('synthetic_notice_late',120)]]]);
+$hold=static fn(string $id,int $minutes,int $increment=0)=>MoneyFacts::loss($id,(int)$payment->id,300,50,50,null,$clock->now()->modify('-'.$minutes.' minutes')->format(DATE_ATOM),$increment);
+MoneyFacts::hold($peer,$hold('synthetic_notice_recent',10),$hold('synthetic_notice_late',120));
 foreach(['synthetic_notice_recent','synthetic_notice_late'] as $id){DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('account_money_hold',$id),
     'domain_id'=>$domain->id,'generation'=>$domain->authority_generation,'code'=>'account_money_hold','operation_id'=>$op->id,'first_seen'=>1,'last_seen'=>1]);}
 Server::whereKey($domain->server_id)->update(['enabled'=>false]);
@@ -59,7 +56,7 @@ same(1,$alerts()->whereNull('resolved_at')->count(),'A later overdue notice rais
 $reminders->remind((int)$domain->id);
 same(1,$alerts()->whereNull('resolved_at')->count(),'The later overdue alert stays open on the next check');
 // A later increment recorded now on another peer keeps the first removal's overdue clock and its open alert.
-$op->refresh()->update(['funding'=>[...($op->funding??[]),'dispute_holds'=>[...($op->funding['dispute_holds']??[]),[...$hold('synthetic_notice_late',0),'increment'=>1]]]]);
+MoneyFacts::hold($op,$hold('synthetic_notice_late',0,1));
 $reminders->remind((int)$domain->id);
 same(1,$alerts()->whereNull('resolved_at')->count(),'A later removal does not restart the overdue clock');
 Server::whereKey($domain->server_id)->update(['enabled'=>true]);
@@ -68,12 +65,8 @@ $staleOp=Operation::where('domain_id',$stale->id)->where('action','register')->s
 $stalePayment=\App\Models\InvoiceTransaction::where('invoice_id',$staleOp->invoice_id)->where('amount','>','0')->sole();
 $credit=\App\Models\Credit::firstOrCreate(['user_id'=>$stale->user_id,'currency_code'=>'USD'],['amount'=>'0.00']);
 DB::table('domains_operations')->where('id',$staleOp->id)->update(['state'=>'rejected']);
-$staleOp->refresh()->update(['funding'=>[...($staleOp->funding??[]),
-    'refund'=>['to'=>'account_credit','amount'=>'2.00','currency'=>'USD','credit_id'=>$credit->id,'at'=>$clock->now()->modify('-2 hours')->format(DATE_ATOM),
-        'payments'=>[['id'=>(int)$stalePayment->id,'amount_minor'=>200]]],
-    'dispute_holds'=>[['dispute_id'=>'synthetic_notice_stale','payment_id'=>(int)$stalePayment->id,'lost_minor'=>200,'owed_minor'=>200,'removed_minor'=>200,
-        'remainder_minor'=>0,'credit_id'=>$credit->id,'at'=>$clock->now()->modify('-10 minutes')->format(DATE_ATOM)]],
-]]);
+MoneyFacts::retain($staleOp,MoneyFacts::credit($credit->id,[(int)$stalePayment->id=>200],$clock->now()->modify('-2 hours')->format(DATE_ATOM)));
+MoneyFacts::hold($staleOp,MoneyFacts::loss('synthetic_notice_stale',(int)$stalePayment->id,200,200,200,$credit->id,$clock->now()->modify('-10 minutes')->format(DATE_ATOM)));
 DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_notice_stale'),
     'domain_id'=>$stale->id,'generation'=>$stale->authority_generation,'code'=>'account_money_hold','operation_id'=>$staleOp->id,'first_seen'=>1,'last_seen'=>1]);
 $sent=static fn(string $template)=>fixtureNoticeEvents($stale->id,$template)->count();
@@ -84,12 +77,10 @@ $sharedOp=Operation::where('domain_id',$shared->id)->where('action','register')-
 $sharedPayment=\App\Models\InvoiceTransaction::where('invoice_id',$sharedOp->invoice_id)->where('amount','>','0')->sole();
 DB::table('domains_operations')->where('id',$sharedOp->id)->update(['state'=>'rejected']);
 DB::table('domains_operations')->where('id',$sharedPeer->id)->update(['invoice_id'=>$sharedOp->invoice_id,'state'=>'rejected']);
-$sharedHold=static fn(int $removed)=>['dispute_id'=>'synthetic_notice_shared','increment'=>0,'payment_id'=>(int)$sharedPayment->id,'lost_minor'=>100,
-    'owed_minor'=>$removed===0?80:20,'removed_minor'=>$removed,'remainder_minor'=>$removed===0?80:0,'credit_id'=>$credit->id,'at'=>$clock->now()->modify('-10 minutes')->format(DATE_ATOM)];
-$sharedPeer->refresh()->update(['funding'=>['refund'=>['to'=>'account_credit','amount'=>'0.20','currency'=>'USD','credit_id'=>$credit->id,
-    'at'=>$clock->now()->modify('-2 hours')->format(DATE_ATOM),'payments'=>[['id'=>(int)$sharedPayment->id,'amount_minor'=>20]]],'dispute_holds'=>[$sharedHold(20)]]]);
-$sharedOp->refresh()->update(['funding'=>[...($sharedOp->funding??[]),'refund'=>['to'=>'account_credit','amount'=>'0.80','currency'=>'USD','credit_id'=>$credit->id,
-    'at'=>$clock->now()->modify('-2 hours')->format(DATE_ATOM),'payments'=>[['id'=>(int)$sharedPayment->id,'amount_minor'=>80]]],'dispute_holds'=>[$sharedHold(0)]]]);
+$sharedHold=static fn(int $removed)=>MoneyFacts::loss('synthetic_notice_shared',(int)$sharedPayment->id,100,$removed===0?80:20,$removed,$credit->id,$clock->now()->modify('-10 minutes')->format(DATE_ATOM));
+$at=$clock->now()->modify('-2 hours')->format(DATE_ATOM);
+MoneyFacts::retain($sharedPeer,MoneyFacts::credit($credit->id,[(int)$sharedPayment->id=>20],$at));MoneyFacts::hold($sharedPeer,$sharedHold(20));
+MoneyFacts::retain($sharedOp,MoneyFacts::credit($credit->id,[(int)$sharedPayment->id=>80],$at));MoneyFacts::hold($sharedOp,$sharedHold(0));
 $reminders->remind((int)$shared->id);$reminders->remind((int)$shared->id);
 same(0,fixtureNoticeEvents($shared->id,'domains_domain_order_refunded')->count(),'Credit removed on a peer sends no spendable credit notice');
 $nativeSuccessful=true;

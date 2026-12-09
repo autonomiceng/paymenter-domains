@@ -80,7 +80,7 @@ $unresolved=static function(array $faults)use($prepare,$observe,$clock,$now,$rec
         $r=$reconcile->run($op->id);
         if (in_array($fault,['reversed','race'],true)) {
             same(['succeeded','active','2028-01-01'],[$r->state,$r->domain->status,$r->domain->provider_expires_at?->format('Y-m-d')],'Exact registrar proof completes despite loss before or during its read');
-            same(null,$r->receiptFunding()['refund']??null,'Completion after loss grants no return');
+            same(null,MoneyFacts::returnOf($r),'Completion after loss grants no return');
             continue;
         }
         // A pending read keeps the sent transfer on its read schedule; missing or contradictory proof waits for staff.

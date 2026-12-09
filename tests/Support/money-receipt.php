@@ -3,6 +3,7 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Services\PricingRule as FixturePrice;
+require_once __DIR__.'/money-facts.php';
 // AE's own contract from the pinned export (scripts/native.py AE_COMMIT); a changed interface fails here.
 $aeContract=dirname(__DIR__,2).'/.cache/ae-pair/extension/AeStripe/Contracts/ReceiptOwner.php';
 expect(is_file($aeContract),'Pinned AE Stripe export required: run scripts/test.py with DOMAINS_TEST_AE');require_once $aeContract;
@@ -76,7 +77,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
     }
     public static function local($op,string $increment,int $minor,array $split,?int $creditId=null): int {
         $creditId??=\App\Models\Credit::firstOrCreate(['user_id'=>$op->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00'])->id;
-        $key=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::transferKey($op->id,$increment,$creditId,$split);
+        $key=MoneyFacts::creditKey($op->id,$increment,$creditId,$split);
         DB::table('invoice_transactions')->insert(['invoice_id'=>$op->invoice_id,'transaction_id'=>$key,'amount'=>FixturePrice::decimal($minor),'is_credit_transaction'=>true,
             'fee'=>0,'status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
         return $creditId;
@@ -85,9 +86,9 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
     public static function signedCredit($op,string $increment,array $split): \App\Models\InvoiceTransaction {
         $op=$op->fresh();$bill=\App\Models\Invoice::findOrFail($op->invoice_id);
         $creditId=(int)\App\Models\Credit::where('user_id',$bill->user_id)->where('currency_code',$bill->currency_code)->sole()->id;
-        $plan=$increment==='refund'?$op->funding['refund']:$op->funding['late_credits'][(int)substr($increment,5)];
-        same([$creditId,$split,array_sum($split)],[$plan['credit_id'],array_column($plan['payments'],'amount_minor','id'),FixturePrice::minor($plan['amount'])],'Return binds actual Credit and original payments');
-        $key=\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::transferKey($op->id,$increment,$creditId,$split);
+        $plan=$increment==='refund'?MoneyFacts::returnOf($op):MoneyFacts::lateReturns($op)[(int)substr($increment,5)];
+        same([$creditId,$split,array_sum($split)],[$plan['credit'],$plan['paid'],$plan['minor']],'Return binds actual Credit and original payments');
+        $key=MoneyFacts::creditKey($op->id,$increment,$creditId,$split);
         $row=$bill->transactions()->where('transaction_id',$key)->sole();
         same([-array_sum($split),0,0,'succeeded',true,null],[FixturePrice::minor($row->amount),FixturePrice::minor($row->refunded_amount),FixturePrice::minor($row->fee),$row->status->value,(bool)$row->is_credit_transaction,$row->gateway_id],'Exact signed credit transaction');
         return $row;

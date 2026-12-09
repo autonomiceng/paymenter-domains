@@ -3,6 +3,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering. Fixture registration only.
 declare(strict_types=1);
 require_once __DIR__.'/acquisition-evidence-fixture.php';
+require_once __DIR__.'/money-facts.php';
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\{Auth, Route};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\{DomainResource,OperationResource};
@@ -104,7 +105,7 @@ function staffData(bool $ordinaryCompleted = false): array
             'operation_key'=>'private-operation-'.$i,'action'=>'transfer','currency'=>'USD','amount'=>'18.00','state'=>$i===1?'succeeded':'pending',
             'safe_code'=>$i===1?null:'transfer_needs_action','payload'=>['epp'=>'PRIVATE-EPP','contacts'=>['email'=>'PRIVATE-CONTACT']],
             'policy'=>$ordinaryCompleted&&$i===1 ? [] : ['provider_message'=>'PRIVATE-PROVIDER-MESSAGE'],
-            'cost'=>['estimated'=>'827.43','actual'=>['amount'=>'839.47','currency'=>'USD'],'currency'=>'USD'], 'funding'=>[]]);
+            'cost'=>['estimated'=>'827.43','actual'=>['amount'=>'839.47','currency'=>'USD'],'currency'=>'USD'], ...MoneyFacts::blank()]);
         if (!$ordinaryCompleted || $i !== 1) {
             fixturePurchaseAttempt($op, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null,'corrections'=>['contacts'=>true]]));
         }

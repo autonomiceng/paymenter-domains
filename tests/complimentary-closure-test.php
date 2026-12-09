@@ -88,7 +88,7 @@ foreach(['register','transfer']as$action){
     same(['rejected',$action==='register'?'registration_rejected':'transfer_rejected','cancelled'],[$op->state,$op->domain->status,Service::findOrFail($op->service_id)->status],'The final answer closes the operation, domain and native service');
     same($attempt,$op->acquisitionAttempt()?->attempt(),'Support closure preserves the original sealed attempt');
     same('paid',Invoice::findOrFail($op->invoice_id)->status,'The zero receipt stays Paid');
-    expect(!isset($op->funding['refund']),'No refund is invented for an account-funded order');
+    same(null,MoneyFacts::returnOf($op),'No refund is invented for an account-funded order');
     // The real zero-receipt closure and its rendered page must not imply a refund is owed.
     $dto=$owners->present($op->domain->fresh());$expiry=DomainPage::expires($dto,null,'https://support.example.com');
     $value=$action==='register'?'Not registered':'Not transferred';

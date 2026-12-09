@@ -16,16 +16,17 @@ try {
         else { StoredWait::paidUnclaimed($op)->check('Paid checkout waits for its worker'); }
         $entry = $clock->now(); $writer->blockedUntil = $entry->modify('+60 seconds');
         $before = $writer->calls; $reads = $preflight->calls; $money = $nativeMoney();
-        $original = $op->getRawOriginal();
+        $original = $op->getRawOriginal(); $evidence = MoneyFacts::stored($op);
         $runtime = new Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch($clock);
         $runtime->enqueue($op->id);
         same(1, Illuminate\Support\Facades\Queue::pushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class)->count(), 'Initial work is queued');
         if ($case === 'queued') { $engine->execute($op->id); same('queued', $op->fresh()->state, 'Preclaim rate refusal keeps released work queued'); }
         else { checkedWait(StoredWait::paidUnclaimed($op), fn () => $engine->execute($op->id), fn () => $writer->calls, 'Preclaim rate refusal retains the unclaimed wait'); }
         $result = $op->fresh();
-        foreach (['safe_code', 'funding'] as $field) {
+        foreach (['safe_code'] as $field) {
             same($original[$field], $result->getRawOriginal($field), 'Preclaim rate refusal preserves '.$field);
         }
+        same($evidence, MoneyFacts::stored($result), 'Preclaim rate refusal preserves money evidence');
         same($reads, $preflight->calls, 'Rate refusal occurs before preflight');
         same($before, $writer->calls, 'Rate refusal sends nothing');
         same($money, $nativeMoney(), 'Rate refusal leaves native funding intact');

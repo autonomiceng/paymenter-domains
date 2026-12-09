@@ -59,7 +59,7 @@ foreach (['register', 'transfer'] as $action) {
         $orders[$key] = $fresh;
         $results[$key] = [$first, $credit() - $before, $invoice->transactions()->count(), $invoice->fresh()->status,
             Service::findOrFail($fresh->service_id)->status, $fresh->funding_basis, (float) $invoice->fresh()->total,
-            count($fresh->funding['late_credits'] ?? [])];
+            count(MoneyFacts::lateReturns($fresh))];
         $expected[$key] = [100, 100, 2, 'paid', $priorService, 'complimentary', 0.0, 1];
         if ($action === 'transfer') { StoredWait::missingCode($fresh)->check('The returned receipt leaves the complimentary transfer waiting for its code'); }
         else { same(['state' => 'held', 'safe_code' => 'nameservers_required'], $fresh->only(['state', 'safe_code']), 'The returned receipt leaves the complimentary registration held for nameservers'); }
@@ -86,24 +86,21 @@ foreach (['register', 'transfer'] as $action) {
 }
 same($expected, $results, 'Every complimentary acquisition receipt returns once as account credit through commit or sweep: '.json_encode($results));
 // A foreign credit or payment, excess coverage, or unbalanced allocation cannot prove this receipt.
-$otherReceiptId = $orders['register:sweep']->funding['late_credits'][0]['payments'][0]['id'];
+$otherReceiptId = array_key_first(MoneyFacts::lateReturns($orders['register:sweep'])[0]['paid']);
 $foreignCredit = Credit::create(['user_id' => $staff->id, 'currency_code' => 'USD', 'amount' => '1.00']);
 $transfer = $orders['transfer:after_commit'];
 DB::transaction(static function () use ($transfer, $otherReceiptId, $foreignCredit, &$inputFailures): void {
     $locked = HoldingLocks::take($transfer->domain);
-    $credit = $transfer->funding['late_credits'][0];
-    $localId = $credit['payments'][0]['id'];
+    $localId = array_key_first(MoneyFacts::lateReturns($transfer)[0]['paid']);
     $cases = [
-        'foreign payment' => ['payments' => [['id' => $otherReceiptId, 'amount_minor' => 100]]],
-        'foreign credit' => ['credit_id' => $foreignCredit->id],
-        'overpayment' => ['amount' => '1.01', 'payments' => [['id' => $localId, 'amount_minor' => 101]]],
-        'unbalanced' => ['amount' => '0.99'],
+        'foreign payment' => ['late-payment', [$otherReceiptId => 100]],
+        'foreign credit' => ['late-credit-owner', $foreignCredit->id],
+        'overpayment' => ['late-payment', [$localId => 101]],
+        'unbalanced' => ['late-amount', 99],
     ];
-    foreach ($cases as $case => $change) {
-        $invalid = clone $transfer;
-        $invalid->funding = ['late_credits' => [[...$credit, ...$change]]];
+    foreach ($cases as $case => $fault) {
         try {
-            ComplimentaryInvoices::require($invalid, $locked);
+            ComplimentaryInvoices::require(MoneyFacts::forged($transfer, ...$fault), $locked);
             $inputFailures[$case] = 'Invalid receipt authorized.';
         } catch (DomainException) {}
     }
@@ -134,7 +131,7 @@ try {
 } catch (DomainException $e) {
     $inputFailures['settled split'] = $e->getMessage();
 }
-same([$before + 600, 1], [$credit(), count($split->fresh()->funding['late_credits'] ?? [])], 'Gateway settlement and replay leave the original credit in place');
+same([$before + 600, 1], [$credit(), count(MoneyFacts::lateReturns($split->fresh()))], 'Gateway settlement and replay leave the original credit in place');
 same([], $inputFailures, 'Complimentary receipt authority: '.json_encode($inputFailures));
 // Exercise the real TEST counter, staff release and price approval against returned zero receipts.
 
@@ -153,7 +150,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
     same($price ? 'registrar_price_increased' : 'enom_test_call_cap', $held->safe_code, 'The original preflight holds before purchase');
     $before = $credit();
     ExtensionHelper::addPayment($held->invoice_id, null, '1.00');
-    $audit = $held->fresh()->funding['late_credits'];
+    $audit = MoneyFacts::returnRecords($held->fresh());
     same($before + 100, $credit(), 'A stray payment is fully returned before retry: '.$case);
     if ($case === 'funds deadline') {
         fixtureAcquisitionFundsWait($held, $now);
@@ -162,7 +159,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
         if ($held->fresh()->state !== 'rejected') {
             $retryFailures[$case] = $held->fresh()->state;
         }
-        same($audit, $held->fresh()->funding['late_credits'], 'Closure preserves the receipt return audit');
+        same($audit, MoneyFacts::returnRecords($held->fresh()), 'Closure preserves the receipt return audit');
         continue;
     }
     try {
@@ -186,7 +183,7 @@ foreach (['release', 'funds deadline', 'price'] as $case) {
         if ($writer->calls !== $sends + 1) {
             $retryFailures[$case] = $sent->safe_code;
         }
-        same($audit, $sent->funding['late_credits'], 'Retry preserves the receipt return audit');
+        same($audit, MoneyFacts::returnRecords($sent), 'Retry preserves the receipt return audit');
         same($before + 100, $credit(), 'Retry does not credit the payment again');
     } catch (DomainException $e) {
         $retryFailures[$case] = $e->getMessage();

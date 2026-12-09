@@ -155,8 +155,8 @@ function installedFreshRetention(AccountBindings $bindings, NativeCatalogue $nat
 
 function assertInstalledPartialReturn(Operation $op): void
 {
-    $plan = $op->funding['refund'];
-    same(100, $plan['bridge_minor'], 'The non-gateway receipt becomes account credit');
+    $plan = MoneyFacts::returnOf($op);
+    same(100, $plan['bridge'], 'The non-gateway receipt becomes account credit');
     $money = null; [[, $settled], [, $pending]] = ReturnOutcome::of($op, $money)->active();
     same(['refunded','pending'], [$settled['state'], $pending['state']], 'One gateway share reversed and one still outstanding');
     same(PricingRule::minor($op->amount)-300, ReturnOutcome::of($op)->pending(), 'The exact pending share remains reserved');
@@ -199,7 +199,7 @@ function verifyInstalledFreshRetention(string $receipt): void
     foreach (['credits','invoice_transactions'] as $table) {
         same($before[$table], $after[$table], 'A competing reconciliation preserves native '.$table);
     }
-    same($op->funding, $op->fresh()->funding, 'A competing reconciliation preserves allocation and credit evidence');
+    same(MoneyFacts::evidence($op), MoneyFacts::evidence($op->fresh()), 'A competing reconciliation preserves allocation and credit evidence');
 }
 
 function installedFreshTime(): DateTimeImmutable

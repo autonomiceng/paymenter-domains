@@ -5,6 +5,7 @@ require_once __DIR__.'/Support/runner-entry.php';
 require_once __DIR__.'/Support/default-rule.php';
 require_once __DIR__.'/Support/render-artifacts.php';
 require_once __DIR__.'/Support/catalogue-columns.php';
+require_once __DIR__.'/Support/money-facts.php';
 
 spl_autoload_register(static function (string $name): void {
     $prefix = 'Paymenter\\Extensions\\Servers\\Domains\\';
