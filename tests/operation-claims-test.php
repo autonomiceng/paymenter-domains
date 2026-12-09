@@ -113,30 +113,20 @@ $cases['stale-claim-evidence'] = static function () use ($new, $engine, $preflig
     $op = $new('stale-claim.example.com');
     $op->update(['state' => 'queued']);
     $originalReader = $op->fresh();
-    $staleFunding = Operation::withAcquisitionStep()->findOrFail($op->id);
     same('queued', $originalReader->state, 'The stale model predates the claim');
-    same([], $staleFunding->acquisitionAttempt()?->attempt() ?? [], 'The stale funding writer has no attempt');
 
-    $refused = [];
     $readsCurrentClaim = false;
-    $preflight->during = static function (Operation $claimed) use ($staleFunding, $originalReader, &$refused, &$readsCurrentClaim): void {
+    $preflight->during = static function (Operation $claimed) use ($originalReader, &$readsCurrentClaim): void {
         $claimKey = ($claimed->acquisitionAttempt()?->attempt() ?? [])['claim_key'];
         $readsCurrentClaim = $originalReader->fresh()->acquisitionAttempt()?->claimKey() === $claimKey;
-        try {
-            $staleFunding->update(['funding' => ['claim' => []]]);
-            $refused['funding'] = false;
-        } catch (\DomainException) {
-            $refused['funding'] = true;
-        }
     };
     $before = $writer->calls;
     $result = $engine->execute($op->id);
     $preflight->during = null;
 
     $seal = OperationAttempts::sealed((int) $result->id, new StepKey('register', 1));
-    $expected = ['original_reads_claim' => true, 'funding_refused' => true,
-        'sends' => 1, 'sealed_and_consumed' => true];
-    $actual = ['original_reads_claim' => $readsCurrentClaim, 'funding_refused' => $refused['funding'] ?? false, 'sends' => $writer->calls - $before,
+    $expected = ['original_reads_claim' => true, 'sends' => 1, 'sealed_and_consumed' => true];
+    $actual = ['original_reads_claim' => $readsCurrentClaim, 'sends' => $writer->calls - $before,
         'sealed_and_consumed' => $seal?->grantConsumedAt !== null];
     same($expected, $actual, 'Stale claim regression: '.json_encode($actual, JSON_THROW_ON_ERROR));
 };

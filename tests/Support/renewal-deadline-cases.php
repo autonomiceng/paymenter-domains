@@ -23,7 +23,7 @@ return static function ($op, $domain, $binding, Closure $compose, $clock, $state
     };
     $noSend = static function ($result, array $money) use ($nativeMoney, $state): void {
         expect(in_array($result->state, ['held','queued'], true), 'Deadline refusal keeps unsent renewal');
-        same([null, false], [renewalAttempt($result), isset($result->funding['seal'])], 'Deadline refusal creates no execution or funding seal');
+        same(null, renewalAttempt($result), 'Deadline refusal creates no execution or sealed funding');
         same(null, $result->provider_order_id, 'Deadline refusal creates no order proof');
         same(0, $state->writes, 'Deadline refusal sends no renewal');
         same($money, $nativeMoney(), 'Native finance unchanged on no-send');

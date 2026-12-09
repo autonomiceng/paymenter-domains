@@ -26,8 +26,7 @@ final readonly class BalanceRetry
         // Stored pre-claim checks acquire identity only through the normal first claim.
         $start=$op->acquisitionStart();
         if($r['claim_key']===null?($op->acquisitionAttemptFacts()!==null
-            ||$terminal&&!self::unclaimedTerminal($op)
-            ||array_intersect(['claim','seal'],array_keys($op->funding??[]))):(!$start||$r['request_fingerprint']===null)){
+            ||$terminal&&!self::unclaimedTerminal($op)):(!$start||$r['request_fingerprint']===null)){
             throw new \DomainException('Invalid balance retry claim.');
         }
         $held=self::at($r['held_at']);$window=$r['window_at']===null?null:self::at($r['window_at']);

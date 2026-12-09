@@ -72,7 +72,6 @@ final class OperationAttempts
 
         try {
             if ($op->provider_order_id !== null || $op->confirmed_expires_at !== null
-                || array_intersect_key($op->receiptFunding(), ['claim' => true, 'seal' => true])
                 || array_intersect_key($op->cost ?? [], ['actual' => true, 'execution' => true])
                 || array_key_exists('dispatch_attempted_at', $op->operationPolicy())) { return $unresolved; }
             $id = (int) $op->id;

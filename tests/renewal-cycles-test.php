@@ -334,33 +334,21 @@ $cases['complimentary']=static function()use($fixed):void {extract($fixed);
         if ($case === 'revoked') {
             $attempt = RenewalAttempt::of($sent);
             expect($attempt->locallyRefused(), 'Revocation after seal records a typed prewire refusal');
-            $attemptId = $attempt->attempt()->token->attemptId;
             $issued = ['basis' => 'complimentary', 'authorization' => $comp->policy['complimentary']];
-            $seal = ['attempt_id' => $attemptId, 'funding' => $issued];
-            same(['seal' => $seal], $sent->funding, 'The refusal keeps one funding snapshot for the sealed attempt');
+            same([], $sent->receiptFunding(), 'The operation keeps no copy of the sealed funding');
+            same($issued, $attempt->sealedFunding($sent), 'The sealed attempt keeps the funding it froze');
 
             $proveUnsent = static fn () => RefundProof::requireUnsent($sent->fresh(), $d->fresh());
             $proveUnsent();
-            // Use the funding cast to substitute historical and damaged evidence on the same real refusal.
-            $retain = static fn (array $funding) => Operation::withoutEvents(fn () => $sent->fresh()->update(['funding' => $funding]));
-            $retain(['claim' => $issued, 'seal' => $issued]);
-            $proveUnsent();
-            $nullId = [...$seal, 'attempt_id' => null];
-            foreach ([
-                ['seal' => $issued],
-                ['claim' => $issued],
-                ['claim' => null, 'seal' => $issued],
-                ['claim' => $issued, 'seal' => [...$issued, 'authorization' => []]],
-                ['seal' => [...$seal, 'attempt_id' => $attemptId + 1]],
-                ['seal' => [...$seal, 'attempt_id' => (string) $attemptId]],
-                ['seal' => [...$seal, 'funding' => [...$issued, 'authorization' => []]]],
-                ['claim' => null, 'seal' => $seal],
-                ['claim' => $nullId, 'seal' => $nullId],
-            ] as $funding) {
-                $retain($funding);
+            // Substitute the authority on the same real refusal; the sealed attempt's frozen copy no longer matches it.
+            $policy = $sent->fresh()->policy;
+            $retain = static fn (array $authorization) => Operation::withoutEvents(fn () => $sent->fresh()->update(['policy' => [...$policy, 'complimentary' => $authorization]]));
+            foreach ([[], [...$issued['authorization'], 'cap' => null]] as $authorization) {
+                $retain($authorization);
                 commerceReject($proveUnsent);
             }
-            $retain(['seal' => $seal]);
+            $retain($issued['authorization']);
+            $proveUnsent();
         }
         if (in_array($case, ['complete', 'exact', 'term'], true)) {
             $d->refresh()->update(['renewal_policy'=>array_diff_key($d->renewal_policy,['complimentary'=>true])]);

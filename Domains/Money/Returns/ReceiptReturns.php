@@ -141,8 +141,7 @@ final class ReceiptReturns
     public static function originalRefund(Operation $op): Operation
     {
         $original=clone $op;$refund=$op->funding['refund']??null;
-        $claim = array_intersect_key($op->funding ?? [], ['claim' => true, 'seal' => true]);
-        $original->funding=[...$claim,'refund'=>$refund,'released'=>array_intersect_key(
+        $original->funding=['refund'=>$refund,'released'=>array_intersect_key(
             $op->funding['released']??[],array_flip(array_column($refund['allocations']??[],'key')))];
         return $original;
     }

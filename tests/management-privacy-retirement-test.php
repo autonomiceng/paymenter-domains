@@ -130,8 +130,6 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         'funding-adjustments'=>fn($op)=>['funding'=>['financial_adjustments'=>[]]],
         'wrong-reason'=>fn($op)=>['policy'=>array_replace($op->policy,['management'=>array_replace($op->policy['management'],['reason'=>'foreign_reason'])])],
         'issued-price'=>fn($op)=>['policy'=>array_replace($op->policy,['privacy'=>array_replace($op->policy['privacy'],['issued_line'=>array_replace($op->policy['privacy']['issued_line'],['price'=>'0.01'])])])],
-        'funding-seal-null'=>fn($op)=>['funding'=>['seal'=>null]],
-        'funding-claim-null'=>fn($op)=>['funding'=>['claim'=>null]],
         'provider-order'=>fn($op)=>['provider_order_id'=>'7001'],
         'policy-dispatch-null'=>fn($op)=>['policy'=>[...$op->policy,'dispatch_attempted_at'=>null]],
         'stale-binding'=>fn($op)=>['authority_generation'=>$op->authority_generation+1],

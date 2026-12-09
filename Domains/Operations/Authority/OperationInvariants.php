@@ -99,7 +99,7 @@ final class OperationInvariants
 
     private static function funding(array $before, array $after): void
     {
-        foreach (['claim', 'seal', 'refund_authorization', 'refund', 'waiver_note', 'waiver_minor'] as $key) {
+        foreach (['refund_authorization', 'refund', 'waiver_note', 'waiver_minor'] as $key) {
             if (array_key_exists($key, $before) && (!array_key_exists($key, $after) || $after[$key] !== $before[$key])) {
                 throw new \DomainException('Claim funding evidence is frozen.');
             }

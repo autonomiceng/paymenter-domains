@@ -45,7 +45,7 @@ class Operation extends Model
         return $this->terminalProof ??= OperationAttempts::evidence((int) $this->id, null, 'terminal') ?? [];
     }
 
-    /** Receipt returns are owned by the operation, independently of claim and seal funding. */
+    /** Receipt returns and money facts are owned by the operation; claim and seal funding live on the attempt ledger. */
     public function receiptFunding(): array { return $this->funding ?? []; }
 
     /** Operation policy; registrar attempt history stays on the attempt ledger. */
@@ -189,22 +189,15 @@ class Operation extends Model
 
     private function saveAcquisition(Builder $query): bool
     {
-        $payload = $this->isDirty('payload');
-        $funding = $this->isDirty('funding') && array_intersect_key(
-            $this->receiptFunding() + ($this->getOriginal('funding') ?? []),
-            ['claim' => true, 'seal' => true],
-        );
-        if (!$payload && !$funding) { return parent::performUpdate($query); }
+        if (!$this->isDirty('payload')) { return parent::performUpdate($query); }
 
         $connection = $this->getConnection();
-        $write = function () use ($query, $payload, $funding): bool {
+        $write = function () use ($query): bool {
             // The attempt writer holds the same operation lock. Read through old snapshots before saving.
             $this->newModelQuery()->whereKey($this->getKeyForSaveQuery())->lockForUpdate()->firstOrFail(['id']);
             $this->reloadAcquisitionAttempt();
             self::loadAcquisitionAttempts([$this], lock: true);
-            $attempt = $this->acquisition($this->original);
-            $sealedPayloadChange = $payload && $attempt?->sealed() && !TransferInputs::clearingCode($this);
-            if ($attempt && ($funding || $sealedPayloadChange)) {
+            if ($this->acquisition($this->original)?->sealed() && !TransferInputs::clearingCode($this)) {
                 throw new \DomainException('Acquisition authority belongs to its operation attempt.');
             }
             return parent::performUpdate($query);
