@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Support\Facades\{DB,Schema};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult, OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Renewal\{PaymentClearance,PaymentClearanceFailure};
@@ -63,7 +63,7 @@ final class FundsWaits
         $terminal=['operation_key'=>$op->operation_key,'generation'=>$op->authority_generation,'invoice_id'=>$op->invoice_id];
         // These are retained receipt identities, never the empty zero-money retirement proof.
         if($receipts!==null){$terminal['transactions']=$receipts;}
-        $op->update(['state'=>'rejected','safe_code'=>self::RENEWAL_CLOSED,'completed_at'=>$now]);
+        Operations::apply($op, OperationEvent::Close, ['safe_code'=>self::RENEWAL_CLOSED,'completed_at'=>$now]);
         if(OperationWriter::at($now)->recordTerminal((int)$op->id,self::RENEWAL_CLOSED,$terminal)
             !==Transition::Applied){throw new \DomainException('Renewal already has terminal proof.');}
         if(!$complimentary){$l['invoices']->firstWhere('id',$op->invoice_id)->update(['status'=>'cancelled']);}
@@ -112,7 +112,7 @@ final class FundsWaits
                 $prior = OperationTerminalProof::requireClosable($current, $l['domain'], $l['operations'], $now);
                 if($current->funding_basis==='complimentary'){ComplimentaryInvoices::require($current,$l);}else{RefundPayment::requireCurrent($current,$l);}
                 OperationTerminalProof::recordUnsent($current, $prior, $now);
-                $current->update(['state'=>'rejected','safe_code'=>'registrar_balance_insufficient','completed_at'=>$now]);
+                Operations::apply($current, OperationEvent::Close, ['safe_code'=>'registrar_balance_insufficient','completed_at'=>$now]);
                 TransferInputs::clearTerminalCode($current);
                 AcquisitionRetirement::retainClosure($current,$l['transactions']->where('invoice_id',$current->invoice_id),
                     $l['invoices']->firstWhere('id',$current->invoice_id)?->status,$now);

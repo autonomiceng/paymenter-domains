@@ -5,6 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 /** A fresh attempt on the SAME paid debt, only after exact retained prewire proof. */
 final class RenewalRetries
 {
@@ -39,11 +41,11 @@ final class RenewalRetries
             $proof = RegistrarAnswers::identity($op);
             $funding=$op->funding??[];unset($funding['financial_adjustments']);
             self::$creating=[$key,$op->invoice_item_id,$count+1,$proof];
-            try{$child=Operation::create([...$op->only(['domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation',
+            try{$child=Operations::issue([...$op->only(['domain_id','service_id','server_id','registrar_key','account_fingerprint','authority_generation',
                 'invoice_id','invoice_item_id','action','term','currency','amount','funding_basis','authorized_by','funding_reason','base_expires_at','expected_expires_at','payload']),
                 'operation_key'=>$key,'state'=>'queued','funding'=>$funding,'policy'=>$policy,'retry_number'=>$count+1,'renewal_previous_proof'=>$proof]);}finally{self::$creating=null;}
             // Preserve the sealed original. A stopped old worker cannot use its one-use grant again.
-            $op->update(['state'=>'rejected']);
+            Operations::apply($op, OperationEvent::Close);
             return $child;
         });
     }

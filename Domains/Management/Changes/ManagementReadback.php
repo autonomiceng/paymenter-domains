@@ -8,6 +8,8 @@ use Paymenter\Extensions\Servers\Domains\Data\{ManagementResult, RequestBudget, 
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ReadToken;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, EntryDeadline, FreshTransaction, HoldingLocks,
     ManagementEvidence, ObservationProjection, OperationClaims, ProfileContactOperations, ReadDeferred, RequestAlerts, Runtime, StaffOperationReview, StaffReviewRefused};
 
@@ -36,7 +38,7 @@ trait ManagementReadback
     /** Shared state/send eligibility for a staff offer and the locked reader; this grants no read or retry. */
     public static function canReconcile(Operation $op, \DateTimeImmutable $now): bool
     {
-        return !($op->state==='running'&&$op->lease_expires_at>$now)
+        return !Operations::claimLive($op, $now)
             &&in_array($op->state,['uncertain','running'],true)&&($op->attempt['seal']??null)==='sealed';
     }
     private function reconcileEntered(int $id, ManagementProtocol $driver, \DateTimeImmutable $deadline, bool $reviewed=false): Operation
@@ -100,9 +102,9 @@ trait ManagementReadback
             if(!$recovery&&count($op->attempt['management_reads'] ?? [])>=20){throw new \DomainException('Management read budget exhausted.');}
             $proof = $recovery ? [...$entry, 'recovery_number'=>$recovery['number']] : $entry;
             $this->attempts->finish($op, $read, $proof, $refused, $ok ? 'succeeded' : ($terminal ? 'rejected' : null));
-            $op->update(['state' => $ok ? 'succeeded' : ($terminal?'rejected':'uncertain'),
+            Operations::apply($op, OperationEvent::Reply, [
                 'safe_code' => $email ? 'auth_email_accepted' : ($ok ? 'readback_confirmed' : ($refused?'management_provider_refused':'management_unconfirmed')),
-                'completed_at' => ($ok||$terminal) ? $this->clock->now() : null]);
+                'completed_at' => ($ok||$terminal) ? $this->clock->now() : null], $ok ? 'succeeded' : ($terminal ? 'rejected' : 'uncertain'));
             if ($ok && $confirmed && ManagementEvidence::resolved($op,$l['domain'])) {
                 $section = ManagementProgress::setting($op->action);
                 if (in_array($section, ['nameservers','lock','privacy'], true)) { $projection['sections'][$section]=ObservationProjection::section($l['domain'],$entry); }

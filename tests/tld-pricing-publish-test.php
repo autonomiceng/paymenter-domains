@@ -17,6 +17,8 @@ $writer=new class($native,$bindings,true) extends StaffSettingsWrites {
 };$writer->commands=$commands;
 $review=static fn(string $action,?int $tld)=>new Review($u->id,$t->server_id,$tld,$action,Review::ticket($u->id,$t->server_id,$tld,$action,Review::stamp($t->server_id,$tld)),'Synthetic reviewed price change');
 $rows=static fn(Tld $tld)=>Price::where(['server_id'=>$tld->server_id,'account_fingerprint'=>$tld->account_fingerprint,'tld'=>$tld->tld,'currency'=>'USD'])->orderBy('id')->get()->mapWithKeys(fn(Price $p)=>[$p->action.$p->term=>$p])->all();
+// The annual renewal publishes as the offer's retained renewal; every other term keeps its price on the row.
+$published=static function(Tld $tld,Price $p):?string{$v=$p->action==='renew'&&$p->term===1?$tld->fresh()->catalogue_retained_annual_retail:$p->retail;return $v===null?null:PriceCatalogue::retail((string)$v);};
 $fields=static fn(array $rule)=>['mode'=>$rule['mode'],'markup'=>$rule['markup'],'round_up'=>$rule['round_up'],
     'fixed_register'=>$rule['fixed']['register'],'fixed_renew'=>$rule['fixed']['renew'],'fixed_transfer'=>$rule['fixed']['transfer']];
 // Privileged fixture drift targets the active intent; real staff changes below still use reviewed commands.
@@ -42,7 +44,7 @@ $after=$rows($t->fresh());
 foreach($preview as $row){
     $p=$after[$row['action'].$row['term']];
     same($before[$row['action'].$row['term']]+1,$p->revision,'Saving publishes a new revision');
-    same($row['new'],$p->retail===null?null:PriceCatalogue::retail($p->retail),'Published price matches the preview');
+    same($row['new'],$published($t,$p),'Published price matches the preview');
     same($row['hold'],(new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue($ports,$clock))->page(collect([$t->fresh()]))[$t->id]['offers'][$row['action'].':'.$row['term']]->decision->reason,'Published hold matches the preview');
 }
 same('7.50',$prices->current($t->server_id,$t->account_fingerprint,'com','register',1,'USD',$now)->retail,'New price is on sale without a separate publish');
@@ -65,7 +67,7 @@ same('below_cost',$preview['register1']['hold'],'Preview flags held registration
 same('7.00',$preview['renew1']['new'],'Preview bills the below-cost renewal price');same('below_cost',$preview['renew1']['alert'],'Preview flags billed renewal');
 same(null,$preview['transfer1']['hold'],'Transfer above cost is sold');
 $writer->run($review('override',$t->id),$fields($low),$now);$after=$rows($t->fresh());
-foreach($preview as $key=>$row){same($row['new'],$after[$key]->retail===null?null:PriceCatalogue::retail($after[$key]->retail),'Below-cost publish matches the preview');same($row['hold'],(new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue($ports,$clock))->page(collect([$t->fresh()]))[$t->id]['offers'][$row['action'].':'.$row['term']]->decision->reason,'Below-cost hold matches');}
+foreach($preview as $key=>$row){same($row['new'],$published($t,$after[$key]),'Below-cost publish matches the preview');same($row['hold'],(new \Paymenter\Extensions\Servers\Domains\Catalogue\StaffCatalogue($ports,$clock))->page(collect([$t->fresh()]))[$t->id]['offers'][$row['action'].':'.$row['term']]->decision->reason,'Below-cost hold matches');}
 same('7.00',$prices->renewal($t->server_id,$t->account_fingerprint,'com','USD',$now)->retail,'Renewal billed at the below-cost price');
 commerceReject(fn()=>$ports->loadBatch([new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($bindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole()),['com'],'register')],\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Public)[0][0]->price());
 
@@ -86,7 +88,7 @@ foreach($rows($t->fresh()) as $p){
 }
 expect($preview->every(fn($r)=>!$r['synced']),'Preview marks every retained cost out of date');
 $writer->run($review('override',$t->id),$fields($rule),$late);
-foreach($rows($t->fresh()) as $key=>$p){same($before[$key]+1,$p->revision,'Older cost publication advances revision');same($preview[$key]['new'],PriceCatalogue::retail($p->retail),'Older cost publication matches exact preview retail');}
+foreach($rows($t->fresh()) as $key=>$p){same($before[$key]+1,$p->revision,'Older cost publication advances revision');same($preview[$key]['new'],$published($t,$p),'Older cost publication matches exact preview retail');}
 $agedBinding=$bindings::binding(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$t->server_id)->sole());
 foreach([['register',1],['register',3],['transfer',1]] as [$action,$term]){
     $offer=$ports->loadBatch([new \Paymenter\Extensions\Servers\Domains\Catalogue\Query($agedBinding,['com'],$action,$term)],\Paymenter\Extensions\Servers\Domains\Catalogue\Context::Public)[0][0];

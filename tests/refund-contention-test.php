@@ -65,6 +65,12 @@ $closed = static function(string $name) use ($new, $gateway, $retirement): Opera
     return $op->fresh();
 };
 
+// A completed request never closes: the staff refund is refused, and no state, funding or money changes.
+$done = $new('owner-refused-close-placeholder.com'); DB::table('domains_operations')->where('id', $done->id)->update(['state' => 'succeeded']);
+$money = $nativeMoney(); $credit = $balance(); $funding = $done->fresh()->funding;
+commerceReject(fn () => $refunds->refundHeld($staff, $done->id, 'customer_cancelled'));
+same(['succeeded', $funding, $money, $credit], [$done->fresh()->state, $done->fresh()->funding, $nativeMoney(), $balance()], 'A refused close changes nothing');
+
 // One deadlock: the whole transaction rolls back and the fresh retry credits exactly once, with no repair.
 $op = $rejected('contention-once-placeholder.com'); $before = $balance();
 $failing(1, $busy('HY000', 1213));

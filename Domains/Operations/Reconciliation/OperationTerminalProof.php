@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{RegistrarAnswers, OperationCl
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** Closure records the acquisition’s own negative send proof. */
@@ -21,7 +21,7 @@ final class OperationTerminalProof
             $prior = self::requireClosable($op, $domain, $all, $now);
             if ($op->funding_basis === 'complimentary' && isset($op->funding['late_credits'])) { $funding->requireInitial($op, $domain); }
             self::recordUnsent($op, $prior, $now);
-            $op->update(['state' => 'rejected']);
+            Operations::apply($op, OperationEvent::Close);
             if (!self::safe($op, $domain)) { throw new \DomainException('Terminal identity mismatch.'); }
             $domain->update(['status' => $op->action === 'transfer' ? 'transfer_rejected' : 'registration_rejected']);
             TransferInputs::clearTerminalCode($op);

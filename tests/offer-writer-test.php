@@ -185,6 +185,7 @@ $apply(Edit::override($b, 'com', new Intent(sell: true, longest: 3, transfers: t
 same('10.40', $read($b, Context::Holder, 'renew')->retail, 'Below-cost renewal preserves contractual retail');
 $apply(Edit::retainRenewal($b, 'com', '19.95'));
 same('19.95', $read($b, Context::Holder, 'renew')->retail, 'Explicit retained renewal command is independent of current costs');
+same('19.95', $read($b, Context::Public, 'renew')->retail, 'The storefront renewal price follows the retained renewal before the next publish');
 // Selling defaults fence each account; fixture pricing uses the shared F51 store.
 $apply(Edit::override($b, 'com', new Intent(sell: true, longest: 3, transfers: true)));
 $oldDefaults = $revision($b); $freshFacts = $facts($clock->time);

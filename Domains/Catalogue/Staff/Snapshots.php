@@ -91,7 +91,6 @@ final class Snapshots
             if(!$cost||$cost->total===null){$flags[]='cost_missing';}
             if(!$cost?->fresh($this->clock->now())){$flags[]='cost_old';}
             $retail=$invalidRule?null:$offer->staffRetail();
-            if(!$invalidRule&&$decision->action==='renew'&&$decision->term===1){$retail=OfferState::money($t->catalogue_retained_annual_retail,2);}
             if($decision->action==='renew'&&$decision->term===1&&$holderRenewal!==null){$retail=$holderRenewal;}
             $prices[]=['action'=>$decision->action,'term'=>$decision->term,'retail'=>$retail===null?null:MoneyDisplay::charge($retail),
                 'flags'=>$flags,'synced'=>$cost!==null,'observed'=>$cost?->observedAt,

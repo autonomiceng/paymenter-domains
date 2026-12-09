@@ -16,13 +16,6 @@ final class AcquisitionRetryProof
 {
     public const INTERRUPTED_HOLDS = ['processing', 'write_disabled', 'namesilo_account_guard', 'write_acceptance_required','invoice_unpaid'];
 
-    /** An expired worker without a purchase seal belongs to admission. A retired seal still has its own proof. */
-    public static function expiredClaim(Operation $op, \DateTimeImmutable $now): bool
-    {
-        return $op->completed_at === null && ($op->state === 'running' || ($op->state === 'uncertain' && $op->safe_code === 'stale_claim'))
-            && OperationAttempts::purchaseSend($op)->replaceablePreSeal($now);
-    }
-
     /** These feature and account holds can be checked again after the worker was fenced. */
     public static function interruptedHold(Operation $op, ?\DateTimeImmutable $now=null): bool
     {
@@ -34,7 +27,7 @@ final class AcquisitionRetryProof
 
     public static function localRecovery(Operation $op, \DateTimeImmutable $now): bool
     {
-        return self::expiredClaim($op, $now) || self::interruptedHold($op,$now);
+        return Operations::expiredClaim($op, $now) || self::interruptedHold($op,$now);
     }
 
     /** Staff can open a new window only for a retained refusal outside existing automatic authority. */

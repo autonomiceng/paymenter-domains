@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionRetryProof, OperationAttempts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionRetryProof, OperationAttempts, Operations};
 /** A paid NameSilo order held at its contact step with nothing sent: the purchase was never sealed and the order's own
  * contact creation is still waiting or proved unsent. Callers hold the operation locks; the contact step is read under them. */
 final class ContactProfileHold
@@ -36,7 +36,7 @@ final class ContactProfileHold
     }
     public static function forReadmission(Operation $op, \DateTimeImmutable $now, bool $lock = false): ?array
     {
-        if (!OperationAttempts::purchaseSend($op)->replaceablePreSeal($now)) { return null; }
+        if (!Operations::replaceable(OperationAttempts::purchaseSend($op), $now)) { return null; }
         if ($op->state === 'held' && (!in_array($op->safe_code, self::RECOVERY_HOLDS, true)
             || AcquisitionRetryProof::moneyRelease($op,$now))) { return null; }
         if ($op->state === 'held' && $op->safe_code === 'registrar_read_failed'

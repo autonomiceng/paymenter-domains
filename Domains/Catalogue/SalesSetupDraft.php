@@ -284,11 +284,16 @@ final readonly class SalesSetupDraft
             [$retail, $annual] = Retail::publication($cost, $effective, $before->costs, $now, $annual);
             if ($retail !== null) { $quotes[$key] = $retail; }
         }
+        // Publication keeps the retained annual renewal unless the pricing rule changes, and the annual renewal sells
+        // at that retained price.
+        $retained = $changedRule ? $annual : $before->retainedAnnualRetail;
+        unset($quotes['renew:1']);
+        if (isset($before->costs['renew:1']) && $retained !== null) { $quotes['renew:1'] = $retained; }
         // Explicit price publication can still be due when the stored pricing rule already matches.
         $pendingPrice = $this->pricing !== 'keep' && (!$before->publishedRevision?->matches($before->revision)
             || !OfferState::equivalent($before->retail, $quotes));
         $needsWrite = $changedSeller || $intent != $oldIntent || $changedRule || $pendingPrice;
-        $row['retained_after'] = $block === null && $changedRule ? $annual : $before->retainedAnnualRetail;
+        $row['retained_after'] = $block === null ? $retained : $before->retainedAnnualRetail;
         if (!$needsWrite && $block === null && $this->pricing !== 'keep') {
             $existing = $this->terms($before, $ready, $now, $native);
             $needsWrite = in_array('native_price_mismatch', array_column($existing, 'reason'), true);

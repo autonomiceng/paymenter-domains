@@ -38,7 +38,7 @@ final readonly class RenewalAuthority
                 }
                 catch (\Throwable $error) { self::database($error); throw new RenewalRefused(RenewalCode::Acceptance); }
                 // A named issued obligation keeps its original authority through a future-only stop.
-                $all = $l['operations']; $prices = $l['prices'];
+                $all = $l['operations'];
                 $issued = $all->first(fn ($op) => self::expected($op, $request));
                 try { $eligibility = RenewalEligibility::decide($l, RenewalPhase::Execution, $issued, $request->manual, $request); }
                 catch (RenewalRefused $error) { throw $error; }
@@ -49,8 +49,7 @@ final readonly class RenewalAuthority
                 if (($stamp !== null && $stamp !== $current) || ($until !== null && $until <= $this->clock->now())) {
                     throw new RenewalRefused(RenewalCode::Changed);
                 }
-                $annual = $prices->where('term', 1)->where('currency', 'USD')->where('account_fingerprint', $binding->fingerprint)->first();
-                $value = isset($l['offer']) ? $l['offer']['retail']?->retail : ($annual?->retail === null ? null : PriceCatalogue::retail($annual->retail));
+                $value = ($l['offer']['retail'] ?? null)?->retail;
                 $retail = $value === null ? null : PricingRule::total($value, $request->years);
                 // Resolve original registration proof after the latest anchor advances to a renewal.
                 $registration = $l['identity_source']['kind'] !== 'checkout' ? null : $all->first(fn ($op) => in_array($op->action, ['register', 'transfer'], true) && $op->state === 'succeeded' && self::resolved($op, $domain, $binding));

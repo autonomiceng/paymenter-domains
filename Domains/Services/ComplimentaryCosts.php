@@ -9,6 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Data\Money;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Operations\Authority\AcquisitionAdmission, Operations\Authority\AcquisitionAttempt, Operations\Authority\AcquisitionResult, Operations\Authority\AcquisitionRetryProof, Operations\Authority\OperationWriter, Operations\Authority\StepKey};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** A price increase never expands an issued account grant without an audited staff approval. */
 final class ComplimentaryCosts
 {
@@ -78,10 +80,10 @@ final class ComplimentaryCosts
             $approve = static fn (\DateTimeImmutable $at): array => ['action'=>'release','phase'=>'completed','operation_key'=>$op->operation_key,
                 'generation'=>$op->authority_generation,'actor_id'=>$staff->id,'reason'=>$reason,'at'=>$at->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM),'approved_cost'=>$amount,
                 'before'=>['state'=>'held','reason'=>'registrar_price_increased'],'after'=>['state'=>'queued','reason'=>null]];
-            $queue = static function (\DateTimeImmutable $at) use ($op, $approve): bool {
+            $queue = static function (\DateTimeImmutable $at) use ($op, $approve): array {
                 $policy = $op->policy;
                 $policy['staff_actions']=[...($policy['staff_actions']??[]),$approve($at)];
-                return $op->update(['state'=>'queued','safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy]);
+                return ['safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy];
             };
             if ($purchase) {
                 AcquisitionResult::admit($op, AcquisitionAdmission::CostApproval, AcquisitionResult::revision($op),
@@ -89,7 +91,7 @@ final class ComplimentaryCosts
             } else {
                 $now = $clock->now();
                 OperationWriter::at($now)->releaseCurrent($id, StepKey::renew());
-                $queue($now);
+                Operations::apply($op, OperationEvent::Release, $queue($now));
             }
         });
     }

@@ -10,13 +10,4 @@ final readonly class PurchaseSendDecision
 
     public function releasedOrUnclaimed(): bool
     { return in_array($this->state, [PurchaseSendState::Released, PurchaseSendState::NeverClaimed], true); }
-
-    public function canClose(\DateTimeImmutable $now): bool
-    {
-        return $this->releasedOrUnclaimed() || $this->state === PurchaseSendState::LocalRefusal
-            || ($this->state === PurchaseSendState::PreSeal && $this->latest?->claimUntil !== null && $this->latest->claimUntil <= $now);
-    }
-
-    public function replaceablePreSeal(\DateTimeImmutable $now): bool
-    { return $this->latest !== null && !$this->latest->sealed() && $this->canClose($now); }
 }

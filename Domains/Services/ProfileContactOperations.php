@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock,WriteReservation};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,AccountBindingMismatch,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** One contactAdd, then read-only recovery by its durably returned ID. Explicit injection only. */
 final class ProfileContactOperations
 {
@@ -38,7 +39,7 @@ final class ProfileContactOperations
             return $this->reservation->run($feature,(int)$op->id,function()use($step,$op,$ctx,$parameters,&$worker):string {
                 try {
                     if($step['state']==='ready'){$this->create($op,$ctx,$parameters,$worker);}
-                    elseif($step['state']==='sealed'&&new \DateTimeImmutable($step['lease_until'])<=$this->clock->now()){
+                    elseif($step['state']==='sealed'&&Operations::ended(new \DateTimeImmutable($step['lease_until']),$this->clock->now())){
                         $this->change($op,static fn($s)=>$s['state']==='sealed'?[...$s,'state'=>'uncertain','execution'=>'unknown']:[]);
                     }
                     $current=$op->fresh()->contact_step;
@@ -87,7 +88,7 @@ final class ProfileContactOperations
                 $dispatchAt=$this->authority($op,function(Operation $r)use($op,$worker):string {
                     $this->matches($r,$op);$s=$r->contact_step;
                     if($s['state']!=='sealed'||($s['worker_key']??null)!==$worker||isset($s['dispatch_at'])
-                        ||new \DateTimeImmutable($s['lease_until'])<=$this->clock->now()){throw new \DomainException('Profile send authority expired.');}
+                        ||Operations::ended(new \DateTimeImmutable($s['lease_until']),$this->clock->now())){throw new \DomainException('Profile send authority expired.');}
                     $at=$this->clock->now()->format(DATE_ATOM);
                     $this->update($r,[...$s,'dispatch_at'=>$at]);return $at;
                 });

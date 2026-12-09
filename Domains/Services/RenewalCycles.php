@@ -10,7 +10,7 @@ use App\Models\{Invoice, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Money;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, Transition, Operations, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\{Models\Domain, Models\Operation, Money\MoneyDisplay, Catalogue\TermSupport, Renewal\BillingCalendar, Renewal\PaymentClearance, Renewal\PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
@@ -231,7 +231,7 @@ final readonly class RenewalCycles
             'before' => ['invoice' => $invoice->status, 'operation' => $op->state],
             'after' => ['invoice' => 'cancelled', 'operation' => 'rejected']];
         $invoice->update(['status' => 'cancelled']);
-        $op->update(['state' => 'rejected', 'safe_code' => 'renewal_cancelled_unpaid', 'completed_at' => $clock->now(),
+        Operations::apply($op, OperationEvent::Close, ['safe_code' => 'renewal_cancelled_unpaid', 'completed_at' => $clock->now(),
             'policy' => [...($op->policy ?? []), 'unpaid_retirement' => $audit]]);
         // The closure proof is the terminal row alone.
         $terminal = ['operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'invoice_id' => $invoice->id, 'transactions' => []];
@@ -272,7 +272,7 @@ final readonly class RenewalCycles
                 'expiry' => $d->provider_expires_at->format('Y-m-d'), 'years' => $years, 'cap' => ['amount' => $cap->amount, 'currency' => 'USD'], 'at' => $this->clock->now()->format(DATE_ATOM)];
             return self::issue($l, function (string $key) use ($d, $s, $staff, $years, $reason, $authorization, $term): Operation {
                 $d->update(['renewal_policy' => [...$d->renewal_policy, 'complimentary' => $authorization]]);
-                return Operation::create(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
+                return Operations::issue(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id, 'registrar_key' => $d->registrar_key,
                     'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation, 'operation_key' => $key,
                     'action' => 'renew', 'term' => $years, 'funding_basis' => 'complimentary', 'state' => 'queued', 'amount' => '0.00', 'currency' => 'USD',
                     'authorized_by' => $staff->id, 'funding_reason' => $reason, 'base_expires_at' => $d->provider_expires_at,

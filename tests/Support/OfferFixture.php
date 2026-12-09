@@ -16,11 +16,12 @@ final class OfferFixture
         Tld::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->orderBy('id')->chunkById(100,static function($rows)use($binding):void {
             foreach($rows as $tld){
                 $prices=Price::where('server_id',$binding->serverId)->where('account_fingerprint',$binding->fingerprint)->where('tld',$tld->tld)->get();
-                $retained=null;$terms=[];$transfers=false;
+                // Publication keeps the annual renewal price on the offer; a seeded renewal row may still carry one.
+                $retained=$tld->catalogue_retained_annual_retail;$terms=[];$transfers=false;
                 foreach($prices as $price){
                     if($price->action==='register'){$terms[]=(int)$price->term;}
                     if($price->action==='transfer'){$transfers=true;}
-                    if($price->action==='renew'&&(int)$price->term===1){$retained=$price->retail;}
+                    if($price->action==='renew'&&(int)$price->term===1&&$price->retail!==null){$retained=$price->retail;}
                     if($price->wholesale===null||$price->fresh_until===null){continue;}
                     $cost=new Cost($price->action,(int)$price->term,true,OfferState::money($price->wholesale,4),CostUnit::TermTotal,$price->source,$price->observed_at->toDateTimeImmutable(),$price->fresh_until->toDateTimeImmutable());
                     DB::table('domains_prices')->where('id',$price->id)->update([...costColumns(OfferState::json(OfferState::encodeCost($cost)))]);

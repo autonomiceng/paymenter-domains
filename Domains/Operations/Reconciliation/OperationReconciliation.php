@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\{PurchaseReadFact, ReadRefusal, StatusRead};
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, Evidence, HistoryScan, RequestBudget, RequestContext, RequestOrigin, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, PurchaseReadOutcome, ReadToken, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionRetryProof, OperationWriter, PurchaseReadOutcome, ReadToken, Transition, Operations, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementCorrections;
 use Paymenter\Extensions\Servers\Domains\Transfer\Execution\TransferObservation;
 /** Observation never replays a write. No rejection/refund can be inferred from an empty read. */
@@ -169,11 +169,11 @@ final class OperationReconciliation
             if ($callCapBlocked) {
                 $policy = $op->policy;
                 $policy['reconciliation']['staff_alert'] = true;
-                $op->safe_code = $policy['reconciliation']['reason'] = $check->deferred === 'send_guard' ? 'enom_test_reconciliation_send_guard'
+                $reason = $policy['reconciliation']['reason'] = $check->deferred === 'send_guard' ? 'enom_test_reconciliation_send_guard'
                     : ($op->action === 'transfer' ? 'enom_test_transfer_reconciliation_call_cap' : 'enom_test_reconciliation_call_cap');
-                $op->update(['policy' => $policy]); return $op;
+                Operations::apply($op, OperationEvent::Note, ['policy' => $policy, 'safe_code' => $reason]); return $op;
             }
-            $policy=TransferPolling::finished($op->policy,$readStarted);
+            $policy=TransferPolling::finished($op->policy,$readStarted); $reason=$op->safe_code;
             if ($read->watch && $readStarted) {
                 $result = $read->overdue() && ($check->context?->completedReads() ?? 0) > 0 ? 'unknown' : 'unavailable';
                 $policy = TransferFollowup::record($op, $policy, $this->clock->now()->getTimestamp(), $result);
@@ -187,9 +187,9 @@ final class OperationReconciliation
                 if($limit){$check->answer = RegistrarCheck::answerFacts($attempt, $op->acquisitionAttempt()->facts->sealedAt);}
             }
             if($read->watch){$policy['reconciliation']['staff_alert']=true;$policy['reconciliation']['reason']=($policy['reconciliation']['final_check']??null)==='done'?'transfer_deadline_passed':'transfer_status_unavailable';}
-            elseif(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap','enom_test_reconciliation_send_guard'],true)){$policy['reconciliation']['reason']='reconciliation_required';$op->safe_code='reconciliation_required';}
+            elseif(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap','enom_test_reconciliation_send_guard'],true)){$policy['reconciliation']['reason']=$reason='reconciliation_required';}
             if($op->action==='transfer'){$policy['reconciliation']['read_failed']=true;}
-            $op->update(['policy'=>$policy]);return $op;
+            Operations::apply($op, OperationEvent::Note, ['policy'=>$policy, 'safe_code'=>$reason]);return $op;
         });
     }
 
@@ -211,7 +211,7 @@ final class OperationReconciliation
             $policy = TransferPolling::finished($op->policy,$readStarted); $policy['reconciliation']['polls'] = ($policy['reconciliation']['polls'] ?? 0) + 1; $check->counted = true;
             if ($observation->scan) { $policy['history_scan'] = $observation->scan->saved(); }
             $policy['reconciliation']['staff_alert']=true;
-            if(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap','enom_test_reconciliation_send_guard'],true)){$op->safe_code='reconciliation_required';}
+            if(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap','enom_test_reconciliation_send_guard'],true)){Operations::apply($op, OperationEvent::Note, ['safe_code'=>'reconciliation_required']);}
             $transfer = $observation->transfer();
             if ($op->action === 'transfer' && TransferObservation::apply($op, $observation, $policy, $readStarted, $this->clock->now()->getTimestamp())) { return $op; }
             if (!$observation->proof && !$observation->chargeAnomaly && $op->action==='transfer' && $transfer===TransferStatus::Pending) {
@@ -290,8 +290,8 @@ final class OperationReconciliation
     private function eligible(Operation $op): bool
     {
         if (!in_array($op->action, ['register', 'transfer'], true)) { return false; }
-        if (AcquisitionRetryProof::expiredClaim($op, $this->clock->now())) { return false; }
-        if ($op->state === 'running') { return !$op->lease_expires_at || $op->lease_expires_at <= $this->clock->now(); }
+        if (Operations::expiredClaim($op, $this->clock->now())) { return false; }
+        if ($op->state === 'running') { return Operations::ended($op->lease_expires_at, $this->clock->now()); }
         return ($op->state === 'held' && $op->safe_code === 'transfer_needs_action') || $op->state === 'uncertain' || ($op->state === 'pending'
             && ($op->acquisitionAttempt()?->decision()['evidence']['registration']['financial_completion'] ?? null) === 'awaiting_unique_charge');
     }
@@ -299,14 +299,14 @@ final class OperationReconciliation
     {
         $policy = $op->policy ?? [];
         if($reason === null && TransferPolling::applies($op)&&isset($policy['reconciliation'])){
-            if($op->state==='running'){$op->update(['state'=>'uncertain','lease_expires_at'=>null,'safe_code'=>'stale_claim']);}
+            if($op->state==='running'){Operations::apply($op, OperationEvent::Expire);}
             return;
         }
         $policy['reconciliation'] = [...($policy['reconciliation'] ?? []), 'polls' => $policy['reconciliation']['polls'] ?? 0,
             'staff_alert' => true, 'reason' => $reason ?? ($op->state === 'held' && $op->safe_code === 'transfer_needs_action' ? 'transfer_needs_action'
                 : (($policy['reconciliation']['polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved'))];
-        $op->update(['policy' => $policy, 'state' => $op->state === 'running' ? 'uncertain' : $op->state,
-            'lease_expires_at' => null, 'safe_code' => $op->state === 'running' ? 'stale_claim' : ($op->safe_code ?: 'reconciliation_required')]);
+        if ($op->state === 'running') { Operations::apply($op, OperationEvent::Expire, ['policy' => $policy]); return; }
+        Operations::apply($op, OperationEvent::Note, ['policy' => $policy, 'lease_expires_at' => null, 'safe_code' => $op->safe_code ?: 'reconciliation_required']);
     }
     private function authority($op, $domain, $all, $funding, $server, $account, bool $followup = false)
     {

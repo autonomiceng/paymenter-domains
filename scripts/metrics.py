@@ -363,8 +363,8 @@ def operation_write_sites(source):
                     r'\s*\.\.\.\$changes\b', masked[match.end():end]):
                 add('ORM spread changes', match.start())
 
-    # Creation itself is a transition even when the attributes are forwarded.
-    for match in re.finditer(r'\b(?:Operation::(?:query\(\)->)?(?:create|insert|upsert|updateOrCreate|firstOrCreate)|new\s+Operation)\s*\(', masked):
+    # Creation itself is a transition even when the attributes are forwarded or the query chain spans lines.
+    for match in re.finditer(r'\b(?:Operation\s*::\s*(?:query\s*\(\s*\)\s*->\s*)?(?:create|insert|upsert|updateOrCreate|firstOrCreate)|new\s+Operation)\s*\(', masked):
         add('issue', match.start())
 
     for match in re.finditer(r'(\$\w+)->(state|safe_code|transition_revision|acquisition_revision)\b' + ASSIGN, masked):
@@ -388,23 +388,24 @@ def operation_write_sites(source):
     # Calls with state attributes passed through a helper, not a model method.
     for kind, pattern in (
         ('financial disposition', r'\bContactRecovery::financialDisposition\s*\('),
-        ('captured charge completion', r"""\bself::save\s*\(\s*\$op\s*,\s*\[\s*['"]state['"]\s*=>"""),
+        ('captured charge completion', r'\bself::save\s*\(\s*\$op\s*,'),
         ('transfer fee disposition', r'\bTransferRejections::saveFee\s*\('),
     ):
         for match in re.finditer(pattern, source):
-            if masked[match.start():match.start()+1].strip():
+            if not masked[match.start():match.start()+1].strip():
+                continue
+            end = closing_delimiter(masked, masked.index('(', match.start()) + 1, '(', ')')
+            if re.search(r"""['"]state['"]\s*=>""", source[match.end():end]):
                 add(kind, match.start())
 
-    # Local expiry decisions, rather than read-only candidate selection.
-    # RenewalDecision and AcquisitionRetryProof are the pure decision helpers.
-    expiry = (r'->lease_expires_at\s*(?:<=?|>=?)|\bAcquisitionRetryProof::expiredClaim\s*\(')
-    if sites:
-        for match in re.finditer(expiry, masked):
-            add('local lease check', match.start())
+    # Local expiry decisions in any file, rather than read-only candidate selection.
+    # Operations::ended is the one lease rule; the attempt projections and helpers call it.
+    expiry = (r'->(?:lease_expires_at|claimUntil|readUntil)(?:\s*\??->\s*\w+\s*\(\s*\))*\s*(?:<=?|>=?)|\bAcquisitionRetryProof::expiredClaim\s*\(')
+    for match in re.finditer(expiry, masked):
+        add('local lease check', match.start())
     for kind, pattern in (
-        ('renewal expiry decision', r'\$lease\s*<=\s*\$now'),
-        ('renewal expiry caller', r'\bRenewalDecision::admission\s*\('),
-        ('replaceable claim decision', r'->replaceablePreSeal\s*\(\$now\)'),
+        ('lease rule', r'\$lease\s*<=\s*\$now'),
+        ('replaceable claim decision', r'->(?:replaceablePreSeal|canClose)\s*\(\$now\)'),
         ('profile step expiry', r'\[\s*["\']lease_until["\']\s*\]\s*\)\s*<='),
     ):
         for match in re.finditer(pattern, source):

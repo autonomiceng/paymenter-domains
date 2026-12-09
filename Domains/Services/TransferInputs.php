@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
 /** Dormant owner POST boundary. Installed CSRF/form keys/rate limits and trim exclusion belong to33/39. */
 final class TransferInputs
 {
@@ -139,7 +139,7 @@ final class TransferInputs
         if(DB::transactionLevel()!==1||$seed->funding_basis!=='complimentary'){throw new \DomainException('Complimentary receipt issuance required.');}
         $l=HoldingLocks::take($seed->domain);$op=$l['operations']->firstWhere('id',$seed->id);
         self::open($op,$l);$this->payment($op,$l);
-        if(!self::validCode($op->payload['epp']??null)){$op->update(['state'=>'awaiting_code','safe_code'=>'transfer_code_required']);}
+        if(!self::validCode($op->payload['epp']??null)){Operations::apply($op, OperationEvent::Wait, ['safe_code'=>'transfer_code_required']);}
     }
     public function paymentAccepted(int $id): void
     {
@@ -148,7 +148,7 @@ final class TransferInputs
             $l = HoldingLocks::take($seed); $op = $l['operations']->firstWhere('id', $id);
             self::open($op, $l); $this->payment($op, $l);
             if (isset($op->policy['paid_at']) && !self::validCode($op->payload['epp'] ?? null) && $op->state !== 'held') {
-                $op->update(['state' => 'awaiting_code', 'safe_code' => 'transfer_code_required']);
+                Operations::apply($op, OperationEvent::Wait, ['safe_code' => 'transfer_code_required']);
             }
         });
     }
@@ -166,10 +166,11 @@ final class TransferInputs
                 if ((int) $l['user']->id !== (int) $request->user()->id) { throw new \DomainException; }
                 self::open($op, $l); $this->payment($op, $l); self::requireEditable($op, $this->clock->now());
                 if ($op->state === 'held' && !self::holdTakesCode($op)) { throw new \DomainException; }
-                self::write(fn () => $op->update(['payload' => [...($op->payload ?? []), 'epp' => $code],
+                // Saving input does not send a transfer or release a staff hold. Paid work waits for its worker.
+                $waiting = $op->state === 'awaiting_code';
+                self::write(fn () => Operations::apply($op, OperationEvent::EditInputs, ['payload' => [...($op->payload ?? []), 'epp' => $code],
                     'policy' => [...($op->policy ?? []), 'code_saved_at' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM)],
-                    // Saving input does not send a transfer or release a staff hold. Paid work waits for its worker.
-                    ...($op->state === 'awaiting_code' ? ['state' => 'queued', 'safe_code' => null] : [])]));
+                    ...($waiting ? ['safe_code' => null] : [])], $waiting ? 'queued' : $op->state));
             });
         } catch (\Throwable) { throw new \DomainException('Transfer code could not be saved.'); }
     }
@@ -187,7 +188,7 @@ final class TransferInputs
             if (OperationWriter::at($now)->recordTerminal((int) $op->id, 'transfer_timeout', [
                 'operation_key' => $op->operation_key, 'generation' => $op->authority_generation, 'deadline' => $deadline->format(DATE_ATOM),
             ]) !== Transition::Applied) { throw new \DomainException('Terminal proof already recorded.'); }
-            ContactSetup::recoveryWrite(fn () => $op->update(['state' => 'rejected', 'safe_code' => 'transfer_code_timeout', 'completed_at' => $now]));
+            ContactSetup::recoveryWrite(fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'transfer_code_timeout', 'completed_at' => $now]));
             AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
                 $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$this->clock->now(),cancelled:true);
             $l['domain']->update(['status' => 'transfer_rejected']);

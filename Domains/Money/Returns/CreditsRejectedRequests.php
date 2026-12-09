@@ -52,8 +52,7 @@ trait CreditsRejectedRequests
             $audit = ['actor_id' => $staffId, 'reason' => $reason, 'at' => $now->format(DATE_ATOM),
                 'operation_key' => $op->operation_key, 'generation' => $op->authority_generation];
             // Retain the decision if credit fails; retryPending independently rechecks funding and negative proof.
-            ContactRecovery::financialDisposition($op, ['state' => 'rejected', 'safe_code' => 'refund_approved',
-                'funding' => [...($op->funding ?? []), 'refund_authorization' => $audit]]);
+            ContactRecovery::financialDisposition($op, [...($op->funding ?? []), 'refund_authorization' => $audit]);
             if ($purchase) { TransferInputs::clearTerminalCode($op); }
             // The customer pending-refund step belongs only to this paid held-order cancellation, never a zero receipt or registrar refusal.
             if(in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'){

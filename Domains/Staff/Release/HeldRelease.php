@@ -10,7 +10,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,BalanceRetrie
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 use Paymenter\Extensions\Servers\Domains\Data\RenewalCode;
 use Paymenter\Extensions\Servers\Domains\Renewal\{RenewalEligibility,RenewalPhase};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission,AcquisitionAdmissionOutcome,AcquisitionAttempt,AcquisitionLane,AcquisitionResult,AcquisitionRetryProof,OperationAttempts,OperationWriter,PurchaseSendState,StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationWriter, PurchaseSendState, StepKey, OperationEvent, Operations};
 /** Releases a held request back to the queue. The offer and the locked writer run the same check over complete native facts. */
 final class HeldRelease
 {
@@ -21,7 +21,7 @@ final class HeldRelease
         self::require($op,$l,$now);
         $policy=$op->policy??[];
         $reason = $op->safe_code;
-        $queue = static fn () => $op->update(['state'=>'queued','safe_code'=>null,'policy'=>$policy]);
+        $queue = static fn (): array => ['safe_code'=>null,'policy'=>$policy];
         if (AcquisitionAttempt::key($op->action)) {
             $admission = match (true) {
                 in_array($reason, AcquisitionRetryProof::TEST_CAPACITY_CODES, true) => AcquisitionAdmission::TestCapacity,
@@ -33,7 +33,7 @@ final class HeldRelease
                 $op->acquisitionAttemptFacts()?->token, $clock, $queue);
         }
         if($op->action==='renew'){unset($policy['renewal_execution']);OperationWriter::at($now)->releaseCurrent((int)$op->id,StepKey::renew());}
-        $op->update(['state'=>'queued','safe_code'=>null,'policy'=>$policy]);
+        Operations::apply($op, OperationEvent::Release, ['safe_code'=>null,'policy'=>$policy]);
         return AcquisitionAdmissionOutcome::Applied;
     }
     /** Read-only facts only; no locks, mutation, registrar exchange or spending grant. A request page reads them once. */

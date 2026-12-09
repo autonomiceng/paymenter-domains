@@ -138,9 +138,9 @@ final readonly class AcquisitionAuthority
     public function expire(Operation $op, ?\DateTimeImmutable $now = null): bool
     {
         $now ??= $this->clock->now();
-        if ($op->lease_expires_at && $op->lease_expires_at > $now) { return false; }
-        if (!AcquisitionRetryProof::expiredClaim($op, $now)) {
-            $op->update(['state' => 'uncertain', 'safe_code' => 'stale_claim', 'lease_expires_at' => null]);
+        if (!Operations::ended($op->lease_expires_at, $now)) { return false; }
+        if (!Operations::expiredClaim($op, $now)) {
+            Operations::apply($op, OperationEvent::Expire);
         }
         return true;
     }

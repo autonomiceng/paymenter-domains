@@ -24,7 +24,7 @@ $banned=['Catalogue reader unavailable','read_unavailable','catalogue_','Pricing
 $clean=static function(string $html,string $where)use($text,$banned):void {
     $plain=$text($html);foreach($banned as $old){expect(!str_contains($plain,$old),$where.': no "'.$old.'"');}
 };
-$renew=static fn($t)=>'$'.PriceCatalogue::retail(Price::where(['server_id'=>$t->server_id,'tld'=>'com','action'=>'renew','term'=>1])->value('retail'));
+$renew=static fn($t)=>'$'.PriceCatalogue::retail((string)$t->fresh()->catalogue_retained_annual_retail);
 
 // Prices synced: one row per registrar account, the account that takes new orders is marked.
 $list=Livewire::actingAs($u)->test(ListTlds::class)->assertSuccessful()->assertCanSeeTableRecords($tlds)->assertSeeHtml('data-domains-record="tld-'.$tlds[0]->id.'"');same([],$list->instance()->getBreadcrumbs(),'TLD list has no breadcrumb, like Domains');

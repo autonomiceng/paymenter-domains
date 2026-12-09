@@ -9,6 +9,8 @@ use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, CapturedChargeReview, ComplimentaryCosts, ComplimentaryInvoices, EnomBillZones, EnomTestCallLimit, EntryDeadline, FreshTransaction, HistoryResumption, HoldingLocks, HoldingObservationWork, MoneyOutcome, MoneyRequest, ObservationProjection, OperationClaims, ReadDeferred, ReconciliationEvidence, RegistrarCheck, RenewalBusy, RenewalFunding, Runtime, StaffOperationReview, StaffReviewRefused};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Bounded observation of the original sealed renewal. Never retries, refunds or invents expiry. */
 final readonly class RenewalCompletion
 {
@@ -32,7 +34,7 @@ final readonly class RenewalCompletion
             $check->capture($op);
             $financial=CapturedChargeReview::hasProof($op);
             $policy = $op->policy; $policy['renewal_execution'] = ['staff_alert' => true, 'reason' => ($op->policy['renewal_polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved', 'refundable_later' => false];
-            if(!$financial){$op->update(['state' => $op->state === 'running' ? 'uncertain' : $op->state, 'lease_expires_at' => null, 'policy' => $policy]);}
+            if(!$financial){Operations::apply($op, $op->state === 'running' ? OperationEvent::Review : OperationEvent::Note, ['lease_expires_at' => null, 'policy' => $policy]);}
             try {
                 $this->bindings->requireReadableLocked($l['server'], $l['account']); RenewalFunding::requireCurrent($op, $l, true);
                 $attempt = ReconciliationEvidence::attempt($op, $l['domain'], AccountBindings::binding($l['account']));
@@ -99,7 +101,7 @@ final readonly class RenewalCompletion
             if (!$proof) {
                 $policy['renewal_execution']['reason'] = $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
                     : ($policy['renewal_polls'] >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved');
-                $op->update(['safe_code' => $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
+                Operations::apply($op, OperationEvent::Note, ['safe_code' => $autoRenewUnconfirmed ? 'provider_auto_renew_unconfirmed'
                     : ($autoRenewConfirmed && $op->safe_code === 'provider_auto_renew_unconfirmed' ? null : $op->safe_code), 'policy' => $policy]); return $op;
             }
             $cost = $proof['charge']; $cap = $op->policy['renewal']['cost_cap'];
@@ -112,10 +114,10 @@ final readonly class RenewalCompletion
             // Completion is settled on the sealed attempt through the read that proved it, in the same transaction.
             // Proof that needs charge review is kept on the attempt the same way, without settling it.
             if (!($confirmed ? $saved->settleLocked($op, $proof) : $saved->holdLocked($op, $proof))) { return $op; }
-            $op->update(['state' => $decision['state'], 'safe_code' => $decision['safe_code'], 'policy' => $policy,
+            Operations::apply($op, OperationEvent::Reply, ['safe_code' => $decision['safe_code'], 'policy' => $policy,
                 'cost' => ['actual' => $cost],
                 'lease_expires_at' => null, ...($confirmed ? ['provider_order_id' => $proof['order_reference'],
-                    'confirmed_expires_at' => $proof['expiry'], 'completed_at' => $this->clock->now()] : [])]);
+                    'confirmed_expires_at' => $proof['expiry'], 'completed_at' => $this->clock->now()] : [])], $decision['state']);
             if (!$confirmed) {
                 $d->update(['renewal_policy' => [...$d->renewal_policy, 'automatic_spend_paused' => true]]);
                 return $op;
@@ -176,7 +178,7 @@ final readonly class RenewalCompletion
     }
     private static function eligible(Operation $op, Clock $clock): bool
     {
-        return $op->action === 'renew' && (($op->state === 'running' && (!$op->lease_expires_at || $op->lease_expires_at <= $clock->now()))
+        return $op->action === 'renew' && (Operations::claimEnded($op, $clock->now())
             || in_array($op->state, ['pending', 'uncertain'], true)) && RenewalAttempt::of($op)->sealed();
     }
 }

@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Environment};
 use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** Review of an incurred charge. No new send, charge, refund or replacement of the original proof. The proof and the review
  * identity are read through the renewal attempt reader. */
@@ -25,11 +25,11 @@ final class CapturedChargeReview
     }
     public static function completionAllowed(Operation $op):bool
     {return self::$completing===spl_object_id($op);}
-    private static function save(Operation $op,array $attributes,bool $complete=false):void
+    private static function save(Operation $op,array $attributes,OperationEvent $event=OperationEvent::Note):void
     {
         if(self::$writing!==null||DB::transactionLevel()!==1){throw new \LogicException('Captured charge review requires the outer locked transaction.');}
-        self::$writing=spl_object_id($op);self::$completing=$complete?self::$writing:null;
-        try{$op->update($attributes);}finally{self::$writing=self::$completing=null;}
+        self::$writing=spl_object_id($op);self::$completing=$event===OperationEvent::Done?self::$writing:null;
+        try{Operations::apply($op,$event,$attributes);}finally{self::$writing=self::$completing=null;}
     }
     /** The reviewed attempt: its sealed rows with the captured proof, and the recorded cost. */
     private static function identity(Operation $op):string
@@ -108,8 +108,8 @@ final class CapturedChargeReview
         if(!$token||(new OperationWriter($clock))->approveHeld($token,['identity'=>RegistrarAnswers::identity($op),'settlement'=>$proof,
             'approval'=>$policy['captured_charge_approval'],'read'=>$seen])!==Transition::Applied){throw new StaffReviewRefused('Captured charge identity changed.');}
         $policy['renewal_execution']=['staff_alert'=>true,'reason'=>'captured_charge_approved','refundable_later'=>false];
-        self::save($op,['state'=>'succeeded','policy'=>$policy,'provider_order_id'=>$proof['order_reference'],'confirmed_expires_at'=>$proof['expiry'],
-            'completed_at'=>$clock->now(),'lease_expires_at'=>null],true);
+        self::save($op,['policy'=>$policy,'provider_order_id'=>$proof['order_reference'],'confirmed_expires_at'=>$proof['expiry'],
+            'completed_at'=>$clock->now(),'lease_expires_at'=>null],OperationEvent::Done);
         HoldingWriter::confirm($d,$proof['expiry'],$op->operation_key,['last_synced_at'=>$clock->now()],['automatic_spend_paused'=>true]);
         ComplimentaryInvoices::complete($op);
     }

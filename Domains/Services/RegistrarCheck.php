@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\StaffTime};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,PurchaseReadOutcome,ReadToken};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseReadOutcome, ReadToken, Operations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
@@ -261,7 +261,7 @@ final class RegistrarCheck
         if ($renewal->readProof() !== null) { return $check; }
         try {
             $now = app(Clock::class)->now();
-            if ($op->state === 'running' && $op->lease_expires_at !== null && $op->lease_expires_at > $now) { return $check; }
+            if (Operations::claimLive($op, $now)) { return $check; }
             $account = $known === null ? Account::where('server_id', $op->server_id)->sole() : $known['accounts']->sole();
             $domain = $op->domain;
             if ($op->account_fingerprint !== $account->account_fingerprint || $op->account_fingerprint !== $domain->account_fingerprint

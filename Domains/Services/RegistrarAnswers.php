@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,DateEvidence,ExpiryPrecision,RequestBudget,RequestContext,RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, PurchaseFinalAnswer, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, OperationWriter, PurchaseFinalAnswer, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion, RenewalDecision, RenewalProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
 /** An account-specific support answer is evidence, never permission to resend a purchase. */
@@ -123,7 +123,7 @@ final class RegistrarAnswers
             } else { return false; }
             return $sentAt !== null && $sentAt <= $now->modify('-24 hours') && !$answered && !$settled
                 && in_array($op->state, ['running', 'pending', 'uncertain'], true)
-                && !($op->state === 'running' && $op->lease_expires_at !== null && $op->lease_expires_at > $now)
+                && !Operations::claimLive($op, $now)
                 && ((($op->provider_order_id === null || $op->provider_order_id === self::capturedReference($op))
                     && ($op->registrar_key === 'namesilo' || !$accepted)) || self::stoppedOrder($op));
         } catch (DecryptException|\JsonException|\DomainException) { return false; }
@@ -352,12 +352,12 @@ final class RegistrarAnswers
             self::$writing=[$op->id,$answer];
             try{
                 $changes = ['policy'=>$policy, ...$funding,
-                ...($transfer?['state'=>'rejected','safe_code'=>TransferRejections::CODE,'completed_at'=>$op->completed_at ?? $now]:[]),
+                ...($transfer?['safe_code'=>TransferRejections::CODE,'completed_at'=>$op->completed_at ?? $now]:[]),
                 // The order number stays in the attempt and the answer; the request no longer claims an order, so the existing refund path applies.
                 ...($credit?['provider_order_id'=>null]:[]),
-                ...($outcome==='not_processed'?['state'=>'rejected','safe_code'=>'refund_approved','lease_expires_at'=>null]:[])];
+                ...($outcome==='not_processed'?['safe_code'=>'refund_approved','lease_expires_at'=>null]:[])];
                 if ($transfer) { TransferRejections::saveFee($op, $changes, $answer, $prior); }
-                else { $op->update($changes); }
+                else { Operations::apply($op, $outcome==='not_processed' ? OperationEvent::Close : OperationEvent::Note, $changes); }
             }finally{self::$writing=null;}
             if ($transfer) {
                 $d->update(['status'=>'transfer_rejected']);

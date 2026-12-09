@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\Invoice;
 use Paymenter\Extensions\Servers\Domains\{Contracts\Clock, Catalogue\TermSupport};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class AccountComplimentaryRenewals
 {
     /** Same frozen complimentary authorization shape consumed by RenewalFunding and RenewalExecution. */
@@ -22,7 +22,7 @@ final class AccountComplimentaryRenewals
             $d->update(['renewal_policy'=>[...$d->renewal_policy,'complimentary'=>$auth]]);
             $item=ComplimentaryInvoices::create((int)$d->user_id,$d->domain.' renewal, '.$years.' '.($years===1?'year':'years'),due:$calendar['due']);
             $invoice=$item->invoice;
-            Operation::create(['domain_id'=>$d->id,'service_id'=>$s->id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,
+            Operations::issue(['domain_id'=>$d->id,'service_id'=>$s->id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,
                 'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>$key,'action'=>'renew','term'=>$years,
                 'invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'funding_basis'=>'complimentary','state'=>'queued','amount'=>'0.00','currency'=>'USD',
                 'authorized_by'=>$a['actor'],'funding_reason'=>'account_complimentary','base_expires_at'=>$d->provider_expires_at,

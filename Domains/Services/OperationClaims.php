@@ -13,8 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation
     Money, Query, RequestContext, ResultReason, SendFailure, SendState};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult,
-    AcquisitionRetryProof, AcquisitionWindow, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, Transition, WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAdmissionOutcome, AcquisitionAttempt, AcquisitionAuthority, AcquisitionDispatch, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, AcquisitionWindow, AttemptToken, OperationAttempts, OperationSchema, OperationWriter, Transition, WireOutcome, Operations, OperationEvent};
 
 /** All financial checks run twice: claim and final seal. No provider callback runs under these locks. */
 final class OperationClaims
@@ -54,22 +53,21 @@ final class OperationClaims
                 // Frozen purchase proof cannot be replaced by a changed invoice, owner or desired state.
                 $policy=$op->policy;
                 if($review&&BalanceRetry::from($op)===null){$policy['balance_retry']=BalanceRetry::held($op,$now,null)->record;}
-                $op->update(['safe_code'=>$reason,'policy'=>$policy]);
+                Operations::apply($op, OperationEvent::Note, ['safe_code'=>$reason,'policy'=>$policy]);
                 // Recheck local proof on backoff. Unresolved send evidence never enters this retry path.
                 AcquisitionResult::schedule($op, $review ? AcquisitionLane::BalanceWait : null,
                     $review ? $now->getTimestamp() + BalanceRetry::from($op)->delay() : null);
                 if(\Illuminate\Support\Facades\Schema::hasTable('domains_obligation_alerts')){ObligationAlerts::record($domain,'operation_review',$now->getTimestamp(),(int)$op->id);}return false;
             }
             if ($transferExpired) {
-                $op->update(['safe_code' => 'transfer_setup_review_required']);
+                Operations::apply($op, OperationEvent::Note, ['safe_code' => 'transfer_setup_review_required']);
                 AcquisitionResult::schedule($op, null, null);
                 return false;
             }
             return AcquisitionResult::admit($op, AcquisitionAdmission::Balance, $continuation->revision,
-                $op->acquisitionAttemptFacts()?->token, $this->clock, static function (\DateTimeImmutable $at) use ($op): bool {
+                $op->acquisitionAttemptFacts()?->token, $this->clock, static function (\DateTimeImmutable $at) use ($op): array {
                     $retry = BalanceRetry::held($op, $at, null)->admitted($op, $at);
-                    $policy = [...$op->policy, 'balance_retry' => $retry->record];
-                    return $op->update(['state' => 'queued', 'safe_code' => null, 'policy' => $policy]);
+                    return ['safe_code' => null, 'policy' => [...$op->policy, 'balance_retry' => $retry->record]];
                 }) === AcquisitionAdmissionOutcome::Applied;
         });
     }
@@ -89,7 +87,7 @@ final class OperationClaims
                 return false;
             }
             if ($contactBlocked) { return false; }
-            $op->update(['state'=>'queued','safe_code'=>null]);
+            Operations::apply($op, OperationEvent::Release, ['safe_code'=>null]);
             // Details the customer still owes are their hold, not a quiet wait in the queue.
             try{ContactSetup::requireReady($op);}catch(\DomainException){DB::afterCommit(static fn()=>ContactRecovery::hold((int)$op->id));}
             return true;
@@ -151,9 +149,9 @@ final class OperationClaims
             if ($first && $failure === null && $contactReady && !$transferExpired && !$entryExpired) {
                 $digest = self::digest($op, $domain);
                 $outcome = AcquisitionResult::admit($op, AcquisitionAdmission::FirstClaim, $revision, null, $this->clock,
-                    function (\DateTimeImmutable $at) use ($op, $domain, $all, $digest, $paid): AttemptToken {
+                    function (\DateTimeImmutable $at) use ($op, $domain, $all, $digest, $paid): array {
                         ObservationWork::discardUnsent($domain, $at, $all);
-                        return $this->startWorker($op, null, $digest, $paid, $at);
+                        return $this->claimWorker($op, null, $digest, $paid, $at);
                     });
                 return $outcome === AcquisitionAdmissionOutcome::Applied ? [$op, $domain, $binding] : null;
             }
@@ -162,23 +160,23 @@ final class OperationClaims
             // Discovery may not have visited this order before dispatch starts.
             ObservationWork::discardUnsent($domain,$now,$all);
             if (!$compatible) {
-                $op->update(['state' => 'uncertain', 'safe_code' => 'prior_attempt', 'lease_expires_at' => null]);
+                Operations::apply($op, OperationEvent::Review, ['safe_code' => 'prior_attempt', 'lease_expires_at' => null]);
                 AcquisitionResult::schedule($op, null, null);
                 return null;
             }
             if ($transferExpired) {
-                $op->update(['state' => 'held', 'safe_code' => 'transfer_setup_review_required']);
+                Operations::apply($op, OperationEvent::Hold, ['safe_code' => 'transfer_setup_review_required']);
                 AcquisitionResult::schedule($op, null, null);
                 return null;
             }
             if ($failure instanceof RuntimeIneligible) {
                 $reason = $failure->reason === RuntimeReason::ProcessingOff ? 'processing' : 'claim_authority_invalid';
-                $op->update(['state' => 'held', 'safe_code' => $reason]);
+                Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason]);
                 self::recordHold($op, $now);
                 return null;
             }
             $holdInvalidAuthority = static function () use ($op,$failure,$now): null {
-                $op->update(['state' => 'held', 'safe_code' => self::fundingHold($op,$failure,'claim_authority_invalid')]);
+                Operations::apply($op, OperationEvent::Hold, ['safe_code' => self::fundingHold($op,$failure,'claim_authority_invalid')]);
                 if ($op->safe_code==='balance_retry_funding_changed') { self::recordHold($op, $now); }
                 else { AcquisitionResult::schedule($op, null, null); }
                 return null;
@@ -223,14 +221,14 @@ final class OperationClaims
         } catch (\DomainException $failure) {}
         $now = $this->clock->now();
         $send = OperationAttempts::purchaseSend($op, true);
-        if (!$send->replaceablePreSeal($now) || $send->latest->token != $prior->facts->token) { return null; }
+        if (!Operations::replaceable($send, $now) || $send->latest->token != $prior->facts->token) { return null; }
         $window = $continuation->window;
         $transferExpired = ExecutionWindow::pastTransferCutoff($op, $now);
         if ($window !== null && !AcquisitionResult::ownsAttempt($op, $window, $send->latest, true)) { return null; }
         if ($window && !$window->fits($now) && $failure === null && !$transferExpired) {
             $admission = $contact === null ? AcquisitionAdmission::WorkerRecovery : AcquisitionAdmission::SavedContactRecovery;
             $outcome = AcquisitionResult::admit($op, $admission, $continuation->revision, $prior->facts->token, $this->clock,
-                fn (\DateTimeImmutable $at) => $this->startWorker($op, $prior, $digest, $paid, $at, $contact !== null),
+                fn (\DateTimeImmutable $at) => $this->claimWorker($op, $prior, $digest, $paid, $at, $contact !== null),
                 expectedContact: $contact['claim_key'] ?? null);
             if ($outcome === AcquisitionAdmissionOutcome::Unavailable) {
                 $this->holdRecovered($op, $prior, $window->blockedReason($now), $now);
@@ -244,7 +242,7 @@ final class OperationClaims
         }
         if ($failure !== null) {
             $money=self::fundingHold($op,$failure);
-            if (AcquisitionRetryProof::expiredClaim($op,$now) || $money!==null&&$money!==$op->safe_code) {
+            if (Operations::expiredClaim($op,$now) || $money!==null&&$money!==$op->safe_code) {
                 $reason = $failure instanceof RuntimeIneligible && $failure->reason === RuntimeReason::ProcessingOff
                     ? 'processing' : ($money??'claim_authority_invalid');
                 $this->holdRecovered($op, $prior, $reason, $now);
@@ -270,7 +268,7 @@ final class OperationClaims
     private function expireWindow(Operation $op, AcquisitionWindow $window, \DateTimeImmutable $now): void
     {
         $reason = $window->blockedReason($now);
-        $op->update(['state' => 'held', 'safe_code' => $reason]);
+        Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason]);
         if ($reason === 'write_rate_limited' && BalanceRetries::active($op)) {
             AcquisitionResult::schedule($op, AcquisitionLane::BalanceWait,
                 $now->getTimestamp() + (BalanceRetry::from($op)?->delay() ?? 900));
@@ -318,6 +316,14 @@ final class OperationClaims
     private function startWorker(Operation $op, ?AcquisitionAttempt $prior, string $digest, array $paid,
         \DateTimeImmutable $now, bool $recheckContact = false, ?AcquisitionWindow $window = null): AttemptToken
     {
+        Operations::apply($op, OperationEvent::Claim, $this->claimWorker($op, $prior, $digest, $paid, $now, $recheckContact, $window));
+        return $op->acquisitionWorker;
+    }
+
+    /** Claims the attempt and returns the operation columns its Claim saves. */
+    private function claimWorker(Operation $op, ?AcquisitionAttempt $prior, string $digest, array $paid,
+        \DateTimeImmutable $now, bool $recheckContact = false, ?AcquisitionWindow $window = null): array
+    {
         $system = BalanceRetry::from($op);
         $policy = $op->policy;
         $lease = $now->modify('+'.RunOperation::LEASE_SECONDS.' seconds');
@@ -334,8 +340,7 @@ final class OperationClaims
         $op->reloadAcquisitionAttempt();
         if ($system && $system->record['claim_key'] === null) { $policy['balance_retry'] = $system->claimed($op)->record; }
         $op->acquisitionWorker = $token;
-        $op->update(['state' => 'running', 'safe_code' => null, 'policy' => $policy]);
-        return $token;
+        return ['safe_code' => null, 'policy' => $policy];
     }
 
     /** Post-send bookkeeping needs only domain and operation locks. An open pre-seal wait also takes financial locks. */
@@ -355,8 +360,8 @@ final class OperationClaims
             if ($continuation && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED) {
                 return $op;
             }
-            if (!$sealed && AcquisitionRetryProof::expiredClaim($op, $now)) { return $op; }
-            $expired = $late || !$op->lease_expires_at || $op->lease_expires_at <= $now;
+            if (!$sealed && Operations::expiredClaim($op, $now)) { return $op; }
+            $expired = $late || Operations::ended($op->lease_expires_at, $now);
             if (!$sealed && !$expired) {
                 $reason = $holdReason ?? 'pre_send_interrupted';
                 AcquisitionResult::holdPreSeal($op, $worker, $reason, $this->attempts);
@@ -391,8 +396,9 @@ final class OperationClaims
                 $expired => $late ? ($op->safe_code ?? 'stale_claim') : 'stale_claim',
                 default => 'reconciliation_required',
             };
-            $next = ['state' => $state, 'safe_code' => $reason, 'lease_expires_at' => null];
-            $op->update(array_replace($next, $completion ?? []));
+            $changes = array_replace(['safe_code' => $reason, 'lease_expires_at' => null], $completion ?? []);
+            $to = $changes['state'] ?? $state; unset($changes['state']);
+            Operations::apply($op, OperationEvent::Reply, $changes, $to);
             if ($op->state === 'held') {
                 self::recordHold($op, $now, $holdCost);
             } elseif (!in_array($op->state, ['succeeded', 'rejected', 'disposed'], true)) {
@@ -446,7 +452,7 @@ final class OperationClaims
             $continuation = AcquisitionResult::continuation($op, true);
             $now = $this->clock->now();
             if (AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $worker) !== AcquisitionAuthority::FUNDS_PROCEED
-                || !$op->lease_expires_at || $op->lease_expires_at <= $now) { return $op; }
+                || Operations::ended($op->lease_expires_at, $now)) { return $op; }
             $release = $deferrals >= 6
                 ? $this->attempts->releasePreSeal($claimed->acquisitionWorker)
                 : $this->attempts->deferClaim($claimed->acquisitionWorker);
@@ -454,8 +460,9 @@ final class OperationClaims
             $op->reloadAcquisitionAttempt();
             $window = $continuation->window;
             $fits = $window?->fits($now) === true;
-            $op->update(['state' => $fits && $deferrals < 5 ? 'queued' : 'held',
-                'safe_code' => $window === null ? 'claim_authority_invalid' : ($fits ? 'write_rate_limited' : $window->blockedReason($now))]);
+            Operations::apply($op, OperationEvent::Defer,
+                ['safe_code' => $window === null ? 'claim_authority_invalid' : ($fits ? 'write_rate_limited' : $window->blockedReason($now))],
+                $fits && $deferrals < 5 ? 'queued' : 'held');
             if ($op->state === 'held') {
                 if ($window && !$fits && BalanceRetries::active($op)) {
                     $this->expireWindow($op, $window, $now);
@@ -504,7 +511,7 @@ final class OperationClaims
             $op->action === 'transfer' => 'enom_test_transfer_call_cap',
             default => 'enom_test_call_cap',
         };
-        $op->update(['state' => 'held', 'safe_code' => $reason]);
+        Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason]);
         if ($reason === 'write_rate_limited') { BalanceRetries::held($op, $now); }
         else { AcquisitionResult::schedule($op, null, null); }
         return $op;
@@ -521,7 +528,7 @@ final class OperationClaims
             $prior = $checkCutoff && in_array($op->state, ['running', 'uncertain'], true)
                 ? AcquisitionAttempt::of((int) $op->id, $op->action, true) : null;
             $now = $this->clock->now();
-            $expired = AcquisitionRetryProof::expiredClaim($op, $now);
+            $expired = Operations::expiredClaim($op, $now);
             if ($continuation && AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $expired ? $prior?->facts : null)
                 !== AcquisitionAuthority::FUNDS_PROCEED) { return $op; }
             if ($expired || AcquisitionRetryProof::interruptedHold($op,$now)) {
@@ -540,7 +547,7 @@ final class OperationClaims
                     if ($reason !== 'processing' && $window && !$window->fits($now)) {
                         $this->expireWindow($op, $window, $now);
                     } else {
-                        $op->update(['state' => 'held', 'safe_code' => $reason]);
+                        Operations::apply($op, OperationEvent::Hold, ['safe_code' => $reason]);
                         self::recordHold($op, $now);
                     }
                 }
@@ -568,7 +575,7 @@ final class OperationClaims
             $binding = AccountBindings::binding($account);
             $now = $this->clock->now();
             if (AcquisitionAuthority::fundsCutoff($op, $continuation, $now, $attempt) !== AcquisitionAuthority::FUNDS_PROCEED
-                || !$op->lease_expires_at || $op->lease_expires_at <= $now) { return false; }
+                || Operations::ended($op->lease_expires_at, $now)) { return false; }
             $ready->requireCurrent($binding, self::query($op, $domain), self::payloadDigest($op), $now);
             AcquisitionResult::clearShortfall($op, $continuation);
             return true;

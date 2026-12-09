@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Renewal\Execution;
 
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Disposition, DomainSnapshot, OrderEvidence, SendState};
 use Paymenter\Extensions\Servers\Domains\Services\{RenewalHold, WriteMoney};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 
 /** Decisions for a worker holding the current operation facts. */
 final class RenewalDecision
@@ -18,8 +19,8 @@ final class RenewalDecision
     public static function admission(string $state, ?\DateTimeInterface $lease, ?\DateTimeInterface $admissionUntil,
         \DateTimeImmutable $now): ?string
     {
-        if ($state === 'running' && ($lease === null || $lease <= $now)) { return 'quarantine'; }
-        if (self::awaitsAdmission($state) && ($admissionUntil === null || $admissionUntil <= $now)) { return 'admit'; }
+        if ($state === 'running' && Operations::ended($lease, $now)) { return 'quarantine'; }
+        if (self::awaitsAdmission($state) && Operations::ended($admissionUntil, $now)) { return 'admit'; }
         return null;
     }
 
@@ -28,7 +29,7 @@ final class RenewalDecision
         \DateTimeImmutable $deadline, \DateTimeImmutable $now): bool
     {
         return $reservedRevision === $currentRevision && $state === 'running' && $reservationMatches && $fundingMatches
-            && $lease !== null && $lease > $now && $deadline >= $now->modify('+25 seconds');
+            && !Operations::ended($lease, $now) && $deadline >= $now->modify('+25 seconds');
     }
 
     public static function reply(string $state, ?string $code, ?SendState $send, ?Disposition $disposition,
