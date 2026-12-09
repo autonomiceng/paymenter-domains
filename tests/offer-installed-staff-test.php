@@ -24,7 +24,7 @@ $nativeNotice=\Paymenter\Extensions\Servers\Domains\Admin\Support\PricingEditorN
 $dom=new DOMDocument;@$dom->loadHTML('<?xml encoding="utf-8" ?>'.$nativeNotice);$xpath=new DOMXPath($dom);
 same('Check account setup on Registrar account.',$xpath->evaluate('normalize-space(//*[contains(concat(" ",normalize-space(@class)," ")," fi-prose ")]/p[last()])'),
     'The native product edit notice gives the actual account step instead of re-saving a sold TLD');
-expect(str_contains($nativeNotice,'Changing a price here can stop new orders for this TLD until its prices match again.'),'The native price-edit help remains intact');
+expect(str_contains($nativeNotice,'so a price change here is not saved.'),'The native price-edit help says a price change here is not saved');
 DB::table('settings')->where('key','domains_credentials')->where('settingable_id',$t->server_id)->update(['value'=>'synthetic-unreadable-ciphertext']);
 $before=retainedOfferObligations();$calls=$reads->calls;
 Livewire\Livewire::actingAs($actor)->test(ViewTld::class,['record'=>$t->id])

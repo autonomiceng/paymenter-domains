@@ -11,7 +11,12 @@ use Paymenter\Extensions\Servers\Domains\Services\{NativeActivationInformation, 
 /** One-way native projection. Caller owns native locks before server/account/policy/offer locks. */
 final class Projection
 {
+    /** Exact price objects a publication is saving; NativeDomainGuard refuses every other catalogue price write. */
+    private static ?\WeakMap $writes = null;
     public function __construct(private readonly NativeCatalogue $native) {}
+
+    public static function publishing(Price $price): bool
+    { return self::$writes !== null && isset(self::$writes[$price]); }
 
     private static function productsFor(array $seeds): Builder
     {
@@ -129,7 +134,9 @@ final class Projection
                 $price = $rows->first() ?? $plan->prices()->make(['currency_code' => 'USD']);
                 // Native decimal casts may have different scale. Compare exact cents before assigning.
                 if (self::priceDiffers($price, $retail)) {
-                    $price->fill(['price' => $retail, 'setup_fee' => '0.00'])->save();
+                    self::$writes ??= new \WeakMap; self::$writes[$price] = true;
+                    try { $price->fill(['price' => $retail, 'setup_fee' => '0.00'])->save(); }
+                    finally { unset(self::$writes[$price]); }
                 }
             }
             $product->stock = null;

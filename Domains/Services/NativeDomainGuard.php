@@ -6,7 +6,8 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
-use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Product, Service, ServiceConfig, User};
+use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Price, Product, Service, ServiceConfig, User};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Projection;
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -16,6 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 /** Dormant native adapters; boot once in 39, before checkout/binding. No financial/provider execution. */
 final class NativeDomainGuard
 {
+    private const CATALOGUE_PRICE_REFUSAL = 'Domain prices are set in TLDs & pricing. To change one, open this TLD in TLDs & pricing, open Edit prices and save. This price was not saved.';
     private const PAID_CANCEL_REFUSAL = 'This invoice is paid. Close the domain request on the Domains page to return its payment. Use a credit note for other charges.';
 
     /** Exact-object, synchronous grants; never exposed to native forms or persisted. */
@@ -99,6 +101,14 @@ final class NativeDomainGuard
             if ($p->isDirty(['id', 'priceable_id', 'priceable_type', 'type', 'billing_period', 'billing_unit'])
                 && Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { throw new \DomainException('Holding plan must remain annual.'); }
         });
+        // Domains publishes its catalogue plan prices; a stock edit would sell at a price no publication set.
+        foreach (['creating', 'updating', 'deleting'] as $event) {
+            Price::$event(static function (Price $price): void {
+                if (Projection::publishing($price) || !self::cataloguePrice($price)) { return; }
+                NativeServiceRefusal::notifyCataloguePrice(self::CATALOGUE_PRICE_REFUSAL);
+                throw new \DomainException(self::CATALOGUE_PRICE_REFUSAL);
+            });
+        }
         Product::deleting(static function (Product $p): void {
             if (Domain::whereIn('service_id', Service::whereIn('product_id', self::ids($p))->select('id'))->exists()) { throw new \DomainException('Holding products are retained.'); }
         });
@@ -181,6 +191,16 @@ final class NativeDomainGuard
             try{\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffAlert::send('Invoice not marked Paid',$message,'filament.admin.resources.invoices.view','admin.invoices.view',parameters:['record'=>$id]);}catch(\Throwable){}
         });
         return false;
+    }
+
+    /** A price, before or after the write, on a plan of a Domains catalogue product. */
+    private static function cataloguePrice(Price $price): bool
+    {
+        $product = (new Product)->getMorphClass();
+        return DB::table('plans')->whereIn('plans.id', array_filter([$price->plan_id, $price->getRawOriginal('plan_id')]))
+            ->where('plans.priceable_type', $product)
+            ->join('settings', static fn ($j) => $j->on('settings.settingable_id', '=', 'plans.priceable_id')
+                ->where('settings.settingable_type', $product)->where('settings.key', 'domains_catalogue'))->exists();
     }
 
     /** Eloquent deletion targets the original primary key even if the in-memory key was changed. */
