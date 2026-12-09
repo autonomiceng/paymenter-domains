@@ -94,15 +94,12 @@ final class RegistrarCheck
                 else { $policy['reconciliation']['polls']=($policy['reconciliation']['polls']??0)+1; }
                 $op->policy=$policy;
             }
+            // A watched transfer's next check is its read schedule (nextAt), so its result saves no time of its own.
             $next = null;
-            $watch = TransferPolling::applies($op);
-            $stopped = self::exhausted($op) && (!$watch || !TransferPolling::expected($op))
-                || $op->action === 'renew' && RenewalCompletion::capturedChargeHeld($op);
-            if ($watch && !$this->adoptionRefused && TransferPolling::expired($op, $now)) {
-                $next = TransferPolling::schedule($op, $now)['next_read_at'];
-            } elseif (!$stopped && $op->state !== 'succeeded') {
-                if ($watch && in_array($outcome, ['deferred', 'checked'], true)) { $next = max($now + 60, (int) ($op->policy['reconciliation']['next_at'] ?? 0)); }
-                elseif (!$watch && !$this->adoptionRefused && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) { $next = $this->continued && $outcome === 'checked' ? $now + 60 : $this->next($now); }
+            $stopped = self::exhausted($op) || $op->action === 'renew' && RenewalCompletion::capturedChargeHeld($op);
+            if (!TransferPolling::applies($op) && !$stopped && $op->state !== 'succeeded' && !$this->adoptionRefused
+                && ($outcome !== 'awaiting_answer' || self::readBeforeAnswer($op->registrar_key))) {
+                $next = $this->continued && $outcome === 'checked' ? $now + 60 : $this->next($now);
             }
             self::saveResult($op, ['outcome' => $outcome, 'at' => $now,
                 'next_at' => $next, 'reason' => $this->adoptionRefused ? self::ADOPTION_REFUSED : $this->deferred, 'attempt_identity' => $this->identity,
@@ -110,6 +107,12 @@ final class RegistrarCheck
                 ...($this->answer ?? [])]);
             return $op;
         });
+    }
+    /** When the next automatic check of this attempt runs: a watched transfer's read schedule, otherwise the saved result's time. */
+    public static function nextAt(Operation $op): ?int
+    {
+        if (TransferPolling::applies($op)) { return TransferPolling::schedule($op, app(Clock::class)->now()->getTimestamp())['next_read_at']; }
+        return isset($op->policy['status_check']['next_at']) ? (int) $op->policy['status_check']['next_at'] : null;
     }
     private static function exhausted(Operation $op): bool
     { return ($op->action === 'renew' ? ($op->policy['renewal_polls'] ?? 0) : ($op->policy['reconciliation']['polls'] ?? 0)) >= OperationReconciliation::POLL_LIMIT; }
@@ -251,6 +254,7 @@ final class RegistrarCheck
             if (!$same) { $check = null; }
         }
         if (($check['reason'] ?? null) === self::ADOPTION_REFUSED) { return $unresolved ? $check : null; }
+        if ($check !== null && TransferPolling::applies($op)) { $check['next_at'] = self::nextAt($op); }
         // An Enom lost reply is read before staff ask Enom for a case.
         if ($op->action==='register'&&self::readBeforeAnswer($op->registrar_key)&&in_array($op->state,['pending','uncertain'],true)
             &&RegistrarAnswers::eligible($op,app(Clock::class)->now())&&!self::attempted($op)) { return ['outcome'=>'not_checked']; }

@@ -76,7 +76,7 @@ final readonly class OwnedDomains
         if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice)]; }
         if (Operations::waitsForPayment($op) && $invoice?->status==='cancelled') { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
         // A lost reply keeps its answer deadline on the page even while another read is scheduled.
-        $retrying=isset($op->policy['status_check']['next_at'])&&($op->policy['status_check']['outcome']??null)!=='awaiting_answer';
+        $retrying=RegistrarCheck::nextAt($op)!==null&&($op->policy['status_check']['outcome']??null)!=='awaiting_answer';
         $next=match (true) {
             $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
             $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',

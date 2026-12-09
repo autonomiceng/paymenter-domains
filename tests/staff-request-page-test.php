@@ -426,7 +426,7 @@ same([$readNow-3600,null],[$timing['last_at'],$timing['next_at']],'A stopped tra
 Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$transfer->id])->assertSuccessful()
     ->assertActionVisible('resume_reads')->assertActionHidden('recheck')->assertActionHidden('release');
 $policy['reconciliation']['manual_check']=true;
-$policy['status_check']=['outcome'=>'scheduled','at'=>$readNow,'next_at'=>$readNow];
+$policy['status_check']=['outcome'=>'scheduled','at'=>$readNow];
 $transfer->update(['policy'=>$policy]);
 same($readNow+3600,RequestFacts::transferChecks($transfer)['next_at'],'A manual check deferred by the registrar limit uses the recorded retry time');
 // Reserve the missed final check shortly before cutoff, when the next retry is already outside the window.
