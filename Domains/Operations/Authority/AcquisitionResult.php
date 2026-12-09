@@ -236,7 +236,7 @@ final class AcquisitionResult
             throw new \DomainException('Transfer input deadline is unavailable.');
         }
         if ($refused ?? false) {
-            if (OperationWriter::at($now)->releaseUnsentAcquisition($latest->token) !== Transition::Applied) {
+            if (OperationWriter::at($now)->releaseUnsent($latest->token) !== Transition::Applied) {
                 throw new \DomainException('The refused purchase has changed.');
             }
             $operation->reloadAcquisitionAttempt();

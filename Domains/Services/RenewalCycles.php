@@ -43,7 +43,6 @@ final readonly class RenewalCycles
             if ($op->funding_basis === 'paid_invoice' && $l['invoices']->firstWhere('id', $op->invoice_id)?->status === 'pending') {
                 throw new \DomainException('A renewal obligation already owns this cycle.');
             }
-            if(RenewalRetries::resolved($op,$l['domain'])){FinancialAdjustments::requireHistory($op,$l);continue;}
             if (RenewalReplacements::reviewed($op,$l['domain'])) { RenewalReplacements::requireSettled($op,$l); continue; }
             if (self::receiptRetired($op)) { self::requireSettledReceiptRetirement($op, $l); continue; }
             if (!OperationTerminalProof::safe($op, $l['domain']) || $op->safe_code !== 'renewal_cancelled_unpaid'
@@ -303,7 +302,7 @@ final readonly class RenewalCycles
     {
         return self::registrarVirgin($op);
     }
-    /** No registrar attempt. Native funding must still be checked before admission. */
+    /** No registrar attempt, or only attempts released with their local refusal. Native funding must still be checked before admission. */
     public static function registrarVirgin(Operation $op): bool
     {
         $untouched = match (true) {

@@ -264,13 +264,13 @@ final class OperationAttempts
             ->whereNotNull('a.sealed_at')->distinct()->pluck('s.operation_id')->map(fn ($id) => (int) $id)->all();
     }
 
-    /** The sealed attempts of the given operations' step, keyed by operation id, in one read. */
+    /** The active sealed attempt of each operation's step, keyed by operation id, in one read; as in sealed(), a released seal is history. */
     public static function sealedMany(array $operationIds, StepKey $key): array
     {
         if (!$operationIds) { return []; }
         $rows = DB::table(OperationSchema::STEPS.' as s')->join(OperationSchema::ATTEMPTS.' as a', 'a.step_id', '=', 's.id')
             ->whereIn('s.operation_id', $operationIds)->where(['s.step_type' => $key->type, 's.sequence' => $key->sequence])
-            ->whereNotNull('a.sealed_at')->get(['a.*', 's.operation_id as step_operation_id', 's.current_attempt_id as step_current_attempt_id', 's.step_type']);
+            ->whereNotNull('a.sealed_at')->whereNull('a.released_at')->get(['a.*', 's.operation_id as step_operation_id', 's.current_attempt_id as step_current_attempt_id', 's.step_type']);
         $sealed = [];
         foreach ($rows as $row) {
             $step = (object) ['id' => $row->step_id, 'current_attempt_id' => $row->step_current_attempt_id, 'step_type' => $row->step_type];
@@ -278,6 +278,11 @@ final class OperationAttempts
         }
         return $sealed;
     }
+
+    /** How many attempts of the step were ever sealed, released ones included. */
+    public static function sealedCount(int $operationId, StepKey $key, bool $lock = false): int
+    { return ($step = self::step($operationId, $key, $lock)) ? DB::table(OperationSchema::ATTEMPTS)->where('step_id', $step->id)
+        ->whereNotNull('sealed_at')->when($lock, fn ($q) => $q->lockForUpdate())->count() : 0; }
 
     public static function attempt(AttemptToken $token, bool $lock = false): ?AttemptFacts
     {

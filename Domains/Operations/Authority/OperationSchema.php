@@ -68,11 +68,9 @@ final class OperationSchema extends TableSchema
                 $t->timestamp('completed_at')->nullable();
                 $t->timestamp('created_at')->nullable();
                 $t->timestamp('updated_at')->nullable();
-                $t->unsignedTinyInteger('retry_number')->default(0);
-                $t->char('renewal_previous_proof', 64)->nullable();
                 $t->index(['server_id', 'account_fingerprint', 'id']);
                 $t->index(['domain_id', 'authority_generation', 'account_fingerprint', 'action', 'id'], $t->getTable().'_management_progress_i');
-                $t->unique(['invoice_item_id', 'action', 'retry_number'], $t->getTable().'_debt_retry_u');
+                $t->unique(['invoice_item_id', 'action'], $t->getTable().'_debt_u');
             },
             self::STEPS => static function (Blueprint $t): void {
                 $t->id();

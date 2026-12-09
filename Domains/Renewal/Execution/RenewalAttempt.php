@@ -70,7 +70,7 @@ final readonly class RenewalAttempt
         return $facts;
     }
 
-    /** True while nothing is recorded for this renewal's attempt: never sealed and never closed. A released pre-seal claim is history only. */
+    /** True while the renewal has no active seal and was never closed. A released pre-seal claim, or a seal released with its local refusal, is history only. */
     public function untouched(): bool { return $this->sealed === null && $this->terminalRow === null; }
 
     /** Local closure proof: the renewal stopped before any seal and its terminal proof was recorded. */

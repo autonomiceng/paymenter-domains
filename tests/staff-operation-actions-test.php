@@ -95,9 +95,6 @@ $after=$credit();commerceReject(fn()=>$run($retry->fresh(),'credit'));same($afte
 // Close request is only for a failed request nobody has closed yet.
 $failed=$new(placeholderComFixtureName('staff-close-placeholder.com'));[$claimed]=$claims->claim($failed->id);$claims->finish($claimed);
 $failed=Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof::encode($claims,$failed->id);
-// The rehearsal's registration retry 99 bypassed events; the real creation boundary refuses that shape.
-$copy=$failed->replicate();$copy->operation_key='synthetic-invalid-close-copy';$copy->retry_number=99;
-commerceReject(fn()=>$copy->save());
 $unchanged=[$nativeMoney(),$failed->acquisitionAttempt()?->attempt(),$failed->acquisitionTerminalProof(),$failed->domain->reservation_name];
 $closing=Livewire::actingAs($staff)->test(ViewOperation::class,['record'=>$failed->id]);$hiddenWithout($closing,'disposition',$failed);
 $closing->callAction('disposition')->assertNotified('Request closed')->assertSee('Request closed')->assertActionHidden('disposition');

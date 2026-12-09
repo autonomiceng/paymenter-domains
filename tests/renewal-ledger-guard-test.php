@@ -5,11 +5,11 @@ require __DIR__.'/Support/renewal-execution.php';
 use App\Helpers\ExtensionHelper;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use App\Models\{Gateway,Invoice,InvoiceTransaction};
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Money\Allocations\{PostingSource, RenewalAllocation, RenewalReservation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, SealTerms, StepKey, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, SealTerms, StepKey, Transition, WireOutcome};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
-use Paymenter\Extensions\Servers\Domains\Data\Money;
+use Paymenter\Extensions\Servers\Domains\Data\{Money, SendState};
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks,PricingRule,RenewalRetries};
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
@@ -48,9 +48,7 @@ DB::beginTransaction();
 try {
     same(Transition::Applied, $seal(), 'The attempt seals inside a real transaction');
     $attempt = RenewalAttempt::loaded([$reservedOp])[$reservedOp->id];
-    $partial = Operation::findOrFail($reservedOp->id, ['id', 'action', 'funding_basis', 'invoice_id', 'invoice_item_id']);
     expect($attempt->reservation($reservedOp) == $reservation, 'The batch retains the original attempt postings');
-    same(null, $attempt->reservation($partial), 'A batch lookup without the attempt number cannot claim the original postings');
 } finally {
     DB::rollBack();
 }
@@ -96,19 +94,31 @@ expect(HeldRelease::offered($op->fresh(),$clock->now()),'Covered renewal review 
 RetiredLossGateway::$ledger=[$entry];$offered=HeldRelease::offered($op->fresh(),$clock->now());
 RetiredLossGateway::$ledger=[];
 DB::transaction(fn()=>HeldRelease::release($op->fresh(),HoldingLocks::take($op->domain),$clock)->requireApplied());
-Operation::updated(static function(Operation $row)use($op,$entry):void {
-    if($row->id===$op->id&&$row->wasChanged('state')&&$row->state==='running'){DB::afterCommit(static fn()=>RetiredLossGateway::$ledger=[$entry]);}
+$pendingReturn=true;
+Operation::updated(static function(Operation $row)use($op,$entry,&$pendingReturn):void {
+    if($pendingReturn&&$row->id===$op->id&&$row->wasChanged('state')&&$row->state==='running'){DB::afterCommit(static fn()=>RetiredLossGateway::$ledger=[$entry]);}
 });
 $clock->instant=new DateTimeImmutable('2027-10-17T12:00:00Z');
 $before=$state->writes;$result=$runRenewal($op,$binding);$clock->instant=$clock->now()->modify('+16 minutes');
 $next=RenewalRetries::recover($op->id,$clock);
-same([false,'renewal_definitely_unsent',0,$op->id,null],[$offered,$result->safe_code,$state->writes-$before,$next->id,RenewalRetries::successor($op)?->id],
-    'Pending AE return bars both renewal release and bounded no-send successor');
+same([false,'renewal_definitely_unsent',0,'held',1],[$offered,$result->safe_code,$state->writes-$before,$next->state,count(renewalSeals($op))],
+    'Pending AE return bars both renewal release and a same-line retry');
 expect($clock->now()<$op->base_expires_at,'Recovery is tested before the base expiry');
-RetiredLossGateway::$ledger=[];$next=RenewalRetries::recover($op->id,$clock);
-expect($next->id!==$op->id,'Without the pending return the same request creates a successor');
-same(['queued','rejected',$op->invoice_id,$op->invoice_item_id,0],[$next->state,$op->fresh()->state,$next->invoice_id,$next->invoice_item_id,$state->writes-$before],
-    'Recovery retains the same paid debt without sending');
+RetiredLossGateway::$ledger=[];$money=nativeFinancialSnapshot($op->fresh());$seals=renewalSeals($op);
+$refused=OperationAttempts::sealed((int)$op->id,StepKey::renew());$next=RenewalRetries::recover($op->id,$clock);
+same([$op->id,'queued',null,$op->invoice_id,$op->invoice_item_id,0],[$next->id,$next->state,$next->safe_code,$next->invoice_id,$next->invoice_item_id,$state->writes-$before],
+    'Without the pending return the same request queues a new attempt without sending');
+same([[...$seals[0],'released'=>true]],renewalSeals($op),'The refused attempt keeps its seal, local refusal and frozen funding');
+same([$money,1],[nativeFinancialSnapshot($next->fresh()),Operation::where('invoice_item_id',$op->invoice_item_id)->count()],'The retry moves no money and adds no request');
+$stale=static fn()=>DB::transaction(fn()=>[OperationWriter::at($clock->now())->recordReply($refused->token,WireOutcome::reply(SendState::Sent,'accepted',[])),
+    OperationWriter::at($clock->now())->consumeGrant($refused->token)]);
+same([Transition::Stale,Transition::Stale],$stale(),'The refused attempt can take no reply or send once released');
+$pendingReturn=false;Cache::flush();$retried=$runRenewal($op,$binding);$after=renewalSeals($op);
+same([1,'pending',2,false,'accepted',$seals[0]['funding']],[$state->writes-$before,$retried->state,count($after),$after[1]['released'],$after[1]['reply'],$after[1]['funding']],
+    'The retry sends once and freezes the same native postings in its own seal');
+same([[...$seals[0],'released'=>true],[Transition::Stale,Transition::Stale],$after],[$after[0],$stale(),renewalSeals($op)],
+    'A late reply to the refused attempt changes neither attempt');
+Cache::flush();$runRenewal($op,$binding);same([1,$money],[$state->writes-$before,nativeFinancialSnapshot($op->fresh())],'No second registrar renewal and no money change');
 auth()->login($user);
 // Run the first-loss hold last: it deliberately blocks later checkout for this owner.
 RetiredLossGateway::$ledger=[];
