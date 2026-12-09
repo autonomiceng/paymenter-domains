@@ -10,10 +10,12 @@ use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
  * The one place tests write and read an operation's retained money facts. Builders take facts: the Credit owner, each
  * payment's share (payment id => minor), the AE allocations, a lost dispute's amounts. They write today's stored form, and
  * readers give the same facts back, refusing a record that repeats a payment. A check that something stayed unchanged compares
- * the exact record instead: evidence() or returnRecords(), never the facts. Builders do no money arithmetic: the expected
+ * the exact record instead: evidence() or returnRecords(), never the facts. Snapshots return stored containers unchanged, never
+ * merged, renumbered or defaulted. An exact shape check with no snapshot here stays on the stored record until the money cut
+ * replaces it. Builders do no money arithmetic: the expected
  * native credit split is given. A test that injects a fault names it here, stores it past the model guards with forge() and
  * puts the saved value back with restore(). Native rows are found through creditKey() and creditRows().
- * Tests read and write the stored money evidence through this class only.
+ * Otherwise tests read and write the stored money evidence through this class only.
  */
 final class MoneyFacts
 {
@@ -114,11 +116,11 @@ final class MoneyFacts
      * comparisons; read no further into it. */
     public static function evidence(Operation $op): array { return $op->funding ?? []; }
 
-    /** Every retained return exactly as stored, refund first, for before and after comparisons; read no further into it. */
+    /** The stored refund and later returns, unchanged and under their own keys, for before and after comparisons; read no
+     * further into it. */
     public static function returnRecords(Operation $op): array
     {
-        $f = $op->receiptFunding();
-        return [...array_values(array_intersect_key($f, ['refund' => true])), ...($f['late_credits'] ?? [])];
+        return array_intersect_key($op->receiptFunding(), ['refund' => true, 'late_credits' => true]);
     }
 
     /** The stored value, to put back with restore() after a forged fault. */
