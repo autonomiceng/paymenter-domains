@@ -513,9 +513,9 @@ grant is created by that refusal. A postclaim contact change instead holds the a
 as seal_authority_invalid: its retained claim prevents contact readmission, even without a seal.
 ContactRecovery refuses finance claim/seal/grant funding keys as well as claim token, request digest,
 started/lease and any unknown attempt/execution key. Live dispatch grants stay in memory only.
-Both Operation updating hooks remain active. Contact holds release only in the internal recovery
-scope; contact_disposition is write-once and contact_readmissions stays a bounded append-only
-policy prefix. Later policy writers must merge and preserve both audit keys. No finance migration
+Operations::apply saves every operation row and runs OperationInvariants first. Contact holds release
+only in the internal recovery scope; each contact readmission (at most 10) and the one disposition
+are operation evidence rows, appended once and never rewritten. No finance migration
 is needed; contact profile migration000003 retains its unique basename.
 
 ## Slice 20 admitted bridge boundary

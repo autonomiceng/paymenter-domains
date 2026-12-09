@@ -18,7 +18,7 @@ $peer=$completing->replicate();$peer->operation_key='unreadable-sibling';$peer->
 \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$peer->id)->update(['policy'=>'unreadable']);
 $key=\Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts::record($completing->domain,'operation_review',$clock->now()->getTimestamp(),$completing->id);
 \Illuminate\Support\Facades\DB::transaction(function()use($completing):void{
-    $completing->update(['state'=>'succeeded']);
+    \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($completing,\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Done);
     $completing->domain->update(['status'=>'active']);
 });
 same(['succeeded','active'],[$completing->fresh()->state,$completing->domain->fresh()->status],'Unreadable sibling leaves completion committed');

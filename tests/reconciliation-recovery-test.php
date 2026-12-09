@@ -71,7 +71,7 @@ foreach(['accepted','not_processed'] as $outcome){
     same($staff->id,$final['actor_id'],'Answer retains accountable staff identity');
     expect(!array_key_exists('enom_answer',$op->policy??[]),'Purchase answers stay in the attempt ledger');
     commerceReject(fn()=>$settings->run($r,$input($op,$outcome),$clock->now()));
-    commerceReject(fn()=>$op->update(['policy'=>[...$op->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));$op->refresh();
+    commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>[...$op->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));$op->refresh();
     if($outcome==='accepted'){
         same('succeeded',$reconcile->run($op->id)->state,'Exact supported order read settles old uncertainty');
         same('staff_answer',$op->fresh()->acquisitionAttempt()?->reconciliation()['source'],'Completion distinguishes staff evidence from a captured wire reply');

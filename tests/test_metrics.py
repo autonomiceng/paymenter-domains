@@ -11,14 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 sys.path.insert(0, str(ROOT / 'scripts'))
-from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, wait_checkpoints,
+from metrics import (code_only, json_key_sites, money_write_sites, operation_write_sites, operation_writer, wait_checkpoints,
                      wait_sites, without_strings)
 
 # Operation state, reason and revision writes, issue and lease decisions. Operations::apply
 # owns them all; a new site anywhere else must call the owner instead. Counts may only decrease.
 FROZEN_OPERATION_WRITES = {
     'Operations/Authority/Operations.php': {
-        'ORM update safe_code/state': 1, 'ORM update state': 1, 'issue': 1, 'assignment transition_revision': 1,
+        'ORM fill safe_code': 1, 'ORM fill state': 1, 'issue': 1,
         'raw forwarded update': 1, 'ORM forwarded forceFill': 1, 'lease rule': 1,
     },
 }
@@ -275,11 +275,10 @@ FROZEN_MONEY_WRITES = {
 }
 FROZEN_FUNDING_KEYS = {
     'actor_id', 'allocations', 'amount', 'at', 'attempt_id', 'authorization',
-    'basis', 'bridge_reason', 'claim', 'contact_disposition', 'contact_readmissions',
-    'credit_id', 'credit_minor', 'currency', 'dispute_holds', 'financial_adjustments',
-    'funding', 'generation', 'late_credits', 'operation_key', 'reason',
-    'reconciliation_resumptions', 'refund', 'refund_authorization', 'released',
-    'renewal_replacement', 'seal', 'to', 'waiver_minor', 'waiver_note',
+    'basis', 'bridge_reason', 'claim', 'credit_id', 'credit_minor', 'currency',
+    'dispute_holds', 'financial_adjustments', 'funding', 'generation', 'late_credits',
+    'operation_key', 'reason', 'refund', 'refund_authorization', 'released',
+    'seal', 'to', 'waiver_minor', 'waiver_note',
 }
 MONEY_FIX = 'call the one money posting function once it lands; do not add an exception.'
 
@@ -354,6 +353,16 @@ class MetricsTest(unittest.TestCase):
 
     def test_operation_write_boundary(self):
         self.assertEqual([], operation_write_refusals(ROOT / 'Domains', FROZEN_OPERATION_WRITES))
+
+    def test_one_operation_writer(self):
+        # Operations saves every operation row and checks its invariants; a save hook on the model would be a second writer.
+        sources = {path.relative_to(ROOT).as_posix(): path.read_text() for path in sorted((ROOT / 'Domains').rglob('*.php'))}
+        self.assertEqual(['Domains/Operations/Authority/Operations.php'],
+                         [path for path, source in sources.items() if operation_writer(path, source, sources)])
+        # A model whose own hooks serve other rows still counts when it writes an operation row directly.
+        hooked = ("<?php class Hooked { protected static function booted() { static::saving(fn () => null); }"
+                  " function finish(Operation $op) { $op->update(['provider_order_id' => 'x']); } }")
+        self.assertTrue(operation_writer('Domains/Models/Hooked.php', hooked, sources))
 
     def test_operation_write_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -447,6 +456,8 @@ class MetricsTest(unittest.TestCase):
                 ("$policy['paid_at'] = $now;", 'input write'),
                 ("$policy['paid_at'] ??= $now;", 'input write'),
                 ("$op->forceFill(['policy' => [...$op->policy, 'code_saved_at' => $now]])->save();", 'input write'),
+                ("operationWrite($op->fresh(), ['payload' => [...$op->payload, 'epp' => null]]);", 'input write'),
+                ("Operations::apply($op, OperationEvent::Note, ['policy' => [...$op->policy, 'paid_at' => $now]]);", 'input write'),
             ]:
                 with self.subTest(source=source):
                     extra.write_text('<?php ' + source)

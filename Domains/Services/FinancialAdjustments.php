@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use App\Models\{InvoiceTransaction, User};
 use App\Enums\InvoiceTransactionStatus;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +50,7 @@ final readonly class FinancialAdjustments
                 'status' => 'succeeded', 'is_credit_transaction' => false, 'transaction_id' => 'domains-adjustment:'.$op->id.':'.$key]);
             $audit[] = ['key' => $key, 'amount' => $amount, 'currency' => 'USD', 'actor_id' => $staffId, 'reason' => $reason,
                 'transaction_id' => (int) $payment->id, 'at' => $this->clock->now()->format(DATE_ATOM)];
-            $op->update(['funding' => [...($op->funding ?? []), 'financial_adjustments' => $audit]]);
+            Operations::apply($op, OperationEvent::Note, ['funding' => [...($op->funding ?? []), 'financial_adjustments' => $audit]]);
             return $payment;
         });
     }

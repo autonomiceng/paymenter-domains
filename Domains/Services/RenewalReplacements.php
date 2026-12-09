@@ -2,6 +2,8 @@
 // Enom444f31c renewed-cycle review, stricter retained credit; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns,RefundPayment};
@@ -24,7 +26,7 @@ final class RenewalReplacements
             ||($review===null&&$op->base_expires_at<=$clock->now())
             ||$op->base_expires_at?->format('Y-m-d')!==$l['domain']->provider_expires_at?->format('Y-m-d')
             ||array_key_exists('renewal_replacement',$op->policy??[])||!self::settled($op,$l)) { throw new \DomainException('Exact unsent refund for the current cycle required.'); }
-        $op->update(['policy'=>[...($op->policy??[]),'renewal_replacement'=>['actor_id'=>$review?->actorId,'operation_key'=>$op->operation_key,
+        Operations::apply($op, OperationEvent::Note, ['policy'=>[...($op->policy??[]),'renewal_replacement'=>['actor_id'=>$review?->actorId,'operation_key'=>$op->operation_key,
             'generation'=>$op->authority_generation,'expiry'=>$op->base_expires_at->format('Y-m-d'),
             'refund_hash'=>hash('sha256',json_encode($op->funding['refund'],JSON_THROW_ON_ERROR)),'at'=>$clock->now()->format(DATE_ATOM)]]]);
     }

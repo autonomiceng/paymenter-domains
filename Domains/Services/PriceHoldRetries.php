@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, AcquisitionAdmissionOutcome, AcquisitionLane,AcquisitionResult};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, AcquisitionAdmissionOutcome, AcquisitionLane, AcquisitionResult, OperationEvent, Operations};
 /** Retry a paid, unsent acquisition through Release. The normal preflight still enforces both frozen price limits. */
 final class PriceHoldRetries
 {
@@ -47,7 +47,7 @@ final class PriceHoldRetries
                 HeldRelease::require($op,$l,$now);
             }catch(\Throwable){return false;}
             if (HeldRelease::release($op, $l, $clock) !== AcquisitionAdmissionOutcome::Applied) { return false; }
-            $op->update(['policy'=>$policy]);
+            Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);
             return true;
         });
     }

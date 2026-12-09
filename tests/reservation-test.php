@@ -124,7 +124,7 @@ same(2, $third->operations()->count(), 'Ordinary deletion retains unresolved wor
 $reject(static fn () => DomainReservations::releaseTerminal('history-placeholder.com'));
 foreach (['id' => 999, 'domain_id' => 999, 'service_id' => 999, 'server_id' => 2, 'registrar_key' => 'namesilo',
     'account_fingerprint' => str_repeat('f', 64), 'authority_generation' => 2, 'action' => 'transfer'] as $field => $value) {
-    $reject(static fn () => $initial->update([$field => $value])); $initial->refresh();
+    $reject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($initial->fresh(), \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, [$field => $value])); $initial->refresh();
 }
 $reject(static fn () => $third->update(['id' => 999]));
 $third->refresh();

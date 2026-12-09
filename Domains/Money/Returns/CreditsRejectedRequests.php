@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use App\Models\{Credit, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
     OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers,
@@ -56,7 +56,7 @@ trait CreditsRejectedRequests
             if ($purchase) { TransferInputs::clearTerminalCode($op); }
             // The customer pending-refund step belongs only to this paid held-order cancellation, never a zero receipt or registrar refusal.
             if(in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'){
-                $op->update(['policy'=>[...($op->policy??[]),'held_order_refund'=>true]]);
+                Operations::apply($op, OperationEvent::Note, ['policy'=>[...($op->policy??[]),'held_order_refund'=>true]]);
             }
             AcquisitionRetirement::retainClosure($op,$l['transactions']->where('invoice_id',$op->invoice_id),
                 $l['invoices']->firstWhere('id',$op->invoice_id)?->status,$this->clock->now());

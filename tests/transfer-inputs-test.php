@@ -56,8 +56,8 @@ nativeFixtureCases([
         }finally{$failSave=false;ini_set('zend.exception_ignore_args','1');}
         expect(TransferInputs::validCode(str_repeat('x',512)),'512-byte upper boundary');
         $inputs->submitCode($post($user,'replacement'),$op->id);
-        commerceReject(fn()=>$op->fresh()->update(['payload'=>[...$op->fresh()->payload,'epp'=>'ordinary-edit']]));
-        commerceReject(fn()=>$op->fresh()->update(['policy'=>[...$op->fresh()->policy,'paid_at'=>$now->modify('+1 day')->format(DATE_ATOM)]]));
+        commerceReject(fn()=>operationWrite($op->fresh(),['payload'=>[...$op->fresh()->payload,'epp'=>'ordinary-edit']]));
+        commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>[...$op->fresh()->policy,'paid_at'=>$now->modify('+1 day')->format(DATE_ATOM)]]));
         $unpaid=$new(placeholderComFixtureName('transfer-unpaid-placeholder.com'),false); $inputs->submitCode($post($user,'prepaid'),$unpaid->id);
         StoredWait::codeBeforePayment($unpaid)->check('Unpaid code never starts clock or claims the transfer');
     },

@@ -38,7 +38,7 @@ same($op->domain->domain,$op->domain->fresh()->reservation_name,'Refund retains 
 same($staff->id,$op->fresh()->funding['refund']['actor_id'],'Staff audit retained');
 same(null,$refunds->refundHeld($staff,$op->id,'customer_cancelled'),'Staff repeated call gives no second credit');
 same(null,$refunds->creditRejected($op->id),'Refund-once marker rechecked');
-commerceReject(fn () => $op->fresh()->update(['funding'=>[]]));
+commerceReject(fn () => operationWrite($op->fresh(), ['funding'=>[]]));
 // Failed credit keeps an authorized rejection, and retry independently checks current funding.
 $retry=$held('refund-retry-placeholder.com'); $before=$credit();
 DB::unprepared("CREATE TRIGGER refuse_credit BEFORE UPDATE ON credits BEGIN SELECT RAISE(ABORT, 'synthetic credit failure'); END");

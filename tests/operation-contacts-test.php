@@ -7,6 +7,7 @@ require __DIR__.'/Support/operation-fixture.php';
 use App\Models\Role;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Services\{ContactRecovery, ContactSetup};
 
 // Privileged fixture injection simulates retained/corrupt evidence, never a runtime editing API.
@@ -37,20 +38,17 @@ foreach (['flags', 'registry', 'contacts', 'schema'] as $bad) {
     expect($held->acquisitionAttempt()?->claimFunding() === null && $held->acquisitionAttempt()?->sealFunding() === null, 'No finance grant evidence');
     same($payload, $held->payload, 'Refusal preserves frozen contact payload');
     if ($bad !== 'schema') {
-        commerceReject(fn () => $held->fresh()->update(['state' => 'queued', 'safe_code' => null]));
+        commerceReject(fn () => Operations::apply($held->fresh(), OperationEvent::Release, ['safe_code' => null]));
         $recovered = ContactRecovery::replace($user, $held->id, 'Owner revalidated contact details');
         same('queued', $recovered->state, 'Only audited recovery releases contact hold');
-        $audit = $recovered->policy['contact_readmissions'];
-        $recovered->update(['policy' => $recovered->policy + ['finance_note' => 'preserved']]);
-        same($audit, $recovered->fresh()->policy['contact_readmissions'], 'Finance policy merge retains contact audit');
+        $audit = ContactRecovery::readmissions($recovered); same(1, count($audit), 'One audited readmission');
+        Operations::apply($recovered, OperationEvent::Note, ['policy' => $recovered->policy + ['finance_note' => 'preserved']]);
+        same($audit, ContactRecovery::readmissions($recovered), 'Finance policy merge retains contact audit');
         // Both independent model callbacks must fire: contacts then immutable finance evidence.
-        commerceReject(fn () => $recovered->fresh()->update(['payload' => array_replace($recovered->payload, ['contacts' => []])]));
+        commerceReject(fn () => Operations::apply($recovered->fresh(), OperationEvent::Note, ['payload' => array_replace($recovered->payload, ['contacts' => []])]));
         $result = $engine->execute($recovered->id);
-        same($audit, $result->policy['contact_readmissions'], 'Claim/seal/finish retain contact audit');
-        foreach ([[], ['contact_readmissions' => []], ['contact_readmissions' => [['reason' => 'rewritten']]],
-            ['contact_readmissions' => array_fill(0, 11, [])]] as $change) {
-            commerceReject(fn () => $result->fresh()->update(['policy' => array_replace(array_diff_key($result->policy, ['contact_readmissions' => true]), $change)]));
-        }
+        same($audit, ContactRecovery::readmissions($result), 'Claim/seal/finish retain contact audit');
+        same(false, DB::transaction(fn () => OperationWriter::at(new DateTimeImmutable)->recordContact($result->id, 'contact_readmission', ['reason' => 'rewritten'], 'contact_readmission:1')), 'A recorded readmission is never rewritten');
     }
 }
 expect($holdLevels !== [] && array_unique($holdLevels) === [1], 'Contact hold owns a fresh transaction after refused claim commits');
@@ -113,12 +111,10 @@ foreach ([['funding' => ['claim' => null]],
     }
 }
 $closed = ContactRecovery::closeUnsent($staff, $management->id, 'Close the proven unsent contact change');
-$audit = $closed->policy['contact_disposition'];
-$closed->update(['policy' => $closed->policy + ['finance_note' => 'retained']]);
-same($audit, $closed->fresh()->policy['contact_disposition'], 'Policy merge retains disposition');
-foreach ([[], ['contact_disposition' => null], ['contact_disposition' => ['reason' => 'rewritten']]] as $change) {
-    commerceReject(fn () => $closed->fresh()->update(['policy' => $change]));
-}
+$audit = ContactRecovery::disposition($closed); same('Close the proven unsent contact change', $audit['reason'] ?? null, 'Disposition audited');
+Operations::apply($closed, OperationEvent::Note, ['policy' => ($closed->policy ?? []) + ['finance_note' => 'retained']]);
+same($audit, ContactRecovery::disposition($closed), 'Policy merge retains disposition');
+same(false, DB::transaction(fn () => OperationWriter::at(new DateTimeImmutable)->recordContact($closed->id, 'contact_disposition', ['reason' => 'rewritten'], 'contact_disposition')), 'A recorded disposition is never rewritten');
 same(0, DB::transactionLevel(), 'Integration leaves no transaction');
 echo "Contact readiness, finance refusal matrix, independent guards and policy audit integration passed\n";
 $nativeSuccessful = true;

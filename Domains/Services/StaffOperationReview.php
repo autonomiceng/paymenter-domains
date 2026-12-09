@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, ProfileAttempt, PurchaseFinalAnswer};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, ProfileAttempt, PurchaseFinalAnswer, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -142,7 +142,7 @@ final class StaffOperationReview
             ...($this->action==='recheck'&&$phase==='read_finished'&&in_array($op->action,['register','transfer','renew'],true)?['check'=>$op->policy['status_check']??['outcome'=>'unavailable']]:[]),
             // A change's check keeps its result, so History says what the registrar showed.
             ...($this->action==='recheck'&&$phase==='read_finished'&&isset($op->policy['management'])?['management_check'=>['outcome'=>match($op->state){'succeeded'=>'confirmed','rejected'=>'failed',default=>'unconfirmed'}]]:[]),...($failure?['safe_code'=>OperationFailure::code($failure)]:[])];
-        $op->update(['policy'=>[...($op->policy??[]),'staff_actions'=>$history]]);
+        Operations::apply($op, OperationEvent::Note, ['policy'=>[...($op->policy??[]),'staff_actions'=>$history]]);
         if($phase==='completed'){StaffOperationNotices::completed($op,$d,end($history));}
     }
     public function local(\Closure $write): mixed

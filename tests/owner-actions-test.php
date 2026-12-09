@@ -61,7 +61,7 @@ foreach([0,1]as$i){
     same(false,$after->payload['privacy'],'Setup without privacy preserves the stored choice');
     same($exact,$after->payload['epp'],'Setup preserves code');same($before->policy['paid_at'],$after->policy['paid_at'],'Setup preserves paid clock');
     same($before->payload['contacts'],$after->payload['contacts'],'Setup preserves contacts');same($before->funding,$after->funding,'Setup grants no funding');
-    commerceReject(fn()=>$after->update(['payload'=>[...$after->payload,'privacy'=>!$after->payload['privacy']]]));
+    commerceReject(fn()=>operationWrite($after->fresh(),['payload'=>[...$after->payload,'privacy'=>!$after->payload['privacy']]]));
     commerceReject(fn()=>$setup->save($user,$d->id,['nameservers'=>['ns3.example.com','ns4.example.com'],'privacy'=>false]));
     $r=$req($d,'code',['transfer_code'=>'replacement']);$action->code($r,$d->id);same('replacement',$op->fresh()->payload['epp'],'Setup freeze permits separate code correction');
     $clock->instant=$now->modify('+30 days');$dto=$owners->present($d->fresh());expect(!$dto->transfer['open'],'Exact UTC cutoff closes entry');

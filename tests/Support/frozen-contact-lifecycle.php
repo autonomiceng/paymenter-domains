@@ -26,9 +26,9 @@ foreach([false,true]as$invalid){
         contactReject(fn()=>ContactSetup::requireReady($after));
         $fixed=ContactRecovery::replace($user,$row->id,'Owner corrected native account phone');
         ContactSetup::requireReady($fixed);
-        same(['queued',null,'contact_details_required','Owner corrected native account phone'],[$fixed->state,$fixed->safe_code,$fixed->policy['contact_readmissions'][0]['previous_code'],$fixed->policy['contact_readmissions'][0]['reason']],'Audited refresh records its hold and returns registration to the queue');
+        same(['queued',null,'contact_details_required','Owner corrected native account phone'],[$fixed->state,$fixed->safe_code,\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($fixed)[0]['previous_code'],\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($fixed)[0]['reason']],'Audited refresh records its hold and returns registration to the queue');
         same('+1.2065550100',$fixed->payload['contacts']['registrant']['phone'],'Audited readmission is the only route to fresh native contacts');
-        same($user->id,$fixed->policy['contact_readmissions'][0]['actor_id'],'Contact refresh records owner authority');
+        same($user->id,\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($fixed)[0]['actor_id'],'Contact refresh records owner authority');
         foreach(['registry','registry_schema']as$key){same($snapshot[$key]??null,$fixed->payload[$key]??null,'Contact readmission preserves other desired inputs');}
     }else{
         ContactSetup::requireReady($after);same($before,$after->getRawOriginal(),'Valid frozen setup never gains a hold from an invalid account edit');

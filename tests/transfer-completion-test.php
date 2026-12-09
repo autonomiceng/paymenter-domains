@@ -251,7 +251,7 @@ commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\RefundProof:
 commerceReject(fn()=>$inputs->submitCode(tap(\Illuminate\Http\Request::create('/transfer','POST',['transfer_code'=>'Changed']),fn($q)=>$q->setUserResolver(fn()=>$user)),$r->id));
 $engine->execute($r->id);same($writes,$state->calls,'Settlement never replays awaiting_code or another purchase');
 commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
-commerceReject(fn()=>$r->update(['policy'=>[...$r->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));
+commerceReject(fn()=>operationWrite($r->fresh(),['policy'=>[...$r->policy,'enom_answer'=>[...$final,'actor_id'=>0]]]));
 // The same finality proof uses the existing original-receipt port, including recovery after a lost refund reply.
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Transfer receipt fixture','type'=>'gateway','enabled'=>true]);

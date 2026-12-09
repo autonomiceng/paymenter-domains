@@ -39,7 +39,7 @@ $retirement->retire($staffOp->domain_id,$staff,$ticket($staffOp),str_repeat('ðŸ¦
 same(null,$staffOp->domain->fresh()->reservation_name,'Staff action releases unpaid name');same('cancelled',App\Models\Invoice::find($staffOp->invoice_id)->status,'Staff action closes sole pending debt');
 $audit=$staffOp->fresh()->policy['unpaid_retirement'];same($staff->id,$audit['actor_id'],'Staff audit actor');same(str_repeat('ðŸ¦¦',500),$audit['reason'],'Staff audit reason');same($prior->state,$audit['before']['operation'],'Staff audit prior state');
 commerceReject(fn()=>$retirement->retire($staffOp->domain_id,$staff,$key,'Replay cannot retire again'));
-commerceReject(fn()=>$staffOp->fresh()->update(['policy'=>array_diff_key($staffOp->fresh()->policy,['unpaid_retirement'=>true])]));
+commerceReject(fn()=>operationWrite($staffOp->fresh(),['policy'=>array_diff_key($staffOp->fresh()->policy,['unpaid_retirement'=>true])]));
 // Released names stay released after money arrives; terminal work remains nonspendable.
 App\Models\InvoiceTransaction::create(['invoice_id'=>$staffOp->invoice_id,'amount'=>'1.00','fee'=>'0.00','status'=>'processing']);
 $retirement->inspect($staffOp->domain_id);same('rejected',$staffOp->fresh()->state,'Late money never reopens work');same(null,$staffOp->domain->fresh()->reservation_name,'Late money never steals back a reservation');

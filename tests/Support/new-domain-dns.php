@@ -81,7 +81,7 @@ if($binding->registrarKey==='enom'){
 $equal=$binding->registrarKey==='enom'?$new('template-equal.example.com'):$nsNew(placeholderComFixtureName('template-equal-placeholder.com'));
 (new OwnerSetup($clock,$ports))->save($user,$equal->domain_id,['nameservers'=>$template->nameservers,'privacy'=>false]);
 same(['source'=>'customer'],$equal->fresh()->payload['nameservers_origin']??null,'An explicit choice equal to the old default is still a customer choice');
-commerceReject(fn()=>$equal->fresh()->update(['payload'=>[...$equal->fresh()->payload,'nameservers_origin'=>$origin]]));
+commerceReject(fn()=>operationWrite($equal->fresh(),['payload'=>[...$equal->fresh()->payload,'nameservers_origin'=>$origin]]));
 $op=$binding->registrarKey==='enom'?$new('template-blank.example.com'):$nsNew(placeholderComFixtureName('template-blank-placeholder.com'));
 siteDnsFixture(null);
 same(true,$owners->present($op->domain)->setup['defaults'],'Clearing the site template preserves the captured Finish setup default');

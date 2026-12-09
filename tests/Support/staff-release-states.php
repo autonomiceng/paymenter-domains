@@ -57,7 +57,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
         'account_fingerprint'=>$row->account_fingerprint,'authority_generation'=>$row->authority_generation,'action'=>'contacts',
         'term'=>1,'currency'=>'USD','amount'=>'0.00','funding_basis'=>'non_billable_management','state'=>'uncertain','operation_key'=>$row->operation_key.'-peer']);}
     if($fault==='contact-owner'){DB::table('services')->where('id',$row->service_id)->update(['user_id'=>$staff->id]);}
-    if($fault==='contact-limit'){\Paymenter\Extensions\Servers\Domains\Services\ContactSetup::recoveryWrite(fn()=>$row->update(['policy'=>[...$row->policy,'contact_readmissions'=>array_fill(0,10,['at'=>$clock->now()->format(DATE_ATOM)])]]));}
+    if($fault==='contact-limit'){DB::transaction(fn()=>array_map(fn($n)=>\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at($clock->now())->recordContact($row->id,'contact_readmission',['at'=>$clock->now()->format(DATE_ATOM)],'contact_readmission:'.$n),range(1,10)));}
     if($fault==='contact-authority'){DB::table('domains_domains')->where('id',$row->domain_id)->update(['billing_managed'=>false]);}
     if($fault==='contact-cutoff'){$clock->instant=\Paymenter\Extensions\Servers\Domains\Services\TransferInputs::deadline($row,$clock->now());$row->payload=[...$row->payload,'epp'=>null];DB::table('domains_operations')->where('id',$row->id)->update(['payload'=>$row->getAttributes()['payload']]);}
     if($fault==='cancel'){App\Models\ServiceCancellation::create(['service_id'=>$row->service_id,'type'=>'immediate','reason'=>'Customer cancels current service']);}

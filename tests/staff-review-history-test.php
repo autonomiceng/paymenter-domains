@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\Vi
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\{ListOperations,ViewOperation};
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\RelationManagers\RequestsRelationManager;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Labels,RequestFacts,Staff,StaffReviewHistory};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent,Operations};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\OwnedDomainController;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
@@ -109,7 +110,7 @@ foreach (['ds_add', 'ds_delete'] as $action) {
     same(Labels::requestStatus($ds)['label'], $holdingEvents()[$endedKey]['event'], 'A rejected DS change keeps its state: '.$action);
 }
 restoreAcquisitionFixture($base);
-$first=$new(placeholderComFixtureName('staff-history-first-hold-placeholder.com'));$first->update(['state'=>'held','safe_code'=>'processing']);$first->update(['safe_code'=>'funding']);Auth::setUser($staff);
+$first=$new(placeholderComFixtureName('staff-history-first-hold-placeholder.com'));Operations::apply($first,OperationEvent::Hold,['safe_code'=>'processing']);Operations::apply($first,OperationEvent::Note,['safe_code'=>'funding']);Auth::setUser($staff);
 same(['Request created','Put on hold'],array_column(StaffReviewHistory::timeline($first->fresh(),[]),'event'),'A system hold shows once');
 expect(!isset($first->fresh()->policy['staff_actions']),'A system hold stays out of the capped staff history');
 // Redacted/missing fields are never recovered by joining the retained actor ID or other evidence.

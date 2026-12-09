@@ -2,6 +2,8 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use App\Enums\InvoiceTransactionStatus;
 use App\Models\{Credit,Invoice,InvoiceTransaction};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
@@ -98,7 +100,7 @@ final class ReceiptReturns
         if(!$allocations){return false;}
         $plan=['amount'=>PricingRule::decimal($minor),'currency'=>'USD','payments'=>$payments,'to'=>'original_payment',
             'allocations'=>$allocations,'bridge_minor'=>0,'credit_id'=>null,'at'=>$now->format(DATE_ATOM)];
-        $op->update(['funding'=>[...($op->funding??[]),'late_credits'=>[...($op->funding['late_credits']??[]),$plan]]]);
+        Operations::apply($op, OperationEvent::Note, ['funding'=>[...($op->funding??[]),'late_credits'=>[...($op->funding['late_credits']??[]),$plan]]]);
         if($reserved){self::requireLedger($op,$l);}
         return true;
     }
@@ -111,7 +113,7 @@ final class ReceiptReturns
         if(isset($f['refund'])){
             $f['late_credits']=[...($f['late_credits']??[]),array_intersect_key($plan,array_flip(['payments','amount','currency','to','allocations','bridge_minor','credit_id','at']))];
         }else{$f['refund']=$plan;}
-        $op->update(['funding'=>$f]);
+        Operations::apply($op, OperationEvent::Note, ['funding'=>$f]);
     }
 
     public static function lineDebt(Operation $op): int
@@ -462,7 +464,7 @@ final class ReceiptReturns
                         $credit=$l['credit']??new Credit(['user_id'=>$l['user']->id,'currency_code'=>'USD','amount'=>'0.00']);
                         if($minor>0){$credit->amount=PricingRule::decimal(PricingRule::minor($credit->amount)+$minor);$credit->save();
                             InvoiceMoney::transfer($op,$l,'void:'.hash('sha256',$a['key']),-$minor,$credit,[$a['transaction_id']=>$minor]);}
-                        $op->update(['funding'=>[...$op->funding,'released'=>[...($op->funding['released']??[]),$a['key']=>['credit_minor'=>$minor,'credit_id'=>$credit->id,'at'=>$now->format(DATE_ATOM)]]]]);
+                        Operations::apply($op, OperationEvent::Note, ['funding'=>[...$op->funding,'released'=>[...($op->funding['released']??[]),$a['key']=>['credit_minor'=>$minor,'credit_id'=>$credit->id,'at'=>$now->format(DATE_ATOM)]]]]);
                         return $minor;
                     });
                     if($r->outcome===MoneyOutcome::Deferred){$deferred=true;break;}

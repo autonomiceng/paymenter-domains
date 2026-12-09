@@ -206,7 +206,7 @@ $case('released receipt coverage',function()use($make,$pending,$void,$poll,$obse
     $equal($minor,ReceiptReversals::forInvoice(Invoice::findOrFail($op->invoice_id))[0]['domains_credited_minor'],'Staff reversal attributes actual credit to its receipt');
     $equal(null,OperationActions::refundPending($saved,'guard_refused'),'Finished release offers no retry');
     $equal(['pending','$'.PricingRule::decimal($minor)],$present($saved),'Presenter uses actual partial coverage');
-    $refused=false;try{$saved->update(['funding'=>[...$saved->funding,'released'=>[$a['key']=>[...$r,'credit_minor'=>0]]]]);}catch(DomainException){$refused=true;}
+    $refused=false;try{\Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($saved->fresh(),\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note,['funding'=>[...$saved->funding,'released'=>[$a['key']=>[...$r,'credit_minor'=>0]]]]);}catch(DomainException){$refused=true;}
     $check($refused,'Released credit cannot be edited');$poll($op);$poll($op);$equal($before+$minor,$balance(),'Release replay adds no credit');
     $equal(0,$locked($op,fn($l)=>InvoiceMoney::held(InvoiceMoney::load($l,$op->invoice_id))),'Projection counts released credit once');
 });

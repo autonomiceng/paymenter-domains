@@ -73,7 +73,7 @@ foreach(['register','transfer'] as $kind){
     $after=$op->fresh();same($kind==='transfer'?['held','transfer_setup_review_required']:['queued',null],[$after->state,$after->safe_code],'Design recovery state: '.$kind);
     same('+1.2025550100',$after->payload['contacts']['registrant']['phone'],'Recollect owner, never staff contacts');
     same(false,$after->payload['setup_required'],'Recollected contacts are ready');
-    same([$staff->id,$user->id,'Use updated account details','contact_details_required'],array_values(array_intersect_key($after->policy['contact_readmissions'][0],array_flip(['actor_id','owner_id','reason','previous_code']))),'Bound contact audit');
+    same([$staff->id,$user->id,'Use updated account details','contact_details_required'],array_values(array_intersect_key(\Paymenter\Extensions\Servers\Domains\Services\ContactRecovery::readmissions($after)[0],array_flip(['actor_id','owner_id','reason','previous_code']))),'Bound contact audit');
     same(['release'],array_column($after->policy['staff_actions'],'action'),'Staff review audit records recovery');
     $history=StaffReviewHistory::rows($after);
     same('Contact details updated',$history[0]['event'],'History names the actual recovery');

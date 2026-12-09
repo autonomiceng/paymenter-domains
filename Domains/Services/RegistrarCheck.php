@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence,Evidence,RequestContext};
 use Paymenter\Extensions\Servers\Domains\{Models\Account, Models\Domain, Models\Operation, Presentation\StaffTime};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseReadOutcome, ReadToken, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, PurchaseReadOutcome, ReadToken, Operations, OperationEvent};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Accounts;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\{RenewalAttempt, RenewalCompletion};
 /** One bounded read result, shared by background work, staff feedback and customer notices. */
@@ -37,7 +37,7 @@ final class RegistrarCheck
     {
         $this->identity=RegistrarAnswers::identity($op);
         $this->prior = ($op->policy['status_check']['attempt_identity'] ?? null) === $this->identity ? $op->policy['status_check'] : [];
-        $this->order=self::nextOrder($op);$op->update(['policy'=>[...($op->policy ?? []),'status_check_order'=>$this->order]]);
+        $this->order=self::nextOrder($op);Operations::apply($op, OperationEvent::Note, ['policy'=>[...($op->policy ?? []),'status_check_order'=>$this->order]]);
     }
     private static function nextOrder(Operation $op): int { return max(0,(int)($op->policy['status_check_order']??0))+1; }
     /** Observations do not grant completion, payment return or another send. */
@@ -141,7 +141,7 @@ final class RegistrarCheck
 
     private static function saveResult(Operation $op, array $result, array $changes = []): void
     {
-        $op->update(['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => $result]]);
+        Operations::apply($op, OperationEvent::Note, ['policy' => [...($op->policy ?? []), ...$changes, 'status_check' => $result]]);
     }
     /** A lost reply that no accepted order history covers or will cover after the listing delay. */
     public static function lostReply(Operation $op, AttemptEvidence $attempt, \DateTimeImmutable $now): bool

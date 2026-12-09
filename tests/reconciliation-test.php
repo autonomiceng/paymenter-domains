@@ -38,7 +38,7 @@ same('paid', App\Models\Invoice::find($op->invoice_id)->status, 'Invoice untouch
 same(true, $result->policy['reconciliation']['staff_alert'], 'Corrections/changed cost alert staff');
 same('authorization_required', ($result->acquisitionAttempt()?->attempt() ?? [])['corrections']['nameservers']['state'], 'No implicit management write');
 $before = $observation->calls; $reconcile->run($op->id); same($before, $observation->calls, 'Completed operation repeats without provider calls');
-commerceReject(fn () => $result->update(['cost' => [...$result->cost, 'actual' => ['amount' => '0.00', 'currency' => 'USD']]]));
+commerceReject(fn () => operationWrite($result->fresh(), ['cost' => [...$result->cost, 'actual' => ['amount' => '0.00', 'currency' => 'USD']]]));
 foreach (['zero', 'multiple', 'term'] as $fault) {
     [$op] = $prepare(reservedFixtureName('unresolved-'.$fault.'.example.com')); $observation->fault = $fault;
     $result = $reconcile->run($op->id); same('pending', $result->state, 'Missing/ambiguous/wrong-term evidence stays pending');

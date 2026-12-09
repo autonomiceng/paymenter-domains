@@ -3,6 +3,8 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Renewal\Cycle;
 
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use App\Models\{BillingAgreement, Gateway, Invoice, InvoiceItem, InvoiceTransaction, Service, ServiceCancellation};
 use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
@@ -21,7 +23,7 @@ final readonly class AutoPayAuthorization implements RenewalAuthority
     {
         if (array_key_exists('renewal_auto_pay', $op->policy)) { throw new \LogicException('Renewal collection permission is frozen.'); }
         $permission = $scheduled ? $this->permission($op,$invoice,$l,true) : null;
-        $op->update(['policy'=>[...$op->policy,'renewal_auto_pay'=>$permission]]);
+        Operations::apply($op, OperationEvent::Note, ['policy'=>[...$op->policy,'renewal_auto_pay'=>$permission]]);
         if ($permission !== null) {
             DB::afterCommit(static function () use ($invoice, $permission): void {
                 try {

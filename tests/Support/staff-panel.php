@@ -103,7 +103,7 @@ function staffData(bool $ordinaryCompleted = false): array
         $op=Operation::create([...($i===1?$b:$a),'domain_id'=>$domain->id,'service_id'=>$domain->service_id,'authority_generation'=>1,
             'operation_key'=>'private-operation-'.$i,'action'=>'transfer','currency'=>'USD','amount'=>'18.00','state'=>$i===1?'succeeded':'pending',
             'safe_code'=>$i===1?null:'transfer_needs_action','payload'=>['epp'=>'PRIVATE-EPP','contacts'=>['email'=>'PRIVATE-CONTACT']],
-            'policy'=>$ordinaryCompleted&&$i===1 ? [] : ['provider_message'=>'PRIVATE-PROVIDER-MESSAGE','contact_readmissions'=>[['reason'=>'PRIVATE-REASON']]],
+            'policy'=>$ordinaryCompleted&&$i===1 ? [] : ['provider_message'=>'PRIVATE-PROVIDER-MESSAGE'],
             'cost'=>['estimated'=>'827.43','actual'=>['amount'=>'839.47','currency'=>'USD'],'currency'=>'USD'], 'funding'=>[]]);
         if (!$ordinaryCompleted || $i !== 1) {
             fixturePurchaseAttempt($op, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown(['execution'=>null,'corrections'=>['contacts'=>true]]));

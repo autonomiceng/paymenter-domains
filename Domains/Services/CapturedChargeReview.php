@@ -14,7 +14,6 @@ use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 final class CapturedChargeReview
 {
     private static ?int $writing=null;
-    private static ?int $completing=null;
     private const KEYS=['captured_charge_reads','captured_charge_observations','captured_charge_approval'];
     public static function hasProof(Operation $op):bool
     {try{return $op->action==='renew'&&$op->registrar_key==='enom'&&$op->term>1&&in_array($op->safe_code,['actual_charge_changed','actual_cost_overrun'],true)&&RenewalAttempt::of($op)->readProof()!==null;}catch(\PDOException $e){throw $e;}catch(\Throwable){return false;}}
@@ -23,13 +22,11 @@ final class CapturedChargeReview
         $old=$op->getOriginal('policy')??[];$new=$op->policy??[];
         foreach(self::KEYS as$key){if(($old[$key]??null)!==($new[$key]??null)&&self::$writing!==spl_object_id($op)){throw new \DomainException('Captured charge review evidence is protected.');}}
     }
-    public static function completionAllowed(Operation $op):bool
-    {return self::$completing===spl_object_id($op);}
     private static function save(Operation $op,array $attributes,OperationEvent $event=OperationEvent::Note):void
     {
         if(self::$writing!==null||DB::transactionLevel()!==1){throw new \LogicException('Captured charge review requires the outer locked transaction.');}
-        self::$writing=spl_object_id($op);self::$completing=$event===OperationEvent::Done?self::$writing:null;
-        try{Operations::apply($op,$event,$attributes);}finally{self::$writing=self::$completing=null;}
+        self::$writing=spl_object_id($op);
+        try{Operations::apply($op,$event,$attributes);}finally{self::$writing=null;}
     }
     /** The reviewed attempt: its sealed rows with the captured proof, and the recorded cost. */
     private static function identity(Operation $op):string

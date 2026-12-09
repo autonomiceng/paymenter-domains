@@ -152,6 +152,6 @@ same([$start->getTimestamp(), 0, null], [$sealedAt?->getTimestamp(), $sealedAt?-
     'Support details retain the UTC seal time despite an unreadable observation and leave a missing seal unrecorded');
 
 // The sealed attempt row freezes the renewal's desired state without any attempt JSON.
-try { Operation::findOrFail($open)->update(['payload' => ['changed' => true]]); throw new RuntimeException('payload changed after the seal'); }
+try { \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply(Operation::findOrFail($open), \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, ['payload' => ['changed' => true]]); throw new RuntimeException('payload changed after the seal'); }
 catch (DomainException $e) { same('Sealed desired state is frozen.', $e->getMessage(), 'A sealed renewal keeps its payload'); }
 echo "Renewal attempt reader passed.\n"; $nativeSuccessful = true;

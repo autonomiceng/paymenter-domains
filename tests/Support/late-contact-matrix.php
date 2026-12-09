@@ -61,9 +61,8 @@ foreach([$user,$staff]as$actor){
         $result=ContactRecovery::replace($actor,$row->id,'Reviewed late owner contact correction');
         same('held',$result->state,'Late contact recovery stays held: '.$case);
         same('transfer_setup_review_required',$result->safe_code,'Explicit staff review gate: '.$case);
-        $policyBefore=$before->policy;$policyAfter=$result->policy;unset($policyBefore['contact_readmissions'],$policyAfter['contact_readmissions']);
-        same($policyBefore,$policyAfter,'Only contact audit changes policy: '.$case);
-        $audit=$result->policy['contact_readmissions'];same(1,count($audit),'One readmission audit: '.$case);
+        same($before->policy,$result->policy,'Contact recovery leaves policy unchanged: '.$case);
+        $audit=ContactRecovery::readmissions($result);same(1,count($audit),'One readmission audit: '.$case);
         same([$actor->id,$user->id,'Reviewed late owner contact correction'],[$audit[0]['actor_id'],$audit[0]['owner_id'],$audit[0]['reason']],'Owner/staff readmission attribution: '.$case);
         foreach(['epp','registry','registry_schema','nameservers','privacy']as$key){same($before->payload[$key]??null,$result->payload[$key]??null,'Frozen independent input: '.$key);}
         same(false,$result->payload['setup_required'],'Corrected snapshot ready for review');
@@ -93,9 +92,9 @@ same('transfer_setup_review_required',$corrected->safe_code,'On-time prepayment 
 require __DIR__.'/late-contact-replay.php';
 Queue::assertNothingPushed();Queue::swap($realQueue);
 $setTime($now);
-commerceReject(fn()=>$row->fresh()->update(['policy'=>[...$row->fresh()->policy,'code_saved_at'=>$now->modify('+1 second')->format(DATE_ATOM)]]));
+commerceReject(fn()=>operationWrite($row->fresh(),['policy'=>[...$row->fresh()->policy,'code_saved_at'=>$now->modify('+1 second')->format(DATE_ATOM)]]));
 $stampBefore=$row->fresh()->getRawOriginal();$without=$row->fresh()->policy;unset($without['code_saved_at']);
-commerceReject(fn()=>$row->fresh()->update(['policy'=>$without]));
+commerceReject(fn()=>operationWrite($row->fresh(),['policy'=>$without]));
 DB::table('domains_operations')->where('id',$row->id)->update(['policy'=>Illuminate\Support\Facades\Crypt::encryptString(json_encode($without))]);
-commerceReject(fn()=>$row->fresh()->update(['policy'=>[...$without,'code_saved_at'=>null]]));
+commerceReject(fn()=>operationWrite($row->fresh(),['policy'=>[...$without,'code_saved_at'=>null]]));
 DB::table('domains_operations')->where('id',$row->id)->update($stampBefore);

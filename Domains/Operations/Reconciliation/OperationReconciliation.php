@@ -219,13 +219,13 @@ final class OperationReconciliation
                 $expired=TransferPolling::expired($op,$this->clock->now()->getTimestamp());
                 $policy['reconciliation']['reason']=$expired?'transfer_deadline_passed':'transfer_pending';
                 $policy['reconciliation']['staff_alert']=$expired;
-                $op->update(['policy'=>$policy]);return $op;
+                Operations::apply($op, OperationEvent::Note, ['policy'=>$policy]);return $op;
             }
             if (!$observation->proof) {
                 $policy['reconciliation']['reason'] = $op->action==='transfer' ? ($observation->chargeAnomaly?'transfer_charge_unexpected':($transfer===TransferStatus::Unknown?'transfer_status_unavailable':'transfer_completion_unconfirmed'))
                     : ($policy['reconciliation']['polls'] >= self::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved');
                 // A transfer read without proof waits for staff.
-                if ($op->action === 'transfer') { Operations::apply($op, OperationEvent::Review, ['policy' => $policy]); } else { $op->update(['policy' => $policy]); }
+                if ($op->action === 'transfer') { Operations::apply($op, OperationEvent::Review, ['policy' => $policy]); } else { Operations::apply($op, OperationEvent::Note, ['policy' => $policy]); }
                 return $op;
             }
             AcquisitionSettlement::complete($op, $domain, $funding, $read, $observation, $policy, $this->attempts, $this->clock->now());
@@ -251,7 +251,7 @@ final class OperationReconciliation
             if(TransferPolling::applies($op)){$policy['reconciliation']['manual_check']=true;$policy['reconciliation']['manual_resumption']=$resumption;$policy['reconciliation']['next_at']=0;}
             else{$policy['reconciliation_resumptions']=[...$history,$resumption];}
             $policy['reconciliation']['polls'] = 0; $policy['reconciliation']['reason'] = 'resumed';
-            $op->update(['policy' => $policy]); RegistrarCheck::resumed($op, $this->clock->now()->getTimestamp()); $review?->record($l); return $op;
+            Operations::apply($op, OperationEvent::Note, ['policy' => $policy]); RegistrarCheck::resumed($op, $this->clock->now()->getTimestamp()); $review?->record($l); return $op;
         }, $review?->actorId);
     }
     /** Preserve transfer pacing once a provider exchange started. */
@@ -270,7 +270,7 @@ final class OperationReconciliation
             if($ordinary||$overdue&&in_array($r['reason']??null,['transfer_deadline_passed','resumed'],true)){
                 $p['reconciliation']['staff_alert']=$overdue;$p['reconciliation']['reason']=$overdue?'transfer_deadline_passed':'transfer_read_deferred';
             }
-            $op->update(['policy'=>$p]);return $op; // Preserve an existing anomaly or old-registrar action notice.
+            Operations::apply($op, OperationEvent::Note, ['policy'=>$p]);return $op; // Preserve an existing anomaly or old-registrar action notice.
         });
     }
     private function reading(Operation $op): bool
@@ -284,7 +284,7 @@ final class OperationReconciliation
         if (!$this->eligible($op) || AcquisitionRead::stamp($op, $domain) !== $stamp) { return false; }
         if ($this->attempts->ownsRead($token)) { return true; }
         if ($scan && $this->attempts->ownsRead($token, allowExpired: true)) {
-            $op->update(['policy' => [...$op->policy, 'history_scan' => $scan->saved()]]);
+            Operations::apply($op, OperationEvent::Note, ['policy' => [...$op->policy, 'history_scan' => $scan->saved()]]);
         }
         return false;
     }

@@ -119,7 +119,7 @@ expect(TransferRejections::proved($op,$op->domain),'Saved finality reconstructs 
 commerceReject(fn()=>$settings->run($review($op),$answer($op),$clock->now()));
 same(null,$refunds->creditRejected($op->id),'Recovery never returns a second payment');
 commerceReject(fn()=>RefundProof::requireUnsent($op,$op->domain));
-commerceReject(fn()=>$op->fresh()->update(['policy'=>[...($op->policy ?? []), 'enom_answer'=>[...$settlement, 'actor_id'=>0]]]));
+commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>[...($op->policy ?? []), 'enom_answer'=>[...$settlement, 'actor_id'=>0]]]));
 $writes=$state->calls;$engine->execute($op->id);same($writes,$state->calls,'Closure never repeats transferDomain');
 // The answer can close a charged transfer before or after an expired check finishes.
 RuntimeSchema::install();

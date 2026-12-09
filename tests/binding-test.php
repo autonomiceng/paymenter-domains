@@ -116,7 +116,7 @@ $reject(static fn () => $domain->update(['user_id' => 2])); $domain->refresh();
 $op = Operation::create(['domain_id' => $domain->id, 'service_id' => 1, 'authority_generation' => 1,
     'server_id' => 1, 'registrar_key' => 'enom', 'account_fingerprint' => $b->fingerprint,
     'operation_key' => 'binding:operation', 'action' => 'register', 'state' => 'queued', 'currency' => 'USD']);
-$reject(static fn () => $op->update(['authority_generation' => 2])); $op->refresh();
+$reject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($op->fresh(), \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note, ['authority_generation' => 2])); $op->refresh();
 $reject(static fn () => Operation::create(array_replace($op->getAttributes(), ['id' => 2, 'operation_key' => 'invalid:generation', 'authority_generation' => null])));
 DB::table('domains_domains')->where('id', $domain->id)->update(['authority_generation' => 0]); // retained/corrupt fixture
 $reject(static fn () => Operation::create(array_replace($op->getAttributes(), ['id' => 2, 'operation_key' => 'invalid:zero', 'authority_generation' => 0])));

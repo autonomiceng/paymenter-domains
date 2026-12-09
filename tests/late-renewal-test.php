@@ -53,7 +53,7 @@ same(120000,PricingRule::units($op->policy['renewal']['cost_cap']['amount']),'Fr
 same(['expiry'=>'2027-10-18T12:00:00+00:00','deadline'=>'2027-11-12T12:00:00+00:00'],$op->policy['renewal']['late'],'Precise authenticated expiry and fresh deletion bound are frozen');
 $regular=$d->operations()->where('action','renew')->whereKeyNot($op->id)->firstOrFail();
 same(PricingRule::units($regular->policy['price']['annual_net'])+40000,PricingRule::units($op->policy['price']['annual_net']),'Invoice preserves regular dollar margin over current registrar cost');
-commerceReject(fn()=>$i->items()->firstOrFail()->update(['price'=>'1.00']));commerceReject(fn()=>$op->update(['policy'=>[]]));
+commerceReject(fn()=>$i->items()->firstOrFail()->update(['price'=>'1.00']));commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>[]]));
 $cycles->expireUnpaid($d->id);same('pending',$i->fresh()->status,'Late invoice stays open before its own deadline');
 $state->price='99.00';$state->calls=[];same($i->id,$lateBilling->invoice($d->id,$user,1)->id,'Repeated request returns frozen debt');same([],$state->calls,'Frozen invoice is not requoted');
 \App\Helpers\ExtensionHelper::addPayment($i,null,$op->amount);Cache::flush();[$engine,$writer]=$compose($b);$before=$state->writes;

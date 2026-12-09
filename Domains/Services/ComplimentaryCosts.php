@@ -25,7 +25,7 @@ final class ComplimentaryCosts
         if(!isset($op->policy['account_complimentary'])||WriteMoney::compare($cost->amount,self::cap($op,$usual))<=0){return;}
         $save=static function()use($op,$cost,$usual):void {
             $row=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();
-            $row->update(['policy'=>[...$row->policy,'complimentary_cost_review'=>['amount'=>$cost->amount,'usual'=>$usual]]]);
+            Operations::apply($row, OperationEvent::Note, ['policy'=>[...$row->policy,'complimentary_cost_review'=>['amount'=>$cost->amount,'usual'=>$usual]]]);
         };
         if(DB::transactionLevel()===0){DB::transaction($save);}else{$save();}
         throw new WriteHeld('registrar_price_increased',$cost);

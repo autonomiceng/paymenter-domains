@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
@@ -157,7 +158,7 @@ final readonly class DisputeRecoveries
             $hold=['dispute_id'=>$id,'increment'=>$increment,'payment_id'=>$receiptId,'lost_minor'=>(int)$entry['amount_minor'],'owed_minor'=>$amount,
                 'removed_minor'=>$removed,'remainder_minor'=>$amount-$removed,'credit_id'=>$credit?->id,'at'=>$now->format(DATE_ATOM)];
             InvoiceMoney::transfer($peer,$l,'recovery:'.self::key((string)$increment,$id),$removed,$credit,[$receiptId=>$removed]);
-            $peer->update(['funding'=>[...$f,'dispute_holds'=>[...($f['dispute_holds']??[]),$hold]]]);
+            Operations::apply($peer, OperationEvent::Note, ['funding'=>[...$f,'dispute_holds'=>[...($f['dispute_holds']??[]),$hold]]]);
         }
         if($left>0){throw new \DomainException('Returned dispute shares need review.');}
         if($credit&&$unused!==PricingRule::minor($credit->amount)){$credit->update(['amount'=>PricingRule::decimal($unused)]);}

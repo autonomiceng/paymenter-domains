@@ -12,7 +12,7 @@ use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
 
 class Operation extends Model
 {
-    use GuardsOperation, HasAccountBinding, HasManagementAttempt;
+    use HasAccountBinding, HasManagementAttempt;
 
     /** Transaction-local capability evidence; never an attribute, relationship or persisted authority. */
     public ?Tld $catalogueTld = null;
@@ -211,6 +211,9 @@ class Operation extends Model
         };
         return $connection->transactionLevel() ? $write() : $connection->transaction($write);
     }
+
+    /** Operation rows are retained: no writer deletes one. Operations writes every other change. */
+    public function delete(): never { throw new \DomainException('Operation ledger rows are retained.'); }
 
     public function invoice() { return $this->belongsTo(\App\Models\Invoice::class); }
     public function domain() { return $this->belongsTo(Domain::class); }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionWindow,OperationAttempts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionWindow, OperationAttempts, OperationEvent, Operations};
 /** Read scheduling only. The sealed transfer's seven-day window never authorizes another purchase or a refund. */
 final class TransferPolling
 {
@@ -152,7 +152,7 @@ final class TransferPolling
         $p['reconciliation']=[...$r,'checks'=>$checks,'next_at'=>$final||$manual?$now+self::delay($checks):min($deadline,$now+self::delay($checks))];
         if ($overdue && !$final && !$manual) { $p['reconciliation']['next_at'] = $now + TransferFollowup::DAY; }
         if($final){$p['reconciliation']['final_check']='running';}
-        $op->update(['policy'=>$p]);
+        Operations::apply($op, OperationEvent::Note, ['policy'=>$p]);
     }
     /** No wire means no provider-poll backoff was earned. Keep the original FIFO position while capacity is absent. */
     public static function defer(array $policy,int $now,bool $noWire): array

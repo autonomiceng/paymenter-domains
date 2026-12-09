@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAttempt;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview;
+use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, RequestAlerts, StaffOperationReview};
 
 /**
- * The one writer of an operation's state, reason and revision, the one lease rule and the one owner of a worker's
- * claim and its expiry, which it reads from the attempt ledger. Callers hold the operation's locks. Saves still run the model's hooks.
+ * The one writer of operation rows: their state, reason and revision, every other column through Note, and the
+ * invariants each write keeps (OperationInvariants). Also the one lease rule and the one owner of a worker's claim and
+ * its expiry, which it reads from the attempt ledger. Callers hold the operation's locks.
  */
 final class Operations
 {
@@ -30,7 +31,10 @@ final class Operations
             || array_key_exists('transition_revision', $attributes)) {
             throw new \LogicException('An operation is issued waiting, ready or held.');
         }
-        return Operation::create($attributes);
+        $op = new Operation($attributes);
+        OperationInvariants::issue($op);
+        $op->save();
+        return $op;
     }
 
     /**
@@ -53,11 +57,24 @@ final class Operations
         if ($revise || $to !== $from || $event === OperationEvent::Claim || $event === OperationEvent::Reply) {
             $changes['transition_revision'] = (int) $op->getRawOriginal('transition_revision') + 1;
         }
-        if ($event === OperationEvent::Expire) {
-            // The reason records the ended lease unless the caller names its own; no reader decides by it.
-            return $op->update(['safe_code' => 'stale_claim', ...$changes, 'state' => $to]);
-        }
-        return $op->update([...$changes, 'state' => $to]);
+        // An expiry's reason records the ended lease unless the caller names its own; no reader decides by it.
+        $op->fill([...$changes, 'state' => $to]);
+        if ($event === OperationEvent::Expire && !array_key_exists('safe_code', $changes)) { $op->fill(['safe_code' => 'stale_claim']); }
+        return self::save($op);
+    }
+
+    /**
+     * Saves the filled changes after checking every invariant. A return to held is noted in the same save, an alert the
+     * result settles closes in the same transaction, and a staff notice is sent only after commit.
+     */
+    private static function save(Operation $op): bool
+    {
+        OperationInvariants::update($op);
+        if ($op->isDirty('state')) { StaffOperationReview::noteReturn($op); }
+        OperationInvariants::evidence($op);
+        if (!$op->save()) { return false; }
+        if ($op->wasChanged('state')) { ObligationAlerts::settle($op); RequestAlerts::changed($op); }
+        return true;
     }
 
     /** The stored state and revision still match the caller's model; read under the caller's lock. */
@@ -67,18 +84,6 @@ final class Operations
             ->when(DB::transactionLevel() > 0, fn ($q) => $q->lockForUpdate())->first(['state', 'transition_revision']);
         return $row !== null && $row->state === $op->getRawOriginal('state')
             && (int) $row->transition_revision === (int) $op->getRawOriginal('transition_revision');
-    }
-
-    /** Saving hook: a state change advances an acquisition's or renewal's revision by exactly one. */
-    public static function revise(Operation $op): void
-    {
-        if (!(AcquisitionAttempt::key($op->action) && $op->acquisitionAttempt()) && $op->action !== 'renew') { return; }
-        $next = (int) $op->getRawOriginal('transition_revision') + 1;
-        if ($op->isDirty('state')) {
-            $op->transition_revision = $next;
-        } elseif ($op->isDirty('transition_revision') && $op->transition_revision !== $next) {
-            throw new \DomainException('Operation revision must advance by one.');
-        }
     }
 
     /**
@@ -92,6 +97,17 @@ final class Operations
         }
         DB::table('domains_operations')->where('id', $operation->id)->update($changes);
         $operation->forceFill($changes)->syncOriginalAttributes(array_keys($changes));
+    }
+
+    /** The one writer of a contact profile request's profile identity: set once, by the caller holding the operation lock. */
+    public static function profile(Operation $op, string $hash): void
+    {
+        try {
+            if (Operation::whereKey($op->id)->whereNull('profile_fingerprint')->toBase()->update(['profile_fingerprint' => $hash]) !== 1) {
+                throw new \DomainException('Profile identity changed.');
+            }
+        } catch (\Illuminate\Database\QueryException) { throw new \DomainException('Contact profile is already assigned.'); }
+        $op->forceFill(['profile_fingerprint' => $hash])->syncOriginalAttribute('profile_fingerprint');
     }
 
     /** The one lease rule: a lease ends at its instant, and a missing lease has ended. */

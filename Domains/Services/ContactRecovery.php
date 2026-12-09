@@ -9,11 +9,27 @@ use App\Models\{Product, Server, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, PurchaseSendState, OperationEvent, Operations, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, OperationEvent, Operations, StepKey};
 
 /** Local contact-only recovery. Never sends, refunds, releases a name or reinterprets a provider result. */
 final class ContactRecovery
 {
+    private const READMISSION = 'contact_readmission';
+    private const DISPOSITION = 'contact_disposition';
+    private const READMISSION_LIMIT = 10;
+
+    /** Each audited contact readmission, oldest first. */
+    public static function readmissions(Operation $op, bool $lock = false): array
+    {
+        return DB::table(OperationSchema::EVIDENCE)->where(['operation_id' => $op->id, 'attempt_id' => null, 'kind' => self::READMISSION])
+            ->when($lock, fn ($q) => $q->lockForUpdate())->orderBy('id')->pluck('evidence')
+            ->map(static fn (string $row): array => OperationAttempts::decodeEvidence($row))->all();
+    }
+
+    /** The audited closure of a proven unsent contact change, if staff recorded one. */
+    public static function disposition(Operation $op): ?array
+    { return OperationAttempts::evidence((int) $op->id, null, self::DISPOSITION)['evidence'] ?? null; }
+
     /** Payment/engine hook only; failed validation preserves the exact encrypted desired state. */
     public static function hold(int $operationId): Operation
     {
@@ -93,19 +109,21 @@ final class ContactRecovery
             $payload=$op->payload??[];
             $payload['contacts'] = $contacts; $payload['setup_required'] = false; $payload['setup_fields'] = []; $payload['registry_supported'] = true;
             // The first worker will validate the corrected details and start its acquisition clock.
-            $correction = static function (\DateTimeImmutable $at) use ($op, $payload, $actor, $ownerId, $reason, $automatic, $contact, $saveAccount): array {
-                $policy = $op->policy ?? [];
-                $policy['contact_readmissions'][] = [
-                    'actor_id' => $automatic ? null : (int) $actor->id,
-                    ...($automatic ? ['source' => 'account_automatic'] : []),
-                    'owner_id' => (int) $ownerId, 'reason' => $reason, 'at' => $at->format(DATE_ATOM), 'previous_code' => $op->safe_code,
-                    ...($contact === null ? [] : ['source' => 'order_form', 'saved_account' => $saveAccount]),
-                ];
-                return ['payload' => $payload, 'policy' => $policy,
-                    'safe_code' => $op->action === 'register' ? null : 'transfer_setup_review_required'];
+            $readmitted = null;
+            $correction = static function (\DateTimeImmutable $at) use ($op, $payload, &$readmitted): array {
+                $readmitted = $at;
+                return ['payload' => $payload, 'safe_code' => $op->action === 'register' ? null : 'transfer_setup_review_required'];
             };
+            $previous = $op->safe_code; $count = count(self::readmissions($op, true));
             ContactSetup::recoveryWrite(static fn () => AcquisitionResult::admit($op, AcquisitionAdmission::ContactCorrection,
                 null, $clock, $correction))->requireApplied();
+            $entry = ['actor_id' => $automatic ? null : (int) $actor->id, ...($automatic ? ['source' => 'account_automatic'] : []),
+                'owner_id' => (int) $ownerId, 'reason' => $reason, 'at' => $readmitted->format(DATE_ATOM), 'previous_code' => $previous,
+                ...($contact === null ? [] : ['source' => 'order_form', 'saved_account' => $saveAccount])];
+            // requireReplacement refused a full history under these locks; the ordinal makes a concurrent copy fail.
+            if (!OperationWriter::at($readmitted)->recordContact((int) $op->id, self::READMISSION, $entry, self::READMISSION.':'.($count + 1))) {
+                throw new \DomainException('Contact recovery limit reached.');
+            }
             $review?->record($locked);
             if ($contact !== null && $saveAccount) { OrderContact::saveAccount($owner, $contacts['registrant']); }
             return $op;
@@ -128,8 +146,7 @@ final class ContactRecovery
         if ($op->action === 'transfer') {
             if (!TransferInputs::contactsEditable($op, $now)) { throw new \DomainException('Saved transfer inputs require review.'); }
         }
-        $history=$op->policy['contact_readmissions']??[];
-        if(!is_array($history)||!array_is_list($history)||count($history)>=10){throw new \DomainException('Contact recovery limit reached.');}
+        if(count(self::readmissions($op))>=self::READMISSION_LIMIT){throw new \DomainException('Contact recovery limit reached.');}
         $contacts=ContactDetails::validate($op->registrar_key,$ownerContacts);
         RegistryInputs::validate($op->registrar_key,$domain->tld,$op->payload['registry_schema']??null,$op->payload['registry']??null);
         return $contacts;
@@ -154,12 +171,13 @@ final class ContactRecovery
             if ($op->action !== 'contacts' || $op->state !== 'held' || $op->funding_basis !== 'non_billable_management'
                 || $op->invoice_id !== null || $op->invoice_item_id !== null || PricingRule::minor($op->amount) !== 0
                 || (int) $op->term !== 1 || ($op->funding ?? []) !== []) { throw new \DomainException('Contact disposition unavailable.'); }
-            $policy = $op->policy ?? [];
-            if (array_key_exists('contact_disposition', $policy)) { throw new \DomainException('Contact disposition already recorded.'); }
-            $policy['contact_disposition'] = ['actor_id' => (int) $actor->id, 'reason' => $reason,
-                'at' => now()->toIso8601String(), 'outcome' => 'definitely_unsent', 'financial' => 'non_refundable'];
-            ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'contacts_closed_unsent', 'policy' => $policy,
-                'completed_at' => now()]));
+            $at = now()->toImmutable();
+            if (!OperationWriter::at($at)->recordContact((int) $op->id, self::DISPOSITION, ['actor_id' => (int) $actor->id, 'reason' => $reason,
+                'at' => $at->toIso8601String(), 'outcome' => 'definitely_unsent', 'financial' => 'non_refundable'], self::DISPOSITION)) {
+                throw new \DomainException('Contact disposition already recorded.');
+            }
+            ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'contacts_closed_unsent',
+                'completed_at' => $at]));
             return $op;
         });
     }

@@ -2,7 +2,7 @@
 // Enom 444f31c RegistrationSetup desired inputs; MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
@@ -57,7 +57,7 @@ final class OwnerSetup
             $payload=[...($op->payload??[]),...$desired];
             if($servers){$payload['nameservers_origin']=['source'=>'customer'];}
             $oldWriting=self::$writing; self::$writing=true;
-            try { $op->update(['payload'=>$payload, 'policy'=>[...($op->policy??[]),
+            try { Operations::apply($op, OperationEvent::Note, ['payload'=>$payload, 'policy'=>[...($op->policy??[]),
                 'owner_setup'=>['actor'=>(int)$actor->id,'at'=>$this->clock->now()->format(DATE_ATOM),'desired'=>$desired]]]); }
             finally { self::$writing=$oldWriting; }
         });
