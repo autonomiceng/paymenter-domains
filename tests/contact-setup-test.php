@@ -153,8 +153,8 @@ foreach ([['setup_required' => true], ['registry_supported' => false], ['contact
 }
 $frozen = $op->payload; contactProperty($user, 'address', '2 Updated Street');
 same($frozen, $op->fresh()->payload, 'Account edit never updates a queued/unpaid snapshot');
-contactReject(static fn () => $op->update(['payload' => array_replace($frozen, ['contacts' => []])]));
-$op->refresh(); // A refused Eloquent save leaves the caller's in-memory attributes dirty.
+contactReject(static fn () => operationWrite($op, ['payload' => array_replace($frozen, ['contacts' => []])]));
+$op->refresh(); // A refused write leaves the caller's in-memory attributes dirty.
 $raw = DB::table('domains_operations')->where('id', $op->id)->first();
 expect(!str_contains($raw->payload, 'Main Street') && !isset($op->toArray()['payload']), 'Encrypted and hidden snapshots');
 expect(!$op->domain->service->properties()->where('key', 'contacts')->exists(), 'No native contact property');
@@ -285,7 +285,7 @@ $management = static function () use ($op): Operation {
         'state' => 'held', 'operation_key' => 'contact-close-'.Operation::count(), 'payload' => ['contacts' => $op->payload['contacts']]]);
 };
 $manage = $management(); contactReject(static fn () => ContactRecovery::closeUnsent($user, $manage->id, 'Stop this change'));
-contactReject(static fn () => $manage->update(['payload' => ['contacts' => []]]));
+contactReject(static fn () => operationWrite($manage->fresh(), ['payload' => ['contacts' => []]]));
 foreach ([['services', $op->service_id, ['user_id' => $other->id]], ['services', $op->service_id, ['status' => 'cancelled']],
     ['products', $op->domain->service->product_id, ['server_id' => $tlds[1]->server_id]]] as [$table, $id, $change]) {
     $before = (array) DB::table($table)->where('id', $id)->first(); DB::table($table)->where('id', $id)->update($change);
