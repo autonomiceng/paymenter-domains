@@ -165,13 +165,17 @@ Before verifying the cache-backed TEST release on a retained demo, drain the old
 workers and back up the database. Remove the two retired tables,
 `domains_enom_test_send_accounts` and `domains_enom_test_sends`, before verification.
 
-### Operation authority release: one demo fresh install
+### Stored-schema changes before production
+
+No production installation exists yet. Before the first production install, every
+stored-schema change reaches the demo by a fresh install; releases ship no
+conversion of retained schema. After the first production install, a retained
+database changes only by a release that ships its own conversion.
 
 The release that moves renewal attempts to the operation step, attempt and evidence
 tables registers a baseline without the four retired renewal columns. A retained
 database from the earlier JSON-backed release has 42 tables, so the installer refuses it
-with its history intact. The installer does not convert it. The demo crosses this
-boundary once, by a fresh install:
+with its history intact. Use this fresh-install procedure for the demo:
 
 1. Pause sales, renewals and processing, then drain workers until no claim, send or
    registrar read is running. On the original installation, reconcile every sealed or
@@ -187,8 +191,7 @@ boundary once, by a fresh install:
 5. Confirm the full check records a fresh verification receipt. A reinstall of the same
    package must keep every attempt and evidence row.
 
-Never point the new package at the old database. After this boundary, a retained
-database changes only by a release that ships its own conversion.
+Never point the new package at the old database.
 
 ## Support decisions
 
