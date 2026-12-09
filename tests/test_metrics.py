@@ -53,7 +53,7 @@ def operation_write_refusals(root, frozen):
 # action that is not yet proved through checkedWait or refusedWait. Counts may only decrease.
 WAIT_OWNER = 'Support/stored-waits.php'
 FROZEN_WAIT_SITES = {
-    'Support/ConsumerFixtures.php': {'ledger read': 2},
+    'Support/ConsumerFixtures.php': {'ledger read': 2, 'wait literal': 1},
     'Support/acquisition-evidence-fixture.php': {'ledger read': 3, 'ledger write': 2},
     'Support/captured-charge-review.php': {'ledger read': 1, 'ledger write': 2},
     'Support/departure-render.php': {'seed': 1, 'unchecked run': 1},
@@ -67,7 +67,7 @@ FROZEN_WAIT_SITES = {
     'Support/late-contact-matrix.php': {'input write': 11},
     'Support/management-attempts.php': {'ledger read': 2, 'ledger write': 3},
     'Support/mariadb-operation-schema.php': {'ledger read': 5, 'ledger write': 2},
-    'Support/mariadb-receipt-lock-order.php': {'ledger read': 1},
+    'Support/mariadb-receipt-lock-order.php': {'ledger read': 1, 'wait literal': 1},
     'Support/mariadb-schema.php': {'ledger write': 3, 'wait literal': 1},
     'Support/namesilo-renewal-readback.php': {'ledger read': 1, 'ledger write': 2},
     'Support/native-commerce.php': {'input write': 1},
@@ -125,7 +125,7 @@ FROZEN_WAIT_SITES = {
     'dns-summary-readback-test.php': {'ledger write': 1},
     'domain-state-parity-test.php': {'seed': 2, 'unchecked retireUnpaid': 1},
     'domain-summary-managed-test.php': {'seed': 3},
-    'domains-list-rows-test.php': {'wait literal': 1},
+    'domains-list-rows-test.php': {'wait literal': 2},
     'enom-multiyear-native-test.php': {'ledger read': 1, 'ledger write': 2},
     'invoice-binding-test.php': {'unchecked commerceCheckout': 5},
     'late-renewal-deadline-test.php': {
@@ -137,6 +137,7 @@ FROZEN_WAIT_SITES = {
     'missing-next-step-test.php': {'wait literal': 2},
     'namesilo-profile-operations-test.php': {'ledger read': 1, 'ledger write': 1},
     'native-paid-runtime-ports-test.php': {'unchecked operation': 1},
+    'observation-acquisition-work-test.php': {'wait literal': 2},
     'observation-namesilo-followup-test.php': {'unchecked run': 1},
     'observation-test.php': {'ledger write': 1},
     'offer-pay-check-test.php': {'unchecked commerceCheckout': 2, 'unchecked creditRetired': 2, 'unchecked stop': 9},
@@ -161,10 +162,11 @@ FROZEN_WAIT_SITES = {
     },
     'renewal-billing-margin-test.php': {'unchecked invoice': 5, 'unchecked run': 1},
     'renewal-billing-test.php': {'unchecked addPayment': 1, 'unchecked invoice': 12, 'unchecked run': 2},
-    'renewal-cycles-test.php': {'wait literal': 1},
+    'renewal-cycles-test.php': {'wait literal': 2},
     'renewal-deadline-test.php': {'ledger read': 2, 'ledger write': 3},
+    'renewal-dispatch-test.php': {'wait literal': 1},
     'renewal-safety-test.php': {'unchecked addPayment': 1, 'unchecked invoice': 1, 'unchecked run': 13},
-    'renewal-worker-contention-test.php': {'wait literal': 1},
+    'renewal-worker-contention-test.php': {'wait literal': 2},
     'runtime-operations-test.php': {
         'unchecked commerceCheckout': 1, 'unchecked invoice': 1, 'unchecked operation': 1,
     },
@@ -177,9 +179,10 @@ FROZEN_WAIT_SITES = {
     'runtime-worker-test.php': {'unchecked invoice': 3, 'unchecked operation': 3, 'unchecked run': 3},
     'schema-test.php': {'ledger read': 2, 'ledger write': 3},
     'staff-domain-record-edits-test.php': {'ledger write': 1},
-    'staff-domain-status-test.php': {'input write': 1, 'wait literal': 4},
+    'staff-domain-status-test.php': {'input write': 1, 'wait literal': 16},
     'staff-domain-unreadable-test.php': {'ledger read': 1, 'ledger write': 1},
-    'staff-domains-list-test.php': {'wait literal': 1},
+    'staff-domains-list-test.php': {'wait literal': 2},
+    'staff-domains-test.php': {'wait literal': 1},
     'staff-hold-unpaid-test.php': {
         'unchecked addPayment': 2, 'unchecked paymentAccepted': 2, 'unchecked submitCode': 1,
     },
@@ -192,9 +195,10 @@ FROZEN_WAIT_SITES = {
     'staff-price-cost-alert-test.php': {'seed': 1},
     'staff-registration-pending-test.php': {'ledger read': 1},
     'staff-renewal-release-test.php': {'ledger read': 4, 'ledger write': 1},
+    'staff-request-page-test.php': {'wait literal': 3},
     'status-pages-test.php': {'seed': 2, 'unchecked submitCode': 1},
     'status-pill-test.php': {'wait literal': 1},
-    'status-sets-test.php': {'wait literal': 4},
+    'status-sets-test.php': {'wait literal': 3},
     'status-tones-test.php': {'wait literal': 2},
     'terminal-proof-test.php': {'ledger read': 1},
     'test_installed_comp_account_recovery-test.php': {
@@ -224,12 +228,26 @@ FROZEN_WAIT_SITES = {
 FROZEN_WAIT_CHECKPOINTS = {
     'Support/operation-fixture.php': 6, 'Support/transfer-fixture.php': 5, 'Support/transfer-input-fixture.php': 2,
 }
+# 'waiting' is the stored wait wherever it appears, except as another vocabulary's ordinary word. Each such use is
+# listed here by file and count, with its meaning, and is added to that file's allowed wait literals.
+ORDINARY_WAITING = {
+    'customer-pending-change-rows-test.php': (2, 'the pending-change section that opens later'),
+    'default-followers-preview-test.php': (3, 'the follower preview list of observations still to come'),
+    'missing-next-step-test.php': (1, 'a customer view key proved absent'),
+    'paired/renewal-authority-test.php': (2, 'the AE renewal attempt state, not an operation'),
+    'staff-domain-page-test.php': (6, 'the row progress flag'),
+    'staff-domains-test.php': (1, 'a SellRule row decision word'),
+    'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),
+}
 WAIT_FIX = ('prove the action with checkedWait or refusedWait, or check the wait with a StoredWait checkpoint '
             '(tests/Support/stored-waits.php); do not add an exception.')
 
 
-def wait_refusals(root, frozen, checkpoints):
-    problems = write_refusals(root, frozen, wait_sites, WAIT_FIX, skip={WAIT_OWNER})
+def wait_refusals(root, frozen, checkpoints, ordinary=None):
+    allowed = {file: dict(kinds) for file, kinds in frozen.items()}
+    for file, (count, _) in (ordinary or {}).items():
+        allowed.setdefault(file, {})['wait literal'] = allowed.get(file, {}).get('wait literal', 0) + count
+    problems = write_refusals(root, allowed, wait_sites, WAIT_FIX, skip={WAIT_OWNER})
     for file, count in sorted(checkpoints.items()):
         found = wait_checkpoints((root / file).read_text())[0] if (root / file).exists() else 0
         if found != count:
@@ -384,7 +402,7 @@ class MetricsTest(unittest.TestCase):
             self.assertEqual([], operation_write_refusals(root, {}))
 
     def test_wait_boundary(self):
-        self.assertEqual([], wait_refusals(ROOT / 'tests', FROZEN_WAIT_SITES, FROZEN_WAIT_CHECKPOINTS))
+        self.assertEqual([], wait_refusals(ROOT / 'tests', FROZEN_WAIT_SITES, FROZEN_WAIT_CHECKPOINTS, ORDINARY_WAITING))
 
     def test_wait_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -455,10 +473,21 @@ class MetricsTest(unittest.TestCase):
             self.assertIn('extra-test.php:1: unchecked execute', ' '.join(wait_refusals(root, frozen, checkpoints)))
             extra.write_text("<?php checkedAttempt([1], fn () => StoredWait::unpaid($op), fn () => [1], 'Sent');")
             self.assertIn('loose checkpoint', ' '.join(wait_refusals(root, frozen, checkpoints)))
-            # Reading a saved input is not a write, outside a wait file an action is not counted, and 'waiting' off a
-            # state line is an ordinary word.
-            extra.write_text("<?php $label = $op->payload['epp'] ?? null; $engine->execute($op->id); same(true, $row['waiting']);")
+            # Reading a saved input is not a write, and outside a wait file an action is not counted.
+            extra.write_text("<?php $label = $op->payload['epp'] ?? null; $engine->execute($op->id);")
             self.assertEqual([], wait_refusals(root, frozen, checkpoints))
+            # A stored tuple split over two lines is still a wait literal, on the line of the state.
+            extra.write_text("<?php same(['waiting',\n    null], [$op->state, $op->safe_code], 'Waits');")
+            problems = wait_refusals(root, frozen, checkpoints)
+            self.assertEqual(1, len(problems), problems)
+            self.assertIn('extra-test.php:1: wait literal', problems[0])
+            # 'waiting' as another vocabulary's word passes only when listed by file and count.
+            extra.write_text("<?php same(true, $row['waiting']);")
+            self.assertIn('extra-test.php:1: wait literal', ' '.join(wait_refusals(root, frozen, checkpoints)))
+            ordinary = {'extra-test.php': (1, 'a row flag')}
+            self.assertEqual([], wait_refusals(root, frozen, checkpoints, ordinary))
+            extra.write_text("<?php same(true, $row['ready']);")
+            self.assertIn('shrink the frozen list', ' '.join(wait_refusals(root, frozen, checkpoints, ordinary)))
             extra.unlink()
             # An omitted fixture checkpoint, a dropped exception and an unused owner helper are refused.
             fixture.write_text("<?php $a->submitCode($r, 1);")

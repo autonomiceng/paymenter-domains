@@ -476,11 +476,9 @@ def money_write_sites(source):
 # Stored waits in tests: tests/Support/stored-waits.php owns the stored pairs and their facts.
 # A wait test proves an action through checkedWait or refusedWait, or a fixture phase checks the
 # wait it leaves. These shapes are ordinary code, not a call graph; tests/test_metrics.py freezes them.
-# The stored wait is 'waiting' on a line that reads or writes the state column; elsewhere it is an ordinary word.
-# The retired wait names stay the domain and request words, so they count wherever they appear.
-STORED_WAIT = 'waiting'
-WAIT_WORDS = {'awaiting_payment', 'awaiting_code'}
-STATE_LINE = re.compile(r"""->state\b|['"]state['"]\s*(?:=>|,)""")
+# The stored wait 'waiting' and the retired wait names (still the domain and request words) count wherever they
+# appear. tests/test_metrics.py lists by name the files where 'waiting' is another vocabulary's ordinary word.
+WAIT_STATES = {'waiting', 'awaiting_payment', 'awaiting_code'}
 WAIT_INPUTS = {'epp', 'code_saved_at', 'paid_at', 'code_cleared'}
 # Checkout, bill, payment, code input, worker or engine run, pay check and recovery calls that leave or move a wait.
 WAIT_ACTIONS = (r'(?:->|::)(paymentAccepted|submitCode|execute|run|holdUnclaimed|operation|addPayment|retireUnpaid'
@@ -539,10 +537,7 @@ def wait_sites(source):
         sites[kind].append(source.count('\n', 0, offset) + 1)
 
     for token in re.finditer(STRING, source):
-        value = token[0][1:-1]
-        end = source.find('\n', token.end())
-        line = source[source.rfind('\n', 0, token.start()) + 1:end if end >= 0 else len(source)]
-        if value in WAIT_WORDS or value == STORED_WAIT and STATE_LINE.search(line):
+        if token[0][1:-1] in WAIT_STATES:
             add('wait literal', token.start())
     sites['seed'] = [source.count('\n', 0, m.start()) + 1 for m in re.finditer(r'\bStoredWait::seed\s*\(', masked)]
     for match in re.finditer(r'\bDB::table\s*\(\s*' + LEDGER_TABLE, source):
