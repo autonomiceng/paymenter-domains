@@ -2,27 +2,28 @@
 
 Dormant, explicitly injected service; no writer factory, runtime registration or activation.
 
-`ProfileContactOperations` owns the encrypted `contact_step` on the funded parent acquisition.
-There is no child operation or local contact catalogue. The immutable holding owner, account,
-generation, step key, payload digest and parent claim bind the contact attempt. The writer compares
-and changes the step under the operation lock; provider work runs outside transactions.
+`ProfileContactOperations` runs the funded parent acquisition's `contact_profile` step (sequence 0,
+before the purchase step) through `OperationWriter`, and `ProfileAttempt` reads it. There is no child
+operation or local contact catalogue. The immutable holding owner, account, generation, payload digest
+and parent claim in the first attempt's claim bind every attempt of the step. The writer changes the
+ledger under the operation lock; provider work runs outside transactions.
 
 A separate management reservation admits exactly `contactAdd`, without monetary spend. The
-profile seal and one-use dispatch marker commit before transport. Purchase reservations remain
+profile seal and its one-use grant commit before transport. Purchase reservations remain
 separate. Contact creation never borrows the parent's purchase seal or grant.
 
-A returned ID is retained before readback. A reconstructed worker can read only that ID, prove
+A returned ID is retained as the attempt's reply before readback, even after the seal's lease ended. A reconstructed worker can read only that ID, prove
 all normalized fields and non-default status, then verify the ID on the original operation.
 Reconstruction requires the unchanged, still-live funded parent claim; this service neither
 reclaims a held acquisition nor installs a recovery runner.
-Proof expires after 120 seconds and is refreshed by readback alone. A nullable unique server/profile fingerprint on the operation prevents another command from
+Proof expires after 120 seconds and is refreshed by readback alone; each readback appends a dated observation. A nullable unique server/profile fingerprint on the operation prevents another command from
 claiming that provider ID. The encrypted random account index key is independent of APP_KEY.
 
-Unknown execution holds because no returned ID exists and account inventory cannot safely
+Unknown execution (a sealed attempt with no reply, or the worker's unknown reply) holds because no returned ID exists and account inventory cannot safely
 identify which contact was created. A sealed attempt proven locally unsent retains that proof
 and seal; it holds because no replacement-attempt policy authorizes another contact mutation.
-Neither outcome can replay. Pre-seal reservation refusal leaves a ready step eligible for fresh
-admission. Expired sealed workers without returned identity become uncertain. Known created
+Neither outcome can replay. Pre-seal reservation refusal leaves an unsealed claim; once its lease ends a fresh claim with the
+same binding replaces it. An expired sealed worker without returned identity stays possibly sent. Known created
 identities survive failed readback or changed parent authority; they never authorize purchase
 without current funded parent authority and fresh exact readback.
 

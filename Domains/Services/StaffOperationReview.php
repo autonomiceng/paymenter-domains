@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, PurchaseFinalAnswer, Operations};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, Operations, ProfileAttempt, PurchaseFinalAnswer};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -29,7 +29,8 @@ final class StaffOperationReview
     {
         $attempt = match (true) {
             $op->action === 'renew' => OperationAttempts::stamp([(int) $op->id]),
-            AcquisitionAttempt::key($op->action) !== null && $op->exists => [$op->acquisitionAttemptFacts()?->token],
+            AcquisitionAttempt::key($op->action) !== null && $op->exists => [$op->acquisitionAttemptFacts()?->token,
+                ...((ProfileAttempt::applies($op) && ($profile = OperationAttempts::profileStamp([(int) $op->id]))) ? [$profile] : [])],
             default => null,
         };
         $snapshot = [RenewalProof::stampRow($op), $d->getRawOriginal()];

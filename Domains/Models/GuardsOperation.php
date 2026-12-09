@@ -14,7 +14,7 @@ trait GuardsOperation
     {
         static::saving(static function (self $operation): void {
             // A new row may carry empty copies (replicate); only the profile writer sets a value.
-            foreach (['contact_step', 'profile_fingerprint'] as $c) { if ($operation->isDirty($c) && ($operation->exists || $operation->getAttributes()[$c] !== null)) { throw new \DomainException('Profile operation authority required.'); } }
+            if ($operation->isDirty('profile_fingerprint') && ($operation->exists || $operation->getAttributes()['profile_fingerprint'] !== null)) { throw new \DomainException('Profile operation authority required.'); }
             $attributes = $operation->getAttributes();
             foreach (self::CONTINUATION_FIELDS as $c) {
                 if ($operation->exists ? $operation->isDirty($c) : (array_key_exists($c, $attributes)

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{DomainOperations,Installation,LiveReservations,ProfileContactOperations,RegistrationProfiles,WriteAcceptance,WriteFeatures};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 expect(is_file(dirname(__DIR__).'/Domains/Services/ProfileContactOperations.php'),'Installed profile creation needs dedicated durable send authority');
@@ -40,8 +41,8 @@ foreach(['ok','unsent','lost','badread','readfail','drift'] as $mode){
     $GLOBALS['profileReply']=static function($command,$p)use($op,$mode,$exchange,$profileTransport,$purchaseTransport):string {
         same(0,DB::transactionLevel(),'Physical send outside financial and ledger locks');
         if($command==='contactAdd'){
-            $row=Operation::findOrFail($op->id)->contact_step;same('sealed',$row['state'],'Independent profile seal committed');
-            expect(isset($row['dispatch_at']),'Independent profile authority consumed');same(false,$op->fresh()->acquisitionAttemptFacts()?->sealed(),'Contact creation precedes purchase seal');
+            $row=ProfileAttempt::load($op->id);same('sealed',$row->state(),'Independent profile seal committed');
+            expect($row->dispatched(),'Independent profile authority consumed');same(false,$op->fresh()->acquisitionAttemptFacts()?->sealed(),'Contact creation precedes purchase seal');
             expect(!$profileTransport->reservation->unconsumed((int)$op->id),'Profile physical handoff consumes its own grant');
             expect(!$purchaseTransport->reservation->unconsumed((int)$op->id),'Profile never arms the purchase grant');
             if($mode==='lost'){throw new \RuntimeException('Synthetic lost contactAdd response');}
@@ -51,7 +52,7 @@ foreach(['ok','unsent','lost','badread','readfail','drift'] as $mode){
             if($mode==='drift'){$current=$op->fresh();$current->update(['policy'=>[...$current->policy,'synthetic_drift'=>true]]);}
         }
         if($command==='registerDomain'){
-            same('verified',Operation::findOrFail($op->id)->contact_step['state'],'Purchase requires durable verified profile');
+            same('verified',ProfileAttempt::load($op->id)->state(),'Purchase requires durable verified profile');
             same(true,$op->fresh()->acquisitionAttemptFacts()?->sealed(),'Purchase owns its separate funded seal');
         }
         return $exchange('https://ote.namesilo.com/apibatch',$command,$p,25000);
@@ -71,8 +72,7 @@ foreach(['ok','unsent','lost','badread','readfail','drift'] as $mode){
     $protocol=new Registration($binding,$profiles,$purchaseTransport->exchange());$protocol->useReservation($purchaseTransport->reservation);
     $bridge=new \Paymenter\Extensions\Servers\Domains\Services\RegistrationBridge($binding,$features,$accepted,static function()use(&$engine){return $engine;},$protocol);$engine=new DomainOperations($claims,$fresh,$bridge,$clock);
     \Illuminate\Support\Facades\Cache::flush();$before=$ledger->usage($binding);$money=$nativeMoney();$result=$runRegistration($op);
-    $row=Operation::findOrFail($op->id)->contact_step;
-    same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain',default=>'created'},$row['state'],'Durable physical profile outcome');
+    same(match($mode){'ok'=>'verified','unsent'=>'unsent','lost'=>'uncertain',default=>'created'},ProfileAttempt::load($op->id)->state(),'Durable physical profile outcome');
     same($mode==='ok'?'pending':'held',$result->state,'Only proven profile reaches purchase');
     same(match($mode){'ok'=>['before'=>true,'after'=>true],'drift'=>['before'=>true,'after'=>false],
         default=>['before'=>true]},$authority,'Receipt distinguishes authority drift from unreadable proof');

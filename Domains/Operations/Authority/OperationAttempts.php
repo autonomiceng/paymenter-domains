@@ -401,6 +401,22 @@ final class OperationAttempts
         return [$steps->map(fn ($s) => (array) $s)->all(), $attempts->map(fn ($a) => array_diff_key((array) $a, ['purchase_evidence' => true]))->all()];
     }
 
+    /**
+     * The contact profile steps of these orders, with their evidence ids. The step left the operation row, so every
+     * profile write, including a late reply or readback, must still change the stamps that once covered it.
+     */
+    public static function profileStamp(array $operationIds): array
+    {
+        if (!$operationIds) { return []; }
+        $key = StepKey::profile();
+        $steps = DB::table(OperationSchema::STEPS)->whereIn('operation_id', $operationIds)
+            ->where(['step_type' => $key->type, 'sequence' => $key->sequence])->orderBy('id')->get();
+        if ($steps->isEmpty()) { return []; }
+        $attempts = DB::table(OperationSchema::ATTEMPTS)->whereIn('step_id', $steps->pluck('id'))->orderBy('id')->get();
+        return [$steps->map(fn ($s) => (array) $s)->all(), $attempts->map(fn ($a) => (array) $a)->all(),
+            DB::table(OperationSchema::EVIDENCE)->whereIn('attempt_id', $attempts->pluck('id'))->orderBy('id')->pluck('id')->all()];
+    }
+
     private static function facts(int $operationId, object $step, object $row): AttemptFacts
     {
         return new AttemptFacts(new AttemptToken($operationId, (int) $step->id, (int) $row->id, (int) $row->ordinal, $row->claim_key),

@@ -103,7 +103,8 @@ final class AcquisitionResult
 
     private static function neverAttempted(Operation $operation): bool
     {
-        return AcquisitionRetryProof::virgin($operation) && $operation->getRawOriginal('contact_step') === null;
+        return AcquisitionRetryProof::virgin($operation)
+            && OperationAttempts::step((int) $operation->id, StepKey::profile(), DB::transactionLevel() > 0) === null;
     }
 
     /** A queued worker can use the window's exact held attempt or a deferred worker on that same admission. */
@@ -187,14 +188,14 @@ final class AcquisitionResult
             $contact = $recoveringContact && $expectedContact !== null
                 ? ContactProfileHold::forReadmission($operation, $now, true) : null;
             $eligible = $recoveringContact
-                ? $contact !== null && $contact['claim_key'] === $expectedContact
+                ? $contact?->facts->token->claimKey === $expectedContact
                 : $expectedContact === null && AcquisitionRetryProof::localRecovery($operation, $now);
             if (!$latest || !$window || $window->fits($now) || $operation->state === 'queued'
                 || !Operations::replaceable($send, $now) || !self::ownsAttempt($operation, $window, $latest, true) || !$eligible) {
                 throw new \DomainException('The acquisition worker cannot be recovered.');
             }
             if (!self::workerRecoveryWindow($operation,$window,$recoveringContact)) { return AcquisitionAdmissionOutcome::Unavailable; }
-            $proof['contact_operation_id'] = $contact['claim_key'] ?? null;
+            $proof['contact_operation_id'] = $contact?->facts->token->claimKey;
         } elseif ($admission === AcquisitionAdmission::ContactCorrection) {
             if ($operation->state !== 'held' || $hold !== 'contact_details_required'
                 || !self::neverAttempted($operation) || !ContactRecovery::provenUnsent($operation)) {
@@ -224,7 +225,7 @@ final class AcquisitionResult
             $proof['refusal_evidence_id'] = $refusal;
             $proof['approval'] = null;
             if ($admission === AcquisitionAdmission::ContactRetry) {
-                $proof['contact_operation_id'] = $operation->contact_step['claim_key'] ?? null;
+                $proof['contact_operation_id'] = ProfileAttempt::load((int) $operation->id, true)?->facts->token->claimKey;
             }
         }
 

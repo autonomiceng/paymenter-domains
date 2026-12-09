@@ -4,7 +4,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionResult;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionResult,OperationWriter,ProfileAttempt,SealTerms,StepKey,Transition,WireOutcome};
 require __DIR__.'/Support/namesilo-registration-fixture.php';
 require_once __DIR__.'/Support/staff-panel.php';
 require __DIR__.'/Support/money-receipt.php'; class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
@@ -15,7 +15,7 @@ use Livewire\Livewire;
 use Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,RequestFacts,Staff};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
-use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money};
+use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Money,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo;
 use Paymenter\Extensions\Servers\Domains\Services\{ContactProfileHold,ContactStepRetries,ReadDeferred,DomainOperations,OperationClaims,ProfileContactOperations,Refunds,RegistrationProfiles,StaffOperationReview,StaffOperations,StaffOperationWrites,WriteAcceptance,WriteFeatures};
@@ -63,7 +63,7 @@ $heldOrder=static function(string $name)use($nsNew,$grants,$execute,$sent,$clock
     $held=$execute($op);$grants->cap=false;
     same(['held','contact_profile_proof_required'],[$held->state,$held->safe_code],'The order holds at its contact step');
     same(['absent','definitely_unsent'],[($held->acquisitionAttempt()?->attempt() ?? [])['seal'],($held->acquisitionAttempt()?->attempt() ?? [])['send_state']],'The purchase was never sealed');
-    same('ready',$op->fresh()->contact_step['state'],'The contact step never sent');
+    same('ready',ProfileAttempt::load($op->id)->state(),'The contact step never sent');
     same($before,[$sent->contactAdd,$sent->registerDomain],'Nothing went to NameSilo');
     $clock->instant=$clock->now()->modify('+60 seconds');
     Auth::login($staff); // Checkout signs the customer in.
@@ -292,7 +292,7 @@ $op=$nsNew(placeholderComFixtureName('held-contact-sent-placeholder.com'));
 $op->update(['payload'=>$op->payload+['nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]);
 $sent->readFails=true;$before=$sent->contactAdd;$held=$execute($op);$sent->readFails=false;$clock->instant=$clock->now()->modify('+60 seconds');Auth::login($staff);
 same(['held','contact_profile_proof_required'],[$held->state,$held->safe_code],'A contact step that sent holds the order');
-same([$before+1,'created'],[$sent->contactAdd,$op->fresh()->contact_step['state']],'The contact reached NameSilo');
+same([$before+1,'created'],[$sent->contactAdd,ProfileAttempt::load($op->id)->state()],'The contact reached NameSilo');
 $held=$held->fresh();$money=[$nativeMoney(),$serviceStatus($held),MoneyReceiptGateway::$sends];
 expect(!HeldRelease::offered($held,$clock->now())&&!OperationActions::relevant('refund',$held),'Neither action is offered after a contact send');
 try{$run($held,'refund');throw new LogicException('Cancel and refund must be refused after a contact send');}
@@ -318,17 +318,45 @@ echo "Changed details cannot release a saved contact step.\n";
 
 // A completed unsent contact step cannot run again, even though its saved order details still match.
 $op=$resetHeld();
-$row=$op->fresh(); $row->contact_step=[...$row->contact_step,'state'=>'unsent','seal'=>'sealed','send_state'=>'possibly_sent',
-    'worker_key'=>str_repeat('a',32),'lease_until'=>$clock->now()->format(DATE_ATOM),'execution'=>'definitely_unsent'];
-DB::table('domains_operations')->where('id',$row->id)->update(['contact_step'=>$row->getAttributes()['contact_step']]); $op->refresh();
-same(OperationClaims::payloadDigest($op),$row->fresh()->contact_step['payload_digest'],'The ended contact step still matches the order details');
-$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt(),$row->fresh()->contact_step];
+DB::transaction(static function()use($op,$clock):void {
+    $row=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();$step=ProfileAttempt::load($op->id,true);$writer=new OperationWriter($clock);
+    $token=$step->facts->claiming($clock->now())?$step->facts->token:$writer->claim($op->id,StepKey::profile(),$clock->now()->modify('+60 seconds'),
+        ['payload_digest'=>$step->payloadDigest,'parent_claim'=>$step->parentClaim]);
+    same(Transition::Applied,$writer->seal($token,new SealTerms((int)$row->transition_revision,$step->payloadDigest,new Money('0.00',$row->currency),
+        'contact_profile',$clock->now()->modify('+30 seconds'))),'The contact step sealed');
+    same(Transition::Applied,$writer->recordReply($token,WireOutcome::localRefusal('contact_grant_unconsumed')),'Its worker proved nothing was sent');
+}); $op->refresh();
+$profile=static fn()=>($s=ProfileAttempt::load($op->id))?[$s->state(),$s->facts->token->attemptId,$s->payloadDigest]:null;
+same(['unsent',OperationClaims::payloadDigest($op)],[$profile()[0],$profile()[2]],'The ended contact step still matches the order details');
+$before=[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->acquisitionAttempt()?->attempt(),$profile()];
 same([false,true,ContactProfileHold::RETRY_ENDED],[$actions($op,$staff)['release']->isVisible(),$actions($op,$staff)['refund']->isVisible(),RequestFacts::notice($op->fresh())['body']??null],'The page names the ended step without blaming unchanged details');
 try{$run($op,'release');throw new LogicException('An ended contact step cannot be released');}
 catch(DomainException $error){same('This contact step has ended and cannot be retried. Cancel and refund this order.',$error->getMessage(),'The writer names the ended step without blaming unchanged details');}
 same(['held','contact_profile_proof_required'],[$op->fresh()->state,$op->fresh()->safe_code],'The ended contact step stays held');
-same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->acquisitionAttempt()?->attempt(),$row->fresh()->contact_step],'An ended contact step changes no money or send evidence');
+same($before,[$nativeMoney(),$sent->contactAdd,$sent->registerDomain,$op->fresh()->acquisitionAttempt()?->attempt(),$profile()],'An ended contact step changes no money or send evidence');
 echo "An ended contact step does not blame unchanged order details.\n";
+
+// A late contactAdd receipt or readback changes the order: a Check status opened before it is refused, with no audit.
+$op=$resetHeld();
+$token=DB::transaction(static function()use($op,$clock){
+    $row=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();$step=ProfileAttempt::load($op->id,true);$writer=new OperationWriter($clock);
+    $token=$step->facts->claiming($clock->now())?$step->facts->token:$writer->claim($op->id,StepKey::profile(),$clock->now()->modify('+60 seconds'),
+        ['payload_digest'=>$step->payloadDigest,'parent_claim'=>$step->parentClaim]);
+    same(Transition::Applied,$writer->seal($token,new SealTerms((int)$row->transition_revision,$step->payloadDigest,new Money('0.00',$row->currency),
+        'contact_profile',$clock->now()->modify('+30 seconds'))),'The contact step sealed');
+    return $token;
+});
+$clock->instant=$clock->now()->modify('+60 seconds');
+$late=[fn($w)=>$w->recordReply($token,WireOutcome::reply(SendState::Sent,'created',['contact_id'=>'4815162342'])),fn($w)=>$w->recordProfileReadback($token)];
+foreach($late as $i=>$write){
+    $key=$ticket($op,'recheck');
+    DB::transaction(static function()use($op,$clock,$write):void{Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();same(Transition::Applied,$write(new OperationWriter($clock)),'The late contact evidence is kept');});
+    $audit=$op->fresh()->policy['staff_actions']??[];
+    $refused(fn()=>$run($op->fresh(),'recheck',$key),'A Check status opened before late contact evidence '.$i.' is refused',$changed);
+    same($audit,$op->fresh()->policy['staff_actions']??[],'The refused check writes no audit');
+}
+same('verified',ProfileAttempt::load($op->id)->state(),'Both late writes were kept');
+echo "Late contact evidence refuses a Check status opened before it.\n";
 // A new paid order with saved nameservers, ready for its contact step.
 $order=static function(string $name)use($nsNew):Operation {
     $op=$nsNew(placeholderComFixtureName($name));

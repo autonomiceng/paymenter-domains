@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{OperationActions,Request
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding,Action,AttemptEvidence,Environment,ExecutionRecord,Money,Query,RequestBudget,RequestContext,RequestOrigin,SendState,TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
 use Paymenter\Extensions\Servers\Domains\Registrars\Contract\LiveReservationLimit;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountReadBudget, ContactStepRetries, Installation, LiveActivation, LiveReservations, LocalAccountEnrollment, OperationClaims, OperationFailure, OperationRefused, PricingRule, RegistrarBalances, RuntimePorts, StaffOperationReview, StaffOperations, StaffReviewRefused, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
@@ -252,24 +253,24 @@ foreach($orders as $action=>$scenarios){
         $GLOBALS['liveFail']=$scenario==='lost';
         try{$profiles->prepare($claim[0],$context());}catch(WriteHeld $error){$held=$error->reason;}
         finally{$finalCheck=false;unset($GLOBALS['liveFail']);config(['domains.provider_send_guard'=>null]);}
-        $row=Operation::findOrFail($id)->contact_step;
+        $row=ProfileAttempt::load($id);
         $physical=array_slice($GLOBALS['liveCalls'],$before);
         if($scenario==='allowed'){
-            same([null,'verified',['contactAdd','contactList']],[$held,$row['state'],$physical],'Funded '.$action.' uses its own acceptance for contact creation: '.json_encode([$held,$row['state'],$physical]));
+            same([null,'verified',['contactAdd','contactList']],[$held,$row->state(),$physical],'Funded '.$action.' uses its own acceptance for contact creation: '.json_encode([$held,$row->state(),$physical]));
             expect($queryCount>0,'Acquisition contact ran final credential queries');
             $withdrawOn=$queryCount;$withdraw=$parent;
             continue;
         }
         if($scenario==='withdrawn'){
             same($withdrawOn,$queryCount,'Withdrawal ran during the final credential query for '.$action.' contact');
-            $results[$action.' contact during final check']=[$held,$row['state'],$row['execution']??null,$physical];
+            $results[$action.' contact during final check']=[$held,$row->state(),$row->facts->sendState->value,$physical];
             $withdrawOn=null;
             $parent(true);
         }else{
-            same(['uncertain','unknown',['contactAdd']],[$row['state'],$row['execution']??null,$physical],
+            same(['uncertain','possibly_sent',['contactAdd']],[$row->state(),$row->facts->sendState->value,$physical],
                 'A lost reply after consuming the contact grant leaves the contact unresolved');
         }
-        expect(isset($row['dispatch_at']),'Both contact outcomes retain the dispatch timestamp');
+        expect($row->dispatched(),'Both contact outcomes retain the spent contact grant');
         $op=$claims->finish($claim[0],holdReason:$held);
         same(['held','contact_profile_proof_required',false],[$op->state,$op->safe_code,$op->acquisitionAttemptFacts()?->sealed()],
             'The contact failure holds the funded purchase without sealing it');
@@ -295,7 +296,7 @@ foreach($orders as $action=>$scenarios){
                 Service::STATUS_CANCELLED,$op->amount,'USD','account_credit',PricingRule::minor($op->amount),false];
         }
         same($physical,array_slice($GLOBALS['liveCalls'],$before),'Staff disposition and retry checks make no extra registrar calls');
-        same($row,$current->contact_step,'Staff disposition retains the original contact evidence');
+        same([$row->state(),$row->facts->token->attemptId,$row->facts->sendState],[ProfileAttempt::load($id)->state(),ProfileAttempt::load($id)->facts->token->attemptId,ProfileAttempt::load($id)->facts->sendState],'Staff disposition retains the original contact evidence');
     }
     $parent(true);$other(true);$toggleFeature('management')(true);
 }

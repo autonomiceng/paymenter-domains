@@ -32,7 +32,7 @@ foreach (['claim', 'evidence', 'binding', 'contacts', 'acquisition', 'funding', 
     expect($caught !== null, 'Authority probe refuses: '.$case);
     same(in_array($case, ['claim', 'evidence', 'binding'], true), $caught instanceof ProfileAuthorityMismatch || $caught instanceof AccountBindingMismatch,
         'Explicit authority mismatches remain distinguishable: '.$case);
-    same(null, $claimed->fresh()->contact_step, 'Refusal cannot allocate contact authority: '.$case);
+    same(null, Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt::load($claimed->id), 'Refusal cannot allocate contact authority: '.$case);
     same(0, $calls, 'Authority refusal sends no provider command: '.$case);
     if ($case === 'infrastructure') { same(LogicException::class, $caught::class, 'Infrastructure error is rethrown unchanged'); }
     foreach ($rows as $table => $records) { foreach ($records as $record) { $id = $record['id']; unset($record['id']); $db($table, $id, $record); } }
