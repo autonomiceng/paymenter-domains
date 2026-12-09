@@ -124,7 +124,8 @@ DB::transaction(static function () use ($split, &$inputFailures): void {
         $inputFailures['pending return'] = 'Reserved funds authorized owner input.';
     } catch (DomainException) {}
 });
-refusedWait(StoredWait::missingCode($split), fn () => $transfers->submitCode($request, $split->id), $credit, 'A pending return leaves transfer input unchanged');
+refusedWait(StoredWait::missingCode($split), fn () => $transfers->submitCode($request, $split->id), fn () => $writer->calls, 'A pending return leaves transfer input unchanged');
+same($before, $credit(), 'A pending return leaves the held credit unchanged');
 MoneyReceiptGateway::complete($invoice, $reference.':excess');
 app(Refunds::class)->creditRenewalReceipts((int) $invoice->id);
 try {

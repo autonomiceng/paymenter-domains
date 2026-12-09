@@ -120,9 +120,8 @@ foreach (['unpaid', 'cancelled', 'paused', 'cost', 'unknown', 'disabled', 'autho
         $state->duringCommand = ReadCommand::Balance;
         $state->during = static function () use ($state, $case) { $state->duringCommand = ReadCommand::RenewalInfo; $state->during = static function () use ($state, $case) { if ($case === 'second_flags') { $state->auto = '1'; } elseif ($case === 'second_cost') { $state->price = '9.00'; } else { $state->balance = $case === 'second_balance' ? '7.99' : '?'; } }; };
     }
-    $retained = $engine->run($op->id, $writer);
-    if ($case === 'unpaid') { StoredWait::unpaid($retained,'pending')->check('Unsafe unpaid retained');same('pending',$invoice->fresh()->status,'Unsafe unpaid retained'); }
-    else { same(in_array($case,['rate','boundary','disabled','balance','balance_unknown','second_balance','second_balance_unknown','quote_deadline','seal_reversal'],true)?'queued':'held', $retained->state, 'Unsafe '.$case.' retained'); }
+    if ($case === 'unpaid') { checkedWait(StoredWait::unpaid($op,'pending'),fn()=>$engine->run($op->id, $writer),fn()=>$state->writes,'Unsafe unpaid retained'); }
+    else { $retained = $engine->run($op->id, $writer); same([$op->id, in_array($case,['rate','boundary','disabled','balance','balance_unknown','second_balance','second_balance_unknown','quote_deadline','seal_reversal'],true)?'queued':'held'], [$retained->id, $retained->state], 'Unsafe '.$case.' retained'); }
     same($writes, $state->writes, 'Unsafe '.$case.' sends nothing'); $held = $op->fresh();
     if ($cause = ['paused' => 'renewal_spend_paused', 'cancelled' => 'renewal_funding_or_authority'][$case] ?? null) { same($cause, $held->safe_code, 'Renewal hold keeps its cause: '.$case); }
     same(null, renewalAttempt($held), 'Refusal precedes seal'); if ($case !== 'unpaid') { same(!in_array($case,['rate','boundary','disabled','balance','balance_unknown','second_balance','second_balance_unknown','quote_deadline','seal_reversal'],true), $held->policy['renewal_execution']['refundable_later'], 'Paid debt retained for26'); }

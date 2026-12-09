@@ -85,12 +85,15 @@ $newTransfer = static function ($name, int $i=0, bool $paid=true, bool $code=tru
         $op = Domain::where('domain',$name)->sole()->operations()->sole();
         // A complimentary account (set by the test) funds checkout at once, so the transfer waits for its code.
         $complimentary=\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryAccounts::authorization($user->id)!==null;}
-    // Each phase checks the wait it leaves: checkout unpaid, native payment missing its code, a code saved before payment.
+    // Each phase checks the outcome it leaves, with no registrar send: checkout unpaid, native payment missing its code,
+    // then the code saved before payment, or released to the worker once paid.
+    $sends=static fn()=>$state->calls;
     if ($complimentary) { StoredWait::missingCode($op)->check('Complimentary checkout leaves '.$name.' waiting for its code'); }
     else { StoredWait::unpaid($op,'pending')->check('Checkout leaves '.$name.' unpaid'); }
-    if ($paid) { App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount); $inputs->paymentAccepted($op->id); StoredWait::missingCode($op)->check('Paid '.$name.' waits for its code'); }
-    if ($code) { $r = Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']); $r->setUserResolver(fn()=>$user); $inputs->submitCode($r,$op->id);
-        if (!$paid && !$complimentary) { StoredWait::codeBeforePayment($op)->check('Saving the code for unpaid '.$name.' claims nothing'); } }
+    if ($paid) { checkedWait(StoredWait::missingCode($op),static function()use($op,$inputs):void{App\Helpers\ExtensionHelper::addPayment($op->invoice_id,null,$op->amount);$inputs->paymentAccepted($op->id);},$sends,'Paid '.$name.' waits for its code'); }
+    if ($code) { $r = Illuminate\Http\Request::create('/internal-transfer-input','POST',['transfer_code'=>'SyntheticOnly']); $r->setUserResolver(fn()=>$user); $submit=static fn()=>$inputs->submitCode($r,$op->id);
+        if ($paid || $complimentary) { checkedWait(StoredWait::codeQueued($op),$submit,$sends,'Saving the code for paid '.$name.' releases it with no attempt'); }
+        else { checkedWait(StoredWait::codeBeforePayment($op),$submit,$sends,'Saving the code for unpaid '.$name.' claims nothing'); } }
     if ($i === 1) { $op->refresh()->update(['payload'=>[...$op->payload,'nameservers'=>['ns1.provider.example','ns2.provider.example'],'privacy'=>false]]); }
     $state->query = OperationClaims::query($op,$op->domain); return $op->fresh();
 };

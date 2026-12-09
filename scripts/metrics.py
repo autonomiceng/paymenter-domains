@@ -478,26 +478,27 @@ def money_write_sites(source):
 # wait it leaves. These shapes are ordinary code, not a call graph; tests/test_metrics.py freezes them.
 WAIT_STATES = {'awaiting_payment', 'awaiting_code'}
 WAIT_INPUTS = {'epp', 'code_saved_at', 'paid_at', 'code_cleared'}
-# Checkout, bill, payment, code input, worker, pay check and recovery calls that leave or move a wait.
-WAIT_ACTIONS = (r'(?:->|::)(paymentAccepted|submitCode|execute|holdUnclaimed|operation|addPayment|retireUnpaid'
+# Checkout, bill, payment, code input, worker or engine run, pay check and recovery calls that leave or move a wait.
+WAIT_ACTIONS = (r'(?:->|::)(paymentAccepted|submitCode|execute|run|holdUnclaimed|operation|addPayment|retireUnpaid'
                 r'|creditRetired|stop)\s*\(|->(invoice)\s*\(\s*\$|(?<!function )\b(commerce(?:Legacy)?Checkout)\s*\(')
 WAIT_SEAMS = ('transfer-fixture.php', 'transfer-input-fixture.php')
-LEDGER_TABLE = r"""(?:OperationSchema::(?:ATTEMPTS|STEPS)|['"]domains_operation_(?:attempts|steps)['"])"""
+LEDGER_NAMES = r'domains_operation_(?:attempts|steps|evidence)'
+LEDGER_TABLE = r"""(?:OperationSchema::(?:ATTEMPTS|STEPS|EVIDENCE)|['"]""" + LEDGER_NAMES + r"""['"])"""
 LEDGER_WRITE = r'->(?:insert\w*|update\w*|upsert|delete|increment|decrement|truncate)\s*\('
 
 
 def wait_checkpoints(source):
-    """Return checked StoredWait checkpoints and the offsets of loose ones (built, never checked)."""
+    """Return used StoredWait checkpoints (checked, or the expected wait of a checked action) and loose ones."""
     masked = without_strings(code_only(source))
     spans = [(m.end(), closing_delimiter(masked, m.end(), '(', ')'))
              for m in re.finditer(r'(?<!function )\b(?:checkedWait|refusedWait)\s*\(', masked)]
     checked, loose = 0, []
     for match in re.finditer(r'\bStoredWait::(?!seed\b)\w+\s*\(', masked):
         end = closing_delimiter(masked, match.end(), '(', ')')
-        if re.match(r'\s*->\s*check\s*\(', masked[end + 1:]):
+        if re.match(r'\s*->\s*check\s*\(', masked[end + 1:]) or any(
+                start <= match.start() and not masked[start:match.start()].strip() for start, _ in spans):
             checked += 1
-        elif not any(start <= match.start() and not masked[start:match.start()].strip()
-                     for start, _ in spans):
+        else:
             loose.append(match.start())
     return checked, loose, spans
 
@@ -517,7 +518,7 @@ def wait_sites(source):
     for match in re.finditer(r'\bDB::table\s*\(\s*' + LEDGER_TABLE, source):
         end = masked.find(';', match.end())
         add('ledger write' if re.search(LEDGER_WRITE, masked[match.start():end]) else 'ledger read', match.start())
-    raw_sql = r"""\bDB::(?:insert|update|delete|statement)\s*\(\s*['"][^'"]*domains_operation_(?:attempts|steps)"""
+    raw_sql = r"""\bDB::(?:insert|update|delete|statement)\s*\(\s*['"][^'"]*""" + LEDGER_NAMES
     for match in re.finditer(raw_sql, source, re.I):
         add('ledger write', match.start())
     for match, _, end in mutation_arrays(source, masked):
@@ -527,6 +528,11 @@ def wait_sites(source):
     for match in re.finditer(r"""\[\s*['"](\w+)['"]\s*\]""" + ASSIGN, source):
         if match[1] in WAIT_INPUTS and masked[match.start()] == '[':
             add('input write', match.start())
+    for match in re.finditer(r'\bunset\s*\(', masked):
+        end = closing_delimiter(masked, match.end(), '(', ')')
+        for key in re.finditer(r"""\[\s*['"](\w+)['"]\s*\]""", source[match.end():end]):
+            if key[1] in WAIT_INPUTS:
+                add('input write', match.end() + key.start())
     _, loose, spans = wait_checkpoints(source)
     for offset in loose:
         add('loose checkpoint', offset)

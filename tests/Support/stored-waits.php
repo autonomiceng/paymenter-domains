@@ -9,10 +9,11 @@ use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
 /**
  * The waits a native operation can be in before its first attempt: unpaid, unpaid with a late receipt on its cancelled
  * invoice, paid and unclaimed, marked paid but short after a reversal, paid and missing its transfer code, and holding
- * a code before payment. Tests reach a wait through checkout, billing, payment, input or a worker, then check it here.
- * Each check reads every fact fresh: the stored state and reason, the native invoice and its line, the money settled
- * on it, the transfer inputs, and no attempt row on any step. A row held before any attempt is checked with the same
- * facts; attempted history keeps its own token checks, and label maps and history rows take a stored pair from seed().
+ * a code before or after payment. Tests reach a wait through checkout, billing, payment, input or a worker, then check
+ * it here. Each check reads every fact fresh: the stored state and reason, the native invoice and its line, the net
+ * money settled on it, the transfer inputs, and no attempt row on any step. Two outcomes that are not waits take the
+ * same facts: a row held before any attempt, and a paid transfer that its code released to the worker. Attempted
+ * history keeps its own token checks, and label maps and history rows take a stored pair from seed().
  */
 final class StoredWait
 {
@@ -47,6 +48,12 @@ final class StoredWait
     /** An unpaid transfer whose owner saved a code first: the code has its saved time and there is no payment time. */
     public static function codeBeforePayment(Operation $op): self { return new self('code-before-payment', $op, 'pending', false); }
 
+    /** A paid transfer that is still waiting for its worker after its owner saved a code: input facts and payment time exact. */
+    public static function codeAfterPayment(Operation $op): self { return new self('code-after-payment', $op, 'paid', true); }
+
+    /** Not a wait: a code saved on a paid transfer waiting for it releases the work to its worker, still with no attempt. */
+    public static function codeQueued(Operation $op): self { return new self('code-queued', $op, 'paid', true); }
+
     /** Held before any attempt, with its stated reason and invoice status: not a wait, but the same facts apply. */
     public static function heldBeforeAttempt(Operation $op, string $reason, string $invoiceStatus): self
     {
@@ -61,27 +68,47 @@ final class StoredWait
     {
         $op = Operation::findOrFail($this->op->id);
         $label .= ' ('.$this->kind.' wait)';
-        $pair = match ($this->kind) { 'missing-code' => self::PAIRS['code'], 'held' => ['state' => 'held', 'safe_code' => $this->reason], default => self::PAIRS['payment'] };
-        self::same($pair, $op->only(['state', 'safe_code']), $label.': stored state and reason');
+        self::same($this->pair(), $op->only(['state', 'safe_code']), $label.': stored state and reason');
         $invoice = DB::table('invoices')->where('id', $op->invoice_id)->first();
         expect($invoice !== null, $label.': native invoice exists');
         $item = DB::table('invoice_items')->where('id', $op->invoice_item_id)->first();
         self::same([(int) $invoice->id, $op->currency], [(int) ($item?->invoice_id ?? 0), $invoice->currency_code], $label.': invoice line and currency');
         $total = (int) DB::table('invoice_items')->where('invoice_id', $invoice->id)->get()->sum(static fn ($row) => self::minor($row->price) * (int) $row->quantity);
-        $settled = (int) DB::table('invoice_transactions')->where('invoice_id', $invoice->id)->where('status', 'succeeded')->get()->sum(static fn ($row) => self::minor($row->amount));
+        // Settled money is net of refunds, as native money reads it: a refunded receipt leaves the invoice short.
+        $settled = (int) DB::table('invoice_transactions')->where('invoice_id', $invoice->id)->where('status', 'succeeded')->get()
+            ->sum(static fn ($row) => self::minor($row->amount) - self::minor($row->refunded_amount ?? '0.00'));
         $complimentary = $op->funding_basis === 'complimentary';
         self::same([$this->invoice, $this->covered], [$invoice->status, $complimentary || $settled >= $total], $label.': invoice status and settled money');
         self::same(0, self::attemptRows($op), $label.': no attempt row on any step');
         $policy = $op->policy ?? [];
         if ($this->kind === 'missing-code') {
             self::same([false, false, false], [isset($op->payload['epp']), array_key_exists('code_saved_at', $policy), array_key_exists('code_cleared', $policy)], $label.': no code was ever entered');
+        } elseif (in_array($this->kind, ['code-before-payment', 'code-after-payment', 'code-queued'], true)) {
+            self::same([true, true], [TransferInputs::validCode($op->payload['epp'] ?? null), is_string($policy['code_saved_at'] ?? null)], $label.': saved code and its time');
+        }
+        if ($this->kind === 'code-before-payment') {
+            self::same(false, array_key_exists('paid_at', $policy), $label.': no payment time before payment');
+        } elseif (in_array($this->kind, ['missing-code', 'code-after-payment', 'code-queued'], true)) {
             $paidAt = $complimentary ? $op->created_at->utc()->format(DATE_ATOM) : self::fullSettlement($op, $total);
             expect($paidAt !== null, $label.': the invoice has a full settlement time');
             self::same([$paidAt, (new DateTimeImmutable((string) $paidAt))->modify('+30 days')->format(DATE_ATOM)],
                 [$policy['paid_at'] ?? null, TransferInputs::deadline($op, new DateTimeImmutable('9999-12-31T00:00:00Z'))?->format(DATE_ATOM)], $label.': payment time and deadline');
-        } elseif ($this->kind === 'code-before-payment') {
-            self::same([true, true, false], [TransferInputs::validCode($op->payload['epp'] ?? null), is_string($policy['code_saved_at'] ?? null), array_key_exists('paid_at', $policy)], $label.': saved code without a payment time');
         }
+    }
+
+    /** An action that returns an operation must return this one, in the expected state and reason. */
+    public function returned(mixed $result, string $label): void
+    {
+        if (!$result instanceof Operation) { return; }
+        self::same([(int) $this->op->id, $this->pair()], [(int) $result->id, $result->only(['state', 'safe_code'])], $label.' ('.$this->kind.' wait): returned operation');
+    }
+
+    private function pair(): array
+    {
+        return match ($this->kind) {
+            'missing-code' => self::PAIRS['code'], 'code-queued' => ['state' => 'queued', 'safe_code' => null],
+            'held' => ['state' => 'held', 'safe_code' => $this->reason], default => self::PAIRS['payment'],
+        };
     }
 
     /** Every attempt row on every step of the operation, released and sealed ones included. */
@@ -114,13 +141,14 @@ final class StoredWait
 }
 
 /**
- * Runs one direct wait proof action and checks its stated outcome: the send count unchanged and the expected wait
- * afterwards. A refused action must throw a refusal and leave the same wait.
+ * Runs one direct wait proof action and checks its stated outcome: the send count unchanged, a returned operation
+ * being this one in the expected state, and the expected wait afterwards. A refused action must throw a refusal and
+ * leave the same wait.
  */
 function checkedWait(StoredWait $expected, Closure $action, Closure $sends, string $label): mixed
 {
     $before = $sends(); $result = $action();
-    same($before, $sends(), $label.': no send'); $expected->check($label);
+    same($before, $sends(), $label.': no send'); $expected->returned($result, $label); $expected->check($label);
     return $result;
 }
 
