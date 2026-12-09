@@ -257,23 +257,15 @@ $missingHead=DomainFacts::head($active->fresh(),DomainFacts::status($active->fre
 same(['success','Some details are Missing. Each row says what to do.'],[$missingHead['tone'],$missingHead['step']],'Active over a Missing row stays green and says where to look');
 same(null,DomainFacts::notice($active->fresh()),'A healthy domain has no notice');
 $notice=DomainFacts::notice($held);
-same(['Transfer not sent: old registrar needs approval.','Check request #'.$held->operations()->sole()->id],[$notice['title'],$notice['action']['label']],'Held request notice');
+same(['Transfer sent: old registrar needs approval. Ask the customer to check approval, the domain lock and the auth code with their old registrar.','Check request #'.$held->operations()->sole()->id],[$notice['title'],$notice['action']['label']],'The approval notice says the transfer was sent and gives the fix');
 $heldOperation=$held->operations()->sole();$noticeOriginal=$heldOperation->getRawOriginal();
 foreach(['register'=>'Registration','transfer'=>'Transfer'] as $action=>$label){
-    foreach(['enom_test_call_cap'=>'stopped by our test send check','transfer_needs_action'=>'old registrar needs approval'] as $code=>$cause){
-        DB::table('domains_operations')->where('id',$heldOperation->id)->update(['action'=>$action,'safe_code'=>$code]);
-        same($label.' not sent: '.$cause.'.',DomainFacts::notice($held->fresh())['title'],'Held notice preserves brand and ordinary sentence case');
-        Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSee($label.' not sent: '.$cause.'.');
-    }
+    DB::table('domains_operations')->where('id',$heldOperation->id)->update(['action'=>$action,'state'=>'held','safe_code'=>'enom_test_call_cap']);
+    same($label.' not sent: stopped by our test send check.',DomainFacts::notice($held->fresh())['title'],'Held notice preserves brand and ordinary sentence case');
+    Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSee($label.' not sent: stopped by our test send check.');
 }
-DB::table('domains_operations')->where('id',$heldOperation->id)->update(['action'=>$noticeOriginal['action'],'safe_code'=>$noticeOriginal['safe_code']]);
+DB::table('domains_operations')->where('id',$heldOperation->id)->update(['action'=>$noticeOriginal['action'],'state'=>$noticeOriginal['state'],'safe_code'=>$noticeOriginal['safe_code']]);
 
-$heldPage=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$held->id])->assertSee('Transfer not sent: old registrar needs approval.')->assertSee('Check request #')->assertDontSeeHtml('fi-callout');
-same(1,substr_count(html_entity_decode(strip_tags($heldPage->html()),ENT_QUOTES),'Transfer not sent: old registrar needs approval.'),'The reason is said once on the page');
-// The head shows only the domain's own state; the held reason is the amber notice that opens its section.
-require_once __DIR__.'/Support/storefront.php';
-same(1,storefrontDom($heldPage->html())->query('//*[@data-domains-row="notice"][.//*[@data-domains-tone="warn"]][contains(normalize-space(.),"Transfer not sent: old registrar needs approval.")]')->length,'One amber notice says why the held domain waits');
-expect(!str_contains(html_entity_decode(strip_tags((string)$heldPage->instance()->getSubheading()),ENT_QUOTES),'Transfer not sent'),'The head of a held domain keeps only its state');
 // The request page head sweeps like the domain head, so it needs the same mark. A Note's step looks like the link its cell is.
 $heldRequest=$held->operations()->sole()->id;
 Livewire::actingAs($viewer)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$heldRequest])->assertSeeHtml('data-domains-record="request-'.$heldRequest.'"');

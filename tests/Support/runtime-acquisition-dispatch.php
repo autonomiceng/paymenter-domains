@@ -18,7 +18,7 @@ foreach(['register','transfer','register','transfer'] as $i=>$action){
     $worker->invoice($op->invoice_id);Queue::assertPushed(Paymenter\Extensions\Servers\Domains\Jobs\RunOperation::class,fn($job)=>$job->operationId===$op->id);
     $worker->operation($op->id);$expected[]=[$action,$op->domain->domain];
     same($expected,$state->writes,'Correct action protocol exchanges exactly once in order: '.json_encode([$op->fresh()->state,$op->fresh()->safe_code,$state->writes]));
-    same($action==='register'?'pending':'uncertain',$op->fresh()->state,'Real acquisition engine records its action outcome');
+    same('pending',$op->fresh()->state,'Real acquisition engine records its action outcome');
     same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Actual funding and dispatch checks completed');
     same($action==='register'?1:2,$state->reads-$beforeReads,'Real action-specific fresh preflight count');
     if($action==='transfer'){expect($state->rdap-$beforeRdap>=2,'Transfer repeats fresh RDAP admission');}

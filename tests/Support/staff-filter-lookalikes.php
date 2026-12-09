@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\DomainStatus;
 /** The fixed domain status group of each real order row in staff-filter-lookalikes-test.php. */
 const STAFF_REAL_LOOKALIKE_GROUPS = ['held' => 'under_review', 'pending' => 'pending_registration', 'uncertain' => 'under_review',
-    'running' => 'pending_transfer', 'queued' => 'pending_transfer', 'unpaid' => 'awaiting_payment'];
+    'replied' => 'pending_transfer', 'running' => 'pending_transfer', 'queued' => 'pending_transfer', 'unpaid' => 'awaiting_payment'];
 
 /** Every lookalike has its own current, identity-matching holding and request. */
 function staffFilterLookalikes(Domain $seed, bool $expiry = false, array $real = []): array
@@ -114,11 +114,11 @@ function staffOperationFilterLookalikes($viewer, Domain $seed, array $real): voi
         Livewire::actingAs($viewer)->test(ListOperations::class)->searchTable('filter-')
             ->assertCanSeeTableRecords(array_column($rows, 'operation'))->assertCountTableRecords(count($rows));
         // Orders are off on every account here, so the paid order no worker picked up reads Under review, in the word and in the
-        // filter; the sealed transfer and the accepted registration read In progress.
+        // filter; the sealed transfer, the transfer the registrar took as pending and the accepted registration read In progress.
         $failed = ['provider_rejected', 'timeout', 'registration_rejected', 'renewal_rejected', 'complimentary_timeout', 'contacts_rejected', 'reasonless', 'credited_timeout'];
         foreach ([
             [['under_review'], ['held', 'uncertain', 'queued']],
-            [['in_progress'], ['pending', 'running']],
+            [['in_progress'], ['pending', 'replied', 'running']],
             [['awaiting_payment'], ['unpaid']],
             [['action_required'], ['contact_hold']],
             [['completed'], ['succeeded']],

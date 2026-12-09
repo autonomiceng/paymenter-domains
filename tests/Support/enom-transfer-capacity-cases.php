@@ -65,10 +65,10 @@ $window = AcquisitionResult::window($within->fresh());
 $clock->at = $clock->now()->modify('+30 seconds');
 $reset();
 $job($within);
-same(['uncertain', 1], [$within->fresh()->state, $purchases()], 'The in-window replacement sends exactly once');
+same(['pending', 1], [$within->fresh()->state, $purchases()], 'The in-window replacement sends exactly once');
 expect($deferred->claimKey !== $within->fresh()->acquisitionAttemptFacts()->token->claimKey, 'The replacement changes the worker token');
 expect($window == AcquisitionResult::window($within->fresh()), 'A replacement keeps the exact admission');
-$reset();$balanceHold=$newTransfer(placeholderComFixtureName('transfer-balance-hold-placeholder.com'));$code($balanceHold,$secret);fixtureBalance((int) $server->id,['last_error_code'=>'balance_unknown']);$reset();$run($balanceHold);same('uncertain',$balanceHold->fresh()->state,'A cached balance failure cannot block fresh transfer preflight');same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn($p)=>$p['Command']==='TP_CreateOrder')),'Fresh transfer preflight permits exactly one synthetic transfer');fixtureBalance((int) $server->id,['last_error_code'=>null]);
+$reset();$balanceHold=$newTransfer(placeholderComFixtureName('transfer-balance-hold-placeholder.com'));$code($balanceHold,$secret);fixtureBalance((int) $server->id,['last_error_code'=>'balance_unknown']);$reset();$run($balanceHold);same('pending',$balanceHold->fresh()->state,'A cached balance failure cannot block fresh transfer preflight');same(1,count(array_filter($GLOBALS['enomWire']['forms'],static fn($p)=>$p['Command']==='TP_CreateOrder')),'Fresh transfer preflight permits exactly one synthetic transfer');fixtureBalance((int) $server->id,['last_error_code'=>null]);
 $reset();$sealed=$newTransfer(placeholderComFixtureName('transfer-sealed-unsent-placeholder.com'));$code($sealed,$secret);$reset();$balanceReads=0;$GLOBALS['enomWire']['during']=static function($p)use(&$balanceReads):void{if($p['Command']==='GetBalance'&&++$balanceReads===2){$GLOBALS['enomWire']['configure']=static function():void{$GLOBALS['enomWire']['nanoseconds']=30000000000;};}};$run($sealed);same(['held','enom_test_transfer_call_cap'],[$sealed->fresh()->state,$sealed->fresh()->safe_code],'Sealed deadline refusal remains definitely unsent');same(6,count($GLOBALS['enomWire']['forms']),'Sealed deadline makes six reads and no transfer write');same('purchase',$sealed->fresh()->acquisitionAttempt()?->history()['test_call_refusals'][0]['phase'],'Retained sealed refusal proof');expect(!isset(($sealed->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal']),'Only proven unconsumed transfer reservation permits seal reset');
 
 $notStarted = $newTransfer(placeholderComFixtureName('expired-before-cap-worker-placeholder.com'));
@@ -93,7 +93,7 @@ foreach ([$notStarted, $after] as $expiredOrder) {
     $release($expiredOrder);
     $reset();
     $job($expiredOrder);
-    same(['uncertain', 1], [$expiredOrder->fresh()->state, $purchases()], 'A new reviewed admission sends the expired transfer once');
+    same(['pending', 1], [$expiredOrder->fresh()->state, $purchases()], 'A new reviewed admission sends the expired transfer once');
     $clock->at = $clock->now()->modify('+31 seconds');
 }
 Auth::setUser($capViewer);

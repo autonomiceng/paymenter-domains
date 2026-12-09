@@ -59,6 +59,6 @@ function needsActionTransfer(DomainOperations $engine, object $writer, Operation
     try { $engine->execute($op->id); } finally { $writer->fail = false; }
     $clock->instant = $clock->now()->modify('+6 minutes');
     $op = readTransferStatus($claims, $clock, $binding, $op, TransferStatus::NeedsAction);
-    same(['held', 'transfer_needs_action'], [$op->state, $op->safe_code], 'Fixture: the old registrar must approve the sent transfer');
+    same(['pending', 'transfer_needs_action'], [$op->state, $op->safe_code], 'Fixture: the old registrar must approve the sent transfer');
     return $op;
 }

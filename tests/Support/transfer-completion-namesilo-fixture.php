@@ -83,7 +83,8 @@ $unresolved=static function(array $faults)use($prepare,$observe,$clock,$now,$rec
             same(null,$r->receiptFunding()['refund']??null,'Completion after loss grants no return');
             continue;
         }
-        same('uncertain',$r->state,'Missing or contradictory proof stays unresolved'); same(null,$r->cost['actual']??null,'No inferred charge');
+        // A pending read keeps the sent transfer on its read schedule; missing or contradictory proof waits for staff.
+        same($fault==='pending'?'pending':'uncertain',$r->state,'Missing or contradictory proof stays unresolved'); same(null,$r->cost['actual']??null,'No inferred charge');
         same(null,$r->domain->fresh()->observation['nameservers']??null,'Unproven NameSilo transfers do not save nameserver facts');
         same(null,$r->domain->provider_expires_at,'No inferred expiry'); same(null,$r->domain->renewal_policy['billing_anchor']??null,'No premature anchor');
         same($fault!=='pending',$r->policy['reconciliation']['staff_alert'],'Only expected pending avoids a staff alert'); same(null,$r->acquisitionTerminalProof() ?: null,'No terminal proof');

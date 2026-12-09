@@ -25,7 +25,7 @@ enum OperationEvent: string
     case Hold = 'hold';
     /** An unsent worker returns its work to the queue or holds it. */
     case Defer = 'defer';
-    /** A sent request waits for a registrar answer. A transfer that needs action is still stored as held. */
+    /** A sent request waits for a registrar answer, or for the old registrar's approval of a transfer. */
     case Check = 'check';
     /** A worker or a read recorded the registrar's answer. */
     case Reply = 'reply';
@@ -56,7 +56,7 @@ enum OperationEvent: string
             self::Seal => [[...self::WAITING, 'running'], ['running']],
             self::Hold => [self::OPEN, ['held']],
             self::Defer => [[...self::WAITING, 'running', 'held'], ['queued', 'held']],
-            self::Check => [self::SENT, ['pending', 'uncertain', 'held']],
+            self::Check => [self::SENT, ['pending', 'uncertain']],
             self::Reply => [self::SENT, ['queued', 'held', 'pending', 'uncertain', 'succeeded', 'rejected']],
             self::Expire => [['running'], ['uncertain', 'held']],
             self::Review => [self::OPEN, ['uncertain']],

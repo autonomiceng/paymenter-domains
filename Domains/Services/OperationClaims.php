@@ -390,7 +390,9 @@ final class OperationClaims
             // Ack/rejection still require action-specific correlation/completion in 21/22.
             $completion = !$expired && $sealed && $result
                 ? $this->recordDecision($op, $domain, $claimed->acquisitionWorker, $result) : null;
-            $state = $unsent ? 'held' : 'uncertain';
+            // A transfer the registrar took as pending keeps its read schedule; any other sealed result waits for proof.
+            $state = $unsent ? 'held' : (!$expired && $op->action === 'transfer' && $result?->disposition === Disposition::Pending
+                && $result->sendState === SendState::Sent ? 'pending' : 'uncertain');
             $reason = match (true) {
                 $unsent => 'acquisition_definitely_unsent',
                 $expired => $late ? ($op->safe_code ?? 'stale_claim') : 'stale_claim',

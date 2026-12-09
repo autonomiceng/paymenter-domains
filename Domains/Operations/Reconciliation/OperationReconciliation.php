@@ -77,7 +77,7 @@ final class OperationReconciliation
                 $read = $this->attempts->openRead($sealed->facts->token, $until);
                 if (!$read instanceof ReadToken) { $check->discard(); return null; }
             } catch (\Throwable) {
-                if($watch){$p=$op->policy;$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';if(TransferPolling::expired($op,$now)){$p['reconciliation']['final_check']='done';}$op->update(['policy'=>$p]);}
+                if($watch){$p=$op->policy;$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';if(TransferPolling::expired($op,$now)){$p['reconciliation']['final_check']='done';}Operations::apply($op, OperationEvent::Review, ['policy'=>$p]);}
                 return null;
             }
             if (!$watch) { $check->book($op); $op->refresh(); }
@@ -189,7 +189,8 @@ final class OperationReconciliation
             if($read->watch){$policy['reconciliation']['staff_alert']=true;$policy['reconciliation']['reason']=($policy['reconciliation']['final_check']??null)==='done'?'transfer_deadline_passed':'transfer_status_unavailable';}
             elseif(in_array($op->safe_code,['enom_test_reconciliation_call_cap','enom_test_transfer_reconciliation_call_cap','enom_test_reconciliation_send_guard'],true)){$policy['reconciliation']['reason']=$reason='reconciliation_required';}
             if($op->action==='transfer'){$policy['reconciliation']['read_failed']=true;}
-            Operations::apply($op, OperationEvent::Note, ['policy'=>$policy, 'safe_code'=>$reason]);return $op;
+            // A watched transfer whose status is unavailable waits for staff.
+            Operations::apply($op, $read->watch ? OperationEvent::Review : OperationEvent::Note, ['policy'=>$policy, 'safe_code'=>$reason]);return $op;
         });
     }
 
@@ -204,7 +205,7 @@ final class OperationReconciliation
                 $contract = self::contract(ReconciliationEvidence::attempt($op, $domain, $binding));
                 $binding->requireMatch($attempt->binding);
             } catch (\Throwable) {
-                if ($this->attempts->ownsRead($token) && TransferPolling::applies($op)){$p=TransferPolling::finished($op->policy,$readStarted);$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';$op->update(['policy'=>$p]);}
+                if ($this->attempts->ownsRead($token) && TransferPolling::applies($op)){$p=TransferPolling::finished($op->policy,$readStarted);$p['reconciliation']['staff_alert']=true;$p['reconciliation']['reason']='transfer_authority_changed';Operations::apply($op, OperationEvent::Review, ['policy'=>$p]);}
                 return $op;
             }
             if ($contract !== $read->contract || !$this->attempts->ownsRead($token)) { return $op; }
@@ -223,7 +224,9 @@ final class OperationReconciliation
             if (!$observation->proof) {
                 $policy['reconciliation']['reason'] = $op->action==='transfer' ? ($observation->chargeAnomaly?'transfer_charge_unexpected':($transfer===TransferStatus::Unknown?'transfer_status_unavailable':'transfer_completion_unconfirmed'))
                     : ($policy['reconciliation']['polls'] >= self::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved');
-                $op->update(['policy' => $policy]); return $op;
+                // A transfer read without proof waits for staff.
+                if ($op->action === 'transfer') { Operations::apply($op, OperationEvent::Review, ['policy' => $policy]); } else { $op->update(['policy' => $policy]); }
+                return $op;
             }
             AcquisitionSettlement::complete($op, $domain, $funding, $read, $observation, $policy, $this->attempts, $this->clock->now());
             return $op;
@@ -292,8 +295,8 @@ final class OperationReconciliation
         if (!in_array($op->action, ['register', 'transfer'], true)) { return false; }
         if (Operations::expiredClaim($op, $this->clock->now())) { return false; }
         if ($op->state === 'running') { return Operations::ended($op->lease_expires_at, $this->clock->now()); }
-        return ($op->state === 'held' && $op->safe_code === 'transfer_needs_action') || $op->state === 'uncertain' || ($op->state === 'pending'
-            && ($op->acquisitionAttempt()?->decision()['evidence']['registration']['financial_completion'] ?? null) === 'awaiting_unique_charge');
+        return $op->state === 'uncertain' || ($op->state === 'pending' && ($op->action === 'transfer'
+            || ($op->acquisitionAttempt()?->decision()['evidence']['registration']['financial_completion'] ?? null) === 'awaiting_unique_charge'));
     }
     private function unresolved(Operation $op, ?string $reason = null): void
     {
@@ -303,10 +306,10 @@ final class OperationReconciliation
             return;
         }
         $policy['reconciliation'] = [...($policy['reconciliation'] ?? []), 'polls' => $policy['reconciliation']['polls'] ?? 0,
-            'staff_alert' => true, 'reason' => $reason ?? ($op->state === 'held' && $op->safe_code === 'transfer_needs_action' ? 'transfer_needs_action'
+            'staff_alert' => true, 'reason' => $reason ?? ($op->safe_code === 'transfer_needs_action' ? 'transfer_needs_action'
                 : (($policy['reconciliation']['polls'] ?? 0) >= OperationReconciliation::POLL_LIMIT ? 'poll_limit_reached' : 'original_attempt_unresolved'))];
         if ($op->state === 'running') { Operations::apply($op, OperationEvent::Expire, ['policy' => $policy]); return; }
-        Operations::apply($op, OperationEvent::Note, ['policy' => $policy, 'lease_expires_at' => null, 'safe_code' => $op->safe_code ?: 'reconciliation_required']);
+        Operations::apply($op, $reason !== null && $op->action === 'transfer' ? OperationEvent::Review : OperationEvent::Note, ['policy' => $policy, 'lease_expires_at' => null, 'safe_code' => $op->safe_code ?: 'reconciliation_required']);
     }
     private function authority($op, $domain, $all, $funding, $server, $account, bool $followup = false)
     {

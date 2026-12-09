@@ -34,7 +34,7 @@ DB::transaction(function () use ($op, $started, $step, $operationId): void {
     DB::table(OperationSchema::STEPS)->where('id', $step->id)->delete();
 });
 $legacy = $reconcile->run($operationId);
-same([$op->state, null, []], [$legacy->state, TransferPolling::deadline($legacy), $observe->calls],
+same(['uncertain', null, []], [$legacy->state, TransferPolling::deadline($legacy), $observe->calls],
     'Missing seal bounds preserve the request for review with no scheduled provider read');
 same(null, OperationAttempts::sealed($operationId, new StepKey('transfer', 1)), 'A status check imports no replacement seal');
 $op=$prepare('final-capacity');$start=$op->started_at;

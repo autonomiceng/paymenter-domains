@@ -32,13 +32,16 @@ final class RequestStatus
     ];
     /** Held until the customer finishes setup. Its domain reads setup_required (DomainStates::managed). */
     public const SETUP_CODES = ['contact_details_required', 'nameservers_required'];
+    /** A sent transfer waits for the old registrar's approval. It stays pending and keeps its reads. */
+    public const NEEDS_ACTION = 'transfer_needs_action';
     /** Requests that read another state's word, and when: word state => [request state, safe codes (null: any), only while Orders are off].
      * Held for setup reads Action required, as its domain does. A paid transfer waiting for its code reads Action required too.
-     * A queued request that Orders off stop is held for staff. A rejection closed on purpose reads Cancelled. The request word (Labels::requestStatus) and the Status filter (OperationQueries::status) both read this. */
+     * A queued request that Orders off stop is held for staff. A sent transfer whose old registrar needs approval reads Under review. A rejection closed on purpose reads Cancelled. The request word (Labels::requestStatus) and the Status filter (OperationQueries::status) both read this. */
     public const READS_AS = [
         'setup_required' => ['held', self::SETUP_CODES, false],
         'awaiting_code' => ['waiting', [Operations::CODE_WAIT], false],
         'held' => ['queued', null, true],
+        'needs_review' => ['pending', [self::NEEDS_ACTION], false],
         'cancelled' => ['rejected', self::CLOSED_CODES, false],
     ];
     /** The state whose word a request reads. $ordersOff: Orders are off for the request's own account (OperationQueries::ordersOff). */
@@ -49,6 +52,9 @@ final class RequestStatus
         }
         return $state;
     }
+    /** Staff must look at the request: held, unconfirmed, or a sent transfer waiting for the old registrar's approval. */
+    public static function needsStaff(?string $state, ?string $code): bool
+    { return in_array($state, ['held', 'uncertain'], true) || self::readsAs($state, $code) === 'needs_review'; }
     /** The DomainStatus state a waiting request gives its domain: awaiting_code while a paid transfer waits for its code,
      * else awaiting_payment. Null when the request is not waiting. */
     public static function waitWord(?string $state, ?string $code): ?string

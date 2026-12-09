@@ -83,9 +83,9 @@ foreach ([
     $check('Alert: '.$name, $want, $open($op));
     if ($status === TransferStatus::NeedsAction) {
         $facts = DomainFacts::status($op->domain()->firstOrFail());
-        // A held transfer is a staff job, so staff read it in amber.
+        // A sent transfer the old registrar must approve is a staff job, so staff read it in amber.
         $line = 'Old registrar needs approval. Check request #'.$op->id.'.';
-        $check('Needs action: request, domain and list', ['held', 'transfer_needs_action', 'under_review', 'Under review', $line, 'warning', ['Under review', $line, ['under_review']]],
+        $check('Needs action: request, domain and list', ['pending', 'transfer_needs_action', 'under_review', 'Under review', $line, 'warning', ['Under review', $line, ['under_review']]],
             [$op->state, $op->safe_code, $facts['key'], $facts['label'], DomainFacts::statusLine($facts), $facts['tone'], $listed($op)]);
     }
 }
@@ -110,11 +110,19 @@ $check('Closed alert keeps its record', 1, DB::table('domains_obligation_alerts'
 $clock->instant = $start->modify('+8 days'); $inspect($quiet->fresh());
 $check('Same alert returns when the wait runs out', [true, 1], [$open($quiet), DB::table('domains_obligation_alerts')->where('alert_key', $quietKey)->count()]);
 
+// A pending transfer with no successful read for more than a day, as when the runtime stops, is a staff check: its alert
+// stays open, the staff step names the request and the domain is in Open alerts.
+$stale = $readAs($send($transfer()), TransferStatus::Pending, 1);
+$clock->instant = $start->modify('+2 days +7 minutes'); $inspect($stale->fresh());
+$staleFacts = DomainFacts::status($stale->domain()->firstOrFail());
+$check('Stale pending transfer stays a staff check', ['pending', true, true, $stale->id, true],
+    [$stale->fresh()->state, $open($stale), $staleFacts['act'], $staleFacts['request'], DomainQueries::alerting(Domain::query()->whereKey($stale->domain_id))->exists()]);
+
 // An old sweep failure must not hide the old registrar's step on the domain page or the list.
 $stuck = needsActionTransfer($engine, $writer, $claims, $clock, $binding, $transfer()); $d = $stuck->domain()->firstOrFail();
 DB::table('domains_observation_work')->insert(['server_id' => $d->server_id, 'account_fingerprint' => $d->account_fingerprint,
     'domain_id' => $d->id, 'generation' => $d->authority_generation, 'due_at' => 0, 'safe_code' => 'read_failed', 'tries' => 1]);
-Livewire::actingAs($viewer)->test(ViewDomain::class, ['record' => $d->id])->assertSee('Transfer not sent: old registrar needs approval.')
+Livewire::actingAs($viewer)->test(ViewDomain::class, ['record' => $d->id])->assertSee('Transfer sent: old registrar needs approval. Ask the customer to check approval, the domain lock and the auth code with their old registrar.')
     ->assertDontSee('Sync stopped')->assertDontSee('Sync failed')->assertDontSee('Resume sync');
 Livewire::actingAs($viewer)->test(ListDomains::class)->searchTable($d->domain)->assertDontSee('Sync failed');
 
