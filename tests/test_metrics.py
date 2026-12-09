@@ -190,6 +190,7 @@ class MetricsTest(unittest.TestCase):
                 ("$l['credit']->update(['amount' => 1]);", 'Credit update'),
                 ("InvoiceTransaction::create($data);", 'InvoiceTransaction create'),
                 ("$row = new InvoiceTransaction($data); $row->save();", 'InvoiceTransaction save'),
+                ("$row = new InvoiceTransaction; $row->amount = 10; $row->save();", 'InvoiceTransaction save'),
                 ("$invoice->transactions()->create($data);", 'InvoiceTransaction create'),
                 ("ExtensionHelper::addPayment(1, null, amount: 10);", 'InvoiceTransaction addPayment'),
                 ("DB::table('invoice_transactions')->insert($data);", 'InvoiceTransaction insert'),
@@ -197,6 +198,8 @@ class MetricsTest(unittest.TestCase):
                 ("$op->update(['funding' => [...$op->funding, 'new_key' => 1]]);", 'funding key new_key'),
                 ("$f = $op->funding; $f['new_key'] = true;", 'funding key new_key'),
                 ("$f = $op->funding; $f = array_merge($f, ['new_key' => true]);", 'funding key new_key'),
+                ("$op->update(['funding' => array_replace($op->funding ?? [], ['new_key' => true])]);", 'funding key new_key'),
+                ("$op->update(['funding' => array_replace($op->funding, ['new_key' => true])]);", 'funding key new_key'),
             ]:
                 with self.subTest(source=source):
                     extra.write_text('<?php ' + source)

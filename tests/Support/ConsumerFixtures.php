@@ -134,7 +134,7 @@ final class ConsumerFixtures
     public static function seedRequest(string $holdingRef, string $scenario): array
     {
         [$state, $code] = self::REQUESTS[$scenario] ?? throw new \DomainException('Unknown request scenario: '.$scenario.'.');
-        $id = DB::transaction(static function () use ($holdingRef, $state, $code): int {
+        [$id, $state, $code] = DB::transaction(static function () use ($holdingRef, $state, $code): array {
             $domain = Domain::whereKey(self::id($holdingRef, 'holding'))->firstOrFail();
             if (!DemoData::is($domain)) { throw new \DomainException('Requests are seeded only on demo holdings.'); }
             HoldingLocks::take($domain);
@@ -143,14 +143,15 @@ final class ConsumerFixtures
                 if ((int) $existing->domain_id !== (int) $domain->id || !DemoData::is($existing)) {
                     throw new \DomainException('Existing request is not this fixture.');
                 }
-                return (int) $existing->id;
+                // A retry returns the request as it is now, which may have moved on since it was seeded.
+                return [(int) $existing->id, $existing->state, $existing->safe_code];
             }
-            return (int) Operation::create([
+            return [(int) Operation::create([
                 'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'server_id' => $domain->server_id,
                 'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint,
                 'authority_generation' => $domain->authority_generation, 'operation_key' => $key, 'action' => 'transfer',
                 'state' => $state, 'currency' => 'USD', 'safe_code' => $code, 'policy' => ['offline_demo' => true], 'funding_basis' => 'offline_demo',
-            ])->id;
+            ])->id, $state, $code];
         });
         return ['request' => 'request:'.$id, 'state' => $state, 'safe_code' => $code];
     }
@@ -268,9 +269,18 @@ final class ConsumerFixtures
         $state = self::lifecycleState($scope, true);
         if (!hash_equals(self::digest($state), $expectedDigest)) { throw new \DomainException('Domains state changed since the snapshot. Take a new snapshot.'); }
         $rows = array_column($state['requests'], null, 'id');
+        // A payment the Domains wake-up has not applied yet still marks the request paid. The wake-up needs the holding
+        // lock held here, so a payment recorded after this read finds the request cancelled and is returned by that path.
+        $invoices = array_values(array_filter(array_map(static fn ($id) => $rows[$id]['invoice_id'] ?? null, $ids)));
+        $paid = $invoices ? DB::table('invoices')->useWritePdo()->whereIn('id', $invoices)->where(static fn ($q) => $q->where('status', 'paid')
+            ->orWhereExists(static fn ($t) => $t->from('invoice_transactions')->whereColumn('invoice_transactions.invoice_id', 'invoices.id')))
+            ->pluck('id')->map(static fn ($id) => (int) $id)->all() : [];
         foreach ($ids as $id) {
             $row = $rows[$id] ?? throw new \DomainException('request:'.$id.' is outside the scope.');
             if ($row['state'] !== 'awaiting_payment' || !$row['never_sent']) { throw new \DomainException('request:'.$id.' is not never-sent unpaid work.'); }
+            if (in_array((int) $row['invoice_id'], $paid, true)) {
+                throw new \DomainException('request:'.$id.' has a payment on its invoice, so it is not unpaid work. Leave it for the payment wake-up or staff.');
+            }
             $rows[$id]['state'] = 'cancelled';
         }
         $changed = DB::table('domains_operations')->whereIn('id', $ids)->where('state', 'awaiting_payment')->whereNull('started_at')
@@ -295,10 +305,13 @@ final class ConsumerFixtures
         // Holdings before requests, the Domains lock order.
         $holdings = $read('domains_domains', ['*']);
         $requests = $read('domains_operations', ['*']);
-        $starts = OperationAttempts::latestAcquisitions(array_map('intval', array_column($requests, 'id')), $lock);
+        $requestIds = array_map('intval', array_column($requests, 'id'));
+        $starts = OperationAttempts::latestAcquisitions($requestIds, $lock);
+        // Management keeps its timestamps on attempt rows, so any management attempt counts as possibly sent.
+        $managed = OperationAttempts::latestManagement($requestIds, $lock);
         foreach ($requests as &$row) {
             $row['never_sent'] = $row['started_at'] === null && $row['lease_expires_at'] === null && $row['completed_at'] === null
-                && ($starts[(int) $row['id']]['start'] ?? null) === null;
+                && ($starts[(int) $row['id']]['start'] ?? null) === null && !isset($managed[(int) $row['id']]);
         }
         unset($row);
         $ledgers = [];

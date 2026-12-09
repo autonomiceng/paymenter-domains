@@ -77,6 +77,7 @@ $fixtureService=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->
 $holding=Fixtures::seedHolding($fixtureService->id,'expiring');$request=Fixtures::seedRequest($holding['holding'],'held');
 same(['held','configuration_unavailable'],[$request['state'],$request['safe_code']],'Held demo request seeded');
 same(['request'=>$request['request'],'state'=>'succeeded'],Fixtures::complete($request['request'],'succeeded'),'Open demo request completes');
+$again=Fixtures::seedRequest($holding['holding'],'held');same([$request['request'],'succeeded'],[$again['request'],$again['state']],'A repeated seed returns the request as it is now');
 $seen=Fixtures::inspect(['users'=>[$user->id],'names'=>['consumer-fixture.com'],'servers'=>[$demoServer->id,(int)$tlds[1]->server_id]]);
 same([$holding['holding'],'active',$clock->now()->modify('+10 days')->format('Y-m-d'),true,[[$request['request'],'transfer','succeeded']]],
     [$seen['holdings'][0]['holding'],$seen['holdings'][0]['status'],$seen['holdings'][0]['expires'],$seen['holdings'][0]['demo'],array_map(fn($r)=>[$r['request'],$r['action'],$r['state']],$seen['holdings'][0]['requests'])],'Inspect reports the fixture outcome');
@@ -95,6 +96,10 @@ try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],
 DB::table('domains_domains')->where('id',$d->id)->update(['price_mode'=>$mode]);
 expect(in_array(['request'=>$ref,'state'=>'awaiting_payment','safe_code'=>null,'invoice_id'=>(int)$op->invoice_id,'never_sent'=>true],$snapshot['requests'],true),'Unpaid checkout request is never-sent open work');
 try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,hash('sha256','stale'),[$ref]));expect(false,'Stale digest refused');}catch(DomainException){}
+// A payment Domains has not applied yet still refuses containment.
+$status=DB::table('invoices')->where('id',$op->invoice_id)->value('status');DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);
+try{DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));expect(false,'A paid invoice refuses containment');}catch(DomainException $e){expect(str_contains($e->getMessage(),'has a payment'),'The refusal names the payment');}
+DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$status]);
 $contained=DB::transaction(fn()=>Fixtures::containNeverSent($scope,$snapshot['digest'],[$ref]));
 same(['cancelled',$contained['digest']],[$op->fresh()->state,Fixtures::lifecycleSnapshot($scope)['digest']],'Contained request is cancelled and the new digest matches');
 try{DB::transaction(fn()=>Fixtures::cleanup(['users'=>[$foreign->id],'names'=>['consumer-fixture.com']]));expect(false,'Another user\'s holding is not cleaned up');}catch(DomainException){}

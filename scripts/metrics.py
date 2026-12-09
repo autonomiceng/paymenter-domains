@@ -281,7 +281,7 @@ def json_key_sites(source, masked, field, *, guard=False):
         # its local alias, without changing the historical metrics definition.
         for pattern in (
             r'(?:' + access + r')\s*\+\s*\[',
-            r'\barray_(?:merge|replace)(?:_recursive)?\s*\(\s*(?:\$\w+)?(?:' + access + r')\s*,\s*\[',
+            r'\barray_(?:merge|replace)(?:_recursive)?\s*\(\s*(?:\$\w+)?(?:' + access + r')\s*(?:\?\?\s*\[\s*\]\s*)?,\s*\[',
         ):
             for match in re.finditer(pattern, source):
                 if masked[match.start():match.start()+1].strip() and masked[match.end()-1] == '[':
@@ -433,8 +433,9 @@ def money_write_sites(source):
     ):
         names = {model} | {name for name, target in imported.items() if target == 'App\\Models\\' + model}
         name = r'\b(?:' + '|'.join(map(re.escape, sorted(names))) + r')\b'
+        # PHP allows `new Model;` without parentheses.
         origin = (name + r'\s*::|\bnew\s+(?:[\w\\]+\\)?' + name +
-                  r'\s*\(|->' + relation + r'\s*\(|\bDB::table\s*\(\s*[\'"]' + table + r'[\'"]')
+                  r'\s*[(;]|->' + relation + r'\s*\(|\bDB::table\s*\(\s*[\'"]' + table + r'[\'"]')
         if model == 'Credit':
             origin += r'|\$\w+\s*\[\s*[\'"]credit[\'"]\s*\]'
         variables = {m[1] for m in re.finditer(name + r'\s+(\$\w+)', masked)}
