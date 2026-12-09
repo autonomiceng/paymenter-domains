@@ -30,8 +30,7 @@ expect($emptyQueries<=50,'Fixed catalogue reads stay bounded: '.$emptyQueries);
 $baseOp=$base->operations()->sole();$started=$clock->now()->modify('-3 days');
 $renewing=static function(int $domain,int $service,string $key,int $i)use($clone,$baseOp,$started):void {
     $id=$clone('domains_operations',(int)$baseOp->id,['domain_id'=>$domain,'service_id'=>$service,'action'=>'renew','state'=>$i%2?'pending':'uncertain',
-        'operation_key'=>$key,'invoice_id'=>null,'invoice_item_id'=>null,'lease_expires_at'=>null,'started_at'=>$started->format('Y-m-d H:i:s'),
-        'request_fingerprint'=>hash('sha256',$key)]);
+        'operation_key'=>$key,'invoice_id'=>null,'invoice_item_id'=>null]);
     // The cloned row as a model without another read; the builder writes and rereads it.
     sealRenewal((new Paymenter\Extensions\Servers\Domains\Models\Operation)->newFromBuilder(['id'=>$id,'action'=>'renew','operation_key'=>$key]),at:$started->modify('+10 seconds'));
 };

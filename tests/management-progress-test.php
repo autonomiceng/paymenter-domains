@@ -36,7 +36,7 @@ $actor=staffUser([\Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIE
 same($op->id,$management->request($actor,$d->id,'lock',['locked'=>false],$key(),$driver)->id,'Staff and customer share the existing request');
 // A legacy newer unsent row must neither outrank nor mask the older sealed request.
 $legacy=$op->replicate();$legacy->fill(['operation_key'=>'manage:'.$d->id.':'.$key(),'state'=>'queued',
-    'safe_code'=>null,'started_at'=>null,'completed_at'=>null,'lease_expires_at'=>null,'payload'=>['locked'=>true],
+    'safe_code'=>null,'completed_at'=>null,'payload'=>['locked'=>true],
     'policy'=>['management'=>[...$op->policy['management'],'input'=>['locked'=>true]]]]);$legacy->save();
 same($op->id,$submit($d,$driver,'lock',['locked'=>true])->id,'The sealed legacy request retains the setting');
 same('management_retired',$legacy->fresh()->safe_code,'Newer unsent legacy debt is retired behind a sealed request');

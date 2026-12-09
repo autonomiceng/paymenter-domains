@@ -107,10 +107,10 @@ function reusableRenewalHolding(
             $attempt['reconciliation']['operation_key'] = $key;
             $op = (new Operation)->setRawAttributes(array_diff_key($original->getRawOriginal(), ['id' => true]))->fill([
                 'domain_id' => $holding->id, 'service_id' => $serviceId, 'invoice_id' => $invoiceId,
-                'invoice_item_id' => $itemId, 'operation_key' => $key, 'started_at' => $original->started_at,
+                'invoice_item_id' => $itemId, 'operation_key' => $key,
             ]);
             // Recompute the production digest for the new operation, name and frozen evidence.
-            $op->request_fingerprint = (new ReflectionMethod(OperationClaims::class, 'digest'))->invoke(null, $op, $holding);
+            $digest = (new ReflectionMethod(OperationClaims::class, 'digest'))->invoke(null, $op, $holding);
             $policy = [...$original->policy, CheckoutEvidence::DIGEST => CheckoutEvidence::digest($holding, $checkout),
                 'price' => $price($register), 'seller_revision' => $selection->policyRevision];
             $policy['status_check']['attempt_identity'] = RegistrarAnswers::identity($op);
@@ -123,9 +123,8 @@ function reusableRenewalHolding(
                 'items' => collect([InvoiceItem::findOrFail($itemId)]),
                 'transactions' => collect([InvoiceTransaction::findOrFail($paymentId)]),
             ]);
-            $retained = Operation::findOrFail($copy($op, ['funding' => null,
-                'started_at' => null, 'request_fingerprint' => null]));
-            copyRenewalHoldingLedger($original, $retained, $attempt, $funding, $op->request_fingerprint);
+            $retained = Operation::findOrFail($copy($op, ['funding' => null]));
+            copyRenewalHoldingLedger($original, $retained, $attempt, $funding, $digest);
             same($attempt, $retained->acquisitionAttempt()?->attempt(), 'Copied holding has its own sealed acquisition evidence');
             HoldingObservationWork::queueInitial($holding, $clock->now());
             return $retained;

@@ -66,7 +66,7 @@ foreach(array_keys(StaffOperationReview::ACTIONS) as $action){same(false,Operati
 // Equal-to-now and absent leases have the same expired semantics as OperationClaims.
 foreach(['equal','past','missing'] as $expiry){
     [$stale]=$prepare(placeholderComFixtureName('staff-lease-expired-'.$expiry.'-placeholder.com'),'absent');
-    $lease=$stale->lease_expires_at;
+    $lease=$stale->acquisitionAttemptFacts()?->claimUntil;
     if ($expiry === 'missing') {
         $step = DB::table('domains_operation_steps')->where('operation_id', $stale->id)->where('step_type', 'register')->sole();
         DB::table('domains_operation_attempts')->where('id', $step->current_attempt_id)->update(['claim_until' => null]);

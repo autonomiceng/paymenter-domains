@@ -17,7 +17,7 @@ $result = $engine->execute($op->id); same('held', $result->state, 'Disabled writ
 same(null, $result->acquisitionAttempt()?->attempt(), 'Disabled write creates no attempt'); same(0, $preflight->calls, 'Disabled gate blocks read transport too'); same([], $transport->calls, 'No write transport');
 $stale = $new(placeholderComFixtureName('disabled-stale-placeholder.com')); $claims->claim($stale->id);
 $clock->instant = $clock->now()->modify('+361 seconds'); $stale = $engine->execute($stale->id);
-same(['held', 'write_disabled', 'absent', null], [$stale->state, $stale->safe_code, ($stale->acquisitionAttempt()?->attempt() ?? [])['seal'], $stale->lease_expires_at],
+same(['held', 'write_disabled', 'absent', null], [$stale->state, $stale->safe_code, ($stale->acquisitionAttempt()?->attempt() ?? [])['seal'], \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::worker($stale)],
     'Disabled writes leave the expired unsealed worker in an admission hold');
 app()->instance(Clock::class, $clock);
 $staff = staffUser(['admin.domains.view', 'admin.domains.manage', 'admin.invoices.update']);

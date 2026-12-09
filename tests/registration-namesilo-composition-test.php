@@ -42,7 +42,7 @@ $registration->calls = [];
 $op = $nsNew(placeholderComFixtureName('profile-composition-recovery-placeholder.com'));
 $held = $runRegistration($op)->fresh();
 $send = OperationAttempts::purchaseSend($held);
-same(['held', ContactProfileHold::CODE, null], [$held->state, $held->safe_code, $held->lease_expires_at], 'Preflight refusal saves its contact hold');
+same(['held', ContactProfileHold::CODE, null], [$held->state, $held->safe_code, \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::worker($held)], 'Preflight refusal saves its contact hold');
 same(PurchaseSendState::Released, $send->state, 'Preflight refusal releases the unsealed purchase worker');
 same(null, $held->acquisitionAttempt()?->reply(), 'No purchase reply is invented on a contact refusal');
 same(['contactAdd', 'contactList'], $registration->calls, 'Contact refusal reaches no purchase');

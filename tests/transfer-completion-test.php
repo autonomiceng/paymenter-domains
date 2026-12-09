@@ -147,7 +147,7 @@ catch (\Paymenter\Extensions\Servers\Domains\Services\ReadDeferred) {}
 same([array_slice($proofCommands, 0, 8), 9, 8], [$observe->calls, $limiter->calls, $limiter->released], 'Pre-proof transfer refusal still escapes before order/DNS');
 $op=$prepare(placeholderComFixtureName('full-transfer-placeholder.com'));$r=$reconcile->run($op->id);
 expect(isset($op->payload['epp']) && !array_key_exists('epp', $r->fresh()->payload), 'Confirmed completion clears the saved transfer code');
-same($op->request_fingerprint, $r->request_fingerprint, 'Completion keeps the original request fingerprint');
+same($op->acquisitionAttempt()->digest(), $r->acquisitionAttempt()->digest(), 'Completion keeps the original request fingerprint');
 same($op->acquisitionAttemptFacts()->requestDigest, $r->acquisitionAttemptFacts()->requestDigest, 'Completion keeps the sealed digest');
 same('succeeded',$r->state,'Status, exact unique original charge, expiry and ownership complete'); same('9001',$r->provider_order_id,'Independent billing order ID');
 same('8.95',$r->cost['actual']['amount'],'Exact charged USD amount'); same('2028-01-01',$r->confirmed_expires_at->format('Y-m-d'),'Full year added to original expiry');

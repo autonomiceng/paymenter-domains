@@ -60,7 +60,7 @@ function assertNameSiloDeferredGuard($op,$claims,$engine,$clock,object $guard,Cl
     same('held',$engine->execute($op->id)->state,'Restored account requires staff release after a deferral');
     same($reads,$guard->reads,'Deferred account hold has no automatic read loop');
     same($before,$paidCalls(),'Deferred account refusal never sends a paid request');
-    $originalStart=$op->fresh()->getRawOriginal('started_at');
+    $originalStart=$op->fresh()->acquisitionAttempt()?->originClaimKey();
     $clock->instant=$clock->now()->modify('+601 seconds');
     require_once __DIR__.'/staff-panel.php';
     $actor=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release']);
@@ -87,7 +87,7 @@ function assertNameSiloDeferredGuard($op,$claims,$engine,$clock,object $guard,Cl
     Illuminate\Support\Facades\Cache::forget('domains-write-slot:'.$op->account_fingerprint);
     expect(in_array($engine->execute($op->id)->state,['pending','uncertain'],true),'Released acquisition freshly checks and dispatches');
     same($before+1,$paidCalls(),'Only delayed staff release permits the recovered account to send');
-    same($originalStart,$op->fresh()->getRawOriginal('started_at'),'Delayed release preserves the original claim identity');
+    same($originalStart,$op->fresh()->acquisitionAttempt()?->originClaimKey(),'Delayed release preserves the original claim identity');
 }
 
 function withNameSiloGuardLimiter(int $allowed,Closure $run): mixed

@@ -25,7 +25,7 @@ foreach(['repair','logger'] as $fault){
     $ops=[];
     foreach(['earlier','broken','later'] as $position){
         $op=$new('inspection-'.$fault.'-'.$position.'-placeholder.com',false);$shut($op);$pay($op);$ops[]=$op;
-        if($position==='broken'){$op->update(['started_at'=>$clock->now()]);}
+        if($position==='broken'){expect(DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at($clock->now())->claim((int)$op->id,\Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt::key($op->action),$clock->now()->modify('+360 seconds'))) instanceof \Paymenter\Extensions\Servers\Domains\Operations\Authority\AttemptToken,'A worker claimed the request');}
         else{DB::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'paid']);}
     }
     $before=$balance();$failure=new RuntimeException('Synthetic '.$fault.' unavailable');$caught=null;$log=Log::getFacadeRoot();

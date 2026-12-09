@@ -138,7 +138,7 @@ foreach (['status'=>['status'=>'adoption_pending','provenance'=>null],'provenanc
         $clock->instant=$clock->now()->modify('+361 seconds');$holding=$d->fresh()->only(['status','provenance','billing_managed']);
         DB::table('domains_domains')->where('id',$d->id)->update([...$pending,'billing_managed'=>true]);
         $row=(array)DB::table('domains_operations')->where('id',$op->id)->first();$sealed=OperationAttempts::sealed((int)$op->id,StepKey::renew());
-        $ledger=retainedLedger((int)$op->id);$original=get_object_vars($sealed->token);$expired=['pending',true]===[$row['state'],new DateTimeImmutable($row['lease_expires_at'])<$clock->now()];
+        $ledger=retainedLedger((int)$op->id);$original=get_object_vars($sealed->token);$expired=['pending',true]===[$row['state'],$sealed->dispatchUntil<$clock->now()];
         $claims->holdUnclaimed($op->id,'gate_off');$reclaimed=$claims->claim($op->id);
         $interrupted=[$d->fresh()->adoptionPending(),$expired,$reclaimed,$row===(array)DB::table('domains_operations')->where('id',$op->id)->first(),
             $ledger===retainedLedger((int)$op->id),$original===get_object_vars(OperationAttempts::sealed((int)$op->id,StepKey::renew())->token)];

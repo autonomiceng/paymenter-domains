@@ -40,7 +40,7 @@ foreach ($boundaryCases as $change) {
                 'peer' => DB::table('domains_operations')->insert(['operation_key' => 'peer-'.$op->id, 'domain_id' => $domain->id, 'service_id' => $op->service_id,
                     'server_id' => $op->server_id, 'registrar_key' => 'enom', 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1, 'action' => 'contacts', 'state' => 'uncertain']),
                 'acceptance' => fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$enomBinding, []),
-                'lease' => $clock->instant = $op->fresh()->lease_expires_at->toDateTimeImmutable(),
+                'lease' => $clock->instant = $op->fresh()->acquisitionAttemptFacts()->claimUntil,
                 'refund' => (static function () use ($op) { $current = $op->fresh(); $current->update(['funding' => [...$current->funding, 'refund' => null]]); })(),
                 'cost' => (static function () use ($op) { $current = $op->fresh(); $current->update(['cost' => [...$current->cost, 'actual' => null]]); })(),
                 'policy' => (static function () use ($op) { $current = $op->fresh(); $current->update(['policy' => [...$current->policy, 'dispatch_attempted_at' => null]]); })(),
