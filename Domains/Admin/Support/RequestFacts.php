@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{StaffOperationReview, Transfe
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundCandidates};
 use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Presentation\RequestStatus, Presentation\State};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Services\{BalanceRetries, ComplimentaryCosts, ContactProfileHold, ContactStepRetries, EnomTestRegistration, ManagementEvidence, RegistrarCheck, RegistrationDns, RenewalCycles, RenewalReplacements, StaffOperationWrites, WriteHeld};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
@@ -177,7 +177,7 @@ final class RequestFacts
                 if ($actual===null&&$op->state==='rejected'&&(array_key_exists('refund',$f)||array_key_exists('late_credits',$f))) { [$actual,$quote]=['Not charged',null]; }
                 // A request never sent has no cost to miss. A renewal's saved cap is a spending limit, not a cost.
                 $unsent=$actual===null&&($untouched&&$op->started_at===null&&$op->provider_order_id===null&&!array_key_exists('dispatch_attempted_at',$p)
-                    &&in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
+                    &&in_array($op->state,['waiting','queued','held'],true)
                     ||($op->state==='queued'||$op->state==='held'&&in_array($op->safe_code,ContactProfileHold::HOLDS,true))&&ContactProfileHold::unsent($op));
                 if ($unsent) {
                     $actual='Not charged yet';
@@ -308,11 +308,11 @@ final class RequestFacts
         [$status['label'],$status['tone']]=self::STATUSES['on_hold'];
         return $status;
     }
-    /** The request still reads awaiting_payment until the paid invoice is picked up, as customers see it (OwnedDomains).
+    /** The request still reads Awaiting payment until the paid invoice is picked up, as customers see it (OwnedDomains).
      * Staff read that it is paid, and whether it goes out on its own or waits on Orders. Null when the invoice is not paid. */
     public static function paidWaiting(Operation $op, ?array $accounts=null): ?string
     {
-        if ($op->state!=='awaiting_payment' || !$op->invoice_id) { return null; }
+        if (!Operations::waitsForPayment($op) || !$op->invoice_id) { return null; }
         if (self::invoiceStatus($op)!=='paid') { return null; }
         return OperationQueries::ordersOff($op,$accounts)?'Paid. Not sent. '.self::ORDERS_OFF:self::PAID_GOES;
     }

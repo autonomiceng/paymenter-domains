@@ -22,7 +22,7 @@ final class HoldingDeparture
     public const FRESH=86400;
     /** Blocking lines in check order (mock 06c). */
     public const UNREADABLE=1, OWNER_HOLD=2, DISPUTE=3, OVERDRAWN=4, RETURN_SENDING=5, PAYMENT_PROCESSING=6, AT_REGISTRAR=7, RENEWAL_REVIEW=8, STALE=9;
-    private const OPEN=['awaiting_payment','queued','held'], TERMINAL=['rejected'];
+    private const OPEN=['waiting','queued','held'], TERMINAL=['rejected'];
     public function __construct(private readonly Clock $clock){}
 
     /** Read-only preview for the staff page: advisory rows and the shared money projection. Never load, recovery or a writer.

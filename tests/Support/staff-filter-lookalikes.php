@@ -38,7 +38,7 @@ function staffFilterLookalikes(Domain $seed, bool $expiry = false, array $real =
     // Rows whose status comes from money, the worker or the registrar are real orders (staffRealLookalikes).
     $rows = $real;
     foreach ($cases as $key => [$action, $state, $basis, $reason]) {
-        $label = 'filter-'.str_replace('_', '-', $key);
+        $label = 'filter-'.str_replace('_', '-', $key).'-placeholder';
         $days = match ($key) { 'yesterday' => -1, 'today' => 0, 'window_end' => 30, 'after_window' => 31, default => 120 };
         $domain = $seed->replicate()->fill(['domain' => $label.'.'.$seed->tld, 'sld' => $label,
             'service_id' => 1000 + count($rows), 'status' => 'active',

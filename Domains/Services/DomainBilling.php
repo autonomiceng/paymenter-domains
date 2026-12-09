@@ -74,7 +74,7 @@ final class DomainBilling
                 $operation = Operations::issue(['domain_id' => $d->id, 'service_id' => $s->id, 'server_id' => $d->server_id,
                     'registrar_key' => $d->registrar_key, 'account_fingerprint' => $d->account_fingerprint, 'authority_generation' => $d->authority_generation,
                     'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => $key, 'action' => 'renew', 'term' => $years,
-                    'funding_basis' => 'paid_invoice', 'state' => 'awaiting_payment', 'amount' => $amount, 'currency' => 'USD',
+                    'funding_basis' => 'paid_invoice', 'state' => 'waiting', 'amount' => $amount, 'currency' => 'USD',
                     'base_expires_at' => $calendar['expiry'], 'expected_expires_at' => TermSupport::extend($d->provider_expires_at, $years)->format('Y-m-d'),
                     'policy' => ['calendar' => $calendar, 'price' => $price, 'renewal' => ['confirmed_revision' => $d->confirmed_revision,
                         'provider_domain_id' => $d->provider_domain_id, 'cost_cap' => $cap, ...($term !== null ? ['term_rule' => $term] : []), ...($late !== null ? ['late' => ['expiry' => $late['expiry'], 'deadline' => $late['deadline']]] : []), 'term' => $years, 'product_id' => (int) $s->product_id, 'annual_plan_id' => (int) $s->plan_id,

@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Management\Records\OwnerRecords;
 use Paymenter\Extensions\Servers\Domains\Management\Records\GlueRecords;
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, Operations};
 use App\Models\{Invoice,User};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Capabilities,PrivacyMode,Support};
@@ -71,19 +71,19 @@ final readonly class OwnedDomains
         if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }
         if (!in_array($d->status,['registration_pending','transfer_pending'],true)) { return []; }
         if ($op->state==='rejected') { return RequestStatus::closed($op->state,$op->safe_code)?[]:['state'=>'failed','kind'=>$kind]; }
-        if ($closed && in_array($op->state,['awaiting_payment','awaiting_code','queued'],true)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
-        if ($op->state==='awaiting_payment' && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice)]; }
-        if ($op->state==='awaiting_payment' && $invoice?->status==='cancelled') { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
+        if ($closed && in_array($op->state,['waiting','queued'],true)) { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
+        if (Operations::waitsForPayment($op) && $invoice?->status==='pending') { return ['state'=>'unpaid','kind'=>$kind,'invoice'=>route('invoices.show',$invoice)]; }
+        if (Operations::waitsForPayment($op) && $invoice?->status==='cancelled') { return ['state'=>'cancelled','kind'=>$kind,...self::unpaidCancel($op,$invoice,$paying)]; }
         // A lost reply keeps its answer deadline on the page even while another read is scheduled.
         $retrying=isset($op->policy['status_check']['next_at'])&&($op->policy['status_check']['outcome']??null)!=='awaiting_answer';
         $next=match (true) {
             $op->state==='held'&&in_array($op->safe_code,self::OWNER_HOLDS,true) => 'setup_required',
             $op->action==='transfer'&&!TransferInputs::validCode($op->payload['epp']??null) => 'awaiting_code',
             // With default nameservers the registration goes ahead without the owner: choosing them is optional, never Action required.
-            $d->registrar_key!=='enom'&&!isset($op->policy['owner_setup'])&&in_array($op->state,['awaiting_payment','queued'],true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
+            $d->registrar_key!=='enom'&&!isset($op->policy['owner_setup'])&&in_array($op->state,['waiting','queued'],true)&&AcquisitionRetryProof::virgin($op) => self::defaultNameservers($op) ? 'setup_optional' : 'setup_required',
             default => null,
         };
-        return $invoice?->status==='paid'&&in_array($op->state,['awaiting_payment','awaiting_code','queued','running','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
+        return $invoice?->status==='paid'&&in_array($op->state,['waiting','queued','running','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
     }
     private static function creditUnsafe(Operation $op): bool
     {
@@ -98,7 +98,7 @@ final readonly class OwnedDomains
      * $paying: invoice ids with a payment that succeeded or is processing, from the caller's batch (DomainStateInputs::paying). Null reads this invoice. */
     private static function unpaidCancel(Operation $op, ?Invoice $invoice, ?array $paying): array
     {
-        if ($op->state!=='awaiting_payment' || $invoice?->status==='paid') { return []; }
+        if (!Operations::waitsForPayment($op) || $invoice?->status==='paid') { return []; }
         $id=$op->invoice_id===null?null:(int)$op->invoice_id;
         $moving=$id!==null&&($paying===null?InvoiceMoney::moving($id):in_array($id,$paying,true));
         return $moving ? [] : ['unpaid'=>true];
@@ -174,7 +174,7 @@ final readonly class OwnedDomains
         try { $caps=$this->ports->forDomain($d)->capabilities(); } catch (\Throwable) {}
         $setup=['contacts'=>false,'required'=>false,'nameservers'=>false,'privacy'=>false,'defaults'=>$d->registrar_key==='enom','defaultNameservers'=>[]];
         if ($caps && $op && ($op->state!=='held'||in_array($op->safe_code,['contact_details_required','transfer_setup_review_required','nameservers_required'],true))
-            && in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true) && AcquisitionRetryProof::virgin($op)
+            && in_array($op->state,['waiting','queued','held'],true) && AcquisitionRetryProof::virgin($op)
             && $op->completed_at===null
             && in_array($service?->status,['pending','active'],true) && !$service->cancellation
             && in_array($d->status,['registration_pending','transfer_pending'],true)) {
@@ -195,7 +195,7 @@ final readonly class OwnedDomains
             $transfer['paid']=Invoice::whereKey($op->invoice_id)->where('user_id',$d->user_id)->value('status')==='paid';
             $deadline=TransferInputs::deadline($op,$this->clock->now());
             $transfer['deadline']=$deadline?StaffTime::day(StaffTime::local($deadline->getTimestamp())):null;
-            $transfer['open']=in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
+            $transfer['open']=in_array($op->state,['waiting','queued','held'],true)
                 && AcquisitionRetryProof::virgin($op)
                 && (!$transfer['paid']||$deadline!==null&&$this->clock->now()<$deadline)
                 && ($op->state!=='held'||TransferInputs::holdTakesCode($op));

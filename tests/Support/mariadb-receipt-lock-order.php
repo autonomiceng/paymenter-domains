@@ -153,7 +153,7 @@ if($phase==='receipt'){
     }
     $terminalRows=DB::table(OperationSchema::EVIDENCE)->where(['operation_id'=>$op->id,'kind'=>'terminal'])->count();
     $outcome=$gate
-        ? $status==='paid'&&(float)$bill->remaining===0.0&&$state==='awaiting_payment'&&$credited===0&&$terminalRows===0&&!$waited
+        ? $status==='paid'&&(float)$bill->remaining===0.0&&$state==='waiting'&&$credited===0&&$terminalRows===0&&!$waited
             &&$lockTables===['invoices']&&(!$rc||$paidRemaining===0.0)&&is_file($root.'/'.$name.'-gate-item')
         : $cancelled&&$closed&&$credited===100&&$repeatRefused&&$terminalRows===1&&$domainsLocks===0;
     if($closure){

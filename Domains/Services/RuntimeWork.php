@@ -14,7 +14,7 @@ final readonly class RuntimeWork
 {
     public function __construct(private Clock $clock,private RuntimePorts $ports) {}
     public function service(int $service): void
-    {foreach(Operation::where('service_id',$service)->whereIn('state',['queued','awaiting_payment','awaiting_code'])->get() as $op){
+    {foreach(Operation::where('service_id',$service)->whereIn('state',['queued','waiting'])->get() as $op){
         // Sync CreateJob can arrive before the native Active save and before Invoice Paid.
         if($op->action==='transfer'){$this->transferPayment($op);}
         app(RuntimeDispatch::class)->enqueue((int)$op->id);
@@ -82,7 +82,7 @@ final readonly class RuntimeWork
     private function operations(Account $a): void
     {
         $q=Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint)
-                ->where(fn($q)=>$q->whereIn('state',['awaiting_payment','awaiting_code','queued','pending','uncertain','running'])
+                ->where(fn($q)=>$q->whereIn('state',['waiting','queued','pending','uncertain','running'])
             ->orWhere(fn($held)=>$held->where('state','held')->whereIn('retry_lane',[AcquisitionLane::BalanceWait->value, AcquisitionLane::PriceWait->value, AcquisitionLane::ContactWait->value]))
             ->orWhere(fn($held)=>$held->whereIn('action',['register','transfer'])->where('state','held')->whereIn('safe_code',AcquisitionRetryProof::INTERRUPTED_HOLDS))
             ->orWhere(fn($q)=>$q->where('action','register')->where('state','held')->where('safe_code','contact_details_required'))

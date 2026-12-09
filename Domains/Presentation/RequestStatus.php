@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Presentation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** The status set for a registrar request. Tones are Filament colours. A held request's reason starts "Not sent:"
  * and keeps the real cause; a rejected request shows the registrar's reason. Only the customer can pay an invoice,
  * so an unpaid request waits rather than asking staff to act. */
@@ -24,7 +25,7 @@ final class RequestStatus
     /** Operation state => [status key, default reason line]. A state a domain also has takes its key from DomainStatus::STATES,
      * so a held request reads Under review, as its domain does, for every request kind. */
     public const STATES = [
-        'awaiting_payment' => [DomainStatus::STATES['awaiting_payment'][0], 'Customer has not paid the invoice. Not sent yet.'], 'awaiting_code' => [DomainStatus::STATES['awaiting_code'][0], 'Auth code needed'],
+        'waiting' => [DomainStatus::STATES['awaiting_payment'][0], 'Customer has not paid the invoice. Not sent yet.'],
         'queued' => ['in_progress', null], 'running' => ['in_progress', null], 'pending' => ['in_progress', null],
         'held' => [DomainStatus::STATES['held'][0], 'Not sent'], 'uncertain' => [DomainStatus::STATES['uncertain'][0], self::UNCONFIRMED],
         'succeeded' => ['completed', null], 'rejected' => ['failed', null],
@@ -32,10 +33,11 @@ final class RequestStatus
     /** Held until the customer finishes setup. Its domain reads setup_required (DomainStates::managed). */
     public const SETUP_CODES = ['contact_details_required', 'nameservers_required'];
     /** Requests that read another state's word, and when: word state => [request state, safe codes (null: any), only while Orders are off].
-     * Held for setup reads Action required, as its domain does. A queued request that Orders off stop is held for staff. A rejection
-     * closed on purpose reads Cancelled. The request word (Labels::requestStatus) and the Status filter (OperationQueries::status) both read this. */
+     * Held for setup reads Action required, as its domain does. A paid transfer waiting for its code reads Action required too.
+     * A queued request that Orders off stop is held for staff. A rejection closed on purpose reads Cancelled. The request word (Labels::requestStatus) and the Status filter (OperationQueries::status) both read this. */
     public const READS_AS = [
         'setup_required' => ['held', self::SETUP_CODES, false],
+        'awaiting_code' => ['waiting', [Operations::CODE_WAIT], false],
         'held' => ['queued', null, true],
         'cancelled' => ['rejected', self::CLOSED_CODES, false],
     ];
@@ -47,6 +49,10 @@ final class RequestStatus
         }
         return $state;
     }
+    /** The DomainStatus state a waiting request gives its domain: awaiting_code while a paid transfer waits for its code,
+     * else awaiting_payment. Null when the request is not waiting. */
+    public static function waitWord(?string $state, ?string $code): ?string
+    { return $state !== 'waiting' ? null : (self::readsAs($state, $code) === 'awaiting_code' ? 'awaiting_code' : 'awaiting_payment'); }
     /** The SET key for a state, from this map or, for a state only a domain has, from DomainStatus. Unknown states read Under review. */
     public static function key(?string $state): string
     { return (self::STATES[$state] ?? DomainStatus::STATES[$state] ?? ['under_review'])[0]; }

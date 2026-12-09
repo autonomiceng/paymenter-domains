@@ -5,10 +5,12 @@ require_once __DIR__.'/Support/stored-waits.php';
 require __DIR__.'/Support/transfer-input-fixture.php';
 require_once __DIR__.'/Support/fixture-cases.php';
 require_once __DIR__.'/Support/money-receipt.php';
+require_once __DIR__.'/Support/ConsumerFixtures.php';
 use App\Models\Service;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{RefundProof, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures;
 // Code submission, the 30-day cutoff and the failed credit retry, each on its own paid transfers of the one
 // prepared transfer-input fixture. The reset restores rows, triggers, listeners, ini settings and the clocks.
 // Pin each case to the prepared read and Carbon clocks explicitly, whatever a reset restores.
@@ -109,6 +111,17 @@ nativeFixtureCases([
         same(null,$retry->domain->fresh()->reservation_name,'Completed credit allows replacement');same(2,Domain::where('domain',$retry->domain->domain)->count(),'New owner checkout succeeds after credit');
         expect(isset($retry->fresh()->funding['refund']),'Replacement retains original once-credit evidence');
         $clock->instant=$now;
+    },
+    // The paused-site check certifies only unpaid or held never-sent work: a paid transfer still missing its code keeps the
+    // site from pausing, and containment refuses it, until the code arrives or staff hold it.
+    'paused-gate' => static function () use ($pin, $new): void {
+        $pin();
+        $op=$new(placeholderComFixtureName('transfer-paused-gate-placeholder.com'));
+        $scope=['servers'=>[(int)$op->server_id]];$snapshot=ConsumerFixtures::lifecycleSnapshot($scope);
+        same(false,$snapshot['paused'],'A paid transfer missing its code is not paused work');
+        try{DB::transaction(fn()=>ConsumerFixtures::containNeverSent($scope,$snapshot['digest'],['request:'.$op->id]));$refusal=null;}catch(DomainException $e){$refusal=$e->getMessage();}
+        same('request:'.$op->id.' is not never-sent unpaid work.',$refusal,'Containment refuses a paid code wait as not unpaid work');
+        StoredWait::missingCode($op)->check('The refused containment leaves the code wait');
     },
 ], compact('clock', 'inputs', 'refunds', 'user', 'other', 'product', 'invoiceBinding', 'adapter', 'eligibility'));
 $nativeSuccessful=true;echo "Native transfer input, cutoff and credit retry scenarios passed\n";

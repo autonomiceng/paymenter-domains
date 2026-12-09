@@ -14,7 +14,7 @@ final class StaffOperationWrites
     /** Shared action/state eligibility for the offer and writer; locked attempt proof is still required below. */
     public static function holdable(Operation $op): bool
     {
-        return in_array($op->state,['queued','awaiting_payment','awaiting_code'],true)
+        return in_array($op->state,['queued','waiting'],true)
             &&in_array($op->action,['register','transfer','renew','privacy_purchase','privacy_renew'],true);
     }
     /** Read-only offer; the writer repeats the same attempt proof under its locks. */

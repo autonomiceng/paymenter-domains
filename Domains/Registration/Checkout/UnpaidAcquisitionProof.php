@@ -43,7 +43,7 @@ final class UnpaidAcquisitionProof
         if($terminal){
             if(!self::terminal($op,$d)){throw new OperationRefused(OperationFailure::ProviderEvidence,'Unpaid terminal proof is unavailable.');}
         }else{
-            if(!in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)){
+            if(!in_array($op->state,['waiting','queued','held'],true)){
                 throw new OperationRefused(OperationFailure::ProviderEvidence,'A registrar request may have started. Review its outcome; the name stays reserved.');
             }
             RefundProof::requireUnsent($op,$d);

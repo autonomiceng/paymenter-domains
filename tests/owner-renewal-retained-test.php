@@ -14,9 +14,9 @@ $response=$controller->renew($req($d,['years'=>'1']),$d->id);
 $op=Operation::where('domain_id',$d->id)->where('action','renew')->sole();$invoice=Invoice::findOrFail($op->invoice_id);
 same(route('invoices.show',$invoice),$response->getTargetUrl(),'Retained-cycle fixture starts with an issued owner invoice');
 // Retained cycles remain visible under every gate that prevents creating a new invoice.
-$cycleStates=['pending'=>['state'=>'awaiting_payment','result'=>['invoice'=>route('invoices.show',$invoice)]],
+$cycleStates=['pending'=>['state'=>'waiting','result'=>['invoice'=>route('invoices.show',$invoice)]],
     'paid'=>['state'=>'pending','result'=>['status'=>'paid']],
-    'cancelled'=>['state'=>'awaiting_payment','result'=>['status'=>'cancelled']],
+    'cancelled'=>['state'=>'waiting','result'=>['status'=>'cancelled']],
     'held'=>['state'=>'held','result'=>['status'=>'review']]];
 foreach(['manual','stop','service','domain','cutoff','calendar'] as $gate){
     $rawDomain=$d->fresh()->getRawOriginal();$rawService=$d->service->fresh()->getRawOriginal();$savedTime=$clock->instant;
@@ -38,7 +38,7 @@ foreach(['manual','stop','service','domain','cutoff','calendar'] as $gate){
     DB::table('domains_domains')->where('id',$d->id)->update($rawDomain);DB::table('services')->where('id',$d->service_id)->update($rawService);
     $clock->instant=$savedTime;$setting('domains_manual_renewals_enabled',true);$server->settings()->where('key','domains_due_days')->delete();
 }
-DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'awaiting_payment']);
+DB::table('invoices')->where('id',$invoice->id)->update(['status'=>'pending']);DB::table('domains_operations')->where('id',$op->id)->update(['state'=>'waiting']);
 
 // Raw retained rows model inconsistent stored data; guarded model edits remain forbidden.
 $rawInvoice=$invoice->fresh()->getRawOriginal();$rawItem=$invoice->items()->sole()->getRawOriginal();$rawOp=$op->fresh()->getRawOriginal();

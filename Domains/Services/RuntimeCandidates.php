@@ -21,7 +21,7 @@ final class RuntimeCandidates
     }
     public static function timeoutPage(Account $a,int $limit=25): \Generator
     {
-        $q=self::transfer(Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint))->whereIn('state',['awaiting_code','awaiting_payment','held']);
+        $q=self::transfer(Operation::where('server_id',$a->server_id)->where('account_fingerprint',$a->account_fingerprint))->whereIn('state',['waiting','held']);
         foreach(FairDueScan::rows('timeout',(int)$a->server_id,$q,$limit) as $op){yield (int)$op->id;}
     }
     public static function invoiceAuthority(Builder $q): Builder
@@ -32,7 +32,7 @@ final class RuntimeCandidates
     }
     public static function transfer(Builder $q): Builder
     {
-        return self::invoiceAuthority($q)->where('action','transfer')->whereIn('state',['awaiting_payment','awaiting_code','queued','held']);
+        return self::invoiceAuthority($q)->where('action','transfer')->whereIn('state',['waiting','queued','held']);
     }
     public static function billing(Builder $q): Builder
     {
@@ -48,7 +48,7 @@ final class RuntimeCandidates
     public static function handler(Operation $op,\DateTimeImmutable $now,bool $processing,bool $dispatch=false): ?string
     {
         if(!self::inputsReady($op)){return null;}
-        $queued=in_array($op->state,['queued','awaiting_payment'],true);
+        $queued=in_array($op->state,['queued','waiting'],true);
         if(isset($op->policy['management'])){
             if($queued||ManagementEvidence::recoverable($op)){return 'management';}
             $handler='management_read';
@@ -57,7 +57,7 @@ final class RuntimeCandidates
             $handler='renewal_completion';
         }elseif(in_array($op->action,['register','transfer'],true)){
             if($op->state==='succeeded'&&$op->safe_code==='registration_correction_required'){return 'correction';}
-            if($queued||$op->state==='awaiting_code'||Operations::expiredClaim($op,$now)
+            if($queued||Operations::expiredClaim($op,$now)
                 ||$processing&&(AcquisitionRetryProof::localRecovery($op,$now)||ContactProfileHold::forReadmission($op,$now))
                 ||$dispatch&&BalanceRetries::pending($op)){return 'acquisition';}
             if(TransferPolling::applies($op)){return TransferPolling::due($op,$now->getTimestamp())?'reconciliation':null;}
@@ -74,14 +74,14 @@ final class RuntimeCandidates
     }
     public static function inputsReady(Operation $op): bool
     {
-        return !($op->state==='awaiting_payment'&&InvoiceMoney::status($op->invoice_id)!=='paid')
-            && !($op->action==='transfer'&&in_array($op->state,['awaiting_payment','awaiting_code','queued'],true)&&!TransferInputs::validCode($op->payload['epp']??null));
+        return !(Operations::waitsForPayment($op)&&InvoiceMoney::status($op->invoice_id)!=='paid')
+            && !($op->action==='transfer'&&in_array($op->state,['waiting','queued'],true)&&!TransferInputs::validCode($op->payload['epp']??null));
     }
     public static function transferReason(Operation $op): ?RuntimeReason
     {
         if($op->funding_basis==='offline_demo'){return RuntimeReason::OfflineProvenance;}
         if(!self::invoiceAuthority(Operation::whereKey($op->id))->exists()){return RuntimeReason::NoInvoiceAuthority;}
-        return in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)?null:RuntimeReason::LifecycleNotReady;
+        return in_array($op->state,['waiting','queued','held'],true)?null:RuntimeReason::LifecycleNotReady;
     }
     public static function billingReason(Domain $d): ?RuntimeReason
     {

@@ -16,7 +16,7 @@ final class RequestRows
     public static function state(array $status, Operation $op): State
     {
         return State::tryFrom(strtolower(str_replace(' ', '_', $status['label'])))
-            ?? match ($status['label']) { 'In progress' => in_array($op->state, ['queued', 'awaiting_payment'], true) ? State::Queued : State::Checking, default => State::UnderReview };
+            ?? match ($status['label']) { 'In progress' => in_array($op->state, ['queued', 'waiting'], true) ? State::Queued : State::Checking, default => State::UnderReview };
     }
     /** The sheet's first row: the notice's cause and next step, with its one action. A cause staff must act on reads the
      * request's word when that word already asks staff to act, else Needs review; a page that can't be read reads Couldn't read.

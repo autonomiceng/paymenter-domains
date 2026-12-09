@@ -33,7 +33,7 @@ expect(count($observation->calls)>$calls,'Catalogue diagnostic persistence canno
 DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['offer_work'=>$savedOfferWork]);$clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);
 DB::table('domains_observation_work')->update(['due_at'=>$now->getTimestamp()+30*86400]);
 $unsent=[];
-foreach([['held','usd_balance_required'],['held','staff_review_required'],['held','usd_balance_required'],['awaiting_payment',null],['awaiting_code',null]] as $i=>[$state,$reason]){
+foreach([['held','usd_balance_required'],['held','staff_review_required'],['held','usd_balance_required'],['waiting',null],['waiting','transfer_code_required']] as $i=>[$state,$reason]){
     $o=$new(placeholderComFixtureName('unsent-observation-'.$i.'-placeholder.com'),false,true,$i===4?'transfer':'register');
     $o->update(['state'=>$state,'safe_code'=>$reason]);$unsent[]=$o->domain()->firstOrFail();
 }

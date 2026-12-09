@@ -69,7 +69,7 @@ final class DomainOperations
                 if ($this->writer instanceof RegistrationBridge && !AcquisitionSetup::ready($route)) {
                     return $expired ? $this->claims->holdUnclaimed($id, 'claim_authority_invalid') : $route;
                 }
-                if ($recover || in_array($route->state, ['queued', 'awaiting_payment', 'awaiting_code'], true)) { $this->writer->reserve(); }
+                if ($recover || in_array($route->state, ['queued', 'waiting'], true)) { $this->writer->reserve(); }
             }
             catch (WriteHeld $held) {
                 if($held->reason==='write_rate_limited'&&!BalanceRetries::active($route)){return $route;}
@@ -102,7 +102,7 @@ final class DomainOperations
         $route=Operation::findOrFail($id);
         $balanceRetry=BalanceRetries::active($route);
         $guardBeforeClaim = !$balanceRetry && $this->writer instanceof RegistrationBridge
-            && (in_array($route->state, ['queued', 'awaiting_payment', 'awaiting_code'], true)
+            && (in_array($route->state, ['queued', 'waiting'], true)
                 || AcquisitionRetryProof::localRecovery($route, $this->clock->now()) && !ContactProfileHold::savedForRecovery($route));
         if($guardBeforeClaim){
             try{$this->writer->guardAccount($this->clock,$entry->modify('+'.(RunOperation::EXECUTION_SECONDS-RunOperation::FINISH_SECONDS).' seconds'));}

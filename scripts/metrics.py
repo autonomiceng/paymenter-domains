@@ -476,7 +476,9 @@ def money_write_sites(source):
 # Stored waits in tests: tests/Support/stored-waits.php owns the stored pairs and their facts.
 # A wait test proves an action through checkedWait or refusedWait, or a fixture phase checks the
 # wait it leaves. These shapes are ordinary code, not a call graph; tests/test_metrics.py freezes them.
-WAIT_STATES = {'awaiting_payment', 'awaiting_code'}
+# The stored wait 'waiting' and the retired wait names (still the domain and request words) count wherever they
+# appear. tests/test_metrics.py lists by name the files where 'waiting' is another vocabulary's ordinary word.
+WAIT_STATES = {'waiting', 'awaiting_payment', 'awaiting_code'}
 WAIT_INPUTS = {'epp', 'code_saved_at', 'paid_at', 'code_cleared'}
 # Checkout, bill, payment, code input, worker or engine run, pay check and recovery calls that leave or move a wait.
 WAIT_ACTIONS = (r'(?:->|::)(paymentAccepted|submitCode|execute|run|holdUnclaimed|operation|addPayment|retireUnpaid'

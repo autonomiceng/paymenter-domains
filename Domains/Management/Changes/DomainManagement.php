@@ -51,7 +51,7 @@ final class DomainManagement
         if (Operations::claimEnded($op, $this->clock->now())) {
             return $this->recoverAttempt($seed, $id, expire: true);
         }
-        if (!in_array($op->state, ['queued', 'awaiting_payment'], true) || ($op->managementAttempt()?->recorded() && !ManagementEvidence::retryable($op))) { return $op; }
+        if (!in_array($op->state, ['queued', 'waiting'], true) || ($op->managementAttempt()?->recorded() && !ManagementEvidence::retryable($op))) { return $op; }
         if ($op->funding_basis === 'paid_invoice' && InvoiceMoney::status($op->invoice_id) !== 'paid') { return $op; }
         $token = $read = null;
         try {
@@ -60,7 +60,7 @@ final class DomainManagement
                 if (!$this->accepted || $this->intervalSeconds < 25 || $this->intervalSeconds > 86400) { throw new \DomainException('Management acceptance required.'); }
                 $this->peers($l, $op->id, $op->policy['management']['correction'] ?? null, $op->action);
                 if (!ManagementEvidence::retryable($op) && ($op->payload??[]) !== ($op->policy['management']['input']??null)) { throw new \DomainException('Management desired state changed.'); }
-                if (($op->managementAttempt()?->recorded() && !ManagementEvidence::retryable($op)) || !in_array($op->state, ['queued', 'awaiting_payment'], true)) { throw new \DomainException('Management attempt already exists.'); }
+                if (($op->managementAttempt()?->recorded() && !ManagementEvidence::retryable($op)) || !in_array($op->state, ['queued', 'waiting'], true)) { throw new \DomainException('Management attempt already exists.'); }
                 if ($op->funding_basis === 'paid_invoice') { RefundPayment::requireCurrent($op, $l,spending:true); $this->noInflight($op); }
                 if(Cache::has('domains-write-slot:'.$op->account_fingerprint)){throw new WriteHeld('write_rate_limited');}
                 $now = $this->clock->now(); $until = $now->modify('+360 seconds');
@@ -229,7 +229,7 @@ final class DomainManagement
         $b = AccountBindings::binding($l['account']);
         foreach ($l['operations'] as $op) {
             if ($correction !== null && $op->operation_key === $correction && ManagementCorrections::pending($l, $action ?? '', $correction)) { continue; }
-            if($op->id!==$except&&$op->action==='renew'&&in_array($op->state,['awaiting_payment','queued','held'],true)&&self::renewalUntouched($op)){continue;}
+            if($op->id!==$except&&$op->action==='renew'&&in_array($op->state,['waiting','queued','held'],true)&&self::renewalUntouched($op)){continue;}
             if(in_array($action,self::BESIDE_EMAIL,true)&&self::unconfirmedEmail($op)){continue;}
             if ($op->id !== $except && !ManagementEvidence::resolved($op, $l['domain']) && !RenewalAuthority::resolved($op, $l['domain'], $b)) { return $op; }
         }

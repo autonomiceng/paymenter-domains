@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money};
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationSchema};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings, Runtime};
@@ -35,7 +35,6 @@ final class ConsumerFixtures
     /** Request scenario => [state, safe code]. These states have no real transition from a fixture. */
     private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified']];
     private const TERMINAL = ['succeeded', 'rejected'];
-    private const OPEN = ['awaiting_payment', 'held'];
     private const LEDGER_COLUMNS = ['turn', 'due_at', 'leases', 'claim', 'offer_claim'];
 
     /**
@@ -283,7 +282,7 @@ final class ConsumerFixtures
     {
         $state = self::lifecycleState($scope, false);
         $open = array_values(array_filter($state['requests'], static fn ($row) => !in_array($row['state'], self::TERMINAL, true)));
-        $paused = array_filter($open, static fn ($row) => !in_array($row['state'], self::OPEN, true) || !$row['never_sent']
+        $paused = array_filter($open, static fn ($row) => !($row['state'] === 'held' || self::paymentWait($row)) || !$row['never_sent']
             || $row['retry_lane'] !== null) === [] && !self::ledgersBusy($state['ledgers']);
         return ['digest' => self::digest($state), 'paused' => $paused, 'requests' => array_map(static fn ($row) => [
             'request' => 'request:'.$row['id'], 'state' => $row['state'], 'safe_code' => $row['safe_code'],
@@ -309,7 +308,7 @@ final class ConsumerFixtures
         $rows = array_column($state['requests'], null, 'id');
         foreach ($ids as $i => $id) {
             $row = $rows[$id] ?? throw new \DomainException('request:'.$id.' is outside the scope.');
-            if ($row['state'] !== 'awaiting_payment' || !$row['never_sent']) { throw new \DomainException('request:'.$id.' is not never-sent unpaid work.'); }
+            if (!self::paymentWait($row) || !$row['never_sent']) { throw new \DomainException('request:'.$id.' is not never-sent unpaid work.'); }
             // A payment the Domains wake-up has not applied yet still marks the order paid.
             $invoice = $locks[$i]['invoices']->firstWhere('id', $row['invoice_id']) ?? throw new \DomainException('request:'.$id.' has no invoice to close.');
             if ($invoice->status === 'paid' || $locks[$i]['transactions']->contains('invoice_id', $invoice->id)) {
@@ -383,6 +382,10 @@ final class ConsumerFixtures
         }
         return compact('requests', 'holdings', 'ledgers');
     }
+
+    /** Waiting for payment: a paid transfer still missing its code is not unpaid work and keeps the site from pausing. */
+    private static function paymentWait(array $row): bool
+    { return $row['state'] === 'waiting' && $row['safe_code'] !== Operations::CODE_WAIT; }
 
     private static function ledgersBusy(array $ledgers): bool
     {

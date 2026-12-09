@@ -13,7 +13,7 @@ final class TransferNotifications
         $d=$l['domain'];if($d->status!=='transfer_pending'||!in_array($l['service']->status,['active','pending'],true)
             ||$l['cancel']->contains('service_id',$d->service_id)){return null;}
         foreach($l['operations'] as $op){
-            if($op->action!=='transfer'||!in_array($op->state,['awaiting_payment','awaiting_code','queued','held'],true)
+            if($op->action!=='transfer'||!in_array($op->state,['waiting','queued','held'],true)
                 ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation
                 ||array_key_exists('epp',$op->payload??[])&&$op->payload['epp']!==null){continue;}
             try{RefundProof::requireUnsent($op,$d);if($op->funding_basis==='complimentary'){ComplimentaryInvoices::require($op,$l);}else{RefundPayment::requireCurrent($op,$l);}}catch(\Throwable){continue;}

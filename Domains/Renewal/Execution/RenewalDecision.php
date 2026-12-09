@@ -12,7 +12,7 @@ final class RenewalDecision
 {
     public static function awaitsAdmission(string $state): bool
     {
-        return in_array($state, ['awaiting_payment', 'queued'], true);
+        return in_array($state, ['waiting', 'queued'], true);
     }
 
     /** The caller reads registrar evidence only for work that can enter admission. */

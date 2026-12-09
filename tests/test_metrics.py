@@ -53,7 +53,7 @@ def operation_write_refusals(root, frozen):
 # action that is not yet proved through checkedWait or refusedWait. Counts may only decrease.
 WAIT_OWNER = 'Support/stored-waits.php'
 FROZEN_WAIT_SITES = {
-    'Support/ConsumerFixtures.php': {'ledger read': 2, 'wait literal': 2},
+    'Support/ConsumerFixtures.php': {'ledger read': 2, 'wait literal': 1},
     'Support/acquisition-evidence-fixture.php': {'ledger read': 3, 'ledger write': 2},
     'Support/captured-charge-review.php': {'ledger read': 1, 'ledger write': 2},
     'Support/departure-render.php': {'seed': 1, 'unchecked run': 1},
@@ -195,9 +195,10 @@ FROZEN_WAIT_SITES = {
     'staff-price-cost-alert-test.php': {'seed': 1},
     'staff-registration-pending-test.php': {'ledger read': 1},
     'staff-renewal-release-test.php': {'ledger read': 4, 'ledger write': 1},
+    'staff-request-page-test.php': {'wait literal': 3},
     'status-pages-test.php': {'seed': 2, 'unchecked submitCode': 1},
     'status-pill-test.php': {'wait literal': 1},
-    'status-sets-test.php': {'wait literal': 4},
+    'status-sets-test.php': {'wait literal': 3},
     'status-tones-test.php': {'wait literal': 2},
     'terminal-proof-test.php': {'ledger read': 1},
     'test_installed_comp_account_recovery-test.php': {
@@ -227,12 +228,26 @@ FROZEN_WAIT_SITES = {
 FROZEN_WAIT_CHECKPOINTS = {
     'Support/operation-fixture.php': 6, 'Support/transfer-fixture.php': 5, 'Support/transfer-input-fixture.php': 2,
 }
+# 'waiting' is the stored wait wherever it appears, except as another vocabulary's ordinary word. Each such use is
+# listed here by file and count, with its meaning, and is added to that file's allowed wait literals.
+ORDINARY_WAITING = {
+    'customer-pending-change-rows-test.php': (2, 'the pending-change section that opens later'),
+    'default-followers-preview-test.php': (3, 'the follower preview list of observations still to come'),
+    'missing-next-step-test.php': (1, 'a customer view key proved absent'),
+    'paired/renewal-authority-test.php': (2, 'the AE renewal attempt state, not an operation'),
+    'staff-domain-page-test.php': (6, 'the row progress flag'),
+    'staff-domains-test.php': (1, 'a SellRule row decision word'),
+    'tld-pricing-publish-test.php': (1, 'the pricing dialog list of accounts still to publish'),
+}
 WAIT_FIX = ('prove the action with checkedWait or refusedWait, or check the wait with a StoredWait checkpoint '
             '(tests/Support/stored-waits.php); do not add an exception.')
 
 
-def wait_refusals(root, frozen, checkpoints):
-    problems = write_refusals(root, frozen, wait_sites, WAIT_FIX, skip={WAIT_OWNER})
+def wait_refusals(root, frozen, checkpoints, ordinary=None):
+    allowed = {file: dict(kinds) for file, kinds in frozen.items()}
+    for file, (count, _) in (ordinary or {}).items():
+        allowed.setdefault(file, {})['wait literal'] = allowed.get(file, {}).get('wait literal', 0) + count
+    problems = write_refusals(root, allowed, wait_sites, WAIT_FIX, skip={WAIT_OWNER})
     for file, count in sorted(checkpoints.items()):
         found = wait_checkpoints((root / file).read_text())[0] if (root / file).exists() else 0
         if found != count:
@@ -387,7 +402,7 @@ class MetricsTest(unittest.TestCase):
             self.assertEqual([], operation_write_refusals(root, {}))
 
     def test_wait_boundary(self):
-        self.assertEqual([], wait_refusals(ROOT / 'tests', FROZEN_WAIT_SITES, FROZEN_WAIT_CHECKPOINTS))
+        self.assertEqual([], wait_refusals(ROOT / 'tests', FROZEN_WAIT_SITES, FROZEN_WAIT_CHECKPOINTS, ORDINARY_WAITING))
 
     def test_wait_ratchet(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -415,7 +430,9 @@ class MetricsTest(unittest.TestCase):
                 ("StoredWait::unpaid($op);", 'loose checkpoint'),
                 ("$wait = StoredWait::unpaid($op);", 'loose checkpoint'),
                 # Direct tuples and raw ledger or input rewrites.
-                ("same(['awaiting_payment', null], [$op->state, $op->safe_code], 'Waits');", 'wait literal'),
+                ("same(['waiting', null], [$op->state, $op->safe_code], 'Waits');", 'wait literal'),
+                ("$op->update(['state' => 'waiting']);", 'wait literal'),
+                ("same('Awaiting payment', RequestStatus::SET['awaiting_payment'][0], 'Word');", 'wait literal'),
                 ("DB::table(OperationSchema::ATTEMPTS)->where('id', 1)->delete();", 'ledger write'),
                 ("DB::table('domains_operation_steps')->insert($row);", 'ledger write'),
                 ("DB::statement('delete from domains_operation_attempts');", 'ledger write'),
@@ -459,6 +476,18 @@ class MetricsTest(unittest.TestCase):
             # Reading a saved input is not a write, and outside a wait file an action is not counted.
             extra.write_text("<?php $label = $op->payload['epp'] ?? null; $engine->execute($op->id);")
             self.assertEqual([], wait_refusals(root, frozen, checkpoints))
+            # A stored tuple split over two lines is still a wait literal, on the line of the state.
+            extra.write_text("<?php same(['waiting',\n    null], [$op->state, $op->safe_code], 'Waits');")
+            problems = wait_refusals(root, frozen, checkpoints)
+            self.assertEqual(1, len(problems), problems)
+            self.assertIn('extra-test.php:1: wait literal', problems[0])
+            # 'waiting' as another vocabulary's word passes only when listed by file and count.
+            extra.write_text("<?php same(true, $row['waiting']);")
+            self.assertIn('extra-test.php:1: wait literal', ' '.join(wait_refusals(root, frozen, checkpoints)))
+            ordinary = {'extra-test.php': (1, 'a row flag')}
+            self.assertEqual([], wait_refusals(root, frozen, checkpoints, ordinary))
+            extra.write_text("<?php same(true, $row['ready']);")
+            self.assertIn('shrink the frozen list', ' '.join(wait_refusals(root, frozen, checkpoints, ordinary)))
             extra.unlink()
             # An omitted fixture checkpoint, a dropped exception and an unused owner helper are refused.
             fixture.write_text("<?php $a->submitCode($r, 1);")

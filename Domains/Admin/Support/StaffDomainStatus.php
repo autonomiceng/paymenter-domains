@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
 /** The staff view of a domain's status: the customer's status words, with the one staff step under them.
  * Status words come from DomainStatus, except held registrations and staff-held transfers: both read Under review, amber for staff and cyan for customers (P-STA-8). The step is staff-only.
@@ -87,7 +88,7 @@ final class StaffDomainStatus
         if ($op && in_array($d->status, self::ACQUIRING, true)) {
             if(RequestFacts::automaticTransfer($op)){return [RequestFacts::AUTO_TRANSFER,true,null];}
             // The paid order projection already confirms the saved code; only worker pickup is left.
-            $pickup=$state==='transfer_pending'&&$op->state==='awaiting_code';
+            $pickup=$state==='transfer_pending'&&Operations::waitsForCode($op);
             $readyOp=$pickup?clone $op:$op;
             if($pickup){$readyOp->state='queued';}
             try { $ready=RequestFacts::readyMessage($readyOp,$accounts,$release); } catch (\Throwable) { return [DomainFacts::UNREADABLE.self::check($op->id),true,$op->id]; }
@@ -99,7 +100,7 @@ final class StaffDomainStatus
             if ($state === 'awaiting_code') { return [self::NO_CODE, false, null]; }
             if ($state === 'setup_required') { return [self::NO_SETUP, false, null]; }
             // Paid and still awaiting payment or a saved code: the sweep picks it up on its own.
-            if ($state !== 'needs_review' && !$pickup && !in_array($op->state, [...self::MOVING, 'awaiting_payment'], true)) {
+            if ($state !== 'needs_review' && !$pickup && !in_array($op->state, self::MOVING, true) && !Operations::waitsForPayment($op)) {
                 return [match ($op->state) {
                     'rejected' => RequestStatus::closed($op->state, $op->safe_code) ? 'Request cancelled.' : 'Request failed.',
                     'succeeded' => 'Request done, but the domain is still pending.', default => 'Request status unclear.',
@@ -133,7 +134,7 @@ final class StaffDomainStatus
         return match (true) {
             in_array($op->state, ['held', 'uncertain'], true) => [self::stopped($op, $accounts, $release), $op->id, true],
             // The alert count ($release) never shows these words and reads nothing per request, so it skips the paid invoice read.
-            $op->state === 'awaiting_payment' => [($release === null ? RequestFacts::paidWaiting($op, $accounts) : null) ?? Labels::requestStatus($op)['reason'], null, false],
+            $op->state === 'waiting' => [($release === null ? RequestFacts::paidWaiting($op, $accounts) : null) ?? Labels::requestStatus($op)['reason'], null, false],
             $op->state === 'queued' && ($ready = RequestFacts::readyMessage($op, $accounts, $release)) !== null => [$ready.self::ordersOrCheck($op, $ready, $accounts), $op->id, true],
             default => [self::RENEWING, null, false],
         };

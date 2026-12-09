@@ -43,8 +43,7 @@ same($pill('Under review','warning','Transfer on hold'),DomainStatus::for('held'
 same(['Awaiting payment','Action required','In progress','Under review','Completed','Failed','Cancelled'],array_column(RequestStatus::SET,0),'Request labels');
 same(['info','warning','info','warning','success','danger','gray'],array_column(RequestStatus::SET,1),'Request tones');
 foreach ([
-    'awaiting_payment'=>$pill('Awaiting payment','info','Customer has not paid the invoice. Not sent yet.'),
-    'awaiting_code'=>$pill('Action required','warning','Auth code needed'),
+    'waiting'=>$pill('Awaiting payment','info','Customer has not paid the invoice. Not sent yet.'),
     'queued'=>$pill('In progress','info'), 'running'=>$pill('In progress','info'), 'pending'=>$pill('In progress','info'),
     'held'=>$pill('Under review','warning','Not sent'),
     'uncertain'=>$pill('Under review','warning','Registrar has not confirmed the result'),

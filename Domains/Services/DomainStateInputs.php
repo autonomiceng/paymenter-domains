@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use App\Models\{Credit, Invoice, InvoiceItem, InvoiceTransaction, Server, ServiceCancellation};
 use Illuminate\Support\Collection;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 /** What DomainStates::project reads for a set of owned domains, in a fixed number of queries for up to 250 domains.
  * The Domains list loads a batch; the domain page loads its one domain. Reads only: no locks, writes or provider calls. */
@@ -45,7 +46,7 @@ final class DomainStateInputs
         $in->invoices = Invoice::whereIn('id', [...$cycleInvoices, ...$in->acquisitions->pluck('invoice_id')->filter()->all()])->get()->keyBy('id');
         $in->items = InvoiceItem::whereIn('invoice_id', $cycleInvoices)->get();
         // An unpaid order's payments too: a cancelled order says nothing was charged only when no payment came in or is on its way.
-        $ordered = $in->acquisitions->where('state', 'awaiting_payment')->pluck('invoice_id')->filter()->all();
+        $ordered = $in->acquisitions->filter(Operations::waitsForPayment(...))->pluck('invoice_id')->filter()->all();
         $in->transactions = InvoiceTransaction::whereIn('invoice_id', array_values(array_unique([...$cycleInvoices, ...$ordered])))->get();
         $in->paying = InvoiceMoney::movingInvoices($in->transactions);
         $in->latestAttempts = InvoiceMoney::latestAttempts($in->transactions);

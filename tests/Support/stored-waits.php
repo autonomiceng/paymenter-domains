@@ -18,8 +18,8 @@ use Paymenter\Extensions\Servers\Domains\Services\TransferInputs;
 final class StoredWait
 {
     private const PAIRS = [
-        'payment' => ['state' => 'awaiting_payment', 'safe_code' => null],
-        'code' => ['state' => 'awaiting_code', 'safe_code' => 'transfer_code_required'],
+        'payment' => ['state' => 'waiting', 'safe_code' => null],
+        'code' => ['state' => 'waiting', 'safe_code' => 'transfer_code_required'],
     ];
 
     /** $covered states whether succeeded money covers the invoice total (always, for a complimentary order). */

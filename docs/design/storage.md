@@ -469,7 +469,7 @@ admin.domains.manage and coordinate migration000003 with the finance lane before
 19/20 must schedule ContactRecovery::hold after a contact-refused claim transaction commits (e.g.
 DB::afterCommit); it owns its transaction. Stale setup flags also enter a recoverable contact hold;
 audited recollection reasserts readiness only after frozen registry and fresh owner contacts validate.
-Paid awaiting_payment may become held then queued here; 19 must still confirm full native funding
+Paid waiting work may become held then queued here; 19 must still confirm full native funding
 under its current claim locks. Preserve BOTH independent Operation updating guards on rebase.
 
 ## Operation claims and seals (slice 19)

@@ -20,7 +20,7 @@ final readonly class RuntimeDispatch
     public function current(Operation $op, ?Account $account = null): bool
     {
         $d=Domain::find($op->domain_id);$a=$account ?? Account::where('server_id',$op->server_id)->first();
-        if ($d && $op->action === 'renew' && in_array($op->state, ['awaiting_payment', 'queued'], true) && RenewalCycles::registrarVirgin($op) && RenewalStop::adopted(RenewalStop::read($d))) { ObligationAlerts::record($d, 'operation_review', $this->clock->now()->getTimestamp(), (int) $op->id); return false; }
+        if ($d && $op->action === 'renew' && in_array($op->state, ['waiting', 'queued'], true) && RenewalCycles::registrarVirgin($op) && RenewalStop::adopted(RenewalStop::read($d))) { ObligationAlerts::record($d, 'operation_review', $this->clock->now()->getTimestamp(), (int) $op->id); return false; }
         if (self::matchesHolding($op, $d, $a)) { return true; }
         if($d){ObligationAlerts::record($d,'operation_review',$this->clock->now()->getTimestamp(),(int)$op->id);}return false;
     }
@@ -66,7 +66,7 @@ final readonly class RuntimeDispatch
             return null;
         }
         if (!$account->processing_enabled) {
-            $paidTest = $op->action === 'register' && $op->state === 'awaiting_payment'
+            $paidTest = $op->action === 'register' && $op->state === 'waiting'
                 && InvoiceMoney::status($op->invoice_id) === 'paid'
                 && RuntimeWork::paidRegistrationEnabled($account);
             if ($recovering || $paidTest || $op->state === 'queued'

@@ -13,7 +13,7 @@ final class ManagementPrivacy
     public static function pending(array $l,string $action): ?\Paymenter\Extensions\Servers\Domains\Models\Operation
     {
         $op=$l['operations']->first(fn($op)=>$op->action===$action&&isset($op->policy['management'])
-            &&in_array($op->state,['awaiting_payment','queued','held','running','pending','uncertain'],true));
+            &&in_array($op->state,['waiting','queued','held','running','pending','uncertain'],true));
         if(!$op){return null;}
         if($op->funding_basis!=='paid_invoice'||!ManagementEvidence::resolved($op,$l['domain'])&&!in_array($op->state,['running','pending','uncertain'],true)){throw new \DomainException('Privacy obligation requires review.');}
         RefundPayment::requireLine($op,$l);return $op;
@@ -30,7 +30,7 @@ final class ManagementPrivacy
         $item=$invoice->items()->create(['reference_type'=>null,'reference_id'=>null,'quantity'=>1,'price'=>$amount,'description'=>InvoiceDescription::privacy($l['domain']->domain, $data['payload']['privacy_terms']['base'], $clock->now())]);
         $data['policy']['privacy']=['user_id'=>(int)$l['service']->user_id,'order_id'=>(int)$l['service']->order_id,'product_id'=>(int)$l['service']->product_id,
             'annual_plan_id'=>(int)$l['service']->plan_id,'due'=>$due,'base'=>$data['payload']['privacy_terms']['base'],'retail'=>$retail,'issued_line'=>PrivacyRetirement::line($invoice,$item)];
-        return array_replace($data,['invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'amount'=>$amount,'funding_basis'=>'paid_invoice','state'=>'awaiting_payment']);
+        return array_replace($data,['invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'amount'=>$amount,'funding_basis'=>'paid_invoice','state'=>'waiting']);
     }
     public static function requireLine(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,array $l,Invoice $invoice,\App\Models\InvoiceItem $item): void
     {

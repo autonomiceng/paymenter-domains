@@ -29,7 +29,7 @@ expect(!str_contains($controller->index($far)->render(),'Only cancelled domains 
 
 // Renewal invoices apply to every domain state (status-model.md 3, rules 1 and 4), so pending and under-review rows show it.
 $cases=['registration pending'=>['registration_pending','register','queued',null],'transfer pending'=>['transfer_pending','transfer','queued',null],
-    'awaiting payment'=>['registration_pending','register','awaiting_payment',null],'held request'=>['transfer_pending','transfer','held','transfer_needs_action'],
+    'awaiting payment'=>['registration_pending','register','waiting',null],'held request'=>['transfer_pending','transfer','held','transfer_needs_action'],
     'uncertain request'=>['transfer_pending','transfer','uncertain',null],'under review'=>['needs_review','transfer','held','transfer_needs_action']];
 foreach ($cases as $case=>[$status,$action,$state,$code]) {
     DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$status,'provider_expires_at'=>null,'renewal_policy'=>null]);
@@ -101,7 +101,7 @@ $cancelledOrder=function(int $i)use($clone,$d,$op,$user):int{
     $name=placeholderComFixtureName('cancelled-order'.$i.'-placeholder.com');$service=$clone('services',(int)$d->service_id,[]);
     $invoice=App\Models\Invoice::withoutEvents(fn()=>App\Models\Invoice::create(['user_id'=>$user->id,'currency_code'=>'USD','status'=>'cancelled','due_at'=>now()]));
     $id=$clone('domains_domains',$d->id,['domain'=>$name,'reservation_name'=>$name,'sld'=>'cancelled-order'.$i.'-placeholder','service_id'=>$service,'status'=>'registration_pending','provider_expires_at'=>null]);
-    $clone('domains_operations',$op->id,['domain_id'=>$id,'service_id'=>$service,'operation_key'=>'cancelled-order-'.$i,'invoice_id'=>$invoice->id,'invoice_item_id'=>null,'action'=>'register','state'=>'awaiting_payment','safe_code'=>null]);
+    $clone('domains_operations',$op->id,['domain_id'=>$id,'service_id'=>$service,'operation_key'=>'cancelled-order-'.$i,'invoice_id'=>$invoice->id,'invoice_item_id'=>null,'action'=>'register','state'=>'waiting','safe_code'=>null]);
     return (int)$invoice->id;
 };
 $cancelledOrder(0);[, $oneCancelled]=$render();
