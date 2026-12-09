@@ -7,7 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementAuthority;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionResult,AcquisitionRetryProof};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
 /** Explicit local writers. Never clears attempt evidence, sends a request or releases paid uncertainty. */
 final class StaffOperationWrites
 {
@@ -28,7 +28,7 @@ final class StaffOperationWrites
     {
         if(!self::holdable($op)) {
             throw new \DomainException('Only an unattempted queued request can be held.'); }
-        self::requireUnattempted($op,$l); $op->update(['state'=>'held','safe_code'=>'staff_review_required']);
+        self::requireUnattempted($op,$l); Operations::apply($op, OperationEvent::Hold, ['safe_code'=>'staff_review_required']);
         if (AcquisitionAttempt::key($op->action) !== null) { AcquisitionResult::schedule($op, null, null); }
     }
     public static function disposition(Operation $op,array $l): void
@@ -55,7 +55,7 @@ final class StaffOperationWrites
     {
         if(!self::failable($op)){throw new \DomainException('Only an unconfirmed free change can be marked as failed.');}
         (new ManagementAuthority(app(Clock::class)))->fail($op, ['actor_id'=>(int) $l['staff']->id, 'at'=>$now->format(DATE_ATOM)]);
-        $op->update(['state'=>'rejected', 'safe_code'=>ManagementEvidence::STAFF_FAILED, 'completed_at'=>$now]);
+        Operations::apply($op, OperationEvent::Close, ['safe_code'=>ManagementEvidence::STAFF_FAILED, 'completed_at'=>$now]);
     }
     /** The request was never attempted and nothing was sent. */
     public static function requireUnattempted(Operation $op,array $l): void

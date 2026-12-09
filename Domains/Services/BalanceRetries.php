@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\{DB,Schema};
 use Paymenter\Extensions\Servers\Domains\Data\{Action,BalanceRetry,DriverResult,Disposition,Money,RequestContext};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, OperationEvent, Operations};
 /** Scheduling and the cheap first read. Readmission itself belongs to OperationClaims' ordered financial locks. */
 final class BalanceRetries
 {
@@ -59,7 +59,7 @@ final class BalanceRetries
         $reads=self::reads($op);$read=in_array($op->safe_code,self::READ_CODES,true)||$reads>0&&$op->safe_code==='write_rate_limited';
         $reads=$read?$reads+1:(in_array($op->safe_code,self::BALANCE_CODES,true)?0:$reads);$stopped=$read&&$reads>=self::READ_LIMIT;
         $policy=[...$op->policy,'balance_retry'=>$retry->record];unset($policy['read_retries']);if($reads>0){$policy['read_retries']=$reads;}
-        $op->update(['policy'=>$policy,'safe_code'=>$stopped&&$op->safe_code==='write_rate_limited'?'registrar_read_failed':$op->safe_code]);
+        Operations::apply($op, OperationEvent::Note, ['policy'=>$policy,'safe_code'=>$stopped&&$op->safe_code==='write_rate_limited'?'registrar_read_failed':$op->safe_code]);
         AcquisitionResult::schedule($op, $stopped ? null : AcquisitionLane::BalanceWait,
             $stopped ? null : $now->getTimestamp() + $retry->delay(),
             $confirmedShortfall && !$stopped ? $now : null);

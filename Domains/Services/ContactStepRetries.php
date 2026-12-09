@@ -58,7 +58,7 @@ final class ContactStepRetries
             try{$op->setRelation('domain',$l['domain']);HeldRelease::require($op,$l,$now);}catch(\Throwable){return false;}
             return AcquisitionResult::admit($op, AcquisitionAdmission::ContactRetry, $retry->revision,
                 $op->acquisitionAttemptFacts()?->token, $clock,
-                static fn () => $op->update(['state'=>'queued','safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy]))
+                static fn (): array => ['safe_code'=>null,'lease_expires_at'=>null,'policy'=>$policy])
                 === AcquisitionAdmissionOutcome::Applied;
         });
     }

@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ManagementProtocol};
 use Paymenter\Extensions\Servers\Domains\Data\{ManagementRequest, RequestBudget, RequestContext, RequestOrigin, Support};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, ReadToken};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, ReadToken, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AccountSpendingHolds, DepartureChecks, EntryDeadline, FreshTransaction, HoldingLocks, InvoiceMoney,
     ManagementEvidence, OperationClaims, ReadDeferred, RenewalAuthority, RenewalStop, Runtime, WriteFeatures, WriteHeld};
@@ -48,7 +48,7 @@ final class DomainManagement
         $seed = $op->domain()->firstOrFail();
         if (ManagementEvidence::recoverable($op)) { $op = $this->recoverAttempt($seed, $id, expire: false); }
         if(!isset($op->policy['management'])){throw new \DomainException('Not a management operation.');}
-        if ($op->state === 'running' && (!$op->lease_expires_at || $op->lease_expires_at <= $this->clock->now())) {
+        if (Operations::claimEnded($op, $this->clock->now())) {
             return $this->recoverAttempt($seed, $id, expire: true);
         }
         if (!in_array($op->state, ['queued', 'awaiting_payment'], true) || (($op->attempt ?? []) !== []&&!ManagementEvidence::retryable($op))) { return $op; }
@@ -65,7 +65,7 @@ final class DomainManagement
                 if(Cache::has('domains-write-slot:'.$op->account_fingerprint)){throw new WriteHeld('write_rate_limited');}
                 $now = $this->clock->now(); $until = $now->modify('+360 seconds');
                 $token = $this->attempts->claim($op, $until);
-                $op->update(['payload'=>$op->policy['management']['input'], 'state'=>'running']);
+                Operations::apply($op, OperationEvent::Claim, ['payload'=>$op->policy['management']['input']]);
                 return [$this->descriptor($op, $l), HoldingLocks::take($l['domain'], (int)$op->authorized_by)['stamp'], $token];
             });
             $ctx = new RequestContext($r->binding, $origin, $deadline, new RequestBudget(10), $this->clock, Runtime::limiter());
@@ -99,19 +99,19 @@ final class DomainManagement
     {
         return FreshTransaction::run(function () use ($seed, $id, $expire): Operation {
             $op = HoldingLocks::take($seed)['operations']->firstWhere('id', $id);
-            if ($expire && $op->state === 'running' && (!$op->lease_expires_at || $op->lease_expires_at <= $this->clock->now())) {
+            if ($expire && Operations::claimEnded($op, $this->clock->now())) {
                 $facts = $op->managementAttempt()?->facts;
                 if ($facts?->reading($this->clock->now())) { return $op; }
                 if ($facts?->current && !$facts->sealed()) { $this->attempts->stop($op, $facts->token); }
-                $op->update(['state'=>($op->attempt['seal']??null)==='sealed'?'uncertain':'held',
-                    'safe_code'=>'management_unconfirmed', ...($facts ? [] : ['lease_expires_at'=>null])]);
+                Operations::apply($op, OperationEvent::Expire, ['safe_code'=>'management_unconfirmed', ...($facts ? [] : ['lease_expires_at'=>null])],
+                    ($op->attempt['seal']??null)==='sealed'?'uncertain':'held');
                 ManagementEvidence::finishExhausted($op, $this->clock->now());
             } elseif (!$expire && ManagementEvidence::recoverable($op)) {
                 $history = $op->attempt['management_deferrals'] ?? [];
                 $last = $history ? new \DateTimeImmutable(end($history)) : $op->started_at;
                 if ($last && $last <= $this->clock->now()->modify('-15 minutes')) {
                     $this->attempts->restoreDeferred($op);
-                    $op->update(['state'=>'queued','safe_code'=>'management_deferred']);
+                    Operations::apply($op, OperationEvent::Release, ['safe_code'=>'management_deferred']);
                 }
             }
             return $op;
@@ -132,15 +132,15 @@ final class DomainManagement
             $refusal = $driver->sendRefusal($op, AccountBindings::binding($l['account']), $sealed, $error, $refusals);
             if ($refusal !== null) {
                 $this->attempts->stop($op, $token, refusal: $refusal);
-                $op->update(['state'=>'held', 'safe_code'=>$refusal === 'unsent' ? 'management_definitely_unsent' : 'enom_test_management_call_cap']);
+                Operations::apply($op, OperationEvent::Hold, ['safe_code'=>$refusal === 'unsent' ? 'management_definitely_unsent' : 'enom_test_management_call_cap']);
                 return $op;
             }
 
             $defer = !$sealed && ($error instanceof ReadDeferred || $error instanceof WriteHeld && $error->reason === 'write_rate_limited')
                 && count($op->attempt['management_deferrals'] ?? []) < 5;
             $this->attempts->stop($op, $token, $defer);
-            $op->update(['state'=>$sealed ? 'uncertain' : ($defer ? 'queued' : 'held'),
-                'safe_code'=>$defer ? 'management_deferred' : 'management_unconfirmed']);
+            Operations::apply($op, OperationEvent::Reply, ['safe_code'=>$defer ? 'management_deferred' : 'management_unconfirmed'],
+                $sealed ? 'uncertain' : ($defer ? 'queued' : 'held'));
             ManagementEvidence::finishExhausted($op, $this->clock->now());
             return $op;
         });

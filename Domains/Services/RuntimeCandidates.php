@@ -7,6 +7,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionRetryProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Advisory selection only. Never apply these filters to reconciliation, retirement or refunds. */
 final class RuntimeCandidates
 {
@@ -56,7 +57,7 @@ final class RuntimeCandidates
             $handler='renewal_completion';
         }elseif(in_array($op->action,['register','transfer'],true)){
             if($op->state==='succeeded'&&$op->safe_code==='registration_correction_required'){return 'correction';}
-            if($queued||$op->state==='awaiting_code'||AcquisitionRetryProof::expiredClaim($op,$now)
+            if($queued||$op->state==='awaiting_code'||Operations::expiredClaim($op,$now)
                 ||$processing&&(AcquisitionRetryProof::localRecovery($op,$now)||ContactProfileHold::forReadmission($op,$now))
                 ||$dispatch&&BalanceRetries::pending($op)){return 'acquisition';}
             if(TransferPolling::applies($op)){return TransferPolling::due($op,$now->getTimestamp())?'reconciliation':null;}

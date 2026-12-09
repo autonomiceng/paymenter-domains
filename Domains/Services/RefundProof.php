@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerm
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AttemptFacts, OperationAttempts, PurchaseFinalAnswer, PurchaseSendState, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 /** Payment-return proof. Sent finality never grants definitely-unsent proof or retry authority. */
@@ -74,7 +74,7 @@ final class RefundProof
         if ($purchase) {
             $lock = DB::transactionLevel() > 0;
             $send = OperationAttempts::purchaseSend($op, $lock);
-            if (!$send->canClose($at ?? app(Clock::class)->now())
+            if (!Operations::closable($send, $at ?? app(Clock::class)->now())
                 || !ContactProfileHold::allowsPurchaseDisposition($op, $lock, forReturn: true)
                 || ($op->safe_code === UnpaidAcquisitionProof::CODE && !UnpaidAcquisitionProof::terminal($op, $d))) {
                 throw new OperationRefused(OperationFailure::ProviderEvidence);

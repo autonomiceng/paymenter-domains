@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{PurchaseEvidence, PurchaseFinalAnswer};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{PurchaseEvidence, PurchaseFinalAnswer, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Registrars\NameSilo\TransferState;
 use Paymenter\Extensions\Servers\Domains\Data\TransferStatus;
 /** One finally failed transfer, with an audited account-specific answer. Never a no-send proof or retry authority. */
@@ -82,6 +82,7 @@ final class TransferRejections
     private static function fee(array $answer): array
     { return ['amount' => $answer['absorbed_fee'], 'currency' => 'USD']; }
 
+    /** Closes the rejected transfer with its absorbed fee. */
     public static function saveFee(Operation $op, array $changes, array $answer, ?PurchaseFinalAnswer $prior): void
     {
         $current = $op->cost ?? [];
@@ -89,7 +90,7 @@ final class TransferRejections
         if ($prior && isset($prior->answer['absorbed_fee']) && ($current['actual'] ?? null) === self::fee($prior->answer)) {
             self::$feeCorrection = [$op, $current['actual'], $fee];
         }
-        try { $op->update([...$changes, 'cost' => [...$current, 'actual' => $fee]]); }
+        try { Operations::apply($op, OperationEvent::Close, [...$changes, 'cost' => [...$current, 'actual' => $fee]]); }
         finally { self::$feeCorrection = null; }
     }
 

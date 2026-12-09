@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\{Crypt,DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, PurchaseFinalAnswer};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, OperationAttempts, PurchaseFinalAnswer, Operations};
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\ObservationRecords;
@@ -110,7 +110,7 @@ final class StaffOperationReview
         $op->policy=[...$op->policy,'staff_actions'=>$history];
     }
     public static function liveLease(Operation $op,Clock $clock): bool
-    { return $op->state==='running' && $op->lease_expires_at!==null && $op->lease_expires_at>$clock->now(); }
+    { return Operations::claimLive($op, $clock->now()); }
     private function requireIdle(Operation $op): void
     {
         if(self::liveLease($op,$this->clock)){

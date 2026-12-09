@@ -8,6 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, ReadLimiter};
 use Paymenter\Extensions\Servers\Domains\Data\{RequestBudget, RequestContext, RequestOrigin, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Holding\Observation\{ObservationRecords, ObservationEligibility};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Dormant read-only refresh. The financial reconciliation/completion services are never called. */
 final class DomainObservation
 {
@@ -121,7 +122,7 @@ final class DomainObservation
     {
         if (!ObservationEligibility::allows($locked['domain'],$locked['operations'])) { throw new ReadDeferred('Acquisition not submitted.'); }
         foreach ($locked['operations'] as $op) {
-            if (($op->state==='running'&&$op->lease_expires_at!==null&&$op->lease_expires_at->toDateTimeImmutable()>$this->clock->now())
+            if (Operations::claimLive($op,$this->clock->now())
                 || ($op->state==='queued'&&isset($op->attempt['management_claim']))) { throw new ReadDeferred('Holding authority busy.'); }
         }
     }

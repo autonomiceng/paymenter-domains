@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\PriceSnapshot;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 
 /** Synchronous native hooks. No jobs, provider calls or spending grants. */
 final class InvoiceBinding
@@ -145,7 +146,7 @@ final class InvoiceBinding
             'account_fingerprint' => $s->fingerprint, 'authority_generation' => 1, 'status' => $s->action === 'register' ? 'registration_pending' : 'transfer_pending',
             'snapshot' => ['checkout' => $checkout], 'renewal_policy' => $line['renewal'], 'price_mode'=>$line['complimentary']?'complimentary':'standard'], [$s->tld]);
         $defaults=$line['default_dns'];
-        $operation = Operation::create(['domain_id' => $domain->id, 'service_id' => $service->id, 'server_id' => $s->serverId,
+        $operation = Operations::issue(['domain_id' => $domain->id, 'service_id' => $service->id, 'server_id' => $s->serverId,
             'registrar_key' => $s->registrar, 'account_fingerprint' => $s->fingerprint, 'authority_generation' => 1,
             'invoice_id' => $invoice->id, 'invoice_item_id' => $item->id, 'operation_key' => 'invoice-item:'.$item->id,
             'action' => $s->action, 'term' => $s->term, 'funding_basis' => $line['complimentary']?'complimentary':'paid_invoice', 'state' => $line['complimentary']?'queued':'awaiting_payment',

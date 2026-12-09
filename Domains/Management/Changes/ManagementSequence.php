@@ -6,6 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\ManagementProtocol;
 use Paymenter\Extensions\Servers\Domains\Data\RequestOrigin;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementEvidence, ManagementReadRecovery};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Frozen management deltas in the existing ledger. The final delta carries the owner request. */
 final class ManagementSequence
 {
@@ -19,11 +20,11 @@ final class ManagementSequence
                 throw new \DomainException('Invalid management prerequisite.');
             }
             $management=$data['policy']['management'];
-            Operation::create([...$data, 'operation_key'=>$step['key'], 'action'=>$step['action'], 'payload'=>$step['input'],
+            Operations::issue([...$data, 'operation_key'=>$step['key'], 'action'=>$step['action'], 'payload'=>$step['input'],
                 'policy'=>['management'=>[...$management, 'input'=>$step['input'], 'sequence_parent'=>$data['operation_key']]]]);
             $data['policy']['management']['prerequisite']=$step;
         }
-        return Operation::create($data);
+        return Operations::issue($data);
     }
     public static function started(Operation $op, $operations): bool
     {
@@ -145,7 +146,7 @@ final class ManagementSequence
         } unset($step);
         $sequence=['preimage'=>$plan['preimage'],'configuration'=>$plan['configuration'],'steps'=>$steps,...($kept?['confirmed'=>$kept]:[])];$root=null;
         foreach ($steps as $i=>$step) {
-            $root=Operation::create([...$data,'operation_key'=>$step['key'],'action'=>$step['action'],'payload'=>$step['input'],
+            $root=Operations::issue([...$data,'operation_key'=>$step['key'],'action'=>$step['action'],'payload'=>$step['input'],
                 'policy'=>['management'=>[...$management,'input'=>$step['input'],'sequence_index'=>$i,
                     ...($i===$last ? ['sequence'=>$sequence, 'intent'=>$management['input']] : ['sequence_parent'=>$key])]]]);
         } return $root;

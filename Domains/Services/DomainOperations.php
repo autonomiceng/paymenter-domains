@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\{AdmittedRegistrarDriver, Clo
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, AdmittedOperation, Disposition, DriverResult, Money, RejectionBasis, ResultReason, SendState, RequestBudget, RequestContext, RequestOrigin};
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, AcquisitionResult, AcquisitionRetryProof, OperationAttempts};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAuthority, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, Operations};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\RegistrationPreflight;
 use Paymenter\Extensions\Servers\Domains\Transfer\Input\TransferPreflight;
 
@@ -53,7 +53,7 @@ final class DomainOperations
         $entry = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         OperationClaims::outside();
         $route = Operation::findOrFail($id);
-        $expired = AcquisitionRetryProof::expiredClaim($route, $entry);
+        $expired = Operations::expiredClaim($route, $entry);
         if (ExecutionWindow::pastTransferCutoff($route, $entry) && ($expired || AcquisitionRetryProof::interruptedHold($route,$entry))) {
             return $this->claims->holdUnclaimed($id, 'transfer_setup_review_required');
         }

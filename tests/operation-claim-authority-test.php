@@ -31,5 +31,14 @@ foreach (['reversal', 'generation', 'reservation', 'owner', 'pause', 'payload', 
         }
     };
 }
+// A second claim of a running request gets no worker and changes nothing. A funding change before seal is the reversal case.
+$cases['competing claim'] = static function () use ($new, $claims): void {
+    $op = $new('competing-claim.example.com');
+    $claims->claim($op->id); $claimed = $op->fresh();
+    same(null, $claims->claim($op->id), 'A competing claim gets no worker');
+    $current = $op->fresh();
+    same([$claimed->state, $claimed->transition_revision, $claimed->lease_expires_at?->getTimestamp(), $claimed->attempt],
+        [$current->state, $current->transition_revision, $current->lease_expires_at?->getTimestamp(), $current->attempt], 'The refused claim changes nothing');
+};
 nativeFixtureCases($cases, compact('clock', 'preflight', 'writer', 'engine', 'claims', 'bindings', 'ports', 'user'));
 $nativeSuccessful=true;echo "Native operation claim scenario passed.\n";

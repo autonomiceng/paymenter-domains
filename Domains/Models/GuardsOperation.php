@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Models;
 
 use Illuminate\Support\Facades\DB;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\AcquisitionAttempt;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\CheckoutEvidence;
 use Paymenter\Extensions\Servers\Domains\Services\TransferRejections;
 
@@ -32,20 +32,8 @@ trait GuardsOperation
         static::creating(self::guardManagementCreation(...));
         static::updating(static function (self $operation): void {
             $dirty = array_keys($operation->getDirty());
-            if (AcquisitionAttempt::key($operation->action) && $operation->acquisition($operation->attributes)) {
-                $next = (int) $operation->getRawOriginal('transition_revision') + 1;
-                if (in_array('state', $dirty, true)) { $operation->transition_revision = $next; }
-                elseif (in_array('transition_revision', $dirty, true) && $operation->transition_revision !== $next) {
-                    throw new \DomainException('Acquisition revision must advance by one.');
-                }
-            }
+            Operations::revise($operation);
             if ($operation->action === 'renew') {
-                $next = (int) $operation->getOriginal('transition_revision') + 1;
-                if (in_array('state', $dirty, true)) {
-                    $operation->transition_revision = $next;
-                } elseif (in_array('transition_revision', $dirty, true) && $operation->transition_revision !== $next) {
-                    throw new \DomainException('Renewal revision must advance by one.');
-                }
                 // The sealed attempt row freezes what it was sealed against: the desired state, start and request digest.
                 if (array_intersect($dirty, ['payload', 'started_at', 'request_fingerprint'])
                     && \Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts::sealed((int) $operation->id, \Paymenter\Extensions\Servers\Domains\Operations\Authority\StepKey::renew()) !== null) {

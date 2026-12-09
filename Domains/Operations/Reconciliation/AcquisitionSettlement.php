@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Operations\Reconciliation;
 
 use Paymenter\Extensions\Servers\Domains\Holding\HoldingWriter;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Services\{ComplimentaryInvoices, HoldingObservationWork, ObservationProjection, RegistrationDns, RenewalStop, TransferInputs, WriteMoney};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceFunding;
 
@@ -28,7 +28,7 @@ final class AcquisitionSettlement
         $staffCorrections=$op->action==='register'?array_diff(RegistrationDns::corrections($op,$proof['observed_corrections']),$nameserversHeld?[]:['nameservers'])!==[]:$corrections;
         $policy['reconciliation']['observed_corrections'] = $proof['observed_corrections']; $policy['reconciliation']['staff_alert'] = $difference || $staffCorrections || $below;
         $policy['reconciliation']['reason'] = $below ? 'below_cost' : ($difference ? 'actual_charge_changed' : ($corrections ? 'correction_required' : 'confirmed'));
-        $op->update(['state' => 'succeeded', 'safe_code' => $corrections ? 'registration_correction_required' : ($difference ? 'actual_charge_changed' : null),
+        Operations::apply($op, OperationEvent::Done, ['safe_code' => $corrections ? 'registration_correction_required' : ($difference ? 'actual_charge_changed' : null),
             'cost' => [...($op->cost ?? []), 'actual' => $cost],
             'policy' => $policy, 'provider_order_id' => $proof['order_reference'], 'confirmed_expires_at' => $proof['expiry'],
             'completed_at' => $now, 'lease_expires_at' => null]);

@@ -19,8 +19,8 @@ final readonly class AttemptFacts
 
     /** A live pre-seal claim: current, unreleased and inside its deadline. */
     public function claiming(\DateTimeImmutable $now): bool
-    { return $this->current && !$this->released && !$this->sealed() && $this->claimUntil !== null && $this->claimUntil > $now; }
+    { return $this->current && !$this->released && !$this->sealed() && !Operations::ended($this->claimUntil, $now); }
 
     public function reading(\DateTimeImmutable $now): bool
-    { return $this->readToken !== null && $this->readUntil !== null && $this->readUntil > $now; }
+    { return $this->readToken !== null && !Operations::ended($this->readUntil, $now); }
 }

@@ -141,7 +141,7 @@ final class OperationAttempts
     public static function replaceable(AttemptFacts $attempt, \DateTimeImmutable $now, bool $lock = false): bool
     {
         return self::releasedUnsent($attempt, $lock) || ($attempt->current && !$attempt->released && !$attempt->sealed()
-            && self::recordedLease($attempt) && $attempt->claimUntil <= $now && self::unsealedUnsent($attempt, $lock));
+            && self::recordedLease($attempt) && Operations::ended($attempt->claimUntil, $now) && self::unsealedUnsent($attempt, $lock));
     }
 
     public static function step(int $operationId, StepKey $key, bool $lock = false): ?object

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{Money, RequestContext, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, OperationWriter, ReadToken, SealTerms, StepKey, Transition, WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, OperationWriter, ReadToken, SealTerms, StepKey, Transition, WireOutcome, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Presentation\StaffTime;
 use Paymenter\Extensions\Servers\Domains\Services\{ManagementReadRecovery, StaffReviewRefused};
 
@@ -169,7 +169,7 @@ final readonly class ManagementAuthority
             throw new \DomainException('Management retirement already recorded.');
         }
         self::clearLegacy($op, keepDates: true);
-        $op->update(['state'=>'rejected', 'safe_code'=>'management_retired', 'completed_at'=>$at]);
+        Operations::apply($op, OperationEvent::Close, ['safe_code'=>'management_retired', 'completed_at'=>$at]);
     }
 
     private static function clearLegacy(Operation $op, bool $keepDates = false): void

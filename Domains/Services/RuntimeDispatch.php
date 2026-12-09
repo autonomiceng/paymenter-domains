@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Services;
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Jobs\RunOperation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt,AcquisitionLane,AcquisitionResult,AcquisitionRetryProof};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionLane, AcquisitionResult, AcquisitionRetryProof, Operations};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
 /** Current operation facts govern each wake; unique jobs bound worker backlog. */
 final readonly class RuntimeDispatch
@@ -59,7 +59,7 @@ final readonly class RuntimeDispatch
             if (BalanceRetries::pending($op)) { app(OperationClaims::class)->readmitBalance($id); }
             return null;
         }
-        $recovering = AcquisitionRetryProof::expiredClaim($op, $instant)
+        $recovering = Operations::expiredClaim($op, $instant)
             || AcquisitionRetryProof::interruptedHold($op,$instant) && !BalanceRetries::pending($op);
         if ($recovering && ExecutionWindow::pastTransferCutoff($op, $instant)) {
             app(OperationClaims::class)->holdUnclaimed($id, 'transfer_setup_review_required');

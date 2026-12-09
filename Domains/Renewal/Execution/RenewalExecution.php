@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{DB, Log};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, Action, AdmittedOperation, DateEvidence, ExpiryPrecision, Money, Query, RenewalCode, RenewalDecision as AdmissionDecision, RenewalRequest, RenewalStatus, RequestBudget, RequestContext, RequestOrigin, SendFailure, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, OperationWriter, SealTerms, StepKey, Transition, WireOutcome};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AttemptToken, OperationAttempts, OperationWriter, SealTerms, StepKey, Transition, WireOutcome, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{RenewalUnsent, RenewalWriter};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, ComplimentaryCosts, EnomLateRenewal, EnomTestCallLimit, EnomTestCalls, EnomTestRenewal, EnomTestWriteReservation, EntryDeadline, FreshTransaction, FundsWaits, HoldingLocks, LateRenewalQuote, MoneyRequest, ObligationAlerts, OperationClaims, ReadDeferred, RenewalAcceptance, RenewalAuthority, RenewalBusy, RenewalCycles, RenewalFunding, RenewalHold, RenewalRefused, Runtime, WriteFeatures, WriteHeld, WriteMoney};
 /** One sealed attempt. A durable row, request or admission decision is never a live grant. */
@@ -71,7 +71,7 @@ final class RenewalExecution
         $claimed = OperationAttempts::current((int) $op->id, StepKey::renew(), true);
         $next = RenewalDecision::admission($op->state, $op->lease_expires_at, $claimed?->claiming($this->clock->now()) ? $claimed->claimUntil : null, $this->clock->now());
         if ($next === 'quarantine') {
-            $op->update(['state' => 'uncertain', 'lease_expires_at' => null, 'safe_code' => 'stale_claim',
+            Operations::apply($op, OperationEvent::Expire, [
                 'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => 'stale_claim', 'refundable_later' => false]]]); return null;
         }
         if ($next !== 'admit' || !RenewalCycles::registrarVirgin($op)) { return null; }
@@ -90,7 +90,7 @@ final class RenewalExecution
         $token = $this->attempts->claim((int) $op->id, StepKey::renew(), $this->clock->now()->modify('+360 seconds'));
         if (!$token instanceof AttemptToken) { return null; }
         // The claim is also an operation transition, so a worker holding an older revision cannot seal.
-        $claim = $op->transition_revision + 1; $op->update(['transition_revision' => $claim]);
+        Operations::apply($op, OperationEvent::Claim, to: $op->state, revise: true); $claim = $op->transition_revision;
         $d = $l['domain']; return [new RenewalRequest($d->id, $d->authority_generation, $d->confirmed_revision,
             $d->provider_expires_at->format('Y-m-d'), $d->provider_domain_id, (int) $op->term, $op->operation_key), [$claim, $token]];
     }
@@ -129,7 +129,7 @@ final class RenewalExecution
         else {
             $reservation = ['funding' => [...($op->funding ?? []), 'seal' => ['attempt_id' => $token->attemptId, 'funding' => $funding]]];
         }
-        $op->update([...$reservation, 'state' => 'running', 'started_at' => $now, 'lease_expires_at' => $now->modify('+360 seconds')]);
+        Operations::apply($op, OperationEvent::Seal, [...$reservation, 'started_at' => $now, 'lease_expires_at' => $now->modify('+360 seconds')]);
         if ($this->attempts->seal($token, new SealTerms($op->transition_revision, $digest, $ready->cost, $ready->status->value, $now->modify('+360 seconds')),
             $funding instanceof RenewalReservation ? ['funding' => $funding->seal()] : null) !== Transition::Applied) {
             throw new \DomainException('Renewal claim changed.');
@@ -183,8 +183,10 @@ final class RenewalExecution
             $transition = RenewalDecision::reply($op->state, $op->safe_code, $result?->sendState, $result?->disposition,
                 $context->deadline > $this->clock->now());
             // The recorded reply advances the renewal's revision once, whether or not its state changes.
-            $op->update(['transition_revision' => $op->transition_revision + 1, 'provider_order_id' => $facts?->orderReference, ...$transition, 'lease_expires_at' => null,
-                'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => $unsent ? 'renewal_definitely_unsent' : 'awaiting_unique_charge', 'refundable_later' => $unsent && $this->hasPayment($op, $locks->facts())]]]); return $op;
+            // A reply that reaches a renewal no longer running keeps its state and its evidence.
+            Operations::apply($op, $op->state === 'running' ? OperationEvent::Reply : OperationEvent::Note, ['provider_order_id' => $facts?->orderReference, 'safe_code' => $transition['safe_code'], 'lease_expires_at' => null,
+                'policy' => [...$op->policy, 'renewal_execution' => ['staff_alert' => true, 'reason' => $unsent ? 'renewal_definitely_unsent' : 'awaiting_unique_charge', 'refundable_later' => $unsent && $this->hasPayment($op, $locks->facts())]]],
+                $transition['state'], revise: true); return $op;
         }) ?? Operation::findOrFail($id);
     }
     /** One locked step through the money runner. Contention twice changes nothing; the renewal remains a runtime candidate. Other errors throw. */
@@ -236,8 +238,8 @@ final class RenewalExecution
         $hold = RenewalDecision::hold($reason, $retry, !$retry && $this->hasPayment($op, $l));
         // Ending a live pre-seal claim is itself a transition.
         $released = ($claim = OperationAttempts::current((int) $op->id, StepKey::renew(), true)) && $this->attempts->releasePreSeal($claim->token) === Transition::Applied;
-        $op->update([...($released ? ['transition_revision' => $op->transition_revision + 1] : []), 'state' => $hold['state'], 'safe_code' => $hold['safe_code'],
-            'policy' => [...$op->policy, 'renewal_execution' => [...$hold['renewal_execution'], ...$facts]]]);
+        Operations::apply($op, OperationEvent::Defer, ['safe_code' => $hold['safe_code'],
+            'policy' => [...$op->policy, 'renewal_execution' => [...$hold['renewal_execution'], ...$facts]]], $hold['state'], revise: $released);
     }
     /** The sealed attempt's wire outcome. Only the typed local refusal proves no send; no reply stays unknown. */
     /** The acceptance is kept only for the sealed query, so its order reference binds this attempt. */

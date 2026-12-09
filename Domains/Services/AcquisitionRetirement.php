@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{Crypt,DB,Log,Schema};
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter, Transition, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{AcquisitionClosure, UnpaidAcquisitionProof};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{ReceiptReturns, RefundPayment};
 /** Owned acquisition closure. Every decision takes the native W/A0 prefix before domain/operations. */
@@ -149,7 +149,7 @@ final readonly class AcquisitionRetirement
             throw new \DomainException('Terminal proof already recorded.');
         }
         $op->reloadAcquisitionAttempt();
-        if(!$op->update(['state'=>'rejected','safe_code'=>UnpaidAcquisitionProof::CODE,'completed_at'=>$this->clock->now()])){
+        if(!Operations::apply($op, OperationEvent::Close, ['safe_code'=>UnpaidAcquisitionProof::CODE,'completed_at'=>$this->clock->now()])){
             throw new \DomainException('Order closure could not be saved. Review the request before retrying.');
         }
         if(!$d->update(['status'=>'cancelled'])||($s->status!=='cancelled'&&!$s->update(['status'=>'cancelled']))){

@@ -128,7 +128,7 @@ final readonly class OperationWriter
         self::requireTransaction();
         $facts = OperationAttempts::attempt($token, true);
         $now = $this->clock->now();
-        if (!$facts?->current || $facts->released || $facts->claimUntil === null || $facts->claimUntil <= $now
+        if (!$facts?->current || $facts->released || Operations::ended($facts->claimUntil, $now)
             || $facts->claimedAt === null || $now < $facts->claimedAt
             || ($facts->sealed() ? OperationAttempts::unresolvedRead($facts) : !OperationAttempts::definitelyUnsent($facts))) {
             return Transition::Stale;

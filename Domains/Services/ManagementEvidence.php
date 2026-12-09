@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 final class ManagementEvidence
 {
     /** Staff marked an unconfirmed free change as failed. */
@@ -67,7 +69,7 @@ final class ManagementEvidence
         if($op->state==='held' && $op->safe_code==='management_unconfirmed' && $op->funding_basis==='non_billable_management'
             && self::idle($op) && ($op->attempt['seal']??null)==='absent' && isset($op->attempt['management_claim'])
             && count($op->attempt['management_deferrals']??[])===5){
-            $op->update(['state'=>'rejected','safe_code'=>'management_preparation_failed','completed_at'=>$now,...($op->managementAttempt() ? [] : ['lease_expires_at'=>null])]);
+            Operations::apply($op, OperationEvent::Close, ['safe_code'=>'management_preparation_failed','completed_at'=>$now,...($op->managementAttempt() ? [] : ['lease_expires_at'=>null])]);
         }
     }
     /** The exact closed result of finishExhausted(): five unsent preparation tries, never sealed or sent. */

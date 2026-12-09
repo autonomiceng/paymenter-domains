@@ -13,6 +13,8 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{CreditsRejectedRequests, ReceiptReturns, RefundCandidates, RefundPayment, RefundRepairs};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Proved no-send returns. Commit credit or a receipt plan atomically, then let the gateway return its receipts. */
 final readonly class Refunds
 {
@@ -132,7 +134,7 @@ final readonly class Refunds
                 $early = RenewalCycles::early($op, $now) !== null && !isset($op->policy['renewal']['late']);
                 try { FundsWaits::closeRenewal($op, $l, $now, $receipts->pluck('id')->values()->all()); }
                 // A renewal that may have reached the registrar keeps its money with staff.
-                catch (\DomainException) { $op->update(['state' => 'held', 'safe_code' => 'renewal_funding_or_authority']); return; }
+                catch (\DomainException) { Operations::apply($op, OperationEvent::Hold, ['safe_code' => 'renewal_funding_or_authority']); return; }
                 if ($early) {
                     // Callback and sweep save the same locked observation with the actual terminal receipt list.
                     $op->update(['policy' => [...$op->policy, 'early_receipt_retirement' => [

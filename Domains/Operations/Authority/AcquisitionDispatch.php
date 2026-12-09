@@ -68,7 +68,7 @@ final readonly class AcquisitionDispatch
                     $entry->setTimezone(new \DateTimeZone('UTC'))->modify('+'.(RunOperation::EXECUTION_SECONDS - RunOperation::FINISH_SECONDS).' seconds'));
                 $dispatchUntil = min($lastSend, $ready->validUntil, $wire?->deadline ?? $lastSend, $cutoff ?? $lastSend);
                 if ($ready->observedAt < $window->start || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain)
-                    || !$op->lease_expires_at || $op->lease_expires_at < $now->modify('+'.(RunOperation::REQUEST_SECONDS + RunOperation::CLEANUP_SECONDS).' seconds')
+                    || !Operations::covers($op->lease_expires_at, $now->modify('+'.(RunOperation::REQUEST_SECONDS + RunOperation::CLEANUP_SECONDS).' seconds'))
                     || $dispatchUntil < $requestUntil) {
                     throw new \DomainException('Insufficient dispatch lease or changed request.');
                 }
@@ -102,7 +102,7 @@ final readonly class AcquisitionDispatch
         }
         $op->acquisitionWorker = $token;
         $op->reloadAcquisitionAttempt();
-        $op->update(['transition_revision' => $revision]);
+        Operations::apply($op, OperationEvent::Seal, revise: true);
     }
 
     /** Authorizes nonmonetary fresh profile creation for this live, funded, unsealed claim only. */
@@ -121,7 +121,7 @@ final readonly class AcquisitionDispatch
                 throw new ProfileAuthorityMismatch('Operation evidence changed.');
             }
             ContactSetup::requireReady($op);
-            if (!AcquisitionAttempt::sameClaim($op, $claimed) || !AcquisitionRetryProof::unsealed($op) || $op->lease_expires_at <= $this->clock->now()
+            if (!AcquisitionAttempt::sameClaim($op, $claimed) || !AcquisitionRetryProof::unsealed($op) || Operations::ended($op->lease_expires_at, $this->clock->now())
                 || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain)
                 || AcquisitionAuthority::payloadDigest($op) !== AcquisitionAuthority::payloadDigest($claimed)) {
                 throw new ProfileAuthorityMismatch('Profile claim unavailable.');
@@ -144,7 +144,7 @@ final readonly class AcquisitionDispatch
             $attempt = $op->acquisitionAttempt();
             $proof = AcquisitionAttempt::lockedClaim($op, $sealed);
             if (!$proof || !$attempt?->sealed() || $proof->sendState !== SendState::PossiblySent
-                || $op->lease_expires_at <= $this->clock->now() || $this->clock->now() >= $context->deadline
+                || Operations::ended($op->lease_expires_at, $this->clock->now()) || $this->clock->now() >= $context->deadline
                 || $op->request_fingerprint !== AcquisitionAuthority::digest($op, $domain) || $op->operation_key !== $admitted->operationKey
                 || $attempt->claimKey() !== $admitted->claimKey || $op->authority_generation !== $admitted->authorityGeneration
                 || $admitted->fundingEvidenceKey !== 'operation:'.$op->id.':seal' || !AcquisitionAuthority::query($op, $domain)->matches($admitted->query)

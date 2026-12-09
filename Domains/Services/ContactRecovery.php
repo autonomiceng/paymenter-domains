@@ -9,7 +9,7 @@ use App\Models\{Product, Server, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, PurchaseSendState};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, PurchaseSendState, OperationEvent, Operations};
 
 /** Local contact-only recovery. Never sends, refunds, releases a name or reinterprets a provider result. */
 final class ContactRecovery
@@ -41,7 +41,7 @@ final class ContactRecovery
             catch (ContactValidation) { $code = 'contact_details_required'; }
             catch (\DomainException) { $code = 'registry_details_unsupported'; }
             if ($op->state !== 'held' || $op->safe_code !== $code) {
-                ContactSetup::recoveryWrite(static fn () => $op->update(['state' => 'held', 'safe_code' => $code]));
+                ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Hold, ['safe_code' => $code]));
                 AcquisitionResult::schedule($op, null, null);
             }
             return $op;
@@ -93,7 +93,7 @@ final class ContactRecovery
             $payload=$op->payload??[];
             $payload['contacts'] = $contacts; $payload['setup_required'] = false; $payload['setup_fields'] = []; $payload['registry_supported'] = true;
             // The first worker will validate the corrected details and start its acquisition clock.
-            $correction = static function (\DateTimeImmutable $at) use ($op, $payload, $actor, $ownerId, $reason, $automatic, $contact, $saveAccount): bool {
+            $correction = static function (\DateTimeImmutable $at) use ($op, $payload, $actor, $ownerId, $reason, $automatic, $contact, $saveAccount): array {
                 $policy = $op->policy ?? [];
                 $policy['contact_readmissions'][] = [
                     'actor_id' => $automatic ? null : (int) $actor->id,
@@ -101,9 +101,8 @@ final class ContactRecovery
                     'owner_id' => (int) $ownerId, 'reason' => $reason, 'at' => $at->format(DATE_ATOM), 'previous_code' => $op->safe_code,
                     ...($contact === null ? [] : ['source' => 'order_form', 'saved_account' => $saveAccount]),
                 ];
-                return $op->update(['payload' => $payload, 'policy' => $policy,
-                    'state' => $op->action === 'register' ? 'queued' : 'held',
-                    'safe_code' => $op->action === 'register' ? null : 'transfer_setup_review_required']);
+                return ['payload' => $payload, 'policy' => $policy,
+                    'safe_code' => $op->action === 'register' ? null : 'transfer_setup_review_required'];
             };
             ContactSetup::recoveryWrite(static fn () => AcquisitionResult::admit($op, AcquisitionAdmission::ContactCorrection,
                 AcquisitionResult::revision($op), null, $clock, $correction))->requireApplied();
@@ -160,19 +159,19 @@ final class ContactRecovery
             $policy['contact_disposition'] = ['actor_id' => (int) $actor->id, 'reason' => $reason,
                 'at' => now()->toIso8601String(), 'outcome' => 'definitely_unsent', 'financial' => 'non_refundable'];
             $attempt = ['disposition' => 'rejected', 'rejection_basis' => 'definitely_unsent', 'send_state' => 'definitely_unsent', 'seal' => 'absent'];
-            ContactSetup::recoveryWrite(static fn () => $op->update(['state' => 'rejected', 'safe_code' => 'contacts_closed_unsent', 'policy' => $policy,
+            ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'contacts_closed_unsent', 'policy' => $policy,
                 'attempt' => $attempt, 'completed_at' => now()]));
             return $op;
         });
     }
 
-    /** Internal refund disposition, after the financial service's locked proof and permission checks. */
-    public static function financialDisposition(Operation $op, array $changes): void
+    /** Internal refund disposition, after the financial service's locked proof and permission checks: the held request closes with its refund authorization. */
+    public static function financialDisposition(Operation $op, array $funding): void
     {
-        if (DB::transactionLevel() !== 1 || $op->state !== 'held' || ($changes['state'] ?? null) !== 'rejected'
-            || ($changes['safe_code'] ?? null) !== 'refund_approved' || array_diff(array_keys($changes), ['state', 'safe_code', 'funding'])
-            || !isset($changes['funding']['refund_authorization'])) { throw new \DomainException('Invalid financial disposition.'); }
-        ContactSetup::recoveryWrite(static fn () => $op->update($changes));
+        if (DB::transactionLevel() !== 1 || $op->state !== 'held' || !isset($funding['refund_authorization'])) {
+            throw new \DomainException('Invalid financial disposition.');
+        }
+        ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'refund_approved', 'funding' => $funding]));
     }
 
     private static function lock(Operation $hint, ?InvoiceFunding $funding = null): array
