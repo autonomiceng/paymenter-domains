@@ -165,7 +165,7 @@ final class AdoptionMapping
             || (int) $op->server_id !== (int) $domain->server_id || $op->registrar_key !== $domain->registrar_key
             || $op->account_fingerprint !== $domain->account_fingerprint || $op->authority_generation < 1
             || $op->authority_generation > $domain->authority_generation || $op->lease_expires_at !== null
-            || !in_array($op->state, ['succeeded', 'rejected', 'disposed', 'cancelled'], true)
+            || !in_array($op->state, ['succeeded', 'rejected'], true)
             || ($op->state === 'succeeded' && $op->completed_at === null))) { throw new \DomainException('competing_holding'); }
         return self::stamp([$domain->renewal_policy['departure'], $ops->map(fn ($op) => $op->getRawOriginal())->all()]);
     }

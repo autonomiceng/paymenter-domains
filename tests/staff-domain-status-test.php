@@ -50,8 +50,6 @@ foreach (['walk: paid registration held for staff (1)','walk: paid registration 
     $d=$row('registration_pending','register','held','staff_review_required',120,['operation_review']);
     $cases[$name]=[$d,'on_hold','Under review','Put on hold by staff. '.$req($d)];
 }
-$d=$row('registration_pending','register','cancelled');
-$cases['walk: old cancelled request on a pending domain']=[$d,'pending_registration','Pending registration','Request cancelled, order still open. Cancel the order to release the name. '.$req($d)];
 $d=$row('registration_pending','register','held','contact_details_required',120,['operation_review']);
 $cases['walk: contact details hold']=[$d,'action_required','Action required','Finish setup. Contact details needed. '.$req($d)];
 // Every other case the list can show.
@@ -75,7 +73,7 @@ $cases['grace']=[$row('grace','transfer','succeeded',null,-5),'expired','Expired
 $cases['redemption']=[$row('redemption','transfer','succeeded',null,-40),'redemption','Redemption','Check renewal options and status at the registrar.'];
 $cases['rejected']=[$row('registration_rejected','register','rejected','preflight_failed'),'failed','Failed','Registration did not finish.'];
 $cases['credited order']=[$row('registration_rejected','register','rejected','refund_approved',funding:['refund'=>['to'=>'account_credit','amount'=>'10.00','currency'=>'USD','payments'=>[]]]),'cancelled','Cancelled','Order cancelled.'];
-$cases['cancelled order']=[$row('cancelled','register','disposed','acquisition_cancelled_unpaid'),'cancelled','Cancelled',null];
+$cases['cancelled order']=[$row('cancelled','register','rejected','acquisition_cancelled_unpaid'),'cancelled','Cancelled',null];
 $waiting=$row('something_new','nameservers','queued');$cases['unknown status with a request waiting']=[$waiting,'under_review','Under review','Nameservers in progress. Nothing to do yet.'];
 $stuck=$row('something_new','nameservers','held','management_unconfirmed');$cases['unknown status keeps the customer word, then the request']=[$stuck,'under_review','Under review','Registrar has not confirmed the result. Check request #'.$stuck->operations()->sole()->id.'.'];
 $unknown=$row('something_new','transfer','succeeded');$cases['unknown status']=[$unknown,'under_review','Under review','Status missing. Check request #'.$unknown->latestAcquisition->id.'.'];
@@ -320,7 +318,7 @@ $columns=$page->instance()->getTable()->getColumns(); $record=$page->instance()-
 same(['Registrar account not found. Check Registrars.',State::NeedsReview->label()],[$columns['note']->record($record)->getState(),$columns['status']->record($record)->getState()],'The list says the registrar account is missing and asks staff to look');
 // An ended domain places no orders, so a saved pause on it says nothing. A live one still says it.
 $pausedPolicy=['automatic_spend_paused'=>true];
-$ended=$row('cancelled','register','disposed'); $ended->forceFill(['renewal_policy'=>$pausedPolicy])->saveQuietly();
+$ended=$row('cancelled','register','rejected','acquisition_cancelled_unpaid'); $ended->forceFill(['renewal_policy'=>$pausedPolicy])->saveQuietly();
 $live=$row('active','transfer','succeeded'); $live->forceFill(['renewal_policy'=>$pausedPolicy])->saveQuietly();
 expect(!str_contains((string)DomainFacts::for($ended->fresh())['Registrar']['sub'],'orders paused'),'Cancelled domain has no paused orders');
 expect(str_contains((string)DomainFacts::for($live->fresh())['Registrar']['sub'],'orders paused'),'Live domain keeps the pause');

@@ -105,7 +105,7 @@ DB::table('domains_domains')->where('id', $pending->id)->update(['renewal_policy
 $count = count($wire->calls); same('expiry_unconfirmed', $reader->preview($target, $context)->code, 'Missing converted source date requires separate qualification'); same($count, count($wire->calls), 'Unknown source date zero wire');
 DB::table('domains_domains')->where('id', $pending->id)->update(['renewal_policy' => encrypt(json_encode(['source_expiry' => '2027-10-20']), false)]);
 // Terminal labels never replace negative proof. These uncertain rows exist only in the disposable fixture.
-foreach (['failed', 'cancelled', 'succeeded'] as $state) {
+foreach (['failed', 'succeeded'] as $state) {
     $op = Operation::create(['domain_id' => $pending->id, 'service_id' => $service->id, 'server_id' => $binding->serverId,
         'registrar_key' => 'enom', 'account_fingerprint' => $binding->fingerprint, 'authority_generation' => 1, 'action' => 'register',
         'operation_key' => 'synthetic-uncertain-'.$state, 'term' => 1, 'currency' => 'USD', 'amount' => '10.00', 'state' => $state,

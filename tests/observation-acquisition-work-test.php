@@ -33,8 +33,8 @@ expect(count($observation->calls)>$calls,'Catalogue diagnostic persistence canno
 DB::table('domains_accounts')->where('server_id',$d->server_id)->update(['offer_work'=>$savedOfferWork]);$clock->instant=$now;Carbon\Carbon::setTestNow($now);Carbon\CarbonImmutable::setTestNow($now);
 DB::table('domains_observation_work')->update(['due_at'=>$now->getTimestamp()+30*86400]);
 $unsent=[];
-foreach([['held','usd_balance_required'],['held','staff_review_required'],['cancelled',null],['held','usd_balance_required'],['awaiting_payment',null],['awaiting_code',null]] as $i=>[$state,$reason]){
-    $o=$new(placeholderComFixtureName('unsent-observation-'.$i.'-placeholder.com'),false,true,$i===5?'transfer':'register');
+foreach([['held','usd_balance_required'],['held','staff_review_required'],['held','usd_balance_required'],['awaiting_payment',null],['awaiting_code',null]] as $i=>[$state,$reason]){
+    $o=$new(placeholderComFixtureName('unsent-observation-'.$i.'-placeholder.com'),false,true,$i===4?'transfer':'register');
     $o->update(['state'=>$state,'safe_code'=>$reason]);$unsent[]=$o->domain()->firstOrFail();
 }
 $preseal=$new(placeholderComFixtureName('unsent-preseal-placeholder.com'));[$claimed]=$claims->claim($preseal->id);
@@ -52,7 +52,7 @@ $work->tick(2);same($calls,count($observation->calls),'Retained unsent work and 
 same(0,DB::table('domains_observation_work')->whereIn('domain_id',array_map(fn($d)=>$d->id,$unsent))->count(),'Old unsent queue diagnostics are removed, not permanently stopped');
 same($money,$nativeMoney(),'Exclusion changes no invoices, payments or jobs');
 // Dispatch may beat discovery after apply: an old false failure must not revive at seal.
-$send=$unsent[4]->operations()->sole();
+$send=$unsent[3]->operations()->sole();
 DB::table('domains_observation_work')->insert(['server_id'=>$send->server_id,'account_fingerprint'=>$send->account_fingerprint,
     'domain_id'=>$send->domain_id,'generation'=>$send->authority_generation,'due_at'=>0,'safe_code'=>'read_failed','tries'=>1]);
 // A real stopped holding on the same account must remain stopped.

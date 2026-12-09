@@ -248,7 +248,7 @@ class Operation extends Model
 
     private function updateAcquisition(Builder $query): bool
     {
-        if (!$this->isDirty('state') || !in_array($this->state, ['succeeded', 'rejected', 'disposed'], true)) {
+        if (!$this->isDirty('state') || !in_array($this->state, ['succeeded', 'rejected'], true)) {
             return $this->saveAcquisition($query);
         }
 

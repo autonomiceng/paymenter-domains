@@ -73,7 +73,7 @@ final class DomainHistory
                 $rows[]=['__key'=>'sent-'.$op->id,'__request'=>$op->id,'__order'=>101,'time'=>$at,'event'=>$sent,
                     'sub'=>'Request #'.$op->id.' '.Labels::action($op->action),'status'=>null,'by'=>'System'];
             }
-            if($op->completed_at!==null&&in_array($op->state,['succeeded','rejected','disposed','cancelled'],true)&&!in_array((int)$op->id,$departed,true)){
+            if($op->completed_at!==null&&in_array($op->state,['succeeded','rejected'],true)&&!in_array((int)$op->id,$departed,true)){
                 $event=$op->state==='succeeded'&&in_array($op->action,['ds_add','ds_delete'],true)
                     ?\Paymenter\Extensions\Servers\Domains\Presentation\DsState::event($op,$domain,true)['state']:Labels::requestStatus($op)['label'];
                 $rows[]=['__key'=>'ended-'.$op->id,'__request'=>$op->id,'__order'=>102,'time'=>$op->completed_at,'event'=>$event,
@@ -129,7 +129,7 @@ final class DomainHistory
         $reason=$status['reason'];
         if ($entry->state==='queued'&&$ordersOff&&$reason!==null) { $reason=StaffDomainStatus::sentence($reason).RequestFacts::ordersStep($reason); }
         // Keep an evidence warning when the separate terminal event does not express it.
-        if($entry->completed_at!==null&&in_array($entry->state,['succeeded','rejected','disposed','cancelled'],true)
+        if($entry->completed_at!==null&&in_array($entry->state,['succeeded','rejected'],true)
             &&$status['label']===Labels::requestStatus($entry)['label']){$status=null;}
         return ['time'=>self::when($entry),'event'=>'Request #'.$entry->id.' '.Labels::action($entry->action),
             'sub'=>$reason,

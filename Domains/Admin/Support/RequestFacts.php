@@ -114,7 +114,7 @@ final class RequestFacts
                 unset($out['admission']);
             }
             // The refund row appears once money is in question: a refund was recorded, one is possible, or a paid request ended.
-            $closed=in_array($op->state,['rejected','disposed'],true); $neverPaid=UnpaidAcquisitionProof::neverPaid($op); $waits=false;
+            $closed=$op->state==='rejected'; $neverPaid=UnpaidAcquisitionProof::neverPaid($op); $waits=false;
             if ($neverPaid) { /* No money moved, so no refund row. */ }
             elseif ($returned=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($op)) {
                 // A return to the card is a refund, not credit, so the row is named for what happened.
@@ -134,8 +134,8 @@ final class RequestFacts
             }
             elseif ($paid && $op->state==='rejected' && $op->funding_basis!=='paid_invoice') { [$out['refund'],$out['refund_sub']]=[null,'No paid invoice recorded. No action needed.']; }
             elseif ($closed && $op->funding_basis==='paid_invoice') {
-                // Only the closed unpaid order sweep returns these; a rejected transfer or a disposed request gets no refund.
-                $out['refund']='No credit added'; $waits=$op->state==='rejected'&&$op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE;
+                // Only the closed unpaid order sweep returns these; a rejected transfer gets no refund.
+                $out['refund']='No credit added'; $waits=$op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE;
             }
             if($closed&&isset($f['refund'])&&RefundCandidates::matches($op,$f)){$out['refund_fix']='credit';}
             $none=($out['refund']??null)==='No credit added';
@@ -192,7 +192,7 @@ final class RequestFacts
                 // An unpaid request closed with its unsent proof never cost anything.
                 $closedUnsent=$op->state==='rejected'&&in_array($op->safe_code,['renewal_cancelled_unpaid',UnpaidAcquisitionProof::CODE],true)&&($r?$r->closedUnsent():$purchase
                     && OperationTerminalProof::acquisitionAuditMatches($op,'unpaid_closed',UnpaidAcquisitionProof::terminalEvidence($op))===true)&&!array_key_exists('dispatch_attempted_at',$p);
-                if ($actual===null&&($closedUnsent||($op->state==='cancelled'&&$untouched&&$op->started_at===null))) { [$actual,$quote]=['Not charged',null]; }
+                if ($actual===null&&$closedUnsent) { [$actual,$quote]=['Not charged',null]; }
                 if ($paid||isset($c['actual'])) {
                     $out['cost']=$actual??($unknown&&$quote!==null?'Not confirmed':null);
                     $out['cost_sub']=$out['registrar_refund'] ?? $quote ?? ($actual===null ? 'No cost recorded. Check at the registrar.' : null);
@@ -475,9 +475,6 @@ final class RequestFacts
         if(OperationActions::complimentaryCloseBlocked($op)){return ['title'=>'Close order is unavailable.','body'=>'Retained refusal evidence does not prove this order can be closed. Ask staff to review the original registrar outcome; nothing is charged or credited.','tone'=>'warning'];}
         if ($domain && in_array((int)$op->id,RenewalReplacements::activityIds($domain),true)) {
             return ['title'=>'Payment received after credit. Check the invoice.','tone'=>'warning','link'=>'invoice'];
-        }
-        if ($op->state==='cancelled' && in_array($domain?->status,['registration_pending','transfer_pending'],true)) {
-            return ['title'=>'This order is still open.','body'=>'The request was cancelled but the order was not. Cancel the order on the domain page to release the name.','tone'=>'warning','link'=>'domain'];
         }
         if ($domain && $op->safe_code===UnpaidAcquisitionProof::CODE && AcquisitionPaymentReview::count($domain)>0) {
             return ['title'=>$facts['reason'].'.','body'=>'Open the domain and press Record payment review.','tone'=>'warning','link'=>'domain'];

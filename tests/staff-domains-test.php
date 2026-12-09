@@ -323,7 +323,7 @@ $excluded=[
         'ds_add','glue_add','glue_update','privacy_enable','privacy_disable','privacy_purchase'], // Capability names.
     'ManagementRequests.php'=>['owner_request','staff_correction'], // Audit reasons.
     'ManagementAuthority.php'=>['legacy','ordinary','recovery'], // Read reservation modes.
-    'ManagementProgress.php'=>['contacts','dns','privacy','ds','glue','privacy_enable','privacy_disable','privacy_purchase','ds_add','glue_add','glue_update','under_review','failed','disposed'], // Grouped settings and status keys.
+    'ManagementProgress.php'=>['contacts','dns','privacy','ds','glue','privacy_enable','privacy_disable','privacy_purchase','ds_add','glue_add','glue_update','under_review','failed'], // Grouped settings and status keys.
 
     'NativeServiceRefusal.php'=>['identity','price'], // Structured log fields.
     'ProviderSendGuard.php'=>['not_callable','clock_failed','guard_threw'], // Structured log fields.

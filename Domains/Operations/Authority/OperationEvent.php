@@ -57,13 +57,12 @@ enum OperationEvent: string
             self::Hold => [self::OPEN, ['held']],
             self::Defer => [['queued', 'awaiting_payment', 'running', 'held'], ['queued', 'held']],
             self::Check => [self::SENT, ['pending', 'uncertain', 'held']],
-            self::Reply => [self::SENT, ['queued', 'held', 'pending', 'uncertain', 'succeeded', 'rejected', 'disposed']],
+            self::Reply => [self::SENT, ['queued', 'held', 'pending', 'uncertain', 'succeeded', 'rejected']],
             self::Expire => [['running'], ['uncertain', 'held']],
             self::Review => [self::OPEN, ['uncertain']],
             self::Done => [self::SENT, ['succeeded']],
-            // Cancelled is written only outside apply (old demo cleanup, the consumer fixture's containment); staff still close it.
-            self::Close => [[...self::OPEN, 'cancelled', 'rejected', 'disposed'], ['rejected', 'disposed']],
-            self::Note => [[...self::OPEN, 'cancelled', 'succeeded', 'rejected', 'disposed'], []],
+            self::Close => [[...self::OPEN, 'rejected'], ['rejected']],
+            self::Note => [[...self::OPEN, 'succeeded', 'rejected'], []],
         };
     }
 

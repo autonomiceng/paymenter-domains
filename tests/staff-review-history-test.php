@@ -83,7 +83,7 @@ same([StaffReviewHistory::SENT, $sentAt->getTimestamp()], [$events[$sentKey]['ev
 same([State::Completed->label(), $endedAt->getTimestamp()], [$events[$endedKey]['event'] ?? null, ($events[$endedKey]['time'] ?? null)?->getTimestamp()], 'Domain activity records when the purchase completed');
 $story->state='rejected';$story->safe_code='provider_rejected';
 same(['Request created','Put on hold','Sent to registrar','Failed'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 12:00 UTC','event'=>'Put on hold','sub'=>null,'by'=>'Staff']]),'event'),'Created, hold, send and end read in order');
-$story->state='disposed';$story->safe_code=null;
+$story->state='rejected';$story->safe_code='refund_approved';
 same(['Request created','Sent to registrar','Cancelled'],array_column(StaffReviewHistory::timeline($story,[['time'=>'Oct 18, 2026 13:00 UTC','event'=>'Cancelled','sub'=>null,'by'=>'Ada Admin']]),'event'),'Staff Cancelled is not repeated');
 restoreAcquisitionFixture($base);
 fixturePurchaseAttempt($op, $claimAt, seal: false);
@@ -105,10 +105,8 @@ foreach (['ds_add', 'ds_delete'] as $action) {
     fixtureManagementSeal($ds, $claimAt, [['operation_key'=>$ds->operation_key,
         'generation'=>$ds->authority_generation,'action'=>$action,'confirmed'=>true,'facts'=>['records'=>[]]]]);
     same(State::Completed->label(), $holdingEvents()[$endedKey]['event'], 'An independently confirmed DS change is complete: '.$action);
-    foreach (['rejected', 'disposed', 'cancelled'] as $state) {
-        $ds->forceFill(['state'=>$state])->saveQuietly();
-        same(Labels::requestStatus($ds)['label'], $holdingEvents()[$endedKey]['event'], 'Other terminal DS outcomes retain their state: '.$state);
-    }
+    $ds->forceFill(['state'=>'rejected'])->saveQuietly();
+    same(Labels::requestStatus($ds)['label'], $holdingEvents()[$endedKey]['event'], 'A rejected DS change keeps its state: '.$action);
 }
 restoreAcquisitionFixture($base);
 $first=$new(placeholderComFixtureName('staff-history-first-hold-placeholder.com'));$first->update(['state'=>'held','safe_code'=>'processing']);$first->update(['safe_code'=>'funding']);Auth::setUser($staff);

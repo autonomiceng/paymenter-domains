@@ -101,7 +101,7 @@ final class StaffDomainStatus
             // Paid and still awaiting payment or a saved code: the sweep picks it up on its own.
             if ($state !== 'needs_review' && !$pickup && !in_array($op->state, [...self::MOVING, 'awaiting_payment'], true)) {
                 return [match ($op->state) {
-                    'cancelled' => 'Request cancelled, order still open. Cancel the order to release the name.', 'disposed' => 'Request cancelled.', 'rejected' => RequestStatus::closed($op->state, $op->safe_code) ? 'Request cancelled.' : 'Request failed.',
+                    'rejected' => RequestStatus::closed($op->state, $op->safe_code) ? 'Request cancelled.' : 'Request failed.',
                     'succeeded' => 'Request done, but the domain is still pending.', default => 'Request status unclear.',
                 }.self::check($op->id), false, $op->id];
             }

@@ -64,7 +64,7 @@ final class StaffReviewHistory
         $status=Labels::requestStatus($op);
         try { $hold=$op->policy['first_hold']??null; } catch (\Throwable) { $hold=null; }
         // A staff Cancelled or Marked as failed already says how this request ended.
-        $ended=$op->completed_at&&in_array($op->state,['succeeded','rejected','disposed','cancelled'],true)&&!array_intersect([$status['label'],'Marked as failed'],array_column($rows,'event'));
+        $ended=$op->completed_at&&in_array($op->state,['succeeded','rejected'],true)&&!array_intersect([$status['label'],'Marked as failed'],array_column($rows,'event'));
         $all=[$system($op->created_at,'Request created'),...($hold?[$system(new \DateTimeImmutable($hold['at']),'Put on hold',Labels::reason($hold['reason'],$op->funding_basis==='complimentary'))]:[]),...(($at=self::sentAt($op,$renewal))&&($sent=self::sendEvent($op,$renewal))?[$system($at,$sent)]:[]),...$rows,...($ended?[$system($op->completed_at,$status['label'],$status['reason'])]:[])];
         $at=PHP_INT_MIN;
         $keyed=array_map(function(array $row)use(&$at){$at=$row['time']===null?$at:(int)strtotime($row['time']);return [$at,$row];},$all);
