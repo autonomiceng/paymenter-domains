@@ -59,9 +59,9 @@ const MONEY_SCALE_PAGE_STATEMENTS = 20;
 const MONEY_SCALE_ROW_STATEMENTS = 10;
 // Measured per decision, per cursor page (excluding position SQL), and per nonempty inspection page.
 const MONEY_SCALE_SQL_CEILINGS = [
-    'refund:fresh' => [75, 1, 0], // Locked debt, one numbered credit note, signed transfer, native settlement events.
+    'refund:fresh' => [77, 1, 0], // Locked debt, one numbered credit note, signed transfer, native settlement events, two writer stale checks.
     'refund:settled' => [44, 1, 0], // Current note, peer postings, owner hold and gateway availability proof.
-    'closed:fresh' => [46, 2, 0], // Current note and gateway availability, signed transfer and native settlement.
+    'closed:fresh' => [47, 2, 0], // Current note and gateway availability, signed transfer, native settlement, one writer stale check.
     'closed:settled' => [50, 2, 9], // Current note and gateway availability; batched inspection reads item/note evidence.
 ];
 const MONEY_SCALE_HISTORY_CEILINGS = [
