@@ -185,7 +185,7 @@ same(['No credit added','credit'],[RequestFacts::for($review)['refund'],RequestF
 staffFilter(Livewire::actingAs($viewer)->test(ListDomains::class),'status',['failed'])->assertCanSeeTableRecords([$long]);
 same('Request failed. Check request #'.$review->id.'.',DomainFacts::status($long->fresh())['step'],'Failed request step on a pending transfer');
 $claimFunding=MoneyFacts::evidence($review);
-expect(!RefundCandidates::matches($review,MoneyFacts::changes($review,'return-null')['funding']),'Even null credit marker excludes uncredited interpretation');
+$nulled=MoneyFacts::forged($review,'return-null'); expect(!RefundCandidates::matches($nulled,MoneyFacts::evidence($nulled)),'Even null credit marker excludes uncredited interpretation');
 $review->safe_code='transfer_provider_rejected'; expect(!RefundCandidates::matches($review,$claimFunding),'Sent rejection is not an unsent credit candidate');
 DB::table('domains_operations')->where('id',$review->id)->update(['safe_code'=>'transfer_provider_rejected']);
 same([$long->id],\Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainQueries::registrarRejected(Domain::query())->pluck('id')->all(),'Registrar rejected query');

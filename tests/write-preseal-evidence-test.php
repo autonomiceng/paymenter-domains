@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Cache, DB};
 use Paymenter\Extensions\Servers\Domains\Services\{WriteAcceptance};
 $rate=$new(placeholderComFixtureName('rate-held-placeholder.com'));$preseal=[];
 foreach(['refund'] as $key){$preseal[$key]=$new(placeholderComFixtureName('preseal-'.str_replace('_','-',$key).'-placeholder.com'));}
-foreach ($preseal as $key => $op) {
+foreach ($preseal as $op) {
     $build($enomBinding, $op); $preflight->during = static function ($claimed) {
         $current = $claimed->fresh();
         $current->update(MoneyFacts::changes($current, 'return-null'));
