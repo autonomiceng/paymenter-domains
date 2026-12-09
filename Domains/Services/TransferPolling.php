@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionWindow, OperationAttempts, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAttempt, AcquisitionWindow, OperationAttempts, OperationEvent, Operations};
 /** Read scheduling only. The sealed transfer's seven-day window never authorizes another purchase or a refund. */
 final class TransferPolling
 {

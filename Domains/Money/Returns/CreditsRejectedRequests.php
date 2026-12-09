@@ -6,7 +6,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use App\Models\{Credit, User};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionRetryProof, OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, ComplimentaryInvoices, ContactRecovery,
     FreshTransaction, FundsWaits, HoldingLocks, InvoiceMoney, MoneyDecisions, MoneyOutcome, NativeDomainGuard,
     OperationClaims, OperationFailure, OperationRefused, PayCheck, PricingRule, PrivacyRetirement, RefundProof, RegistrarAnswers,

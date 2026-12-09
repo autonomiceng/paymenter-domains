@@ -2,7 +2,7 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationReconciliation;
 use Paymenter\Extensions\Servers\Domains\Data\{AttemptEvidence, HistoryScan};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
