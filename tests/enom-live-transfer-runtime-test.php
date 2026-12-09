@@ -42,7 +42,7 @@ foreach(['config','acceptance','calls','spend'] as $missing){
         DB::transaction(static function()use($op,$clock):void {$l=\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($op->domain()->firstOrFail());HeldRelease::release($l['operations']->firstWhere('id',$op->id),$l,$clock)->requireApplied();});
     }
 }
-$reset();$run();same('uncertain',$op->fresh()->state,'Live transfer pending status');
+$reset();$run();same('pending',$op->fresh()->state,'Live transfer pending status');
 same(['Check','PE_GetProductPrice','GetBalance','Check','PE_GetProductPrice','GetBalance','TP_CreateOrder'],array_column($GLOBALS['enomWire']['forms'],'Command'),'Two fresh preflights and one Live send');
 same(10000000,(int)DB::table(EnomLiveCallSchema::TABLE)->value('spend_micros'),'Transfer reserves its exact cost under the Live guard');
 same(null,$op->fresh()->provider_order_id,'Transfer reference is never a billing ID');
@@ -249,7 +249,7 @@ foreach ($cutoffOrders as $case => $order) {
         $purchases(), $facts?->sealed(), $proof !== null];
 }
 same([
-    'full budget' => ['uncertain', null, 1, true, false],
+    'full budget' => ['pending', null, 1, true, false],
     'short budget' => ['held', 'transfer_setup_review_required', 0, false, false],
     'wire refusal' => ['held', 'transfer_setup_review_required', 0, true, true],
 ], $cutoffResults, 'Transfer cutoff keeps a full request budget and retains a physical refusal: '.json_encode($cutoffResults, JSON_THROW_ON_ERROR));

@@ -30,7 +30,7 @@ RuntimeSchema::install(); Queue::fake();
 DB::table('domains_read_budgets')->delete();
 $op=$prepare('held-automatic');HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,8*86400,'namesilo_transfer_v1'));
 $observe->status='Domain is Locked';$observe->fault='reject';
-$r=$reconcile->run($op->id);same('held',$r->state,'Needs-action remains visible without resending');
+$r=$reconcile->run($op->id);same('pending',$r->state,'Needs-action remains visible without resending');
 same(true,$r->policy['reconciliation']['staff_alert'],'Old registrar action remains visible');
 $calls=count($observe->calls);$early=$reconcile->run($op->id);same($calls,count($observe->calls),'Repeated manual check obeys durable backoff');
 same('scheduled',$early->policy['status_check']['reason'],'Only the not-due return reports a scheduled deferral');

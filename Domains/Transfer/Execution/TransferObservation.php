@@ -22,14 +22,15 @@ final class TransferObservation
         }
         $policy['reconciliation']['transfer_privacy_blocked'] = $transfer === TransferStatus::NeedsAction && $observation->facts->transferPrivacyBlocked;
         $policy['reconciliation']['transfer_status'] = $transfer->value; $policy['reconciliation']['read_at'] = $now; unset($policy['reconciliation']['read_failed']);
-        if ($op->state === 'held') { Operations::apply($op, OperationEvent::Review, ['safe_code' => 'reconciliation_required']); }
+        if ($op->safe_code === 'transfer_needs_action') { Operations::apply($op, OperationEvent::Review, ['safe_code' => 'reconciliation_required']); }
         if ($observation->transferConflict) {
             $policy['reconciliation']['reason'] = $transfer === TransferStatus::Rejected ? 'transfer_rejection_contradiction' : 'transfer_status_contradiction';
-            $op->update(['policy' => $policy]); return true;
+            Operations::apply($op, OperationEvent::Review, ['policy' => $policy]); return true;
         }
         if ($transfer === TransferStatus::NeedsAction) {
             $policy['reconciliation']['reason'] = TransferPolling::expired($op,$now) ? 'transfer_deadline_passed' : 'transfer_needs_action';
-            Operations::apply($op, OperationEvent::Check, ['safe_code' => 'transfer_needs_action', 'policy' => $policy], 'held'); return true;
+            // The transfer was sent and keeps its reads while the old registrar's approval is outstanding.
+            Operations::apply($op, OperationEvent::Check, ['safe_code' => 'transfer_needs_action', 'policy' => $policy], 'pending'); return true;
         }
         if ($transfer === TransferStatus::Rejected) {
             // Status and empty history do not establish irrevocable finality or a settled failed fee.

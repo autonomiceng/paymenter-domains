@@ -11,6 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Services\{ObligationAlerts, ObservationWork, RenewalReplacements, RenewalStop};
+use Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus;
 /** The staff domain page head: the most urgent notice, its links, and request links in status text. Request-local; never cache across actors. */
 final class DomainNotices
 {
@@ -140,10 +141,13 @@ final class DomainNotices
         if (!DomainDecisions::account($d)) { return ['title'=>DomainDecisions::NO_ACCOUNT,'tone'=>'warning']; }
         $op=$d->latestAcquisition;
         // The sweep's review check: a wait the system clears by itself, such as a transfer still pending at the registrar, asks nothing of staff.
-        if ($op&&in_array($op->state,['held','uncertain'],true)&&in_array($d->status,StaffDomainStatus::ACQUIRING,true)
+        $approval=$op&&RequestStatus::readsAs($op->state,$op->safe_code)==='needs_review';
+        if ($op&&(RequestStatus::needsStaff($op->state,$op->safe_code)||ObligationAlerts::sentTransfer($op))&&in_array($d->status,StaffDomainStatus::ACQUIRING,true)
             &&ObligationAlerts::review($op,$d->operations()->get(),$d,app(Clock::class)->now()->getTimestamp())!==ObligationAlerts::CLEAR) {
             $cause=rtrim(preg_replace('/^Not sent: /','',(string)Labels::reason($op->safe_code,$op->funding_basis==='complimentary')),'.');
             $title=Labels::action($op->action).($op->state==='held'?' not sent'.($cause===''?'':': '.(preg_match('/\A(?:Enom|NameSilo)\b/',$cause)?$cause:lcfirst($cause))).'.':' not confirmed by the registrar.');
+            // The transfer was sent: the fix is with the old registrar.
+            if ($approval) { $title=Labels::action($op->action).' sent: '.lcfirst($cause).'. '.RequestFacts::OLD_REGISTRAR_FIX; }
             try{$title=RequestFacts::readyMessage($op)??$title;}catch(\Throwable){}
             // An order waiting only for Orders names the one fix, the registrar's Orders switch.
             try{$orders=\Paymenter\Extensions\Servers\Domains\Services\ContactStepRetries::waitsForOrders($op);}catch(\Throwable){$orders=false;}

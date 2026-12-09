@@ -77,7 +77,7 @@ $filter('action',['transfer'])->assertCountTableRecords(3);
 $filter('server_id',[$active->server_id])->assertCanSeeTableRecords([$doneOp])->assertCountTableRecords(1);
 
 // Request #1: held on a real cause. The heading, its recovery link and history stay visible.
-restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'safe_code'=>'configuration_unavailable']);
+restoreAcquisitionFixture([...$heldOp->fresh()->getRawOriginal(),'state'=>'held','safe_code'=>'configuration_unavailable']);
 $manager=staffUser([Staff::VIEW,'admin.domains.manage',...array_map(StaffOperationReview::permission(...),array_keys(StaffOperationReview::ACTIONS))]); Auth::setUser($manager);
 $page=Livewire::actingAs($manager)->test(ViewOperation::class,['record'=>$heldOp->id])->assertSuccessful();
 $customer = staffUser([]);

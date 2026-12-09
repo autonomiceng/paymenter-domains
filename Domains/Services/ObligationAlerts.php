@@ -127,13 +127,19 @@ final class ObligationAlerts
             return $raised?self::ACTIVE:self::CLEAR;
         }catch(\Throwable){return self::UNKNOWN;}
     }
-    /** Whether a request needs a staff check: held or unconfirmed, or a saved result that still needs a person, unless it is a wait the system clears by itself. */
+    /** A transfer the registrar took as pending, on its read schedule. While running is stored, a pending request has no worker. */
+    public static function sentTransfer(Operation $op): bool
+    { return $op->action==='transfer'&&$op->state==='pending'; }
+    /** A sent transfer staff must check: its reads failed, went stale or stopped, or its wait ran out. review(), outdated() and the staff step (StaffDomainStatus) read this one rule. */
+    public static function sentTransferReview(Operation $op,Domain $d,int $now):bool
+    { return self::sentTransfer($op)&&!self::waiting($op,$d,$now); }
+    /** Whether a request needs a staff check: held or unconfirmed, a sent transfer whose reads ended, or a saved result that still needs a person, unless it is a wait the system clears by itself. */
     public static function review(Operation $op,Collection $operations,Domain $d,int $now):string
     {
         try{
             // Read before flagged()'s conservative fallback so unknown evidence retains the original alert keys.
             $op->getAttribute('policy');
-            return !self::waiting($op,$d,$now)&&(in_array($op->state,['held','uncertain'],true)||self::flagged($op,$operations,$d))?self::ACTIVE:self::CLEAR;
+            return self::sentTransferReview($op,$d,$now)||!self::waiting($op,$d,$now)&&(RequestStatus::needsStaff($op->state,$op->safe_code)||self::flagged($op,$operations,$d))?self::ACTIVE:self::CLEAR;
         }
         catch(\Throwable){return self::UNKNOWN;}
     }
@@ -156,7 +162,7 @@ final class ObligationAlerts
         }
         $review=$op->policy['reconciliation']??[];$read=$review['read_at']??TransferPolling::start($op);
         $first=TransferPolling::firstPoll($op);
-        return $op->state==='uncertain'&&$op->safe_code==='reconciliation_required'
+        return in_array($op->state,['pending','uncertain'],true)&&$op->safe_code==='reconciliation_required'
             &&(TransferPolling::expected($op)||$first)&&$now<TransferPolling::deadline($op)
             &&empty($review['read_failed'])&&$read>$now-self::READ_STALE_SECONDS
             &&(($review['transfer_status']??null)==='pending'||$first);
@@ -172,6 +178,8 @@ final class ObligationAlerts
         if(in_array($alert->code,self::REVIEW,true)&&self::settledRenewal($op,$d)&&!self::flagged($op,$operations,$d)){return true;}
         // A wait the system clears by itself is clear in review() too, so the next inspection resolves this row.
         if(in_array($alert->code,self::REVIEW,true)){try{if(self::waiting($op,$d,app(Clock::class)->now()->getTimestamp())){return true;}}catch(\Throwable){}}
+        // A sent transfer's alert stays while review() raises it.
+        if(in_array($alert->code,self::REVIEW,true)&&self::sentTransfer($op)){return self::review($op,$operations,$d,app(Clock::class)->now()->getTimestamp())===self::CLEAR;}
         // A refusal before sending (dispatch, balance or claim checks) records a review alert. Once the request is sent and inside the registrar's
         // normal wait it is In progress, so that alert is outdated; an unconfirmed result records a fresh one (retained()).
         if(in_array($alert->code,self::REVIEW,true)&&in_array($op->state,['running','pending'],true)){try{if(!self::flagged($op,$operations,$d)){return true;}}catch(\Throwable){}}

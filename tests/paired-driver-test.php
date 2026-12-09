@@ -17,7 +17,7 @@ foreach ([0, 1] as $i) {
         });
         $money = scenarioMoney(); $result = $engine->execute($op->id);
         scenarioExecution($result); same($money, scenarioMoney(), 'Initial dispatch adds no debt, payment or credit');
-        same($action === 'register' ? 'pending' : 'uncertain', $result->state, 'Original holder accepts exactly one purchase, awaiting financial proof');
+        same('pending', $result->state, 'Original holder accepts exactly one purchase, awaiting financial proof');
         same([$i === 0 ? ($action === 'register' ? 'Purchase' : 'TP_CreateOrder') : ($action === 'register' ? 'registerDomain' : 'transferDomain')], $scenarioSends(), 'Exactly one write through the frozen registrar');
         same($tlds[$i]->server_id, $result->server_id, 'Operation retains original server');
         same($i === 0 ? 'enom' : 'namesilo', $result->registrar_key, 'Operation retains original provider');

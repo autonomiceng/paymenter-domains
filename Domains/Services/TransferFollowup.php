@@ -56,7 +56,7 @@ final class TransferFollowup
         if (!$attempt?->sealed()) { return false; }
         $reply = $attempt->reply()['evidence'] ?? [];
         $reference = $reply['evidence']['transferReference'] ?? null;
-        return Accounts::transferStatusAddressable($op->registrar_key, $reference) && $op->state === 'uncertain'
+        return Accounts::transferStatusAddressable($op->registrar_key, $reference) && in_array($op->state, ['pending', 'uncertain'], true)
             && preg_match('/^[0-9a-f]{32}$/D', $attempt->claimKey() ?? '') && in_array($attempt->facts->sendState, [SendState::PossiblySent, SendState::Sent], true)
             && ($reply['execution']['send_state'] ?? null) === 'sent' && ($reply['execution']['disposition'] ?? null) === 'pending'
             && ($reply['evidence']['transfer'] ?? null) === 'pending'

@@ -27,7 +27,9 @@ foreach (['enom', 'namesilo'] as $i => $registrar) {
             same($refuseAt, $state->reads, 'Each fresh observation enforces the ceiling');
         } else {
             same([$i === 0 ? 'TP_CreateOrder' : 'transferDomain'], $writes, 'In-ceiling transfer sends once: '.$r->state.' / '.$r->safe_code);
-            same('uncertain', $r->state, 'Acknowledgement keeps the existing unresolved disposition');
+            // A pending acknowledgement keeps the read schedule. NameSilo's equal quote echoes a four-decimal order amount
+            // the reply parser cannot trust, so that send is unresolved and staff check it.
+            same($i === 0 || $case === 'lower' ? 'pending' : 'uncertain', $r->state, 'Acknowledgement keeps the existing unresolved disposition: '.$registrar.' '.$case);
             same(2, $state->reads, 'In-ceiling transfer passes both observations');
         }
         same($frozen, [$r->amount, $r->currency, $r->cost, $r->policy['checkout'], $r->policy['price']], 'Dispatch preserves frozen operation evidence');

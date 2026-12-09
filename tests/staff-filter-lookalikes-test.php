@@ -1,8 +1,8 @@
 <?php
 // Staff request and domain filters over lookalike rows. Rows whose status comes from money, the worker or the registrar
 // are real orders: an unpaid order, a paid order no worker picked up, a registration the registrar accepted, a transfer
-// the old registrar must approve (a real read), a sent transfer whose reply was lost and a transfer whose worker holds
-// its sealed send with no reply. Each real row has a fixed request and domain status group.
+// the old registrar must approve (a real read), a sent transfer the registrar took as pending, a sent transfer whose reply
+// was lost and a transfer whose worker holds its sealed send with no reply. Each real row has a fixed request and domain status group.
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
@@ -11,7 +11,7 @@ require_once __DIR__.'/Support/transfer-reads.php';
 require_once __DIR__.'/Support/stored-waits.php';
 use Illuminate\Support\Facades\{Auth, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, HistoryAcceptance, RegistrationEvidence, ResultReason, SendState};
+use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, HistoryAcceptance, RegistrationEvidence, ResultReason, SendState, TransferStatus};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationAttempts;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, HistoryAcceptances};
@@ -41,7 +41,7 @@ $seed = $new(placeholderComFixtureName('lookalike-seed-placeholder.com'))->domai
 $binding = AccountBindings::binding($account->fresh());
 HistoryAcceptances::save(new HistoryAcceptance($binding, 'America/Los_Angeles', 0, 86400, 'enom_transfer_v1'));
 $needs = needsActionTransfer($engine, $writer, $claims, $clock, $binding, $new($name('held'), action: 'transfer'));
-same(['held', 'transfer_needs_action', 'needs_action', 'unknown'], [$needs->state, $needs->safe_code, $needs->policy['reconciliation']['transfer_status'] ?? null, $reply($needs)['outcome'] ?? null],
+same(['pending', 'transfer_needs_action', 'needs_action', 'unknown'], [$needs->state, $needs->safe_code, $needs->policy['reconciliation']['transfer_status'] ?? null, $reply($needs)['outcome'] ?? null],
     'Fixture: a sent transfer whose real read says the old registrar must approve it');
 
 // The registrar accepted the worker's sealed registration.
@@ -49,6 +49,12 @@ $accepted = $new($name('pending'));
 $send($accepted, static fn (Operation $saved) => new DriverResult($writer->last->binding, Disposition::Accepted, SendState::Sent, ResultReason::Acknowledged,
     new Evidence(registration: new RegistrationEvidence($writer->last->query, '9001', null, null, []))), 'Fixture: the registration');
 same(['reply', 'accepted'], [$reply($accepted)['source'] ?? null, $reply($accepted)['outcome'] ?? null], 'Fixture: the registrar accepted the sealed registration');
+
+// The registrar took this sealed transfer as pending: it waits on its read schedule, not on staff.
+$replied = $new($name('replied'), action: 'transfer');
+$send($replied, static fn (Operation $saved) => new DriverResult($writer->last->binding, Disposition::Pending, SendState::Sent, ResultReason::Processing,
+    new Evidence(transfer: TransferStatus::Pending)), 'Fixture: the pending transfer');
+same(['pending', 'pending'], [$replied->fresh()->state, $reply($replied)['outcome'] ?? null], 'Fixture: a sent transfer the registrar took as pending');
 
 // The worker sent this transfer and lost the reply, so the send is unresolved on its sealed attempt.
 $lost = $new($name('uncertain'), action: 'transfer'); $writer->fail = true;
@@ -69,10 +75,10 @@ same([true, 'queued', 'paid', []], [$released, $waiting->state, $waiting->invoic
 
 // The filters run while the last transfer's worker holds its sealed send with no reply, with Orders paused on the account.
 $sending = $new($name('running'), action: 'transfer'); $seen = null; $failed = null;
-$send($sending, static function (Operation $saved) use ($viewer, $seed, $orders, $pair, $needs, $accepted, $lost, $unpaid, $waiting, &$seen, &$failed): void {
+$send($sending, static function (Operation $saved) use ($viewer, $seed, $orders, $pair, $needs, $accepted, $replied, $lost, $unpaid, $waiting, &$seen, &$failed): void {
     $facts = $saved->acquisitionAttemptFacts();
     $seen = [$facts?->sealed(), OperationAttempts::evidence((int) $saved->id, $facts?->token->attemptId, 'reply')];
-    $real = ['held' => $pair($needs), 'pending' => $pair($accepted), 'uncertain' => $pair($lost), 'running' => $pair($saved), 'queued' => $pair($waiting), 'unpaid' => $pair($unpaid)];
+    $real = ['held' => $pair($needs), 'pending' => $pair($accepted), 'replied' => $pair($replied), 'uncertain' => $pair($lost), 'running' => $pair($saved), 'queued' => $pair($waiting), 'unpaid' => $pair($unpaid)];
     $orders(false);
     try {
         staffOperationFilterLookalikes($viewer, $seed, $real);

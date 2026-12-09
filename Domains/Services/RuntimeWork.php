@@ -90,8 +90,7 @@ final readonly class RuntimeWork
                         ->whereIn('safe_code',ContactProfileHold::RECOVERY_HOLDS))
             ->orWhere(fn($q)=>$q->where('state','succeeded')->where('safe_code','registration_correction_required'))
             ->orWhere(fn($q)=>$q->where('state','held')->where('safe_code','management_unconfirmed'))
-            ->orWhere(fn($q)=>$q->where('action','renew')->where('state','held')->where('safe_code','renewal_definitely_unsent'))
-            ->orWhere(fn($q)=>$q->where('action','transfer')->where('state','held')->where('safe_code','transfer_needs_action')));
+            ->orWhere(fn($q)=>$q->where('action','renew')->where('state','held')->where('safe_code','renewal_definitely_unsent')));
         // Unreadable priority evidence cannot pin a page; the dispatch gate still checks the row.
         $priority=static function(Operation $op):array{try{return TransferPolling::priority($op);}catch(\Throwable){return [1,0,$op->id];}};
         foreach(FairDueScan::rows('operation',(int)$a->server_id,$q,25,$priority) as $op){

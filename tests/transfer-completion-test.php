@@ -175,7 +175,8 @@ foreach (['pending','status','charge','duplicate','short','owner','expiry','late
         same(null,$r->receiptFunding()['refund']??null,'Completion after loss grants no return');
         continue;
     }
-    same('uncertain',$r->state,'Missing/contradictory evidence stays unresolved'); same(null,$r->domain->provider_expires_at,'No inferred expiry'); same(null,$r->cost['actual']??null,'No inferred charge');
+    // A pending read keeps the sent transfer on its read schedule; missing or contradictory proof waits for staff.
+    same($fault==='pending'?'pending':'uncertain',$r->state,'Missing/contradictory evidence stays unresolved'); same(null,$r->domain->provider_expires_at,'No inferred expiry'); same(null,$r->cost['actual']??null,'No inferred charge');
     same(null,$r->domain->fresh()->observation['nameservers']??null,'Unproven Enom transfers do not save nameserver facts');
     if (in_array($fault,['pending','status','owner','reject','reject_charge','reject_owned'],true)) { expect(!in_array('GetDNS',$observe->calls,true),'Nameservers are read only after completed transfer ownership'); }
     same(null,$r->acquisitionTerminalProof() ?: null,'Contradictory facts never become terminal');
@@ -355,6 +356,21 @@ $clock->instant=new DateTimeImmutable('@'.$op->fresh()->policy['reconciliation']
 $calls=$observe->calls;$clock->instant=new DateTimeImmutable('@'.$op->fresh()->policy['reconciliation']['next_at']);$reconcile->run($op->id);
 same($calls,$observe->calls,'Unexpected results stop after the poll limit');expect($raised($op),'Stopped anomalous polling alerts');
 $first=$prepare(placeholderComFixtureName('first-read-down-placeholder.com'));$observe->fault='down';$reconcile->run($first->id);expect($raised($first),'An accepted transfer whose first read fails alerts');
+// A status read without proof sends the pending transfer to staff; its later pending final check still keeps the
+// second-week follow-up.
+$op=$prepare(placeholderComFixtureName('follow-up-after-failed-read-placeholder.com'));
+same('pending',$op->fresh()->state,'Fixture: the registrar took the transfer as pending');
+HistoryAcceptances::save(new HistoryAcceptance($binding,'America/Los_Angeles',0,16*86400,'enom_transfer_v1'));
+$observe->charge=$op->acquisitionAttempt()->authorizedCost()['amount'];
+$observe->billDate=$op->acquisitionAttempt()->sentAt()->setTimezone(new DateTimeZone('America/Denver'))->modify('+1 second')->format('m/d/Y g:i:s A');
+$observe->fault='status';
+$op=checkedAttempt(['uncertain'],fn()=>$reconcile->run($op->id),fn($r)=>[$r->state],'Fixture: a status read without proof sends the transfer to staff');
+$observe->fault='pending';$observe->unowned=true;$observe->orders=0;
+$clock->instant=new DateTimeImmutable('@'.TransferPolling::deadline($op));
+$followUp=static fn($r)=>TransferPolling::schedule($r,$clock->now()->getTimestamp());
+checkedAttempt(['done',null,true],fn()=>$reconcile->run($op->id),fn($r)=>[$r->policy['reconciliation']['final_check']??null,$followUp($r)['stop_reason'],$followUp($r)['next_read_at']!==null],
+    'A pending final check after a failed read keeps the second-week follow-up read');
+$observe->fault='';$observe->unowned=false;$observe->orders=1;$observe->calls=[];unset($observe->charge,$observe->billDate);
 // Our transfer polling allowance yields before exhausting the live account's shared daily guard.
 \Paymenter\Extensions\Servers\Domains\Services\EnomLiveCallSchema::install();
 $liveAccount=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$binding->serverId)->sole();$uid=$liveAccount->stable_identity;

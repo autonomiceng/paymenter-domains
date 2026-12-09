@@ -43,7 +43,7 @@ $sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, 
     if ($action === 'transfer') { $inputs->paymentAccepted($op->id); }
     $money = scenarioMoney(); $result = $engine->execute($op->id);
     scenarioExecution($result); same($money, scenarioMoney(), 'Funded dispatch retains all native finance');
-    same($action === 'register' ? 'pending' : 'uncertain', $result->state, 'Original unpaid order funds and dispatches with another seller');
+    same('pending', $result->state, 'Original unpaid order funds and dispatches with another seller');
     same($tlds[$i]->server_id, $result->server_id, 'Payment does not rebind old seller'); same(1, count($scenarioSends()), 'One monetary send after funding');
 
     foreach (['first-read', $action === 'register' ? 'before-send' : 'second-read', 'sealed-unknown'] as $phase) {
@@ -76,7 +76,7 @@ $sellerLifecycle = static function (int $i, string $action) use ($fixturePorts, 
         same(1, $switched, 'Requested lifecycle switch actually executed');
         same($tlds[$i]->server_id, $result->server_id, 'Dispatch uses original holder');
         same(1, count($scenarioSends()), 'Exactly one write across '.$phase);
-        same($phase === 'sealed-unknown' || $action === 'transfer' ? 'uncertain' : 'pending', $result->state, 'Conservative lifecycle result');
+        same($phase === 'sealed-unknown' ? 'uncertain' : 'pending', $result->state, 'Conservative lifecycle result');
         $calls = $state->calls;
         foreach ([null, $i, 1 - $i, $i] as $seller) {
             scenarioRetained($result->domain, static function () use ($fixturePorts, $tlds, $seller, $engine, $op): void {

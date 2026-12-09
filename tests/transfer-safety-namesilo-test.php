@@ -17,7 +17,7 @@ foreach ($statuses as $status) {
     $observe->status = $status;
     $observe->fault = 'reject';
     $r = $reconcile->run($op->id);
-    same($rejected?'uncertain':'held',$r->state,'Needs-action is distinct from unproved final rejection');
+    same($rejected?'uncertain':'pending',$r->state,'Needs-action is distinct from unproved final rejection');
     same($rejected?'reconciliation_required':'transfer_needs_action',$r->safe_code,'Safe staff outcome retained'); expect($r->policy['reconciliation']['staff_alert'],'Staff alert retained');
     $notice=Paymenter\Extensions\Servers\Domains\Presentation\TransferNotice::for($r,$clock->now()->getTimestamp());
     if ($status==='Domain is Private') {

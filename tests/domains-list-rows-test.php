@@ -29,8 +29,8 @@ expect(!str_contains($controller->index($far)->render(),'Only cancelled domains 
 
 // Renewal invoices apply to every domain state (status-model.md 3, rules 1 and 4), so pending and under-review rows show it.
 $cases=['registration pending'=>['registration_pending','register','queued',null],'transfer pending'=>['transfer_pending','transfer','queued',null],
-    'awaiting payment'=>['registration_pending','register','waiting',null],'held request'=>['transfer_pending','transfer','held','transfer_needs_action'],
-    'uncertain request'=>['transfer_pending','transfer','uncertain',null],'under review'=>['needs_review','transfer','held','transfer_needs_action']];
+    'awaiting payment'=>['registration_pending','register','waiting',null],'held request'=>['transfer_pending','transfer','pending','transfer_needs_action'],
+    'uncertain request'=>['transfer_pending','transfer','uncertain',null],'under review'=>['needs_review','transfer','pending','transfer_needs_action']];
 foreach ($cases as $case=>[$status,$action,$state,$code]) {
     DB::table('domains_domains')->where('id',$d->id)->update(['status'=>$status,'provider_expires_at'=>null,'renewal_policy'=>null]);
     DB::table('domains_operations')->where('id',$op->id)->update(['action'=>$action,'state'=>$state,'safe_code'=>$code]);

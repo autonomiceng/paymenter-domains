@@ -256,6 +256,8 @@ final class RequestFacts
         return RequestStatus::readsAs($op->state,$op->safe_code,$ordersOff)==='held'
             && ($op->action==='register' || ($op->action==='transfer' && $op->state==='held' && $op->safe_code===self::HELD_TRANSFER_CODE));
     }
+    /** What staff ask of the customer when the old registrar has not approved a sent transfer. */
+    public const OLD_REGISTRAR_FIX='Ask the customer to check approval, the domain lock and the auth code with their old registrar.';
     public const AUTO_TRANSFER='Transfer pending. We keep checking. There is nothing you need to do.';
     /** An overdue registrar wait, including a check still running when further reads are no longer scheduled. */
     public static function delayedTransfer(Operation $op): bool
@@ -587,7 +589,7 @@ final class RequestFacts
             default => null,
         };
         $customerAction = $schedule['last_result'] === 'needs_action'
-            ? 'Ask the customer to check approval, the domain lock and the auth code with their old registrar.'
+            ? self::OLD_REGISTRAR_FIX
             : null;
         if ($customerAction !== null && ($r['transfer_privacy_blocked'] ?? false) === true) {
             $customerAction .= ' Ask them to turn off WHOIS privacy there.';

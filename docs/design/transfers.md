@@ -162,7 +162,7 @@ strings, retained alone in the test fixture: 9 pending, 1 completion candidate, 
 10 rejected and 3 deliberately unknown. `Transfer Completed` remains only a candidate.
 `Wait Authorization Code` requires the owner to supply an authorization code;
 `Domain is Private` requires disabling privacy or WHOIS masking at the current registrar.
-Both reuse the existing nonterminal `transfer_needs_action` hold and staff alert, alongside
+Both reuse the existing `transfer_needs_action` wait (the sent transfer stays pending) and staff alert, alongside
 missing/incorrect codes and locked domains. `Transfer Timed Out`, `Time Out` and
 `Transfer price changed` retain uncertainty and a staff alert because finality and charge
 outcomes are unconfirmed. Case/space variants, empty, null and other strings remain unknown.

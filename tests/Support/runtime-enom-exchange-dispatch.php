@@ -36,7 +36,7 @@ foreach(['register','transfer','register'] as $i=>$action){
         'config'=>[config('domains.enom_identity.environment'),config('domains.enom_catalogue.enabled'),config('domains.enom_writes.registration')],
     ]));
     $formsAfterDispatch = count($GLOBALS['enomWire']['forms']);
-    same($action==='register'?'pending':'uncertain',$op->fresh()->state,'Acknowledgement never completes acquisition');same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Actual paid operation sealed');if($action==='register'){$registered=$op->fresh();}
+    same('pending',$op->fresh()->state,'Acknowledgement never completes acquisition');same('sealed',($op->fresh()->acquisitionAttempt()?->attempt() ?? [])['seal'],'Actual paid operation sealed');if($action==='register'){$registered=$op->fresh();}
     $freshPorts=installedRuntimePorts();$freshPorts->register($binding->fingerprint,$auth->enomRuntimeFactory($binding,$clock,$features,$accepted,$renewalAccepted,$precheck));
     Cache::flush();(new RuntimeWork($clock,$freshPorts))->operation($op->id);same($formsAfterDispatch,count($GLOBALS['enomWire']['forms']),'Reconstructed worker never replays');
     expect(DB::table('domains_read_budgets')->where('server_id',$binding->serverId)->value('used')>=1,'Physical send counted');

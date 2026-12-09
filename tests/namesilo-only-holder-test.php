@@ -11,7 +11,7 @@ foreach (['register', 'transfer'] as $action) {
     scenarioRetained($op->domain, static fn () => scenarioSwitch($fixturePorts, $tlds[0]->server_id));
     $money = scenarioMoney(); $result = $engine->execute($op->id);
     scenarioExecution($result); same($money, scenarioMoney(), 'Initial non-selling dispatch preserves native finance');
-    same($action === 'register' ? 'pending' : 'uncertain', $result->state, 'NameSilo-only holding dispatches without Enom holdings');
+    same('pending', $result->state, 'NameSilo-only holding dispatches without Enom holdings');
     same([$action === 'register' ? 'registerDomain' : 'transferDomain'], $scenarioSends(), 'Only the original NameSilo account sends');
     same('10.40', (new HolderPricing($prices))->renewal($result->domain, 'USD', $clock->now())->retail, 'Non-selling NameSilo renewal price remains readable');
 }

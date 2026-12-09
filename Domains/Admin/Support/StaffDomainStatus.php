@@ -5,6 +5,8 @@ namespace Paymenter\Extensions\Servers\Domains\Admin\Support;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainStatus, RequestStatus};
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Services\ObligationAlerts;
 /** The staff view of a domain's status: the customer's status words, with the one staff step under them.
  * Status words come from DomainStatus, except held registrations and staff-held transfers: both read Under review, amber for staff and cyan for customers (P-STA-8). The step is staff-only.
  * Where the domain only says a request is in the way, the head word stays the customer's and the step names that request (RequestFacts::status reason).
@@ -95,7 +97,11 @@ final class StaffDomainStatus
             if ($ready!==null) {
                 return [$ready.self::ordersOrCheck($readyOp,$ready,$accounts),true,$op->id];
             }
-            if (in_array($op->state, ['held', 'uncertain'], true)) { return [self::stopped($op,$accounts,$release), true, $op->id]; }
+            if (RequestStatus::needsStaff($op->state, $op->safe_code)) { return [self::stopped($op,$accounts,$release), true, $op->id]; }
+            // A sent transfer whose reads stopped is a staff check, by the rule its review alert uses.
+            if (ObligationAlerts::sentTransferReview($op, $d, app(Clock::class)->now()->getTimestamp())) {
+                return [self::sentence(RequestFacts::delayedTransfer($op) ? 'Transfer is taking too long.' : RequestStatus::UNCONFIRMED).self::check($op->id), true, $op->id];
+            }
             if ($state === 'awaiting_payment') { return [self::UNPAID, false, null]; }
             if ($state === 'awaiting_code') { return [self::NO_CODE, false, null]; }
             if ($state === 'setup_required') { return [self::NO_SETUP, false, null]; }

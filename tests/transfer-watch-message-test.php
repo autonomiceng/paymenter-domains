@@ -6,9 +6,9 @@ require __DIR__.'/Support/owner-pages.php';
 use Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts;
 $op=$prepare('shared-message');app()->instance(\Paymenter\Extensions\Servers\Domains\Contracts\Clock::class,$clock);
 foreach([
-    ['uncertain','reconciliation_required','transfer_pending','pending','keep checking'],
-    ['held','transfer_needs_action','transfer_needs_action','needs_action','old registrar'],
-    ['uncertain','reconciliation_required','transfer_deadline_passed','pending','support'],
+    ['pending','reconciliation_required','transfer_pending','pending','keep checking'],
+    ['pending','transfer_needs_action','transfer_needs_action','needs_action','old registrar'],
+    ['pending','reconciliation_required','transfer_deadline_passed','pending','support'],
 ] as [$stateName,$safe,$reason,$status,$words]){
     if ($reason === 'transfer_deadline_passed') {
         $clock->instant = new DateTimeImmutable('@'.Paymenter\Extensions\Servers\Domains\Services\TransferPolling::deadline($op));

@@ -29,7 +29,7 @@ final class DomainStates
             $state = match (true) {
                 ($wait = \Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::waitWord($op->state, $op->safe_code)) !== null => [$wait, null],
                 \Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::readsAs($op->state, $op->safe_code) === 'setup_required' => ['setup_required', null],
-                $op->state === 'held' => $register ? ['registration_held', null] : ['held', 'Transfer on hold'],
+                $op->state === 'held' || \Paymenter\Extensions\Servers\Domains\Presentation\RequestStatus::readsAs($op->state, $op->safe_code) === 'needs_review' => $register ? ['registration_held', null] : ['held', 'Transfer on hold'],
                 $op->state === 'uncertain' => $register ? ['registration_unconfirmed', null] : ['uncertain', 'Transfer not confirmed'],
                 default => null,
             };
