@@ -67,7 +67,7 @@ foreach([
 $restore();$payment=DB::table('invoice_transactions')->where('invoice_id',$invoice->id)->sole();
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'0.00']);$refuse('stale payment despite paid label');
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>$payment->amount]);
-MoneyFacts::retainQuietly($op,MoneyFacts::credit(null,[],minor:Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount)));$refuse('refunded funding');
+MoneyFacts::retainQuietly($op,'account_credit');$refuse('refunded funding');
 $restore();$d->service->update(['status'=>'cancelled']);$refuse('cancelled lifecycle',"This renewal can't be released because its domain or service was cancelled or stopped. Use Cancel and refund instead.");DB::table('services')->where('id',$op->service_id)->update(['status'=>'active']);
 $restore();$cancel=App\Models\ServiceCancellation::create(['service_id'=>$op->service_id,'type'=>'immediate','reason'=>'Synthetic renewal stop']);$refuse('immediate cancellation');$cancel->delete();
 $restore();
