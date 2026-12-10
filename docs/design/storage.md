@@ -56,9 +56,8 @@ provisional `late` gives way once to the first of those. The keyed native credit
 `void_release`, `dispute_assessment` and `closed_adoption` evidence rows record the rest. A replay finds its key and posts
 nothing. Plain funding_basis/reason/authorized_by retain their administrative meanings as checked projections and cannot
 independently authorize spending.
-An operation stores no amount or currency. What it owes is read from its issued native invoice line by
-`invoice_item_id` (the read-only `Operation::amount`); complimentary, nonbillable and demo rows owe zero, and a paid row whose line
-is missing has no amount, so callers refuse. Money is USD only, checked on the native invoice.
+Operations store no amount or currency. The read-only `Operation::amount` reads the native line by `invoice_item_id`;
+complimentary, nonbillable and demo rows owe zero. A paid row without its line refuses. The native invoice must be USD.
 
 `domains_prices` is authoritative for new exact wholesale/source/hold facts. Retained TLD
 cost/renew_price/sale_holds fields are conversion-source audit data, never a runtime price fallback;

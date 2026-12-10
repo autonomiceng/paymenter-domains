@@ -80,7 +80,7 @@ final class RenewalReplacements
      * covers every receipt in full. */
     private static function returnSettled(Operation $op,array $l): bool
     {
-        [$invoice]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($op->amount);
+        [$invoice,$item]=RefundPayment::requireLine($op,$l);$total=PricingRule::minor($item->price);
         if($invoice->status!=='paid'){return false;}
         $rows=$l['transactions']->where('invoice_id',$invoice->id);
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);

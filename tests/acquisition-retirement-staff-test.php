@@ -22,11 +22,15 @@ same(null,$background->domain->fresh()->reservation_name,'Background closure pre
 $control=$new(placeholderComFixtureName('unpaid-stamp-control-placeholder.com'),paid:false);
 $stamp=static fn()=>StaffHoldingReview::stamp(HoldingLocks::take($control->domain->fresh(),advisory:true));
 $before=$stamp();$saved=$control->getRawOriginal();
-foreach(['policy'=>[...$control->policy,'dispatch_attempted_at'=>'2026-10-19T00:00:00Z'],'amount'=>'99.00','authority_generation'=>$control->authority_generation+1,'account_fingerprint'=>str_repeat('f',64),'state'=>'pending']as$field=>$value){
+foreach(['policy'=>[...$control->policy,'dispatch_attempted_at'=>'2026-10-19T00:00:00Z'],'authority_generation'=>$control->authority_generation+1,'account_fingerprint'=>str_repeat('f',64),'state'=>'pending']as$field=>$value){
     $copy=$control->fresh();$copy->$field=$value;DB::table('domains_operations')->where('id',$control->id)->update([$field=>$copy->getAttributes()[$field]]);
     expect($before!==$stamp(),'Review stamp retains '.$field.' authority');
     DB::table('domains_operations')->where('id',$control->id)->update([$field=>$saved[$field]]);
 }
+$item=$control->item()->firstOrFail();
+DB::table('invoice_items')->where('id',$item->id)->update(['price'=>'99.00']);
+expect($before!==$stamp(),'Review stamp retains native line price authority');
+DB::table('invoice_items')->where('id',$item->id)->update(['price'=>$item->getRawOriginal('price')]);
 $money=MoneyFacts::stored($control);MoneyFacts::forge($control,'unknown-record');expect($before!==$stamp(),'Review stamp retains money authority');MoneyFacts::restore($control,$money);
 // Staff action, fresh identity/permission/reason snapshot and retained audit.
 $staffOp=$new(placeholderComFixtureName('unpaid-staff-placeholder.com'),paid:false);$key=$ticket($staffOp);

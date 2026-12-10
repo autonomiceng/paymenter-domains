@@ -182,7 +182,7 @@ final class InvoiceBinding
             || ($c['term'] ?? null) !== (int) $op->term || ($c['action'] ?? null) !== $op->action || ($c['currency'] ?? null) !== 'USD'
             || $service->currency_code !== 'USD' || $invoice->currency_code !== 'USD' || $op->authority_generation !== $domain->authority_generation || $domain->authority_generation < 1
             || $op->server_id !== $domain->server_id || $op->registrar_key !== $domain->registrar_key || $op->account_fingerprint !== $domain->account_fingerprint
-            || (int) $product->id !== (int) $service->product_id || (int) $product->server_id !== (int) $domain->server_id || PricingRule::minor($c['total'] ?? null) !== PricingRule::minor($op->amount)) {
+            || (int) $product->id !== (int) $service->product_id || (int) $product->server_id !== (int) $domain->server_id || PricingRule::minor($c['total'] ?? null) !== PricingRule::minor($op->funding_basis === 'complimentary' ? '0.00' : $item->price)) {
             throw new \DomainException('Frozen domain invoice binding changed.');
         }
     }
