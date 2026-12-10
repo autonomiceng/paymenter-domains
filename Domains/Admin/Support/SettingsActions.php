@@ -204,7 +204,7 @@ final class SettingsActions
     /** One account setup action, keyed by its name (e.g. "processing"). */
     public static function setup(int $server,string $stamp,string $name): Action
     { return self::make($server,null,$stamp,true,[$name])[0]; }
-    /** Default pricing and the card fee, shared by every account. Its stamp reads every account, so it is taken when the dialog opens. */
+    /** Business-wide limits for paid domain orders from new accounts; What you sell shows it beside Default pricing. */
     public static function newAccountLimits(): Action
     {
         return Action::make('new_account_limits')->label('New account limits')->color('gray')
@@ -230,6 +230,7 @@ final class SettingsActions
                 }
             });
     }
+    /** Default pricing and the card fee, shared by every account. Its stamp reads every account, so it is taken when the dialog opens. */
     public static function defaultPricing(): Action
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
