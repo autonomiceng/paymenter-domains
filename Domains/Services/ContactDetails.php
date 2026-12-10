@@ -43,7 +43,7 @@ final class ContactDetails
     ];
     /** National trunk prefix that typed national numbers drop, from each country's numbering plan: 0 unless listed here.
      * Empty where there is none and a national number can start with 0, such as Benin's 01 numbers since 2024. */
-    public const TRUNK_PREFIXES = ['BF'=>'', 'BJ'=>'', 'CG'=>'', 'CI'=>'', 'GA'=>'', 'HU'=>'06', 'IT'=>'', 'NE'=>'', 'NO'=>'', 'SJ'=>'', 'TJ'=>'', 'VA'=>''];
+    public const TRUNK_PREFIXES = ['BF'=>'', 'BJ'=>'', 'CG'=>'', 'CI'=>'', 'GA'=>'', 'HU'=>'06', 'IT'=>'', 'NE'=>'', 'NO'=>'', 'SJ'=>'', 'SM'=>'', 'TJ'=>'', 'VA'=>''];
 
     public static function limits(string $registrar): array
     { return array_combine(self::FIELDS, $registrar === 'namesilo' ? self::NS_LIMITS : array_fill(0, count(self::FIELDS), 255)); }
