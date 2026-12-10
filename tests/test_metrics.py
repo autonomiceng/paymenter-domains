@@ -119,7 +119,7 @@ FROZEN_WAIT_SITES = {
         'unchecked execute': 3, 'unchecked run': 1, 'unchecked submitCode': 2,
     },
     'complimentary-call-history-closure-test.php': {'ledger read': 1},
-    'contact-setup-test.php': {'unchecked commerceCheckout': 2, 'unchecked commerceLegacyCheckout': 1},
+    'contact-setup-test.php': {'unchecked commerceLegacyCheckout': 1},
     'customer-renewal-history-test.php': {'unchecked addPayment': 1},
     'departure-credit-actions-test.php': {'unchecked addPayment': 7, 'unchecked run': 1},
     'dns-summary-readback-test.php': {'ledger write': 1},
@@ -143,7 +143,6 @@ FROZEN_WAIT_SITES = {
     'offer-pay-check-test.php': {'unchecked commerceCheckout': 2, 'unchecked creditRetired': 2, 'unchecked stop': 9},
     'operation-writer-test.php': {'ledger read': 2, 'ledger write': 4},
     'order-payment-test.php': {'wait literal': 15},
-    'owner-registration-setup-test.php': {'unchecked commerceCheckout': 1},
     'owner-renewal-retained-test.php': {'wait literal': 3},
     'owner-renewal-test.php': {
         'unchecked addPayment': 1, 'unchecked invoice': 4, 'unchecked retireUnpaid': 1, 'unchecked run': 2,

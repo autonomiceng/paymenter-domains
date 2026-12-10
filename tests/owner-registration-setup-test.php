@@ -9,18 +9,22 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Cache};
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys};
 use Paymenter\Extensions\Servers\Domains\Http\Controllers\{OwnedDomainController, OwnerActionController};
-use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Models\{Domain,Operation};
 use Paymenter\Extensions\Servers\Domains\Services\OwnerSetup;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\DomainManagement;
 foreach([0,1]as$i){
     $newTransfer('owner-register-route-'.$i.'-placeholder.com',$i,false,false); // choose the account through native seller policy
     $registerName=placeholderComFixtureName('owner-register-'.$i.'-placeholder.com');
-    $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[$i],'register'),$registerName);commerceCheckout($user,$cart);
-    $registration=Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$registerName)->sole()->operations()->sole();
+    $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[$i],'register'),$registerName);
+    checkedAttempt([1],fn()=>commerceCheckout($user,$cart)->assertHasNoErrors(),fn()=>[Domain::where('domain',$registerName)->count()],'Checkout reserves the owner registration');
+    $registration=Domain::where('domain',$registerName)->sole()->operations()->sole();
+    StoredWait::unpaid($registration,'pending')->check('Owner registration waits for payment');
     if (!$i) {
         $legacyName=placeholderComFixtureName('owner-register-required-legacy-placeholder.com');
-        $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[$i],'register'),$legacyName);commerceCheckout($user,$cart)->assertHasNoErrors();
-        $legacy=Paymenter\Extensions\Servers\Domains\Models\Domain::where('domain',$legacyName)->sole()->operations()->sole();
+        $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[$i],'register'),$legacyName);
+        checkedAttempt([1],fn()=>commerceCheckout($user,$cart)->assertHasNoErrors(),fn()=>[Domain::where('domain',$legacyName)->count()],'Checkout reserves the retained registration');
+        $legacy=Domain::where('domain',$legacyName)->sole()->operations()->sole();
+        StoredWait::unpaid($legacy,'pending')->check('Retained registration waits for payment');
         DB::table('invoices')->where('id',$legacy->invoice_id)->update(['status'=>'paid']);
         App\Models\InvoiceTransaction::create(['invoice_id'=>$legacy->invoice_id,'amount'=>$legacy->amount,'fee'=>'0.00','status'=>'succeeded']);
         $legacy->update(['state'=>'held','safe_code'=>'nameservers_required']);
