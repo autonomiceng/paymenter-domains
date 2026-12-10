@@ -132,14 +132,14 @@ final readonly class DisputeRecoveries
         $left=max(0,$owed-$recorded);$credit=$l['credit'];$unused=$credit?PricingRule::minor($credit->amount):0;
         $dispute=collect(AccountMoneyHolds::disputes($l['user']))->first(fn($row)=>$row['invoice_id']===$invoiceId&&$row['dispute']===$entry['allocation_key']);
         $billId=$dispute['bill_invoice_id']??null;$remaining=0;
-        if($billId!==null){
+        if($billId!==null&&$left>0&&$unused>0&&$dispute['state']==='lost'){
             InvoiceScope::cover($l,$billId);
             $bill=$l['invoices']->firstWhere('id',$billId);
             if(!$bill||(int)$bill->user_id!==(int)$invoice->user_id||$bill->currency_code!==$invoice->currency_code){
                 throw new \DomainException('Dispute invoice changed. Review the bill before applying account credit.');
             }
             $bill->setRelation('items',$l['items']->where('invoice_id',$billId))->setRelation('transactions',$l['transactions']->where('invoice_id',$billId));
-            if($dispute['state']==='lost'&&$bill->status==='pending'){$remaining=max(0,PricingRule::minor((string)$bill->remaining));}
+            if($bill->status==='pending'){$remaining=max(0,PricingRule::minor((string)$bill->remaining));}
         }
         foreach($peers as $peer){
             $shares=ReceiptReturns::creditShares($peer,$money)[$receiptId]??[];
