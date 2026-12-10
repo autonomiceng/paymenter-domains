@@ -11,7 +11,7 @@ use Paymenter\Extensions\Servers\Domains\Presentation\Missing;
 use Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalAttempt;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingDeparture,InvoiceMoney,StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, Operations, OperationWriter};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** One domain's history: registrar requests, staff holds, releases and renewal changes, customer auto-renew changes and departure reads, newest first. Read by the History tab and the Activity rail. */
 final class DomainHistory
 {
@@ -101,8 +101,9 @@ final class DomainHistory
                     $original=ReceiptReturns::firstOnly($op,InvoiceMoney::project((int)$op->invoice_id));
                     if(ReceiptReturns::settled($op,$original)){
                         $summary=ReceiptReturns::summary($op,$original);$limit=RequestFacts::refundLimit($op,false);
-                        // The return is timed by the staff close that authorized it; an automatic return has no staff time.
-                        $rows[]=['__key'=>'refund-'.$op->id,'__request'=>$op->id,'__order'=>103,'time'=>self::at(OperationAttempts::evidence((int)$op->id,null,OperationWriter::CLOSE_AUTHORITY)['recorded_at']??null),
+                        // The return is timed when its money moved, automatic returns included.
+                        $moved=\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($op,$original)->movedAt();
+                        $rows[]=['__key'=>'refund-'.$op->id,'__request'=>$op->id,'__order'=>103,'time'=>$moved===null?null:(new \DateTimeImmutable())->setTimestamp($moved),
                             'event'=>$summary[0]??'Credit added','sub'=>'Request #'.$op->id.' '.Labels::action($op->action).($limit===null?'':'. '.$limit),'status'=>null,'by'=>'System'];
                     }
                 }

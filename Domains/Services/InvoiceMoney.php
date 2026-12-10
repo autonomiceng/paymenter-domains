@@ -222,7 +222,7 @@ final class InvoiceMoney
             $known = StripeGateway::known($gateway);
             $rows[] = ['id'=>(int)$row->id, 'amount'=>(string)$row->amount, 'status'=>$row->status->value,
                 'gateway_id'=>(int)$row->gateway_id, 'transaction_id'=>$row->transaction_id, 'cardOk'=>$known,
-                'refunded_amount'=>(string)($row->refunded_amount ?? '0.00'), 'creditTransfer'=>(bool)$row->is_credit_transaction];
+                'refunded_amount'=>(string)($row->refunded_amount ?? '0.00'), 'creditTransfer'=>(bool)$row->is_credit_transaction, 'at'=>$row->created_at?->getTimestamp()];
             if (!$known || isset($gateways[$gateway->id])) { continue; }
             $gateways[$gateway->id] = $gateway;
         }
@@ -297,7 +297,7 @@ final class InvoiceMoney
             $N += $minor - $refunded;
             if (str_starts_with($row['transaction_id'] ?? '', 'domains-credit:')) {
                 if (!($row['creditTransfer']??false) || isset($local[$row['transaction_id']]) || $refunded!==0 || $row['gateway_id']!==0) { throw new OperationRefused(OperationFailure::PaymentReview,'Duplicate or refunded credit transfer. Review the invoice payment history.'); }
-                $local[$row['transaction_id']] = $minor; continue;
+                $local[$row['transaction_id']] = ['minor'=>$minor,'at'=>$row['at']??null]; continue;
             }
             if ($minor <= 0) { if ($minor < 0 || $row['cardOk']) { $negative[$row['id']] = $row; } continue; }
             $fact=$facts[$row['id']]??null;
@@ -361,6 +361,9 @@ final class InvoiceMoney
                 if(!$credit||$credit['amount_minor']!==(int)$entry['amount_minor']||$credit['credit_id']!==(int)($entry['credit_id']??0)||$credit['key']!==$entry['return_key']){throw self::unbound();}
                 $entry['completed_minor']=$credit['amount_minor'];
             }
+            // When the owner's return actually moved: Stripe's refund time, or its fallback credit's native row.
+            $entry['completed_at']=match($state){'refunded'=>(int)($entry['provider_created_at']??$entry['updated_at']??0)?:null,
+                'credited'=>collect($negative)->firstWhere('transaction_id',$entry['return_key']??null)['at']??null,default=>null};
             if (str_starts_with($entry['allocation_key'],'stripe:') && !($state==='refunded' && array_filter($entries,fn($other)=>!str_starts_with($other['allocation_key'],'stripe:') && $other['payment_intent_id']===$entry['payment_intent_id'] && $other['state']==='refunded' && ($other['refund_id']??null)===($entry['refund_id']??null)))) { $r['cardOk']=false; }
             $r['review']=$r['review']||$state==='review'||!empty($entry['recheck'])||str_starts_with($entry['allocation_key'],'stripe:dispute:')&&in_array($state,['open','inquiry','warning'],true);
             unset($r);
@@ -397,20 +400,21 @@ final class InvoiceMoney
      * Anything that does not tie back to an operation, a payment or a decision needs review. Adds Domains credit and
      * recovered credit to each receipt.
      * @return array{0:array<int,list<array>>,1:array<int,array<string,int>>,2:list<array>} returns per operation (refund first,
-     *   then late returns, then the closed-invoice return), released {minor, credit_id} per operation and allocation key, dispute assessments
+     *   then late returns, then the closed-invoice return; 'at' is its Domains credit row's time), released {minor, credit_id,
+     *   at: its decision's time} per operation and allocation key, dispute assessments
      */
     private static function owned(array $local, array &$receipts, array $entries, array $peers, array $decisions): array
     {
         $disagree=static fn()=>new OperationRefused(OperationFailure::PaymentReview,'Payment return records do not agree. Review the invoice and credit history.');
         $to=array_column($peers,'return_to','id');ksort($to);$groups=$moved=$released=$assessments=[];
-        foreach($local as $key=>$minor){
+        foreach($local as $key=>['minor'=>$minor,'at'=>$at]){
             [$op,$increment,$credit,$split]=self::creditParts($key)??throw $disagree();
             $recovery=str_starts_with($increment,'recovery:');
             if(!array_key_exists($op,$to)||array_diff_key($split,$receipts)||array_sum($split)!==abs($minor)||($minor>0)!==$recovery){
                 throw new OperationRefused(OperationFailure::PaymentReview,'Unmatched domain credit transfer. Reconcile the retained return history.');
             }
             foreach($split as $id=>$share){$receipts[$id][$recovery?'recovered':'credit']+=$share;}
-            $moved[$op][$increment]=['credit'=>$credit,'split'=>$split];
+            $moved[$op][$increment]=['credit'=>$credit,'split'=>$split,'at'=>$at];
         }
         $closed=array_column(array_filter($peers,fn($p)=>$p['closed']??false),'id');
         $closedOwner=array_key_first(array_filter($to,fn($t,$id)=>$t!==null&&in_array($id,$closed,true),ARRAY_FILTER_USE_BOTH));
@@ -435,7 +439,7 @@ final class InvoiceMoney
                     ||($native===null?$d['minor']!==0:$native['split']!==[$a['transaction_id']=>$d['minor']])){
                     throw new OperationRefused(OperationFailure::PaymentReview,'Cancelled payment return changed. Reconcile the return history before retrying.');
                 }
-                $released[$op][$a['key']]=['minor'=>$d['minor'],'credit_id'=>$native['credit']??null];
+                $released[$op][$a['key']]=['minor'=>$d['minor'],'credit_id'=>$native['credit']??null,'at'=>$d['recorded_at']??null];
             }else{
                 $recovery='recovery:'.DisputeRecoveries::key((string)($d['increment']??''),(string)($d['dispute']??''));$native=$moved[$op][$recovery]??null;unset($moved[$op][$recovery]);
                 if(!is_int($d['payment']??null)||!isset($receipts[$d['payment']])||!is_int($d['owed']??null)||!is_int($d['lost']??null)||($native!==null&&array_keys($native['split'])!==[$d['payment']])){
@@ -455,7 +459,7 @@ final class InvoiceMoney
             if(isset($groups[$op]['refund'])!==in_array($destination,['original_payment','account_credit'],true)||(($groups[$op]??[])&&$destination===null)||!in_array($destination,[null,...Operation::RETURN_TO],true)){throw $disagree();}
             foreach($order as $increment){
                 $g=$groups[$op][$increment];$allocations=array_values($g['allocations']??[]);$bridge=array_sum($g['native']['split']??[]);
-                $plan=['increment'=>$increment,'to'=>$increment==='refund'?$destination:($allocations?'original_payment':'account_credit'),'credit_id'=>$g['native']['credit']??null,'bridge_minor'=>$bridge,'payments'=>[]];
+                $plan=['increment'=>$increment,'to'=>$increment==='refund'?$destination:($allocations?'original_payment':'account_credit'),'credit_id'=>$g['native']['credit']??null,'bridge_minor'=>$bridge,'at'=>$g['native']['at']??null,'payments'=>[]];
                 if(($plan['to']==='original_payment')!==(bool)$allocations){throw $disagree();}
                 $paid=$g['native']['split']??[];foreach($allocations as $a){$paid[$a['transaction_id']]=($paid[$a['transaction_id']]??0)+$a['amount_minor'];}ksort($paid);
                 foreach($paid as $id=>$minor){$plan['payments'][]=['id'=>$id,'amount_minor'=>$minor];}

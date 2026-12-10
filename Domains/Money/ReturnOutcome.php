@@ -11,8 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, OperationFailur
 final readonly class ReturnOutcome
 {
     /** @param list<array> $plans each return, refund first, with released allocations moved to credit
-     * @param list<array{0:array,1:array}> $active each unreleased allocation with the owner's row */
-    private function __construct(private Operation $op, public array $plans, private array $active, private int $removed, public ?\DomainException $problem) {}
+     * @param list<array{0:array,1:array}> $active each unreleased allocation with the owner's row
+     * @param list<?int> $releasedAt each released share's decision time */
+    private function __construct(private Operation $op, public array $plans, private array $active, private int $removed, public ?\DomainException $problem, private array $releasedAt=[]) {}
 
     /** $money: the caller's invoice record. Without one, the plain projection is read once, only for an operation with a
      * recorded return, and handed back for the caller's next read. An unreadable record is review, never zero. */
@@ -21,18 +22,18 @@ final readonly class ReturnOutcome
         if($op->return_to===null&&$money===null){return new self($op,[],[],0,null);}
         try{$money??=InvoiceMoney::project((int)$op->invoice_id);}
         catch(\Throwable $e){return new self($op,[],[],0,new OperationRefused(OperationFailure::PaymentReview,'Payment return records do not agree. Reconcile them with the gateway before retrying.',$e));}
-        $plans=$money['returns'][$op->id]??[];$released=$money['released'][$op->id]??[];$active=[];
+        $plans=$money['returns'][$op->id]??[];$released=$money['released'][$op->id]??[];$active=$releasedAt=[];
         foreach($plans as &$p){
             foreach($p['allocations'] as $i=>$a){
                 if(!isset($released[$a['key']])){$active[]=[$a,InvoiceMoney::ledgerAllocation($money,$a,$a['gateway_key']??$a['key'])];continue;}
                 // A released share leaves the card return and becomes the credit its decision recorded.
-                $credit=$released[$a['key']]['minor'];$drop=$a['amount_minor']-$credit;
+                $credit=$released[$a['key']]['minor'];$drop=$a['amount_minor']-$credit;$releasedAt[]=$released[$a['key']]['at']??null;
                 $p['amount']=PricingRule::decimal(PricingRule::minor($p['amount'])-$drop);$p['bridge_minor']+=$credit;unset($p['allocations'][$i]);
                 foreach($p['payments'] as &$payment){if($payment['id']===$a['transaction_id']){$payment['amount_minor']-=$drop;break;}}unset($payment);
             }
         }unset($p);
         $removed=array_sum(array_column(array_filter($money['assessments'],fn($x)=>$x['operation_id']===(int)$op->id),'removed'));
-        return new self($op,$plans,$active,$removed,null);
+        return new self($op,$plans,$active,$removed,null,$releasedAt);
     }
     public static function done(array $entry): bool { return in_array($entry['state'],['refunded','credited'],true); }
     /** The recorded total of every return. */
@@ -55,6 +56,13 @@ final readonly class ReturnOutcome
     public function credited(): int { return $this->local()+$this->completed(['credited']); }
     /** What actually went back: completed allocations and local credit, less credit a lost dispute removed. */
     public function returned(): int { return max(0,$this->completed()+$this->local()-$this->removed); }
+    /** When the returns last moved money: Domains credit at its native row, a released share at its decision, the owner's
+     * card refund at Stripe's refund time and its fallback credit at its native row. Null while nothing has moved. */
+    public function movedAt(): ?int
+    {
+        $done=array_map(fn($x)=>self::done($x[1])?($x[1]['completed_at']??null):null,$this->checked()->active);
+        return max([null,...array_filter([...array_column($this->plans,'at'),...$this->releasedAt,...$done],'is_int')]);
+    }
     private function planSum(\Closure $minor): int { return array_sum(array_map($minor,$this->checked()->plans)); }
     private function checked(): self
     {

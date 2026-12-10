@@ -171,7 +171,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
         $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['receipt']??substr($key,0,-7))->sole();
         $minor=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($row->refunded_amount)+self::$returns[$key]['amount_minor'];
         DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor)]);
-        self::$returns[$key]['refund_id']??='synthetic-return:'.$key;
+        self::$returns[$key]['refund_id']??='synthetic-return:'.$key;self::$returns[$key]['provider_created_at']??=now()->getTimestamp(); // Stripe's refund time, as AE records it.
         self::$returns[$key]['state']='refunded';self::$returns[$key]['cash_status']='confirmed';
     }
 }

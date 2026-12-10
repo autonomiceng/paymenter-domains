@@ -362,13 +362,14 @@ final class OperationAttempts
         return $found;
     }
 
-    /** Every money decision of these operations, oldest first, as its evidence plus operation_id and kind. An unreadable row
-     * throws, so the invoice's money needs review. */
+    /** Every money decision of these operations, oldest first, as its evidence plus operation_id, kind and recorded_at (a
+     * timestamp). An unreadable row throws, so the invoice's money needs review. */
     public static function moneyDecisions(array $operationIds): array
     {
         if (!$operationIds) { return []; }
         return DB::table(OperationSchema::EVIDENCE)->whereIn('operation_id', $operationIds)->whereIn('kind', OperationWriter::MONEY_DECISIONS)->orderBy('id')
-            ->get(['operation_id', 'kind', 'evidence'])->map(fn ($row) => ['operation_id' => (int) $row->operation_id, 'kind' => $row->kind] + self::decodeEvidence($row->evidence))->all();
+            ->get(['operation_id', 'kind', 'evidence', 'recorded_at'])->map(fn ($row) => ['operation_id' => (int) $row->operation_id, 'kind' => $row->kind,
+                'recorded_at' => self::time($row->recorded_at)?->getTimestamp()] + self::decodeEvidence($row->evidence))->all();
     }
 
     public static function decodeEvidenceRow(object $row): array
