@@ -204,6 +204,15 @@ class ReplacementReceiptGateway extends MoneyReceiptGateway {
 }
 class_alias(ReplacementReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
+// A stale form pays the paid renewal again and AE returns that payment on its own; the funds closure's line return counts only the line.
+[$over,$overDomain,,$overBill]=$makeRenewal(placeholderComFixtureName('refund-overpaid-closed-placeholder.com'));
+InvoiceTransaction::create(['invoice_id'=>$overBill->id,'amount'=>'2.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_overpaid']);
+MoneyReceiptGateway::automatic($overBill,'receipt_overpaid',200);
+\Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearance::run((int)$overDomain->user_id,static function()use($over,$overDomain,$clock):void{
+    $l=HoldingLocks::take($overDomain->fresh());\Paymenter\Extensions\Servers\Domains\Services\FundsWaits::closeRenewal($l['operations']->firstWhere('id',$over->id),$l,$clock->now());});
+$refunds->creditRejected($over->id);$overOutcome=\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($over->fresh());
+same([PricingRule::minor($over->amount),0],[$overOutcome->returned(),$overOutcome->refunded()],'The payment AE returned is not the closed renewal\'s line return');
+MoneyReceiptGateway::$sends=0; // The cases below count their own gateway sends.
 [$card,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('retired-card-partial-placeholder.com'),false);$cycles->retireUnpaid($card->id);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_partial']);
 same('pending',$presenter->invoiceOutcome($user,(int)$bill->id)->money,'A capable receipt is not promised account credit before the sweep');
@@ -234,12 +243,12 @@ MoneyReceiptGateway::complete($bill,'receipt_mixed:excess');
 same(['amount'=>'0.25','currency'=>'USD'],$refunds->creditRejected($card->id),'Only unsupported money reaches the credit bridge');
 same(null,$refunds->creditRejected($card->id),'Mixed bridge retry is once-only');same($before+25,$credit(),'Mixed bridge excludes all capable receipts');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['mixed','$2.25'],[$outcome->money,$outcome->amount],'Mixed cash return and bridge credit retain both destinations');
-// An already-sent excess return belongs to the order with nothing to write; overdrawn local credit refuses the retry and keeps its repair.
+// An already-sent excess return is adopted even when earlier local credit is overdrawn.
 $repair=fn()=>DB::table('domains_obligation_alerts')->where('operation_id',$card->id)->where('code','refund_repair')->whereNull('resolved_at')->exists();
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'-0.25','fee'=>'0.00','status'=>'succeeded']);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_overdraw']);
 MoneyReceiptGateway::automatic($bill,'receipt_overdraw',50);$sends=MoneyReceiptGateway::$sends;
-commerceReject(fn()=>$refunds->creditRejected($card->id));$adopted=MoneyFacts::lateReturns($card->fresh());
+$refunds->creditRejected($card->id);$adopted=MoneyFacts::lateReturns($card->fresh());
 $overdraw=[$repair(),$credit(),MoneyReceiptGateway::$sends,in_array('receipt_overdraw',array_column(end($adopted)['allocations'],'receipt'),true)];
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);$refunds->creditRejected($card->id);
 same(false,$repair(),'Restored settlement resolves the earlier repair');
