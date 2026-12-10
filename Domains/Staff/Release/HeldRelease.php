@@ -64,7 +64,7 @@ final class HeldRelease
     public static function require(Operation $op,array $l,\DateTimeImmutable $now): void
     {
         if ($op->safe_code===NewAccountLimits::CODE && NewAccountLimits::read()===null) {
-            throw new \DomainException(NewAccountLimits::UNREADABLE);
+            throw new \Paymenter\Extensions\Servers\Domains\Services\StaffReviewRefused(NewAccountLimits::UNREADABLE);
         }
         $facts=self::facts($op,$l,$now);$proof=ReleaseDecision::decide($facts);
         if($proof instanceof ReleaseRefusal){throw new \DomainException($proof->message($facts));}

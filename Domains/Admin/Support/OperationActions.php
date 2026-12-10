@@ -52,7 +52,7 @@ final class OperationActions
             }
             $account=$name==='release'&&!$contactRecovery&&$op->state==='held'?RequestReads::account($op)['account']:null;
             // A held complimentary cost comes back on release, so release sends nothing until the cost is approved.
-            $sends=EnomTestRegistration::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::awaitingApproval($op)?RequestFacts::sendWords($op,$account):null;
+            $sends=!$confirmOrder&&EnomTestRegistration::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::awaitingApproval($op)?RequestFacts::sendWords($op,$account):null;
             // Every release starts paid work again, so each one asks first and says what it starts.
             if($name==='release'){
                 $action->disabled(fn()=>RequestHoldReasons::releaseBlocked($op)!==null)->tooltip(fn()=>RequestHoldReasons::releaseBlocked($op));

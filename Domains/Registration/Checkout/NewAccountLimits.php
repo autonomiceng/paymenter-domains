@@ -74,6 +74,7 @@ final class NewAccountLimits
     {
         if (!self::candidate($op)) { return false; }
         $decision = $op->policy['new_account_review']??null;
+        if ($decision!==null && (!$decision['required'] || ($decision['confirmed']??false))) { return false; }
         if ($decision===null) {
             $order = $facts['service']->order_id;
             $peers = Operation::where('invoice_id',$op->invoice_id)->whereIn('action',['register','transfer'])

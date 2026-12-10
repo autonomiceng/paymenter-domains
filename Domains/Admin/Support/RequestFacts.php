@@ -458,9 +458,11 @@ final class RequestFacts
         if ($op->state==='held' && $op->safe_code==='new_account_review_required') {
             $decision=$op->policy['new_account_review'];
             $usd=fn(int $minor)=>MoneyDisplay::exact(\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor),'USD');
-            $body='Paid domain total: '.$usd($decision['total_minor']).'. '
-                .($decision['limit_minor']===null?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::UNREADABLE:
-                    'New account order limit: '.$usd($decision['limit_minor']).'. Review the customer’s payments, then confirm the order or cancel and refund it.');
+            $body='Paid domain total: '.$usd($decision['total_minor']).'. New account order limit: '
+                .($decision['limit_minor']===null?'Unavailable at payment':$usd($decision['limit_minor'])).'. ';
+            $body.=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()===null
+                ?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::UNREADABLE
+                :'Review the customer’s payments, then confirm the order or cancel and refund it.';
             return ['title'=>'Awaiting order confirmation','body'=>$body,'tone'=>'warning',
                 'action'=>OperationActions::relevant('release',$op)?'release':null];
         }

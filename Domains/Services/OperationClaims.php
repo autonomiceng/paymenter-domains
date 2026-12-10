@@ -104,7 +104,7 @@ final class OperationClaims
     private function reviewPaidLocked(Operation $op, Domain $domain, InvoiceFunding $funding): bool
     {
         if (!NewAccountLimits::candidate($op)) { return false; }
-        try { $funding->requireInitial($op,$domain); }
+        try { $funding->requireInitial($op,$domain,true); }
         catch (\DomainException) { return false; }
         return NewAccountLimits::hold($op,$funding->initialFacts($domain),$this->clock->now());
     }
@@ -149,6 +149,7 @@ final class OperationClaims
                 try { [$binding, $paid] = $this->authority->validate($op, $domain, $all, $funding, $server, $account); }
                 catch (\Throwable $failure) {}
                 if ($failure === null) {
+                    if (NewAccountLimits::candidate($op) && NewAccountLimits::hold($op,$funding->initialFacts($domain),$this->clock->now())) { return null; }
                     try { ContactSetup::requireReady($op); }
                     catch (\DomainException) { $contactReady = false; }
                 }
