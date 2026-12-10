@@ -9,6 +9,9 @@ namespace Paymenter\Extensions\Gateways\AeStripe {
 namespace Paymenter\Extensions\Gateways\AeStripe\Concerns {
     function time(): int { return \pairedAeTime(); }
 }
+namespace Paymenter\Extensions\Gateways\AeStripe\Payments {
+    function time(): int { return \pairedAeTime(); }
+}
 namespace {
     function pairedAeTime(): int
     {

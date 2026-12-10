@@ -101,7 +101,9 @@ same([['create', 'confirm'], 1, 'waiting', 1], [$sent, $schedule()['retries'], $
 // Auto-renew turned Off after AE reserves the retry: its recheck under the payment lock refuses the confirm.
 $onCreate = static fn () => $owner->set($user, $domain->id, false);
 $scan();
-same([['create', 'cancel'], 'stopped', 1, 1], [$sent, $schedule()['renewal'] ?? null, $schedule()['retries'] ?? null, count($reports->reported())],
+// AE counts the second reservation, but stopping the schedule prevents any further automatic debit.
+same([['create', 'cancel'], 'stopped', 2, null, 1], [$sent, $schedule()['renewal'] ?? null, $schedule()['retries'] ?? null,
+    Attempt::find($user, $invoice), count($reports->reported())],
     'A revocation before confirm cancels the reserved retry without a confirm');
 echo "paired case: renewal authority context, recheck, calendar, Auto-renew Off and unbound\n";
 $nativeSuccessful = true;
