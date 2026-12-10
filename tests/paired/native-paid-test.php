@@ -20,6 +20,8 @@ use Paymenter\Extensions\Servers\Domains\Services\{OperationFailure,OperationRef
 use Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease;
 Illuminate\Support\Facades\Queue::fake();
 $staff=staffUser(['admin.domains.view','admin.domains.manage','admin.domains.operations.release','admin.invoices.update']);
+// The loss holds the account against new orders; staff release it so the cases below can order.
+Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::release($staff,(int)$bill->user_id,Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::key('stripe:dispute:du_fixtureLoss'));
 $prepareMoneyCase=function(string $name)use($new,$capture,$clock):array {
     $op=$new($name.'.com',false);$bill=Invoice::findOrFail($op->invoice_id);
     DB::transaction(fn()=>$bill->items()->create(['description'=>'Kept charges','price'=>PricingRule::decimal(9000-PricingRule::minor($op->amount)),'quantity'=>1]));
