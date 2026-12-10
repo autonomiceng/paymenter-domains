@@ -102,6 +102,15 @@ final class SiteDnsDefault
     {
         if($rule=self::rule($nameservers)){throw new \DomainException($rule.' Update this DNS template or choose another one.');}
     }
+    /** Whether new registrations through this registrar can send the selected template's nameservers. Read once per batch. */
+    public static function serves(string $registrar): bool
+    {
+        $p=self::profile();
+        try{return $p!==null && AcquisitionSetup::nameservers($registrar,$p->nameservers)!==[];}catch(\InvalidArgumentException){return false;}
+    }
+    /** The staff fix when new registrations have no nameservers they can send. */
+    public static function fix(bool $canEdit): string
+    { return $canEdit?self::NONE:'New domains have no nameservers to use. '.self::ASK; }
     /** Whether every connected registrar accepts these nameservers, so a save would not refuse them. */
     public static function fits(array $nameservers): bool{return self::rule($nameservers)===null;}
     private static function rule(array $nameservers): ?string

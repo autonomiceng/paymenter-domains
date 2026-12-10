@@ -185,11 +185,15 @@ final class TldFacts
         if($reason===null||!preg_match("/^(?:This registrar|Set to sell, but this registrar) (.+)$/D",$reason,$m)){return false;}
         return in_array($m[1],self::UNSUPPORTED,true);
     }
+    /** A stated nameserver requirement blocks only while new domains have no nameservers to send: the fix is the DNS template. */
+    public static function needsNameservers(?string $reason): bool
+    {return self::unsupported($reason)&&str_ends_with((string)$reason,' '.self::UNSUPPORTED[1]);}
     /** Change registrar needs both rights, so registrar hints name it only to staff who can use it. */
     public static function canChangeSeller(): bool
     {return Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission('seller'));}
     public static function fixText(string $reason,?bool $changeSeller=null):string
     {
+        if(self::needsNameservers($reason)){return \Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::fix(Staff::canEditDefaultDns());}
         if(self::unsupported($reason)){return ($changeSeller??self::canChangeSeller())?self::SELL_ELSEWHERE:self::ASK_SELLER;}
         return $reason===self::NO_SELLER&&!($changeSeller??self::canChangeSeller())?self::ASK_SELLER:(self::FIXES[$reason]??'');
     }

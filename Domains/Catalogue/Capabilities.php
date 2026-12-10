@@ -9,7 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CatalogueFreshness, RenewalPrice};
 use Paymenter\Extensions\Servers\Domains\Models\Tld;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\PricingRule;
+use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, WriteHeld};
 
 /** Authorized provider facts and holder evidence. Public intent never grants execution support.
  * Locked consumers pass their retained rows; this view acquires no locks after operation locks. */
@@ -36,10 +36,13 @@ final class Capabilities
         if (!$f->safeRenewal() || !$f->supports('renew', 1)) { throw new \DomainException('Renewal capability unavailable.'); }
         return $f;
     }
-    public function requireOrder(AccountBinding $b, string $name, string $action, int $years, ?Tld $locked = null): array
+    /** $nameservers are the ones frozen with the order: a paid registration sends those, never today's site default. */
+    public function requireOrder(AccountBinding $b, string $name, string $action, int $years, ?Tld $locked = null, array $nameservers = []): array
     {
         $f = $this->requireRenewal($b, $name, $locked);
-        if (!$f->supports($action, $years) || !$f->saleInputs($b->registrarKey, $name)) { throw new \DomainException('Order capability unavailable.'); }
+        if (!$f->supports($action, $years) || !$f->saleInputs($b->registrarKey, $name, $action, true)) { throw new \DomainException('Order capability unavailable.'); }
+        // The owner can add nameservers to a held order, so this hold names the missing input instead of refusing the order.
+        if (!$f->saleInputs($b->registrarKey, $name, $action, $nameservers !== [])) { throw new WriteHeld('nameservers_required'); }
         return $f->terms[$action];
     }
     /** Bounded local scan, including unsold holdings. No acceptance-ending fallback or provider factory. */

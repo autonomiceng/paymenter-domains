@@ -159,9 +159,6 @@ final class Offers
     public static function canRestoreFacts(AccountBinding $binding, string $tld, Facts $facts, Clock $clock): bool
     { return self::testFacts($binding) && NameSilo\TestCatalogueFacts::current($binding, $tld, $facts, $clock); }
 
-    public static function knownNameserverVeto(string $registrar, ?Facts $facts): bool
-    { return $registrar === 'enom' && $facts?->requiresNameservers === true; }
-
     public static function transferKeepsNameservers(string $registrar): bool { return $registrar === 'enom'; }
     public static function transferCustomNameservers(string $registrar): bool { return $registrar === 'namesilo'; }
 

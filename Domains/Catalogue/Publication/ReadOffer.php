@@ -15,6 +15,8 @@ final readonly class ReadOffer implements \JsonSerializable
     public function __construct(public Decision $decision, private AccountBinding $binding, private ?object $row, private Context $context, private ?\Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness $freshness = null,
         private ?Snapshot $snapshot = null, private ?Query $query = null, private ?Cost $orderCost = null) {}
 
+    /** Whether this batch found site default nameservers its registrar can send. */
+    public function siteNameservers(): bool { return $this->snapshot?->siteNameservers ?? false; }
     /** Original observation, including source unit/age, is not a spending grant. */
     public function observation(): ?Cost
     { return $this->orderCost ?? ($this->row?->cost_enabled === null ? null : ($this->freshness ?? \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::forAccount($this->binding->serverId))->cost(CurrentCost::read($this->row))); }

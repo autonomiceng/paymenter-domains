@@ -130,11 +130,12 @@ final class NextSteps
         return !empty($s['local_failure'])?self::missing('Last registrar read failed. See the registrar account.','account'):
             self::step('checking',isset($s['due_at'])&&$s['due_at']>=$now->getTimestamp()&&empty($s['remaining'])?self::nextCheck((int)$s['due_at']):'Registrar check queued.');
     }
-    /** The next step for a registrar requirement checkout can't meet: name it, and sell through another registrar. */
+    /** The next step for a registrar requirement checkout can't meet: name it and its fix. */
     private static function unsupportedNext(Tld $t,?Facts $facts=null): string
     {
         if($facts===null){try{$facts=OfferState::facts($t->catalogue_facts);}catch(\Throwable){$facts=null;}}
-        return 'This registrar '.OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld).' for .'.$t->tld.'. '.(TldFacts::canChangeSeller()?TldFacts::SELL_ELSEWHERE:TldFacts::ASK_SELLER);
+        $reason='This registrar '.OfferTerms::unsupportedCause($facts,(string)$t->registrar_key,(string)$t->tld);
+        return $reason.' for .'.$t->tld.'. '.TldFacts::fixText($reason);
     }
     /** When the queued read runs, in the viewer's time zone like the other staff times. */
     private static function nextCheck(int $at): HtmlString

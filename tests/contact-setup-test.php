@@ -142,6 +142,21 @@ fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$unsupported);
 contactReject(static fn () => $caps->requireOrder($binding,$fixtureEnding,'register',1));
 contactReject(static fn () => $offers->contactTld($tlds[0]->fresh()));
 fixtureObserveOfferFacts($fixturePorts,$fixtureClock,$binding,$facts->endings);
+// A stated nameserver requirement sells only while the site default can be sent, and the order freezes its hosts.
+$savedFacts=$tlds[0]->fresh()->catalogue_facts;$needsNs=\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::decode($savedFacts);$needsNs['requiresNameservers']=true;
+DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['catalogue_facts'=>\Paymenter\Extensions\Servers\Domains\Catalogue\OfferState::json($needsNs)]);
+$nsName=reservedFixtureName('site-nameservers.test');$nsProduct=$native->product($tlds[0],'register');
+contactReject(static fn()=>commerceAdd(commerceCart($user),$nsProduct,$nsName));
+$siteDns=DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Models\DnsTemplate::create(['name'=>'Site DNS',
+    'nameservers'=>['ns1.site.example.net','ns2.site.example.net'],'enabled'=>true,'edited_by'=>$staff->id,'reason'=>'Synthetic site default']));
+fixtureBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY,(string)$siteDns->id);
+$nsCart=commerceCart($user);commerceAdd($nsCart,$nsProduct,$nsName);commerceCheckout($user,$nsCart);
+$nsOp=Domain::where('domain',$nsName)->sole()->operations()->sole();
+same(['ns1.site.example.net','ns2.site.example.net'],$nsOp->payload['nameservers'],'The registration freezes the site default hosts');
+$held=null;try{$caps->requireOrder($binding,$fixtureEnding,'register',1);}catch(\Paymenter\Extensions\Servers\Domains\Services\WriteHeld $e){$held=$e->reason;}
+same('nameservers_required',$held,'Paid acceptance without frozen nameservers holds for them');
+fixtureClearBusinessChoice(\Paymenter\Extensions\Servers\Domains\Services\SiteDnsDefault::KEY);
+DB::table('domains_tlds')->where('id',$tlds[0]->id)->update(['catalogue_facts'=>$savedFacts]);
 // Native checkout binds the real snapshot, no customer contact/EPP/profile IDs enter the cart.
 $frozenName = reservedFixtureName('frozen-contact.test');
 $product = $native->product($tlds[0], 'register'); $cart = commerceCart($user); commerceAdd($cart, $product, $frozenName); commerceCheckout($user, $cart);

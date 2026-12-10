@@ -528,7 +528,7 @@ final class SettingsActions
     {
         $reason='This registrar '.OfferTerms::unsupportedCause(OfferState::facts($t->catalogue_facts),(string)$t->registrar_key,(string)$t->tld);
         $seller=TldFacts::sellerId($t->tld);
-        if(!TldRegistrar::selectable(TldRegistrar::choices((int)$t->id),$seller)){
+        if(!TldFacts::needsNameservers($reason)&&!TldRegistrar::selectable(TldRegistrar::choices((int)$t->id),$seller)){
             return $reason.'. '.TldRegistrar::none($t->tld,$seller!==null);
         }
         return $reason.'. '.TldFacts::fixText($reason);
