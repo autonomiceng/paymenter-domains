@@ -717,7 +717,6 @@
 /* Cancel and the primary stay in view at the bottom of a scrolling dialog. */
 .domains .domains-edit .domains-edit__buttons { justify-content: flex-end; margin-top: 1.25rem; }
 .domains .domains-edit:modal .domains-edit__buttons { position: sticky; bottom: -1.5rem; z-index: 1; margin: 1.25rem -1.5rem -1.5rem; padding: .875rem 1.5rem; border-top: 1px solid var(--e-line); background: var(--e-panel); }
-.domains .domains-edit .domains-edit__note { flex-basis: 100%; text-align: right; }
 .domains .domains-edit.domains-dialog-sheet .domains-edit__buttons { bottom: 0; margin: 0; padding: .875rem 1.25rem; border-top: 1px solid var(--e-line); }
 .domains .domains-dialog-sheet .domains-card > div { padding: .5rem 1.25rem; }
 .domains .domains-dialog-sheet form > .domains-hint:last-of-type { margin-bottom: .75rem; }

@@ -22,7 +22,7 @@ use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallL
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 final class SettingsActions
 {
-    private const OUTCOME_NEXT='Open the account page before you try again. Orders paused: it saved, so check the label is yours. Not connected and not set up yet: nothing saved. Off in Paymenter: turn it on in Servers first. Anything else: don’t try again here. Check the site logs. Trying again may send another key check.';
+    private const OUTCOME_NEXT='Open the account page to check before you try again; trying again may send another key check.';
     public const SAVED_OUTCOME_UNKNOWN='NameSilo accepted the key, but we can’t tell if the account saved. '.self::OUTCOME_NEXT;
     public const GENERIC_OUTCOME_UNKNOWN='We can’t tell if a key check was sent or if the account saved. '.self::OUTCOME_NEXT;
     private const ADMIN_ORDERS='This account can’t take orders on this site yet. See System checks. Nothing was saved.';
@@ -88,7 +88,7 @@ final class SettingsActions
             'import'=>'Gets current costs from the registrar for the TLDs this account sells.',
             'enroll_sandbox'=>'Checks the key with one balance read, then saves it. A key can only be used once, and you can’t change it later.',
             'configure'=>'Checks these credentials with one read, then saves them. Saving pauses orders until you resume them.',
-            'call_limits'=>'These limits are shared by every connection using this login. Lowering a limit below current usage stops further calls until usage falls below it. Calls already sent keep their results.',
+            'call_limits'=>'Shared by every connection using this login. A limit below current usage stops calls until usage drops.',
             'probe'=>'Reads the balance once and shows it on this page.',
         };
     }
@@ -158,9 +158,9 @@ final class SettingsActions
         return match($name){
             'unpaid_hold'=>'After this time the order closes and anyone can buy the name. Orders with a payment in progress stay open.',
             'renewal_billing'=>'Invoices go out from the issue day until the due day for domains with auto-renew on. They need orders on and a confirmed expiry date.',
-            'tld_settings'=>'You can always offer fewer years or turn sales off. More years, or turning sales back on, must match this account’s setup. Change years and sales under What you sell. Renewals stay on while customers own domains with this TLD. On some test accounts, cart items that no longer fit are removed.',
+            'tld_settings'=>'More years or turning sales back on must match this account’s setup. Renewals stay on while customers own this TLD.',
             'seller'=>'Renewals stay with the registrar that holds the domain. If this one can’t sell, no other takes over. On some test accounts, this TLD’s cart items from the old registrar are removed.',
-            'enroll_sandbox'=>'One read-only balance request goes to the NameSilo test system. The balance is not saved. NameSilo does not confirm who owns the key, so the label is your own note. Orders stay paused and no TLDs are chosen. The next background run may send one scheduled balance read, then at most one a day. If NameSilo refuses that read, it shows as Read failed. Test connection can send one more balance request. To change the key or label, use a different test key on a new registrar account. Domains, What you sell and requests stay with the old one.',
+            'enroll_sandbox'=>'Checks the key with one balance read. NameSilo doesn’t confirm who owns it. Orders stay paused.',
             'configure'=>'Credentials are saved encrypted. The registrar and Test or Live mode stay fixed. You can rotate the key on this account.',
             'probe'=>'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Orders and sales stay unchanged.',
             default=>null,
@@ -351,7 +351,7 @@ final class SettingsActions
                 // Filament casts numeric fields to floats after validating integer input.
                 $fields[]=TextInput::make('day')->label('Daily call limit')->default($limits['day']??null)->required()->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
                     ->dehydrateStateUsing(static fn($state):int=>(int)$state)
-                    ->helperText('Our daily limit on registrar calls. It stops a runaway job. '.($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.'));
+                    ->helperText('Daily limit on registrar calls. '.($test?'Counts sends in this 24-hour window.':'Resets at midnight UTC.'));
                 $fields[]=TextInput::make('minute')->label('Calls per minute')->default($limits['minute']??null)->visible($test)->required($test)->integer()->minValue(1)->maxValue(RegistrarRegistry::CALL_LIMIT_MAX)
                     ->dehydrateStateUsing(static fn($state):int=>(int)$state);
             }

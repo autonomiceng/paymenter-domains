@@ -82,11 +82,10 @@ expect(str_contains($refused, 'We don’t offer transfers for .net domains.'), '
 $setting = App\Models\Server::findOrFail($binding->serverId)->settings()->where('key', 'domains_transfer_endings')->sole();
 $setting->update(['value' => 'net']);
 $reason = 'We don’t offer transfers for .com domains.';
-$refusals = static function () use ($search, $request, $show, $store, $reason): array {
-    $price = storefrontDom($search->pricing($request)->render())->query('//tr[@data-tld="com"]/td[@data-label="Transfer"]')->item(0);
+$refusals = static function () use ($show, $store, $reason): array {
     $entry = storefrontDom($show('quote-placeholder.com'))->query('//*[@role="status"]')->item(0);
     $lookup = $store->check('quote-placeholder.com', true);
-    return [str_contains($price?->textContent ?? '', $reason), str_contains($entry?->textContent ?? '', $reason),
+    return [str_contains($entry?->textContent ?? '', $reason),
         $lookup['status'], $lookup['message']];
 };
 $missingPrice = $refusals();
@@ -117,7 +116,7 @@ if ($out = $argv[1] ?? null) {
 config(['settings.tickets_disabled' => true]);
 $bindings->setProcessing($binding->serverId, false);
 $pausedQuote = storefrontDom($show())->query('//a[@href="mailto:support@example.net"]')->length;
-$refusedEverywhere = [true, true, 'transfer_refused', $reason];
+$refusedEverywhere = [true, 'transfer_refused', $reason];
 same([$refusedEverywhere, 1, 0], [$missingPrice, $genericQuote, $pausedQuote],
-    'An excluded ending has one refusal across Prices, Transfer and lookup, and the generic ticket requires a ready quote-only seller');
+    'An excluded ending has one refusal across Transfer and lookup, and the generic ticket requires a ready quote-only seller');
 $nativeSuccessful=true;echo "Transfer entry links follow the public offer.\n";

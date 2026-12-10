@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
 (function (): void {
     require dirname(__DIR__, 2).'/Domains/routes/owned.php';
     storefrontViews();
-    $all = 'This page uses a test system. Nothing here is registered for real.';
+    $all = 'nothing here is registered for real.';
     $some = "Items marked Test use a test system and aren't registered for real.";
     $data = storefrontData();
     $render = static fn ($rows, $test) => view('domains::pricing', ['rows' => $rows, 'guest' => true, 'testEnvironment' => $test])->render();

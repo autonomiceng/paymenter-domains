@@ -82,21 +82,17 @@
 </select></dd></div>
 <div data-renewal-summary hidden><dt>New expiry</dt><dd data-renewal-expiry>{{ $expiryText($first) }}</dd></div>
 <div data-renewal-summary hidden><dt>Total</dt><dd><strong class="domains-total" data-renewal-total>{{ $totalText($first) }}</strong><span class="domains-sub" data-renewal-breakdown>{{ $breakdown($first) }}</span></dd></div>
-<noscript><div><dt>Term totals</dt><dd>
-@forelse ($lines as $line)
+@if ($lines)<noscript><div><dt>Term totals</dt><dd>
+@foreach ($lines as $line)
 <p>{{ \Paymenter\Extensions\Servers\Domains\Presentation\TermChoice::years((int) $line['years']) }}: {{ $totalText($line) }}, new expiry {{ $expiryText($line) }} @if ($detail = $breakdown($line))<span class="domains-sub">{{ $detail }}</span>@endif</p>
-@empty
-<p>{{ $complimentary ? 'We’ll confirm the new expiry after renewal.' : 'The invoice shows the total. We’ll confirm the new expiry after renewal.' }}</p>
-@endforelse
-</dd></div></noscript>
-@if (isset($renewalChoices['next_annual']))<div><dt>Next annual renewal</dt><dd>{{ MoneyDisplay::charge($renewalChoices['next_annual']) }}/yr<span class="domains-sub">Auto-renew stays yearly. Renewal prices may change.</span></dd></div>@endif
+@endforeach
+</dd></div></noscript>@endif
+@if (isset($renewalChoices['next_annual']))<div><dt>Next annual renewal</dt><dd>{{ MoneyDisplay::charge($renewalChoices['next_annual']) }}/yr<span class="domains-sub">Renewal prices may change.</span></dd></div>@endif
 </dl>
 @if ($domain->renewNow['repeat_at'] ?? null)<p class="domains-hint" role="note" data-renewal-repeat>{{ \Paymenter\Extensions\Servers\Domains\Renewal\Execution\RenewalRepeatWait::NEXT }} @include('domains::partials.moment', ['at' => $domain->renewNow['repeat_at']]). The invoice is due now.</p>@endif
 @if ($domain->renewNow['late'] ?? false)<p class="domains-hint">Late renewal @include('domains::partials.help', ['id' => 'late-renewal', 'label' => 'Late renewal', 'helpText' => \Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::HELP])</p>@endif
 @include('domains::partials.edit-buttons', ['open' => $renewOpen, 'cancel' => $show,
-    'label' => $complimentary ? 'Confirm renewal' : 'Create invoice',
-    'footerNote' => $complimentary ? null : 'You can pay any balance on the next page.',
-    'footerNoteId' => 'renew-payment-note'])
+    'label' => $complimentary ? 'Confirm renewal' : 'Create invoice'])
 </form>
 </dialog>
 @endif

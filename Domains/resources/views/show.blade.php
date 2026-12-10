@@ -78,7 +78,7 @@
 <x-domains::customer.section :id="$loop->first ? 'settings' : 'dns-settings'" :title="$title">
 <x-slot:head>
 @if ($loop->first)
-@if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Registrar records are waiting for an update.@if ($recordFamilies['retained']) Last confirmed data is retained.@endif</p>@endif
+@if (($recordFamilies ?? null) && $recordFamilies['stale'] && !($recordFamilies['initial_read_pending'] ?? false) && !$readHeld && !$unreadRows)<p class="domains-hint">Waiting for a registrar update.</p>@endif
 @if (($recordFamilies ?? null) && !$readHeld)@include('domains::partials.record-read-note', ['recordFamilies' => $recordFamilies])@endif
 @if ($readAt)<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
 @endif
@@ -86,7 +86,6 @@
 @if ($title === 'Ownership and transfer' && $authCode)
 <x-domains::customer.rows>
 <x-domains::customer.row label="Auth code">
-<x-slot:help>@include('domains::partials.help', ['id' => 'transfer-auth-code', 'label' => 'Auth code', 'helpText' => 'The code from your current registrar. We need it to move this domain to us.'])</x-slot:help>
 @if ($authCode['missing'])<x-domains::customer.unread :fix="$authCode['fix']" />@else<span class="domains-card__v">Saved</span> <span class="domains-row__a domains-card__a"><a class="domains-a" href="{{ $authCode['action']['url'] }}">{{ $authCode['action']['label'] }}</a></span>@endif
 </x-domains::customer.row>
 </x-domains::customer.rows>

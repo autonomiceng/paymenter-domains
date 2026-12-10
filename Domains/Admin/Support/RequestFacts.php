@@ -342,7 +342,7 @@ final class RequestFacts
     /** A paid request on its way, for the moments its saved state has no words: queued, while its worker sends (Operations::worker),
      * then sent, until the registrar answers. */
     private const PAID_MOVING=['queued'=>self::PAID_GOES,'sending'=>'Paid. Sending to the registrar now. Nothing to do yet.',
-        'pending'=>'Paid. Sent to the registrar. Waiting for it to confirm. Nothing to do yet.'];
+        'pending'=>'Sent to the registrar. Nothing to do yet.'];
     private static function paidMoving(Operation $op): ?string
     {
         if (!isset(self::PAID_MOVING[$op->state]) || $op->funding_basis!=='paid_invoice' || !$op->invoice_id) { return null; }

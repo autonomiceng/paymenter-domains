@@ -62,7 +62,6 @@ $history=collect(Paymenter\Extensions\Servers\Domains\Admin\Support\TldFacts::hi
 same(['Prices published','System'],[$history['change'],$history['by']],'The audit log shows the system did it');
 $product=$native->product($tlds[0],'register');
 $edit=Livewire::actingAs($u)->test(App\Admin\Resources\ProductResource\Pages\EditProduct::class,['record'=>$product->id])->assertStatus(200);
-expect(str_contains($edit->html(),'Don’t change this product’s server'),'What not to change stays on the page');
 $d=new DOMDocument;@$d->loadHTML('<?xml encoding="utf-8" ?>'.PricingEditorNotice::render($product));$x=new DOMXPath($d);
 same(1,$x->query('//p[strong[.="Registration: For sale"] and strong[.="Transfer: For sale"]]')->length,'Native Product groups its sale status lines');
 

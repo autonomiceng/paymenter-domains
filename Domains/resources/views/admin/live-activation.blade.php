@@ -1,5 +1,4 @@
 <div>
-    <p>New eligible orders can be sent after activation. Review the selected actions for this account.</p>
     <p>{!! \Paymenter\Extensions\Servers\Domains\Admin\Support\HelpHint::beside(e($summary['text']), $summary['help'])->toHtml() !!}</p>
     @if (array_key_exists('retained_off', $summary))
         <dl class="domains-card"><div><dt>TLDs kept Off</dt><dd>

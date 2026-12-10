@@ -338,7 +338,7 @@ $ended=DomainFacts::head($active->fresh(),DomainFacts::status($active->fresh()),
 same('gray',$ended['tone'],'An ended domain keeps its own tone');
 expect(!str_contains((string)$ended['step'],'Sync'),'An ended domain has no sync step');
 expect($value($active,'Last sync')!=='Read stopped','An ended domain does not ask for a resume');
-$endedHtml=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertDontSee('Resume sync')->assertDontSee('Stopped until resumed')->assertDontSee('Next registrar read:')->assertDontSee('No read queued.')->assertDontSee('Sync this domain.')->assertDontSee('Registrar records are waiting for an update.')->assertSee('Registrar records')->html();
+$endedHtml=Livewire::actingAs($staff)->test(ViewDomain::class,['record'=>$active->id])->assertDontSee('Resume sync')->assertDontSee('Stopped until resumed')->assertDontSee('Next registrar read:')->assertDontSee('No read queued.')->assertDontSee('Sync this domain.')->assertDontSee('Waiting for a registrar update.')->assertSee('Registrar records')->html();
 // Retained failure evidence is history even after the domain ends; it never schedules another read.
 require_once __DIR__.'/Support/storefront.php';$endedDom=storefrontDom($endedHtml);
 $failedLine=$endedDom->query('//p[contains(@class,"domains-hint") and starts-with(normalize-space(.),"Last read failed for")]');
