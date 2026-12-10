@@ -270,9 +270,7 @@ FROZEN_MONEY_WRITES = {
 }
 FROZEN_FUNDING_KEYS = {
     'actor_id', 'allocations', 'amount', 'at', 'bridge_reason', 'credit_id', 'credit_minor', 'currency',
-    'dispute_holds', 'financial_adjustments', 'generation', 'late_credits',
-    'operation_key', 'reason', 'refund', 'refund_authorization', 'released',
-    'to', 'waiver_minor', 'waiver_note',
+    'dispute_holds', 'financial_adjustments', 'late_credits', 'refund', 'released', 'to',
 }
 MONEY_FIX = 'call the one money posting function once it lands; do not add an exception.'
 

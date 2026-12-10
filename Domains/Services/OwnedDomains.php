@@ -63,9 +63,9 @@ final readonly class OwnedDomains
             if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'return'=>ReceiptReturns::REVIEW[1],'returned'=>false];}
         }
         $added=$credit?['credit'=>ReceiptReturns::credited($credit)]:[];
-        // Applying the credit closes the domain row too. The order still reads Cancelled, as its request does. Approval alone adds no money: the credit can fail and retry.
+        // Applying the credit closes the domain row too. The order still reads Cancelled, as its request does. Approval alone adds no money: the credit can fail and retry. A paid order's close authority comes only from staff Cancel and refund.
         if ($approved) {
-            $pending=($op->policy['held_order_refund']??false)===true&&$op->funding_basis==='paid_invoice'&&!isset($op->funding['refund']);
+            $pending=$op->funding_basis==='paid_invoice'&&!isset($op->funding['refund'])&&$op->closeAuthority()!==null;
             return ['state'=>'cancelled','kind'=>$kind,...$added,...($pending?['refund_pending'=>true]:[])];
         }
         if ($late) { return ['state'=>'cancelled','kind'=>$kind,...$added]; }

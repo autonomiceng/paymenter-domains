@@ -33,7 +33,7 @@ foreach ($statuses as $status) {
     same(null,$r->acquisitionTerminalProof() ?: null,'A status alone never proves transfer finality');
     same(null,$refunds->creditRejected($r->id),'Unproved finality never grants credit');
     commerceReject(fn()=>Paymenter\Extensions\Servers\Domains\Services\DomainReservations::releaseTerminal($r->domain->domain));
-    same(null,$r->fresh()->funding['refund']??null,'Sent outcomes never credit'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Reservation retained');
+    same(null,MoneyFacts::returnOf($r->fresh()),'Sent outcomes never credit'); same($r->domain->domain,$r->domain->fresh()->reservation_name,'Reservation retained');
     $nativeBeforeReplay = nativeFinancialSnapshot($r);
     $calls=$state->calls; $engine->execute($r->id); same($calls,$state->calls,'Sent needs-action never replays');
     same($nativeBeforeReplay, nativeFinancialSnapshot($r), 'Replay preserves native/financial state');

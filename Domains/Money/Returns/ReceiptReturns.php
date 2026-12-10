@@ -5,7 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Money\Returns;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use App\Enums\InvoiceTransactionStatus;
-use App\Models\{Credit,Invoice,InvoiceTransaction};
+use App\Models\{AdjustmentNote,Credit,Invoice,InvoiceTransaction};
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyResult, MoneyScope, OperationClaims, OperationFailure, OperationRefused, PricingRule, RefundProof};
 use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, MoneyDisplay, Posting, ReturnOutcome, StripeGateway, Native\InvoiceScope};
@@ -115,7 +115,7 @@ final class ReceiptReturns
     }
 
     public static function lineDebt(Operation $op): int
-    { return $op->funding['waiver_minor']??PricingRule::minor($op->amount); }
+    { return $op->waiver_note_id===null?PricingRule::minor($op->amount):-PricingRule::minor((AdjustmentNote::find($op->waiver_note_id)??throw new OperationRefused(OperationFailure::PaymentReview,'The credit note changed. Review the invoice and retained credit note before retrying.'))->amount); }
 
     /** A completed earlier return does not extinguish the rest of an issued line. */
     public static function remainingLine(Operation $op,array $money): int

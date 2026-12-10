@@ -26,7 +26,7 @@ final class TransferRejections
                 &&in_array($op->policy['reconciliation']['reason']??null,['transfer_rejection_unreconciled','transfer_status_unavailable','transfer_deadline_passed',...($op->registrar_key==='namesilo'?['transfer_rejection_contradiction']:[])],true))
             &&$op->provider_order_id===null&&$op->confirmed_expires_at===null
             &&$attempt->reconciliation()===null&&$attempt->answer()===null
-            &&!array_intersect(['refund','refund_authorization'],array_keys($op->receiptFunding()))&&!array_key_exists('actual',$op->cost??[]);
+            &&!array_key_exists('refund',$op->receiptFunding())&&$op->closeAuthority()===null&&!array_key_exists('actual',$op->cost??[]);
     }
     /** Caller holds the staff, account, holding and invoice locks used by RegistrarAnswers. */
     public static function evidence(Operation $op,array $l,array $input,?array $money=null): array

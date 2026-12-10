@@ -43,7 +43,7 @@ final readonly class FinancialAdjustments
             // The common owner/invoice prefix serializes siblings; use current locking reads across the whole invoice.
             $invoiceOps = Operation::where('invoice_id', $invoice->id)->orderBy('id')->lockForUpdate()->get();
             if (count($audit) >= 20 || $invoiceOps->contains(fn ($other) => $other->invoice_id === $invoice->id
-                && (array_key_exists('refund', $other->funding ?? []) || array_key_exists('refund_authorization', $other->funding ?? [])))) {
+                && (array_key_exists('refund', $other->funding ?? []) || $other->closeAuthority(true) !== null))) {
                 throw new \DomainException('Refunded or closed financial evidence cannot be adjusted here.');
             }
             $payment = InvoiceTransaction::create(['invoice_id' => $invoice->id, 'amount' => $amount, 'fee' => '0.00',

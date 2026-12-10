@@ -224,7 +224,7 @@ final class OperationActions
      * retry, which reuses the same refund. Null when the cancel did not commit or the refund has finished. */
     public static function refundPending(?Operation $op,string $code,?string $detail=null): ?Notification
     {
-        if($op?->state!=='rejected'||!isset($op->funding['refund_authorization'])){return null;}
+        if($op?->state!=='rejected'||$op->closeAuthority()===null){return null;}
         try{$settled=ReceiptReturns::settled($op);}catch(\Throwable){$settled=false;}
         try{if($settled&&\Paymenter\Extensions\Servers\Domains\Services\InvoiceMoney::project((int)$op->invoice_id)['N']>=0){return null;}}catch(\Throwable){}
         $ended=in_array($op->action,['register','transfer'],true)?'The order and its service are cancelled.':'The request is cancelled.';

@@ -71,9 +71,11 @@ $check(str_contains($row['sub'],'Turn them on in Registrars.'),'Queued DS histor
 // funding, so unreadable funding leaves its row as it was and breaks neither surface.
 $queued=$held->operations()->where('action','ds_add')->sole();
 $readable=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($queued,$held,true)['status']['label'];
-foreach(['policy','funding'] as $field){
-    $raw=$queued->getRawOriginal($field);
-    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$queued->id)->update([$field=>'unreadable-synthetic-evidence']);
+$table=static fn()=>Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$queued->id);
+$faults=['policy'=>[static fn()=>$queued->getRawOriginal('policy'),static fn()=>$table()->update(['policy'=>'unreadable-synthetic-evidence']),static fn($raw)=>$table()->update(['policy'=>$raw])],
+    'funding'=>[static fn()=>MoneyFacts::stored($queued),static fn()=>MoneyFacts::forge($queued,'unreadable'),static fn($raw)=>MoneyFacts::restore($queued,$raw)]];
+foreach($faults as $field=>[$save,$break,$put]){
+    $raw=$save();$break();
     try{
         $unreadable=$queued->fresh();
         $row=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::row($unreadable,$held,true);
@@ -84,7 +86,7 @@ foreach(['policy','funding'] as $field){
         $steps=Paymenter\Extensions\Servers\Domains\Staff\Holdings\DomainHistory::steps($held,[$unreadable]);
         $check(count($steps)===1,'Unreadable '.$field.' still produces an Activity step');
     }catch(Illuminate\Contracts\Encryption\DecryptException){$check(false,'Unreadable '.$field.' broke staff History and Activity');}
-    Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$queued->id)->update([$field=>$raw]);
+    $put($raw);
 }
 // A confirmed independent readback completes a DS change; an empty one names the final deletion.
 foreach(['ds_add','ds_delete'] as $action){

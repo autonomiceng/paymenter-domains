@@ -20,7 +20,7 @@ use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation,Tld};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence,UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, InvoiceMoney, NativeServiceRefusal, OwnedDomains, PayCheck, PricingRule, Refunds, Reminders, RuntimePorts, RuntimeSchema, RuntimeWork, UnpaidHoldSetting, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionRetirement, NativeServiceRefusal, OwnedDomains, PayCheck, PricingRule, Refunds, Reminders, RuntimePorts, RuntimeSchema, RuntimeWork, UnpaidHoldSetting, WriteHeld};
 
 require dirname(__DIR__).'/Domains/routes/web.php';app('router')->getRoutes()->refreshNameLookups();
 if(class_exists(RuntimeSchema::class)){RuntimeSchema::install();}
@@ -160,7 +160,7 @@ same('cancelled',Invoice::whereKey($small->invoice_id)->value('status'),'Paying 
 
 // Funding is encrypted, so 100 settled orders cannot be skipped in SQL: the cursor still reaches an order behind them, then wraps for a new payment on an old one.
 // Each settled order is its own closed checkout: domain, service, invoice line and sealed record, with its late payment already credited.
-$refunds=app(Refunds::class);$account=Account::where('server_id',$serverId)->sole();$tick();$seal=static fn(array $v):string=>Illuminate\Support\Facades\Crypt::encryptString(json_encode($v));
+$refunds=app(Refunds::class);$account=Account::where('server_id',$serverId)->sole();$tick();
 $raw=static fn(string $table,$id):array=>(array)DB::table($table)->find($id);$lateOp=$late->fresh();$creditId=(int)Credit::where('user_id',$user->id)->where('currency_code','USD')->value('id');
 $copy=['domains_domains'=>$raw('domains_domains',$late->domain_id),'services'=>$raw('services',$late->service_id),'invoices'=>$raw('invoices',$late->invoice_id),'invoice_items'=>$raw('invoice_items',$late->invoice_item_id),'domains_operations'=>$raw('domains_operations',$late->id)];
 $properties=DB::table('properties')->where('model_type',(new Service)->getMorphClass())->where('model_id',$late->service_id)->orderBy('id')->get()->map(static fn($p)=>array_diff_key((array)$p,['id'=>1]));
@@ -184,12 +184,12 @@ for($i=1;$i<=110;$i++){
     foreach($notes as $note){$batch['adjustment_notes'][]=[...$note,'invoice_id'=>$invoiceId,'number'=>null];}
     $batch['invoice_transactions'][]=['id'=>$paidId,'invoice_id'=>$invoiceId,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','transaction_id'=>null,'is_credit_transaction'=>false];
     $batch['invoice_transactions'][]=['id'=>$paidId+1,'invoice_id'=>$invoiceId,'amount'=>'-1.00','fee'=>'0.00','status'=>'succeeded',
-        'transaction_id'=>InvoiceMoney::transferKey($opId,'late:0',$creditId,[$paidId=>100]),'is_credit_transaction'=>true];
+        'transaction_id'=>MoneyFacts::creditKey($opId,'late:0',$creditId,[$paidId=>100]),'is_credit_transaction'=>true];
     $key='invoice-item:'.$itemId;
     $copiedOperation->policy=[...$policy,CheckoutEvidence::DIGEST=>CheckoutEvidence::digest($copiedHolding,$checkout)];
     $batch['domains_operations'][]=[...$copy['domains_operations'],'id'=>$opId,'operation_key'=>$key,'domain_id'=>$domainId,'service_id'=>$serviceId,'invoice_id'=>$invoiceId,'invoice_item_id'=>$itemId,
         'policy'=>$copiedOperation->getAttributes()['policy'],
-        'funding'=>$seal(['late_credits'=>[['payments'=>[['id'=>$paidId,'amount_minor'=>100]],'amount'=>'1.00','currency'=>'USD','to'=>'account_credit','credit_id'=>$creditId,'at'=>'2026-10-21T10:00:00+00:00']]])];
+        'funding'=>MoneyFacts::storedForm(MoneyFacts::returned(null,[MoneyFacts::credit($creditId,[$paidId=>100],'2026-10-21T10:00:00+00:00')]))];
 }
 foreach($batch as $table=>$rows){foreach(array_chunk($rows,50) as $chunk){DB::table($table)->insert($chunk);}}
 DB::transaction(static function () use ($settled,$clock): void {

@@ -118,7 +118,7 @@ final class RefundProof
             || $op->authority_generation < 1 || $op->authority_generation !== $d->authority_generation
             || $op->provider_order_id !== null || $op->confirmed_expires_at !== null || (!$purchase && Operations::worker($op) !== null)
             || array_diff(array_keys($c), ['estimated', 'currency', 'unit'])
-            || array_diff(array_keys($f), ['refund_authorization', 'refund', 'waiver_note', 'waiver_minor', 'dispute_holds', 'released', 'financial_adjustments', ...($lateCredits ? ['late_credits'] : [])])
+            || array_diff(array_keys($f), ['refund', 'dispute_holds', 'released', 'financial_adjustments', ...($lateCredits ? ['late_credits'] : [])])
             || array_key_exists('dispatch_attempted_at', $policy)) { throw new \DomainException('Refund lacks definitely-unsent proof.'); }
         if (in_array($op->action, ['register', 'transfer'], true) && ($d->provider_domain_id !== null || $d->provider_expires_at !== null
             || !in_array($d->status, [...($op->action === 'transfer' ? ['transfer_pending', 'transfer_rejected'] : ['registration_pending', 'registration_rejected']), ...($closed ? ['cancelled'] : [])], true))) { throw new OperationRefused(OperationFailure::ProviderEvidence); }

@@ -9,7 +9,7 @@ use App\Models\{Product, Server, Service, User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation};
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, OperationEvent, Operations, StepKey};
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionAttempt, AcquisitionResult, OperationAttempts, OperationSchema, OperationWriter, PurchaseSendState, OperationEvent, Operations, StepKey, Transition};
 
 /** Local contact-only recovery. Never sends, refunds, releases a name or reinterprets a provider result. */
 final class ContactRecovery
@@ -182,13 +182,14 @@ final class ContactRecovery
         });
     }
 
-    /** Internal refund disposition, after the financial service's locked proof and permission checks: the held request closes with its refund authorization. */
-    public static function financialDisposition(Operation $op, array $funding): void
+    /** Internal refund disposition, after the financial service's locked proof and permission checks: the held request closes with its close authority. */
+    public static function financialDisposition(Operation $op, array $authority, \DateTimeImmutable $now): void
     {
-        if (DB::transactionLevel() !== 1 || $op->state !== 'held' || !isset($funding['refund_authorization'])) {
+        if (DB::transactionLevel() !== 1 || $op->state !== 'held'
+            || OperationWriter::at($now)->recordCloseAuthority((int) $op->id, $authority) !== Transition::Applied) {
             throw new \DomainException('Invalid financial disposition.');
         }
-        ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'refund_approved', 'funding' => $funding]));
+        ContactSetup::recoveryWrite(static fn () => Operations::apply($op, OperationEvent::Close, ['safe_code' => 'refund_approved']));
     }
 
     private static function lock(Operation $hint, ?InvoiceFunding $funding = null): array

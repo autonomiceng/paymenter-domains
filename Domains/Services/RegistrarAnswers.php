@@ -343,17 +343,17 @@ final class RegistrarAnswers
             $policy = $op->action === 'renew' ? [...$op->policy, 'enom_answer' => $answer] : ($op->policy ?? []);
             if($transfer){$policy['reconciliation']['staff_alert']=false;$policy['reconciliation']['reason']=TransferRejections::CODE;}
             if($outcome==='accepted'){$policy['renewal_polls']=0;$policy['reconciliation']['polls']=0;}
-            $funding = [];
             if (($op->action === 'renew' || $op->funding_basis === 'complimentary') && ($transfer || $outcome === 'not_processed')
-                && ($prior === null || !isset($op->receiptFunding()['refund_authorization']))) {
+                && ($prior === null || $op->closeAuthority(true) === null)) {
                 $reason = $transfer ? TransferRejections::CODE : self::notProcessedReason($op);
-                $funding = ['funding' => [...($op->funding ?? []), 'refund_authorization' => [
-                    'actor_id' => $review->actorId, 'reason' => $reason, 'at' => $now->format(DATE_ATOM),
-                    'operation_key' => $op->operation_key, 'generation' => $op->authority_generation]]];
+                if (OperationWriter::at($now)->recordCloseAuthority((int) $op->id, ['actor_id' => $review->actorId, 'reason' => $reason,
+                    'operation_key' => $op->operation_key, 'generation' => $op->authority_generation]) !== Transition::Applied) {
+                    throw new \DomainException(StaffOperationReview::CHANGED);
+                }
             }
             self::$writing=[$op->id,$answer];
             try{
-                $changes = ['policy'=>$policy, ...$funding,
+                $changes = ['policy'=>$policy,
                 ...($transfer?['safe_code'=>TransferRejections::CODE,'completed_at'=>$op->completed_at ?? $now]:[]),
                 // The order number stays in the attempt and the answer; the request no longer claims an order, so the existing refund path applies.
                 ...($credit?['provider_order_id'=>null]:[]),

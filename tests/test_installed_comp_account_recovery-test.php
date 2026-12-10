@@ -114,7 +114,7 @@ $check('complimentary missing-code transfer closes exactly at its cutoff without
     same($closed->domain->domain,$closed->domain->reservation_name,'Closure retains the name reservation');
     same($before,$money(),'Timeout changes no invoice, transaction or credit');
     same('paid',Invoice::findOrFail($closed->invoice_id)->status,'Zero receipt stays Paid');
-    expect(!isset($closed->funding['refund']),'No invented refund audit');
+    same(null,MoneyFacts::returnOf($closed),'No invented refund audit');
     same(0,DB::table('domains_obligation_alerts')->where('operation_id',$closed->id)->whereNull('resolved_at')->where('code','refund_repair')->count(),'No nonexistent payment repair');
     $terminal=$closed->getRawOriginal();
     same(null,$transfers->expireMissingCode($closed->id),'Repeated timeout adds no credit');
@@ -157,7 +157,7 @@ $check('ordinary paid transfer timeout still adds its exact account credit once'
     $transfers->paymentAccepted($paid->id);$clock->instant=$now->modify('+30 days');
     same(['amount'=>$paid->amount,'currency'=>'USD'],$transfers->expireMissingCode($paid->id),'Paid timeout returns the actual paid amount');
     same('cancelled',Service::findOrFail($paid->service_id)->status,'Paid timeout still cancels its native service');
-    same('transfer_code_timeout',$paid->fresh()->funding['refund']['reason'],'Paid credit retains its timeout audit');
+    same('transfer_code_timeout',MoneyFacts::returnOf($paid->fresh())['reason'],'Paid credit retains its timeout audit');
     same(1,Credit::count(),'Only the paid transfer receives account credit');
     same(Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($paid->amount),Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor((string)Credit::sole()->amount),'Credit equals the paid transfer line');
     $closed=$money();same(null,$transfers->expireMissingCode($paid->id),'Paid timeout cannot credit twice');

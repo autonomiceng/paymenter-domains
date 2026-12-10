@@ -31,7 +31,7 @@ $peer=$new('ledger-returned-placeholder.com');
 DB::table('domains_operations')->where('id',$peer->id)->update(['invoice_id'=>$kept->invoice_id]);$peer->refresh();
 $payment=InvoiceTransaction::where('invoice_id',$kept->invoice_id)->sole();
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'5.00']);
-$peer->update(['state'=>'rejected']);MoneyFacts::authorize($peer,'customer_cancelled');
+$peer->update(['state'=>'rejected']);MoneyFacts::authorize($peer,(int)$staff->id,'customer_cancelled');
 MoneyFacts::retain($peer,MoneyFacts::card([],[(int)$payment->id=>300],300,$creditId=MoneyFacts::creditOf($peer)),[(int)$payment->id=>300]);
 $record=InvoiceMoney::project((int)$peer->invoice_id);
 same([200,false],[$record['pool'],$record['settled']],'Kept peer retains its share of the invoice');

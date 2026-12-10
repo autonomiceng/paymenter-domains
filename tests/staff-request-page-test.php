@@ -34,7 +34,7 @@ same(['Cancelled','gray'],array_slice(array_values(Labels::requestStatus(new Ope
 $manageRow=static function(array $fill) use ($doneOp): Operation {
     $op=$doneOp->fresh()->replicate();
     $op->forceFill(['operation_key'=>'manage-fixture-'.bin2hex(random_bytes(6)),'action'=>'contacts','funding_basis'=>'non_billable_management','invoice_id'=>null,'invoice_item_id'=>null,
-        'amount'=>'0.00','provider_order_id'=>null,'confirmed_expires_at'=>null,'completed_at'=>null,'funding'=>[],'policy'=>['management'=>['action'=>'contacts']],'state'=>'held','safe_code'=>'management_unconfirmed',...$fill])->save();
+        'amount'=>'0.00','provider_order_id'=>null,'confirmed_expires_at'=>null,'completed_at'=>null,...MoneyFacts::blank(),'policy'=>['management'=>['action'=>'contacts']],'state'=>'held','safe_code'=>'management_unconfirmed',...$fill])->save();
     return $op;
 };
 $dropRows=static function(Operation ...$ops): void {
@@ -189,7 +189,7 @@ $manager->role->update(['permissions'=>[...$manager->role->permissions,Staff::CO
 $policy=['staff_actions'=>[['key'=>'k1','action'=>'hold','phase'=>'completed','actor_id'=>1,'actor_name'=>'Ada Admin','reason'=>'Customer asked to wait','at'=>'2026-10-21T09:00:00+00:00'],
     ['key'=>'k2','action'=>'refund','phase'=>'completed','actor_id'=>1,'reason'=>'Customer cancelled','at'=>'2026-10-21T10:00:00+00:00'],['broken']]];
 restoreAcquisitionFixture([...$longOp->fresh()->getRawOriginal(),'state'=>'rejected','funding_basis'=>'paid_invoice','safe_code'=>'terminal_unsent']);
-Operation::find($longOp->id)->forceFill(['policy'=>$policy,'funding'=>['refund'=>['to'=>'account_credit']]])->saveQuietly();
+Operation::find($longOp->id)->forceFill(['policy'=>$policy,...MoneyFacts::returned(MoneyFacts::marker())])->saveQuietly();
 $rows=StaffReviewHistory::rows(Operation::find($longOp->id));
 same(['Put on hold','Cancelled','Staff action'],array_column($rows,'event'),'History event names');
 same(['Ada Admin','Staff'],[$rows[0]['by'],$rows[1]['by']],'By shows the stored name, else Staff');
@@ -211,8 +211,8 @@ $returnGateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synt
 $returnInvoice=new App\Models\Invoice(['user_id'=>$manager->id,'currency_code'=>'USD','status'=>'paid']);$returnInvoice->send_create_email=false;$returnInvoice->save();
 $returnPayment=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$returnInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$returnGateway->id,'transaction_id'=>'synthetic_staff_return']);
 foreach(['review'=>'Refund needs a check','pending'=>'Refund processing','refunded'=>'Refunded'] as $result=>$title){
-    $row=Operation::find($longOp->id);$row->forceFill(['invoice_id'=>$returnInvoice->id,'funding'=>[
-        'refund'=>['amount'=>'1.00','to'=>'original_payment','bridge_minor'=>0,'payments'=>[['id'=>$returnPayment,'amount_minor'=>100]],'allocations'=>[['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']]]]])->saveQuietly();
+    $row=Operation::find($longOp->id);$row->forceFill(['invoice_id'=>$returnInvoice->id,...MoneyFacts::returned(MoneyFacts::card([['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,
+        'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']],[$returnPayment=>100]))])->saveQuietly();
     MoneyReceiptGateway::$returns['staff-return']=['state'=>$result,...['key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>null,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id]];
     if($result==='refunded'){MoneyReceiptGateway::complete($returnInvoice,'staff-return');}
     $facts=RequestFacts::for($row);same($title,$facts['refund'],'Staff keeps the gateway return title');
@@ -224,16 +224,17 @@ same(0,StaffPageReceiptGateway::$locks,'Staff request return facts never enter t
 same('Refund approved',Labels::reason('refund_approved'),'A card refund reads as a refund, not Credit approved');
 // Review: the header names the destination. Credit returns read Credit approved; only a card refund reads Refund approved.
 DB::table('domains_operations')->where('id',$longOp->id)->update(['safe_code'=>'refund_approved']);
-$approved=static function(array $funding)use($longOp):string{$row=Operation::find($longOp->id);$row->forceFill(['funding'=>$funding])->saveQuietly();return Labels::requestStatus(Operation::find($longOp->id))['reason'];};
+$approved=static function(array $money)use($longOp):string{$row=Operation::find($longOp->id);$row->forceFill($money)->saveQuietly();return Labels::requestStatus(Operation::find($longOp->id))['reason'];};
 $cardReturn=static function(string $state)use($returnPayment,$returnGateway,$returnInvoice):array{
     DB::table('invoice_transactions')->where('invoice_id',$returnInvoice->id)->where('id','!=',$returnPayment)->delete();
     DB::table('invoice_transactions')->where('id',$returnPayment)->update(['refunded_amount'=>'0.00']);
     MoneyReceiptGateway::$returns['staff-return']=['state'=>'pending','key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>null,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id];
     if($state==='credited'){MoneyReceiptGateway::credit($returnInvoice,'staff-return');}
     if($state==='refunded'){MoneyReceiptGateway::complete($returnInvoice,'staff-return');}
-    return ['refund'=>['amount'=>'1.00','to'=>'original_payment','bridge_minor'=>0,'payments'=>[['id'=>$returnPayment,'amount_minor'=>100]],'allocations'=>[['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_staff_return']]]];};
+    return MoneyFacts::returned(MoneyFacts::card([['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,
+        'receipt'=>'synthetic_staff_return']],[$returnPayment=>100]));};
 same(['Credit approved','Credit approved','Refund approved','Refund approved'],
-    [$approved(['refund'=>['to'=>'account_credit']]),$approved($cardReturn('credited')),$approved($cardReturn('refunded')),$approved($cardReturn('pending'))],
+    [$approved(MoneyFacts::returned(MoneyFacts::marker())),$approved($cardReturn('credited')),$approved($cardReturn('refunded')),$approved($cardReturn('pending'))],
     'Credit returns read Credit approved; card refunds, done or processing, read Refund approved');
 
 // A change that never reached the registrar has no button, so its notice gives the first pause: no matching account, Orders off, then management.

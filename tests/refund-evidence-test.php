@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
 use Paymenter\Extensions\Servers\Domains\Services\{HoldingLocks, PricingRule, RefundProof, Refunds, RegistrationRefusals};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts, OperationWriter, Transition};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{RefundCandidates, RefundPayment};
 $refunds=new Refunds($clock); $staff=commerceUser();
 $role=Role::create(['name'=>'Refund evidence','permissions'=>['admin.domains.manage','admin.invoices.update']]); $staff->update(['role_id'=>$role->id]);
@@ -19,7 +20,7 @@ $prove=static function($row) { return DB::transaction(static function()use($row)
 same($op->amount,$prove($op)['amount'],'Positive exact native line before refusal matrix');
 $cases=[];
 foreach (['actual','execution','refund','order_candidates'] as $key) { $cases['cost '.$key]=static fn($row)=>$row->update(['cost'=>[...($row->cost??[]),$key=>null]]); }
-foreach (['unknown'=>'unknown-record','refund'=>'return-cleared','refund_authorization'=>'authorization-cleared'] as $key=>$fault) { $cases['funding '.$key]=static fn($row)=>$row->update(MoneyFacts::changes($row,$fault)); }
+foreach (['unknown'=>'unknown-record','refund'=>'return-cleared'] as $key=>$fault) { $cases['funding '.$key]=static fn($row)=>$row->update(MoneyFacts::changes($row,$fault)); }
 $cases['policy null dispatch']=static fn($row)=>$row->update(['policy'=>[...$row->policy,'dispatch_attempted_at'=>null]]);
 $cases['provider order']=static fn($row)=>$row->update(['provider_order_id'=>'9003']);
 foreach(['pending','uncertain','succeeded','queued'] as $stateName){ $cases['state '.$stateName]=static fn($row)=>$row->update(['state'=>$stateName]); }
@@ -47,6 +48,18 @@ foreach($cases as $label=>$mutate){
 DB::table('domains_operations')->where('id',$op->id)->update($raw); DB::table('invoices')->where('id',$op->invoice_id)->update($iraw);
 DB::table('invoice_items')->where('id',$op->invoice_item_id)->update($itemraw); DB::table('services')->where('id',$op->service_id)->update($sraw);
 same($op->amount,$prove($op->fresh())['amount'],'Restored positive control after matrix');
+$authorized=$new(placeholderComFixtureName('refund-authorized-placeholder.com')); $authorized->update(['state'=>'held','safe_code'=>'staff_review']); MoneyFacts::authorize($authorized,(int)$staff->id,'customer_cancelled'); // Already closed once.
+$before=$authorized->fresh()->getRawOriginal(); $credit=Credit::sum('amount'); commerceReject(fn()=>$refunds->refundHeld($staff,$authorized->id,'customer_cancelled'));
+same($before,$authorized->fresh()->getRawOriginal(),'No disposition from close authority'); same($credit,Credit::sum('amount'),'No credit from close authority');
+// The close authority and the waiver link are recorded once, so the money record snapshots need not compare them.
+$closeRow=static fn()=>OperationAttempts::evidence((int)$authorized->id,null,OperationWriter::CLOSE_AUTHORITY);
+$closed=$closeRow(); same('customer_cancelled',$closed['evidence']['reason'],'The close authority is recorded');
+same(Transition::Stale,DB::transaction(static fn()=>OperationWriter::at(new DateTimeImmutable('+1 day'))->recordCloseAuthority((int)$authorized->id,['actor_id'=>(int)$staff->id,'reason'=>'authority_changed'])),'A second close authority writes nothing');
+same($closed,$closeRow(),'The first close authority row is unchanged');
+expect(operationWrite($authorized->fresh(),['waiver_note_id'=>900001]),'The waiver link is set once');
+try { operationWrite($authorized->fresh(),['waiver_note_id'=>900002]); expect(false,'A set waiver link cannot change'); }
+catch (DomainException $e) { same('Claim funding evidence is frozen.',$e->getMessage(),'A set waiver link is frozen'); }
+same(900001,$authorized->fresh()->waiver_note_id,'The first waiver link stays');
 $refunds->refundHeld($staff,$op->id,'customer_cancelled');
 // Completed preseal local worker, normalized by the existing encoder, authorizes automatic retry credit.
 $local=$new(placeholderComFixtureName('refund-local-worker-placeholder.com')); [$claimed]=$claims->claim($local->id); $claims->finish($claimed);
