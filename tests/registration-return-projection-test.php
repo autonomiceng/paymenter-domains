@@ -95,8 +95,8 @@ foreach(['split','returned','credited',null] as $index=>$expected){
         else{config(['domains.support_url'=>'https://support.example.test/domains']);$supportOnly=view('domains::partials.owner-renew',['domain'=>$dto,'summary'=>null,'support'=>'https://support.example.test/domains'])->render();expect(str_contains($supportOnly,'Contact support'),'Support-only rejected registration remains visible');config(['domains.support_url'=>null]);}
     }
     if(in_array($expected,['split','returned'],true)){
-        // A return field no reader accepts, and a bridge credit row unlike its shares.
-        $faults=['unreadable'=>['unreadable'],...($bridge>0?['unbalanced bridge'=>['return-amount',$bridge+1]]:[])];
+        // A return field no reader accepts; credit rows unlike their shares are covered by money-invariant-test.php.
+        $faults=['unreadable'=>['unreadable']];
         $raw=MoneyFacts::stored($saved);
         foreach($faults as $kind=>$fault){MoneyFacts::restore($saved,$raw);MoneyFacts::forge($saved,...$fault);
             $reviewed($saved,$action.':'.$index.': pending '.$kind);
