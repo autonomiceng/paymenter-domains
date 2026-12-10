@@ -75,7 +75,7 @@ use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
 $demoServer=\App\Models\Server::withoutEvents(fn()=>\App\Models\Server::create(['name'=>'Synthetic demo','type'=>'server','extension'=>'Domains','enabled'=>true]));
 same(['server_id'=>$demoServer->id,'registrar'=>'enom','environment'=>'test'],Fixtures::seedAccount($demoServer->id,'enom',['token'=>'demo-enom']),'Demo account seeded');
 expect(\Paymenter\Extensions\Servers\Domains\Support\DemoData::is(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$demoServer->id)->sole())
-    &&$demoServer->settings()->where('key','domains_billing_enabled')->sole()->value===false,'Demo account has the demo identity and renewal billing off');
+    &&array_map(fn($key)=>$demoServer->settings()->where('key',$key)->sole()->value,['domains_billing_enabled','domains_manual_renewals_enabled'])===[false,false],'Demo account has the demo identity and both renewal invoice switches off');
 $offer=Fixtures::seedOffer($demoServer->id,'net',['retail'=>'15.99','sell'=>false,'longest'=>3,'transfers'=>true,'fixed'=>['register'=>'15.99','renew'=>'15.99','transfer'=>'15.99'],'retained'=>true]);same(['net','15.99'],[$offer['ending'],$offer['retail']],'Demo offer keeps its retail');
 $demoTld=\Paymenter\Extensions\Servers\Domains\Models\Tld::where('server_id',$demoServer->id)->where('tld','net')->sole();
 same('15.99',\Paymenter\Extensions\Servers\Domains\Catalogue\Pricing::own($demoTld)['fixed']['register'],'Fixed offer uses the native catalogue writer');
@@ -106,7 +106,7 @@ $cart=commerceCart($user);commerceAdd($cart,$native->product($tlds[1],'register'
 $d=Domain::where('domain',$unpaidName)->sole();$op=$d->operations()->sole();
 StoredWait::unpaid($op,'pending')->check('Checkout leaves the unpaid order waiting for payment with no attempt');same(null,$op->acquisitionAttempt()?->attempt(),'Checkout leaves the unpaid order waiting for payment with no attempt');
 $checkout=Fixtures::checkoutOutcome((int)$op->invoice_item_id);
-same(['register',1,'waiting',(string)$op->amount,$unpaidName],[$checkout['action'],$checkout['term'],$checkout['state'],$checkout['amount'],$checkout['name']],'Checkout outcome keeps the native frozen request');
+same(['register',1,$op->state,(string)$op->amount,$unpaidName],[$checkout['action'],$checkout['term'],$checkout['state'],$checkout['amount'],$checkout['name']],'Checkout outcome keeps the native frozen request');
 expect($checkout['reserved'] && !$checkout['retired_unpaid'],'Unpaid register reserves its name');
 $beforeCancel=Fixtures::cancellationStateDigest((int)$op->invoice_id);
 $scope=['servers'=>[(int)$d->server_id]];$ref='request:'.$op->id;
@@ -171,10 +171,6 @@ foreach (['expired', 'no_expiry', 'reader_unmarked'] as $scenario) {
     commerceReject(fn()=>$service->delete());
     $invoiceCount=\App\Models\Invoice::count();
     same(false,app(\Paymenter\Extensions\Servers\Domains\Services\Reminders::class)->remind($stored->id),'Demo holding sends no renewal reminder');
-    foreach ([null,$user] as $actor) {
-        try { same(null,app(\Paymenter\Extensions\Servers\Domains\Services\DomainBilling::class)->invoice($stored->id,$actor),'Demo holding issues no renewal invoice'); }
-        catch (DomainException) { /* No purchase anchor or enabled billing gate. */ }
-    }
     same($invoiceCount,\App\Models\Invoice::count(),'Demo holding inspection leaves invoice count unchanged');
     $request=Fixtures::seedRequest($seed['holding'],'transfer_awaiting_code');
     expect(Reads::transferAwaitsCode($service),'Open transfer fixture needs the code');

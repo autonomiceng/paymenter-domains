@@ -45,10 +45,13 @@ $observe=static function(bool $observe)use($artisan,$op):array{
     return [$code,json_decode(trim($artisan->output()),true,16,JSON_THROW_ON_ERROR)['status']];
 };
 same([0,'paused'],$observe(true),'Observe accepts unpaid work');
-$db::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued']);
-same([1,'scheduler_work'],$observe(false),'Pause first distinguishes scheduled work');
-same([1,'refused'],$observe(true),'Observe cannot report a running request as paused');
-$db::table('domains_operations')->where('id',$op->id)->update(['state'=>'waiting']);
+$db::beginTransaction();
+try {
+    $db::table('domains_operations')->where('id',$op->id)->update(['state'=>'queued']);
+    same([1,'scheduler_work'],$observe(false),'Pause first distinguishes scheduled work');
+    same([1,'refused'],$observe(true),'Observe cannot report a running request as paused');
+} finally { $db::rollBack(); }
+StoredWait::unpaid($op, 'pending')->check('Restored unpaid work waits for payment again');
 same([0,'paused'],$observe(true),'Restored unpaid work is paused again');
 $db::table('domains_runtime_turns')->insert(['producer'=>'retired-fixture','server_id'=>99999]);
 $artisan->call('domains:test-proof',['server'=>(int)$op->server_id,'--observe'=>true]);
@@ -72,16 +75,19 @@ foreach ([[StepKey::renew(), '-25 seconds'], [StepKey::renew(), '+25 seconds'], 
         same($key->type==='renew'?[0,'paused']:[1,'refused'],$observe(true),'Released renewal is unsent; management still may have sent');
     } finally { $db::rollBack(); }
 }
-foreach (['paid','cancelled'] as $status) {
-    $db::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$status]);
-    same([1,'refused'],$observe(true),'Waiting request requires a pending invoice');
-}
-$db::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'pending']);
-$db::table('domains_operations')->where('id',$op->id)->update(['state'=>'held','safe_code'=>'staff_review_required']);
-same([0,'paused'],$observe(true),'Unsent staff hold can pause independently of payment wait');
-$db::table('domains_operations')->where('id',$op->id)->update(['retry_lane'=>'balance_wait']);
-same([1,'scheduler_work'],$observe(true),'A scheduled retry is not a deliberate staff hold');
-$db::table('domains_operations')->where('id',$op->id)->update(['state'=>'waiting','safe_code'=>null,'retry_lane'=>null]);
+$db::beginTransaction();
+try {
+    foreach (['paid','cancelled'] as $status) {
+        $db::table('invoices')->where('id',$op->invoice_id)->update(['status'=>$status]);
+        same([1,'refused'],$observe(true),'Waiting request requires a pending invoice');
+    }
+    $db::table('invoices')->where('id',$op->invoice_id)->update(['status'=>'pending']);
+    $db::table('domains_operations')->where('id',$op->id)->update(['state'=>'held','safe_code'=>'staff_review_required']);
+    same([0,'paused'],$observe(true),'Unsent staff hold can pause independently of payment wait');
+    $db::table('domains_operations')->where('id',$op->id)->update(['retry_lane'=>'balance_wait']);
+    same([1,'scheduler_work'],$observe(true),'A scheduled retry is not a deliberate staff hold');
+} finally { $db::rollBack(); }
+StoredWait::unpaid($op, 'pending')->check('The unpaid renewal waits for payment again before sealing');
 sealRenewal($op);
 same([1, false, false, true], $proof(), 'A sealed renewal attempt keeps the site from pausing and the proof names the fix');
 $nativeSuccessful = true;

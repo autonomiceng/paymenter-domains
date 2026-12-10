@@ -8,7 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationEvent, Operations, OperationSchema};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, Facts, FactsObserved, FeedObserved, Intent, Pricing, Query, OfferState, TermSupport};
 use Paymenter\Extensions\Servers\Domains\Contracts\{AccountVerifier, Clock};
 use Paymenter\Extensions\Servers\Domains\Data\{AccountBinding, CostUnit, Environment, Money, NameserverEvidence};
@@ -42,8 +42,8 @@ final class ConsumerFixtures
         'transfer_pending' => ['transfer_pending', 90], 'review_expiry' => ['needs_review', 90],
         'expired_status' => ['expired', 90], 'cancelled' => ['cancelled', 90],
     ];
-    /** Request scenario => [state, safe code]. These states have no real transition from a fixture. */
-    private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified'], 'transfer_awaiting_code' => ['waiting', \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::CODE_WAIT]];
+    /** Request scenario => [state, safe code]. These states have no real transition from a fixture; a wait enters through the operation writer. */
+    private const REQUESTS = ['held' => ['held', 'configuration_unavailable'], 'uncertain' => ['uncertain', 'unverified'], 'transfer_awaiting_code' => [OperationEvent::Wait, Operations::CODE_WAIT]];
     private const TERMINAL = ['succeeded', 'rejected'];
 
     /**
@@ -350,7 +350,7 @@ final class ConsumerFixtures
             'nameservers_refused' => ['nameservers', 'rejected', 'management_provider_refused'],
             'nameservers_retired' => ['nameservers', 'rejected', 'management_retired'],
             'nameservers_failed' => ['nameservers', 'rejected', 'management_preparation_failed'],
-            'renewal_waiting' => ['renew', 'waiting', null], 'transfer_with_code' => ['transfer', 'waiting', null],
+            'renewal_waiting' => ['renew', OperationEvent::Wait, null], 'transfer_with_code' => ['transfer', OperationEvent::Wait, null],
             default => null,
         };
         if ($notice !== null || $scenario === 'transfer_awaiting_code') { self::requireSyntheticRun(); }
@@ -376,16 +376,18 @@ final class ConsumerFixtures
                 $policy['price'] = ['annual_gross' => (string) $line->price];
                 $policy['calendar'] = ['expiry' => $domain->provider_expires_at->format('Y-m-d'), 'due' => $line->invoice->due_at->format('Y-m-d')];
             }
+            $queued = in_array($state, self::TERMINAL, true) || $state === OperationEvent::Wait;
             $op = Operation::create(\operationRow([
                 'domain_id' => $domain->id, 'service_id' => $domain->service_id, 'server_id' => $domain->server_id,
                 'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint,
                 'authority_generation' => $domain->authority_generation, 'operation_key' => $key, 'action' => $action, 'term' => 1,
-                'state' => in_array($state, self::TERMINAL, true) ? 'queued' : $state, 'safe_code' => in_array($state, self::TERMINAL, true) ? null : $code, 'policy' => $policy,
+                'state' => $queued ? 'queued' : $state, 'safe_code' => $queued ? null : $code, 'policy' => $policy,
                 'payload' => $scenario === 'transfer_with_code' ? ['epp' => 'synthetic-transfer-code'] : [],
                 'funding_basis' => $line ? 'paid_invoice' : 'offline_demo',
                 'base_expires_at' => $action === 'renew' ? $domain->provider_expires_at : null,
                 'expected_expires_at' => $action === 'renew' ? $domain->provider_expires_at?->addYear() : null,
             ], $line));
+            if ($state === OperationEvent::Wait) { Operations::apply($op, OperationEvent::Wait, ['safe_code' => $code]); }
             if (in_array($state, self::TERMINAL, true)) {
                 $op->update(['state' => $state, 'safe_code' => $code, 'completed_at' => app(Clock::class)->now(),
                     'confirmed_expires_at' => $scenario === 'renewed' ? $domain->provider_expires_at?->addYear() : null]);
