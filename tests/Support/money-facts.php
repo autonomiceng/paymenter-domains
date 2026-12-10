@@ -137,8 +137,8 @@ final class MoneyFacts
             'decisions' => self::decisions($op)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all()];
     }
 
-    /** stored() with this instance's return field, so an unsaved copy compares as itself. */
-    public static function evidence(Operation $op): array { return ['return_to' => $op->return_to] + self::stored($op); }
+    /** stored() with this instance's return field, so an unsaved copy compares as itself; empty with no money facts. */
+    public static function evidence(Operation $op): array { return array_filter(['return_to' => $op->return_to] + self::stored($op)); }
 
     /** Put back what stored() saved; null clears every money fact of the operation. */
     public static function restore(Operation $op, ?array $stored): void
