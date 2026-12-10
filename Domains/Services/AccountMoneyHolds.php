@@ -9,6 +9,7 @@ use Paymenter\Extensions\Servers\Domains\Money\StripeGateway;
 final class AccountMoneyHolds
 {
     private const PREFIX='domains_dispute_release:';
+    public const CUSTOMER_UNAVAILABLE="We couldn't check your account. Try again later or open a ticket.";
     public const UNAVAILABLE='Card dispute checks are unavailable. Update the paired payment and domain extensions.';
     public static function key(string $dispute): string { return hash('sha256',$dispute); }
 
@@ -47,7 +48,10 @@ final class AccountMoneyHolds
 
     public static function refusal(array $hold): string
     {
-        return 'Your account is on hold. '.self::cause($hold).($hold['bill_invoice_id']!==null?' Pay the unpaid invoice or contact support.':' Contact support.');
+        $invoice=self::invoiceName($hold['invoice_id']);
+        if($hold['state']==='open'){return 'Your account is on hold. Your bank is disputing the payment on '.$invoice.'. Open a ticket.';}
+        return 'Your account is on hold. The payment on '.$invoice.' was reversed due to a dispute by your bank.'
+            .($hold['bill_invoice_id']!==null?' Pay '.self::invoiceName($hold['bill_invoice_id']).' or open a ticket.':' Open a ticket.');
     }
 
     public static function released(User $owner,string $dispute): ?array

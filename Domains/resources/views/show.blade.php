@@ -52,7 +52,7 @@
         return ($section['family']['state'] ?? null) === 'unknown'
             && empty($section['family']['read_failed']) && empty($section['actions']) && empty($section['current'])
             && empty($section['inventory']) && empty($section['caa']) && ($section['records'] ?? null) === null
-            && empty($section['progress']) && empty($section['off']);
+            && empty($section['progress']) && empty($section['off']) && empty($section['transferHeld']);
     });
     $dns = array_intersect($settings, ['nameservers', 'dns', 'ds', 'srv', 'glue']);
     $ownership = array_diff($settings, $dns);
@@ -83,6 +83,9 @@
 @if ($readAt)<p class="domains-hint">Checked @include('domains::partials.moment', ['at' => $readAt, 'dateOnly' => true, 'suffix' => '.'])</p>@endif
 @endif
 </x-slot:head>
+@if ($title === 'Ownership and transfer' && ($transferHeld = collect($domain->management)->first(fn($section) => isset($section['transferHeld']))))
+<p id="transfer-hold" class="domains-hint">{{ $transferHeld['waiting'] }}</p>
+@endif
 @if ($title === 'Ownership and transfer' && $authCode)
 <x-domains::customer.rows>
 <x-domains::customer.row label="Auth code">

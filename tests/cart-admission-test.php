@@ -128,7 +128,7 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
             same($before,Order::count(),'Live dispute refuses every new order');
             if($state==='lost'){$page->assertDispatched('notify',fn($event,$params)=>$params[0]['type']==='error'
                 && str_contains($params[0]['message'],(string)($bill->number?:$bill->id))
-                && str_contains(strtolower($params[0]['message']),'pay') && str_contains(strtolower($params[0]['message']),'contact support'));}
+                && str_contains(strtolower($params[0]['message']),'pay') && str_contains(strtolower($params[0]['message']),'open a ticket'));}
         }
     }
     foreach(['won','closed'] as $state){

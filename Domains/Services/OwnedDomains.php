@@ -306,8 +306,9 @@ final readonly class OwnedDomains
         $progressBySetting=$forms?ManagementProgress::for($d):[];
         $unavailable=$forms && $d->status==='active' && $service?->status==='active'; $refused=null;
         if ($management && $forms) {
+            $transferHeld=[];
             $all=array_merge(...array_values(array_map(fn($section)=>array_keys($section['actions']),$management)));
-            try { $allowed=Runtime::management($d,$this->engine)?->available($d->service->user,$d,$this->ports->forDomain($d),$all,$refused)??[]; } catch (\Throwable) { $allowed=[]; }
+            try { $allowed=Runtime::management($d,$this->engine)?->available($d->service->user,$d,$this->ports->forDomain($d),$all,$refused,$transferHeld)??[]; } catch (\Throwable) { $allowed=[]; }
             // While one change runs the registrar takes no other (DomainManagement::available refuses with its id), so the rows
             // the registrar supports keep their values and say when they open.
             $busy=is_int($refused)?array_key_first(array_filter($progressBySetting,fn($row)=>$row['pending'])):null;
@@ -316,6 +317,7 @@ final readonly class OwnedDomains
                 $wanted=array_keys($section['actions']);
                 $section['actions']=array_intersect_key($section['actions'],array_flip($allowed));
                 if (DepartureChecks::suspected($d)&&($key==='ds'||in_array($key,DepartureChecks::REGISTRAR,true))) { $section['departurePaused']=true;continue; }
+                if (isset($transferHeld[$key])) { $section['transferHeld']=$transferHeld[$key]; $section['waiting']=$transferHeld[$key]['customer']; continue; }
                 if ($section['actions'] || isset($progressBySetting[ManagementProgress::setting($key)])) { continue; }
                 $supported=$caps!==null&&collect($wanted)->contains(fn($action)=>$caps->get(DomainManagement::capability($action))->support===Support::Supported);
                 if ($busyLabel!==null && $supported) { $section['waiting']='Opens when the '.$busyLabel.' change finishes.'; } else { unset($management[$key]); }

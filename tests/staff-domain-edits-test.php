@@ -102,4 +102,37 @@ foreach (['queued','completed'] as $race) {
     if($race==='queued'){$finish($first);}
 }
 
+// The live dispute must stop both owner and staff before any transfer-out request is queued.
+require_once __DIR__.'/Support/money-receipt.php';
+class ManagementDisputeGateway extends MoneyReceiptGateway {
+    public static array $holds=[];
+    public function accountDisputes(App\Models\User $user):array {return self::$holds;}
+}
+class_alias(ManagementDisputeGateway::class,'Paymenter\Extensions\Gateways\AeStripe\AeStripe');
+App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
+$originalInvoice=$d->operations()->where('action','register')->firstOrFail()->invoice_id;
+$hold=['invoice_id'=>(int)$originalInvoice,'dispute'=>'stripe:dispute:synthetic_management','amount_minor'=>100,'state'=>'open','bill_invoice_id'=>null];
+ManagementDisputeGateway::$holds=[$hold];
+$before=Operation::count();
+foreach([$user,$actor] as $who){
+    foreach(['lock'=>['locked'=>false],'auth_code_email'=>[]] as $action=>$payload){
+        try{$management->request($who,$d->id,$action,$payload,hash('sha256','dispute-'.$who->id.$action),$driver);expect(false,'Dispute must refuse '.$action);}
+        catch(DomainException $error){expect(str_contains($error->getMessage(),$who->id===$user->id?'Open a ticket':'Release hold'),'Refusal gives the actor a next step');}
+    }
+}
+same($before,Operation::count(),'Held transfer-out requests queue nothing');
+$op=$management->request($user,$d->id,'lock',['locked'=>true],hash('sha256','dispute-lock-on'),$driver);
+$finish($op);
+$managementPage=$owners->present($d->fresh());
+foreach(['lock','auth_code_email'] as $setting){
+    same([],$managementPage->management[$setting]['actions'],'Held transfer-out control is unavailable: '.$setting);
+    expect(str_contains($managementPage->management[$setting]['waiting']??'','Open a ticket'),'Held control gives a next step');
+}
+expect(isset($managementPage->management['nameservers']['actions']['nameservers']),'Other management remains available');
+$view()->assertSee('Release hold in Billing');
+$actor->role->update(['permissions'=>[...$actor->role->permissions,StaffOperationReview::permission('release')]]);
+\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::release($actor,(int)$user->id,hash('sha256',$hold['dispute']));
+$allowed=$management->available($user,$d->fresh(),$driver,['lock','auth_code_email','nameservers']);
+same(['lock','auth_code_email','nameservers'],$allowed,'Staff release restores transfer-out actions without waiting for a scan');
+
 echo "Staff nameserver, lock and contact edits passed.\n";$nativeSuccessful=true;

@@ -39,7 +39,7 @@ final class AccountMoneyHoldActions
         return array_map(function($hold)use($customer): Action {
             $key=AccountMoneyHolds::key($hold['dispute']);
             return Action::make('release_money_hold_'.$key)->label('Release hold')->requiresConfirmation()->modalHeading('Release hold')
-                ->modalSubmitActionLabel('Release hold')->modalDescription('Releases the account hold. The dispute and any unpaid bill remain.')
+                ->modalSubmitActionLabel('Release hold')->modalDescription('The dispute and any unpaid bill remain.')
                 ->action(function()use($customer,$key):void {
                     try{AccountMoneyHolds::release(Auth::user(),$customer,$key);Notification::make()->success()->title('Hold released')->send();}
                     catch(\Throwable){Notification::make()->danger()->title("Couldn't release hold")->body('Reload the page and try again.')->send();}

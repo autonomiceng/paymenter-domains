@@ -254,7 +254,7 @@ class CartAdmission
     private function admit(Order $order): void
     {
         try { $holds=AccountMoneyHolds::open(\App\Models\User::findOrFail($order->user_id)); }
-        catch (\DomainException) { throw new \App\Exceptions\DisplayException('Account dispute checks could not be read. Contact support.'); }
+        catch (\DomainException) { throw new \App\Exceptions\DisplayException(AccountMoneyHolds::CUSTOMER_UNAVAILABLE); }
         if($holds){
             $hold=collect($holds)->first(fn($row)=>$row['bill_invoice_id']!==null)??$holds[0];
             throw new \App\Exceptions\DisplayException(AccountMoneyHolds::refusal($hold));
