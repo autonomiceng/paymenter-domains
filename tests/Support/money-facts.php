@@ -3,45 +3,38 @@
 declare(strict_types=1);
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Operations\Authority\{Operations, OperationEvent, OperationWriter};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{Operations, OperationEvent, OperationSchema, OperationWriter};
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, PricingRule};
 
 /**
- * The one place tests write and read an operation's retained money facts. Builders take facts: the Credit owner, each
- * payment's share (payment id => minor), the AE allocations, a lost dispute's amounts. They write today's stored form, and
- * readers give the same facts back, refusing a record that repeats a payment. A check that something stayed unchanged compares
- * the exact record instead: evidence() or returnRecords(), never the facts. Snapshots return stored containers unchanged, never
- * merged, renumbered or defaulted. An exact shape check with no snapshot here stays on the stored record until the money cut
- * replaces it. Builders do no money arithmetic: the expected
- * native credit split is given. A test that injects a fault names it here, stores it past the model guards with forge() and
- * puts the saved value back with restore(). Native rows are found through creditKey() and creditRows().
- * Otherwise tests read and write the stored money evidence through this class only.
+ * The one place tests write and read an operation's money facts. Builders take facts: the Credit owner, each payment's share
+ * (payment id => minor), the AE allocations, a lost dispute's amounts. They write what production writes: the return_to field,
+ * Domains credit rows under creditKey(), and the money decision rows. Readers give the facts back from the invoice money
+ * record. A check that something stayed unchanged compares stored() or evidence() before and after, never the facts.
+ * Builders do no money arithmetic beyond a card return's local share. A test that injects a fault names it here, stores it
+ * with forge() and puts the saved value back with restore(). AE allocations stay with the test's gateway fixture.
  */
 final class MoneyFacts
 {
-    /** An account credit return of $paid into Credit $credit. A $minor other than the shares' sum is a deliberate mismatch.
-     * $bridge names why account credit replaced a return to the original payment. */
-    public static function credit(?int $credit, array $paid, ?string $at = null, ?int $minor = null, ?string $bridge = null): array
+    /** An account credit return of $paid into Credit $credit, posted at $at. A $minor other than the shares' sum is a deliberate
+     * mismatch. With no shares only the destination is written. */
+    public static function credit(?int $credit, array $paid, ?string $at = null, ?int $minor = null): array
     {
-        return ['to' => 'account_credit', 'amount' => PricingRule::decimal($minor ?? array_sum($paid)), 'currency' => 'USD', 'credit_id' => $credit,
-            'payments' => self::shares($paid)] + ($at === null ? [] : ['at' => $at]) + ($bridge === null ? [] : ['bridge_reason' => $bridge]);
+        return ['to' => 'account_credit', 'minor' => $minor ?? array_sum($paid), 'credit' => $credit, 'paid' => $paid, 'allocations' => [], 'at' => $at];
     }
 
-    /** A return to the original payment: the AE allocations, every payment's share and the local bridge credit. */
-    public static function card(array $allocations, array $paid, int $bridge = 0, ?int $credit = null, ?string $at = null): array
+    /** A return to the original payment: the AE allocations (held by the gateway fixture) and every payment's share. The share
+     * no allocation covers is the local bridge credit. */
+    public static function card(array $allocations, array $paid, ?int $credit = null, ?string $at = null): array
     {
-        return ['to' => 'original_payment', 'amount' => PricingRule::decimal(array_sum($paid)), 'currency' => 'USD', 'credit_id' => $credit,
-            'payments' => self::shares($paid), 'allocations' => $allocations, 'bridge_minor' => $bridge] + ($at === null ? [] : ['at' => $at]);
+        return ['to' => 'original_payment', 'minor' => array_sum($paid), 'credit' => $credit, 'paid' => $paid, 'allocations' => $allocations, 'at' => $at];
     }
 
-    /** An account credit marker with no amount or payment shares, as an early writer left it. */
-    public static function marker(): array { return ['to' => 'account_credit']; }
-
-    /** A recorded dispute loss on one payment: what was lost and owed, the credit removed, and the rest still to repay. */
-    public static function loss(string $dispute, int|string $payment, int $lost, int $owed, int $removed, ?int $credit, string $at, int $increment = 0): array
+    /** A recorded dispute loss on one payment: what was lost and owed, the credit removed at $at, and the Credit it came from. */
+    public static function loss(string $dispute, int $payment, int $lost, int $owed, int $removed, ?int $credit, string $at, int $increment = 0): array
     {
-        return ['dispute_id' => $dispute, 'increment' => $increment, 'payment_id' => $payment, 'lost_minor' => $lost,
-            'owed_minor' => $owed, 'removed_minor' => $removed, 'remainder_minor' => $owed - $removed, 'credit_id' => $credit, 'at' => $at];
+        return ['dispute' => $dispute, 'increment' => $increment, 'payment' => $payment, 'lost' => $lost, 'owed' => $owed, 'removed' => $removed, 'credit' => $credit, 'at' => $at];
     }
 
     /** The id of the owner's USD Credit, created with a zero balance when there is none. */
@@ -50,19 +43,28 @@ final class MoneyFacts
         return (int) \App\Models\Credit::firstOrCreate(['user_id' => $op->domain->user_id, 'currency_code' => 'USD'], ['amount' => '0.00'])->id;
     }
 
-    /** Retain a return built above as the operation's refund. $native (payment id => minor) also writes the signed native credit
-     * the test expects for it, into the return's Credit. */
-    public static function retain(Operation $op, array $return, ?array $native = null): void
+    /** Retain a return built above as the operation's first return: its destination and its signed native credit row. */
+    public static function retain(Operation $op, array $return): void
     {
-        Operations::apply($op, OperationEvent::Note, ['funding' => [...$op->refresh()->receiptFunding(), 'refund' => $return]]);
-        if ($native !== null) { MoneyReceiptGateway::local($op, 'refund', -array_sum($native), $native, $return['credit_id']); }
+        Operations::apply($op->refresh(), OperationEvent::Note, ['return_to' => $return['to']]);
+        self::post($op, 'refund', $return);
     }
 
-    /** Record dispute losses built by loss(), after any already recorded. */
+    /** Record later returns built by credit(), after any already recorded. */
+    public static function retainLate(Operation $op, array ...$returns): void
+    {
+        if ($op->refresh()->return_to === null) { Operations::apply($op, OperationEvent::Note, ['return_to' => 'late']); }
+        foreach ($returns as $return) { self::post($op, 'late:'.self::rows($op)->where('transaction_id', 'like', self::prefix($op).'late:%')->count(), $return); }
+    }
+
+    /** Record dispute losses built by loss(): each assessment row and the credit it removed. */
     public static function hold(Operation $op, array ...$losses): void
     {
-        $f = $op->refresh()->receiptFunding();
-        Operations::apply($op, OperationEvent::Note, ['funding' => [...$f, 'dispute_holds' => [...($f['dispute_holds'] ?? []), ...$losses]]]);
+        foreach ($losses as $h) {
+            DB::transaction(static fn () => OperationWriter::at(new \DateTimeImmutable($h['at']))->recordMoneyDecision((int) $op->id, OperationWriter::DISPUTE_ASSESSMENT,
+                $h['increment'].':'.$h['dispute'], ['dispute' => $h['dispute'], 'increment' => $h['increment'], 'payment' => $h['payment'], 'lost' => $h['lost'], 'owed' => $h['owed']]));
+            if ($h['removed'] > 0) { self::row($op, self::recovery($h['dispute'], $h['increment']), $h['removed'], [$h['payment'] => $h['removed']], $h['credit'], $h['at']); }
+        }
     }
 
     /** Record staff user $actor's close authority for a return, with its reason, through the production writer. */
@@ -72,145 +74,121 @@ final class MoneyFacts
         DB::transaction(static fn () => OperationWriter::at(new \DateTimeImmutable())->recordCloseAuthority((int) $op->id, $authority));
     }
 
-    /** One operation's money for the pure invoice record: its return and recorded losses. */
-    public static function peer(int $id, ?array $return, array $losses = []): array
-    {
-        return ['id' => $id, 'funding' => array_filter(['refund' => $return, 'dispute_holds' => $losses])];
-    }
+    /** Attributes of an operation that recorded no return. */
+    public static function blank(): array { return ['return_to' => null]; }
 
-    /** A stored operation's money for the pure invoice record. */
-    public static function peerOf(Operation $op): array { return ['id' => (int) $op->id, 'funding' => $op->receiptFunding()]; }
-
-    /** A return whose amount cannot be read, for the pure record. */
-    public static function unreadableReturn(): array { return ['amount' => 'unreadable']; }
-
-    /** Attributes of an operation copy that carries no money record at all. */
-    public static function none(): array { return ['funding' => null]; }
-
-    /** Attributes of an operation whose money record is stored and empty. */
-    public static function blank(): array { return ['funding' => []]; }
-
-    /** The first retained return as facts, or null. */
+    /** The first return as facts, or null. */
     public static function returnOf(Operation $op): ?array
     {
-        $plan = $op->receiptFunding()['refund'] ?? null;
-        return $plan === null ? null : self::facts($plan);
+        foreach (self::returns($op) as $plan) { if ($plan['increment'] === 'refund') { return self::facts($op, $plan); } }
+        return null;
     }
 
-    /** @return list<array> each later return as facts */
+    /** @return list<array> each later return as facts: numbered credits in order, then the closed receipt return */
     public static function lateReturns(Operation $op): array
     {
-        return array_map(self::facts(...), $op->receiptFunding()['late_credits'] ?? []);
+        return array_values(array_map(fn ($plan) => self::facts($op, $plan), array_filter(self::returns($op), fn ($plan) => $plan['increment'] !== 'refund')));
     }
 
     /** @return list<array> each recorded dispute loss: dispute, increment, payment, lost, owed, removed, remainder, credit */
     public static function losses(Operation $op): array
     {
-        return array_map(static fn (array $h) => ['dispute' => $h['dispute_id'], 'increment' => $h['increment'] ?? 0, 'payment' => $h['payment_id'],
-            'lost' => $h['lost_minor'] ?? null, 'owed' => $h['owed_minor'] ?? null, 'removed' => $h['removed_minor'], 'remainder' => $h['remainder_minor'] ?? null,
-            'credit' => $h['credit_id']], $op->receiptFunding()['dispute_holds'] ?? []);
+        $mine = array_filter(self::money($op)['assessments'] ?? [], fn ($h) => $h['operation_id'] === (int) $op->id);
+        return array_values(array_map(static fn (array $h) => ['dispute' => $h['dispute'], 'increment' => $h['increment'], 'payment' => $h['payment'], 'lost' => $h['lost'],
+            'owed' => $h['owed'], 'removed' => $h['removed'], 'remainder' => $h['owed'] - $h['removed'], 'credit' => $h['credit']], $mine));
     }
 
     /** @return array<string, array{minor:int, credit:?int}> each released allocation key with the credit that replaced it */
     public static function released(Operation $op): array
     {
-        return array_map(static fn (array $r) => ['minor' => $r['credit_minor'], 'credit' => $r['credit_id'] ?? null], $op->receiptFunding()['released'] ?? []);
+        return array_map(static fn (array $r) => ['minor' => $r['minor'], 'credit' => $r['credit_id']], self::money($op)['released'][$op->id] ?? []);
     }
 
-    /** The whole record of this instance as the model reads it, for before and after
-     * comparisons; read no further into it. */
-    public static function evidence(Operation $op): array { return $op->funding ?? []; }
-
-    /** The stored refund and later returns, unchanged and under their own keys, for before and after comparisons; read no
-     * further into it. */
+    /** The returns as facts under their own keys, for before and after comparisons. */
     public static function returnRecords(Operation $op): array
     {
-        return array_intersect_key($op->receiptFunding(), ['refund' => true, 'late_credits' => true]);
+        return array_filter(['refund' => self::returnOf($op), 'late_credits' => self::lateReturns($op)]);
     }
 
-    /** The stored value, to put back with restore() after a forged fault. */
-    public static function stored(Operation $op): ?string
+    /** Everything stored for this operation's money, exactly: the return field, its Domains credit rows and decision rows. */
+    public static function stored(Operation $op): array
     {
-        return DB::table('domains_operations')->where('id', $op->id)->value('funding');
+        return ['return_to' => DB::table('domains_operations')->where('id', $op->id)->value('return_to'),
+            'rows' => self::rows($op)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all(),
+            'decisions' => self::decisions($op)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all()];
     }
 
-    public static function restore(Operation $op, ?string $stored): void
-    {
-        DB::table('domains_operations')->where('id', $op->id)->update(['funding' => $stored]);
-    }
+    /** stored() with this instance's return field, so an unsaved copy compares as itself. */
+    public static function evidence(Operation $op): array { return ['return_to' => $op->return_to] + self::stored($op); }
 
-    /** Store a named fault past the model guards: 'unreadable' cannot be decrypted, every other fault is described in changes(). */
-    public static function forge(Operation $op, string $fault, mixed $value = null): void
+    /** Put back what stored() saved; null clears every money fact of the operation. */
+    public static function restore(Operation $op, ?array $stored): void
     {
-        self::restore($op, $fault === 'unreadable' ? 'undecryptable synthetic ciphertext'
-            : Crypt::encryptString(json_encode(self::changes($op->fresh(), $fault, $value)['funding'], JSON_THROW_ON_ERROR)));
-    }
-
-    /** An in-memory copy holding a named fault; nothing is stored. */
-    public static function forged(Operation $op, string $fault, mixed $value = null): Operation
-    {
-        $copy = clone $op;
-        $copy->funding = self::changes($op, $fault, $value)['funding'];
-        return $copy;
+        DB::table('domains_operations')->where('id', $op->id)->update(['return_to' => $stored['return_to'] ?? null]);
+        self::rows($op)->delete();
+        self::decisions($op)->delete();
+        if ($stored !== null) { DB::table('invoice_transactions')->insert($stored['rows']); DB::table(OperationSchema::EVIDENCE)->insert($stored['decisions']); }
     }
 
     /**
-     * The attribute change for a named fault, for an update through the model or for forge(). Faults: 'unknown-record' (an unrecognized
-     * record), 'return-destination' (the refund goes to $value), 'return-marker' (a refund with no amounts), 'return-null' (a null
-     * refund beside the rest of the record), 'late-removed' (the later returns removed), 'return-cleared', 'late-credit-owner'
-     * (the first late return names Credit $value), 'late-payment' (its shares become $value), 'late-amount' (its total becomes
-     * $value minor), 'late-allocation' (its first allocation has an unreadable amount and an unobserved key), and 'late-coverage'
-     * (the late history becomes one account credit of payment $value whose share cannot be read).
+     * Store a named fault past the model guards. Field faults are described in changes(). Row faults: 'late-removed' (the later
+     * credits deleted), 'late-credit-owner' (the first later credit names Credit $value), 'late-payment' (its shares become $value),
+     * 'late-amount' (its amount becomes $value minor), 'return-amount' (the first return's credit row amount becomes $value minor),
+     * 'released-credit' (the release of allocation $value[0] records $value[1] minor), 'released-owner' (its credit row names
+     * Credit $value[1]) and 'evidence-cleared' (no money fact at all).
+     */
+    public static function forge(Operation $op, string $fault, mixed $value = null): void
+    {
+        $late = self::rows($op)->where('transaction_id', 'like', self::prefix($op).'late:0:%');
+        $rekey = static function ($rows, ?int $credit = null, ?array $split = null, ?int $minor = null) use ($op): void {
+            $row = $rows->sole();[, $increment, $was, $shares] = InvoiceMoney::creditParts($row->transaction_id);
+            $minor ??= $split === null ? null : array_sum($split);
+            DB::table('invoice_transactions')->where('id', $row->id)->update(['transaction_id' => self::creditKey((int) $op->id, $increment, $credit ?? $was, $split ?? $shares)]
+                + ($minor === null ? [] : ['amount' => PricingRule::decimal(PricingRule::minor($row->amount) < 0 ? -$minor : $minor)]));
+        };
+        match ($fault) {
+            'late-removed' => $late->delete(),
+            'late-credit-owner' => $rekey($late, credit: $value),
+            'late-payment' => $rekey($late, split: $value),
+            'late-amount' => $rekey($late, minor: $value),
+            'return-amount' => $rekey(self::rows($op)->where('transaction_id', 'like', self::prefix($op).'refund:%'), minor: $value),
+            'released-credit' => self::decide($op, $value[0], $value[1]),
+            'released-owner' => $rekey(self::rows($op)->where('transaction_id', 'like', self::prefix($op).'void:'.hash('sha256', $value[0]).':%'), credit: $value[1]),
+            'evidence-cleared' => self::restore($op, null),
+            default => DB::table('domains_operations')->where('id', $op->id)->update(self::changes($op, $fault, $value)),
+        };
+    }
+
+    /** An in-memory copy holding a named field fault; nothing is stored. */
+    public static function forged(Operation $op, string $fault, mixed $value = null): Operation
+    {
+        return (clone $op)->forceFill(self::changes($op, $fault, $value));
+    }
+
+    /**
+     * The return field change for a named fault, for an update through the model or for forge(): 'unknown-record' and
+     * 'unreadable' (a value no reader accepts), 'return-destination' (the field becomes $value), 'return-marker' (account credit
+     * with no money behind it) and 'return-null' or 'return-cleared' (the field cleared beside the rest of the record).
      */
     public static function changes(Operation $op, string $fault, mixed $value = null): array
     {
-        $f = $op->receiptFunding();
-        $first = $f['late_credits'][0] ?? [];
-        $late = static function (array $change) use ($f, $first): array { $f['late_credits'][0] = [...$first, ...$change]; return $f; };
-        return ['funding' => match ($fault) {
-            'unknown-record' => [...$f, 'unproved' => []],
-            'return-destination' => [...$f, 'refund' => [...($f['refund'] ?? []), 'to' => $value]],
-            'return-marker' => [...$f, 'refund' => ['status' => 'credited']],
-            'return-null' => [...$f, 'refund' => null],
-            'late-removed' => array_diff_key($f, ['late_credits' => true]),
-            'return-cleared' => ['refund' => null],
-            'late-credit-owner' => $late(['credit_id' => $value]),
-            'late-payment' => $late(['amount' => PricingRule::decimal(array_sum($value)), 'payments' => self::shares($value)]),
-            'late-amount' => $late(['amount' => PricingRule::decimal($value)]),
-            'late-allocation' => $late(['allocations' => [[...$first['allocations'][0], 'amount_minor' => 'not-an-amount', 'key' => 'domains:closed:unobserved'],
-                ...array_slice($first['allocations'], 1)]]),
-            'late-coverage' => [...$f, 'late_credits' => [[...self::credit(null, [], $first['at'], 100), 'payments' => [['id' => $value, 'amount_minor' => [100]]]]]],
-            default => self::damaged($f, $fault, $value),
+        return ['return_to' => match ($fault) {
+            'unknown-record' => 'unproved',
+            'unreadable' => 'unreadable',
+            'return-destination' => $value,
+            'return-marker' => 'account_credit',
+            'return-null', 'return-cleared' => null,
         }];
     }
 
-    /** Attributes of an operation copy whose retained return is $return (built above; null for none), with later returns $late. */
-    public static function returned(?array $return, array $late = []): array
+    /** Attributes of an operation copy whose first return is $return (built above; null for none), with later returns. */
+    public static function returned(?array $return, bool $late = false): array
     {
-        return ['funding' => ($return === null ? [] : ['refund' => $return]) + ($late === [] ? [] : ['late_credits' => $late])];
+        return ['return_to' => $return['to'] ?? ($late ? 'late' : null)];
     }
 
-    /** The stored columns of attributes built by returned(), for a raw bulk insert. */
-    public static function storedForm(array $attributes): array
-    {
-        return ['funding' => Crypt::encryptString(json_encode($attributes['funding'], JSON_THROW_ON_ERROR))];
-    }
-
-    /** Record later returns built by credit() or card(), after any already recorded. The caller posts their native rows. */
-    public static function retainLate(Operation $op, array ...$returns): void
-    {
-        $f = $op->refresh()->receiptFunding();
-        Operations::apply($op, OperationEvent::Note, ['funding' => [...$f, 'late_credits' => [...($f['late_credits'] ?? []), ...$returns]]]);
-    }
-
-    /** Replace the retained return past the model guards, as a writer that stopped after its record would leave it. */
-    public static function retainQuietly(Operation $op, array $return): void
-    {
-        $op->refresh()->forceFill(['funding' => [...$op->receiptFunding(), 'refund' => $return]])->saveQuietly();
-    }
-
-    /** The staff user who closed the retained return, or null. */
-    public static function actorOf(Operation $op): ?int { return $op->receiptFunding()['refund']['actor_id'] ?? null; }
+    /** The staff user who authorized the return, or null. */
+    public static function actorOf(Operation $op): ?int { return $op->closeAuthority()['actor_id'] ?? null; }
 
     /** The staff reason that authorized a return: null with no authorization, '' for one with no reason. */
     public static function authorization(Operation $op): ?string
@@ -226,68 +204,10 @@ final class MoneyFacts
         return ['minor' => $note === null ? null : -PricingRule::minor($note->amount), 'note' => $op->waiver_note_id];
     }
 
-    /** Whether a pending save of $row adds a later return. */
-    public static function addsLate(Operation $row): bool
-    {
-        return count($row->receiptFunding()['late_credits'] ?? []) > count($row->getOriginal('funding')['late_credits'] ?? []);
-    }
-
-    /** Malformed forms of a retained return every reader must refuse. damaged() also takes 'payment coverage string',
-     * 'payment missing', 'payment null', 'payment share' (an unreadable share) and 'legacy' (no destination, shares or allocations). */
-    public const MALFORMED = ['bridge missing', 'bridge negative', 'bridge string', 'bridge text', 'bridge unbalanced', 'allocation zero', 'allocation string',
-        'allocation text', 'allocation key', 'payment coverage', 'plan amount', 'late credit amount'];
-
-    /**
-     * Faults beside changes(): 'malformed-return' and 'malformed-late' (the retained or first later return, malformed by kind
-     * $value), 'released-credit' (the release of allocation $value[0] credits $value[1] minor; zero clears its Credit),
-     * 'released-owner' (it names Credit $value[1]) and 'evidence-cleared' (no record at all).
-     */
-    private static function damaged(array $f, string $fault, mixed $value): array
-    {
-        $release = static function (array $change) use ($f, $value): array { $f['released'][$value[0]] = [...$f['released'][$value[0]], ...$change]; return $f; };
-        return match ($fault) {
-            'malformed-return' => self::malformed($f, 'refund', $f['refund'], $value),
-            'malformed-late' => self::malformed($f, 'late', $f['late_credits'][0], $value),
-            'released-credit' => $release(['credit_minor' => $value[1]] + ($value[1] ? [] : ['credit_id' => null])),
-            'released-owner' => $release(['credit_id' => $value[1]]),
-            'evidence-cleared' => [],
-        };
-    }
-
-    private static function malformed(array $f, string $target, array $plan, string $kind): array
-    {
-        $first = $plan['allocations'][0]['amount_minor'] ?? null;
-        $bridge = $plan['bridge_minor'] ?? 0;
-        $allocation = static fn (array $change) => [...$plan, 'allocations' => [[...$plan['allocations'][0], ...$change], ...array_slice($plan['allocations'], 1)]];
-        $unreadable = ['amount' => 'not-an-amount', 'currency' => 'USD', 'payments' => [], 'to' => 'account_credit', 'credit_id' => null, 'at' => $plan['at'] ?? null];
-        $bad = match ($kind) {
-            'bridge missing' => array_diff_key($plan, ['bridge_minor' => true]),
-            'bridge negative' => [...$plan, 'bridge_minor' => -1],
-            'bridge string' => [...$plan, 'bridge_minor' => (string) $bridge],
-            'bridge text' => [...$plan, 'bridge_minor' => 'not-an-amount'],
-            'bridge unbalanced' => [...$plan, 'bridge_minor' => $bridge + 1],
-            'allocation zero' => [...$allocation(['amount_minor' => 0]), 'bridge_minor' => $bridge + $first],
-            'allocation string' => $allocation(['amount_minor' => (string) $first]),
-            'allocation text' => $allocation(['amount_minor' => 'not-an-amount']),
-            'allocation key' => [...$plan, 'allocations' => [array_diff_key($plan['allocations'][0], ['key' => true])]],
-            'payment coverage' => [...$plan, 'payments' => [['amount_minor' => $plan['payments'][0]['amount_minor']]]],
-            'payment coverage string' => [...$plan, 'payments' => [['amount_minor' => (string) $plan['payments'][0]['amount_minor']]]],
-            'payment missing' => array_diff_key($plan, ['payments' => true]),
-            'payment null' => [...$plan, 'payments' => null],
-            'payment share' => [...$plan, 'payments' => [['id' => $plan['payments'][0]['id'], 'amount_minor' => [100]]]],
-            'plan amount' => [...$plan, 'amount' => 'not-an-amount'],
-            'legacy' => array_diff_key($plan, ['payments' => true, 'to' => true, 'allocations' => true]),
-            'late credit amount' => $plan,
-        };
-        if ($target === 'refund') { $f['refund'] = $bad; } else { $f['late_credits'][0] = $bad; }
-        if ($kind === 'late credit amount') { $f['late_credits'] = [...($target === 'refund' ? [] : $f['late_credits']), $unreadable]; }
-        return $f;
-    }
-
-    /** The native key of a Domains account credit movement for $increment ('refund', 'late:N' or 'recovery:...'). */
+    /** The native key of a Domains account credit movement for $increment ('refund', 'late:N', 'void:...' or 'recovery:...'). */
     public static function creditKey(int $op, string $increment, int $credit, array $split): string
     {
-        return InvoiceMoney::transferKey($op, $increment, $credit, $split);
+        return InvoiceMoney::creditKey($op, $increment, $credit, $split);
     }
 
     /** The increment of the credit a lost dispute removed, for creditKey() and the native row helpers. */
@@ -302,22 +222,55 @@ final class MoneyFacts
         return $invoice->transactions()->where('transaction_id', 'like', 'domains-credit:%');
     }
 
-    private static function facts(array $plan): array
+    /** Write one signed Domains credit row of $minor for $split into Credit $credit (the owner's USD Credit when null). */
+    public static function row(Operation $op, string $increment, int $minor, array $split, ?int $credit = null, ?string $at = null): int
     {
-        return ['to' => $plan['to'] ?? null, 'minor' => PricingRule::minor($plan['amount']), 'currency' => $plan['currency'] ?? null,
-            'credit' => $plan['credit_id'] ?? null, 'paid' => self::paid($plan), 'allocations' => $plan['allocations'] ?? [],
-            'bridge' => $plan['bridge_minor'] ?? null, 'at' => $plan['at'] ?? null, 'reason' => $plan['reason'] ?? null];
+        $credit ??= self::creditOf($op);$at = $at === null ? now() : \Illuminate\Support\Carbon::parse($at);
+        DB::table('invoice_transactions')->insert(['invoice_id' => $op->invoice_id, 'transaction_id' => self::creditKey((int) $op->id, $increment, $credit, $split),
+            'amount' => PricingRule::decimal($minor), 'is_credit_transaction' => true, 'fee' => 0, 'status' => 'succeeded', 'created_at' => $at, 'updated_at' => $at]);
+        return $credit;
     }
 
-    private static function paid(array $plan): array
+    /** The local share of a return: each payment's share less its card allocations, posted as one negative row. */
+    private static function post(Operation $op, string $increment, array $return): void
     {
-        $paid = array_column($plan['payments'], 'amount_minor', 'id');
-        if (count($paid) !== count($plan['payments'])) { throw new LogicException('A retained return repeats a payment share.'); }
-        return $paid;
+        $split = $return['paid'];
+        foreach ($return['allocations'] as $a) { $split[$a['transaction_id']] -= $a['amount_minor']; }
+        if ($split = array_filter($split)) { self::row($op, $increment, -($return['minor'] - array_sum(array_column($return['allocations'], 'amount_minor'))), $split, $return['credit'], $return['at']); }
     }
 
-    private static function shares(array $paid): array
+    private static function decide(Operation $op, string $allocation, int $minor): void
     {
-        return array_map(static fn ($id, $minor) => ['id' => $id, 'amount_minor' => $minor], array_keys($paid), $paid);
+        $row = self::decisions($op)->where('kind', OperationWriter::VOID_RELEASE)->get()
+            ->first(fn ($r) => json_decode(Crypt::decryptString($r->evidence), true)['allocation'] === $allocation);
+        DB::table(OperationSchema::EVIDENCE)->where('id', $row->id)->update(['evidence' => Crypt::encryptString(json_encode(['allocation' => $allocation, 'minor' => $minor]))]);
+    }
+
+    private static function money(Operation $op): ?array
+    {
+        return $op->return_to === null || $op->invoice_id === null ? null : InvoiceMoney::project((int) $op->invoice_id);
+    }
+
+    private static function returns(Operation $op): array
+    {
+        $money = self::money($op);
+        return $money === null ? [] : ReceiptReturns::returns($op, $money);
+    }
+
+    private static function prefix(Operation $op): string { return 'domains-credit:'.$op->id.':'; }
+
+    private static function rows(Operation $op) { return DB::table('invoice_transactions')->where('transaction_id', 'like', self::prefix($op).'%'); }
+
+    private static function decisions(Operation $op)
+    {
+        return DB::table(OperationSchema::EVIDENCE)->where('operation_id', $op->id)->whereIn('kind', OperationWriter::MONEY_DECISIONS);
+    }
+
+    private static function facts(Operation $op, array $plan): array
+    {
+        $at = self::rows($op)->where('transaction_id', 'like', self::prefix($op).$plan['increment'].':%')->value('created_at');
+        return ['to' => $plan['to'], 'minor' => PricingRule::minor($plan['amount']), 'currency' => 'USD', 'credit' => $plan['credit_id'],
+            'paid' => array_column($plan['payments'], 'amount_minor', 'id'), 'allocations' => $plan['allocations'], 'bridge' => $plan['bridge_minor'],
+            'at' => $at === null ? null : \Illuminate\Support\Carbon::parse($at)->format(DATE_ATOM)];
     }
 }

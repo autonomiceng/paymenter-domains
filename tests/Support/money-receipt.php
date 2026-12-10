@@ -75,13 +75,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
             }
         }
     }
-    public static function local($op,string $increment,int $minor,array $split,?int $creditId=null): int {
-        $creditId??=\App\Models\Credit::firstOrCreate(['user_id'=>$op->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00'])->id;
-        $key=MoneyFacts::creditKey($op->id,$increment,$creditId,$split);
-        DB::table('invoice_transactions')->insert(['invoice_id'=>$op->invoice_id,'transaction_id'=>$key,'amount'=>FixturePrice::decimal($minor),'is_credit_transaction'=>true,
-            'fee'=>0,'status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
-        return $creditId;
-    }
+    public static function local($op,string $increment,int $minor,array $split,?int $creditId=null): int { return MoneyFacts::row($op,$increment,$minor,$split,$creditId); }
     /** Prove one signed account-credit movement by its original payment split and actual Credit owner. */
     public static function signedCredit($op,string $increment,array $split): \App\Models\InvoiceTransaction {
         $op=$op->fresh();$bill=\App\Models\Invoice::findOrFail($op->invoice_id);

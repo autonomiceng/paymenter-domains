@@ -448,7 +448,7 @@ final class InvoiceMoney
                 $groups[$op][$increment]['native']=$native;
             }
             $order=array_keys($groups[$op]??[]);usort($order,fn($a,$b)=>[$a!=='refund',$a==='closed',(int)substr($a,5)]<=>[$b!=='refund',$b==='closed',(int)substr($b,5)]);
-            if(isset($groups[$op]['refund'])!==in_array($destination,['original_payment','account_credit'],true)||(($groups[$op]??[])&&$destination===null)){throw $disagree();}
+            if(isset($groups[$op]['refund'])!==in_array($destination,['original_payment','account_credit'],true)||(($groups[$op]??[])&&$destination===null)||!in_array($destination,[null,...Operation::RETURN_TO],true)){throw $disagree();}
             foreach($order as $increment){
                 $g=$groups[$op][$increment];$allocations=array_values($g['allocations']??[]);$bridge=array_sum($g['native']['split']??[]);
                 $plan=['increment'=>$increment,'to'=>$increment==='refund'?$destination:($allocations?'original_payment':'account_credit'),'credit_id'=>$g['native']['credit']??null,'bridge_minor'=>$bridge,'payments'=>[]];
