@@ -69,7 +69,8 @@ $holdDom=new DOMDocument;@$holdDom->loadHTML('<?xml encoding="utf-8"?>'.$holdPag
 same(1,(new DOMXPath($holdDom))->query('//*[@id="'.Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions::ANCHOR.'"]')->length,'The domain page has one account hold entry');
 expect(!str_contains($holdPage->html(),'synthetic_pending'),'Staff page text carries no dispute id');
 // A lost dispute whose returned credit was partly spent: the hold says what is still to repay before Release hold.
-MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_partial','synthetic_partial_receipt',1000,600,200,null,gmdate(DATE_ATOM,1)));
+$partPayment=(int)\App\Models\InvoiceTransaction::where('invoice_id',$partOp->invoice_id)->where('amount','>',0)->value('id');
+MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_partial',$partPayment,1000,600,200,null,gmdate(DATE_ATOM,1)));
 DB::table('domains_obligation_alerts')->insert(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_partial'),
     'domain_id'=>$partOp->domain_id,'operation_id'=>$partOp->id,'generation'=>$partOp->authority_generation,'code'=>'account_money_hold','first_seen'=>1,'last_seen'=>1]);
 $partDom=new DOMDocument;@$partDom->loadHTML('<?xml encoding="utf-8"?>'.Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$partOp->domain_id])->assertSuccessful()->html());
@@ -77,7 +78,7 @@ $partHold=(new DOMXPath($partDom))->query('//*[@id="'.Paymenter\Extensions\Serve
 expect($partHold->length===1&&str_contains($partHold->item(0)->textContent,'$4.00'),'The one account hold shows the amount still to repay');
 expect(!str_contains($partDom->saveHTML(),'synthetic_partial'),'The recovery amounts carry no dispute id');
 // A second open hold on the same domain: each hold shows what is still to repay beside its own Release hold, and staff release each one.
-MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_second','synthetic_second_receipt',500,300,50,null,gmdate(DATE_ATOM,2)));
+MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_second',$partPayment,500,300,50,null,gmdate(DATE_ATOM,2)));
 $firstHold=(int)DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold','synthetic_partial'))->value('id');
 $secondHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_second'),'domain_id'=>$partOp->domain_id,
     'operation_id'=>$partOp->id,'generation'=>$partOp->authority_generation,'code'=>'account_money_hold','first_seen'=>2,'last_seen'=>2]);
@@ -103,7 +104,7 @@ same([false,2],[$lostAct(),LostHoldGateway::$locks],'Release reads the locked po
 // The customer's admin page shows each open hold on their domains, with what is still owed and Release hold, until staff release it there.
 $customerHold=DB::table('domains_obligation_alerts')->insertGetId(['alert_key'=>DisputeRecoveries::key('account_money_hold','synthetic_partial_customer'),'domain_id'=>$partOp->domain_id,
     'operation_id'=>$partOp->id,'generation'=>$partOp->authority_generation,'code'=>'account_money_hold','first_seen'=>3,'last_seen'=>3]);
-MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_partial_customer','synthetic_customer_receipt',900,700,100,null,gmdate(DATE_ATOM,3)));
+MoneyFacts::hold($partOp,MoneyFacts::loss('synthetic_partial_customer',$partPayment,900,700,100,null,gmdate(DATE_ATOM,3)));
 $staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.users.viewAny','admin.users.view','admin.users.update']]);
 Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold::boot();
 $customerPage=fn($actor,int $customer)=>Livewire\Livewire::actingAs($actor)->test(App\Admin\Resources\UserResource\Pages\EditUser::class,['record'=>$customer])->assertSuccessful()->html();
