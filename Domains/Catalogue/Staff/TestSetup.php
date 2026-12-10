@@ -78,7 +78,8 @@ final class TestSetup
         (new StaffSettingsReview((int) $this->staff->id, $this->server, null, 'import', '', 'Prepare the Enom TEST catalogue'))->lockActor();
         $feed = self::scheduler()->status($this->binding);
         // Account verification queues the first feed read; a finished or publishing feed is reused.
-        $this->drain(null, $feed['succeeded_at'] !== null && ($feed['state'] === 'ready' || !empty($feed['remaining'])), $feed['succeeded_at']);
+        $previous = $feed['succeeded_at'] ?? null;
+        $this->drain(null, $previous !== null && ($feed['state'] === 'ready' || !empty($feed['remaining'])), $previous);
         $this->readFacts(array_keys($endings));
         $settings = RegistrarRegistry::settings($this->binding);
         if (!Accounts::dnsToolsOn($this->server)) { $this->write('dns_tools', ['enabled' => true]); }
