@@ -191,7 +191,7 @@ $beforeQueue=$queue->value('offer_work');
 } catch (Throwable $error) {$failures[]='Case 15: '.$error->getMessage();}
 try {
 $reset();$clearPrice();
-$facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
+$facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;$facts['terms']['transfer']=[]; /* Transfers don't need nameservers; without them registration is the sale. */DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
 [$table,$row]=nextTable();same('Checking',$table->cell($row,'register','price')['text'],'The system fills missing prices before asking about known registrar requirements');
 foreach($priceRows as $price){DB::table('domains_prices')->where('id',$price->id)->update((array)$price);}
 foreach($nativeRows as $price){DB::table('prices')->updateOrInsert(['id'=>$price->id],(array)$price);}
@@ -306,7 +306,7 @@ case 'registrar terms':
     $queue->update(['offer_work'=>OfferState::json(['facts'=>['com'=>['unsupported'=>true,'authority'=>$factAuthority,'due_at'=>null]]])]);
     $next='Ask the registrar to confirm terms for .com.';break;
 case 'registrar requirements':
-    $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
+    $facts=OfferState::decode($original['catalogue_facts']);$facts['requiresNameservers']=true;$facts['terms']['transfer']=[]; /* Transfers don't need nameservers; without them registration is the sale. */DB::table('domains_tlds')->where('id',$t->id)->update(['catalogue_facts'=>OfferState::json($facts)]);
     // Without site default nameservers the step names the DNS template fix; the TLD page repeats it.
     $next='This registrar needs nameservers at registration for .com. New domains have no nameservers to use. Choose a template in Domains > DNS templates.';$open='tld';
     $url=$detailUrl;break;
