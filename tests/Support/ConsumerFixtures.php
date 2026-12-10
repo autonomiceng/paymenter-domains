@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Tests;
 
 use App\Models\{Server, Service};
+use Carbon\Carbon;
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Cost, Edit, FeedObserved, Pricing, Query};
@@ -15,7 +16,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationSchema;
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings, Runtime};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, DomainReservations, EnomTestCallLimit, EnomTestSendLimit, HoldingLocks, NativeCatalogue, PayCheck, RenewalBillingSettings, Runtime};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 require_once __DIR__.'/operation-row.php';
@@ -63,11 +64,29 @@ final class ConsumerFixtures
         return ['status' => $domain->status, 'expires' => $domain->provider_expires_at?->format('Y-m-d')];
     }
 
+    /**
+     * Records Enom TEST sends for a login as if they were sent at the given time, through the real send limiter, so the
+     * counts and their expiry read back as for real sends. Returns the login's day and minute counts now.
+     */
+    public static function recordEnomTestSends(string $login, int $count, \DateTimeInterface $at): array
+    {
+        self::requireSyntheticRun();
+        $prior = Carbon::getTestNow();
+        Carbon::setTestNow(Carbon::instance($at));
+        try {
+            for ($i = 1; $i <= $count; $i++) { EnomTestSendLimit::admit(Environment::Test, $login, 'GetBalance'); }
+        } catch (EnomTestCallLimit $refusal) {
+            throw new \DomainException('The send limit refused send '.$i.' of '.$count.' ('.$refusal->reason.'). Pass a login and stay under '
+                .EnomTestSendLimit::PER_DAY.' and '.EnomTestSendLimit::PER_MINUTE.', or raise them.');
+        } finally { Carbon::setTestNow($prior); }
+        return array_intersect_key(EnomTestSendLimit::usage($login), ['day' => 0, 'minute' => 0]);
+    }
+
     private static function requireSyntheticRun(): void
     {
         if (!app()->runningInConsole() || DB::connection()->getDriverName() !== 'sqlite'
             || DB::connection()->getPdo()->query('PRAGMA database_list')->fetch(\PDO::FETCH_ASSOC)['file'] !== '') {
-            throw new \DomainException('Synthetic registrars run only in console tests on an in-memory SQLite database.');
+            throw new \DomainException('Synthetic fixtures run only in console tests on an in-memory SQLite database.');
         }
     }
 
