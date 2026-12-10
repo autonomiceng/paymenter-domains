@@ -51,7 +51,11 @@ final class OwnerSetup
             $privacy=PrivacyVisibility::SHOWN?($input['privacy']??false):($op->payload['privacy']??false);
             if (!is_array($servers)||!is_bool($privacy)) { throw new \DomainException('Setup unavailable.'); }
             if ($privacy&&$caps->privacy!==PrivacyMode::Free) { throw new SetupValidation(['privacy']); }
-            $desired=AcquisitionSetup::validate($d,$op,$servers ?: NewDomainDns::forOperation($op),$privacy);
+            $effective=$servers ?: NewDomainDns::forOperation($op);
+            if (!AcquisitionSetup::ownerDefaults($d,$op,$effective,$l['tld'])) {
+                throw new OwnerFormValidation(['nameservers'], ['kind'=>'few']);
+            }
+            $desired=AcquisitionSetup::validate($d,$op,$effective,$privacy);
             $old=$op->policy['owner_setup']??null;
             if ($old!==null) { if (($old['desired']??null)!==$desired) { throw new \DomainException('Setup already saved.'); } return; }
             $payload=[...($op->payload??[]),...$desired];

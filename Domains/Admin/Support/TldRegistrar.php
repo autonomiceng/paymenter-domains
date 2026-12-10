@@ -130,7 +130,10 @@ final class TldRegistrar
     {
         if(!$row||!$facts){return null;}
         $ending=$row->tld;$registrar=(string)$account->registrar_key;$dns=SiteDnsDefault::serves($registrar);
-        $cause=fn():string=>'This registrar '.OfferTerms::unsupportedCause($facts,$registrar,$ending).' for .'.$ending.'.';
+        $cause=static function()use($facts,$registrar,$ending):string {
+            $reason='This registrar '.OfferTerms::unsupportedCause($facts,$registrar,$ending);
+            return $reason.' for .'.$ending.'.'.(TldFacts::needsNameservers($reason)?' '.TldFacts::fixText($reason):'');
+        };
         $base=OfferTerms::termsBlock($facts,$registrar,$ending,false,1,false,$now,$dns);
         if($base==='unsupported_facts'){return $cause();}
         if($base==='unsupported_term'){return 'This registrar does not offer annual renewals for .'.$ending.'.';}

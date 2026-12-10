@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Paymenter\Extensions\Servers\Domains\Http\{FormKeys,RawPost};
 use Paymenter\Extensions\Servers\Domains\Presentation\{PrivacyVisibility,TransferNotice};
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\Offers;
-use Paymenter\Extensions\Servers\Domains\Services\{ContactDetails, ContactRecovery, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, TransferInputs};
+use Paymenter\Extensions\Servers\Domains\Services\{AcquisitionSetup, ContactDetails, ContactRecovery, NewDomainDns, OwnedDomains, OwnerConfirmRequired, OwnerFormValidation, OwnerPorts, OwnerRecordDraft, OwnerSetup, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Management\Changes\{DomainManagement, OwnerNameservers};
 /** Dormant owner POST boundary. Never calls a driver write. Contact correction wakes only the existing paid registration. */
 final readonly class OwnerActionController
@@ -43,7 +43,7 @@ final readonly class OwnerActionController
             if (!PrivacyVisibility::SHOWN && $privacy==='1') { throw new OwnerFormValidation(['privacy']); }
             if (!in_array($privacy,['0','1'],true)) { throw new \Paymenter\Extensions\Servers\Domains\Services\SetupValidation(['privacy']); }
             $op=$this->owners->operation($d);
-            $defaults=$d->registrar_key==='enom'||($op&&\Paymenter\Extensions\Servers\Domains\Services\NewDomainDns::forOperation($op)!==[]);
+            $defaults=$op ? AcquisitionSetup::ownerDefaults($d,$op,NewDomainDns::forOperation($op)) : $d->registrar_key==='enom';
             $servers=OwnerNameservers::parse(($request->request->all()['nameservers']??null),$defaults,$d->registrar_key,$d->domain);
             $this->setup->save($request->user(),$domain,['nameservers'=>$servers,'privacy'=>$privacy==='1']);
         },'Setup saved.');

@@ -15,7 +15,7 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\{SalesSetupReview, Staff,
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts, Context, Edit, OfferState, Query, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
 use Paymenter\Extensions\Servers\Domains\Presentation\State;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RenewalBillingSettings, StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RenewalBillingSettings, SiteDnsDefault, StaffSettingsReview as Review};
 
 extract(commerceFixture(true));
 staffSalesFixture();
@@ -169,6 +169,10 @@ $refusal = $singlePage();
 $refusal->set('draft', [...$refusal->get('draft'), ...$draft])->call('reviewChanges')->assertHasNoErrors();
 $refused = $refusal->get('review.rows.com');
 same('blocked', $refused['status'], 'Known required nameservers refuse sales setup');
+$refusal->assertSee(SiteDnsDefault::NONE);
+$staff->role->update(['permissions' => array_values(array_diff($rights, [SiteDnsDefault::MANAGE]))]);
+$refusal->call('$refresh')->assertSee(SiteDnsDefault::ASK)->assertDontSee(SiteDnsDefault::NONE);
+$staff->role->update(['permissions' => $rights]);
 $term = $refused['prices']['register:1'];
 same($planned['prices']['register:1']['after'], $term['after'], 'Refusal does not hide the calculated draft');
 same(false, $term['available'], 'The blocked draft price cannot be purchased');

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\{Staff,TldRegistrar};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{Context,Edit,Intent,OfferState,Projection,Query,StaffCommands,Writer};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,StaffSettingsReview as Review};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,SiteDnsDefault,StaffSettingsReview as Review};
 extract(commerceFixture());tldPanel();pinStaffClock($now);
 $t=$tlds[0];$binding=AccountBindings::binding(Account::where('server_id',$t->server_id)->sole());
 $actor=staffUser(array_keys(Staff::permissions()));Auth::setUser($actor);
@@ -56,6 +56,15 @@ $disabled = TldRegistrar::choices($t->id, true, false)[$t->server_id]['disabled'
 commerceReject(fn () => $commands->run($reviewSeller(), ['seller'=>$t->server_id, 'register'=>true, 'transfer'=>false]));
 same($workingSeller, (array) $policy->sole(), 'Refused change preserves the working registrar and actions');
 same(true, $disabled, 'The restricted registrar cannot be selected for registration');
+$refusal = new DomainException('Explicit verified widening required.');
+$selection = ['seller'=>$t->server_id, 'register'=>true, 'transfer'=>false];
+foreach ([true, false] as $canEditDns) {
+    $actor->role->update(['permissions'=>array_values(array_diff(array_keys(Staff::permissions()), $canEditDns ? [] : [SiteDnsDefault::MANAGE]))]);
+    $fix = SiteDnsDefault::fix($canEditDns);
+    expect(str_contains(TldRegistrar::choices($t->id, true, false)[$t->server_id]['reason'], $fix), 'Registrar choice names the available DNS template fix');
+    expect(str_contains(TldRegistrar::refusal($refusal, $selection, $t->id), $fix), 'Refused seller change names the available DNS template fix');
+}
+$actor->role->update(['permissions'=>array_keys(Staff::permissions())]);
 // A newer observation lifts the nameserver hold and allows only transfers.
 $enomFacts['requiresNameservers'] = false;
 $enomFacts['terms']['register'] = [];

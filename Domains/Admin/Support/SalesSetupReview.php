@@ -13,7 +13,8 @@ final class SalesSetupReview
     public static function blocked(?string $reason, string $account = 'the registrar account'): string
     {
         if (in_array($reason, TldFacts::UNSUPPORTED, true)) {
-            return 'This registrar '.$reason.'.';
+            $cause = 'This registrar '.$reason;
+            return $cause.'.'.(TldFacts::needsNameservers($cause) ? ' '.TldFacts::fixText($cause) : '');
         }
         return match ($reason) {
             'Seller account off.' => 'This registrar account is off. Turn it on in Servers or choose another account.',
