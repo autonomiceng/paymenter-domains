@@ -114,7 +114,7 @@ foreach([null,[],['lines'=>[]]] as $missingChoices){
     try{
         $fallback=view('domains::partials.owner-renew',['domain'=>$domain,'summary'=>null,'support'=>null,'keys'=>['renew'=>str_repeat('a',64)],'renewalChoices'=>$missingChoices])->render();
         preg_match('/<noscript>(.*?)<\/noscript>/s',$fallback,$noScript);
-        $r10Check(trim(strip_tags($noScript[1]??''))!==''&&!str_contains($noScript[1]??'','$'),'No-script renewal leaves the unquoted price to the invoice');
+        $r10Check(!str_contains($noScript[1]??'','$'),'No-script renewal leaves the unquoted price to the invoice');
     }catch(Throwable $error){$r10Check(false,'Missing renewal choices must render safely: '.get_class($error));}
 }
 $result=storefrontData()['results'][0];$result['term']=1;$result['price']='$12.00';

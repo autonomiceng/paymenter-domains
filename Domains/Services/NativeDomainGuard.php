@@ -94,12 +94,13 @@ final class NativeDomainGuard
         }
         Product::updating(static function (Product $p): void {
             if ($p->isDirty(['id', 'server_id', 'slug', 'hidden', 'allow_quantity']) && Domain::whereIn('service_id', Service::whereIn('product_id', self::ids($p))->select('id'))->exists()) {
+                NativeServiceRefusal::notifyProduct($p);
                 throw new \DomainException('Holding product mapping is permanent.');
             }
         });
         Plan::updating(static function (Plan $p): void {
             if ($p->isDirty(['id', 'priceable_id', 'priceable_type', 'type', 'billing_period', 'billing_unit'])
-                && Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { throw new \DomainException('Holding plan must remain annual.'); }
+                && Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { NativeServiceRefusal::notifyProduct($p); throw new \DomainException('Holding plan must remain annual.'); }
         });
         // Domains publishes its catalogue plan prices; a stock edit would sell at a price no publication set.
         foreach (['creating', 'updating', 'deleting'] as $event) {
@@ -110,10 +111,10 @@ final class NativeDomainGuard
             });
         }
         Product::deleting(static function (Product $p): void {
-            if (Domain::whereIn('service_id', Service::whereIn('product_id', self::ids($p))->select('id'))->exists()) { throw new \DomainException('Holding products are retained.'); }
+            if (Domain::whereIn('service_id', Service::whereIn('product_id', self::ids($p))->select('id'))->exists()) { NativeServiceRefusal::notifyProduct($p, true); throw new \DomainException('Holding products are retained.'); }
         });
         Plan::deleting(static function (Plan $p): void {
-            if (Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { throw new \DomainException('Holding annual plans are retained.'); }
+            if (Domain::whereIn('service_id', Service::whereIn('plan_id', self::ids($p))->select('id'))->exists()) { NativeServiceRefusal::notifyProduct($p, true); throw new \DomainException('Holding annual plans are retained.'); }
         });
         InvoiceItem::creating(static function (InvoiceItem $item): void {
             if (Operation::where('invoice_id', $item->invoice_id)->where(fn($q)=>$q->whereIn('action',['renew','privacy_purchase','privacy_renew'])->orWhere('funding_basis','complimentary'))->exists()

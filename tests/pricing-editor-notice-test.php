@@ -75,6 +75,10 @@ foreach($edit->get('data.plan') as $planKey=>$plan){foreach($plan['pricing'] as 
 $edit->call('save')->assertNotified('Price change refused');
 same($published,$prices(),'A native price save is refused and keeps the published prices');
 expect(str_contains($edit->html(),'Registration: For sale'),'The refused native price save keeps registration for sale');
+// A fixed product setting is refused on the page as a notification and saves nothing.
+$edit=Livewire::actingAs($u)->test(App\Admin\Resources\ProductResource\Pages\EditProduct::class,['record'=>$product->id])->set('data.hidden',!$product->hidden);
+$edit->call('save')->assertSuccessful()->assertNotified('Product change refused');
+same((bool)$product->hidden,(bool)$product->fresh()->hidden,'A refused product setting is not saved');
 // Product editors may lack Domains rights; the fix line must match fresh action permissions.
 $ask='Ask a staff member who can edit domain pricing to open this TLD in TLDs & pricing, open Edit prices and save.';
 $direct='To fix it, open this TLD in TLDs & pricing, open Edit prices and save.';

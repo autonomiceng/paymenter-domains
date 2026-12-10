@@ -160,7 +160,7 @@ final class SettingsActions
             'renewal_billing'=>'Invoices go out from the issue day until the due day for domains with auto-renew on. They need orders on and a confirmed expiry date.',
             'tld_settings'=>'More years or turning sales back on must match this account’s setup. Renewals stay on while customers own this TLD.',
             'seller'=>'Renewals stay with the registrar that holds the domain. If this one can’t sell, no other takes over. On some test accounts, this TLD’s cart items from the old registrar are removed.',
-            'enroll_sandbox'=>'Checks the key with one balance read. NameSilo doesn’t confirm who owns it. Orders stay paused.',
+            'enroll_sandbox'=>'Orders stay paused.',
             'configure'=>'Credentials are saved encrypted. The registrar and Test or Live mode stay fixed. You can rotate the key on this account.',
             'probe'=>'For NameSilo, a successful balance read confirms the key works. It does not confirm who owns the account. Orders and sales stay unchanged.',
             default=>null,

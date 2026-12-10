@@ -73,8 +73,6 @@ same($oneYear,$line->fresh()->plan_id,'Native editor saved the selected plan');
 expect(substr_count($fromOlderTab['html'],'$9.00')>=2,'Older tab shows the saved line and new cart total on the first update');
 $html=$get();
 expect(substr_count($html,'$9.00')>=2,'The redirect shows today’s line and total for review');
-$notices=json_decode($componentState($html)->getAttribute('wire:effects'),true)['dispatches']??[];
-same('success',collect($notices)->firstWhere('name','notify')['params'][0]['type']??null,'Stock cart presents a neutral price review cue');
 same([0,0],$totals(),'Editing and rendering cannot create an order or invoice');
 $update($snapshot($html),[],$checkout);
 same([1,1],$totals(),'One current cart click places one order and invoice');

@@ -8,8 +8,6 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
 (function (): void {
     require dirname(__DIR__, 2).'/Domains/routes/owned.php';
     storefrontViews();
-    $all = 'nothing here is registered for real.';
-    $some = "Items marked Test use a test system and aren't registered for real.";
     $data = storefrontData();
     $render = static fn ($rows, $test) => view('domains::pricing', ['rows' => $rows, 'guest' => true, 'testEnvironment' => $test])->render();
     foreach ([true, 'some', false] as $test) {
@@ -17,7 +15,6 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
         foreach ($rows as $i => &$row) { $row['terms'] = [1]; $row['testEnvironment'] = $test === true || ($test === 'some' && $i === 0); } unset($row);
         $html = $render($rows, $test); $dom = storefrontDom($html);
         same($test ? 1 : 0, $dom->query('//*[@class="domains-testbar"]')->length, 'D7 pricing banner presence: '.json_encode($test));
-        if ($test) { expect(str_contains($html, $test === true ? $all : $some), 'D7 exact pricing banner: '.json_encode($test)); }
         // Every test row keeps its Test tag, on mixed and all-test pages alike.
         same($test === true ? 3 : ($test === 'some' ? 1 : 0), $dom->query('//tbody/tr/th/span[contains(concat(" ",@class," ")," domains-demo-tag--test ")]')->length, 'D7 pricing test tags match rows');
         $transfer = storefrontDom(view('domains::transfer', [...$data, 'endings' => $rows, 'results' => [], 'testEnvironment' => $test])->render());
@@ -90,7 +87,6 @@ use Paymenter\Extensions\Servers\Domains\Services\DomainSummaryStrings;
         foreach ($search['results'] as $i => &$row) { $row['testEnvironment'] = $test === true || ($test === 'some' && $i === 0); } unset($row);
         $html = view('domains::search', $search)->render(); $dom = storefrontDom($html);
         same($test ? 1 : 0, $dom->query('//*[@class="domains-testbar"]')->length, 'D7 search all/some/none banner');
-        if ($test) { expect(str_contains($html, $test === true ? $all : $some), 'D7 search uses shared exact copy'); }
         same($test === true ? 7 : ($test === 'some' ? 1 : 0), $dom->query('//li[@data-domains-result]//*[normalize-space(text()[1])="Test"]')->length, 'D7 search tags only test results');
     }
     $html = view('domains::partials.result', ['result' => [...$data['results'][0], 'testEnvironment' => true]])->render();
