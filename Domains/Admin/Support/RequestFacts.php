@@ -672,8 +672,8 @@ final class RequestFacts
                 return $minor>0&&$minor<ReceiptReturns::lineDebt($op)?'Only '.MoneyDisplay::charge($minor).' was returned for this charge.':null;
             }
         }catch(\Throwable){return null;}
-        if($money['ownerHold']){return 'Account on hold due to a bank dispute. The refund waits until the hold clears.';}
         if(array_filter($money['receipts'],fn($r)=>$r['review'])){return 'A dispute or refund on this payment is still open. The refund waits until it settles. Automatic checks continue.';}
+        if($money['ownerHold']){return 'Account on hold due to a bank dispute. The refund waits until the hold clears.';}
         // A return still reserved, sending or pending, or a payment still processing, is not yet lost or returned.
         if($money['pending']||array_filter($money['receipts'],fn($r)=>$r['reserved']>0)){return null;}
         return $money['held']===0?'Nothing left to return. The payment was lost to a dispute or already returned.':null;
