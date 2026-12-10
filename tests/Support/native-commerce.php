@@ -11,6 +11,18 @@ function commerceUser(): User
 {
     return User::create(['first_name' => 'Test', 'last_name' => 'Owner', 'email' => 'owner-'.User::count().'@example.com', 'password' => 'test-password']);
 }
+/** Gives the owner one kept payment from a year ago, so its paid domain orders over the new account limit send without staff review. */
+function commerceEstablishedOwner(User $user, DateTimeImmutable $now): void
+{
+    $established = static fn () => \Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::established($user, 60, $now);
+    if ($established()) { return; }
+    $old = $now->modify('-1 year');
+    $invoice = App\Models\Invoice::withoutEvents(fn () => App\Models\Invoice::create(['user_id' => $user->id, 'currency_code' => 'USD', 'status' => 'paid', 'due_at' => $old]));
+    $invoice->items()->create(['quantity' => 1, 'price' => '10.00', 'description' => 'Earlier order']);
+    $payment = App\Models\InvoiceTransaction::withoutEvents(fn () => App\Models\InvoiceTransaction::create(['invoice_id' => $invoice->id, 'amount' => '10.00', 'fee' => '0.00', 'status' => 'succeeded']));
+    Illuminate\Support\Facades\DB::table('invoice_transactions')->where('id', $payment->id)->update(['created_at' => $old, 'updated_at' => $old]);
+    expect($established(), 'Fixture owner has an established payment history');
+}
 function commerceCart(User $user): Cart
 {
     Illuminate\Support\Once::flush(); Auth::login($user);
