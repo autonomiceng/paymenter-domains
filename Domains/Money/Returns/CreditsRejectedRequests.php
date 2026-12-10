@@ -69,13 +69,15 @@ trait CreditsRejectedRequests
         return $closed?$this->creditClosed(Operation::findOrFail($id)):$this->creditRejected($id);
     }
 
-    public function creditRejected(int $id, ?StaffOperationReview $review = null): ?array
+    /** $operation: its id, or a row the caller just read; the decision reads it again under its locks. */
+    public function creditRejected(int|Operation $operation, ?StaffOperationReview $review = null): ?array
     {
         OperationClaims::outside();
+        $id = $operation instanceof Operation ? (int) $operation->id : $operation;
         if ($review && ($review->action !== 'credit' || $review->operationId !== $id)) {
             throw new StaffReviewRefused(StaffOperationReview::CHANGED);
         }
-        $seen = Operation::findOrFail($id); $staff = $review !== null;
+        $seen = $operation instanceof Operation ? $operation : Operation::findOrFail($id); $staff = $review !== null;
         // A departed holding released its name: its late money is credited on the released row, never a new holding.
         if ($seen->domain?->status === 'departed') { return $this->creditDeparted($seen, $review); }
         // Automatic work first releases an earlier card return and stops while it is pending (release()); a request without

@@ -278,7 +278,7 @@ final readonly class Refunds
         foreach ($page as $op) {
             $id = (int) $op->id;
             try {
-                if (!RefundCandidates::waitsForStaff($op)) { $done += $this->creditRejected($id) !== null ? 1 : 0; }
+                if (!RefundCandidates::waitsForStaff($op)) { $done += $this->creditRejected($op) !== null ? 1 : 0; }
             } catch (\Throwable $e) {
                 try { logger()->warning('Domains refund retry failed.', ['operation_id' => (int) $id, 'exception_class' => $e::class]); }
                 catch (\Throwable) { /* Logging cannot interrupt the remaining retries. */ }

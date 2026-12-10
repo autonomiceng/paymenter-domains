@@ -90,7 +90,7 @@ final class MoneyScaleMeter
         $id = null;
         foreach (debug_backtrace(0, 64) as $frame) {
             if (($frame['class'] ?? '') === Refunds::class) {
-                if ($frame['function'] === 'creditRejected') { $id = $frame['args'][0]; break; }
+                if ($frame['function'] === 'creditRejected') { $id = is_object($frame['args'][0]) ? $frame['args'][0]->id : $frame['args'][0]; break; }
                 if ($frame['function'] === 'creditClosed') { $id = $frame['args'][0]->id; break; }
             }
             if (($frame['class'] ?? '') === AcquisitionRetirement::class && $frame['function'] === 'inspect') {
