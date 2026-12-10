@@ -419,7 +419,7 @@ foreach(['renewal_cancelled_unpaid'=>'renew','acquisition_cancelled_unpaid'=>'re
         ->recordTerminal((int)$unpaid->id,$action === 'renew' ? $code : 'unpaid_closed',$action === 'renew' ? $proof : [...$proof, 'unfunded'=>true]));
     same(['Not charged',null],$cost($unpaid),'Closed unpaid request was not charged: '.$code);
     if($action==='renew'){$possible=sealRenewal($unpaid);}else{
-        $possible=$saved('possibly-sent',['action'=>'register','state'=>'rejected','safe_code'=>$code,'amount'=>'8.95']);
+        $possible=$saved('possibly-sent',['action'=>'register','state'=>'rejected','safe_code'=>$code]);
         fixturePurchaseAttempt($possible,new DateTimeImmutable);$possible->refresh();
     }
     same(null,$cost($possible)[0],'A send attempt keeps the cost Missing: '.$code);
