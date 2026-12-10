@@ -14,7 +14,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Domain,Price};
 use Paymenter\Extensions\Servers\Domains\Presentation\{AccountStatus,Missing};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, EnomLiveActivation, EnomTestRenewal, EnomTestTransfer, NativeServerGuard, NativeServiceRefusal, UnpaidHoldSetting, RenewalBillingSettings, RuntimePorts, CardFee, PricingRules, PricingRule};
 use Paymenter\Extensions\Servers\Domains\Money\Native\NativePaidHooks;
 /** Rows for a registrar account's sections and System checks.
@@ -64,6 +64,13 @@ final class AccountChecklist
                 !$switch['available']=>self::unavailable($label,self::siteOff($a)),
                 default=>self::writeSwitch($a,$label,$key,$switch['on'],$help)};
             $rows[]=$key==='management'&&$switch!==null?[...$row,'cause'=>self::managementPause($a)??'Approved for this account.','help'=>$help]:$row;
+        }
+        if ($a->registrar_key === 'enom') {
+            $on=Accounts::dnsToolsOn((int)$a->server_id);
+            $canChange=Staff::can(Staff::POLICY)&&Staff::can(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsReview::permission('dns_tools'));
+            $cause=!$canChange?'Ask staff who manage registrar settings to change DNS tools on this account.':($binding===null?'Restore the API connection first.':null);
+            $rows[]=self::row('DNS tools',$on?'On':'Off',null,$cause,$binding!==null?'dns_tools':null,
+                'Allows DNS records (including SRV) and DNSSEC changes when management is on.');
         }
         if ($binding !== null && $a->registrar_key === 'enom') {
             $on=\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::stored($binding);

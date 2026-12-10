@@ -79,7 +79,7 @@ class RegistrarAccount extends DetailPage
                 ...$this->rows([$this->freshness($s, $a)]), ...$this->rows($pick('Customer pays', 'Card fee')), ...$this->liveSales($a)], null, 'sales'),
             Section::make('Renewals', $this->rows($pick('Renewals', 'Customer can renew early', 'Late renewal', 'Scheduled renewals', 'Selected TLD terms')), null, 'renewal'),
             Section::make('Renewal invoices and reminders', $this->rows($pick('Reminder emails', 'Reminder schedule', 'Invoice issued', 'Invoice due', 'Unpaid hold')), null, 'renewal-invoices'),
-            Section::make('Domain settings', [$this->newDomainsUse($a), ...$this->rows($pick('DNS, nameservers and contacts', 'WHOIS privacy'))], null, 'settings'),
+            Section::make('Domain settings', [$this->newDomainsUse($a), ...$this->rows($pick('DNS, nameservers and contacts', 'DNS tools', 'WHOIS privacy'))], null, 'settings'),
         ];
     }
     protected function rail(): array

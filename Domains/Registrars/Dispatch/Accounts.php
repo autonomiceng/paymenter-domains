@@ -118,6 +118,12 @@ final readonly class Accounts
         });
     }
 
+    /** Local choice, independent of the management acceptance and deployment. */
+    public static function dnsToolsOn(int $serverId): bool
+    {
+        return filter_var(Server::findOrFail($serverId)->settings()->where('key', 'domains_dns_tools')->value('value'), FILTER_VALIDATE_BOOLEAN);
+    }
+
     /** The per-server DNS tools setting DNS, SRV and DS changes need, saved under its own staff review. */
     public function reviewDnsTools(StaffSettingsReview $review, array $data): void
     {
