@@ -11,6 +11,7 @@ require dirname(__DIR__).'/Support/ae-pair.php';
 use App\Models\{BillingAgreement, Gateway};
 use Illuminate\Support\Facades\{Exceptions, Http, Mail, Queue};
 use Paymenter\Extensions\Gateways\AeStripe\DomainsRenewal;
+use Paymenter\Extensions\Gateways\AeStripe\Payments\Attempt;
 use Paymenter\Extensions\Servers\Domains\Contracts\{Clock, RenewalAuthority};
 use Paymenter\Extensions\Servers\Domains\Renewal\Cycle\AutoPayAuthorization;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, DomainBilling, HolderPricing, NativeDomainGuard, OwnerAutoRenew};
@@ -64,43 +65,43 @@ $owner = new OwnerAutoRenew($clock);
 // The binding Domains publishes at registration is the authority AE resolves; without it AE starts nothing.
 expect(app()->bound(RenewalAuthority::class) && app(RenewalAuthority::class) instanceof AutoPayAuthorization, 'Domains binds its renewal authority');
 $invoice = $billing->invoice($domain->id);
-$key = 'ae_stripe_checkout_'.$invoice->id;
-$attempt = static fn (): ?array => json_decode($user->properties()->where('key', $key)->value('value') ?? 'null', true);
+$schedule = static fn (): array => array_intersect_key((array) Attempt::schedule($user, $invoice),
+    array_flip(['renewal', 'retries', 'cutoff', 'due_at', 'agreement_id', 'authority']));
 $context = app(RenewalAuthority::class)->renewalAutoPayContext($invoice->id);
 expect(is_array($context), 'The issued renewal is eligible for Auto Pay');
 // AE reads the fixture clock (ae-pair-clock.php), so the cutoff is compared at the fixture's time on every run date.
 expect($context['cutoff'] > pairedAeTime(), 'The renewal is inside its cutoff at the fixture time');
-same($context, $attempt()['renewal']['domains'] ?? null, 'AE froze the bound authority context on its attempt');
-same([['create', 'confirm'], 'pending', 'waiting', 0], [$sent, $invoice->fresh()->status, $attempt()['renewal']['state'], $attempt()['renewal']['retries']],
+same($context, $schedule()['authority'][DomainsRenewal::CONTEXT] ?? null, 'AE froze the bound authority context on its attempt');
+same([['create', 'confirm'], 'pending', 'waiting', 0], [$sent, $invoice->fresh()->status, $schedule()['renewal'], $schedule()['retries']],
     'The locked recheck allowed exactly one confirm; its decline waits for a retry');
 same([['state'=>'existing_invoice', 'invoice_url'=>route('invoices.show', $invoice)], null], DomainsRenewal::calendar($service, []),
     'AE shows the issued invoice as the renewal calendar');
 same([], $reports->reported(), 'The first charge reports nothing');
 
 // Each retry scan below runs with the waiting retry due.
-$scan = static function () use ($user, $key, $attempt, $gateway, &$sent): array {
-    $due = $attempt(); $due['renewal']['next_at'] = pairedAeTime() - 1;
-    $user->properties()->where('key', $key)->update(['value'=>json_encode($due, JSON_THROW_ON_ERROR)]);
-    $sent = []; $gateway->retryChargeAttempts(); return $due['renewal'];
+$scan = static function () use ($clock, $schedule, $gateway, &$sent): array {
+    $due = $schedule();
+    $clock->instant = $clock->now()->setTimestamp((int) $due['due_at']);
+    $sent = []; $gateway->retryChargeAttempts(); return $due;
 };
 $owner->set($user, $domain->id, false);
 $due = $scan();
-same([[], $due, []], [$sent, $attempt()['renewal'], $reports->reported()], 'Auto-renew Off: the due retry sends nothing and keeps the waiting attempt');
+same([[], $due, []], [$sent, $schedule(), $reports->reported()], 'Auto-renew Off: the due retry sends nothing and keeps the waiting attempt');
 $owner->set($user, $domain->id, true);
 
 app()->offsetUnset(RenewalAuthority::class);
 $due = $scan();
-same([[], $due], [$sent, $attempt()['renewal']], 'Unbound authority: the due retry starts no attempt and keeps the schedule');
+same([[], $due], [$sent, $schedule()], 'Unbound authority: the due retry starts no attempt and keeps the schedule');
 same([LogicException::class], array_map(get_class(...), $reports->reported()), 'The missing authority is reported once');
 
 app()->bind(RenewalAuthority::class, AutoPayAuthorization::class);
 $scan();
-same([['create', 'confirm'], 1, 'waiting', 1], [$sent, $attempt()['renewal']['retries'], $attempt()['renewal']['state'], count($reports->reported())],
+same([['create', 'confirm'], 1, 'waiting', 1], [$sent, $schedule()['retries'], $schedule()['renewal'], count($reports->reported())],
     'Rebound authority: the due retry confirms once');
 // Auto-renew turned Off after AE reserves the retry: its recheck under the payment lock refuses the confirm.
 $onCreate = static fn () => $owner->set($user, $domain->id, false);
 $scan();
-same([['create', 'cancel'], 'stopped', 1, 1], [$sent, $attempt()['renewal']['state'] ?? null, $attempt()['renewal']['retries'] ?? null, count($reports->reported())],
+same([['create', 'cancel'], 'stopped', 1, 1], [$sent, $schedule()['renewal'] ?? null, $schedule()['retries'] ?? null, count($reports->reported())],
     'A revocation before confirm cancels the reserved retry without a confirm');
 echo "paired case: renewal authority context, recheck, calendar, Auto-renew Off and unbound\n";
 $nativeSuccessful = true;
