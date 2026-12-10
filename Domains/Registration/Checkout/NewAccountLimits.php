@@ -14,7 +14,7 @@ final class NewAccountLimits
 {
     public const CODE = 'new_account_review_required';
     public const KEY = 'domains_new_account_limits';
-    public const UNREADABLE = "Couldn't read the new account order limit or age. Edit the settings before confirming orders.";
+    public const UNREADABLE = "Couldn't read the new account order limit or age. Edit the settings before confirming domains.";
 
     private static function settings()
     { return Setting::whereNull('settingable_type')->whereNull('settingable_id')->where('key', self::KEY); }

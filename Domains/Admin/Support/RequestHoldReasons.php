@@ -36,7 +36,7 @@ final class RequestHoldReasons
     // Owner, next step, destination, link label. Causes remain the closed vocabulary in Labels::reason.
     private const FIXES=[
         'staff'=>['Staff','release the hold after reviewing the saved order',null,null],
-        'new_account'=>['Staff','review the customer’s payments, then confirm the order or cancel and refund it',null,null],
+        'new_account'=>['Staff','review the customer’s payments, then confirm this domain or cancel and refund it',null,null],
         'orders'=>['Staff','turn Orders on for this registrar account','registrars','Go to Orders switch'],
         'balance'=>['Staff','add funds to the registrar account','registrars','Go to balance'],
         'feature'=>['The site administrator','enable this request type in the registrar account settings','registrars','Go to System checks'],

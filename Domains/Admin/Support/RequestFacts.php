@@ -462,8 +462,8 @@ final class RequestFacts
                 .($decision['limit_minor']===null?'Unavailable at payment':$usd($decision['limit_minor'])).'. ';
             $body.=\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::read()===null
                 ?\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::UNREADABLE
-                :'Review the customer’s payments, then confirm the order or cancel and refund it.';
-            return ['title'=>'Awaiting order confirmation','body'=>$body,'tone'=>'warning',
+                :'Review the customer’s payments, then confirm this domain or cancel and refund it.';
+            return ['title'=>'Awaiting domain confirmation','body'=>$body,'tone'=>'warning',
                 'action'=>OperationActions::relevant('release',$op)?'release':null];
         }
         $savedCheck = $op->policy['status_check'] ?? [];
@@ -744,7 +744,8 @@ final class RequestFacts
     public static function releaseConfirmation(Operation $op, ?Account $account, ?string $sends, bool $contactRecovery): array
     {
         if ($op->safe_code==='new_account_review_required') {
-            return ['Confirm order?','Confirm order','Queues this order to send to '.PaidUncertainty::registrar($op).' when ready.'];
+            $label='Confirm '.$op->domain->domain;
+            return [$label.'?',$label,'Queues this domain to send to '.PaidUncertainty::registrar($op).' when ready.'];
         }
         if ($sends!==null) { return ['Send to Enom now?','Release and send',"Sends the {$sends} to Enom within a few minutes. This can't be taken back."]; }
         $registrar=PaidUncertainty::registrar($op);

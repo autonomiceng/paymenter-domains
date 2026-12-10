@@ -35,8 +35,8 @@ final class OperationActions
             // Releasing a contact hold copies the account details in, so the button says that.
             $contactRecovery=$name==='release'&&$op->safe_code==='contact_details_required';
             if($contactRecovery){$label='Use updated account details';}
-            $confirmOrder=$name==='release'&&$op->safe_code==='new_account_review_required';
-            if($confirmOrder){$label='Confirm order';}
+            $confirmDomain=$name==='release'&&$op->safe_code==='new_account_review_required';
+            if($confirmDomain){$label='Confirm '.$op->domain->domain;}
             $complimentaryClosure=$name==='credit'&&$op->funding_basis==='complimentary';
             if($complimentaryClosure){$label='Close order';}
             $ticket=fn()=>StaffOperationReview::ticket((int)Auth::id(),(int)$op->domain_id,(int)$op->id,$name,$stamp,app(Clock::class));
@@ -52,7 +52,7 @@ final class OperationActions
             }
             $account=$name==='release'&&!$contactRecovery&&$op->state==='held'?RequestReads::account($op)['account']:null;
             // A held complimentary cost comes back on release, so release sends nothing until the cost is approved.
-            $sends=!$confirmOrder&&EnomTestRegistration::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::awaitingApproval($op)?RequestFacts::sendWords($op,$account):null;
+            $sends=!$confirmDomain&&EnomTestRegistration::releaseSends($op,$account)&&!\Paymenter\Extensions\Servers\Domains\Services\ComplimentaryCosts::awaitingApproval($op)?RequestFacts::sendWords($op,$account):null;
             // Every release starts paid work again, so each one asks first and says what it starts.
             if($name==='release'){
                 $action->disabled(fn()=>RequestHoldReasons::releaseBlocked($op)!==null)->tooltip(fn()=>RequestHoldReasons::releaseBlocked($op));
@@ -67,7 +67,7 @@ final class OperationActions
                 }
                 $action->schema($fields);
             }
-            $out[]=$action->action(function(array $data)use($op,$name,$label,$ticket,$contactRecovery,$sends,$complimentaryClosure,$confirmOrder){
+            $out[]=$action->action(function(array $data)use($op,$name,$label,$ticket,$contactRecovery,$sends,$complimentaryClosure,$confirmDomain){
                 try { $actor=Auth::user(); if(!$actor instanceof \App\Models\User){throw new \DomainException('Staff required.');}
                     $reason=in_array($name,self::REASON,true)?trim((string)($data['reason']??'')):$label;
                     app(StaffOperations::class)->run($actor,(int)$op->domain_id,(int)$op->id,$name,(string)($data['review_key']??($name==='release'?'':$ticket())),$reason);
@@ -75,7 +75,7 @@ final class OperationActions
                     $notification=Notification::make();
                     $check&&$check['title']!=='Registrar checked'?$notification->warning():$notification->success();
                     $queuedCheck=$name==='resume_reads'&&RequestFacts::delayedTransfer($op);
-                    $notification->title($check['title']??($queuedCheck?'Check requested':($confirmOrder?'Order confirmed':($contactRecovery?'Contact details updated':($complimentaryClosure?'Order closed':self::DONE[$name])))))
+                    $notification->title($check['title']??($queuedCheck?'Check requested':($confirmDomain?'Confirmed '.$op->domain->domain:($contactRecovery?'Contact details updated':($complimentaryClosure?'Order closed':self::DONE[$name])))))
                         ->body($check['body']??($name==='resume_reads'?'The system will check again on its next turn.':($name==='recheck'?'Open this request for its current result and next step.':($sends===null?null:"The {$sends} goes to Enom within a few minutes."))))->send();
                 }catch(StaffReviewRefused $error){
                     ($error->getMessage()===StaffOperationReview::CHANGED?self::stale($name,$op->fresh()):Notification::make()->danger()->persistent()->title(self::FAILED)->body($error->getMessage()))->send();

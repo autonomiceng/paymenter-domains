@@ -27,8 +27,9 @@ final class StaffReviewHistory
             $action=$entry['action']??null; $phase=$entry['phase']??null;
             if ($phase==='read_requested'&&isset($done[$entry['key']??''])) { continue; }
             $contactUpdate=$action==='release'&&($entry['before']['reason']??null)==='contact_details_required';
+            $confirmDomain=$action==='release'&&($entry['before']['reason']??null)==='new_account_review_required';
             $event=match($action) {
-                'hold'=>'Put on hold', 'release'=>$contactUpdate?'Contact details updated':(($entry['before']['reason']??null)==='new_account_review_required'?'Order confirmed':'Hold released'),
+                'hold'=>'Put on hold', 'release'=>$contactUpdate?'Contact details updated':($confirmDomain?'Confirmed '.$op->domain->domain:'Hold released'),
                 'recheck'=>$phase==='read_failed'?'Status check failed':($phase==='read_requested'?'Status check requested':(isset($entry['check'])?\Paymenter\Extensions\Servers\Domains\Services\RegistrarCheck::words($entry['check'])['title']
                     :(isset($entry['management_check'])?match($entry['management_check']['outcome']??(($entry['management_check']['confirmed']??false)===true?'confirmed':(($entry['after']['state']??null)==='rejected'?'failed':'unconfirmed'))){'confirmed'=>'Status check: change confirmed','failed'=>'Status check: failed',default=>'Status check: still unconfirmed'}:'Status check finished'))),
                 'resume_reads'=>'Status checks restarted', 'resume_observation'=>'Sync resumed',
@@ -46,7 +47,8 @@ final class StaffReviewHistory
             $by=$action==='engine_hold' ? 'System' : (is_string($entry['actor_name']??null)&&$entry['actor_name']!=='' ? $entry['actor_name'] : 'Staff');
             // Actions without a reason field record their own name; that repeats the event, so it is not shown.
             $reason=$action==='engine_hold' ? Labels::reason($entry['reason']??null,$op->funding_basis==='complimentary') : ($entry['reason']??null);
-            $sub=is_string($reason)&&$reason!==''&&$reason!==($contactUpdate?'Use updated account details':(StaffOperationReview::ACTIONS[$action]??null)) ? $reason : null;
+            $actionName=$contactUpdate?'Use updated account details':($confirmDomain?'Confirm '.$op->domain->domain:(StaffOperationReview::ACTIONS[$action]??null));
+            $sub=is_string($reason)&&$reason!==''&&$reason!==$actionName&&(!$confirmDomain||$reason!=='Confirm order') ? $reason : null;
             $row=['time'=>self::time($date?:null),'event'=>$event,'sub'=>$sub,'by'=>$by];
             $sameCheck=$action==='recheck'&&$phase==='read_finished'&&isset($entry['check']);
             $check=$sameCheck?array_diff_key($entry['check'],array_flip(['at','started','order','next_at'])):null;
