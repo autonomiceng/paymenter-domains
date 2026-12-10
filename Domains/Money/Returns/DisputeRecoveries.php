@@ -8,9 +8,9 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
-use Paymenter\Extensions\Servers\Domains\Services\{HookDiagnostics, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, OperationClaims, PricingRule, Reminders};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds, HookDiagnostics, InvoiceMoney, MoneyDecisions, MoneyOutcome, MoneyRequest, MoneyScope, OperationClaims, PricingRule, Reminders};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
-/** Lost bank disputes remove only unused returned credit. Fixed alerts retain the rest for staff. */
+/** Lost bank disputes apply only unused returned credit to their bill. */
 final readonly class DisputeRecoveries
 {
     public function __construct(private Clock $clock) {}
@@ -130,6 +130,17 @@ final readonly class DisputeRecoveries
         if($receiptId===null){throw new \DomainException('Original disputed payment is missing. Reconcile the invoice before retrying.');}
         $r=$money['receipts'][$receiptId];[$owed,$recorded]=self::obligation($money,$id,$receiptId,$r,(int)$entry['amount_minor']);
         $left=max(0,$owed-$recorded);$credit=$l['credit'];$unused=$credit?PricingRule::minor($credit->amount):0;
+        $dispute=collect(AccountMoneyHolds::disputes($l['user']))->first(fn($row)=>$row['invoice_id']===$invoiceId&&$row['dispute']===$entry['allocation_key']);
+        $billId=$dispute['bill_invoice_id']??null;$remaining=0;
+        if($billId!==null){
+            InvoiceScope::cover($l,$billId);
+            $bill=$l['invoices']->firstWhere('id',$billId);
+            if(!$bill||(int)$bill->user_id!==(int)$invoice->user_id||$bill->currency_code!==$invoice->currency_code){
+                throw new \DomainException('Dispute invoice changed. Review the bill before applying account credit.');
+            }
+            $bill->setRelation('items',$l['items']->where('invoice_id',$billId))->setRelation('transactions',$l['transactions']->where('invoice_id',$billId));
+            if($dispute['state']==='lost'&&$bill->status==='pending'){$remaining=max(0,PricingRule::minor((string)$bill->remaining));}
+        }
         foreach($peers as $peer){
             $shares=ReceiptReturns::creditShares($peer,$money)[$receiptId]??[];
             $share=array_sum($shares);
@@ -138,14 +149,21 @@ final readonly class DisputeRecoveries
             }
             $prior=array_filter($money['assessments'],fn($x)=>$x['operation_id']===(int)$peer->id&&$x['dispute']===$id);
             $amount=min($left,max(0,$share-array_sum(array_column($prior,'owed'))));if($amount===0){continue;}
-            $removed=min($amount,$unused);$unused-=$removed;$left-=$amount;
+            $removed=min($amount,$unused,$remaining);$unused-=$removed;$remaining-=$removed;$left-=$amount;
             // A later increment for the same dispute on this peer gets the next number; its decision row keeps what it owes.
             $increment=count($prior);
-            AccountCredit::post($l,Posting::recovery($peer,$increment,$id,$receiptId,$removed));
+            $applied=[];
+            if($removed>0){
+                $posting=Posting::recovery($peer,$increment,$id,$receiptId,$removed,$billId);
+                $credit=AccountCredit::post($l,$posting);
+                $applied=['bill_invoice_id'=>$billId,'credit_key'=>InvoiceMoney::creditKey($peer->id,$posting->increment,$credit->id,$posting->split)];
+            }
             OperationWriter::at($now)->recordMoneyDecision((int)$peer->id,OperationWriter::DISPUTE_ASSESSMENT,$increment.':'.$id,
-                ['dispute'=>$id,'increment'=>$increment,'payment'=>$receiptId,'lost'=>(int)$entry['amount_minor'],'owed'=>$amount]);
+                ['dispute'=>$id,'increment'=>$increment,'payment'=>$receiptId,'lost'=>(int)$entry['amount_minor'],'owed'=>$amount,...$applied]);
         }
         if($left>0){throw new \DomainException('Returned dispute shares need review.');}
+        // An absent bill never spends later credit: the assessment above freezes this loss's amount.
+        if($billId===null&&$owed>0&&($dispute['state']??null)!=='closed'){self::recordRecovery($op,$id,$now->getTimestamp());return;}
         DB::table('domains_obligation_alerts')->where('alert_key',self::key('dispute_recovery',$id))->whereNull('resolved_at')->update(['resolved_at'=>$now->getTimestamp()]);
     }
 }

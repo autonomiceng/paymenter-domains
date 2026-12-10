@@ -62,7 +62,9 @@ $observe = static function($invoice, string $receipt, string $state, int $minor)
     MoneyReceiptGateway::disputeObservation(HeldPlanGateway::$observations[$invoice->id][0]);
 };
 
-$releaseHold=static fn($invoice)=>AccountMoneyHolds::release($staff,(int)$invoice->user_id,hash('sha256','synthetic_'.$invoice->id));
+$releaseHold=static function($invoice)use($staff):void{
+    if(InvoiceMoney::ownerHeld((int)$invoice->user_id)){AccountMoneyHolds::release($staff,(int)$invoice->user_id,hash('sha256','stripe:dispute:synthetic_'.$invoice->id));}
+};
 
 // Both destinations must leave zero availability retryable without a plan, a credit or a gateway request.
 foreach ([[$card,'open'],[$card,'lost']] as [$gateway,$state]) {

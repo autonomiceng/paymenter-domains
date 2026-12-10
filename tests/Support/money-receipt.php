@@ -94,14 +94,27 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
     public function autoPayDefault(\App\Models\User $user,bool $lock=false):?array {return null;}
     public static array $disputes=[];
     public function accountDisputes(\App\Models\User $user):array {
-        return array_values(self::$disputes[(int)$user->id]??[]);
+        return array_map(function($row){
+            $bill=$row['bill_invoice_id']===null?null:\App\Models\Invoice::find($row['bill_invoice_id']);
+            return $row['state']==='lost'&&in_array($bill?->status,['paid','cancelled'],true)?[...$row,'state'=>'closed']:$row;
+        },array_values(self::$disputes[(int)$user->id]??[]));
     }
     public static function disputeObservation(array $entry):void {
         if(!str_starts_with($entry['allocation_key'],'stripe:dispute:')){return;}
         $invoice=\App\Models\Invoice::findOrFail($entry['invoice_id']);
-        $id=substr($entry['allocation_key'],15);
+        $id=$entry['allocation_key'];
+        $billId=self::$disputes[$invoice->user_id][$id]['bill_invoice_id']??null;
+        if(array_key_exists('bill_invoice_id',$entry)){$billId=$entry['bill_invoice_id'];}
+        elseif($entry['state']==='lost'&&$billId===null){
+            if($invoice->status==='pending'){$billId=(int)$invoice->id;}
+            else{
+                $bill=\App\Models\Invoice::create(['user_id'=>$invoice->user_id,'currency_code'=>$invoice->currency_code,'status'=>'pending','due_at'=>now()]);
+                $bill->items()->create(['quantity'=>1,'price'=>FixturePrice::decimal((int)$entry['amount_minor']),'description'=>'Synthetic dispute bill']);
+                $billId=(int)$bill->id;
+            }
+        }
         self::$disputes[$invoice->user_id][$id]=['invoice_id'=>(int)$invoice->id,'dispute'=>$id,
-            'amount_minor'=>(int)$entry['amount_minor'],'state'=>$entry['state'],'bill_invoice_id'=>null];
+            'amount_minor'=>(int)$entry['amount_minor'],'state'=>$entry['state'],'bill_invoice_id'=>$billId];
     }
     public function lostDisputes(int $afterAt,string $afterKey,int $limit):array {return [];}
     public function receiptReversalProjection(\App\Models\Invoice $invoice,string $receipt):array {return $this->receiptReversals($invoice,$receipt);}

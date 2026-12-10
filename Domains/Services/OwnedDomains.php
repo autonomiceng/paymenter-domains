@@ -87,7 +87,7 @@ final readonly class OwnedDomains
     }
     /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
     private static function creditUnsafe(Operation $op, array $money): bool
-    { return DisputeRecoveries::creditRemoved($op,$money)||$money['N']<0; }
+    { return DisputeRecoveries::creditRemoved($op,$money)||$money['N']+$money['recoveredElsewhere']<0; }
     private static function defaultNameservers(Operation $op): bool
     { try { return NewDomainDns::forOperation($op) !== []; } catch (\Throwable) { return false; } }
     /** A cancelled order nobody paid or is paying: a normal cancel with nothing to review.

@@ -139,7 +139,9 @@ foreach([1,2] as $fails){$case('release contention '.$fails,function()use($fails
     $equal([true,$sends,false],[$released(),MoneyReceiptGateway::$sends,$repaired($op)],'The refund scan posts the deferred release');
 });}
 $poll=static fn(Operation $op)=>ReceiptReturns::release((int)$op->id,$clock->now(),'refund_rejected');
-$releaseHold=static fn(Operation $op)=>AccountMoneyHolds::release($staff,(int)$op->domain->user_id,hash('sha256','synthetic_'.$op->id));
+$releaseHold=static function(Operation $op)use($staff):void{
+    if(InvoiceMoney::ownerHeld((int)$op->domain->user_id)){AccountMoneyHolds::release($staff,(int)$op->domain->user_id,hash('sha256','stripe:dispute:synthetic_'.$op->id));}
+};
 $viewer=commerceUser();$viewer->update(['role_id'=>Role::create(['name'=>'Release viewer','permissions'=>['admin.domains.view']])->id]);
 $offers=static function(Operation $op)use($viewer):bool{Auth::setUser($viewer);try{return OperationActions::relevant('credit',$op);}finally{Auth::forgetUser();}};
 $locked=static fn(Operation $op,Closure $read)=>DB::transaction(fn()=>$read(HoldingLocks::take($op->domain,released:$op->domain->reservation_name===null)));

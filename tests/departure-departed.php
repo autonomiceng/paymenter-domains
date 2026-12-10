@@ -52,7 +52,7 @@ require_once __DIR__.'/Support/money-receipt.php';
 class_alias(MoneyReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
 MoneyReceiptGateway::disputeObservation(['invoice_id'=>$op->invoice_id,'allocation_key'=>'stripe:dispute:synthetic_departed','state'=>'lost','amount_minor'=>100]);
-$hold=hash('sha256','synthetic_departed');
+$hold=hash('sha256','stripe:dispute:synthetic_departed');
 $staff->role->update(['permissions'=>[...$staff->role->permissions,Paymenter\Extensions\Servers\Domains\Services\StaffOperationReview::permission('release'),'admin.invoices.update']]);
 $page=Livewire\Livewire::actingAs($staff->fresh())->test(ViewDomain::class,['record'=>$d->id])->assertSuccessful();
 // The request page's Payment row links to the hold's anchor, so Release hold must be drawn there, not only registered.

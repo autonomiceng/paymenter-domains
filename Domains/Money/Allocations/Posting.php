@@ -23,9 +23,9 @@ final readonly class Posting
     public static function voidRelease(Operation $op, string $allocation, int $receipt, int $minor): self
     { return new self($op, null, 'void:'.hash('sha256', $allocation), -$minor, [$receipt => $minor]); }
 
-    /** Credit taken back for a lost dispute on the receipt it came from. */
-    public static function recovery(Operation $op, int $increment, string $dispute, int $receipt, int $minor): self
-    { return new self($op, null, 'recovery:'.DisputeRecoveries::key((string) $increment, $dispute), $minor, [$receipt => $minor]); }
+    /** Returned credit applied to the lost dispute bill, retaining its original receipt share. */
+    public static function recovery(Operation $op, int $increment, string $dispute, int $receipt, int $minor, int $bill): self
+    { return new self($op, $bill, 'recovery:'.DisputeRecoveries::key((string) $increment, $dispute), $minor, [$receipt => $minor]); }
 
     /** Native auto-pay of a new invoice from account credit. */
     public static function autoPay(int $invoiceId, int $minor): self

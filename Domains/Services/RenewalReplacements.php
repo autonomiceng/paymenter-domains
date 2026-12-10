@@ -85,7 +85,7 @@ final class RenewalReplacements
         $money=($l['advisory']??false)?InvoiceMoney::project($invoice,$rows):InvoiceMoney::load($l,(int)$invoice->id);
         $invoice->setRelation('items',$l['items']->where('invoice_id',$invoice->id));
         if(InvoiceMoney::waiverNote($op,$invoice)===null){return false;}
-        if(PricingRule::minor($invoice->total)!==0 || $money['N']!==0 || $money['F']!==0){return false;}
+        if(PricingRule::minor($invoice->total)!==0 || $money['N']+$money['recoveredElsewhere']!==0 || $money['F']!==0){return false;}
         $refund=ReceiptReturns::returns($op,$money);$outcome=ReturnOutcome::of($op,$money);
         if(count($refund)!==1||$outcome->problem||(($bridge=$outcome->local())>0&&!ReceiptReturns::ownsCredits($invoice,[$refund[0]['credit_id']],$l['credit']??null))){return false;}
         if(!InvoiceMoney::settled($money)||$money['deficit']!==0||array_filter($money['assessments'],fn($x)=>$x['operation_id']===(int)$op->id)

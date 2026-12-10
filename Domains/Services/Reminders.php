@@ -35,7 +35,7 @@ final readonly class Reminders
             $schedule??=(object)['enabled'=>false,'before_days'=>'[]','after_days'=>'[]'];
             $alerts=ObligationAlerts::retained($l,$now->getTimestamp());
             $candidates=[RenewalReminders::plan($l,$schedule,$now,$alerts,$this->bindings),TransferNotifications::plan($l,$now,$alerts),self::recovery($l,$now,$alerts),self::refund($l,$now,$alerts)];$notice=null;
-            foreach($candidates as $candidate){if($candidate&&($schedule->enabled||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
+            foreach($candidates as $candidate){if($candidate&&($schedule->enabled||in_array($candidate['template'],['domains_transfer_code_paid','domains_domain_order_refunded','domains_credit_removed','domains_dispute_credit_applied'],true))&&!Audit::used(hash('sha256',$d->id.':'.$candidate['identity']))){$notice=$candidate;break;}}
             if(Audit::openNotices((int)$d->id,(int)$d->user_id)->exists()){
                 $alerts[]=ObligationAlerts::record($d,'delivery_uncertain',$now->getTimestamp());
             }
@@ -80,10 +80,10 @@ final readonly class Reminders
                 if(!$anchor||(int)$anchor->domain_id!==(int)$l['domain']->id||isset($checked[$id])){continue;}
                 $checked[$id]=true;
                 // The notice is due from the first removal on any peer. A later increment never restarts its overdue clock.
-                $minor=0;$at=null;$unreadable=false;
+                $minor=0;$at=null;$unreadable=false;$billId=null;
                 foreach($holds as $hold){
                     if($hold['dispute']!==$id||$hold['removed']<=0){continue;}
-                    $minor+=$hold['removed'];$time=self::moved($op,'domains-credit:'.$hold['operation_id'].':recovery:'.DisputeRecoveries::key((string)$hold['increment'],$id).':')?->getTimestamp();
+                    $minor+=$hold['removed'];$time=$hold['at'];$billId=$hold['bill_invoice_id']??$billId;
                     if($time===null||$time>$now->getTimestamp()){$unreadable=true;}else{$at=$at===null?$time:min($at,$time);}
                 }
                 if($minor===0){continue;}
@@ -91,8 +91,8 @@ final readonly class Reminders
                 if(Audit::used($key)){continue;}
                 if($unreadable||$at===null||$at<$now->getTimestamp()-3600){$alerts[]=ObligationAlerts::record($l['domain'],'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);}
                 $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);
-                $notice??=['identity'=>$identity,'template'=>'domains_credit_removed','data'=>['amount'=>MoneyDisplay::notice(PricingRule::decimal($minor)),
-                    'invoice_number'=>$invoice?->number??$op->invoice_id,'domain_url'=>url('/domains/'.$l['domain']->id),'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'']];
+                $notice??=['identity'=>$identity,'template'=>$billId===null?'domains_credit_removed':'domains_dispute_credit_applied','data'=>['amount'=>MoneyDisplay::notice(PricingRule::decimal($minor)),
+                    'invoice_number'=>$invoice?->number??$op->invoice_id,'bill_number'=>$billId===null?null:AccountMoneyHolds::invoiceName($billId),'domain_url'=>url('/domains/'.$l['domain']->id),'support_url'=>\Paymenter\Extensions\Servers\Domains\Presentation\Missing::supportUrl()??'']];
             }
         }
         return $notice;

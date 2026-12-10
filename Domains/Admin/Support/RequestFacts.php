@@ -700,9 +700,9 @@ final class RequestFacts
             $lost=[$r['kind']??null,$r['status']??null]===['dispute','lost'];
             $held=null;
             if($r['kind']==='dispute'&&$owner&&($id=$r['id']??null)){
-                $held=collect($open)->first(fn($h)=>$h['dispute']===$id);
+                $held=collect($open)->first(fn($h)=>$h['dispute']==='stripe:dispute:'.$id);
                 $held=$held?['state'=>'open','bill_invoice_id'=>$held['bill_invoice_id']]
-                    :\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::released($owner,$id);
+                    :\Paymenter\Extensions\Servers\Domains\Services\AccountMoneyHolds::released($owner,'stripe:dispute:'.$id);
             }
             if ($held!==null) { $hold=$hold===null||$hold['state']==='released'?$held:$hold; }
             $line=match ([$r['kind']??null,$r['status']??null]) {

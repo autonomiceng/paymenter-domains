@@ -119,7 +119,7 @@ $cases['basics']=static function()use($fixed,&$diverge):void{extract($fixed);$pi
     $bill=Invoice::create(['user_id'=>$owner->id,'currency_code'=>'USD','status'=>'pending','due_at'=>now()]);
     App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic Stripe','type'=>'gateway','enabled'=>true]);
     $before=Order::count();
-    $dispute=['invoice_id'=>(int)$original->id,'dispute'=>'synthetic_cart_hold','amount_minor'=>500,'state'=>'open','bill_invoice_id'=>null];
+    $dispute=['invoice_id'=>(int)$original->id,'dispute'=>'stripe:dispute:synthetic_cart_hold','amount_minor'=>500,'state'=>'open','bill_invoice_id'=>null];
     foreach(['open','lost'] as $state){
         CartDisputeGateway::$accountRows[$owner->id]=[[...$dispute,'state'=>$state,'bill_invoice_id'=>$state==='lost'?(int)$bill->id:null]];
         foreach([$hosting,$product] as $item){

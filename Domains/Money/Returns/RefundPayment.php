@@ -55,7 +55,7 @@ final class RefundPayment
             foreach ($money['receipts'] as $r) {
                 if ($r['gross']!==$r['cashRefunded']+$r['gatewayCredit']+$r['credit']-$r['recovered']) { return false; }
             }
-            return $money['N']===0 && $money['F']===0 && $money['U']===0
+            return $money['N']+$money['recoveredElsewhere']===0 && $money['F']===0 && $money['U']===0
                 && (RenewalCycles::closedEarly($op)||array_sum(array_column($money['receipts'],'gross'))===PricingRule::minor($op->amount))
                 && InvoiceMoney::settledWithoutHold($money);
         } catch (\PDOException $e) { throw $e; } catch (\Throwable) { return false; }

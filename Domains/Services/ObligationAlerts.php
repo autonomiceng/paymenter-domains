@@ -24,7 +24,7 @@ final class ObligationAlerts
         'unknown_expiry'=>'Expiry missing. Check it before you contact the customer.',
         'unknown_price'=>'Renewal price missing. Check pricing before you contact the customer.',
         'unknown_cost'=>"Cost missing. Check the registrar account's price.",
-        'dispute_recovery'=>'Bank dispute recovery needs a check. Automatic checks continue.',
+        'dispute_recovery'=>'Bank dispute credit could not be applied. Check the dispute invoice and credit history.',
         'refund_repair'=>'Money return needs a check. Review the request, invoice and gateway outcome. Do not return it again. Automatic checks continue.',
         'funds_wait_review'=>'Registrar funds wait ended. Check the request outcome before returning money.',
         'renewal_funds'=>'Renewal needs registrar funds now. Fund the account before the safe expiry deadline; the system retries.',
