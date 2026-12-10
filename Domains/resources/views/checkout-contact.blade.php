@@ -37,12 +37,14 @@
     async finish(keep) {
         if (keep) {
             if (this.checking || (this.ready && !this.dirty) || !this.$root.reportValidity()) return;
-            // The same check checkout runs; a refusal shows on its fields and nothing is saved. Only the checked copy is applied.
+            // The same check checkout runs, nothing saved. Its field refusals belong to the draft, so a reset clears them.
+            // Only the checked copy is applied.
             const checked = { contact: { ...this.draft.contact }, save_account: this.draft.save_account };
             this.checking = true;
-            let accepted = false;
-            try { accepted = await this.$wire.call({{ Js::from(CartCheckoutRefresh::CHECK_CONTACT) }}, checked); } finally { this.checking = false; }
-            if (!accepted) {
+            let answer = [];
+            try { answer = await this.$wire.call({{ Js::from(CartCheckoutRefresh::CHECK_CONTACT) }}, checked); } finally { this.checking = false; }
+            if (answer !== true) {
+                window.domainsPhone?.refuse(this.$root, answer || []);
                 await this.$nextTick();
                 (this.$root.querySelector('[aria-invalid=true]') || this.$refs.apply).focus();
                 return;

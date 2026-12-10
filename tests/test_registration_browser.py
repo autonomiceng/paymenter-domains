@@ -159,9 +159,10 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.addScriptTag({type: 'module', content: `
             import {Alpine} from '/livewire.js';
             window.contactCalls = [];
-            // Apply's server check answers yes at once, or waits for releaseCheck while holdCheck is set.
+            // Apply's server check answers window.refusal's field refusals, yes at once, or waits for releaseCheck while holdCheck is set.
             Alpine.magic('wire', () => ({checkout: payload => window.contactCalls.push(payload),
-                call: () => window.holdCheck ? new Promise(resolve => { window.releaseCheck = resolve; }) : Promise.resolve(true)}));
+                call: () => window.refusal ? Promise.resolve(window.refusal)
+                    : window.holdCheck ? new Promise(resolve => { window.releaseCheck = resolve; }) : Promise.resolve(true)}));
             Alpine.start();
         `});
         const change = page.getByRole('button', {name: 'Change domain contact details'});
@@ -216,6 +217,27 @@ const localUrl = path => new URL(path, localOrigin).href;
         [, , order] = await calls();
         assert.equal(order.contact.address1, '7 Checked Street', 'Apply accepts only the details it checked');
         assert.equal(busy, true, 'The fields wait while Apply checks them');
+        // A field the server refuses shows on that field and belongs to the draft: Cancel drops it, typing clears it.
+        const applied = await state.inputValue();
+        const refusal = state => state.evaluate(el => [el.getAttribute('aria-invalid'), el.validity.customError,
+            !!document.getElementById(el.id + '-client-error')]);
+        const answered = () => page.waitForFunction(() => document.activeElement?.matches('#order-contact-state_province, [x-ref="change"]'));
+        await page.evaluate(() => { window.refusal = {'contact.state_province': 'Enter your state or province.'}; });
+        await change.click();
+        await state.fill('Washington');
+        await apply.click();
+        await answered();
+        assert.deepEqual(await refusal(state), ['true', true, true], 'Apply shows the server refusal on its field');
+        await cancel.click();
+        await change.click();
+        assert.deepEqual([await state.inputValue(), ...await refusal(state)], [applied, null, false, false], 'Change after Cancel shows no refusal');
+        await state.fill('Washington');
+        await apply.click();
+        await answered();
+        await state.fill('WA');
+        assert.deepEqual(await refusal(state), [null, false, false], 'Typing in a refused field clears its refusal');
+        await page.evaluate(() => { window.refusal = null; });
+        await cancel.click();
         assert.deepEqual(errors, []);
         console.log('Order contact requirements, Apply, Cancel and checkout payload passed.');
 

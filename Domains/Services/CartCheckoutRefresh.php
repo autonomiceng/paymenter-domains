@@ -152,27 +152,35 @@ final class CartCheckoutRefresh
         });
     }
 
-    /** The checkout contact form's Apply: checkout's own contact check, errors on their fields, nothing saved. */
-    private static function checkContact(Cart $component, CartAdmission $admission, #[\SensitiveParameter] mixed $input): bool
+    /**
+     * The checkout contact form's Apply: checkout's own contact check, nothing saved. Answers true, or the field refusals
+     * (field => message) for the form to show on the draft; the error bag keeps only checkout's refusals of the applied contact.
+     * @return true|array<string, string>
+     */
+    private static function checkContact(Cart $component, CartAdmission $admission, #[\SensitiveParameter] mixed $input): bool|array
     {
-        if (!Auth::check()) { return false; }
+        if (!Auth::check()) { return []; }
         try {
             OrderContact::begin(Auth::user(), $input);
             foreach ($admission->contactTlds() as $tld) { OrderContact::capture(Auth::user(), $tld); }
             return true;
         } catch (ContactValidation $e) {
-            self::contactErrors($component, $e, $tld->registrar_key ?? 'enom');
+            return self::contactRefusals($e, $tld->registrar_key ?? 'enom');
         } catch (\Throwable $e) {
             self::unavailable($component, $e);
         } finally {
             OrderContact::clear();
         }
-        return false;
+        return [];
     }
+
+    /** @return array<string, string> field => message, as checkout shows them */
+    private static function contactRefusals(ContactValidation $error, string $registrar): array
+    { return OwnerFormValidation::contact($error)->messages('', registrar:$registrar); }
 
     private static function contactErrors(Cart $component, ContactValidation $error, string $registrar): void
     {
-        foreach (OwnerFormValidation::contact($error)->messages('', registrar:$registrar) as $field => $message) { $component->addError($field, $message); }
+        foreach (self::contactRefusals($error, $registrar) as $field => $message) { $component->addError($field, $message); }
     }
 
     private static function removed(Cart $component, CartLinesRemoved $removed): void

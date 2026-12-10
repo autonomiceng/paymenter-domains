@@ -1,5 +1,6 @@
 {{-- MIT, Copyright (c) 2026 Autonomic Engineering. Contact phone: calling code from Country, US-style grouping as typed,
-     and on leaving the field the same check as ContactDetails::phone. Listens on the document, so Livewire redraws keep it. --}}
+     and on leaving the field the same check as ContactDetails::phone. Also shows a draft's field refusals, from this check or
+     the server's, as one kind that typing or a reset clears. Listens on the document, so Livewire redraws keep it. --}}
 @once
 <script>
 window.domainsPhone ??= (() => {
@@ -45,6 +46,14 @@ window.domainsPhone ??= (() => {
         if (refs.length) field.setAttribute('aria-describedby', refs.join(' ')); else field.removeAttribute('aria-describedby');
         if (!refs.some(ref => ref.endsWith('-error'))) field.removeAttribute('aria-invalid');
     };
+    const mark = (field, text) => {
+        const id = field.id + '-client-error', error = document.createElement('p');
+        clear(field);
+        error.id = id; error.className = 'domains-error'; error.textContent = text;
+        field.setCustomValidity(text); field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-describedby', [...(field.getAttribute('aria-describedby') || '').split(' ').filter(Boolean), id].join(' '));
+        field.after(error);
+    };
     const check = ({fields, country, phone}) => {
         clear(phone);
         if (!phone.value.trim()) return;
@@ -56,17 +65,13 @@ window.domainsPhone ??= (() => {
             if (grouped !== phone.value) { phone.value = grouped; phone.dispatchEvent(new Event('input', {bubbles: true})); }
             return;
         }
-        const id = phone.id + '-client-error', error = document.createElement('p');
-        error.id = id; error.className = 'domains-error'; error.textContent = message;
-        phone.setCustomValidity(message); phone.setAttribute('aria-invalid', 'true');
-        phone.setAttribute('aria-describedby', [...(phone.getAttribute('aria-describedby') || '').split(' ').filter(Boolean), id].join(' '));
-        phone.after(error);
+        mark(phone, message);
     };
     document.addEventListener('input', event => {
+        if (event.target.validity?.customError && event.target.closest?.('.domains-fields')) clear(event.target);
         const found = event.target.matches?.('.domains-phone input') && parts(event.target);
         if (!found || !found.country) return;
         const {country, phone, code} = found;
-        if (phone.validity.customError) clear(phone);
         // Group US-style numbers while typing at the end; leave edits elsewhere and deletions alone.
         const digits = phone.value.replace(/[ ()-]/g, '');
         if (codes[country.value] === '1' && /^[0-9]{1,10}$/.test(digits) && event.inputType?.startsWith('insert')
@@ -86,6 +91,11 @@ window.domainsPhone ??= (() => {
         const found = event.target.matches?.('.domains-phone input') && parts(event.target);
         if (found && found.country) check(found);
     });
+    // The server's refusals of a draft, {'contact.state_province': message}, on the fields of form root.
+    const refuse = (root, refusals) => Object.entries(refusals).forEach(([key, text]) => {
+        const field = root.elements.namedItem(key.replace(/\.([^.]+)/g, '[$1]'));
+        if (field) mark(field, text);
+    });
     // A restored draft (Cancel) drops refusals left on fields it no longer holds; Alpine's model writes fire no input event.
     const reset = root => root.querySelectorAll('input, select').forEach(field => {
         if (field.validity.customError || (field.id && document.getElementById(field.id + '-client-error'))) clear(field);
@@ -97,7 +107,7 @@ window.domainsPhone ??= (() => {
         const [code, digits] = saved.slice(1).split('.');
         return `+${code} ${code === '1' ? group(digits) : digits}`;
     };
-    return {normalize, sync, reset, full};
+    return {normalize, sync, refuse, reset, full};
 })();
 </script>
 @endonce
