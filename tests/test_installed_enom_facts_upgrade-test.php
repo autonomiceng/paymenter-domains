@@ -105,6 +105,6 @@ DB::table('domains_tlds')->where('server_id',$server->id)->where('tld','com')->u
 $work=OfferState::decode((clone $queue)->value('offer_work'));unset($work['facts']['com']);$queue->update(['offer_work'=>OfferState::json($work)]);
 config([EnomTestSendLimit::PER_DAY=>0]);$before=count($GLOBALS['catalogueCalls']);$refused='';
 try{(new TestSetup(Account::where('server_id',$server->id)->sole(),$staff))->prepare(['com'=>1]);}catch(DomainException $e){$refused=$e->getMessage();}
-expect(str_starts_with($refused,'The facts read for .com was deferred')&&str_contains($refused,'run again after it resets'),'A deferred facts read stops setup with its fix: '.$refused);
+expect(str_starts_with($refused,'The facts read for .com did not complete')&&str_contains($refused,'check that TEST sends are on')&&str_contains($refused,'run again after the limit resets'),'A deferred facts read stops setup with its fix: '.$refused);
 same([$before,'queued'],[count($GLOBALS['catalogueCalls']),$scheduler->status($b,'com')['state']],'A deferred facts read sends nothing and stays queued');
 echo "Retained Enom facts upgrade: ok\n";$nativeSuccessful=true;

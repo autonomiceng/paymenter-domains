@@ -136,8 +136,9 @@ final class TestSetup
             $status = $scheduler->status($this->binding, $ending);
             // A deferred facts read records no failure: it stays queued with a later deadline, and more turns cannot read it.
             if ($ending !== null && $turn > 0 && $status['state'] === 'queued' && ($status['due_at'] ?? 0) > $clock->now()->getTimestamp()) {
-                throw new \DomainException('The facts read for .'.$ending.' was deferred, so nothing was read. Check the Enom TEST send count on the registrar page:'
-                    .' at the daily limit, run again after it resets; otherwise run again');
+                throw new \DomainException('The facts read for .'.$ending.' did not complete, so nothing new was read. On the registrar page, check that TEST sends'
+                    .' are on and that two catalogue reads fit in the sends left: turn sends on or correct the send settings, or run again after'
+                    .' the limit resets. Sends already made stay counted');
             }
             if ($status['state'] === 'ready' && empty($status['remaining'])) {
                 $succeeded = $status['succeeded_at'] ?? 0;
