@@ -8,7 +8,9 @@ use App\Models\{Audit,Gateway,Invoice,InvoiceTransaction,Setting,User};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Admin\CustomerPage\CustomerAccountHold;
 use Paymenter\Extensions\Servers\Domains\Admin\Support\AccountMoneyHoldActions;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingDeparture,InvoiceMoney,StaffOperationReview,StaffOperations};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingDeparture,InvoiceMoney,PricingRule,StaffOperationReview,StaffOperations,StaffSettingsReview};
+use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits;
 class LostHoldGateway extends MoneyReceiptGateway {
     public static array $accountRows=[];
     public function accountDisputes(User $user):array {return self::$accountRows[(int)$user->id]??[];}
@@ -80,9 +82,55 @@ $confirm();
 $engine->execute($held->id);
 same($before+1,$writer->calls,'Staff confirmation allows the original funded order to send');
 
+// Native mixed orders share the original invoice, not the native recurring service price.
+$hosting=commerceHosting();
+$cart=commerceCart($user);
+commerceAdd($cart,$product,'limit-hosting-placeholder.com');commerceAdd($cart,$hosting,'hosting');
+commerceCheckout($user,$cart)->assertHasNoErrors();
+$one=Operation::latest('id')->firstOrFail();
+$minor=PricingRule::minor($one->amount);
+$settingsTicket=fn()=>StaffSettingsReview::ticket($staff->id,StaffSettingsReview::ALL_ACCOUNTS,null,'new_account_limits',NewAccountLimits::stamp());
+$saveLimits=fn(string $key,int $amount)=>(new StaffSettingsReview($staff->id,StaffSettingsReview::ALL_ACCOUNTS,null,'new_account_limits',$key,'Review order limits'))
+    ->local(fn()=>NewAccountLimits::saveLocked(60,$amount));
+commerceReject(fn()=>$saveLimits($settingsTicket(),$minor));
+$staff->role->update(['permissions'=>[...$staff->role->permissions,'admin.domains.manage-policy',StaffSettingsReview::permission('new_account_limits'),StaffOperationReview::permission('refund')]]);
+$key=$settingsTicket();$saveLimits($key,$minor);
+same(['age_days'=>60,'limit_minor'=>$minor],NewAccountLimits::read(),'Authorized reviewed settings save both values');
+commerceReject(fn()=>$saveLimits($key,1));
+$pay=static function(Operation $op):void {
+    $bill=Invoice::findOrFail($op->invoice_id);
+    DB::table('invoices')->where('id',$bill->id)->update(['status'=>'paid']);
+    InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>$bill->fresh()->total,'fee'=>'0.00','status'=>'succeeded']);
+};
+expect(PricingRule::minor(Invoice::find($one->invoice_id)->total)>$minor,'Hosting makes the invoice exceed the domain limit');
+$pay($one);$engine->execute($one->id);
+same($before+2,$writer->calls,'At-limit domain sends even when hosting makes the invoice larger');
+
+$cart=commerceCart($user);
+commerceAdd($cart,$product,'batch-register-placeholder.com');
+commerceAdd($cart,$native->product($tlds[0],'transfer'),'batch-transfer-placeholder.com');
+commerceCheckout($user,$cart)->assertHasNoErrors();
+$batch=Operation::where('invoice_id',Invoice::latest('id')->value('id'))->get();
+$register=$batch->firstWhere('action','register');$transfer=$batch->firstWhere('action','transfer');
+$total=PricingRule::minor($register->amount)+PricingRule::minor($transfer->amount);
+$saveLimits($settingsTicket(),$total-1);
+$pay($register);$transfers->paymentAccepted($transfer->id);
+$engine->execute($register->id);
+same('held',$register->fresh()->state,'Combined domain total holds the registration');
+$saveLimits($settingsTicket(),$total);
+$claims->reviewPaid($transfer->id);
+$heldTransfer=$transfer->fresh();
+same(['held',NewAccountLimits::CODE,$total,$total-1],[$heldTransfer->state,$heldTransfer->safe_code,$heldTransfer->policy['new_account_review']['total_minor'],$heldTransfer->policy['new_account_review']['limit_minor']],
+    'The transfer without a code shares the original review and changing the setting does not clear it');
+same($before+2,$writer->calls,'Neither domain in the over-limit order was sent');
+$refundKey=StaffOperationReview::ticket($staff->id,$register->domain_id,$register->id,'refund',StaffOperationReview::stamp($register->fresh(),$register->domain->fresh()),$clock);
+(new StaffOperations($clock))->run($staff,$register->domain_id,$register->id,'refund',$refundKey,'Cancel reviewed order line');
+same(['rejected','held',$before+2],[$register->fresh()->state,$transfer->fresh()->state,$writer->calls],'Cancelling one held line leaves its peer held and sends nothing');
+
+$saveLimits($settingsTicket(),1);
 $old=$clock->now()->modify('-61 days');
 $payment=InvoiceTransaction::where('invoice_id',$invoice->id)->sole();
-$age=fn()=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\NewAccountLimits::established($user,60,$clock->now());
+$age=fn()=>NewAccountLimits::established($user,60,$clock->now());
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['created_at'=>$old,'updated_at'=>$old]);
 expect(!$age(),'Released disputed invoice does not establish account');
 
@@ -97,5 +145,5 @@ expect(!$age(),'Recently updated payment does not establish account');
 DB::table('invoice_transactions')->where('id',$payment->id)->update(['updated_at'=>$old]);
 expect($age(),'Old successful non-credit unrefunded payment establishes account');
 $engine->execute($ordinary->id);
-same($before+2,$writer->calls,'Established account sends above the limit');
+same($before+3,$writer->calls,'Established account sends above the limit');
 $nativeSuccessful=true;
