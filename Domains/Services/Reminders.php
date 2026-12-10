@@ -105,7 +105,8 @@ final readonly class Reminders
             if($op->return_to===null||!($money=self::money($op,$read))){continue;}
             $credits=[];$removed=DisputeRecoveries::removedReceipts($money);
             foreach(ReceiptReturns::returns($op,$money) as $plan){
-                $identity='refund:'.$op->id.($plan['increment']==='refund'?'':':'.$plan['increment']);
+                // Each later credit keeps its own delivery identity: its number, or 'closed' for the closed receipt return.
+                $identity='refund:'.$op->id.($plan['increment']==='refund'?'':':'.(str_starts_with($plan['increment'],'late:')?substr($plan['increment'],5):$plan['increment']));
                 // A lost dispute removed credit from this receipt, here or on a peer, so a notice saying the credit can be used would be wrong.
                 if($plan['bridge_minor']>0&&!DisputeRecoveries::planRemoved($plan,$removed)){$credits[$identity]=[$plan['bridge_minor'],$plan['credit_id'],'domains-credit:'.$op->id.':'.$plan['increment'].':'];}
                 // A released allocation commits after its plan's local credit and needs a separate delivery identity.

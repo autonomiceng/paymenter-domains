@@ -79,9 +79,11 @@ final class RegistrarAnswers
         }) { return false; }
         $lock = DB::transactionLevel() > 0;
         try {
-            if ($op->returnMarked()
-                && ($op->returnTo() !== 'original_payment'
-                    || ReturnOutcome::of($op, ReceiptReturns::firstOnly($op, $money ?? InvoiceMoney::project((int) $op->invoice_id)))->pending() === 0)) { return false; }
+            if ($op->returnMarked()) {
+                if ($op->returnTo() !== 'original_payment') { return false; }
+                $first = ReceiptReturns::firstOnly($op, $money ?? InvoiceMoney::project((int) $op->invoice_id));
+                if (ReturnOutcome::of($op, $first)->pending() === 0) { return false; }
+            }
             $attempt ??= PurchaseFinalAnswer::attempt($op, $lock);
             $prior ??= $attempt ? PurchaseFinalAnswer::latest($attempt, $lock) : null;
         } catch (DecryptException|\JsonException|\DomainException) { return false; }
