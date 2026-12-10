@@ -149,10 +149,8 @@ final class MoneyFacts
     }
 
     /**
-     * Store a named fault past the model guards. Field faults are described in changes(). Row faults: 'late-removed' (the later
-     * credits deleted), 'late-credit-owner' (the first later credit names Credit $value), 'late-payment' (its shares become $value),
-     * 'late-amount' (its amount becomes $value minor), 'return-amount' (the first return's credit row amount becomes $value minor),
-     * and 'evidence-cleared' (no return field or credit row).
+     * Store a named fault past the model guards. Field faults are described in changes(). Row faults on the first later credit:
+     * 'late-credit-owner' (it names Credit $value), 'late-payment' (its shares become $value) and 'late-amount' ($value minor).
      */
     public static function forge(Operation $op, string $fault, mixed $value = null): void
     {
@@ -164,12 +162,9 @@ final class MoneyFacts
                 + ($minor === null ? [] : ['amount' => PricingRule::decimal(PricingRule::minor($row->amount) < 0 ? -$minor : $minor)]));
         };
         match ($fault) {
-            'late-removed' => $late->delete(),
             'late-credit-owner' => $rekey($late, credit: $value),
             'late-payment' => $rekey($late, split: $value),
             'late-amount' => $rekey($late, minor: $value),
-            'return-amount' => $rekey(self::rows($op)->where('transaction_id', 'like', self::prefix($op).'refund:%'), minor: $value),
-            'evidence-cleared' => self::restore($op, null),
             default => DB::table('domains_operations')->where('id', $op->id)->update(self::changes($op, $fault, $value)),
         };
     }
@@ -183,7 +178,7 @@ final class MoneyFacts
     /**
      * The return field change for a named fault, for an update through the model or for forge(): 'unknown-record' and
      * 'unreadable' (a value no reader accepts), 'return-destination' (the field becomes $value), 'return-marker' (account credit
-     * with no money behind it) and 'return-null', 'return-cleared' or 'evidence-cleared' (the field cleared beside the rest of the record).
+     * with no money behind it) and 'evidence-cleared' (the field cleared beside the rest of the record).
      */
     public static function changes(Operation $op, string $fault, mixed $value = null): array
     {
@@ -192,7 +187,7 @@ final class MoneyFacts
             'unreadable' => 'unreadable',
             'return-destination' => $value,
             'return-marker' => 'account_credit',
-            'return-null', 'return-cleared', 'evidence-cleared' => null,
+            'evidence-cleared' => null,
         }];
     }
 

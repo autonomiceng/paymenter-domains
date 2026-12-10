@@ -15,7 +15,6 @@ final class AccountCredit
 {
     private static ?array $transfer = null;
 
-    /** Zero writes nothing and returns the locked credit row, if any. Otherwise returns the row the posting changed, new or locked. */
     public static function post(array $l, Posting $p): ?Credit
     {
         if ($p->minor === 0) { return $l['credit'] ?? null; }
