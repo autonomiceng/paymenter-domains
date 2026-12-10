@@ -186,8 +186,6 @@ $transferService=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user-
 $transferHolding=Fixtures::seedHolding($transferService->id,'transfer_pending')['holding'];
 Fixtures::seedRequest($transferHolding,'transfer_awaiting_code');
 expect(Reads::transferAwaitsCode($transferService),'Native transfer service without auth code asks for it');
-Fixtures::seedRequest($transferHolding,'transfer_with_code');
-expect(!Reads::transferAwaitsCode($transferService),'Native transfer service with auth code does not ask for it');
 $unheld=Service::withoutEvents(fn()=>Service::create(['user_id'=>$user->id,'order_id'=>$fixtureOrder->id,'product_id'=>$offer['product_id'],
     'plan_id'=>$offer['plan_id'],'quantity'=>1,'price'=>'15.99','currency_code'=>'USD','status'=>'active']));
 \App\Models\Property::withoutEvents(fn()=>$unheld->properties()->create(['key'=>'domain','value'=>'unheld-fixture.net']));

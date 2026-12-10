@@ -5,6 +5,7 @@ namespace Paymenter\Extensions\Servers\Domains\Tests;
 
 use App\Models\{Category, InvoiceItem, Product, Server, Service, User};
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Schema};
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
 use Paymenter\Extensions\Servers\Domains\Installation\Registry;
@@ -16,7 +17,7 @@ use Paymenter\Extensions\Servers\Domains\Models\{Account, Domain, Operation, Tld
 use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
 use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\{CheckoutEvidence, UnpaidAcquisitionProof};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, ComplimentaryAccounts, ContactDetails, ContactRecovery, ContactValidation, DomainReservations, EnomTestCallLimit, EnomTestSendLimit, HoldingLocks, HolderPricing, LocalAccountEnrollment, NativeActivationInformation, NativeCatalogue, PricingRule, NativeDomainGuard, ObservationProjection, PayCheck, PriceCatalogue, RenewalBillingSettings, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSettingsWrites};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, AcquisitionRetirement, BalanceReads, ComplimentaryAccounts, ContactDetails, ContactRecovery, ContactValidation, DomainReservations, EnomTestCallLimit, EnomTestSendLimit, HoldingLocks, HolderPricing, LocalAccountEnrollment, NativeActivationInformation, NativeCatalogue, PricingRule, NativeDomainGuard, ObservationProjection, PayCheck, PriceCatalogue, RenewalBillingSettings, Runtime, StaffOperationReview, StaffOperations, StaffSettingsReview, StaffSettingsWrites, TransferInputs};
 use Paymenter\Extensions\Servers\Domains\Support\DemoData;
 
 require_once __DIR__.'/operation-row.php';
@@ -343,6 +344,7 @@ final class ConsumerFixtures
     /** Synthetic held or unverified transfer request on a demo holding. Idempotent per holding. */
     public static function seedRequest(string $holdingRef, string $scenario, ?int $invoiceItemId = null): array
     {
+        if ($scenario === 'transfer_with_code') { return self::saveTransferCode($holdingRef, $invoiceItemId); }
         $states = self::REQUESTS;
         $notice = match ($scenario) {
             'renewed' => ['renew', 'succeeded', null], 'renewal_cancelled' => ['renew', 'rejected', 'renewal_cancelled_unpaid'],
@@ -350,7 +352,7 @@ final class ConsumerFixtures
             'nameservers_refused' => ['nameservers', 'rejected', 'management_provider_refused'],
             'nameservers_retired' => ['nameservers', 'rejected', 'management_retired'],
             'nameservers_failed' => ['nameservers', 'rejected', 'management_preparation_failed'],
-            'renewal_waiting' => ['renew', OperationEvent::Wait, null], 'transfer_with_code' => ['transfer', OperationEvent::Wait, null],
+            'renewal_waiting' => ['renew', OperationEvent::Wait, null],
             default => null,
         };
         if ($notice !== null || $scenario === 'transfer_awaiting_code') { self::requireSyntheticRun(); }
@@ -382,7 +384,7 @@ final class ConsumerFixtures
                 'registrar_key' => $domain->registrar_key, 'account_fingerprint' => $domain->account_fingerprint,
                 'authority_generation' => $domain->authority_generation, 'operation_key' => $key, 'action' => $action, 'term' => 1,
                 'state' => $queued ? 'queued' : $state, 'safe_code' => $queued ? null : $code, 'policy' => $policy,
-                'payload' => $scenario === 'transfer_with_code' ? ['epp' => 'synthetic-transfer-code'] : [],
+                'payload' => [],
                 'funding_basis' => $line ? 'paid_invoice' : 'offline_demo',
                 'base_expires_at' => $action === 'renew' ? $domain->provider_expires_at : null,
                 'expected_expires_at' => $action === 'renew' ? $domain->provider_expires_at?->addYear() : null,
@@ -600,6 +602,25 @@ final class ConsumerFixtures
         $state['holdings'] = array_values(array_filter($state['holdings'], static fn ($row) => !in_array((int) $row['id'], $holdings, true)));
         $state['requests'] = array_values(array_filter($state['requests'], static fn ($row) => !in_array((int) $row['domain_id'], $holdings, true)));
         return $state;
+    }
+
+    /** The consumer's paid transfer checkout, named by its invoice item, saves a code through the customer code writer. */
+    private static function saveTransferCode(string $holdingRef, ?int $invoiceItemId): array
+    {
+        self::requireSyntheticRun();
+        $line = $invoiceItemId === null ? null : InvoiceItem::with('invoice')->find($invoiceItemId);
+        if ($line?->invoice?->status !== 'paid') {
+            throw new \DomainException('A transfer with its code needs the invoice item of a paid transfer checkout. Pass that invoice item id.');
+        }
+        $domain = Domain::whereKey(self::id($holdingRef, 'holding'))->firstOrFail();
+        $op = Operation::where('domain_id', $domain->id)->where('action', 'transfer')->where('invoice_item_id', $line->id)->sole();
+        if (TransferInputs::neverEntered($op)) {
+            $request = Request::create('/consumer-transfer-code', 'POST', ['transfer_code' => 'synthetic-transfer-code']);
+            $request->setUserResolver(static fn () => User::findOrFail($domain->user_id));
+            app(TransferInputs::class)->submitCode($request, (int) $op->id);
+        }
+        $op->refresh();
+        return ['request' => 'request:'.$op->id, 'state' => $op->state, 'safe_code' => $op->safe_code];
     }
 
     private static function id(string $ref, string $kind): int

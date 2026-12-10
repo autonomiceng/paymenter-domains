@@ -122,5 +122,16 @@ nativeFixtureCases([
         same('request:'.$op->id.' is not never-sent unpaid work.',$refusal,'Containment refuses a paid code wait as not unpaid work');
         StoredWait::missingCode($op)->check('The refused containment leaves the code wait');
     },
+    // A consumer's code-given transfer is its own paid checkout, named by the invoice item, saved through the customer code writer.
+    'consumer-code' => static function () use ($pin, $new): void {
+        $pin();
+        $op=$new(placeholderComFixtureName('transfer-consumer-code-placeholder.com'));$holding='holding:'.$op->domain_id;
+        try{ConsumerFixtures::seedRequest($holding,'transfer_with_code');$refusal=null;}catch(DomainException $e){$refusal=$e->getMessage();}
+        same('A transfer with its code needs the invoice item of a paid transfer checkout. Pass that invoice item id.',$refusal,'A code-given transfer without its invoice item is refused with the fix');
+        StoredWait::missingCode($op)->check('The refused fixture leaves the code wait');
+        same(['request'=>'request:'.$op->id,'state'=>'queued','safe_code'=>null],ConsumerFixtures::seedRequest($holding,'transfer_with_code',(int)$op->invoice_item_id),'The fixture reports the released request');
+        StoredWait::codeQueued($op)->check('The fixture code saved through the customer writer releases the paid transfer');
+        expect(!\Paymenter\Extensions\Servers\Domains\Contracts\Reads::transferAwaitsCode(Service::findOrFail($op->service_id)),'A transfer service with its code does not ask for it');
+    },
 ], compact('clock', 'inputs', 'refunds', 'user', 'other', 'product', 'invoiceBinding', 'adapter', 'eligibility'));
 $nativeSuccessful=true;echo "Native transfer input, cutoff and credit retry scenarios passed\n";
