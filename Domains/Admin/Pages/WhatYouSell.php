@@ -132,7 +132,10 @@ class WhatYouSell extends Page implements HasTable
     /** Each row asks, so a request checks a right once. The next request checks again, and a save rechecks under its locks. */
     private function may(string $permission): bool {return $this->rights[$permission]??=Staff::can($permission);}
     public function canSeeCosts(): bool {return $this->may(Staff::COSTS);}
-    private function mayEdit(): bool {return $this->may(Staff::POLICY)&&$this->may(Review::permission('acceptance'));}
+    /** Rights behind Edit terms; the page and refusals elsewhere ask the same list. */
+    private static function editRights(): array {return [Staff::POLICY,Review::permission('acceptance')];}
+    public static function canEditTerms(): bool {return self::canAccess()&&collect(self::editRights())->every(fn($p)=>Staff::can($p));}
+    private function mayEdit(): bool {return collect(self::editRights())->every(fn($p)=>$this->may($p));}
     public function canEdit(): bool {return $this->account!==self::ALL&&$this->mayEdit();}
     private function canSync(): bool
     {return $this->may(Staff::POLICY)&&$this->may(Review::permission('import'))&&($binding=$this->binding())!==null&&$this->catalogue()->readable($binding);}
