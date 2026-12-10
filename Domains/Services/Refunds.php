@@ -73,7 +73,7 @@ final readonly class Refunds
     }
     /** A stale pay form can pay an order we closed. Return its funds only with the retained no-send proof.
      * One order takes the held invoice pool, with every peer return counted under the invoice locks.
-     * Funding is encrypted, so SQL cannot skip settled orders. The cursor gives every order a turn and moves past an order
+     * The cursor gives every order a turn and moves past an order
      * even when a decision defers or needs staff.
      * @return list<int> Domains that got credit, for the caller's notice. */
     public function creditRetired(Account $account,bool $renewals=true): array

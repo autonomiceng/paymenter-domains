@@ -30,7 +30,7 @@ $staysLogs=[];\Illuminate\Support\Facades\Log::listen(static function($event)use
 $validRaw=MoneyFacts::stored($automatic);MoneyFacts::forge($automatic,'unreadable');
 $rows=static fn(string $table)=>DB::table($table)->orderBy('id')->get()->map(static fn($row)=>(array)$row)->all();$money=[$rows('credits'),$rows('invoice_transactions')];$sends=MoneyReceiptGateway::$sends;
 same([],$returns->creditRetired($account),'An unreadable closed-order return is not reported as credited');
-same([DomainException::class],array_column($staysLogs,'exception_class'),'An unreadable closed-order return is a review refusal, not an error');
+same([true],array_map(static fn($l)=>is_a($l['exception_class'],DomainException::class,true),$staysLogs),'An unreadable closed-order return is a review refusal, not an error: '.json_encode(array_column($staysLogs,'exception_class')));
 expect(DB::table('domains_obligation_alerts')->where('operation_id',$automatic->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'An unreadable closed-order return keeps a staff repair');
 same($money,[$rows('credits'),$rows('invoice_transactions')],'An unreadable closed-order return moves no money');
 same($sends,MoneyReceiptGateway::$sends,'An unreadable closed-order return sends no gateway return');

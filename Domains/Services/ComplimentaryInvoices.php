@@ -39,10 +39,10 @@ final class ComplimentaryInvoices
     {
         if ($transactions->contains(fn ($row) => (int) $row->invoice_id !== (int) $invoice->id)) { return false; }
         if ($transactions->isEmpty()) { return $op->return_to === null; }
-        // The dedicated zero receipt has one operation; its returns are account credit to the customer's own Credit.
+        // The dedicated zero receipt has one operation; its credit returns go to the customer's own Credit.
         $money = InvoiceMoney::project($invoice, $transactions, [$op], false, locked: $locked);
-        $returns = ReceiptReturns::returns($op, $money);
-        if (array_filter($returns, fn ($p) => $p['to'] !== 'account_credit') || !ReceiptReturns::ownsCredits($invoice, array_column($returns, 'credit_id'), $credit)) { return false; }
+        $credits = array_filter(array_column(ReceiptReturns::returns($op, $money), 'credit_id'), fn ($id) => $id !== null);
+        if (!ReceiptReturns::ownsCredits($invoice, $credits, $credit)) { return false; }
         return InvoiceMoney::settled($money) && !array_filter($money['receipts'], fn ($r) => $r['net'] !== 0);
     }
     /** Exact informational receipt, including its confirmed charge/offset pair. A payment on it counts once returned as credit. */
