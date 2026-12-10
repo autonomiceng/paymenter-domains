@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Operations\Work\LifecycleProof;
  */
 final class TestProof extends TestCommand
 {
-    protected $signature = 'domains:test-proof {server : Domains server id} {--also=* : Further Domains server ids in the same scope}';
+    protected $signature = 'domains:test-proof {server : Domains server id} {--also=* : Further Domains server ids in the same scope} {--observe : Refuse queued work instead of reporting scheduler work}';
     protected $description = 'Print the paused-site proof for TEST servers as JSON without changing anything';
 
     protected function work(Server $server): int
@@ -27,7 +27,7 @@ final class TestProof extends TestCommand
             $servers[] = (int) $id;
         }
         $this->step = 'reading the lifecycle proof';
-        $proof = LifecycleProof::snapshot(['servers' => array_values(array_unique($servers))]);
+        $proof = LifecycleProof::snapshot(['servers' => array_values(array_unique($servers))], siteWide: true, observe: (bool) $this->option('observe'));
         if (!$proof['paused']) {
             $proof['fix'] = 'Let the queue worker finish running work and resolve each open request listed here on the Domains page, then run domains:test-proof again.';
         }

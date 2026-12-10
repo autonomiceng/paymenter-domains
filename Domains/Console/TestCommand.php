@@ -11,40 +11,20 @@ use Paymenter\Extensions\Servers\Domains\Models\Account;
  * outside the TEST identity, or on a server that is not an enabled Domains server, and every refusal names its fix.
  * Commands change only staff settings through the reviewed Domains writers; they create no domain, order or invoice.
  */
-abstract class TestCommand extends \Illuminate\Console\Command
+abstract class TestCommand extends TestConsole
 {
-    /** The step a refusal names. */
-    protected string $step = 'checking the site';
-
     abstract protected function work(Server $server): int;
 
-    final public function handle(): int
+    final protected function runTest(): int
     {
-        try {
-            if (app()->environment('production')) {
-                throw new TestRefused('this site runs in production', 'run TEST setup only on a demo or local site');
-            }
-            if (config('domains.enom_identity.environment') !== 'test') {
-                throw new TestRefused('domains.enom_identity.environment is not test', 'set it to test in the site config and run again');
-            }
-            $server = Server::find((int) $this->argument('server'));
-            if (!$server || $server->extension !== 'Domains' || !$server->enabled) {
-                throw new TestRefused('the server id given is not an enabled Domains server', 'name the id of an enabled Domains server');
-            }
-            if (Account::where('server_id', $server->id)->where('environment', '!=', 'test')->exists()) {
-                throw new TestRefused('server '.$server->id.' holds a live registrar account', 'use a server whose account is in the TEST environment');
-            }
-            return $this->work($server);
-        } catch (TestRefused $refused) {
-            $this->writeRefusal($refused->getMessage());
-        } catch (\DomainException|\InvalidArgumentException $refused) {
-            // Domains refusals are fixed text without credentials or provider replies.
-            $this->writeRefusal('Refused while '.$this->step.': '.rtrim($refused->getMessage(), '.').'. Fix: resolve that, then run the command again.');
-        } catch (\Throwable $error) {
-            report($error);
-            $this->writeRefusal('Refused while '.$this->step.': unexpected error, recorded in the application log. Fix: read the log entry, then run the command again.');
+        $server = Server::find((int) $this->argument('server'));
+        if (!$server || $server->extension !== 'Domains' || !$server->enabled) {
+            throw new TestRefused('the server id given is not an enabled Domains server', 'name the id of an enabled Domains server');
         }
-        return self::FAILURE;
+        if (\Illuminate\Support\Facades\Schema::hasTable((new Account)->getTable()) && Account::where('server_id', $server->id)->where('environment', '!=', 'test')->exists()) {
+            throw new TestRefused('server '.$server->id.' holds a live registrar account', 'use a server whose account is in the TEST environment');
+        }
+        return $this->work($server);
     }
 
     protected function enomAccount(Server $server): Account
@@ -78,6 +58,4 @@ abstract class TestCommand extends \Illuminate\Console\Command
         return $input;
     }
 
-    private function writeRefusal(string $text): void
-    { $this->getOutput()->getErrorStyle()->writeln($text); }
 }

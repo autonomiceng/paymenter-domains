@@ -3,9 +3,16 @@
 declare(strict_types=1);
 require __DIR__.'/Support/staff-operation-fixture.php';
 use Paymenter\Extensions\Servers\Domains\Services\ContactRecovery;
+require_once __DIR__.'/Support/ConsumerFixtures.php';
+use Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures as Fixtures;
+$contacts=Fixtures::contactFields((int)$user->id);
+expect(Fixtures::registrarContactAccepts('enom',$contacts),'Complete fixture account contact is accepted');
+
 // Scheduler recovery uses the same paid, unsent and ownership checks, without a staff click.
 $user->properties()->where('key','phone')->update(['value'=>'']);
-$automatic=$new(placeholderComFixtureName('automatic-contact-recovery-placeholder.com'),true,true,'register');ContactRecovery::hold($automatic->id);
+$automatic=$new(placeholderComFixtureName('automatic-contact-recovery-placeholder.com'),true,true,'register');$held=Fixtures::holdContact('request:'.$automatic->id);
+same('held',$held['state'],'Fixture invokes real contact hold');
+same(false,Fixtures::registrarContactAccepts('enom',Fixtures::contactFields((int)$user->id)),'Missing phone is refused by registrar validation');
 $financial=nativeFinancialSnapshot($automatic);
 app(Paymenter\Extensions\Servers\Domains\Services\RuntimeDispatch::class)->enqueue($automatic->id);
 same('held',$automatic->fresh()->state,'Incomplete account stays held');

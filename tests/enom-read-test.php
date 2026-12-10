@@ -218,6 +218,11 @@ $parser = new ResponseParser;
 foreach ([['2027-01-03 12:00:00', '2027-01-03T20:00:00+00:00'], ['2027-07-03 12:00:00', '2027-07-03T19:00:00+00:00']] as [$date, $utc]) {
     $expiry = Expiry::read($parser->parse(ReadCommand::Info, body('GetDomainInfo', '<RegistryExpDate>'.$date.'</RegistryExpDate>'))); same($utc, $expiry?->value, 'Source Pacific/DST converted to UTC');
 }
+require_once __DIR__.'/Support/ConsumerFixtures.php';
+$fixtureExpiry=\Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures::enomExpiry(
+    body('GetDomainInfo','<GetDomainInfo><Status><Expiration>7/3/2027 12:00:00 PM</Expiration></Status></GetDomainInfo>'),
+    body('GetExtendInfo','<Expiration>7/3/2027</Expiration>'));
+same(['expiry'=>'2027-07-03T19:00:00+00:00','reconciled'=>'2027-07-03T19:00:00+00:00'],$fixtureExpiry,'Fixture parser reconciles both provider replies');
 $expiry = Expiry::read($parser->parse(ReadCommand::Info, body('GetDomainInfo', '<ExpirationDate utc="2027-03-02 12:00:00">2027-03-02 04:00:00</ExpirationDate>'))); same('2027-03-02T12:00:00+00:00', $expiry?->value, 'UTC attribute authoritative');
 foreach (['<RegistryExpDate>2027-02-30</RegistryExpDate>', '<RegistryExpDate>2027-03-02</RegistryExpDate><ExpirationDate>2027-03-03</ExpirationDate>', '<ExpirationDate utc="bad">2027-03-02</ExpirationDate>'] as $bad) {
     same(null, Expiry::read($parser->parse(ReadCommand::Info, body('GetDomainInfo', $bad))), 'Invalid/conflicting expiry unknown');

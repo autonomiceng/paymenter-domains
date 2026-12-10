@@ -8,6 +8,8 @@ use App\Models\{AdjustmentNote, ApiKey, Invoice};
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+require_once __DIR__.'/Support/ConsumerFixtures.php';
+Paymenter\Extensions\Servers\Domains\Tests\ConsumerFixtures::bootMoneyGuard($clock);
 staffPanel();
 $staff=staffUser(['admin.adjustment_notes.viewAny','admin.adjustment_notes.view','admin.adjustment_notes.delete','admin.adjustment_notes.deleteAny']);
 $failures=[];

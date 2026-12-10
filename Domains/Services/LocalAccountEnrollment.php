@@ -31,7 +31,7 @@ final class LocalAccountEnrollment
                 }
                 return new NameSilo\Driver(new NameSilo\Client($binding, $credentials['api_key']), []);
             }, false,
-            authenticator: new NameSilo\CredentialAuthenticator($environment, $transport));
+            authenticator: new NameSilo\CredentialAuthenticator($environment, $transport), readerEnvironment: $environment);
         return true;
     }
     /** Encoding failures must never retain a built-in trace containing the submitted key. */

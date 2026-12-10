@@ -23,7 +23,7 @@ final class NameSiloSandbox
             static function(AccountBinding $binding,#[\SensitiveParameter] array $credentials): NameSilo\Driver {
                 self::requireEnrollment($binding,$credentials);
                 return new NameSilo\Driver(new NameSilo\Client($binding,$credentials['api_key']),[]);
-            },true);
+            },true, readerEnvironment: Environment::Test);
         return true;
     }
     public static function requireTest(Environment $environment): void
