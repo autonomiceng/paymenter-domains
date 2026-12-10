@@ -76,13 +76,13 @@ try {
 } finally {
     DB::table('domains_operations')->where('id', $op->id)->update(['policy' => $raw->policy]);
 }
-commerceReject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::issue([...$op->replicate()->only(['domain_id', 'service_id', 'server_id', 'registrar_key', 'action', 'currency']), 'state' => 'queued', 'policy' => [...$digestPolicy, 'checkout' => null]]));
+commerceReject(static fn () => \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::issue([...$op->replicate()->only(['domain_id', 'service_id', 'server_id', 'registrar_key', 'action']), 'state' => 'queued', 'policy' => [...$digestPolicy, 'checkout' => null]]));
 DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at' => '2031-01-01']);
 Event::dispatch(new App\Events\InvoiceItem\Created($item));
 same('Domain registration: three-placeholder.com (3 years, Oct 18, 2026 to Oct 18, 2029)', $item->fresh()->description, 'Provider expiry never rewrites registration dates');
 DB::table('domains_domains')->where('id', $domain->id)->update(['provider_expires_at' => null]);
 // Binding/checkout facts cannot be changed through ordinary model saves.
-foreach (['term' => 1, 'amount' => '1.00', 'currency' => 'EUR', 'invoice_item_id' => 999, 'operation_key' => 'forged'] as $key => $value) {
+foreach (['term' => 1, 'invoice_item_id' => 999, 'operation_key' => 'forged'] as $key => $value) {
     commerceReject(static fn () => operationWrite($op->fresh(), [$key => $value]));
 }
 // Nested checkout and cost evidence is frozen, including removal of an existing key.

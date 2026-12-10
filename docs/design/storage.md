@@ -55,6 +55,9 @@ Money returns have no snapshot. `return_to` (original_payment, account_credit or
 the keyed native credit rows and AE allocations are what moved; `void_release`, `dispute_assessment` and `closed_adoption`
 evidence rows record the rest. A replay finds its key and posts nothing. Plain funding_basis/reason/authorized_by retain their
 administrative meanings as checked projections and cannot independently authorize spending.
+An operation stores no amount or currency. What it owes is read from its issued native invoice line by
+`invoice_item_id` (the read-only `Operation::amount`); complimentary, nonbillable and demo rows owe zero, and a paid row whose line
+is missing has no amount, so callers refuse. Money is USD only, checked on the native invoice.
 
 `domains_prices` is authoritative for new exact wholesale/source/hold facts. Retained TLD
 cost/renew_price/sale_holds fields are conversion-source audit data, never a runtime price fallback;

@@ -91,7 +91,7 @@ $op=$claim('profile-sealed-placeholder.com');$grants->cap=true;$refuse(fn()=>$ma
 DB::transaction(static function()use($op,$clock):void {
     $row=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();$step=ProfileAttempt::load($op->id,true);
     same(Transition::Applied,(new OperationWriter($clock))->seal($step->facts->token,new SealTerms((int)$row->transition_revision,$step->payloadDigest,
-        new Money('0.00',$row->currency),'contact_profile',$clock->now()->modify('+30 seconds'))),'Another worker seals the waiting claim');
+        new Money('0.00','USD'),'contact_profile',$clock->now()->modify('+30 seconds'))),'Another worker seals the waiting claim');
 });
 $before=$writes;$refuse(fn()=>$makeProfiles()->prepare($op,$context()));same('sealed',ProfileAttempt::load($op->id)->state(),'Other worker cannot classify an active send as its own unsent grant');
 $clock->instant=$clock->now()->modify('+31 seconds');$refuse(fn()=>$makeProfiles()->prepare($op,$context()));

@@ -16,7 +16,7 @@ $refunds=new \Paymenter\Extensions\Servers\Domains\Services\Refunds($clock);
 $account=\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$server->id)->sole();
 $observed=[];$expected=[];
 // The sealed history of an unresolved renewal: its raw ledger rows, its sealed token, its invoice and line, and the money on that invoice.
-$retained=static fn(Operation $op):array=>[retainedLedger((int)$op->id),get_object_vars(renewalAttempt($op)?->attempt()->token),$op->fresh()->only(['invoice_id','invoice_item_id','amount','currency']),
+$retained=static fn(Operation $op):array=>[retainedLedger((int)$op->id),get_object_vars(renewalAttempt($op)?->attempt()->token),$op->fresh()->only(['invoice_id','invoice_item_id','amount']),
     (array)\Illuminate\Support\Facades\DB::table('invoices')->where('id',$op->invoice_id)->first(),(array)\Illuminate\Support\Facades\DB::table('invoice_items')->where('id',$op->invoice_item_id)->first(),
     \Illuminate\Support\Facades\DB::table('invoice_transactions')->where('invoice_id',$op->invoice_id)->orderBy('id')->get()->map(fn($t)=>(array)$t)->all()];
 [$paused,$pbind]=$holder('review-switch-pause');$toggle(true);Cache::flush();$pinv=$lateBilling->invoice($paused->id,$user,1);$pop=Operation::where('invoice_id',$pinv->id)->sole();

@@ -20,7 +20,7 @@ $held->state='held';$held->safe_code='renewal_cost_overrun';$held->funding_basis
 $free=[];
 foreach(['auth_code_email','nameservers'] as $i=>$action){
     $op=$paid->replicate();$op->operation_key='free-panel-'.$i;$op->action=$action;$op->funding_basis='non_billable_management';
-    $op->invoice_id=null;$op->amount='0.00';$op->state='uncertain';$op->save();$free[]=$op;
+    $op->invoice_id=null;$op->state='uncertain';$op->save();$free[]=$op;
 }
 $hold=collect(PaidUncertainty::holds())->firstWhere('server_id',$paid->server_id);
 same(2,$hold['count'],'Paid panel excludes both free management requests');

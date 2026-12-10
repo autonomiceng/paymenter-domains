@@ -458,6 +458,7 @@ class MetricsTest(unittest.TestCase):
                 ("$payload = $op->payload; unset($payload['epp']);", 'input write'),
                 ("unset($policy['code_saved_at'], $policy['note']);", 'input write'),
                 ("$op->update(['payload' => array_replace($op->payload, ['epp' => 'raw'])]);", 'input write'),
+                ("Operation::create(\\operationRow(['action' => 'transfer', 'payload' => ['epp' => 'raw']]));", 'input write'),
                 ("$policy['paid_at'] = $now;", 'input write'),
                 ("$policy['paid_at'] ??= $now;", 'input write'),
                 ("$op->forceFill(['policy' => [...$op->policy, 'code_saved_at' => $now]])->save();", 'input write'),

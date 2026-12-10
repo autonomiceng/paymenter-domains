@@ -41,7 +41,7 @@ OperationSchema::verify();
 
 // Sealing and spending the grant update the attempt; the claim time stays the writer's own.
 $operation = static fn (string $key): int => (int) DB::table('domains_operations')->insertGetId(['server_id' => 1, 'registrar_key' => 'enom',
-    'domain_id' => 1, 'service_id' => 1, 'operation_key' => $key, 'action' => 'renew', 'state' => 'queued', 'currency' => 'USD']);
+    'domain_id' => 1, 'service_id' => 1, 'operation_key' => $key, 'action' => 'renew', 'state' => 'queued']);
 $operationId = $operation('mariadb-claim-time');
 $claimedAt = new DateTimeImmutable('2026-01-05T09:30:00+00:00');
 $writer = OperationWriter::at($claimedAt);

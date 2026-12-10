@@ -26,8 +26,7 @@ final class PrivacyRetirement
             if(!in_array($op->action,['privacy_purchase','privacy_renew'],true)||$op->state!=='rejected'||$op->safe_code!=='management_retired'
                 ||$op->domain_id!==$d->id||$op->service_id!==$d->service_id||$op->server_id!==$d->server_id||$op->registrar_key!==$d->registrar_key
                 ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation<1||$op->authority_generation!==$d->authority_generation
-                ||$op->funding_basis!=='paid_invoice'||$op->currency!=='USD'||$op->term!==1||PricingRule::minor($op->amount)<=0
-                ||!$op->invoice_id||!$op->invoice_item_id||!$op->completed_at
+                ||$op->funding_basis!=='paid_invoice'||$op->term!==1||!$op->invoice_id||!$op->invoice_item_id||!$op->completed_at
                 ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null
                 ||array_diff(array_keys($p),['management','privacy','staff_actions'])
                 ||array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])
@@ -40,7 +39,7 @@ final class PrivacyRetirement
             if(!$issued||$issued>$at||$a->terminal!==self::terminal($op,$d,(int)$d->user_id,$at)
                 ||!is_array($line)||array_keys($line)!==['invoice_id','invoice_item_id','description','quantity','price','reference_type','reference_id']
                 ||$line['invoice_id']!==$op->invoice_id||$line['invoice_item_id']!==$op->invoice_item_id
-                ||!is_string($line['description'])||$line['description']===''||$line['quantity']!=='1'||$line['price']!==$op->amount
+                ||!is_string($line['description'])||$line['description']===''||$line['quantity']!=='1'||!is_string($line['price'])||PricingRule::minor($line['price'])<=0
                 ||$line['reference_type']!==null||$line['reference_id']!==null){return false;}
             if($a->claimed()){
                 $claimed=$a->facts->claimedAt;

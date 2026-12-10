@@ -22,7 +22,7 @@ $logs=[];Event::listen(MessageLogged::class,static function($event)use(&$logs):v
 DB::table('domains_operations')->where('id',$op->id)->update(['action'=>'transfer',...StoredWait::seed('code'),'funding_basis'=>'offline_demo']);
 $holding->update(['status'=>'transfer_pending','provider_expires_at'=>'2027-10-20']);
 $bare=Operation::create(['domain_id'=>$holding->id,'service_id'=>9001,'server_id'=>$server->id,'registrar_key'=>'namesilo','account_fingerprint'=>$binding->fingerprint,
-    'authority_generation'=>$holding->authority_generation,'operation_key'=>'no-native-invoice','action'=>'transfer','term'=>1,...StoredWait::seed('code'),'currency'=>'USD','amount'=>'20.00']);
+    'authority_generation'=>$holding->authority_generation,'operation_key'=>'no-native-invoice','action'=>'transfer','term'=>1,...StoredWait::seed('code')]);
 same(RuntimeReason::OfflineProvenance,RuntimeCandidates::transferReason($op->fresh()),'Offline transfer reason');
 same(RuntimeReason::NoInvoiceAuthority,RuntimeCandidates::transferReason($bare),'Transfer without native invoice reason');
 same(RuntimeReason::OfflineProvenance,RuntimeCandidates::billingReason($holding->fresh()),'Offline billing reason');

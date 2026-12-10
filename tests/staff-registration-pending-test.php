@@ -31,7 +31,7 @@ $purchaseReply=['code'=>'545','text'=>'Error 545 - Name server does not exist'];
 $request=\Paymenter\Extensions\Servers\Domains\Models\Operation::create(['domain_id'=>$pending->id,'server_id'=>$pending->server_id,
     'registrar_key'=>$pending->registrar_key,'account_fingerprint'=>$pending->account_fingerprint,'service_id'=>$pending->service_id,
     'authority_generation'=>$pending->authority_generation,'operation_key'=>'saved-purchase-refusal','action'=>'register','state'=>'uncertain',
-    'safe_code'=>'reconciliation_required','currency'=>'USD','amount'=>'18.00','payload'=>[],
+    'safe_code'=>'reconciliation_required','payload'=>[],
     'policy'=>[],...MoneyFacts::blank()]);
 fixturePurchaseAttempt($request, new DateTimeImmutable, \Paymenter\Extensions\Servers\Domains\Operations\Authority\WireOutcome::unknown([
     'execution'=>['disposition'=>'unknown','send_state'=>'possibly_sent','reason'=>'unresolved','discrepancies'=>[]],

@@ -319,7 +319,7 @@ DB::transaction(static function()use($op,$clock):void {
     $row=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();$step=ProfileAttempt::load($op->id,true);$writer=new OperationWriter($clock);
     $token=$step->facts->claiming($clock->now())?$step->facts->token:$writer->claim($op->id,StepKey::profile(),$clock->now()->modify('+60 seconds'),
         ['payload_digest'=>$step->payloadDigest,'parent_claim'=>$step->parentClaim]);
-    same(Transition::Applied,$writer->seal($token,new SealTerms((int)$row->transition_revision,$step->payloadDigest,new Money('0.00',$row->currency),
+    same(Transition::Applied,$writer->seal($token,new SealTerms((int)$row->transition_revision,$step->payloadDigest,new Money('0.00','USD'),
         'contact_profile',$clock->now()->modify('+30 seconds'))),'The contact step sealed');
     same(Transition::Applied,$writer->recordReply($token,WireOutcome::localRefusal('contact_grant_unconsumed')),'Its worker proved nothing was sent');
 }); $op->refresh();
@@ -339,7 +339,7 @@ $token=DB::transaction(static function()use($op,$clock){
     $row=Operation::whereKey($op->id)->lockForUpdate()->firstOrFail();$step=ProfileAttempt::load($op->id,true);$writer=new OperationWriter($clock);
     $token=$step->facts->claiming($clock->now())?$step->facts->token:$writer->claim($op->id,StepKey::profile(),$clock->now()->modify('+60 seconds'),
         ['payload_digest'=>$step->payloadDigest,'parent_claim'=>$step->parentClaim]);
-    same(Transition::Applied,$writer->seal($token,new SealTerms((int)$row->transition_revision,$step->payloadDigest,new Money('0.00',$row->currency),
+    same(Transition::Applied,$writer->seal($token,new SealTerms((int)$row->transition_revision,$step->payloadDigest,new Money('0.00','USD'),
         'contact_profile',$clock->now()->modify('+30 seconds'))),'The contact step sealed');
     return $token;
 });

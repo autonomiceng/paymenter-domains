@@ -110,7 +110,7 @@ $result = $assertNoSend($op); expect(!$failSeal, 'Seal persistence fault injecte
 $op = $recover();
 Operation::create(['domain_id' => $op->domain_id, 'service_id' => $op->service_id, 'server_id' => $op->server_id,
     'registrar_key' => $op->registrar_key, 'account_fingerprint' => $op->account_fingerprint, 'authority_generation' => 1,
-    'operation_key' => 'prior-uncertain', 'action' => 'renew', 'term' => 1, 'currency' => 'USD', 'state' => 'uncertain']);
+    'operation_key' => 'prior-uncertain', 'action' => 'renew', 'term' => 1, 'state' => 'uncertain']);
 $assertNoSend($op);
 // Leave a complete request plus 30 seconds for evidence persistence before the worker alarm.
 foreach ([175, 244, 245] as $elapsed) {

@@ -14,7 +14,7 @@ function retainedReminderInvoice($domain,$invoice,$operation,int $years): array
     $policy['renewal']['term']=$years;
     // No current exact-term proof is invented for this retained, unpaid reminder obligation.
     $policy['renewal']['cost_cap']=null;unset($policy['renewal']['term_rule']);
-    $operation->forceFill(['term'=>$years,'amount'=>$amount,'expected_expires_at'=>$domain->provider_expires_at->addYearsNoOverflow($years)->format('Y-m-d'),'policy'=>$policy]);
+    $operation->forceFill(['term'=>$years,'expected_expires_at'=>$domain->provider_expires_at->addYearsNoOverflow($years)->format('Y-m-d'),'policy'=>$policy]);
     // A historical fixture bypasses immutable-operation edit guards, but uses the actual encrypted model casts.
     \Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$operation->id)->update($operation->getAttributes());
     $operation=$operation->fresh();$invoice=$invoice->fresh();

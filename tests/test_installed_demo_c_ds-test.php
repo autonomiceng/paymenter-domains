@@ -43,7 +43,7 @@ Illuminate\Support\Facades\View::addNamespace('domains',dirname(__DIR__).'/Domai
 Illuminate\Support\Facades\Auth::login(staffUser([Paymenter\Extensions\Servers\Domains\Admin\Support\Staff::VIEW]));
 $html=Livewire\Livewire::test(Paymenter\Extensions\Servers\Domains\Admin\Resources\DomainResource\Pages\ViewDomain::class,['record'=>$active->id])->html();
 $check(str_contains($html,'DNSSEC')&&str_contains($html,'DS records'),'Real staff domain sheet includes the DS section');
-$pending=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-pending-ui','action'=>'ds_add','state'=>'queued','amount'=>'0.00','currency'=>'USD','policy'=>['management'=>['action'=>'ds_add']]]);
+$pending=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-pending-ui','action'=>'ds_add','state'=>'queued','policy'=>['management'=>['action'=>'ds_add']]]);
 $fixtureAt=new DateTimeImmutable(NATIVE_FIXTURE_INSTANT);fixtureManagementSeal($pending,$fixtureAt);
 $fact=DsState::staff($active);$same('Checking the result…',$fact['value'],'Staff DS row shows in-flight state');
 $check(str_contains($fact['progress']['text'],'independent registrar read'),'Staff DS row has staff progress words');
@@ -51,7 +51,7 @@ $same('We’re checking this change with the registrar. Nothing to do yet.',DsSt
 $pending=$pending->fresh();$check(!str_contains(DsState::event($pending,$active)['text'],'Sent.')&&str_contains(DsState::event($pending,$active,true)['text'],'independent registrar read'),'A seal is not transport evidence; staff copy names independent evidence');
 $pending->created_at=now()->subSeconds(31);$check(str_contains(DsState::event($pending,$active)['text'],'longer'),'After 30 seconds keeps checking');
 $held->update(['status'=>'active']);
-Operation::create(['domain_id'=>$held->id,'service_id'=>$held->service_id,'server_id'=>$held->server_id,'registrar_key'=>$held->registrar_key,'authority_generation'=>$held->authority_generation,'account_fingerprint'=>$held->account_fingerprint,'operation_key'=>'ds-before-send-ui','action'=>'ds_add','state'=>'queued','amount'=>'0.00','currency'=>'USD','policy'=>['management'=>['action'=>'ds_add']]]);
+Operation::create(['domain_id'=>$held->id,'service_id'=>$held->service_id,'server_id'=>$held->server_id,'registrar_key'=>$held->registrar_key,'authority_generation'=>$held->authority_generation,'account_fingerprint'=>$held->account_fingerprint,'operation_key'=>'ds-before-send-ui','action'=>'ds_add','state'=>'queued','policy'=>['management'=>['action'=>'ds_add']]]);
 $same('Waiting',DsState::progress($held)['ds']['state'],'Customer polling waits before the first read');
 $unknown=DsState::owner(new OwnedDomain(...[...get_object_vars($base),'name'=>$held->domain]),$held,true);
 $html=view('domains::partials.owner-management',['domain'=>$unknown,'caps'=>['ds']])->render();
@@ -90,7 +90,7 @@ foreach($faults as $field=>[$save,$break,$put]){
 }
 // A confirmed independent readback completes a DS change; an empty one names the final deletion.
 foreach(['ds_add','ds_delete'] as $action){
-    $done=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-proof-'.$action,'action'=>$action,'state'=>'queued','amount'=>'0.00','currency'=>'USD','policy'=>['management'=>['action'=>$action]]]);
+    $done=Operation::create(['domain_id'=>$active->id,'service_id'=>$active->service_id,'server_id'=>$active->server_id,'registrar_key'=>$active->registrar_key,'authority_generation'=>$active->authority_generation,'account_fingerprint'=>$active->account_fingerprint,'operation_key'=>'ds-proof-'.$action,'action'=>$action,'state'=>'queued','policy'=>['management'=>['action'=>$action]]]);
     fixtureManagementSeal($done,$fixtureAt,[['operation_key'=>$done->operation_key,'generation'=>(int)$active->authority_generation,'action'=>$action,'confirmed'=>true,'facts'=>['records'=>[]]]]);
     Illuminate\Support\Facades\DB::table('domains_operations')->where('id',$done->id)->update(['state'=>'succeeded','completed_at'=>now()]);
     $done=$done->fresh();$same('Completed',DsState::event($done,$active)['state'],'Independent confirmed readback completes the DS change: '.$action);

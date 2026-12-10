@@ -72,7 +72,7 @@ expect(str_contains($heldRow[0],'Under review'),'The retained hold keeps its sta
 // Another request with the same words is not the one the head names, so it keeps them.
 $other=$released->domain->operations()->create(['server_id'=>$released->server_id,'registrar_key'=>$released->registrar_key,'account_fingerprint'=>$released->account_fingerprint,
     'service_id'=>$released->service_id,'authority_generation'=>$released->authority_generation,'operation_key'=>'history-other-queued','action'=>'contacts','state'=>'queued',
-    'safe_code'=>$released->safe_code,'currency'=>'USD','amount'=>'0.00',...MoneyFacts::blank(),'cost'=>[]]);
+    'safe_code'=>$released->safe_code,...MoneyFacts::blank(),'cost'=>[]]);
 $page=Livewire::actingAs($viewer)->test(ViewDomain::class,['record'=>$released->domain_id])->assertSuccessful()->html();
 expect(str_contains($page,$reason),'The head still names the released request reason');
 $rows=$historyRows($released->domain_id);

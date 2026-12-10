@@ -29,7 +29,7 @@ final class ComplimentaryInvoices
         $items=$l['items']->where('invoice_id',$op->invoice_id);
         if($op->domain_id!==$l['domain']->id||$op->service_id!==$l['domain']->service_id||$op->server_id!==$l['domain']->server_id
             ||$op->registrar_key!==$l['domain']->registrar_key||$op->account_fingerprint!==$l['domain']->account_fingerprint||$op->authority_generation!==$l['domain']->authority_generation
-            ||$op->funding_basis!=='complimentary'||PricingRule::minor($op->amount)!==0||!$invoice||!$item||$invoice->status!=='paid'
+            ||$op->funding_basis!=='complimentary'||!$invoice||!$item||$invoice->status!=='paid'
             ||(int)$invoice->user_id!==(int)$l['service']->user_id||$invoice->currency_code!=='USD'||(int)$item->invoice_id!==$op->invoice_id
             ||!self::receipt($op,$invoice,$item,$items,$l['transactions']->where('invoice_id',$op->invoice_id),$l['credit']??null,locked:!($l['advisory']??false))) {throw new \DomainException('Complimentary receipt authority changed.');}
         return ['basis'=>'complimentary','authorization'=>$a,'invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id];
@@ -50,8 +50,7 @@ final class ComplimentaryInvoices
     {
         try{
             $auth=$op->policy['account_complimentary']??[];ComplimentaryAccounts::require($auth,(int)$invoice->user_id);
-            if($op->funding_basis!=='complimentary'||PricingRule::minor($op->amount)!==0||$op->currency!=='USD'
-                ||$invoice->id!==$op->invoice_id||$invoice->currency_code!=='USD'||$invoice->status!=='paid'
+            if($op->funding_basis!=='complimentary'||$invoice->id!==$op->invoice_id||$invoice->currency_code!=='USD'||$invoice->status!=='paid'
                 ||$item->id!==$op->invoice_item_id||(int)$item->invoice_id!==$invoice->id||!$items->contains('id',$item->id)
                 ||$items->contains(fn($i)=>(int)$i->invoice_id!==$invoice->id||(string)$i->quantity!=='1')
                 ||$items->sum(fn($i)=>PricingRule::minor($i->price))!==0){return false;}

@@ -211,7 +211,7 @@ $retained=$fresh();foreach(['domains_domains','domains_tlds','domains_prices','d
         'domains_domains'=>['service_id'=>9000+$retained->id,'user_id'=>1,'domain'=>'retained.example.test','sld'=>'retained','tld'=>'example.test','status'=>'active'],
         'domains_tlds'=>['tld'=>'example.test'],
         'domains_prices'=>['tld'=>'example.test','action'=>'register','term'=>1,'currency'=>'USD','unit'=>'year','source'=>'synthetic','observed_at'=>'2026-01-01 00:00:00'],
-        'domains_operations'=>['domain_id'=>9000,'service_id'=>9000,'operation_key'=>'orphan-'.$retained->id,'action'=>'register','state'=>'held','currency'=>'USD'],
+        'domains_operations'=>['domain_id'=>9000,'service_id'=>9000,'operation_key'=>'orphan-'.$retained->id,'action'=>'register','state'=>'held'],
         'domains_runtime_turns'=>['producer'=>'operation'],
     };
     if(in_array($table,['domains_runtime_turns'],true)){unset($row['registrar_key'],$row['account_fingerprint']);}

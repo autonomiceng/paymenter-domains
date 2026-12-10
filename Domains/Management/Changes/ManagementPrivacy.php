@@ -31,7 +31,7 @@ final class ManagementPrivacy
         $item=$invoice->items()->create(['reference_type'=>null,'reference_id'=>null,'quantity'=>1,'price'=>$amount,'description'=>InvoiceDescription::privacy($l['domain']->domain, $data['payload']['privacy_terms']['base'], $clock->now())]);
         $data['policy']['privacy']=['user_id'=>(int)$l['service']->user_id,'order_id'=>(int)$l['service']->order_id,'product_id'=>(int)$l['service']->product_id,
             'annual_plan_id'=>(int)$l['service']->plan_id,'due'=>$due,'base'=>$data['payload']['privacy_terms']['base'],'retail'=>$retail,'issued_line'=>PrivacyRetirement::line($invoice,$item)];
-        return array_replace($data,['invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'amount'=>$amount,'funding_basis'=>'paid_invoice','state'=>'waiting']);
+        return array_replace($data,['invoice_id'=>$invoice->id,'invoice_item_id'=>$item->id,'funding_basis'=>'paid_invoice','state'=>'waiting']);
     }
     public static function requireLine(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,array $l,Invoice $invoice,\App\Models\InvoiceItem $item): void
     {

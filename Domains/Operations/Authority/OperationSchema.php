@@ -38,8 +38,6 @@ final class OperationSchema extends TableSchema
                 $t->unsignedSmallInteger('term')->default(1);
                 $t->string('funding_basis', 32)->default('paid_invoice');
                 $t->string('state', 32)->index();
-                $t->decimal('amount', 12, 2)->default(0);
-                $t->string('currency', 3);
                 $t->date('base_expires_at')->nullable();
                 $t->date('expected_expires_at')->nullable();
                 $t->date('confirmed_expires_at')->nullable();

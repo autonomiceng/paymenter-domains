@@ -36,7 +36,7 @@ $cases['unreferenced registration']=static fn($row)=>DB::table('invoice_items')-
 foreach(['complimentary','unexpected'] as $basis){$cases['basis '.$basis]=static fn($row)=>DB::table('domains_operations')->where('id',$row->id)->update(['funding_basis'=>$basis]);}
 $cases['nonbillable contact action']=static fn($row)=>DB::table('domains_operations')->where('id',$row->id)->update(['action'=>'contacts']);
 $cases['foreign operation service']=static fn($row)=>DB::table('domains_operations')->where('id',$row->id)->update(['service_id'=>999999]);
-$cases['zero amount']=static fn($row)=>DB::table('domains_operations')->where('id',$row->id)->update(['amount'=>'0.00']);
+$cases['zero line price']=static fn($row)=>DB::table('invoice_items')->where('id',$row->invoice_item_id)->update(['price'=>'0.00']);
 foreach($cases as $label=>$mutate){
     // Deliberate privileged fixture corruption; restore the exact issued bytes between isolated cases.
     DB::table('domains_operations')->where('id',$op->id)->update($raw); DB::table('invoices')->where('id',$op->invoice_id)->update($iraw);

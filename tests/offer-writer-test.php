@@ -125,7 +125,7 @@ $domain = DB::table('domains_domains')->insertGetId(['server_id' => $b->serverId
     'domain' => 'example.com', 'reservation_name' => 'example.com', 'sld' => 'example', 'tld' => 'com', 'status' => 'active', 'snapshot' => 'synthetic frozen snapshot']);
 DB::table('domains_operations')->insert(['domain_id' => $domain, 'service_id' => $service->id, 'server_id' => $b->serverId, 'registrar_key' => 'enom',
     'account_fingerprint' => $b->fingerprint, 'action' => 'renew', 'state' => 'unknown', 'operation_key' => 'synthetic-paid-renewal',
-    'term' => 1, 'amount' => '10.40', 'currency' => 'USD', 'payload' => 'synthetic frozen payload']);
+    'term' => 1, 'payload' => 'synthetic frozen payload']);
 $frozen = static function (): array {
     $out = [];
     foreach (['services', 'invoices', 'invoice_items', 'invoice_transactions', 'domains_domains', 'domains_operations'] as $table) {

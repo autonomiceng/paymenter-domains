@@ -53,9 +53,13 @@ $account = Account::where('server_id', 1)->firstOrFail();
 $domain = Domain::create($binding + ['id' => 41, 'service_id' => 51, 'user_id' => 61,
     'domain' => 'example.com', 'reservation_name' => 'example.com', 'sld' => 'example', 'tld' => 'com', 'status' => 'pending',
     'snapshot' => ['contact' => 'synthetic'], 'renewal_policy' => ['cap' => '10.00'], 'observation' => ['execution' => null]]);
+// The issued native line is what the operation owes; the operation keeps only its keys.
+DB::table('users')->insert(['id' => 61, 'email' => 'owner-61@example.test', 'password' => 'synthetic']);
+DB::table('invoices')->insert(['id' => 81, 'user_id' => 61, 'currency_code' => 'USD', 'status' => 'pending']);
+DB::table('invoice_items')->insert(['id' => 91, 'invoice_id' => 81, 'price' => '12.34', 'quantity' => 1, 'description' => 'Synthetic registration']);
 $operation = Operation::create($binding + ['id' => 71, 'domain_id' => 41, 'service_id' => 51,
     'invoice_id' => 81, 'invoice_item_id' => 91, 'operation_key' => 'fixture:register', 'authority_generation' => 1,
-    'action' => 'register', 'state' => 'uncertain', 'currency' => 'USD', 'amount' => '12.34',
+    'action' => 'register', 'state' => 'uncertain',
     'payload' => ['epp' => 'synthetic-code'], 'policy' => ['refund' => null], 'cost' => ['amount' => '9.1234']]);
 foreach (['snapshot', 'renewal_policy', 'observation'] as $field) {
     expect(!str_contains($domain->getRawOriginal($field), 'synthetic'), 'Encrypted domain field');
@@ -66,7 +70,8 @@ foreach (['payload', 'policy', 'cost'] as $field) {
     expect(is_string($raw) && !str_starts_with($raw, '{'), 'Encrypted operation field');
     expect(!array_key_exists($field, $operation->toArray()), 'Operation field hidden');
 }
-same('12.34', $operation->fresh()->amount, 'Exact legacy invoice amount');
+same('12.34', $operation->fresh()->amount, 'Amount is the exact native line price');
+same(false, Schema::hasColumn('domains_operations', 'amount') || Schema::hasColumn('domains_operations', 'currency'), 'Operations store no amount or currency');
 $unverified = $operation->replicate();
 $unverified->fill(['operation_key' => 'legacy:unverified', 'invoice_item_id' => null,
     'authority_generation' => null, 'account_fingerprint' => null]); Operation::withoutEvents(static fn () => $unverified->save()); // converter-only historical fixture

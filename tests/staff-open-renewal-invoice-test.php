@@ -18,7 +18,7 @@ same($planned,DomainFacts::for($d->fresh())['Next invoice']['value'],'Without an
 $invoice=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'pending','due_at'=>$due]));
 $renewal=Operation::create(['domain_id'=>$d->id,'service_id'=>$d->service_id,'server_id'=>$d->server_id,'registrar_key'=>$d->registrar_key,
     'account_fingerprint'=>$d->account_fingerprint,'authority_generation'=>$d->authority_generation,'operation_key'=>'staff-open-renewal',
-    'invoice_id'=>$invoice->id,'action'=>'renew','term'=>1,'currency'=>'USD','amount'=>'10.99',...StoredWait::seed('payment'),
+    'invoice_id'=>$invoice->id,'action'=>'renew','term'=>1,...StoredWait::seed('payment'),
     'base_expires_at'=>$d->provider_expires_at,'policy'=>['calendar'=>['due'=>$due->format('Y-m-d')]]]);
 // A later privacy bill must not replace the outstanding domain renewal facts.
 $privacy=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$d->user_id,'currency_code'=>'USD','status'=>'pending','due_at'=>$due->copy()->addDay()]));

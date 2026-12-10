@@ -55,7 +55,7 @@ foreach(['ready','unpaid','registry','contacts','cancel','status','mixed-invoice
     if($fault==='contact-peer'){\Paymenter\Extensions\Servers\Domains\Models\Operation::create([
         'domain_id'=>$row->domain_id,'service_id'=>$row->service_id,'server_id'=>$row->server_id,'registrar_key'=>$row->registrar_key,
         'account_fingerprint'=>$row->account_fingerprint,'authority_generation'=>$row->authority_generation,'action'=>'contacts',
-        'term'=>1,'currency'=>'USD','amount'=>'0.00','funding_basis'=>'non_billable_management','state'=>'uncertain','operation_key'=>$row->operation_key.'-peer']);}
+        'term'=>1,'funding_basis'=>'non_billable_management','state'=>'uncertain','operation_key'=>$row->operation_key.'-peer']);}
     if($fault==='contact-owner'){DB::table('services')->where('id',$row->service_id)->update(['user_id'=>$staff->id]);}
     if($fault==='contact-limit'){DB::transaction(fn()=>array_map(fn($n)=>\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter::at($clock->now())->recordContact($row->id,'contact_readmission',['at'=>$clock->now()->format(DATE_ATOM)],'contact_readmission:'.$n),range(1,10)));}
     if($fault==='contact-authority'){DB::table('domains_domains')->where('id',$row->domain_id)->update(['billing_managed'=>false]);}

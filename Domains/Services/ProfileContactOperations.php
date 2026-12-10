@@ -78,7 +78,7 @@ final class ProfileContactOperations
                 $s=$this->step($r,$op);
                 if($s->state()!=='ready'){throw new \DomainException('Profile attempt already claimed.');}
                 $ctx->requireReservedCapacity();
-                $terms=new SealTerms((int)$r->transition_revision,$s->payloadDigest,new Money('0.00',$r->currency),'contact_profile',
+                $terms=new SealTerms((int)$r->transition_revision,$s->payloadDigest,new Money('0.00','USD'),'contact_profile',
                     min($ctx->deadline,$this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+30 seconds')));
                 if($this->writer()->seal($s->facts->token,$terms)!==Transition::Applied){throw new \DomainException('Profile attempt already claimed.');}
                 return $s->facts->token;

@@ -34,7 +34,7 @@ same(['Cancelled','gray'],array_slice(array_values(Labels::requestStatus(new Ope
 $manageRow=static function(array $fill) use ($doneOp): Operation {
     $op=$doneOp->fresh()->replicate();
     $op->forceFill(['operation_key'=>'manage-fixture-'.bin2hex(random_bytes(6)),'action'=>'contacts','funding_basis'=>'non_billable_management','invoice_id'=>null,'invoice_item_id'=>null,
-        'amount'=>'0.00','provider_order_id'=>null,'confirmed_expires_at'=>null,'completed_at'=>null,...MoneyFacts::blank(),'policy'=>['management'=>['action'=>'contacts']],'state'=>'held','safe_code'=>'management_unconfirmed',...$fill])->save();
+        'provider_order_id'=>null,'confirmed_expires_at'=>null,'completed_at'=>null,...MoneyFacts::blank(),'policy'=>['management'=>['action'=>'contacts']],'state'=>'held','safe_code'=>'management_unconfirmed',...$fill])->save();
     return $op;
 };
 $dropRows=static function(Operation ...$ops): void {

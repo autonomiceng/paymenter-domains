@@ -241,7 +241,7 @@ final class ReceiptReturns
             || !StripeGateway::known($row->gateway)) {
             throw new OperationRefused(OperationFailure::PaymentReview,'Original payment identity changed. Review the invoice transaction before retrying.');
         }
-        if (!$invoice || (int) $invoice->user_id !== (int) $service->user_id || $invoice->currency_code !== $op->currency) {
+        if (!$invoice || (int) $invoice->user_id !== (int) $service->user_id || $invoice->currency_code !== 'USD') {
             throw new OperationRefused(OperationFailure::PaymentReview,'Payment owner or currency changed. Review the invoice before retrying.');
         }
     }
