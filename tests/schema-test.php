@@ -56,13 +56,12 @@ $domain = Domain::create($binding + ['id' => 41, 'service_id' => 51, 'user_id' =
 $operation = Operation::create($binding + ['id' => 71, 'domain_id' => 41, 'service_id' => 51,
     'invoice_id' => 81, 'invoice_item_id' => 91, 'operation_key' => 'fixture:register', 'authority_generation' => 1,
     'action' => 'register', 'state' => 'uncertain', 'currency' => 'USD', 'amount' => '12.34',
-    'payload' => ['epp' => 'synthetic-code'], 'policy' => ['refund' => null], 'cost' => ['amount' => '9.1234'],
-    'funding' => ['invoice' => 81]]);
+    'payload' => ['epp' => 'synthetic-code'], 'policy' => ['refund' => null], 'cost' => ['amount' => '9.1234']]);
 foreach (['snapshot', 'renewal_policy', 'observation'] as $field) {
     expect(!str_contains($domain->getRawOriginal($field), 'synthetic'), 'Encrypted domain field');
     expect(!array_key_exists($field, $domain->toArray()), 'Domain field hidden');
 }
-foreach (['payload', 'policy', 'cost', 'funding'] as $field) {
+foreach (['payload', 'policy', 'cost'] as $field) {
     $raw = $operation->getRawOriginal($field);
     expect(is_string($raw) && !str_starts_with($raw, '{'), 'Encrypted operation field');
     expect(!array_key_exists($field, $operation->toArray()), 'Operation field hidden');

@@ -54,7 +54,7 @@ final readonly class RuntimeWork
     {
         foreach(RuntimeCandidates::refundPage($account,$complimentary) as $id){$this->attempt('refund',function()use($id,$account,$operationsOnly):void {
             $op=Operation::find($id);
-            if($op&&RefundCandidates::automatic($op)&&app(Refunds::class)->creditRejected($id)!==null&&$operationsOnly){
+            if($op&&RefundCandidates::automatic($op)&&app(Refunds::class)->creditRejected($op)!==null&&$operationsOnly){
                 app(AcquisitionRetirement::class)->inspect((int)$op->domain_id);
                 ReminderSchedules::enroll((int)$account->server_id);$this->notice((int)$op->domain_id);
             }

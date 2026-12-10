@@ -58,7 +58,7 @@ renewal debt unpaid. `Renewal\PaymentClearance` closes or replaces renewal debt 
 
 `Money\Returns\ReceiptReversals::forInvoice(Invoice $invoice): array` combines the configured
 AE Stripe gateway's local `receiptReversalProjection` observations with Domains' retained
-`refund` and `late_credits` records. It does not fetch Stripe, allocate a return,
+returns (the `return_to` decision with its keyed credit rows and allocations). It does not fetch Stripe, allocate a return,
 credit/debit an account, or change a service. No observation is not proof of no
 reversal. Native invoice ownership must still match the Domains ledger and service.
 

@@ -64,28 +64,23 @@ final class RefundPayment
     }
     /** A closed new order shares its invoice's payments with other orders, maybe on another account, so it reads what any of them credited.
      * @return array<int,int> Payment id => minor amount already credited from a closed order. */
-    public static function lateCredited(Operation $op, ?\Illuminate\Support\Collection $observedPeers = null): array
+    public static function lateCredited(Operation $op, array $money, ?\Illuminate\Support\Collection $observedPeers = null): array
     {
         if ($observedPeers !== null && DB::transactionLevel() > 0) { throw new \LogicException('Observed credits are only for unlocked inspection.'); }
         $ops = $op->safe_code === UnpaidAcquisitionProof::CODE
             ? ($observedPeers ?? Operation::where('invoice_id', $op->invoice_id)->orderBy('id')->when(DB::transactionLevel() > 0, fn ($q) => $q->lockForUpdate())->get()) : [$op];
-        return self::creditedShares($ops);
+        return self::creditedShares($ops, $money);
     }
-    public static function creditedShares(iterable $ops): array
+    /** Payment id => minor share the operations' returns recorded in the invoice money record. */
+    public static function creditedShares(iterable $ops, array $money): array
     {
         $done = [];
         foreach ($ops as $row) {
-            // An unreadable retained return stays with staff before its coverage is read.
-            if (ReceiptReturns::malformed($row)) { throw new OperationRefused(OperationFailure::PaymentReview,'Payment return history is invalid. Review the invoice and credit history before retrying.'); }
-            foreach (ReturnOutcome::plans($row)->covered() as $id => $minor) { $done[$id] = ($done[$id] ?? 0) + $minor; }
+            foreach (ReturnOutcome::of($row, $money)->covered() as $id => $minor) { $done[$id] = ($done[$id] ?? 0) + $minor; }
         }
         return $done;
     }
     /** Succeeded payments not credited yet. A failed row is not money; a processing row counts once it succeeds. */
-    public static function lateUncredited(Operation $op, array $l): array
-    {
-        return self::uncreditedShares(InvoiceMoney::load($l, (int)$op->invoice_id));
-    }
     public static function uncreditedShares(array $money): array
     {
         $new = [];

@@ -72,7 +72,11 @@ final class OperationInvariants
         if ($op->isDirty(['provider_order_id', 'confirmed_expires_at', 'completed_at']) && $op->acquisitionAttempt()?->reconciliation() !== null) {
             throw new \DomainException('Completion evidence is frozen.');
         }
-        self::funding($op->getOriginal('funding') ?? [], $op->funding ?? []);
+        // The return destination is set once; only 'late' gives way to the first return's destination.
+        $before = $op->getOriginal('return_to'); $after = $op->return_to;
+        if ($after !== $before && ($before !== null && $before !== 'late' || !in_array($after, Operation::RETURN_TO, true))) {
+            throw new \DomainException('The return destination is write-once.');
+        }
         if ($op->getOriginal('waiver_note_id') !== null && $op->isDirty('waiver_note_id')) { throw new \DomainException('Claim funding evidence is frozen.'); }
     }
 
@@ -95,21 +99,6 @@ final class OperationInvariants
                 && !($key === 'actual' && TransferRejections::correctsFee($op, $old[$key], $new[$key] ?? null))) {
                 throw new \DomainException('Estimated cost evidence is frozen.');
             }
-        }
-    }
-
-    private static function funding(array $before, array $after): void
-    {
-        foreach (['refund'] as $key) {
-            if (array_key_exists($key, $before) && (!array_key_exists($key, $after) || $after[$key] !== $before[$key])) {
-                throw new \DomainException('Claim funding evidence is frozen.');
-            }
-        }
-        foreach (['late_credits', 'dispute_holds'] as $key) {
-            if (!self::appended($before[$key] ?? [], $after[$key] ?? [])) { throw new \DomainException('Money evidence is append-only.'); }
-        }
-        foreach ($before['released'] ?? [] as $key => $release) {
-            if (($after['released'][$key] ?? null) !== $release) { throw new \DomainException('Released credit is write-once.'); }
         }
     }
 

@@ -20,7 +20,7 @@ $prove=static function($row) { return DB::transaction(static function()use($row)
 same($op->amount,$prove($op)['amount'],'Positive exact native line before refusal matrix');
 $cases=[];
 foreach (['actual','execution','refund','order_candidates'] as $key) { $cases['cost '.$key]=static fn($row)=>$row->update(['cost'=>[...($row->cost??[]),$key=>null]]); }
-foreach (['unknown'=>'unknown-record','refund'=>'return-cleared'] as $key=>$fault) { $cases['funding '.$key]=static fn($row)=>$row->update(MoneyFacts::changes($row,$fault)); }
+$cases['recorded return']=static fn($row)=>$row->update(MoneyFacts::changes($row,'return-marker'));
 $cases['policy null dispatch']=static fn($row)=>$row->update(['policy'=>[...$row->policy,'dispatch_attempted_at'=>null]]);
 $cases['provider order']=static fn($row)=>$row->update(['provider_order_id'=>'9003']);
 foreach(['pending','uncertain','succeeded','queued'] as $stateName){ $cases['state '.$stateName]=static fn($row)=>$row->update(['state'=>$stateName]); }

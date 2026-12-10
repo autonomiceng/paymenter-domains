@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\Domain;
 use Paymenter\Extensions\Servers\Domains\Audit\Audit;
-use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\ReturnOutcome, Money\Returns\DisputeRecoveries, Money\Returns\ReceiptReturns};
+use Paymenter\Extensions\Servers\Domains\{Money\MoneyDisplay, Money\Returns\DisputeRecoveries, Money\Returns\ReceiptReturns};
 /** Dormant explicit worker. No provider calls, financial mutation, registration or default activation. */
 final readonly class Reminders
 {
@@ -58,24 +58,32 @@ final readonly class Reminders
             catch(\Throwable){} // Database or logging failure is not a customer-send permission.
         }
     }
+    /** The invoice money record of each operation, read once per invoice; null when it cannot be read, so no notice goes out. */
+    private static function money(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,array &$read): ?array
+    {
+        if($op->invoice_id===null){return null;}
+        if(!array_key_exists($op->invoice_id,$read)){try{$read[$op->invoice_id]=InvoiceMoney::project((int)$op->invoice_id);}catch(\Throwable){$read[$op->invoice_id]=null;}}
+        return $read[$op->invoice_id];
+    }
+    /** When the Domains credit movement whose key starts with $prefix was recorded, from its native row. */
+    private static function moved(\Paymenter\Extensions\Servers\Domains\Models\Operation $op,string $prefix): ?\DateTimeInterface
+    { return \App\Models\InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('transaction_id','like',$prefix.'%')->orderBy('id')->first()?->created_at; }
     private static function recovery(array $l,\DateTimeImmutable $now,array &$alerts):?array
     {
         // Every pending notice is checked for lateness; the first one found is the one to send.
-        $notice=null;$checked=[];
+        $notice=null;$checked=[];$read=[];
         foreach($l['operations'] as $op){
-            $holds=\Paymenter\Extensions\Servers\Domains\Models\Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->get()
-                ->flatMap(fn($peer)=>$peer->funding['dispute_holds']??[])->all();
-            $ids=array_unique(array_column($holds,'dispute_id'));
-            foreach($ids as $id){
+            $holds=self::money($op,$read)['assessments']??[];
+            foreach(array_unique(array_column($holds,'dispute')) as $id){
                 $anchor=DB::table('domains_obligation_alerts')->where('alert_key',DisputeRecoveries::key('account_money_hold',$id))->first();
                 if(!$anchor||(int)$anchor->domain_id!==(int)$l['domain']->id||isset($checked[$id])){continue;}
                 $checked[$id]=true;
                 // The notice is due from the first removal on any peer. A later increment never restarts its overdue clock.
                 $minor=0;$at=null;$unreadable=false;
                 foreach($holds as $hold){
-                    if($hold['dispute_id']!==$id||$hold['removed_minor']<=0){continue;}
-                    $minor+=$hold['removed_minor'];$time=is_string($hold['at']??null)?strtotime($hold['at']):false;
-                    if($time===false||$time>$now->getTimestamp()){$unreadable=true;}else{$at=$at===null?$time:min($at,$time);}
+                    if($hold['dispute']!==$id||$hold['removed']<=0){continue;}
+                    $minor+=$hold['removed'];$time=self::moved($op,'domains-credit:'.$hold['operation_id'].':recovery:'.DisputeRecoveries::key((string)$hold['increment'],$id).':')?->getTimestamp();
+                    if($time===null||$time>$now->getTimestamp()){$unreadable=true;}else{$at=$at===null?$time:min($at,$time);}
                 }
                 if($minor===0){continue;}
                 $identity='recovery:'.$id;$key=hash('sha256',$l['domain']->id.':'.$identity);
@@ -90,38 +98,34 @@ final readonly class Reminders
     }
     private static function refund(array $l,\DateTimeImmutable $now,array &$alerts):?array
     {
-        $d=$l['domain'];
+        $d=$l['domain'];$read=[];
         foreach($l['operations'] as $op){
-            // An unreadable return or released credit sends no credit notice until staff review it.
+            // An unreadable money record sends no credit notice until staff review it.
             // A closed order can credit more than once, and each credit gets its own notice.
-            if(ReturnOutcome::plans($op)->problem){continue;}
-            $plans=[];$credits=[];$removed=[];
-            if(isset($op->funding['refund'])){$plans['refund:'.$op->id]=$op->funding['refund'];}
-            foreach(array_values($op->funding['late_credits']??[]) as $i=>$late){$plans['refund:'.$op->id.':'.$i]=$late;}
-            if($plans){$removed=DisputeRecoveries::removedReceipts($op);}
-            foreach($plans as $identity=>$plan){
+            if($op->return_to===null||!($money=self::money($op,$read))){continue;}
+            $credits=[];$removed=DisputeRecoveries::removedReceipts($money);
+            foreach(ReceiptReturns::returns($op,$money) as $plan){
+                // Each later credit keeps its own delivery identity: its number, or 'closed' for the closed receipt return.
+                $identity='refund:'.$op->id.($plan['increment']==='refund'?'':':'.(str_starts_with($plan['increment'],'late:')?substr($plan['increment'],5):$plan['increment']));
                 // A lost dispute removed credit from this receipt, here or on a peer, so a notice saying the credit can be used would be wrong.
-                if(!DisputeRecoveries::planRemoved($plan,$removed)){$credits[$identity]=$plan;}
-                // A released allocation commits after its plan's bridge and needs a separate delivery identity.
-                foreach($plan['allocations']??[] as $a){
-                    $r=$op->funding['released'][$a['key']]??null;
-                    if(!$r||$r['credit_minor']<=0||DisputeRecoveries::planRemoved(['allocations'=>[$a]],$removed)){continue;}
-                    $credits[$identity.':released:'.hash('sha256',$a['key'])]=['to'=>'account_credit','amount'=>PricingRule::decimal($r['credit_minor']),
-                        'currency'=>$plan['currency'],'credit_id'=>$r['credit_id']??null,'at'=>$r['at']??null];
+                if($plan['bridge_minor']>0&&!DisputeRecoveries::planRemoved($plan,$removed)){$credits[$identity]=[$plan['bridge_minor'],$plan['credit_id'],'domains-credit:'.$op->id.':'.$plan['increment'].':'];}
+                // A released allocation commits after its plan's local credit and needs a separate delivery identity.
+                foreach($plan['allocations'] as $a){
+                    $r=$money['released'][$op->id][$a['key']]??null;
+                    if(!$r||$r['minor']<=0||DisputeRecoveries::planRemoved(['payments'=>[],'allocations'=>[$a]],$removed)){continue;}
+                    $credits[$identity.':released:'.hash('sha256',$a['key'])]=[$r['minor'],$r['credit_id'],'domains-credit:'.$op->id.':void:'.hash('sha256',$a['key']).':'];
                 }
             }
-            foreach($credits as $identity=>$r){
-            if(is_array($r)&&($r['to']??null)==='original_payment'&&($bridge=ReceiptReturns::bridge($r))>0){$r=[...$r,'to'=>'account_credit','amount'=>PricingRule::decimal($bridge)];}
-            if($op->state!=='rejected'||!is_array($r)||($r['to']??null)!=='account_credit'||($r['currency']??null)!=='USD'
-                ||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation){continue;}
+            foreach($credits as $identity=>[$minor,$creditId,$prefix]){
+            if($op->state!=='rejected'||$op->account_fingerprint!==$d->account_fingerprint||$op->authority_generation!==$d->authority_generation){continue;}
             $credit=$l['credit'];
-            if(!$credit||$credit->id!==($r['credit_id']??null)||$credit->user_id!==$d->user_id||$credit->currency_code!=='USD'){continue;}
+            if(!$credit||$credit->id!==$creditId||$credit->user_id!==$d->user_id||$credit->currency_code!=='USD'){continue;}
             if(Audit::used(hash('sha256',$d->id.':'.$identity))){continue;}
-            try{$at=new \DateTimeImmutable($r['at']??'invalid');}catch(\Throwable){$at=null;}
+            $at=self::moved($op,$prefix);
             if(!$at||$at>$now){$alerts[]=ObligationAlerts::record($d,'credit_notice_overdue',$now->getTimestamp(),(int)$op->id);continue;}
             return ['identity'=>$identity,'template'=>'domains_domain_order_refunded','data'=>['domain'=>$d->domain,
                 'action'=>match($op->action){'register'=>'registration','transfer'=>'transfer','renew'=>'renewal','privacy_purchase'=>'privacy purchase','privacy_renew'=>'privacy renewal',default=>'domain request'},
-                'amount'=>MoneyDisplay::notice($r['amount']),'domain_url'=>url('/domains/'.$d->id)]];
+                'amount'=>MoneyDisplay::notice(PricingRule::decimal($minor)),'domain_url'=>url('/domains/'.$d->id)]];
             }
         }
         return null;

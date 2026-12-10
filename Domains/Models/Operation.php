@@ -31,8 +31,8 @@ class Operation extends Model
     protected $guarded = [];
     /** Written only by Operations::schedule. */
     public const SCHEDULE_FIELDS = ['retry_lane', 'due_at', 'deadline_at'];
-    protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding', 'funding_reason', 'authorized_by', ...self::SCHEDULE_FIELDS];
-    protected $casts = ['transition_revision' => 'integer', 'funding' => 'encrypted:array', 'waiver_note_id' => 'integer', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
+    protected $hidden = ['profile_fingerprint', 'account_fingerprint', 'payload', 'policy', 'cost', 'transition_revision', 'funding_reason', 'authorized_by', ...self::SCHEDULE_FIELDS];
+    protected $casts = ['transition_revision' => 'integer', 'waiver_note_id' => 'integer', 'authority_generation' => 'integer', 'payload' => 'encrypted:array', 'policy' => 'encrypted:array', 'cost' => 'encrypted:array', 'amount' => 'decimal:2', 'base_expires_at' => 'immutable_date', 'expected_expires_at' => 'immutable_date', 'confirmed_expires_at' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
 
     /** The first terminal audit. Locked callers load it under the operation lock or read it with a lock here. */
     public function acquisitionTerminalProof(bool $lock = false): array
@@ -49,23 +49,21 @@ class Operation extends Model
     public function closeAuthority(bool $lock = false): ?array
     { return OperationAttempts::evidence((int) $this->id, null, OperationWriter::CLOSE_AUTHORITY, $lock)['evidence'] ?? null; }
 
-    /** Receipt returns and money facts are owned by the operation; claim and seal funding live on the attempt ledger. */
-    public function receiptFunding(): array { return $this->funding ?? []; }
+    /** Where the line's return went, set once in the commit of its first posting or allocation: the first return's
+     * destination, or 'late' while only later returns exist. Amounts live in native rows and the AE ledger. */
+    public const RETURN_TO = ['original_payment', 'account_credit', 'late'];
 
-    /** Whether the line's initial return was decided and its record reads. */
-    public function returnDecided(): bool { return isset($this->funding['refund']); }
+    /** Whether the line's initial return was decided. */
+    public function returnDecided(): bool { return in_array($this->return_to, ['original_payment', 'account_credit'], true); }
 
-    /** Whether the initial return has a record, readable or not. Guards that must stop on a damaged record ask this. */
-    public function returnMarked(): bool { return array_key_exists('refund', $this->funding ?? []); }
+    /** Guards that stopped on a damaged stored return ask this; with no stored copy it is returnDecided(). */
+    public function returnMarked(): bool { return $this->returnDecided(); }
 
-    /** Whether a later return was decided after the line closed. */
-    public function lateReturnDecided(): bool { return isset($this->funding['late_credits']); }
+    /** Where the initial return goes: 'original_payment', 'account_credit', or null. */
+    public function returnTo(): ?string { return $this->returnDecided() ? $this->return_to : null; }
 
-    /** Where the initial return goes: 'original_payment', 'account_credit', or null with no readable return. Unchecked. */
-    public function returnTo(): mixed { return $this->funding['refund']['to'] ?? null; }
-
-    /** Whether any money fact (a return, release or dispute hold) is recorded on the line. */
-    public function moneyRecorded(): bool { return ($this->funding ?? []) !== []; }
+    /** Whether any return, initial or later, was decided. Dispute assessments and void releases follow a return. */
+    public function moneyRecorded(): bool { return $this->return_to !== null; }
 
     /** Operation policy; registrar attempt history stays on the attempt ledger. */
     public function operationPolicy(): array { return $this->policy ?? []; }

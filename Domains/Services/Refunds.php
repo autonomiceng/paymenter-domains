@@ -40,25 +40,25 @@ final readonly class Refunds
         return $credited === null ? 0 : PricingRule::minor($credited['amount']);
     }
     /** Return incremental net funds received after retirement, however little or much arrives. Departure credits locally available shares directly;
-     * other callers run inside ReceiptReturns::close and first adopt or reserve the original-payment return. */
-    private function creditLate(Operation $op, array $l, ?StaffOperationReview $review, bool $departure = false, array $prepared = []): ?array
+     * other callers run inside ReceiptReturns::close and first adopt or reserve the original-payment return.
+     * $money and $peers: in, the decision's record and invoice peers if read; $money out, a record whose card returns are
+     * still current, else null. */
+    private function creditLate(Operation $op, array $l, ?StaffOperationReview $review, bool $departure = false, array $prepared = [], ?array &$money = null, ?\Illuminate\Support\Collection $peers = null): ?array
     {
         RefundProof::requireUnsent($op, $l['domain']); RefundPayment::requireLine($op, $l);
-        if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $departure, $prepared, $money)) { $review?->record($l); return null; }
+        if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $departure, $prepared, $money, $peers)) { $money = null; $review?->record($l); return null; }
         $payments = RefundPayment::uncreditedShares($money); $minor = array_sum(array_column($payments, 'amount_minor'));
         if ($minor <= 0) { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} return null; }
-        $credited = $this->late($op, $l, $payments);
+        $credited = $this->late($op, $l, $money, $payments);
         $review?->record($l);
         return $credited;
     }
-    /** Post receipt shares received after closure as account credit, with their late-credit record in the same commit. */
-    private function late(Operation $op, array $l, array $payments): array
+    /** Post receipt shares received after closure as account credit; its native row is the late return's record. */
+    private function late(Operation $op, array $l, array $money, array $payments): array
     {
-        $credit = AccountCredit::post($l, Posting::late($op, $payments));
-        $late = ['payments' => $payments, 'amount' => PricingRule::decimal(array_sum(array_column($payments, 'amount_minor'))), 'currency' => 'USD', 'to' => 'account_credit',
-            'credit_id' => (int) $credit->id, 'at' => $this->clock->now()->format(DATE_ATOM)];
-        Operations::apply($op, OperationEvent::Note, ['funding' => [...($op->funding ?? []), 'late_credits' => [...($op->funding['late_credits'] ?? []), $late]]]);
-        return ['amount' => $late['amount'], 'currency' => 'USD'];
+        AccountCredit::post($l, Posting::late($op, $money, $payments));
+        ReceiptReturns::decide($op, 'late');
+        return ['amount' => PricingRule::decimal(array_sum(array_column($payments, 'amount_minor'))), 'currency' => 'USD'];
     }
     /** A registration the registrar refused for good cannot succeed on a retry, so its money returns as credit with no staff step.
      * A proof that refuses leaves the hold and the staff refund button in place. */
@@ -75,7 +75,7 @@ final readonly class Refunds
     }
     /** A stale pay form can pay an order we closed. Return its funds only with the retained no-send proof.
      * One order takes the held invoice pool, with every peer return counted under the invoice locks.
-     * Funding is encrypted, so SQL cannot skip settled orders. The cursor gives every order a turn and moves past an order
+     * The cursor gives every order a turn and moves past an order
      * even when a decision defers or needs staff.
      * @return list<int> Domains that got credit, for the caller's notice. */
     public function creditRetired(Account $account,bool $renewals=true): array
@@ -89,7 +89,6 @@ final readonly class Refunds
                 ->where('id','>',FairDueScan::position('closed_credit',(int)$account->server_id)->after_id)->selectRaw('min(id) as id')->groupBy('invoice_id');
             foreach (FairDueScan::rows('closed_credit',(int)$account->server_id,Operation::whereIn('id',$q),100,null,$page) as $op) {
                 try {
-                    if (!ReceiptReturns::plans($op) && ReceiptReturns::malformed($op)) { throw new \DomainException('Retained return plan needs review.'); }
                     if ($this->creditClosed($op) !== null) { $credited[] = (int) $op->domain_id; continue; }
                 }
                 catch (\Throwable $e) {
@@ -167,13 +166,13 @@ final readonly class Refunds
             if ($released && !DepartureProof::verified($l['domain'])) { throw new \DomainException('Departed complimentary proof is unavailable.'); }
             if (!$op || $op->funding_basis !== 'complimentary' || $op->invoice_id === null) { return null; }
             // The invoice money ledger nets out earlier credit and gateway refunds or lost disputes, per receipt.
-            $payments = RefundPayment::lateUncredited($op, $l);
+            $money = InvoiceMoney::load($l, (int) $op->invoice_id); $payments = RefundPayment::uncreditedShares($money);
             $minor = array_sum(array_column($payments, 'amount_minor'));
             if ($minor <= 0) {
                 RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
                 return null;
             }
-            $credited = $this->late($op, $l, $payments);
+            $credited = $this->late($op, $l, $money, $payments);
             RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),receipt:true,overdrawn:false);
             return $credited;
         });
@@ -207,22 +206,27 @@ final readonly class Refunds
     }
     private function creditClosed(Operation $seen): ?array
     {
-        $returned=ReceiptReturns::plans($seen)?ReceiptReturns::release((int)$seen->id, $this->clock->now(), self::CLOSED,$deferred):null;
-        if($deferred??false){return $returned;}
-        $fresh=$seen->fresh();
-        // An unreadable return stays with staff before any allocation arithmetic; release() records a plan's repair itself.
-        if (ReceiptReturns::malformed($fresh)) { RefundRepairs::failed((int)$seen->id, $this->clock->now()->getTimestamp()); return null; }
-        if (ReturnOutcome::of($fresh)->pending()>0) { return null; }
-        $decision = ReceiptReturns::close($seen, self::request($seen, self::CLOSED, released: true), function (array $l, array $prepared) use ($seen): ?array {
-            $op = $l['operations']->firstWhere('id', $seen->id);
-            if (!$op || !UnpaidAcquisitionProof::terminal($op, $l['domain'])) { throw new \DomainException('Closed order proof is unavailable.'); }
-            // Paid already started this invoice's services. Credit on top would give the money back and keep them, so a person decides.
-            // A scope without this invoice reruns on the full scope; it never reads as an invoice that is not cancelled.
-            InvoiceScope::cover($l, (int) $op->invoice_id);
-            if ($l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled') { return null; }
-            $value=$this->creditLate($op,$l,null,prepared:$prepared);
-            RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),overdrawn:false);return $value;
-        });
+        // An earlier card return is released first and stops a new return while pending (release()); without one the decision
+        // reads money once.
+        $returned=null;
+        for($settled=false;;$settled=true){
+            $earlier=false;
+            $decision = ReceiptReturns::close($seen, self::request($seen, self::CLOSED, released: true), function (array $l, array $prepared) use ($seen,$settled,&$earlier): ?array {
+                $op = $l['operations']->firstWhere('id', $seen->id);$money=$peers=null;
+                if(!$settled&&($earlier=ReceiptReturns::earlier($op,$l,$money,$peers))){return null;}
+                if (!$op || !UnpaidAcquisitionProof::terminal($op, $l['domain'])) { throw new \DomainException('Closed order proof is unavailable.'); }
+                // Paid already started this invoice's services. Credit on top would give the money back and keep them, so a person decides.
+                // A scope without this invoice reruns on the full scope; it never reads as an invoice that is not cancelled.
+                InvoiceScope::cover($l, (int) $op->invoice_id);
+                if ($l['invoices']->firstWhere('id', $op->invoice_id)?->status !== 'cancelled') { return null; }
+                $value=$this->creditLate($op,$l,null,prepared:$prepared,money:$money,peers:$peers);
+                RefundRepairs::finishLocked($op,$l,$this->clock->now()->getTimestamp(),overdrawn:false,money:$money);return $value;
+            });
+            if(!$earlier||$decision->outcome===MoneyOutcome::Deferred||$decision->error){break;}
+            $returned=ReceiptReturns::release((int)$seen->id, $this->clock->now(), self::CLOSED,$deferred);
+            if($deferred){return $returned;}
+            if (ReturnOutcome::of($seen->fresh())->pending()>0) { return null; }
+        }
         if ($decision->outcome === MoneyOutcome::Deferred) { return $returned; }
         if ($decision->error) { throw $decision->error; }
         return $decision->value ?? $returned;
@@ -232,11 +236,10 @@ final readonly class Refunds
     private function creditDeparted(Operation $seen, ?StaffOperationReview $review): ?array
     {
         $staff = $review !== null;
-        if (!$review && ReceiptReturns::plans($seen)) {
+        if (!$review) {
             $returned = ReceiptReturns::release((int) $seen->id, $this->clock->now(), self::REJECTED, $deferred);
             if ($deferred) { return $returned; }
-            $fresh = $seen->fresh();
-            if (ReceiptReturns::malformed($fresh) || ReturnOutcome::of($fresh)->pending() > 0) { return $returned; }
+            if (ReturnOutcome::of($seen->fresh())->pending() > 0) { return $returned; }
         }
         $decision = MoneyDecisions::run(self::request($seen, $review ? null : self::REJECTED, $review?->actorId, true), function (array $l) use ($seen, $review): ?array {
             $review?->check($l); $op = self::departedOperation($l, (int) $seen->id);
@@ -275,7 +278,7 @@ final readonly class Refunds
         foreach ($page as $op) {
             $id = (int) $op->id;
             try {
-                if (!RefundCandidates::waitsForStaff($op)) { $done += $this->creditRejected($id) !== null ? 1 : 0; }
+                if (!RefundCandidates::waitsForStaff($op)) { $done += $this->creditRejected($op) !== null ? 1 : 0; }
             } catch (\Throwable $e) {
                 try { logger()->warning('Domains refund retry failed.', ['operation_id' => (int) $id, 'exception_class' => $e::class]); }
                 catch (\Throwable) { /* Logging cannot interrupt the remaining retries. */ }

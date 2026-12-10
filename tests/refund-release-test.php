@@ -11,8 +11,9 @@ use Paymenter\Extensions\Servers\Domains\Admin\Support\OperationActions;
 use Paymenter\Extensions\Servers\Domains\Holding\Retention\EventRetention;
 use Paymenter\Extensions\Servers\Domains\Mail\DomainNotice;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationWriter,Transition};
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
-use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingLocks,InvoiceMoney,NativePresenter,OwnedDomains,PricingRule,Refunds,ReminderSchedules,Reminders,StaffOperationReview};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountMoneyHolds,HoldingLocks,InvoiceMoney,NativePresenter,PricingRule,Refunds,ReminderSchedules,Reminders,StaffOperationReview};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\{DisputeRecoveries,ReceiptReturns,ReceiptReversals,RefundPayment};
 
 class ReleaseGateway extends MoneyReceiptGateway
@@ -110,9 +111,13 @@ $case('replaced refund id',function()use($make,$refunds,$staff,$equal,$repaired)
         'The owner ledger and its one native reversal finish the return and its repair after the refund ID changes');
 });
 // Release postings are money decisions on the order's invoice: contention retries once, then queues the order with no repair.
+// $fail runs before each release decision row insert, with the operation id and authority key.
+$onRelease=static function(Closure $fail):void{DB::connection()->beforeExecuting(static function(string $sql,array $bindings)use($fail):void{
+    if(str_starts_with(strtolower($sql),'insert')&&str_contains($sql,'domains_operation_evidence')&&in_array(OperationWriter::VOID_RELEASE,$bindings,true)){$fail((int)$bindings[0],$bindings[7]);}});};
+$releaseKey=static fn(Operation $op,string $allocation)=>hash('sha256',implode('|',[$op->id,'-',OperationWriter::VOID_RELEASE.':'.$allocation]));
 $busy=['armed'=>null,'fails'=>0,'tries'=>0];
-Operation::updating(static function($row)use(&$busy):void{
-    if($busy['armed']!==$row->id||MoneyFacts::released($row)===[]){return;}
+$onRelease(static function(int $id)use(&$busy):void{
+    if($busy['armed']!==$id){return;}
     if(++$busy['tries']<=$busy['fails']){$cause=new PDOException('Synthetic deadlock');$cause->errorInfo=['40001',1213,'Synthetic'];throw new \Illuminate\Database\QueryException('sqlite','synthetic release save',[],$cause);}$busy['armed']=null;
 });
 $invoiceReads=['on'=>false,'ids'=>[]];
@@ -140,29 +145,20 @@ $offers=static function(Operation $op)use($viewer):bool{Auth::setUser($viewer);t
 $locked=static fn(Operation $op,Closure $read)=>DB::transaction(fn()=>$read(HoldingLocks::take($op->domain,released:$op->domain->reservation_name===null)));
 $notice=static fn(Operation $op)=>$locked($op,static function($l)use($clock){$alerts=[];return (new ReflectionMethod(Reminders::class,'refund'))->invokeArgs(null,[$l,$clock->now(),&$alerts]);});
 $present=static fn(Operation $op)=>(new ReflectionMethod(NativePresenter::class,'outcomeMoney'))->invoke((new ReflectionClass(NativePresenter::class))->newInstanceWithoutConstructor(),[$op],Invoice::findOrFail($op->invoice_id));
-$case('release atomicity and readers',function()use($make,$pending,$void,$poll,$balance,$equal,$check,$notice,$offers,$present):void{
+$case('release atomicity and readers',function()use($make,$pending,$void,$poll,$balance,$equal,$check,$notice,$offers,$present,$onRelease):void{
     $op=$make('atomic');$a=$pending($op);$void($a);$before=$balance();$fail=true;
-    Operation::updating(static function($row)use($op,&$fail):void{if($fail&&$row->id===$op->id&&MoneyFacts::released($row)!==[]){throw new DomainException('Synthetic released result failure');}});
+    $onRelease(static function(int $id)use($op,&$fail):void{if($fail&&$id===$op->id){throw new DomainException('Synthetic released result failure');}});
     $refused=false;try{$poll($op);}catch(DomainException){$refused=true;}finally{$fail=false;}
     $check($refused,'Failed result save refuses release');$equal([$before,false],[$balance(),MoneyFacts::released($op->fresh())!==[]],'Failed released result rolls credit back and retains reservation');
-    $poll($op);$poll($op);$saved=$op->fresh();$stored=MoneyFacts::stored($saved);
+    $poll($op);$poll($op);$saved=$op->fresh();
     $equal($before+$a['amount_minor'],$balance(),'Atomic release retry pays once');
     $equal('$'.PricingRule::decimal($a['amount_minor']),$notice($saved)['data']['amount']??null,'Full release notice gives its actual credit');
-    foreach(['zero'=>0,'invalid'=>$a['amount_minor']+1] as $mode=>$minor){
-        MoneyFacts::forge($op,'released-credit',[$a['key'],$minor]);try{$saved=$op->fresh();$equal(null,$notice($saved),'No notice for '.$mode.' released evidence');
-            if($minor){$equal(false,OwnedDomains::order($saved->domain,$saved,Invoice::findOrFail($op->invoice_id))['returned']??null,'Invalid released order stays under review');
-                $equal(['pending',null],$present($saved),'Invalid released presenter stays pending');
-                $equal(ReceiptReturns::REVIEW,ReceiptReturns::summary($saved),'Invalid released summary stays under review');
-                $equal(false,ReceiptReturns::settled($saved),'Invalid released evidence is not settled');
-                $equal(false,$offers($saved),'Invalid released evidence offers no retry');}
-        }finally{MoneyFacts::restore($op,$stored);}
-    }
     $row=MoneyReceiptGateway::$returns[$a['key']];unset(MoneyReceiptGateway::$returns[$a['key']]);
     try{$saved=$op->fresh();$equal([ReceiptReturns::REVIEW,false,['pending',null]],[ReceiptReturns::summary($saved),ReceiptReturns::settled($saved),$present($saved)],'A full release whose owner void is gone needs review');}
     finally{MoneyReceiptGateway::$returns[$a['key']]=$row;}
 });
 $mails=static fn(Operation $op)=>Mail::queued(DomainNotice::class)->filter(fn($mail)=>($mail->data['domain']??null)===$op->domain->domain)->map(fn($mail)=>$mail->data['amount'])->values()->all();
-foreach(['delivered','retained','removed','sequential','released-removed'] as $mode){$case('notices '.$mode,function()use($mode,$makeTen,$pending,$void,$poll,$observe,$releaseHold,$refunds,$equal,$balance,$clock,$bindings,$mails,$offers):void{
+foreach(['delivered','retained','removed','sequential','released-removed'] as $mode){$case('notices '.$mode,function()use($mode,$makeTen,$pending,$void,$poll,$observe,$releaseHold,$refunds,$equal,$balance,$clock,$bindings,$mails,$offers,$onRelease,$releaseKey):void{
     $op=$makeTen('notice-'.$mode);$before=$balance();$sequential=in_array($mode,['sequential','released-removed'],true);$row=InvoiceTransaction::where('invoice_id',$op->invoice_id)->sole();$row->update(['amount'=>$sequential?'2.00':'9.00']);
     $second=InvoiceTransaction::create(['invoice_id'=>$op->invoice_id,'amount'=>$sequential?'8.00':'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$row->gateway_id,'transaction_id'=>'synthetic_second_'.$op->id]);
     if(!$sequential){$observe($op,'won',100,$second->transaction_id);}
@@ -175,7 +171,7 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
     if($sequential){
         $void($allocations[0]);$poll($op);$equal($before,$balance(),'A second pending return holds the first void');
         $void($allocations[1]);$stop=true;$last=$allocations[1]['key'];
-        Operation::updating(static function($row)use($op,$last,&$stop){if($stop&&$row->id===$op->id&&isset(MoneyFacts::released($row)[$last])){throw new DomainException('Synthetic second release interruption');}});
+        $onRelease(static function(int $id,string $key)use($op,$last,$releaseKey,&$stop){if($stop&&$key===$releaseKey($op,$last)){throw new DomainException('Synthetic second release interruption');}});
     }
     foreach($allocations as $i=>$a){$void($a);try{$poll($op);}catch(DomainException $e){if(!$sequential||$i!==0){throw $e;}}if($sequential){$stop=false;}
         $equal($a['amount_minor'],MoneyFacts::released($op->fresh())[$a['key']]['minor']??null,'Each release commits its own credit');
@@ -192,7 +188,7 @@ foreach(['delivered','retained','removed','sequential','released-removed'] as $m
 $prefix=['on'=>false,'takes'=>0,'begins'=>0];
 DB::listen(static function($q)use(&$prefix):void{if($prefix['on']&&preg_match('/from "users" where "users"\."id" in \(.*\) order by "id" asc/',$q->sql)){$prefix['takes']++;}});
 \Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\TransactionBeginning::class,static function($event)use(&$prefix):void{if($prefix['on']&&$event->connection->transactionLevel()===1){$prefix['begins']++;}});
-$case('released receipt coverage',function()use($make,$pending,$void,$poll,$observe,$releaseHold,$equal,$check,$balance,$present,$locked,&$prefix):void{
+$case('released receipt coverage',function()use($make,$pending,$void,$poll,$observe,$releaseHold,$equal,$balance,$present,$locked,$clock,&$prefix):void{
     $op=$make('coverage');$a=$pending($op);$before=$balance();$sends=MoneyReceiptGateway::$sends;$minor=$a['amount_minor']-100;
     $observe($op,'lost',100);$void($a);$poll($op);$releaseHold($op);
     $prefix['on']=true;try{$poll($op);}finally{$prefix['on']=false;}$saved=$op->fresh();$r=MoneyFacts::released($saved)[$a['key']];
@@ -200,12 +196,11 @@ $case('released receipt coverage',function()use($make,$pending,$void,$poll,$obse
     $equal([$minor,$before+$minor,$sends],[$r['minor'],$balance(),MoneyReceiptGateway::$sends],'Release pays only the remaining share without a new card return');
     $equal([0,0],[\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($saved)->pending(),\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($saved)->completed()],'Release is terminal without a native reversal');
     $equal('Credit added',ReceiptReturns::summary($saved)[0]??null,'Summary identifies released account credit');
-    $equal([$a['transaction_id']=>$minor],RefundPayment::lateCredited($saved),'Coverage excludes lost amount');
+    $equal([$a['transaction_id']=>$minor],RefundPayment::lateCredited($saved,InvoiceMoney::project((int)$saved->invoice_id)),'Coverage excludes lost amount');
     $equal($minor,ReceiptReversals::forInvoice(Invoice::findOrFail($op->invoice_id))[0]['domains_credited_minor'],'Staff reversal attributes actual credit to its receipt');
     $equal(null,OperationActions::refundPending($saved,'guard_refused'),'Finished release offers no retry');
     $equal(['pending','$'.PricingRule::decimal($minor)],$present($saved),'Presenter uses actual partial coverage');
-    $refused=false;try{\Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::apply($saved->fresh(),\Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent::Note,MoneyFacts::changes($saved,'released-credit',[$a['key'],0]));}catch(DomainException){$refused=true;}
-    $check($refused,'Released credit cannot be edited');$poll($op);$poll($op);$equal($before+$minor,$balance(),'Release replay adds no credit');
+    $equal(Transition::Stale,DB::transaction(fn()=>OperationWriter::at($clock->now())->recordMoneyDecision((int)$op->id,OperationWriter::VOID_RELEASE,$a['key'],['allocation'=>$a['key'],'minor'=>0])),'Released credit cannot be edited');$poll($op);$poll($op);$equal($before+$minor,$balance(),'Release replay adds no credit');
     $equal(0,$locked($op,fn($l)=>InvoiceMoney::held(InvoiceMoney::load($l,$op->invoice_id))),'Projection counts released credit once');
 });
 foreach(['register'=>$make('zero-register'),'transfer'=>$make('zero-transfer','transfer')] as $action=>$op){$case('zero held '.$action,function()use($op,$action,$observe,$refunds,$equal,$balance,$claims):void{

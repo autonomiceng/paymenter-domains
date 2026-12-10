@@ -55,11 +55,11 @@ final readonly class OwnedDomains
             if($return){return ['state'=>'cancelled','kind'=>$kind,'return'=>$return[1],'returned'=>$returned];}
         }
         $approved=$op->state==='rejected'&&($op->safe_code==='refund_approved'||$op->returnDecided()&&in_array($op->safe_code,[...WriteHeld::FINAL_REFUSALS,TransferRejections::CODE],true))&&in_array($d->status,['registration_pending','transfer_pending',$kind.'_rejected'],true);
-        $late=$op->safe_code===UnpaidAcquisitionProof::CODE&&$op->lateReturnDecided();
+        $late=$op->safe_code===UnpaidAcquisitionProof::CODE&&$op->moneyRecorded();
         // Account credit has no return summary, so the page says its recorded amount. Unreadable or blocked invoice money still keeps it in review.
         $credit=null;
         if($approved&&$op->returnDecided()||$late){
-            try{$credit=self::creditUnsafe($op)?null:ReturnOutcome::plans($op)->amount();}catch(\Throwable){}
+            try{$money=InvoiceMoney::project((int)$op->invoice_id);$credit=self::creditUnsafe($op,$money)?null:ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){}
             if($credit===null){return ['state'=>'cancelled','kind'=>$kind,'return'=>ReceiptReturns::REVIEW[1],'returned'=>false];}
         }
         $added=$credit?['credit'=>ReceiptReturns::credited($credit)]:[];
@@ -86,13 +86,9 @@ final readonly class OwnedDomains
         };
         return $invoice?->status==='paid'&&in_array($op->state,['waiting','queued','pending','held','uncertain'],true)?['state'=>'paid','kind'=>$kind,'next'=>$next,'progress'=>$op->state,'retrying'=>$retrying,...($op->funding_basis==='complimentary'?['complimentary'=>true]:[]),...(isset($op->policy['status_check'])&&!$retrying?['check'=>RegistrarCheck::forCustomer($op)]:[])]:[];
     }
-    private static function creditUnsafe(Operation $op): bool
-    {
-        // A credit recorded without an invoice has no invoice money to check; order() reads its recorded amount.
-        // Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal.
-        try{return DisputeRecoveries::creditRemoved($op)||$op->invoice_id!==null&&InvoiceMoney::project((int)$op->invoice_id)['N']<0;}
-        catch(\Throwable){return true;}
-    }
+    /** Credit a lost dispute removed from this order's receipt cannot be spent, even when another order recorded the removal. */
+    private static function creditUnsafe(Operation $op, array $money): bool
+    { return DisputeRecoveries::creditRemoved($op,$money)||$money['N']<0; }
     private static function defaultNameservers(Operation $op): bool
     { try { return NewDomainDns::forOperation($op) !== []; } catch (\Throwable) { return false; } }
     /** A cancelled order nobody paid or is paying: a normal cancel with nothing to review.

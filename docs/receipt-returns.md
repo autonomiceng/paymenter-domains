@@ -14,8 +14,9 @@ inside the gateway scope, checking the exact receipt, owner and amount under the
 plan commit together, and the plan must match the owner's ledger before commit. The gateway sends after commit. Each
 operation/receipt return has one stable namespaced key.
 For closed-invoice receipts, the receipt owner exposes the gateway's automatic full return under `excess`. Domains adopts each exact
-positive receipt and reads that automatic allocation from the ledger; it never calls allocate for it or issues local credit. A closed
-receipt without `excess` gets its own reserved key.
+positive receipt and reads that automatic allocation from the ledger; it never calls allocate for it or issues local credit. The
+adoption writes a once-only `closed_adoption` evidence row naming the request and receipt; only that request counts the return.
+A closed receipt without `excess` gets its own reserved key.
 A missing automatic result needs durable repair, not a second entitlement. Adoption also works when the
 positive receipt and completed negative row arrive before Domains sees either. Incremental native non-AE gateway
 payments continue through the atomic credit bridge. The automatic key is isolated in the adapter. Completed automatic receipt/reversal pairs are expected closure
@@ -32,7 +33,7 @@ failure or a replacement refund may change the state or refund ID. Domains reads
 existing return, and leaves fallback money and customer notices with the gateway.
 A void shows no send, refund ID or recheck. It certifies that the gateway never sent that key and a recorded reversal blocks it, not that all other reversals are known.
 After the account and receipt holds clear, the refund sweep credits at most the remaining undisputed share once. The
-credit and its write-once `funding.released[key]` marker (`credit_minor`, `credit_id`, `at`; possibly zero) commit
+credit and its write-once `void_release` evidence row (allocation key and credited minor, possibly zero) commit
 under the same locks. Each recorded loss requires the existing staff hold release.
 
 Local credit, receipt plans and append-only return markers commit under owner/invoice/operation locks. On a

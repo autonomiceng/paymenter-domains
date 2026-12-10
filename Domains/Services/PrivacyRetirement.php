@@ -29,7 +29,7 @@ final class PrivacyRetirement
                 ||$op->funding_basis!=='paid_invoice'||$op->currency!=='USD'||$op->term!==1||PricingRule::minor($op->amount)<=0
                 ||!$op->invoice_id||!$op->invoice_item_id||!$op->completed_at
                 ||$op->provider_order_id!==null||$op->confirmed_expires_at!==null
-                ||array_diff(array_keys($p),['management','privacy','staff_actions'])||array_diff(array_keys($op->funding??[]),['refund','late_credits'])
+                ||array_diff(array_keys($p),['management','privacy','staff_actions'])
                 ||array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])
                 ||array_diff(array_keys($m),['actor_id','reason','input','at','generation'])
                 ||array_diff(array_keys($p['privacy']??[]),['user_id','order_id','product_id','annual_plan_id','due','base','retail','issued_line'])

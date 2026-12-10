@@ -45,7 +45,7 @@ $nativeService=$op->service_id;DB::table('domains_operations')->where('id',$op->
 DB::table('domains_domains')->where('id',$op->domain_id)->update(['service_id'=>999999]);
 $missing=$op->fresh();
 same(false,Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::query(Paymenter\Extensions\Servers\Domains\Models\Operation::whereKey($op->id))->exists(),'Missing native service is absent from discovery');
-$missingMatches=Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::matches($missing,MoneyFacts::evidence($missing));
+$missingMatches=Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::matches($missing);
 require __DIR__.'/Support/staff-panel.php';staffPanel();
 $details=Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id])->assertSuccessful();
 if(!$missingMatches){$details->assertDontSee('No credit added');}
@@ -60,7 +60,7 @@ same('registration_rejected',$op->domain->fresh()->status,'Automatic closure pre
 same(['paid',0,0],[Invoice::findOrFail($op->invoice_id)->status,InvoiceTransaction::count(),Credit::count()],'Zero receipt stays Paid without transactions or credit');
 expect(!Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::query(Paymenter\Extensions\Servers\Domains\Models\Operation::whereKey($op->id))->exists(),'Completed complimentary closure leaves the runtime refund candidates');
 $closedOp=$op->fresh();
-expect(!Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::matches($closedOp,MoneyFacts::evidence($closedOp)),'Completed complimentary closure is not a staff credit obligation');
+expect(!Paymenter\Extensions\Servers\Domains\Money\Returns\RefundCandidates::matches($closedOp),'Completed complimentary closure is not a staff credit obligation');
 Livewire\Livewire::actingAs($staff)->test(Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$op->id])->assertDontSee('No credit added')->assertSee('No paid invoice recorded');
 $refundLocks=0;DB::listen(static function($q)use(&$refundLocks,$op):void{if(!str_contains($q->sql,'from "domains_domains"')||!in_array($op->domain_id,$q->bindings,true)){return;}foreach(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,65)as$frame){if(($frame['class']??null)===Refunds::class&&($frame['function']??null)==='creditRejected'){$refundLocks++;break;}}});
 $evidence=static function()use($op):array {

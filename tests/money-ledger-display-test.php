@@ -30,9 +30,12 @@ $kept=$new('ledger-kept-placeholder.com');$kept->update(['state'=>'succeeded']);
 $peer=$new('ledger-returned-placeholder.com');
 DB::table('domains_operations')->where('id',$peer->id)->update(['invoice_id'=>$kept->invoice_id]);$peer->refresh();
 $payment=InvoiceTransaction::where('invoice_id',$kept->invoice_id)->sole();
-DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'5.00']);
-$peer->update(['state'=>'rejected']);MoneyFacts::authorize($peer,(int)$staff->id,'customer_cancelled');
-MoneyFacts::retain($peer,MoneyFacts::card([],[(int)$payment->id=>300],300,$creditId=MoneyFacts::creditOf($peer)),[(int)$payment->id=>300]);
+DB::table('invoice_transactions')->where('id',$payment->id)->update(['amount'=>'5.00','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic_kept']);
+$peer->update(['state'=>'rejected']);MoneyFacts::authorize($peer,(int)$staff->id,'customer_cancelled');$creditId=MoneyFacts::creditOf($peer);
+// The peer's card return of $3.00 completed as gateway account credit.
+$returnKey='domains:operation:'.$peer->id.':refund:receipt:'.hash('sha256','synthetic_kept');
+MoneyReceiptGateway::$returns[$returnKey]=['state'=>'pending','amount_minor'=>300,'refund_id'=>null,'key'=>'fixture-return:'.$returnKey,'receipt'=>'synthetic_kept'];
+MoneyReceiptGateway::credit(Invoice::findOrFail($kept->invoice_id),$returnKey);MoneyFacts::retainQuietly($peer,'original_payment');
 $record=InvoiceMoney::project((int)$peer->invoice_id);
 same([200,false],[$record['pool'],$record['settled']],'Kept peer retains its share of the invoice');
 $before=$nativeMoney();
@@ -42,12 +45,10 @@ same('cancelled',OwnedDomains::orderStatus(['registration_rejected',null],$peer-
 same(null,OperationActions::refundPending($peer,'guard_refused'),'Kept peer causes no unfinished refund warning');
 \Illuminate\Support\Facades\Auth::login($staff);
 $grants=\Paymenter\Extensions\Servers\Domains\Admin\Support\StaffGrants::current();
-$legacy=MoneyFacts::forged($peer,'return-destination','account_credit');
-$facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($legacy,$grants);
-expect(($facts['refund']??null)!==null&&$facts['refund']!==ReceiptReturns::REVIEW[0],'Staff facts retain completed account credit');
+$facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($peer->fresh(),$grants);
+expect(($facts['refund']??null)!==null&&$facts['refund']!==ReceiptReturns::REVIEW[0],'Staff facts retain the completed credited return');
 same($before,$nativeMoney(),'Shared-invoice display remains read only');
 // A lost dispute removed the returned credit; the removal is recorded on the kept peer, not on the returned order.
-MoneyReceiptGateway::local($kept,'recovery:'.hash('sha256','0:synthetic_display_removed'),300,[$payment->id=>300],$creditId);
 MoneyFacts::hold($kept,MoneyFacts::loss('synthetic_display_removed',(int)$payment->id,300,300,300,$creditId,$clock->now()->format(DATE_ATOM)));
 $order=OwnedDomains::order($peer->domain->fresh(),$peer->fresh(),Invoice::find($peer->invoice_id));
 same([ReceiptReturns::REVIEW,false],[ReceiptReturns::summary($peer->fresh()),$order['returned']],'Credit removed on a peer is not shown as spendable credit');
@@ -55,13 +56,13 @@ same([ReceiptReturns::REVIEW,false],[ReceiptReturns::summary($peer->fresh()),$or
 $credited=$new('ledger-credit-placeholder.com');$creditPayment=InvoiceTransaction::where('invoice_id',$credited->invoice_id)->sole();
 $creditMinor=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($credited->amount);
 $credited->update(['state'=>'rejected','safe_code'=>'refund_approved']);
-MoneyFacts::retain($credited,MoneyFacts::credit(MoneyFacts::creditOf($credited),[(int)$creditPayment->id=>$creditMinor]),[(int)$creditPayment->id=>$creditMinor]);
+MoneyFacts::retain($credited,MoneyFacts::credit(MoneyFacts::creditOf($credited),[(int)$creditPayment->id=>$creditMinor]));
 $creditOrder=static fn()=>OwnedDomains::order($credited->domain->fresh(),$credited->fresh(),Invoice::find($credited->invoice_id));
 same([true,'cancelled'],[isset($creditOrder()['credit']),OwnedDomains::orderStatus(['registration_rejected',null],$credited->domain,$creditOrder())[0]],'Safe account credit stays an ordinary cancellation');
 $stored=MoneyFacts::stored($credited);
 MoneyFacts::hold($credited,MoneyFacts::loss('synthetic_credit_removed',(int)$creditPayment->id,$creditMinor,$creditMinor,$creditMinor,null,$clock->now()->format(DATE_ATOM)));
 same([false,'needs_review'],[$creditOrder()['credit']??false,OwnedDomains::orderStatus(['registration_rejected',null],$credited->domain,$creditOrder())[0]],'Removed account credit is not offered as spendable');
-MoneyFacts::restore($credited,$stored); // Evidence is append-only; restore the stored row.
+MoneyFacts::restore($credited,$stored); // Decision rows are append-only; restore the stored facts.
 InvoiceTransaction::create(['invoice_id'=>$credited->invoice_id,'amount'=>'-0.01','fee'=>'0.00','status'=>'succeeded','transaction_id'=>'synthetic_credit_unmatched']);
 same([false,'needs_review'],[$creditOrder()['credit']??false,OwnedDomains::orderStatus(['registration_rejected',null],$credited->domain,$creditOrder())[0]],'Blocked invoice money keeps account credit in review');
 $nativeSuccessful=true;

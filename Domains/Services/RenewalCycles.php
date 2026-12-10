@@ -81,7 +81,6 @@ final readonly class RenewalCycles
         $at = is_string($early['at'] ?? null) ? \DateTimeImmutable::createFromFormat(DATE_ATOM, $early['at']) : false;
         $issue = $calendar['issue'] ?? null;
         $date = is_string($issue) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $issue) : false;
-        $funding = ($op->funding ?? []) + ['late_credits' => [], 'released' => [], 'dispute_holds' => []];
         $renewal = RenewalAttempt::of($op);
         $ids = $renewal->terminal()['evidence']['transactions'] ?? null;
         if (!self::receiptRetired($op) || !FundsWaits::closedRenewal($op, $d)
@@ -91,9 +90,7 @@ final readonly class RenewalCycles
             || $at->format('Y-m-d') >= $issue || !is_string($calendar['due'] ?? null) || $calendar['due'] <= $issue
             || isset($policy['renewal']['late']) || $op->base_expires_at?->format('Y-m-d') !== $d->provider_expires_at?->format('Y-m-d')
             || $renewal->sealed() || ($op->cost ?? []) !== []
-            || array_diff(array_keys($funding), ['late_credits', 'released', 'dispute_holds'])
-            || !is_array($funding['late_credits']) || !is_array($funding['released'])
-            || !is_array($funding['dispute_holds']) || !array_is_list($funding['dispute_holds'])
+            || $op->returnDecided()
             || !is_array($ids) || !array_is_list($ids) || !$ids || count($ids) !== count(array_unique($ids, SORT_REGULAR))
             || !$renewal->closedOnlyWith(['operation_key' => $op->operation_key, 'generation' => $op->authority_generation,
                 'invoice_id' => $op->invoice_id, 'transactions' => $ids])) {
@@ -120,7 +117,12 @@ final readonly class RenewalCycles
         if (!InvoiceMoney::settledWithoutHold($money) || array_filter($money['receipts'], fn ($r) => $r['net'] !== 0)) {
             throw new \DomainException('Early renewal receipts must be fully returned.');
         }
-        ReceiptReturns::requireClosedHistory($op, $invoice, $money, $l['credit'] ?? null);
+        // Each credit the closed renewal returned names the customer's own Credit.
+        $credits = array_column(ReceiptReturns::returns($op, $money), 'credit_id');
+        foreach ($money['released'][$op->id] ?? [] as $release) { $credits[] = $release['credit_id']; }
+        if (!ReceiptReturns::ownsCredits($invoice, array_values(array_filter($credits)), $l['credit'] ?? null)) {
+            throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment credit owner changed. Review the credit account before retrying.');
+        }
     }
     /** A declined card leaves a failed row and no money. */
     public static function moneyMoved(array $l, ?int $invoice): bool
@@ -191,12 +193,12 @@ final readonly class RenewalCycles
     public static function lateNote(Operation $op): ?string
     {
         if($op->action!=='renew'){return null;}
-        if(!self::closedEarly($op)||ReceiptReturns::plans($op)){return ReceiptReturns::customerSummary($op)[1]??null;}
-        if(!$op->returnDecided()&&!$op->lateReturnDecided()){return null;}
-        // Account credit alone has no original-payment plan for summary(); unreadable coverage still reads as a check.
-        if(ReceiptReturns::malformed($op)){return ReceiptReturns::REVIEW[1];}
-        try{$money=InvoiceMoney::project((int)$op->invoice_id);if(InvoiceMoney::returnBlocked($money)){return ReceiptReturns::REVIEW[1];}}catch(\Throwable){return ReceiptReturns::REVIEW[1];}
-        try{$minor=ReturnOutcome::plans($op)->amount();}catch(\DomainException){return ReceiptReturns::REVIEW[1];} // An unreadable released credit.
+        if(!self::closedEarly($op)){return ReceiptReturns::customerSummary($op)[1]??null;}
+        if(!$op->moneyRecorded()){return null;}
+        // Account credit alone has no original-payment plan for summary(); unreadable money still reads as a check.
+        try{$money=InvoiceMoney::project((int)$op->invoice_id);if(ReceiptReturns::plans($op,$money)){return ReceiptReturns::customerSummary($op,$money)[1]??null;}
+            if(InvoiceMoney::returnBlocked($money)){return ReceiptReturns::REVIEW[1];}
+            $minor=ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){return ReceiptReturns::REVIEW[1];}
         return $minor > 0 ? RequestStatus::lateCredit(MoneyDisplay::notice(PricingRule::decimal($minor))) : null;
     }
     /** Read-only eligibility proof, independent of expiry. Writes require the current locked ledger. */

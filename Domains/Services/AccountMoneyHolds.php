@@ -31,14 +31,14 @@ final class AccountMoneyHolds
     }
     private static function amounts(Operation $op,string $key,bool $locked=false): ?array
     {
-        $result=null;
-        foreach(Operation::where('invoice_id',$op->invoice_id)->orderBy('id')->get() as $peer){foreach($peer->funding['dispute_holds']??[] as $h){
-            if(!hash_equals($key,DisputeRecoveries::key('account_money_hold',$h['dispute_id']))){continue;}
-            $result??=['dispute_id'=>$h['dispute_id'],'lost_minor'=>$h['lost_minor'],'owed_minor'=>0,'removed_minor'=>0,'remainder_minor'=>0];
-            foreach(['owed_minor','removed_minor','remainder_minor'] as $field){$result[$field]+=$h[$field];}
-        }}
+        $result=null;$money=InvoiceMoney::project((int)$op->invoice_id,locked:$locked);
+        foreach($money['assessments'] as $x){
+            if(!hash_equals($key,DisputeRecoveries::key('account_money_hold',$x['dispute']))){continue;}
+            $result??=['dispute_id'=>$x['dispute'],'lost_minor'=>$x['lost'],'owed_minor'=>0,'removed_minor'=>0,'remainder_minor'=>0];
+            $result['owed_minor']+=$x['owed'];$result['removed_minor']+=$x['removed'];$result['remainder_minor']+=$x['owed']-$x['removed'];
+        }
         if($result){return $result;}
-        foreach(InvoiceMoney::project((int)$op->invoice_id,locked:$locked)['ledger'] as $entry){
+        foreach($money['ledger'] as $entry){
             $id=DisputeRecoveries::dispute($entry);
             if($id!==null&&hash_equals($key,DisputeRecoveries::key('account_money_hold',$id))){
                 return ['dispute_id'=>$id,'lost_minor'=>(int)$entry['amount_minor'],'owed_minor'=>0,'removed_minor'=>0,'remainder_minor'=>0];

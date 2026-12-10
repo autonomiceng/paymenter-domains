@@ -25,7 +25,7 @@ $seq=0;
 $seedCredit=static fn()=>Credit::firstOrCreate(['user_id'=>$user->id,'currency_code'=>'USD'],['amount'=>'3.00']);
 $visible=static function($op){
     expect(RefundCandidates::query(Operation::query())->whereKey($op->id)->exists(),'Request credit-review SQL includes retired privacy independently of eligibility');
-    expect(RefundCandidates::matches($op->fresh(),MoneyFacts::evidence($op->fresh())),'Presentation candidate includes uncredited retirement');};
+    expect(RefundCandidates::matches($op->fresh()),'Presentation candidate includes uncredited retirement');};
 foreach(['privacy_purchase','privacy_renew'] as $action){
     // Each action keeps a real registration, privacy request and native invoice. Only repeated setup is restored.
     [$fixtureDomain,$fixtureDriver]=$holding(placeholderComFixtureName('privacy-retired-'.++$seq.'-placeholder.com'));
@@ -102,7 +102,7 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
         $op=$op->fresh();same('rejected',$op->state,'Retirement stays rejected');same('management_retired',$op->safe_code,'Retirement reason retained');same($attempt,managementEvidence($op),'Complete claim/deferral/retirement history retained');
         same($itemBytes,$item->fresh()->getRawOriginal(),'Issued invoice line retained byte-for-byte');same($serviceBytes,$d->service->fresh()->getRawOriginal(),'Acquired native service retained');
         same($tx->id,InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('amount','>',0)->sole()->id,'Native payment history retained');
-        same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('late_retired_payment',MoneyFacts::returnOf($op)['reason'],'Plain retained credit reason');
+        same(-\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($op->amount),\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor(InvoiceTransaction::where('invoice_id',$op->invoice_id)->where('is_credit_transaction',true)->sole()->amount),'Signed credit returned exactly once');same('account_credit',MoneyFacts::returnOf($op)['to'],'Plain retained account credit');
         same($op->id,$management->run($op->id,$driver)->id,'Retired operation never reopens');same(true,ManagementEvidence::resolved($op,$d),'Retirement remains peer-resolved');same($calls,count($state->calls),'Retirement/payment/credit/retries never call registrar');
         commerceReject(fn()=>operationWrite($op->fresh(),['policy'=>array_replace($op->policy,['privacy'=>[]])]));
     }
@@ -126,7 +126,6 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     }
     // Corrupt encrypted records via a deliberate test-only bypass; the production writer still rejects them.
     $bad=[
-        'funding-unknown'=>fn($op)=>['money'=>'unknown-record'],
         'wrong-reason'=>fn($op)=>['policy'=>array_replace($op->policy,['management'=>array_replace($op->policy['management'],['reason'=>'foreign_reason'])])],
         'issued-price'=>fn($op)=>['policy'=>array_replace($op->policy,['privacy'=>array_replace($op->policy['privacy'],['issued_line'=>array_replace($op->policy['privacy']['issued_line'],['price'=>'0.01'])])])],
         'provider-order'=>fn($op)=>['provider_order_id'=>'7001'],
@@ -136,7 +135,6 @@ foreach(['privacy_purchase','privacy_renew'] as $action){
     foreach($bad as $kind=>$corrupt){
         [$d,$driver,$op]=$issue();$op=$management->retire($user,$op->id);$payment($op);
         $changes = $corrupt($op);
-        if (isset($changes['money'])) { MoneyFacts::forge($op, $changes['money']); unset($changes['money']); }
         if (isset($changes['policy'])) { $changes['policy'] = \Illuminate\Support\Facades\Crypt::encryptString(json_encode($changes['policy'], JSON_THROW_ON_ERROR)); }
         if ($changes) { DB::table('domains_operations')->where('id', $op->id)->update($changes); }
         expect(!PrivacyRetirement::safe($op->fresh(),$d),'Verifier itself refuses '.$kind);$before=$balance();$calls=count($state->calls);

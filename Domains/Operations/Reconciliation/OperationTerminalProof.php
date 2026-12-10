@@ -19,7 +19,7 @@ final class OperationTerminalProof
             $now = app(Clock::class)->now();
             if ($op->state !== 'held') { throw new \DomainException('No definitely-unsent terminal proof.'); }
             $prior = self::requireClosable($op, $domain, $all, $now);
-            if ($op->funding_basis === 'complimentary' && $op->lateReturnDecided()) { $funding->requireInitial($op, $domain); }
+            if ($op->funding_basis === 'complimentary' && $op->moneyRecorded()) { $funding->requireInitial($op, $domain); }
             self::recordUnsent($op, $prior, $now);
             Operations::apply($op, OperationEvent::Close);
             if (!self::safe($op, $domain)) { throw new \DomainException('Terminal identity mismatch.'); }

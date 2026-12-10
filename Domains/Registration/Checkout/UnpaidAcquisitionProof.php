@@ -25,7 +25,7 @@ final class UnpaidAcquisitionProof
         }
         $invoice=$l['invoices']->firstWhere('id',$op->invoice_id);$item=$l['items']->firstWhere('id',$op->invoice_item_id);
         if(!$invoice||!$item||!in_array($invoice->status,['pending','cancelled'],true)
-            ||!self::depositsOnly($l,$invoice)||($op->funding??[])!==[]){
+            ||!self::depositsOnly($l,$invoice)||$op->return_to!==null){
             throw new OperationRefused(OperationFailure::PaymentReview,'This order has a payment or payment attempt, so it cannot be retired. The name stays reserved.');
         }
         // Retained billing can tie other invoices to this service, and closing it would strand their money.
@@ -91,7 +91,7 @@ final class UnpaidAcquisitionProof
         $bound = $op->safe_code===self::CODE&&$op->state==='rejected'&&$op->completed_at!==null
             &&$d->status==='cancelled'&&in_array($op->action,['register','transfer'],true)&&$op->funding_basis==='paid_invoice'
             &&OperationAttempts::purchaseSend($op)->state===PurchaseSendState::NeverClaimed
-            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!array_diff(array_keys($op->funding??[]),['late_credits','released'])
+            &&$op->provider_order_id===null&&$op->confirmed_expires_at===null&&!$op->returnDecided()
             &&!array_diff(array_keys($op->cost??[]),['estimated','currency','unit'])&&!array_key_exists('dispatch_attempted_at',$op->policy??[])
             &&$d->provider_expires_at===null&&$d->provider_domain_id===null
             &&$op->domain_id===$d->id&&$op->service_id===$d->service_id

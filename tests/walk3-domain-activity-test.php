@@ -24,6 +24,15 @@ $pending=$held('walk3-pending-activity-placeholder.com');
 App\Models\InvoiceTransaction::where('invoice_id',$pending->invoice_id)->update(['gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-pending-activity']);
 MoneyReceiptGateway::$outcome='pending';$run($pending,'refund');MoneyReceiptGateway::$outcome='refunded';
 same([],$refundEvent($pending),'A pending original refund has no completed payment event');
+// A delayed card refund is timed when Stripe made it, not by the staff close a day earlier.
+$refundedAt=$clock->now()->getTimestamp()+86400;$pendingKey='domains:operation:'.$pending->id.':refund:receipt:'.hash('sha256','synthetic-pending-activity');
+MoneyReceiptGateway::$returns[$pendingKey]['provider_created_at']=$refundedAt;MoneyReceiptGateway::complete(App\Models\Invoice::findOrFail($pending->invoice_id),$pendingKey);
+same($refundedAt,$refundEvent($pending)[0]['time']?->getTimestamp(),'A delayed refund is timed when the money moved');
+// A registrar refusal returns the money with no staff close; its row is timed by its native credit.
+$auto=$held('walk3-auto-activity-placeholder.com');$auto->update(['safe_code'=>'name_unavailable']);
+app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->closeRefused(\Paymenter\Extensions\Servers\Domains\Models\Account::where('server_id',$auto->server_id)->sole(),false);
+$autoCredit=App\Models\InvoiceTransaction::where('invoice_id',$auto->invoice_id)->where('transaction_id','like','domains-credit:'.$auto->id.':refund:%')->sole();
+same($autoCredit->created_at->getTimestamp(),$refundEvent($auto)[0]['time']?->getTimestamp(),'An automatic return is timed by its native credit');
 // A later closed-invoice receipt has its own gateway-owned return and cannot erase the earlier refund.
 $invoice=App\Models\Invoice::findOrFail($card->invoice_id);
 App\Models\InvoiceTransaction::create(['invoice_id'=>$invoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'synthetic-late-activity']);

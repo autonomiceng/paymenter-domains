@@ -17,7 +17,7 @@ SQLite is exercised offline; MariaDB DDL/locking acceptance remains a release ga
   observation and payload/policy/cost, provider IDs, nullable global reservation, exact-term
   registration costs, annual renewal/transfer costs, sale holds and per-TLD rule overrides.
 - All bound rows add `registrar_key` and `account_fingerprint`; operations also freeze generation,
-  encrypted `attempt` and `funding`. Conversion must derive these from accepted binding and source
+  encrypted `attempt` and the scalar `return_to`. Conversion must derive these from accepted binding and source
   evidence, preserving absent versus recorded-null execution, seals, refunds and obligations.
   Historical operation fingerprint/generation can be null when source proof is absent; new
   admission must require both and cannot treat null as generation zero. It
@@ -51,11 +51,10 @@ binding; unknown operation binding/generation stays null and cannot authorize ne
 TLD and account binding must be independently proven at conversion or conversion stops. The
 original Enom tables preserve ciphertext as read-only audit; new operation policy/cost are
 re-encrypted after restructuring, with no runtime alias or dual write. Contradictions stay unresolved.
-`funding` is the sole settled-funding and refund evidence snapshot. Move `cost.refund` to
-`funding.refund` preserving the complete double-refund guard, then remove the source key; absence
-and recorded-null remain distinct. No runtime refund fallback reads the old cost field. Plain funding_basis/reason/authorized_by
-retain their administrative meanings as checked projections and cannot independently authorize
-spending. Slice 41 must enumerate/map source funding keys against the accepted final source schema.
+Money returns have no snapshot. `return_to` (original_payment, account_credit or late; written once) is the decision;
+the keyed native credit rows and AE allocations are what moved; `void_release`, `dispute_assessment` and `closed_adoption`
+evidence rows record the rest. A replay finds its key and posts nothing. Plain funding_basis/reason/authorized_by retain their
+administrative meanings as checked projections and cannot independently authorize spending.
 
 `domains_prices` is authoritative for new exact wholesale/source/hold facts. Retained TLD
 cost/renew_price/sale_holds fields are conversion-source audit data, never a runtime price fallback;
@@ -779,12 +778,12 @@ nothing. Only exact typed 25 prewire refusals can override a sealed renewal's po
 null-valued keys, refuse credit. Refunding retains invoice/payment history and reservations. Held disposition records fresh
 domain-manage + invoice-update rights, bounded reason and actor in one close_authority evidence row, written once; a waived
 unpaid line links its credit note in `waiver_note_id`; contact holds use their recovery seam. The rejected decision
-survives credit failure. Credit and immutable funding.refund commit together, once; bounded retries recheck current evidence.
+survives credit failure. Credit, its keyed native row and the write-once `return_to` commit together, once; bounded retries recheck current evidence.
 Staff payment corrections are native transactions only; Domains keeps no copy of them. Original payments stay immutable. Installed native action
 routing remains 35/39. Unsuitable paid renewals and late payments to retired cancelled debt use the same proof. Late retired
 payments unblock replacement only when an exact full refund still covers every retained transaction; later activity blocks again.
 Money on an early renewal or unpaid acquisition the runtime closed itself becomes credit at its actual net, once per transaction,
-in `funding.late_credits`; a closed acquisition's invoice stays cancelled, so no paid event starts its services; a frozen `refund`
+as numbered late credit rows; a closed acquisition's invoice stays cancelled, so no paid event starts its services; a first return
 is never rewritten, a failed card row is not money and an invoice already Paid goes to staff. Renewal billing spends credit only at issue, before a checkout can exist;
 on an open invoice the customer applies it, because an open card form leaves no local trace to guard a spend. Notifications 38,
 scheduling 31 and MariaDB races 39 remain. Refunded unsuitable paid renewals still own their cycle; safe replacement authority

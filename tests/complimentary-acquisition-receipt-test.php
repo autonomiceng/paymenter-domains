@@ -89,22 +89,20 @@ same($expected, $results, 'Every complimentary acquisition receipt returns once 
 $otherReceiptId = array_key_first(MoneyFacts::lateReturns($orders['register:sweep'])[0]['paid']);
 $foreignCredit = Credit::create(['user_id' => $staff->id, 'currency_code' => 'USD', 'amount' => '1.00']);
 $transfer = $orders['transfer:after_commit'];
-DB::transaction(static function () use ($transfer, $otherReceiptId, $foreignCredit, &$inputFailures): void {
-    $locked = HoldingLocks::take($transfer->domain);
-    $localId = array_key_first(MoneyFacts::lateReturns($transfer)[0]['paid']);
-    $cases = [
-        'foreign payment' => ['late-payment', [$otherReceiptId => 100]],
-        'foreign credit' => ['late-credit-owner', $foreignCredit->id],
-        'overpayment' => ['late-payment', [$localId => 101]],
-        'unbalanced' => ['late-amount', 99],
-    ];
-    foreach ($cases as $case => $fault) {
-        try {
-            ComplimentaryInvoices::require(MoneyFacts::forged($transfer, ...$fault), $locked);
-            $inputFailures[$case] = 'Invalid receipt authorized.';
-        } catch (DomainException) {}
-    }
-});
+$localId = array_key_first(MoneyFacts::lateReturns($transfer)[0]['paid']);$saved = MoneyFacts::stored($transfer);
+$cases = [
+    'foreign payment' => ['late-payment', [$otherReceiptId => 100]],
+    'foreign credit' => ['late-credit-owner', $foreignCredit->id],
+    'overpayment' => ['late-payment', [$localId => 101]],
+    'unbalanced' => ['late-amount', 99],
+];
+foreach ($cases as $case => $fault) {
+    MoneyFacts::forge($transfer, ...$fault);
+    try {
+        DB::transaction(static fn () => ComplimentaryInvoices::require($transfer->fresh(), HoldingLocks::take($transfer->domain)));
+        $inputFailures[$case] = 'Invalid receipt authorized.';
+    } catch (DomainException) {} finally { MoneyFacts::restore($transfer, $saved); }
+}
 // Net is zero once the ledger reserves the rest, but the owner can enter a code only after that remainder settles.
 Gateway::create(['extension' => 'AeStripe', 'name' => 'Synthetic receipt ledger', 'type' => 'gateway', 'enabled' => true]);
 $split = $checkout(placeholderComFixtureName('comp-receipt-split-placeholder.com'), 'transfer');
@@ -131,7 +129,7 @@ try {
 } catch (DomainException $e) {
     $inputFailures['settled split'] = $e->getMessage();
 }
-same([$before + 600, 1], [$credit(), count(MoneyFacts::lateReturns($split->fresh()))], 'Gateway settlement and replay leave the original credit in place');
+same([$before + 600, 1], [$credit(), count(array_filter(MoneyFacts::lateReturns($split->fresh()), fn ($p) => $p['to'] === 'account_credit'))], 'Gateway settlement and replay leave the original credit in place');
 same([], $inputFailures, 'Complimentary receipt authority: '.json_encode($inputFailures));
 // Exercise the real TEST counter, staff release and price approval against returned zero receipts.
 

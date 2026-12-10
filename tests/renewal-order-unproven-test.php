@@ -210,4 +210,10 @@ same(['rejected', 'account_credit', 0], [$op->state, MoneyFacts::returnOf($op)['
 same(number_format((float) $before + (float) $op->amount, 2, '.', ''), number_format((float) $credit(), 2, '.', ''), 'The card payment comes back once as account credit');
 $after = $credit(); app(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class)->creditRejected($op->id); $engine->run($op->id, $writer);
 same([$after, 0, $writes], [$credit(), MoneyReceiptGateway::$sends, $state->writes], 'No second credit, no card refund, no second renewal');
+// Readoption moves the holding to a new generation; staff still read this renewal's own answer, credit by choice.
+Illuminate\Support\Facades\Auth::setUser($full);
+Illuminate\Support\Facades\DB::table('domains_domains')->where('id', $op->domain_id)->update(['authority_generation' => $op->authority_generation + 1]);
+$facts = RequestFacts::for($op->fresh());
+same([true, false], [str_starts_with((string) ($facts['refund'] ?? ''), 'Credit added'), str_starts_with((string) ($facts['refund_sub'] ?? ''), 'The original payment could not be refunded.')],
+    'An old credit-only renewal still reads as chosen account credit after readoption');
 echo "A renewal with an order number stops its checks at the limit and each answer moves money once.\n"; $nativeSuccessful = true;

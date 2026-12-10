@@ -75,13 +75,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
             }
         }
     }
-    public static function local($op,string $increment,int $minor,array $split,?int $creditId=null): int {
-        $creditId??=\App\Models\Credit::firstOrCreate(['user_id'=>$op->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00'])->id;
-        $key=MoneyFacts::creditKey($op->id,$increment,$creditId,$split);
-        DB::table('invoice_transactions')->insert(['invoice_id'=>$op->invoice_id,'transaction_id'=>$key,'amount'=>FixturePrice::decimal($minor),'is_credit_transaction'=>true,
-            'fee'=>0,'status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
-        return $creditId;
-    }
+    public static function local($op,string $increment,int $minor,array $split,?int $creditId=null): int { return MoneyFacts::row($op,$increment,$minor,$split,$creditId); }
     /** Prove one signed account-credit movement by its original payment split and actual Credit owner. */
     public static function signedCredit($op,string $increment,array $split): \App\Models\InvoiceTransaction {
         $op=$op->fresh();$bill=\App\Models\Invoice::findOrFail($op->invoice_id);
@@ -177,7 +171,7 @@ class MoneyReceiptGateway extends \App\Classes\Extension\Gateway implements \Pay
         $row=$invoice->transactions()->where('transaction_id',self::$returns[$key]['receipt']??substr($key,0,-7))->sole();
         $minor=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($row->refunded_amount)+self::$returns[$key]['amount_minor'];
         DB::table('invoice_transactions')->where('id',$row->id)->update(['refunded_amount'=>\Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($minor)]);
-        self::$returns[$key]['refund_id']??='synthetic-return:'.$key;
+        self::$returns[$key]['refund_id']??='synthetic-return:'.$key;self::$returns[$key]['provider_created_at']??=now()->getTimestamp(); // Stripe's refund time, as AE records it.
         self::$returns[$key]['state']='refunded';self::$returns[$key]['cash_status']='confirmed';
     }
 }

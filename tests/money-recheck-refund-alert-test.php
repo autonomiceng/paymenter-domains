@@ -77,7 +77,7 @@ DB::table('domains_obligation_alerts')->where('id',$hold)->update(['resolved_at'
 $retired=$new('recheck-retired-placeholder.com');$retiredPayment=InvoiceTransaction::where('invoice_id',$retired->invoice_id)->where('amount','>','0')->sole();
 DB::table('invoice_transactions')->where('id',$retiredPayment->id)->update(['amount'=>'1.00']);
 DB::table('domains_operations')->where('id',$retired->id)->update(['state'=>'rejected','safe_code'=>\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE]);
-$cid=MoneyReceiptGateway::local($retired,'late:0',-100,[$retiredPayment->id=>100]);
+$cid=MoneyFacts::creditOf($retired);
 DB::transaction(fn()=>Invoice::findOrFail($retired->invoice_id)->update(['status'=>'cancelled']));
 MoneyFacts::retainLate($retired,MoneyFacts::credit($cid,[(int)$retiredPayment->id=>100]));
 $activity=new ReflectionMethod(AcquisitionRetirement::class,'activity');
@@ -86,4 +86,13 @@ $retiredActivity=static fn()=>$activity->invoke(null,$retired->fresh(),'cancelle
 same(false,$retiredActivity(),'A fully credited retired receipt needs no inspection');
 DB::table('invoice_transactions')->where('id',$retiredPayment->id)->update(['amount'=>'2.00']);
 same(true,$retiredActivity(),'The same receipt grown past its credit needs inspection');
+// AE returns an overpayment on its own; cancelling the paid line later counts only the line's own refund.
+$over=$new('recheck-overpaid-placeholder.com');
+DB::table('invoice_transactions')->where('invoice_id',$over->invoice_id)->where('amount','>','0')
+    ->update(['gateway_id'=>$gateway->id,'transaction_id'=>'receipt_overpaid','amount'=>PricingRule::decimal(PricingRule::minor($over->amount)+200)]);
+MoneyReceiptGateway::automatic(Invoice::findOrFail($over->invoice_id),'receipt_overpaid',200);
+[$overClaim]=$claims->claim($over->id);$claims->finish($overClaim);OperationTerminalProof::encode($claims,$over->id);
+$refunds->creditRejected($over->id);$refunds->creditRejected($over->id);
+$overOutcome=\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($over->fresh());
+same([PricingRule::minor($over->amount),PricingRule::minor($over->amount)],[$overOutcome->returned(),$overOutcome->refunded()],'The overpayment AE returned is not the cancelled line\'s refund');
 $nativeSuccessful=true;

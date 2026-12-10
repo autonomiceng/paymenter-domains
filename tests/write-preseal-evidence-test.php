@@ -11,10 +11,10 @@ foreach(['refund'] as $key){$preseal[$key]=$new(placeholderComFixtureName('prese
 foreach ($preseal as $op) {
     $build($enomBinding, $op); $preflight->during = static function ($claimed) {
         $current = $claimed->fresh();
-        $current->update(MoneyFacts::changes($current, 'return-null'));
+        $current->update(MoneyFacts::changes($current, 'return-marker'));
     };
     $result = $engine->execute($op->id); same('held', $result->state, 'Evidence added during reads refuses seal');
-    same(false, $result->acquisitionAttempt()->sealed(), 'Presence of null evidence blocks seal'); same([], $transport->calls, 'No preseal evidence send');
+    same(false, $result->acquisitionAttempt()->sealed(), 'A return recorded during reads blocks seal'); same([], $transport->calls, 'No preseal evidence send');
 }
 $preflight->during = null;
 $build($enomBinding, $rate); Cache::put('domains-write-slot:'.$enomBinding->fingerprint, true, 60);

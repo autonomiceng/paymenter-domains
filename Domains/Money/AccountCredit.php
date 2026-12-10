@@ -10,12 +10,11 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Services\{InvoiceMoney, OperationFailure, OperationRefused, PricingRule};
 
 /** The one Domains writer of account credit. A posting changes the locked credit balance and records its native invoice row
- * in the same commit; the caller's locked decision chooses the amount and keeps its own retained record. */
+ * in the same commit; the caller's locked decision chooses the amount. The row's key is the record of what moved. */
 final class AccountCredit
 {
     private static ?array $transfer = null;
 
-    /** Zero writes nothing and returns the locked credit row, if any. Otherwise returns the row the posting changed, new or locked. */
     public static function post(array $l, Posting $p): ?Credit
     {
         if ($p->minor === 0) { return $l['credit'] ?? null; }
@@ -44,7 +43,7 @@ final class AccountCredit
             ||array_sum($split)!==abs($p->minor)||array_diff_key($split,$l['transactions']->keyBy('id')->all())){
             throw new OperationRefused(OperationFailure::PaymentReview,'Credit account or payment shares changed. Review the invoice and credit history before retrying.');
         }
-        $key=InvoiceMoney::transferKey($op->id,$p->increment,$credit->id,$split);
+        $key=InvoiceMoney::creditKey($op->id,$p->increment,$credit->id,$split);
         if ($l['transactions']->where('invoice_id',$op->invoice_id)->contains('transaction_id',$key)) { throw new OperationRefused(OperationFailure::PaymentReview,'This credit transfer already exists. Review the retained return before retrying.'); }
         $row = new InvoiceTransaction(['invoice_id'=>$op->invoice_id,'transaction_id'=>$key,'amount'=>PricingRule::decimal($p->minor),
             'status'=>InvoiceTransactionStatus::Succeeded,'is_credit_transaction'=>true,'fee'=>'0.00']);

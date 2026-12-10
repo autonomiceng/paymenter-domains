@@ -226,12 +226,12 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     same($words('$1.00'),\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($late->fresh())['reason'],'Staff read the same words');
     same(0,$refunds->retryPending(),'The next sweep changes nothing');same(100,$cash(),'A payment is credited once');
     same(1,Operation::where('domain_id',$lateDomain->id)->where('action','renew')->count(),'Late money starts no renewal');
-    // Account credit whose paid-row coverage is missing or unreadable still reads as a check on every page, with nothing written.
+    // A late credit row that names an unknown payment, or whose amount differs from its shares, reads as a check on every page, with nothing written.
     $reader=commerceUser();$reader->update(['role_id'=>Role::create(['name'=>'Late credit reader','permissions'=>['admin.domains.view']])->id]);Illuminate\Support\Facades\Auth::login($reader);
     $review='Our team is checking the payment return. Contact support with the invoice number.';$validLate=MoneyFacts::stored($late);
     $rows=static fn()=>serialize([DB::table('invoices')->orderBy('id')->get(),DB::table('invoice_transactions')->orderBy('id')->get(),DB::table('credits')->orderBy('id')->get(),DB::table('domains_operations')->orderBy('id')->get()]);
-    foreach(['missing'=>'payment missing','invalid'=>'payment share'] as $kind=>$malformed){
-        MoneyFacts::restore($late,$validLate);MoneyFacts::forge($late,'malformed-late',$malformed);
+    foreach(['unknown payment'=>['late-payment',[999999=>100]],'unbalanced'=>['late-amount',150]] as $kind=>$fault){
+        MoneyFacts::restore($late,$validLate);MoneyFacts::forge($late,...$fault);
         $before=$rows();
         same([$review],$notes($lateDomain),'A closed renewal with '.$kind.' credit coverage shows the check note');
         same($review,\Paymenter\Extensions\Servers\Domains\Admin\Support\Labels::requestStatus($late->fresh())['reason'],'Staff lists read the check note for '.$kind.' coverage');
@@ -248,13 +248,11 @@ $cases['late']=static function()use($fixed):void {extract($fixed);
     // A retained refund record already covers the first payment; its after-commit credit never ran.
     [$frozen,,,$frozenInvoice]=$closed('renew-late-frozen-placeholder.com');app()->bind(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class,static fn()=>throw new RuntimeException('Synthetic lost worker'));
     $first=$pay::addPayment($frozenInvoice->id,null,$frozen->amount);app()->offsetUnset(\Paymenter\Extensions\Servers\Domains\Services\Refunds::class);
-    $paid=[(int)$first->id=>PricingRule::minor($frozen->amount)];$frozen=$frozen->fresh();MoneyFacts::retain($frozen,MoneyFacts::credit(null,$paid));$refund=MoneyFacts::returnRecords($frozen->fresh())['refund'];
-    $pay::addPayment($frozenInvoice->id,null,'2.00');$refunds->retryPending();
-    same([0,$refund],[$cash(),MoneyFacts::returnRecords($frozen->fresh())['refund']],'Unposted frozen return refuses new money');
+    $paid=[(int)$first->id=>PricingRule::minor($frozen->amount)];
     $credit=App\Models\Credit::firstOrCreate(['user_id'=>$frozen->domain->user_id,'currency_code'=>'USD'],['amount'=>'0.00']);
     $credit->update(['amount'=>$frozen->amount]);
-    MoneyReceiptGateway::local($frozen,'refund',-PricingRule::minor($frozen->amount),[$first->id=>PricingRule::minor($frozen->amount)],$credit->id);
-    MoneyFacts::retainQuietly($frozen,MoneyFacts::credit($credit->id,$paid));$refund=MoneyFacts::returnRecords($frozen->fresh())['refund'];$refunds->retryPending();
+    MoneyFacts::retain($frozen,MoneyFacts::credit($credit->id,$paid));$refund=MoneyFacts::returnRecords($frozen->fresh())['refund'];
+    $pay::addPayment($frozenInvoice->id,null,'2.00');$refunds->retryPending();
     same([200+PricingRule::minor($frozen->amount),$refund],[$cash(),MoneyFacts::returnRecords($frozen->fresh())['refund']],'A later payment is credited and the frozen credit stays as it was');
     // A card declined after the close leaves the scheduled renewal free to issue.
     [$declined,$declinedDomain,,$declinedInvoice]=$closed('renew-late-declined-placeholder.com');

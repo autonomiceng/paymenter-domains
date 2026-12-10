@@ -39,9 +39,16 @@ same([[true,false,'paid'],[false,true,'paid']],$finishing,'A picked up and a sen
 $rejected=fn(string $code,string $action='transfer',array $money=[])=>OwnedDomains::order($d(['status'=>$action==='transfer'?'transfer_pending':'registration_pending']),$op(['action'=>$action,'state'=>'rejected','safe_code'=>$code,...$money]),$invoice('paid'));
 $pill=fn(array $order)=>StatusPill::of(...OwnedDomains::orderStatus(['transfer_pending',null],$d(['status'=>'transfer_pending']),$order));
 same(['Failed','Transfer did not finish'],[$pill($rejected('transfer_provider_rejected'))['label'],$pill($rejected('transfer_provider_rejected'))['reason']],'Failed transfer says so');
-$refund=MoneyFacts::returned(MoneyFacts::credit(null,[1=>1200]));
-same(['Cancelled','Order cancelled'],[$pill($rejected('refund_approved','transfer',$refund))['label'],$pill($rejected('refund_approved','transfer',$refund))['reason']],'Credited order reads Cancelled');
-same(['Cancelled','Order cancelled'],[$pill($credited=OwnedDomains::order($d(['status'=>'registration_rejected']),$op(['state'=>'rejected','safe_code'=>'refund_approved',...$refund]),$invoice('paid')))['label'],$pill($credited)['reason']],'Applying the credit keeps the order Cancelled');
+// A stored rejected order whose $12.00 account credit return is a native row on its paid invoice.
+$credited=static function(string $name,string $action,string $code,string $status)use($new):array{
+    $o=$new($name,false);Illuminate\Support\Facades\DB::table('invoices')->where('id',$o->invoice_id)->update(['status'=>'paid']);
+    $paid=Illuminate\Support\Facades\DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$o->invoice_id,'amount'=>'12.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
+    $o->forceFill(['action'=>$action,'state'=>'rejected','safe_code'=>$code])->saveQuietly();$o->domain->forceFill(['status'=>$status])->saveQuietly();
+    MoneyFacts::retain($o,MoneyFacts::credit(MoneyFacts::creditOf($o),[$paid=>1200]));
+    return OwnedDomains::order($o->domain->fresh(),$o->fresh(),Invoice::find($o->invoice_id));
+};
+same(['Cancelled','Order cancelled'],[$pill($order=$credited('payment-credit-transfer-placeholder.com','transfer','refund_approved','transfer_pending'))['label'],$pill($order)['reason']],'Credited order reads Cancelled');
+same(['Cancelled','Order cancelled'],[$pill($order=$credited('payment-credit-register-placeholder.com','register','refund_approved','registration_rejected'))['label'],$pill($order)['reason']],'Applying the credit keeps the order Cancelled');
 same([],OwnedDomains::order($d(['status'=>'registration_rejected']),$op(['state'=>'rejected','safe_code'=>'preflight_failed']),$invoice('paid')),'A failed domain stays Failed');
 same([],$rejected('acquisition_cancelled_unpaid'),'Unpaid close is not a failed order');
 // A completed gateway return cancels the order without calling it account credit.
@@ -52,10 +59,10 @@ foreach(['refunded','credited','pending','reserved','review'] as $result){
     $payment=App\Models\InvoiceTransaction::findOrFail(Illuminate\Support\Facades\DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$financial->invoice_id,'amount'=>$financial->amount,'fee'=>'0.00','status'=>'succeeded','gateway_id'=>$returnGateway->id,'transaction_id'=>'synthetic_display_'.$result,'created_at'=>now(),'updated_at'=>now()]));
     $minor=Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($financial->amount);
     $financial->forceFill(['state'=>'rejected','safe_code'=>'refund_approved'])->saveQuietly();
-    MoneyFacts::retainQuietly($financial,MoneyFacts::card([['key'=>'return-'.$result,'amount_minor'=>$minor,'transaction_id'=>$payment->id,'gateway_id'=>$returnGateway->id,'receipt'=>'synthetic_display_'.$result]],[$payment->id=>$minor]));
-    MoneyReceiptGateway::$returns['return-'.$result]=['state'=>$result,'key'=>'synthetic_reversal_'.$result,'amount_minor'=>$minor,'refund_id'=>null,'receipt'=>'synthetic_display_'.$result,'invoice_id'=>(int)$financial->invoice_id];
-    if($result==='refunded'){MoneyReceiptGateway::complete(Invoice::find($financial->invoice_id),'return-'.$result);}
-    if($result==='credited'){MoneyReceiptGateway::$returns['return-'.$result]['state']='pending';MoneyReceiptGateway::credit(Invoice::find($financial->invoice_id),'return-'.$result);}
+    MoneyFacts::retainQuietly($financial,'original_payment');$key='domains:operation:'.$financial->id.':refund:receipt:'.hash('sha256','synthetic_display_'.$result);
+    MoneyReceiptGateway::$returns[$key]=['state'=>$result,'key'=>'synthetic_reversal_'.$result,'amount_minor'=>$minor,'refund_id'=>null,'receipt'=>'synthetic_display_'.$result,'invoice_id'=>(int)$financial->invoice_id];
+    if($result==='refunded'){MoneyReceiptGateway::complete(Invoice::find($financial->invoice_id),$key);}
+    if($result==='credited'){MoneyReceiptGateway::$returns[$key]['state']='pending';MoneyReceiptGateway::credit(Invoice::find($financial->invoice_id),$key);}
     $returned=OwnedDomains::order($financial->domain,$financial,Invoice::find($financial->invoice_id));
     same(in_array($result,['refunded','credited'],true)?'Cancelled':'Under review',$pill($returned)['label'],'Gateway return pill agrees with '.$result);
     expect(!isset($returned['credit']),'A gateway return does not set the account credit marker');
@@ -155,7 +162,7 @@ foreach(['register'=>'registration','transfer'=>'transfer'] as $action=>$kind){
         }
     }
 }
-$transferCredit=OwnedDomains::order($d(['status'=>'transfer_rejected']),$op(['action'=>'transfer','state'=>'rejected','safe_code'=>'transfer_fee_absorbed',...MoneyFacts::returned(MoneyFacts::credit(null,[1=>1200]))]),$invoice('paid'));
+$transferCredit=$credited('payment-credit-fee-placeholder.com','transfer','transfer_fee_absorbed','transfer_rejected');
 expect(str_contains(DomainPage::notice($owned($transferCredit),'/tickets/create')['text']??'','$12.00'),'The rejected transfer page shows the recorded credit amount');
 
 // History: a Failed row has a reason and a next step, and every row can show its date.

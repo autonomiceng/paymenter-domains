@@ -8,6 +8,7 @@ require_once __DIR__.'/Support/attempt-phase.php';
 use App\Models\{Credit, InvoiceTransaction, Role};
 use Illuminate\Support\Facades\{Cache,DB};
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
+use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationWriter;
 use Paymenter\Extensions\Servers\Domains\Services\{PricingRule, Refunds, RenewalCycles, RenewalFunding, HoldingLocks};
 use Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment;
 \Paymenter\Extensions\Servers\Domains\Services\ReminderSchema::install();
@@ -140,9 +141,6 @@ same(['amount'=>$retired->amount,'currency'=>'USD'],$refunds->creditRejected($re
 same($before+PricingRule::minor($retired->amount),$credit(),'Late payment refund exact');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);
 same(['credit',\Paymenter\Extensions\Servers\Domains\Money\MoneyDisplay::charge($retired->amount)],[$outcome->money,$outcome->amount],'Completed legacy credit is shown only after it is recorded'); same(null,$refunds->creditRejected($retired->id),'Late refund once');
-$legacyRaw=MoneyFacts::stored($retired);MoneyFacts::forge($retired,'malformed-late','legacy');
-same('pending',$presenter->invoiceOutcome($user,(int)$bill->id)->money,'An old return without a destination or receipt allocation stays pending');
-MoneyFacts::restore($retired,$legacyRaw);
 $domainGeneration=$retired->domain->authority_generation;
 DB::table('domains_domains')->where('id',$retired->domain_id)->update(['authority_generation'=>$domainGeneration+1]);
 same('renewal_cancelled_unpaid',$presenter->invoiceOutcome($user,(int)$bill->id)?->kind,'Later domain authority cannot erase an old invoice closure');
@@ -181,13 +179,13 @@ commerceReject(fn()=>$refunds->creditRejected($partial->id));
 expect(DB::table('domains_obligation_alerts')->where('operation_id',$partial->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'Line refusal survives the failed transaction');
 DB::table('invoice_items')->where('id',$partial->invoice_item_id)->update(['quantity'=>1]);
 same(['amount'=>'0.25','currency'=>'USD'],$refunds->creditRejected($partial->id),'Repair retries original obligation');
-// Marker failure rolls an incremental credit back together with its payment allocation.
+// A failed late credit row rolls the incremental credit back with it.
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);
 $failLate=true;$before=$credit();
-Operation::updating(static function($row)use($partial,&$failLate):void {
-    if($failLate&&$row->id===$partial->id&&MoneyFacts::addsLate($row)){throw new DomainException('Synthetic late marker failure');}
+DB::connection()->beforeExecuting(static function(string $sql,array $bindings)use($partial,&$failLate):void {
+    if($failLate&&str_starts_with(strtolower($sql),'insert')&&preg_grep('/^domains-credit:'.$partial->id.':late:/',array_filter($bindings,'is_string'))){throw new DomainException('Synthetic late credit failure');}
 });
-commerceReject(fn()=>$refunds->creditRejected($partial->id));same($before,$credit(),'Crash before late marker rolls money back');
+commerceReject(fn()=>$refunds->creditRejected($partial->id));same($before,$credit(),'A failed late credit row rolls money back');
 $failLate=false;$refunds->creditRejected($partial->id);same($before+25,$credit(),'Late retry returns the same incremental amount once');
 // Closed-invoice returns belong to the gateway. Domains only adopts and polls the same automatic allocation.
 require __DIR__.'/Support/money-receipt.php';MoneyReceiptGateway::$lost=false;
@@ -206,6 +204,15 @@ class ReplacementReceiptGateway extends MoneyReceiptGateway {
 }
 class_alias(ReplacementReceiptGateway::class,'Paymenter\\Extensions\\Gateways\\AeStripe\\AeStripe');
 $gateway=\App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money receipt fixture','type'=>'gateway','enabled'=>true]);
+// A stale form pays the paid renewal again and AE returns that payment on its own; the funds closure's line return counts only the line.
+[$over,$overDomain,,$overBill]=$makeRenewal(placeholderComFixtureName('refund-overpaid-closed-placeholder.com'));
+InvoiceTransaction::create(['invoice_id'=>$overBill->id,'amount'=>'2.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_overpaid']);
+MoneyReceiptGateway::automatic($overBill,'receipt_overpaid',200);
+\Paymenter\Extensions\Servers\Domains\Renewal\PaymentClearance::run((int)$overDomain->user_id,static function()use($over,$overDomain,$clock):void{
+    $l=HoldingLocks::take($overDomain->fresh());\Paymenter\Extensions\Servers\Domains\Services\FundsWaits::closeRenewal($l['operations']->firstWhere('id',$over->id),$l,$clock->now());});
+$refunds->creditRejected($over->id);$overOutcome=\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($over->fresh());
+same([PricingRule::minor($over->amount),0],[$overOutcome->returned(),$overOutcome->refunded()],'The payment AE returned is not the closed renewal\'s line return');
+MoneyReceiptGateway::$sends=0; // The cases below count their own gateway sends.
 [$card,$d,$b,$bill]=$makeRenewal(placeholderComFixtureName('retired-card-partial-placeholder.com'),false);$cycles->retireUnpaid($card->id);
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_partial']);
 same('pending',$presenter->invoiceOutcome($user,(int)$bill->id)->money,'A capable receipt is not promised account credit before the sweep');
@@ -213,31 +220,14 @@ $before=$credit();$refunds->creditRejected($card->id);same('Refunded',\Paymenter
 same([1,$before],[MoneyReceiptGateway::$sends,$credit()],'Its own return goes to the original payment and mints no credit');
 same(null,$refunds->creditRejected($card->id),'Observed own return is once-only');
 $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['returned','$1.00'],[$outcome->money,$outcome->amount],'Observed original-method completion is not reported as credit');
-// An unbalanced retained plan stays pending and with staff: no finished outcome, no credit, no gateway call.
-$valid=MoneyFacts::stored($card);MoneyFacts::forge($card,'malformed-late','bridge unbalanced');
-same(['pending',null],[$presenter->invoiceOutcome($user,(int)$bill->id)->money,$presenter->invoiceOutcome($user,(int)$bill->id)->amount],'An unbalanced return plan is not reported as finished and has no total');
-// Unreadable amounts and paid-row coverage are checked before any arithmetic: pending with no total, never an error.
-foreach(['plan amount'=>'plan amount','payment coverage'=>'payment coverage string','missing payment coverage'=>'payment missing','null payment coverage'=>'payment null',
-    'late credit amount'=>'late credit amount'] as $kind=>$malformed){
-    MoneyFacts::restore($card,$valid);MoneyFacts::forge($card,'malformed-late',$malformed);
-    $outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['pending',null],[$outcome->money,$outcome->amount],'Unreadable '.$kind.' leaves the invoice outcome pending with no total');
-    commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($bill));
-}
-// Coverage is checked before already credited payments are summed, so an unreadable entry is a review refusal, not an error.
-MoneyFacts::restore($card,$valid);MoneyFacts::forge($card,'malformed-late','payment share');
-commerceReject(fn()=>DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment::lateUncredited($card->fresh(),\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d->fresh()))));
-// The credit writer checks plans before outstanding allocations, so a non-numeric allocation is a review refusal.
-MoneyFacts::restore($card,$valid);MoneyFacts::forge($card,'malformed-late','allocation text');
-commerceReject(fn()=>DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment::lateUncredited($card->fresh(),\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d->fresh()))));
-MoneyFacts::restore($card,$valid);MoneyFacts::forge($card,'malformed-late','bridge unbalanced');
-$sends=MoneyReceiptGateway::$sends;same(null,$refunds->creditRejected($card->id),'An unbalanced return plan is not credited');
-same([$before,$sends],[$credit(),MoneyReceiptGateway::$sends],'An unbalanced return plan moves no money and calls no gateway');
-expect(DB::table('domains_obligation_alerts')->where('operation_id',$card->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'An unbalanced return plan keeps its staff repair');
-// The return writer refuses a plan whose bridge amount is missing instead of reading it as zero.
-MoneyFacts::restore($card,$valid);MoneyFacts::forge($card,'malformed-late','bridge missing');
-commerceReject(fn()=>DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment::lateUncredited($card->fresh(),\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d->fresh()))));
+// An unreadable money record stays pending and with staff: no finished outcome, no total, no credit, no gateway call.
+$valid=MoneyFacts::stored($card);MoneyFacts::forge($card,'unreadable');
+$outcome=$presenter->invoiceOutcome($user,(int)$bill->id);same(['pending',null],[$outcome->money,$outcome->amount],'An unreadable money record is not reported as finished and has no total');
+commerceReject(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReversals::forInvoice($bill));
+$sends=MoneyReceiptGateway::$sends;commerceReject(fn()=>$refunds->creditRejected($card->id)); // The refusal says to review the invoice.
+same([$before,$sends],[$credit(),MoneyReceiptGateway::$sends],'An unreadable money record moves no money and calls no gateway');
+expect(DB::table('domains_obligation_alerts')->where('operation_id',$card->id)->where('code','refund_repair')->whereNull('resolved_at')->exists(),'An unreadable money record keeps its staff repair');
 MoneyFacts::restore($card,$valid);
-same([],DB::transaction(fn()=>\Paymenter\Extensions\Servers\Domains\Money\Returns\RefundPayment::lateUncredited($card->fresh(),\Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($d->fresh()))),'The valid plan has nothing left to credit');
 // Completion can precede Domains observing the positive receipt and its matching negative native row.
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_later']);
 MoneyReceiptGateway::automatic($bill,'receipt_later',50);
@@ -259,23 +249,26 @@ InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'-0.25','fee'=>'0.
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_overdraw']);
 MoneyReceiptGateway::automatic($bill,'receipt_overdraw',50);$sends=MoneyReceiptGateway::$sends;
 $refunds->creditRejected($card->id);$adopted=MoneyFacts::lateReturns($card->fresh());
-$overdraw=[$repair(),$credit(),count($adopted),MoneyReceiptGateway::$sends,array_column(end($adopted)['allocations'],'amount_minor')];
+$overdraw=[$repair(),$credit(),MoneyReceiptGateway::$sends,in_array('receipt_overdraw',array_column(end($adopted)['allocations'],'receipt'),true)];
 InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.25','fee'=>'0.00','status'=>'succeeded']);$refunds->creditRejected($card->id);
 same(false,$repair(),'Restored settlement resolves the earlier repair');
 // A real failed marker must survive a second share deferring, until the next refund scan.
 foreach(['first','second'] as $share){InvoiceTransaction::create(['invoice_id'=>$bill->id,'amount'=>'0.50','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_void_'.$share]);}
 MoneyReceiptGateway::$outcome='void';$refunds->creditRejected($card->id);MoneyReceiptGateway::$outcome='refunded';
-$lateCredits=MoneyFacts::lateReturns($card->fresh());$voids=end($lateCredits)['allocations'];$armed=true;$busy=0;$sendsAfter=MoneyReceiptGateway::$sends;
-Operation::updating(static function($row)use($card,$voids,&$armed,&$busy):void{
-    if(!$armed||$row->id!==$card->id){return;}
-    if(isset(MoneyFacts::released($row)[$voids[0]['key']])){throw new DomainException('Synthetic first marker failure');}
-    if(isset(MoneyFacts::released($row)[$voids[1]['key']])){++$busy;throw new \Illuminate\Database\DeadlockException('Synthetic second marker contention');}
+$lateCredits=MoneyFacts::lateReturns($card->fresh());$voids=array_values(array_filter(end($lateCredits)['allocations'],fn($a)=>str_starts_with($a['receipt'],'receipt_void_')));
+$armed=true;$busy=0;$sendsAfter=MoneyReceiptGateway::$sends;
+// Each release decision row is keyed by the operation and its allocation.
+$released=static fn(array $a)=>hash('sha256',implode('|',[$card->id,'-',OperationWriter::VOID_RELEASE.':'.$a['key']]));
+DB::connection()->beforeExecuting(static function(string $sql,array $bindings)use($voids,$released,&$armed,&$busy):void{
+    if(!$armed||!str_starts_with(strtolower($sql),'insert')||!in_array(OperationWriter::VOID_RELEASE,$bindings,true)){return;}
+    if(in_array($released($voids[0]),$bindings,true)){throw new DomainException('Synthetic first marker failure');}
+    if(in_array($released($voids[1]),$bindings,true)){++$busy;throw new \Illuminate\Database\DeadlockException('Synthetic second marker contention');}
 });
 try{$refunds->creditRejected($card->id);}finally{$armed=false;}
 $mixed=[$repair(),$busy,$credit(),MoneyFacts::released($card->fresh())];
 $refunds->retryPending($card->id-1,1);$refunds->retryPending($card->id-1,1);
 same([false,$before+125,$sendsAfter,2],[$repair(),$credit(),MoneyReceiptGateway::$sends,count(MoneyFacts::released($card->fresh()))],'Both void shares recover exactly once');
-same([[true,$before+25,5,$sends,[50]],[true,2,$before+25,[]]],[$overdraw,$mixed],
+same([[true,$before+25,$sends,true],[true,2,$before+25,[]]],[$overdraw,$mixed],
     'An overdrawn adoption and a failed marker before deferral each keep their repair and exact money: '.json_encode([$overdraw,$mixed]));
 // Actual sends and unknown replies cannot be refunded, even for cancelled or stale paid obligations.
 [$sent,$d,$b]=$makeRenewal(placeholderComFixtureName('refund-renew-sent-placeholder.com')); [$engine,$writer]=$compose($b); $state->lost=true;
@@ -458,7 +451,7 @@ $facts=\Paymenter\Extensions\Servers\Domains\Admin\Support\RequestFacts::for($re
 expect(str_contains($facts['refund_sub'],'$1.00')&&str_contains($facts['refund_sub'],'$0.00'),'Staff credit row shows the attributed amount and current balance');
 same($before,$nativeMoney(),'Reading a reversal never debits or returns money');same($services,\App\Models\Service::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all(),'Reading a reversal never changes native service state');same($operations,Operation::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->all(),'Reading a reversal never rewrites Domains obligations');
 // Native gateway dispatch and the rendered permission boundary need the existing SQLite/Filament fixture.
-MoneyFacts::retainQuietly($reversed,MoneyFacts::card([['key'=>'review']],[$receipt->id=>100]));
+MoneyFacts::retainQuietly($reversed,'original_payment'); // A destination its credit rows do not back.
 require_once __DIR__.'/Support/staff-panel.php';staffPanel();ReplacementReceiptGateway::$fail=true;
 \Livewire\Livewire::actingAs($staff)->test(\Paymenter\Extensions\Servers\Domains\Admin\Resources\OperationResource\Pages\ViewOperation::class,['record'=>$reversed->id])
     ->assertSee('Do not return it again.')->assertSee('Missing.');

@@ -70,7 +70,7 @@ $cases['card-reservation']=static function()use($fixed):void {extract($fixed);
         $op=$l['operations']->firstWhere('id',$renewal->id);
         FundsWaits::closeRenewal($op,$l,$clock->now(),$l['transactions']->where('invoice_id',$op->invoice_id)->pluck('id')->all());
         $money=InvoiceMoney::load($l,(int)$op->invoice_id);
-        return ReceiptReturns::reserve($op,$l,RefundPayment::requireCurrent($op,$l),$money,$clock->now(),$prepared);
+        return ReceiptReturns::reserve($op,$l,RefundPayment::requireCurrent($op,$l),$money,$prepared);
     },static fn(\Closure $work)=>$gateway->withReceiptScope($owner,$work));
     same(MoneyOutcome::Applied,$closed->outcome,'The closed renewal has a reserved card return: '.($closed->error?->getMessage()??''));
     $op=$renewal->fresh();$before=$cash($owner);$minor=PricingRule::minor($op->amount);

@@ -44,7 +44,7 @@ $app->booted(static function()use($app):void{
         foreach(['refund','failing','unknown'] as $key){
             if(!isset($seed[$key])){continue;}
             $op=Paymenter\Extensions\Servers\Domains\Models\Operation::findOrFail($seed[$key]['id']);$invoice=App\Models\Invoice::findOrFail($seed[$key]['invoice']);
-            $ops[$key]=['state'=>$op->state,'safe_code'=>$op->safe_code,'funding_keys'=>array_keys(MoneyFacts::evidence($op)),'close_authority'=>MoneyFacts::authorization($op)!==null,
+            $ops[$key]=['state'=>$op->state,'safe_code'=>$op->safe_code,'return_to'=>$op->return_to,'close_authority'=>MoneyFacts::authorization($op)!==null,
                 'staff_actions'=>array_map(fn($a)=>[$a['action'],$a['phase'],$a['reason']],$op->policy['staff_actions']??[]),'refund'=>($r=MoneyFacts::returnOf($op))?['amount'=>Paymenter\Extensions\Servers\Domains\Services\PricingRule::decimal($r['minor']),'to'=>$r['to']]:null,
                 'invoice'=>['status'=>$invoice->status,'transactions'=>$invoice->transactions()->get(['amount','gateway_id','transaction_id'])->toArray()]];
         }
