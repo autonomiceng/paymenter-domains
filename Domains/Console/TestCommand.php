@@ -29,7 +29,7 @@ abstract class TestCommand extends \Illuminate\Console\Command
             }
             $server = Server::find((int) $this->argument('server'));
             if (!$server || $server->extension !== 'Domains' || !$server->enabled) {
-                throw new TestRefused('server '.$this->argument('server').' is not an enabled Domains server', 'name the id of an enabled Domains server');
+                throw new TestRefused('the server id given is not an enabled Domains server', 'name the id of an enabled Domains server');
             }
             if (Account::where('server_id', $server->id)->where('environment', '!=', 'test')->exists()) {
                 throw new TestRefused('server '.$server->id.' holds a live registrar account', 'use a server whose account is in the TEST environment');

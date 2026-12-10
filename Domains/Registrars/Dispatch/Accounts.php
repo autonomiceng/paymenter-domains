@@ -118,11 +118,15 @@ final readonly class Accounts
         });
     }
 
-    /** The per-server DNS tools setting DNS, SRV and DS changes need; TEST setup turns it on. */
-    public function enableDnsTools(): void
+    /** The per-server DNS tools setting DNS, SRV and DS changes need, saved under its own staff review. */
+    public function reviewDnsTools(StaffSettingsReview $review, array $data): void
     {
-        Server::findOrFail($this->binding->serverId)->settings()->updateOrCreate(['key' => 'domains_dns_tools'],
-            ['value' => true, 'type' => 'boolean', 'encrypted' => false]);
+        if (!is_bool($data['enabled'] ?? null)) { throw new \DomainException('Choose whether DNS tools are on.'); }
+        $review->local(function () use ($review, $data): void {
+            $this->binding->requireMatch(AccountBindings::binding(Account::where('server_id', $review->serverId)->sole()));
+            Server::findOrFail($review->serverId)->settings()->updateOrCreate(['key' => 'domains_dns_tools'],
+                ['value' => $data['enabled'], 'type' => 'boolean', 'encrypted' => false]);
+        });
     }
 
     public static function holdsRenewalInvoices(AccountBinding $binding): bool

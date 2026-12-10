@@ -2,13 +2,16 @@
 // MIT, Copyright (c) 2026 Autonomic Engineering.
 declare(strict_types=1);
 // The installed TEST setup commands on the native console with a synthetic registrar: every guard refuses with its
-// fix and changes nothing, a repeated configure is a no-op, and readiness reads saved facts without registrar reads.
+// fix and changes nothing without echoing caller input, a repeated configure is a no-op, DNS tools change only through
+// their staff review, and readiness reads saved facts for the endings the catalogue sells without registrar reads.
 require __DIR__.'/Support/current-catalogue.php';
 use App\Models\{Role, Server, User};
 use Illuminate\Support\Facades\{Artisan, DB};
 use Paymenter\Extensions\Servers\Domains\Admin\Support\Staff;
-use Paymenter\Extensions\Servers\Domains\Console\{TestConfigure, TestEnroll, TestPrepare, TestReadiness};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{Context, Edit, Intent, Query};
+use Paymenter\Extensions\Servers\Domains\Console\{TestConfigure, TestEnroll, TestPrepare, TestProof, TestReadiness};
 use Paymenter\Extensions\Servers\Domains\Models\Account;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, StaffSettingsReview, StaffSettingsWrites};
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -39,16 +42,21 @@ app()['env'] = 'testing';
 config(['domains.enom_identity.environment' => 'live']);
 $refuses($run(TestReadiness::class, $configure), 'domains.enom_identity.environment is not test', 'set it to test', 'A live identity');
 config(['domains.enom_identity.environment' => 'test']);
-$refuses($run(TestPrepare::class, ['server' => '999999', 'endings' => ['com:1'], '--staff' => $staff->email]), 'server 999999 is not an enabled Domains server', 'name the id', 'An unknown server');
+$refuses($run(TestPrepare::class, ['server' => '999999', 'endings' => ['com:1'], '--staff' => $staff->email]), 'the server id given is not an enabled Domains server', 'name the id', 'An unknown server');
+// Mistyped arguments may hold pasted private text, so refusals never repeat them.
+$quiet = static function (array $result, string $label): array { expect(!str_contains($result[1], 'pasted-private'), $label.' does not repeat the argument'); return $result; };
+$refuses($quiet($run(TestReadiness::class, ['server' => 'pasted-private-text']), 'A pasted server'), 'the server id given is not an enabled Domains server', 'name the id', 'A pasted server');
 $off = Server::withoutEvents(static fn () => Server::create(['name' => 'Synthetic disabled', 'type' => 'server', 'extension' => 'Domains', 'enabled' => false]));
 $before = $state();
-$refuses($run(TestReadiness::class, ['server' => (string) $off->id]), 'server '.$off->id.' is not an enabled Domains server', 'name the id', 'A disabled server');
+$refuses($run(TestReadiness::class, ['server' => (string) $off->id]), 'the server id given is not an enabled Domains server', 'name the id', 'A disabled server');
 $refuses($run(TestConfigure::class, ['server' => (string) $server, '--staff' => 'nobody@example.test'], '{"token":"account-enom"}'), 'no single staff user', 'pass --staff=<email>', 'An unknown staff user');
 $refuses($run(TestConfigure::class, $configure, 'not json'), 'standard input is not a JSON object', 'pipe one JSON object', 'Credentials that are not JSON');
 $refuses($run(TestConfigure::class, $configure, '{"token":"another-account"}'), 'server '.$server.' already has a different registrar account or credentials', 'use a fresh Domains server', 'Different credentials on a configured server');
 $refuses($run(TestEnroll::class, $configure, '{"api_key":"key","label":"x"}'), 'standard input must hold only api_key', 'pipe {"api_key"', 'Extra enrollment fields');
-$refuses($run(TestPrepare::class, $configure + ['endings' => ['com:11']]), '"com:11" is not a new ending:longest-years pair', 'name each ending once', 'A term above ten years');
-$refuses($run(TestPrepare::class, $configure + ['endings' => ['com:1', 'com:2']]), '"com:2" is not a new ending:longest-years pair', 'name each ending once', 'A repeated ending');
+$refuses($run(TestPrepare::class, $configure + ['endings' => ['com:11']]), 'an ending given is not a new ending:longest-years pair', 'name each ending once', 'A term above ten years');
+$refuses($run(TestPrepare::class, $configure + ['endings' => ['com:1', 'com:2']]), 'an ending given is not a new ending:longest-years pair', 'name each ending once', 'A repeated ending');
+$refuses($quiet($run(TestPrepare::class, $configure + ['endings' => ['pasted-private-text']]), 'A pasted ending'), 'an ending given is not a new ending:longest-years pair', 'name each ending once', 'A pasted ending');
+$refuses($quiet($run(TestProof::class, ['server' => (string) $server, '--also' => ['pasted-private-text']]), 'A pasted --also server'), 'a server id given with --also is not a TEST Domains server', 'pass only Domains server ids', 'A pasted --also server');
 
 // A live account on the server refuses before anything else reads it.
 $live = Server::withoutEvents(static fn () => Server::create(['name' => 'Synthetic live', 'type' => 'server', 'extension' => 'Domains', 'enabled' => true]));
@@ -63,14 +71,40 @@ $refuses($run(TestPrepare::class, ['server' => (string) $fresh->id, 'endings' =>
 same([0, "Enom TEST account already configured with these credentials. Nothing changed.\n"], $run(TestConfigure::class, $configure, '{"token":"account-enom"}'), 'A repeated configure is a no-op');
 same($before, $state(), 'A repeated configure changes nothing');
 
+// DNS tools change only through their own staff review: its permission is required and the change is recorded.
+$dnsTools = static fn (): bool => filter_var(Server::findOrFail($server)->settings()->where('key', 'domains_dns_tools')->value('value'), FILTER_VALIDATE_BOOLEAN);
+$review = static fn (User $actor): StaffSettingsReview => new StaffSettingsReview((int) $actor->id, $server, null, 'dns_tools',
+    StaffSettingsReview::ticket((int) $actor->id, $server, null, 'dns_tools', StaffSettingsReview::stamp($server, null)), 'Synthetic DNS tools review');
+$writes = new StaffSettingsWrites($native, $bindings);
+$limited = User::create(['first_name' => 'Synthetic', 'last_name' => 'Limited', 'email' => 'test-setup-limited@example.test', 'password' => 'synthetic-password',
+    'role_id' => Role::create(['name' => 'Synthetic without DNS tools', 'permissions' => array_values(array_diff(array_keys(Staff::permissions()), ['admin.domains.settings.dns_tools']))])->id]);
+$refused = null;
+try { $writes->run($review($limited), ['enabled' => true]); } catch (DomainException $error) { $refused = $error->getMessage(); }
+same(['Current staff permissions required.', false], [$refused, $dnsTools()], 'Staff without the DNS tools permission cannot turn DNS tools on');
+$writes->run($review($staff), ['enabled' => true]);
+$entry = array_values(array_filter(StaffSettingsReview::historyRows(Server::findOrFail($server)), static fn ($e) => $e['action'] === StaffSettingsReview::ACTIONS['dns_tools']));
+same([true, 1, (int) $staff->id, true], [$dnsTools(), count($entry), $entry[0]['actor_id'] ?? null, $entry[0]['input']['enabled'] ?? null], 'The DNS tools review turns them on and records who did it');
+$before = $state();
+
 // Readiness on the native console reads saved facts only. This fixture installs Domains without booting its runtime.
 Artisan::registerCommand(new TestReadiness);
-$code = Artisan::call('domains:test-readiness', ['server' => $server, '--staff' => $staff->email, '--json' => true]);
-$facts = json_decode(trim(Artisan::output()), true, 16, JSON_THROW_ON_ERROR);
+$readiness = static function () use ($server, $staff): array {
+    $code = Artisan::call('domains:test-readiness', ['server' => $server, '--staff' => $staff->email, '--json' => true]);
+    return [$code, json_decode(trim(Artisan::output()), true, 16, JSON_THROW_ON_ERROR)];
+};
+[$code, $facts] = $readiness();
 same($before, $state(), 'Readiness changes nothing and reads no registrar');
 same([$server, 'enom', 'test', $account->account_fingerprint], [$facts['server_id'], $facts['registrar'], $facts['environment'], $facts['account_fingerprint']], 'Readiness names the account');
 $problems = array_values(array_filter($facts['checks'], static fn ($c) => $c['status'] !== 'ok'));
 same($problems ? 1 : 0, $code, 'Readiness exits 1 exactly when a check has a problem');
 expect(array_filter($problems, static fn ($c) => $c['fix'] === '') === [], 'Every readiness problem names its fix');
-expect(count($facts['endings']) <= Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup::ENDINGS && is_int($facts['refresh_units']), 'Readiness reads a bounded list of sold endings');
+expect(is_int($facts['refresh_units']), 'Readiness counts the next refresh reads');
+same(['com'], array_column($facts['endings'], 'ending'), 'Readiness reads the ending the account sells');
+
+// Stopped renewals end sales of .com by the catalogue's sold rule even though its seller still takes registrations.
+$binding = AccountBindings::binding($account);
+$ports->apply(Edit::override($binding, 'com', new Intent(sell: true, longest: 3, transfers: true, stops: ['renew'])),
+    $ports->readOffers(new Query($binding, ['com'], 'register'), Context::Staff)[0]->revision);
+[$code, $facts] = $readiness();
+same([1, []], [$code, $facts['endings']], 'Readiness does not count an ending the catalogue no longer sells');
 $nativeSuccessful = true;

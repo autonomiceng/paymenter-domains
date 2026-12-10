@@ -3,9 +3,9 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
 
-use App\Models\User;
-use Illuminate\Support\Facades\Auth;
-use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, StaffCatalogue};
+use App\Models\{Server, User};
+use Illuminate\Support\Facades\{Auth, DB};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, StaffCatalogue};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
@@ -37,23 +37,22 @@ final class TestSetup
         Auth::setUser($staff);
     }
 
-    /** Sold endings this account sells now, from saved staff choices; no provider reads. */
+    /**
+     * Endings this account sells now, by the catalogue's sold rule; no provider reads. Reads at most ENDINGS + 1 sales
+     * policies that send orders here and refuses past ENDINGS before reading any ending's offers.
+     */
     public function selected(): array
     {
-        $catalogue = self::catalogue();
-        $selected = [];
-        Tld::where(['server_id' => $this->server, 'registrar_key' => $this->binding->registrarKey, 'account_fingerprint' => $this->binding->fingerprint])
-            ->orderBy('id')->chunkById(100, function ($rows) use ($catalogue, &$selected): void {
-                foreach ($catalogue->page($rows) as $id => $row) {
-                    $tld = $rows->find($id);
-                    if ($row['seller'] === $this->server && $catalogue->setting($tld, 'enabled')
-                        && ($catalogue->setting($tld, 'register') || $catalogue->setting($tld, 'transfer'))) { $selected[] = $tld->tld; }
-                }
-            });
-        if (count($selected) > self::ENDINGS) {
-            throw new \DomainException('This account sells more than '.self::ENDINGS.' endings, so TEST setup stopped. Use a demo account with fewer endings');
+        $b = $this->binding;
+        $policies = DB::table('domains_sales_policies')->where(['server_id' => $this->server, 'account_fingerprint' => $b->fingerprint, 'registrar_key' => $b->registrarKey])
+            ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->orderBy('id')->limit(self::ENDINGS + 1)->get()->keyBy('tld');
+        if ($policies->count() > self::ENDINGS) {
+            throw new \DomainException('More than '.self::ENDINGS.' endings send new orders to this account, so TEST setup stopped. Use a demo account that sells at most '.self::ENDINGS.' endings');
         }
-        return $selected;
+        $defaults = OfferState::decode(Account::where('server_id', $this->server)->value('catalogue_defaults'));
+        return Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])
+            ->whereIn('tld', $policies->keys())->orderBy('id')->get()
+            ->filter(static fn (Tld $tld) => OfferState::sold($b, $tld, $defaults, $policies[$tld->tld]))->pluck('tld')->values()->all();
     }
 
     /** Provider reads the next refresh may make: none when the feed and every sold ending are ready. */
@@ -81,7 +80,9 @@ final class TestSetup
         $this->drain(null, $feed['succeeded_at'] !== null && ($feed['state'] === 'ready' || !empty($feed['remaining'])), $feed['succeeded_at']);
         $this->readFacts(array_keys($endings));
         $settings = RegistrarRegistry::settings($this->binding);
-        $settings->enableDnsTools();
+        if (!filter_var(Server::findOrFail($this->server)->settings()->where('key', 'domains_dns_tools')->value('value'), FILTER_VALIDATE_BOOLEAN)) {
+            $this->write('dns_tools', ['enabled' => true]);
+        }
         if (!$settings->purchaseAccepted('renewal')) { $this->write('test_renewal', ['accept' => true, 'verified' => true]); }
         if (!$settings->managementAccepted()) { $this->write('test_management', ['accept' => true, 'verified' => true]); }
         $billing = RenewalBillingSettings::read($this->server);

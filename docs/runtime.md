@@ -142,4 +142,5 @@ reviewed staff writers in the name of `--staff=<email>`.
   busy read refuses and is not retried.
 - `domains:test-readiness <server> [--json]` reports saved facts and one check per setup step without registrar
   requests, for at most 25 sold endings. `domains:test-proof <server> [--also=<id>]` prints the paused-site digest,
-  whether nothing runs and each open request with whether it was never sent, reading at most 1,000 rows per table.
+  whether nothing runs and each open request with whether it was never sent, reading at most 1,000 rows per table;
+  when the site cannot pause it exits 1 and names the fix.

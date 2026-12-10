@@ -18,7 +18,7 @@ final class TestPrepare extends TestCommand
         $endings = [];
         foreach ((array) $this->argument('endings') as $token) {
             if (!preg_match('/^([a-z0-9][a-z0-9.-]{0,62}):([1-9]|10)$/D', (string) $token, $m) || isset($endings[$m[1]])) {
-                throw new TestRefused('"'.$token.'" is not a new ending:longest-years pair', 'name each ending once, for example com:10');
+                throw new TestRefused('an ending given is not a new ending:longest-years pair', 'name each ending once as ending:years from 1 to 10, for example com:10');
             }
             $endings[$m[1]] = (int) $m[2];
         }

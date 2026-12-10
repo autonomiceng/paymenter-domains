@@ -18,10 +18,10 @@ $proof = static function () use ($op): array {
     $code = Illuminate\Support\Facades\Artisan::call('domains:test-proof', ['server' => (int) $op->server_id]);
     $out = json_decode(trim(Illuminate\Support\Facades\Artisan::output()), true, 16, JSON_THROW_ON_ERROR);
     $row = array_values(array_filter($out['requests'], static fn ($r) => $r['request'] === 'request:'.$op->id));
-    return [$code, $out['paused'], $row[0]['never_sent'] ?? null];
+    return [$code, $out['paused'], $row[0]['never_sent'] ?? null, isset($out['fix'])];
 };
 StoredWait::unpaid($op, 'pending')->check('The unpaid renewal waits for payment with no attempt');
-same([0, true, true], $proof(), 'An unpaid renewal before any attempt is never-sent and the site can pause');
+same([0, true, true, false], $proof(), 'An unpaid renewal before any attempt is never-sent and the site can pause');
 sealRenewal($op);
-same([1, false, false], $proof(), 'A sealed renewal attempt keeps the site from pausing');
+same([1, false, false, true], $proof(), 'A sealed renewal attempt keeps the site from pausing and the proof names the fix');
 $nativeSuccessful = true;

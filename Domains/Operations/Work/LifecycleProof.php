@@ -11,7 +11,8 @@ use Paymenter\Extensions\Servers\Domains\Operations\Authority\{OperationAttempts
  * Whether a site can pause: holdings, requests and producer ledgers of the named Domains servers plus the global
  * ledgers, hashed whole into one digest and never returned. A request counts as possibly sent once its acquisition
  * started, it has any management attempt, or any unreleased sealed renewal attempt exists, current or not.
- * Each table read stops at ROWS; a larger scope refuses instead of reading more.
+ * Each table read stops at ROWS and a larger scope refuses instead of reading more; attempt reads return the current
+ * or latest attempt of each listed request's step, never its history.
  */
 final class LifecycleProof
 {

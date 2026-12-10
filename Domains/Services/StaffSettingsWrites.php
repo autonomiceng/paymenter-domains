@@ -54,6 +54,7 @@ class StaffSettingsWrites
             $binding=AccountBindings::binding(Account::where('server_id',$r->serverId)->sole());
             RegistrarRegistry::settings($binding)->review($switch[1],$r,$data);return null;
         }
+        if($r->action==='dns_tools'){RegistrarRegistry::settings(AccountBindings::binding(Account::where('server_id',$r->serverId)->sole()))->reviewDnsTools($r,$data);return null;}
         if($r->action==='renewal_billing'){RenewalBillingSettings::save($r,$data);return null;}
         if($r->action==='price_freshness'){return \Paymenter\Extensions\Servers\Domains\Data\CatalogueFreshness::save($r,$data)?$this->republishSold($r->serverId):null;}
         if($r->action==='call_limits'){ApiCallLimits::save($r,$data);return null;}
