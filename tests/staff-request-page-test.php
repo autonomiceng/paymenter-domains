@@ -189,7 +189,7 @@ $manager->role->update(['permissions'=>[...$manager->role->permissions,Staff::CO
 $policy=['staff_actions'=>[['key'=>'k1','action'=>'hold','phase'=>'completed','actor_id'=>1,'actor_name'=>'Ada Admin','reason'=>'Customer asked to wait','at'=>'2026-10-21T09:00:00+00:00'],
     ['key'=>'k2','action'=>'refund','phase'=>'completed','actor_id'=>1,'reason'=>'Customer cancelled','at'=>'2026-10-21T10:00:00+00:00'],['broken']]];
 restoreAcquisitionFixture([...$longOp->fresh()->getRawOriginal(),'state'=>'rejected','funding_basis'=>'paid_invoice','safe_code'=>'terminal_unsent']);
-Operation::find($longOp->id)->forceFill(['policy'=>$policy,...MoneyFacts::returned(MoneyFacts::marker())])->saveQuietly();
+Operation::find($longOp->id)->forceFill(['policy'=>$policy,...MoneyFacts::returned(MoneyFacts::credit(null, []))])->saveQuietly();
 $rows=StaffReviewHistory::rows(Operation::find($longOp->id));
 same(['Put on hold','Cancelled','Staff action'],array_column($rows,'event'),'History event names');
 same(['Ada Admin','Staff'],[$rows[0]['by'],$rows[1]['by']],'By shows the stored name, else Staff');
@@ -234,7 +234,7 @@ $cardReturn=static function(string $state)use($returnPayment,$returnGateway,$ret
     return MoneyFacts::returned(MoneyFacts::card([['key'=>'staff-return','amount_minor'=>100,'transaction_id'=>$returnPayment,'gateway_id'=>$returnGateway->id,
         'receipt'=>'synthetic_staff_return']],[$returnPayment=>100]));};
 same(['Credit approved','Credit approved','Refund approved','Refund approved'],
-    [$approved(MoneyFacts::returned(MoneyFacts::marker())),$approved($cardReturn('credited')),$approved($cardReturn('refunded')),$approved($cardReturn('pending'))],
+    [$approved(MoneyFacts::returned(MoneyFacts::credit(null, []))),$approved($cardReturn('credited')),$approved($cardReturn('refunded')),$approved($cardReturn('pending'))],
     'Credit returns read Credit approved; card refunds, done or processing, read Refund approved');
 
 // A change that never reached the registrar has no button, so its notice gives the first pause: no matching account, Orders off, then management.
