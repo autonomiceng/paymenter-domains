@@ -226,11 +226,11 @@ same('Refund approved',Labels::reason('refund_approved'),'A card refund reads as
 // Review: the header names the destination. Credit returns read Credit approved; only a card refund reads Refund approved.
 DB::table('domains_operations')->where('id',$longOp->id)->update(['safe_code'=>'refund_approved']);
 $approved=static function(array $money)use($longOp):string{$row=Operation::find($longOp->id);$row->forceFill($money)->saveQuietly();return Labels::requestStatus(Operation::find($longOp->id))['reason'];};
-$staffReturn=static function(string $state)use($returnPayment,$returnGateway,$returnInvoice,$staffKey,$longOp):array{
+$staffReturn=static function(string $state)use($returnPayment,$returnGateway,$returnInvoice,$staffKey,$longOp,$manager):array{
     DB::table('invoice_transactions')->where('invoice_id',$returnInvoice->id)->where('id','!=',$returnPayment)->delete();
     DB::table('invoice_transactions')->where('id',$returnPayment)->update(['refunded_amount'=>'0.00']);
-    if($state==='account'){unset(MoneyReceiptGateway::$returns[$staffKey]);MoneyFacts::row(Operation::find($longOp->id),'refund',-100,[$returnPayment=>100]);
-        return MoneyFacts::returned(MoneyFacts::credit(null,[$returnPayment=>100]));}
+    if($state==='account'){unset(MoneyReceiptGateway::$returns[$staffKey]);$own=App\Models\Credit::firstOrCreate(['user_id'=>$manager->id,'currency_code'=>'USD'],['amount'=>'0.00'])->id;
+        MoneyFacts::row(Operation::find($longOp->id),'refund',-100,[$returnPayment=>100],$own);return MoneyFacts::returned(MoneyFacts::credit($own,[$returnPayment=>100]));}
     MoneyReceiptGateway::$returns[$staffKey]=['state'=>'pending','key'=>'synthetic_staff_reversal','amount_minor'=>100,'refund_id'=>null,'receipt'=>'synthetic_staff_return','invoice_id'=>(int)$returnInvoice->id];
     if($state==='credited'){MoneyReceiptGateway::credit($returnInvoice,$staffKey);}
     if($state==='refunded'){MoneyReceiptGateway::complete($returnInvoice,$staffKey);}
