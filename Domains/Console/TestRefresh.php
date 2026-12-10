@@ -28,7 +28,7 @@ final class TestRefresh extends TestCommand
         if ($identity() !== $before) {
             throw new TestRefused('the catalogue generation or account credentials changed during the refresh', 'check the account on the registrar page, then run again');
         }
-        $this->line('Enom TEST catalogue refreshed with at most '.$units.' Enom sends; every sold offer resolves to this seller.');
+        $this->line('Enom TEST catalogue refreshed with an estimated '.$units.' Enom sends; every sold offer resolves to this seller.');
         return self::SUCCESS;
     }
 }

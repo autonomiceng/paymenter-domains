@@ -10,9 +10,10 @@ use App\Models\{Server,Setting};
 use Illuminate\Support\Facades\{Auth,DB};
 use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerPorts,CallerRouting,CatalogueActivation,Context,Edit,Facts,FactsObserved,OfferScheduler,OfferState,Query,TermSupport};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
+use Paymenter\Extensions\Servers\Domains\Catalogue\Staff\TestSetup;
 use Paymenter\Extensions\Servers\Domains\Data\Environment;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
-use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,Installation,Runtime};
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestSendLimit,Installation,Runtime};
 config(['domains.enom_identity.environment'=>'test','domains.enom_catalogue.enabled'=>true,
     'domains.enom_identity.verify'=>true,'domains.enom_identity.daily_call_cap'=>1000]);
 Runtime::register();app(Installation::class)->install();
@@ -99,4 +100,11 @@ $worker->accountTurn($server->id);$worker->accountTurn($server->id);$failed=$sch
 expect($failed['due_at']>$clock->now()->getTimestamp(),'Failed authority refresh backs off');
 $scheduler->requestFacts($b,'com');same($failed['due_at'],$scheduler->status($b,'com')['due_at'],'Repeated authority hint does not reset failure backoff');
 $GLOBALS['catalogueWire']=$wire;
+// A deferred cold facts read stops TEST setup at once with what happened and the fix, instead of spending its turn limit.
+DB::table('domains_tlds')->where('server_id',$server->id)->where('tld','com')->update(['catalogue_facts'=>null]);
+$work=OfferState::decode((clone $queue)->value('offer_work'));unset($work['facts']['com']);$queue->update(['offer_work'=>OfferState::json($work)]);
+config([EnomTestSendLimit::PER_DAY=>0]);$before=count($GLOBALS['catalogueCalls']);$refused='';
+try{(new TestSetup(Account::where('server_id',$server->id)->sole(),$staff))->prepare(['com'=>1]);}catch(DomainException $e){$refused=$e->getMessage();}
+expect(str_starts_with($refused,'The facts read for .com did not complete')&&str_contains($refused,'check that TEST sends are on')&&str_contains($refused,'run again after the limit resets'),'A deferred facts read stops setup with its fix: '.$refused);
+same([$before,'queued'],[count($GLOBALS['catalogueCalls']),$scheduler->status($b,'com')['state']],'A deferred facts read sends nothing and stays queued');
 echo "Retained Enom facts upgrade: ok\n";$nativeSuccessful=true;

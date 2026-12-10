@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\{Models\Operation, Catalogue\TermSupport};
 use Paymenter\Extensions\Servers\Domains\Services\{DomainBilling, FundsWaits, InvoiceBinding, InvoiceMoney, OperationFailure, OperationRefused, PricingRule, PrivacyRetirement, RefundProof, RenewalCycles};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
-use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Management\Changes\ManagementPrivacy;
 /** Exact issued line and complete signed native funding, under HoldingLocks. No lifecycle/price inference. */

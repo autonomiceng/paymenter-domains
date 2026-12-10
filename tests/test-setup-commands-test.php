@@ -104,6 +104,7 @@ $problems = array_values(array_filter($facts['checks'], static fn ($c) => $c['st
 same($problems ? 1 : 0, $code, 'Readiness exits 1 exactly when a check has a problem');
 expect(array_filter($problems, static fn ($c) => $c['fix'] === '') === [], 'Every readiness problem names its fix');
 expect(is_int($facts['refresh_units']), 'Readiness counts the next refresh reads');
+same(['ok'], array_column(array_filter($facts['checks'], static fn ($c) => $c['check'] === 'dns_tools'), 'status'), 'Readiness checks the DNS tools setting prepare turns on');
 same(['com'], array_column($facts['endings'], 'ending'), 'Readiness reads the ending the account sells');
 
 // Stopped renewals end sales of .com by the catalogue's sold rule even though its seller still takes registrations.

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Services;
 use Paymenter\Extensions\Servers\Domains\Operations\FairDueScan;
-use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, Posting, ReturnOutcome};
+use Paymenter\Extensions\Servers\Domains\Money\Allocations\{AccountCredit, Posting};
 use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceScope;
 use Paymenter\Extensions\Servers\Domains\Operations\Reconciliation\OperationTerminalProof;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
@@ -13,7 +13,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof;
 use Paymenter\Extensions\Servers\Domains\Renewal\{Execution\RenewalAttempt, PaymentClearance, PaymentClearanceFailure};
-use Paymenter\Extensions\Servers\Domains\Money\Returns\{CreditsRejectedRequests, ReceiptReturns, RefundCandidates, RefundPayment, RefundRepairs};
+use Paymenter\Extensions\Servers\Domains\Money\Returns\{CreditsRejectedRequests, ReceiptReturns, RefundCandidates, RefundPayment, RefundRepairs, ReturnOutcome};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\OperationEvent;
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations;
 /** Proved no-send returns. Commit credit or a receipt plan atomically, then let the gateway return its receipts. */

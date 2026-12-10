@@ -102,7 +102,7 @@ final class DomainHistory
                     if(ReceiptReturns::settled($op,$original)){
                         $summary=ReceiptReturns::summary($op,$original);$limit=RequestFacts::refundLimit($op,false);
                         // The return is timed when its money moved, automatic returns included.
-                        $moved=\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($op,$original)->movedAt();
+                        $moved=\Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome::of($op,$original)->movedAt();
                         $rows[]=['__key'=>'refund-'.$op->id,'__request'=>$op->id,'__order'=>103,'time'=>$moved===null?null:(new \DateTimeImmutable())->setTimestamp($moved),
                             'event'=>$summary[0]??'Credit added','sub'=>'Request #'.$op->id.' '.Labels::action($op->action).($limit===null?'':'. '.$limit),'status'=>null,'by'=>'System'];
                     }

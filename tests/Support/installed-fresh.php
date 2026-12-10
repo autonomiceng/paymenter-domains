@@ -6,7 +6,7 @@ use Paymenter\Extensions\Servers\Domains\Contracts\CredentialAuthenticator;
 use Paymenter\Extensions\Servers\Domains\Data\{Environment,RequestBudget,RequestContext,RequestOrigin,SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\ProfileAttempt;
-use Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome;
+use Paymenter\Extensions\Servers\Domains\Money\Returns\ReturnOutcome;
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,NativeCatalogue,OperationClaims,PricingRule,Refunds};
 use Paymenter\Extensions\Servers\Domains\Tests\FakeClock;
 

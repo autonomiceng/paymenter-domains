@@ -8,7 +8,7 @@ use Paymenter\Extensions\Servers\Domains\Money\Native\InvoiceTotals;
 use Paymenter\Extensions\Servers\Domains\Money\Native\MoneyLockContext;
 use App\Models\{AdjustmentNote, Invoice, InvoiceItem, InvoiceTransaction, Order, Plan, Price, Product, Service, ServiceConfig, User};
 use Paymenter\Extensions\Servers\Domains\Catalogue\Projection;
-use Paymenter\Extensions\Servers\Domains\Money\{AccountCredit, StripeGateway};
+use Paymenter\Extensions\Servers\Domains\Money\{Allocations\AccountCredit, StripeGateway};
 use Illuminate\Support\Facades\DB;
 use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
 use Paymenter\Extensions\Servers\Domains\Models\{Domain, Operation};
