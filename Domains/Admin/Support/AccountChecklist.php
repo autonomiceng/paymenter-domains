@@ -25,7 +25,7 @@ final class AccountChecklist
     /** The worker runs every minute; no run for this long means it stopped. */
     public const WORKER_STALE_SECONDS=900;
     public const TRANSFER_LABEL='Transfers (Experimental)';
-    private const PRICES='Refreshes daily while the scheduler and queue worker run. If prices stop updating, check the full scheduler runs. Sync prices retries now.';
+    private const PRICES='Refreshes daily while the scheduler and queue worker run. If prices stop updating, check the full scheduler runs.';
     private const PAYMENTS='Starts domain orders when an invoice is paid. If it fails, restart the queue worker.';
     private const EDITOR='Adds the domain fields and warnings to Paymenter’s service page. If it fails, update Paymenter or Domains.';
     private const WORKER='Runs background work every minute: sending orders, retries and domain checks. If it stops, start the scheduler and the queue worker.';

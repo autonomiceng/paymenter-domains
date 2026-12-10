@@ -57,7 +57,7 @@ final class NativeServiceRefusal
             :['server_id'=>'Server','slug'=>'Slug','allow_quantity'=>'Allow quantity','hidden'=>'Hide product'];
         $changed=array_intersect_key($fields,$record->getDirty())?:$fields;
         $stopSelling=\Paymenter\Extensions\Servers\Domains\Admin\Pages\WhatYouSell::canEditTerms()
-            ?'To stop selling, use Edit terms in What you sell.':'To stop selling, ask staff who can edit terms in What you sell.';
+            ?'To stop selling, tick the TLD in What you sell and use Edit selected.':'To stop selling, ask staff who can edit terms in What you sell.';
         if($deleting){
             self::productPage($plan?'Product change refused':'Product could not be deleted',
                 ($plan?'Domain plans are kept. ':'Domain products are kept. ').$stopSelling,!$plan);
