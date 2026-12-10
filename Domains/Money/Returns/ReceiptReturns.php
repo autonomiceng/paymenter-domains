@@ -69,27 +69,27 @@ final class ReceiptReturns
         return true;
     }
     /** Adopt the gateway-owned closed return for reporting, never reallocating its share; reserve an own key inside close()
-     * for a receipt without one. The gateway's return belongs only to a request closed before payment (InvoiceMoney's closed
-     * owner). $money and $peers: the decision's current record and invoice peers, read here when not given. A false result
+     * for a receipt without one. The adoption record names this request; no other request counts that return.
+     * $money and $peers: the decision's current record and invoice peers, read here when not given. A false result
      * leaves the returned money record current; a true result ends this decision. */
-    public static function adoptClosed(Operation $op,array $l,bool $existingOnly=false,array $prepared=[],?array &$money=null,?\Illuminate\Support\Collection $peers=null): bool
+    public static function adoptClosed(Operation $op,array $l,\DateTimeImmutable $now,bool $existingOnly=false,array $prepared=[],?array &$money=null,?\Illuminate\Support\Collection $peers=null): bool
     {
         if($money===null||$peers===null){$money=InvoiceMoney::load($l,(int)$op->invoice_id,$peers);}
         $done=RefundPayment::creditedShares($op->safe_code===\Paymenter\Extensions\Servers\Domains\Registration\Checkout\UnpaidAcquisitionProof::CODE?$peers:[$op],$money);
         $bound=[];foreach($money['returns'] as $plans){foreach($plans as $p){foreach($p['allocations'] as $a){if(isset($a['gateway_key'])){$bound[]=$a['transaction_id'];}}}}
-        $owner=in_array($op->safe_code,InvoiceMoney::CLOSED_OWNERS,true);
         $adopted=$reserved=false;
         foreach($l['transactions']->where('invoice_id',$op->invoice_id)->where('status',InvoiceTransactionStatus::Succeeded)->sortBy('id') as $row){
             if(PricingRule::minor($row->amount)<=0||!StripeGateway::known($row->gateway)){continue;}
             $entry = InvoiceMoney::ledgerAllocation($money,
                 ['gateway_id'=>(int)$row->gateway_id, 'receipt'=>$row->transaction_id], self::CLOSED_ALLOCATION);
-            if(($existingOnly||$money['invalidDebt'])&&!$entry||$entry&&(!$owner||in_array((int)$row->id,$bound,true))){continue;}
+            if(($existingOnly||$money['invalidDebt'])&&!$entry||$entry&&in_array((int)$row->id,$bound,true)){continue;}
             $gross=$entry?(int)$entry['amount_minor']:InvoiceMoney::heldFor($money,(int)$row->id)['card'];
             $prior=$done[$row->id]??0;if($gross===0||$prior===$gross){continue;}
             if($prior!==0){throw new OperationRefused(OperationFailure::PaymentReview,'Closed payment already has a partial return. Review the gateway return before adding credit.');}
             if(!$entry){self::allocate($op,$l,$row,'domains:closed:'.$op->id.':receipt:',$gross,$prepared);$reserved=true;continue;}
             if(!is_string($row->transaction_id)||$row->transaction_id===''){throw new OperationRefused(OperationFailure::PaymentReview,'Original payment identity is missing. Check the invoice transaction before retrying.');}
-            $adopted=true;
+            $key='domains:closed:'.$op->id.':receipt:'.hash('sha256',$row->transaction_id);
+            OperationWriter::at($now)->recordMoneyDecision((int)$op->id,OperationWriter::CLOSED_ADOPTION,$key,['allocation'=>$key]);$adopted=true;
         }
         if(!$adopted&&!$reserved){return false;}
         self::decide($op,'late');

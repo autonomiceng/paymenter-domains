@@ -12,16 +12,17 @@ use Paymenter\Extensions\Servers\Domains\Services\FreshTransaction;
 
 trait WritesOperationEvidence
 {
-    public const CLOSE_AUTHORITY = 'close_authority', DISPUTE_ASSESSMENT = 'dispute_assessment', VOID_RELEASE = 'void_release';
-    public const MONEY_DECISIONS = [self::DISPUTE_ASSESSMENT, self::VOID_RELEASE];
+    public const CLOSE_AUTHORITY = 'close_authority', DISPUTE_ASSESSMENT = 'dispute_assessment', VOID_RELEASE = 'void_release', CLOSED_ADOPTION = 'closed_adoption';
+    public const MONEY_DECISIONS = [self::DISPUTE_ASSESSMENT, self::VOID_RELEASE, self::CLOSED_ADOPTION];
 
     /** Staff authority to close a request and return its payment. Recorded once: a second close writes nothing. */
     public function recordCloseAuthority(int $operationId, array $authority): Transition
     { self::requireTransaction(); return $this->append($operationId, null, self::CLOSE_AUTHORITY, 'staff_review', 'approved', $authority, self::CLOSE_AUTHORITY) ? Transition::Applied : Transition::Stale; }
 
     /** A money decision no native row records, written in the caller's locked money decision: how much of a lost dispute
-     * one receipt owes ({dispute, increment, payment, lost, owed}), or that a void allocation was released ({allocation, minor},
-     * zero included). Recorded once per identity: a replay writes nothing. */
+     * one receipt owes ({dispute, increment, payment, lost, owed}), that a void allocation was released ({allocation, minor},
+     * zero included), or that a closed request adopted the gateway's own return of one receipt ({allocation}). Recorded once per
+     * identity: a replay writes nothing. */
     public function recordMoneyDecision(int $operationId, string $kind, string $identity, array $evidence): Transition
     {
         self::requireTransaction();

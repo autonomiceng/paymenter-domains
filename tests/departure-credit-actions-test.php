@@ -79,6 +79,23 @@ $cases['card-reservation']=static function()use($fixed):void {extract($fixed);
     $blocked=$confirm();same([MoneyOutcome::Failed,$before,1],[$blocked->outcome,$cash($owner),MoneyReceiptGateway::$sends],'A reserved card return cannot be converted and only the gateway returns it');
 };
 
+// AE returned a stale form's overpayment on its own; the funds closure then returns the paid line, which counts only the line.
+$cases['overpaid-closed']=static function()use($fixed):void {extract($fixed);
+    $pin();
+    Gateway::create(['extension'=>'AeStripe','name'=>'Synthetic card receipt','type'=>'gateway','enabled'=>true]);
+    App\Helpers\ExtensionHelper::addPayment($invoice->fresh(),'AeStripe',PricingRule::decimal($amount+200),'0.00','departure-overpaid');
+    MoneyReceiptGateway::automatic($invoice->fresh(),'departure-overpaid',200);
+    MoneyReceiptGateway::$lost=false;$gateway=new MoneyReceiptGateway;$prepared=['departure-overpaid'=>$gateway->prepareReceiptReturn($invoice->fresh(),'departure-overpaid')];
+    $closed=MoneyDecisions::run(new MoneyRequest($d->fresh()),function(array $l)use($renewal,$clock,$prepared):bool{
+        $op=$l['operations']->firstWhere('id',$renewal->id);
+        FundsWaits::closeRenewal($op,$l,$clock->now(),$l['transactions']->where('invoice_id',$op->invoice_id)->pluck('id')->all());
+        return ReceiptReturns::reserve($op,$l,RefundPayment::requireCurrent($op,$l),InvoiceMoney::load($l,(int)$op->invoice_id),$prepared);
+    },static fn(\Closure $work)=>$gateway->withReceiptScope($owner,$work));
+    same(MoneyOutcome::Applied,$closed->outcome,'The closed renewal returns its line to the card: '.($closed->error?->getMessage()??''));
+    $outcome=\Paymenter\Extensions\Servers\Domains\Money\ReturnOutcome::of($renewal->fresh());
+    same([$amount,$amount],[$outcome->returned(),$outcome->refunded()],'The overpayment AE returned is not the closed renewal\'s refund');
+};
+
 // A closed renewal with free money returns it as credit inside the departure decision.
 $cases['closed-credit']=static function()use($fixed):void {extract($fixed);
     $pin();

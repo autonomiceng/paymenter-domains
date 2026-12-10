@@ -57,6 +57,16 @@ final class MoneyFacts
         foreach ($returns as $return) { self::post($op, 'late:'.self::rows($op)->where('transaction_id', 'like', self::prefix($op).'late:%')->count(), $return); }
     }
 
+    /** Record that the request adopted the gateway's own return of payment $receipt, as the closed-order decision writes it. */
+    public static function adopt(Operation $op, string $receipt): void
+    {
+        $key = 'domains:closed:'.$op->id.':receipt:'.hash('sha256', $receipt);
+        DB::transaction(static function () use ($op, $key): void {
+            if ($op->refresh()->return_to === null) { Operations::apply($op, OperationEvent::Note, ['return_to' => 'late']); }
+            OperationWriter::at(new \DateTimeImmutable())->recordMoneyDecision((int) $op->id, OperationWriter::CLOSED_ADOPTION, $key, ['allocation' => $key]);
+        });
+    }
+
     /** Write the return destination alone past the model guards; the caller holds any rows and AE allocations behind it. */
     public static function retainQuietly(Operation $op, string $to): void
     {

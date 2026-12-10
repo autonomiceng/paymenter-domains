@@ -46,7 +46,7 @@ final readonly class Refunds
     private function creditLate(Operation $op, array $l, ?StaffOperationReview $review, bool $departure = false, array $prepared = [], ?array &$money = null, ?\Illuminate\Support\Collection $peers = null): ?array
     {
         RefundProof::requireUnsent($op, $l['domain']); RefundPayment::requireLine($op, $l);
-        if (ReceiptReturns::adoptClosed($op, $l, $departure, $prepared, $money, $peers)) { $money = null; $review?->record($l); return null; }
+        if (ReceiptReturns::adoptClosed($op, $l, $this->clock->now(), $departure, $prepared, $money, $peers)) { $money = null; $review?->record($l); return null; }
         $payments = RefundPayment::uncreditedShares($money); $minor = array_sum(array_column($payments, 'amount_minor'));
         if ($minor <= 0) { if($review){throw new StaffReviewRefused('No pending account credit. Reload this page.');} return null; }
         $credited = $this->late($op, $l, $money, $payments);

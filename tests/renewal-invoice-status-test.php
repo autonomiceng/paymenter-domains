@@ -68,7 +68,7 @@ $gateway=App\Models\Gateway::create(['extension'=>'AeStripe','name'=>'Money rece
 $receipt=App\Models\InvoiceTransaction::withoutEvents(fn()=>App\Models\InvoiceTransaction::create(['invoice_id'=>$returnedInvoice->id,'amount'=>'1.00','fee'=>'0.00','status'=>'succeeded','gateway_id'=>$gateway->id,'transaction_id'=>'receipt_renewal_returned']));
 MoneyReceiptGateway::automatic($returnedInvoice,$receipt->transaction_id,100);
 $returnedOp->refresh()->forceFill(['state'=>'rejected','safe_code'=>'refund_approved'])->saveQuietly();
-MoneyFacts::retainQuietly($returnedOp,'late');
+MoneyFacts::adopt($returnedOp,$receipt->transaction_id);
 $returnedDomain=$returnedDomain->fresh();$history='$1.00 refunded to the original payment.';
 same(['Refunded',$history],Paymenter\Extensions\Servers\Domains\Money\Returns\ReceiptReturns::summary($returnedOp->fresh()),'Completed card return summary');
 same($history,RenewalCycles::lateNote($returnedOp->fresh()),'History reads the completed return');
