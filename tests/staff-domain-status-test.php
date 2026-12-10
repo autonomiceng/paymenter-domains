@@ -28,7 +28,7 @@ $viewer=staffUser([Staff::VIEW]); Auth::setUser($viewer);
 Schema::disableForeignKeyConstraints();
 Account::where('server_id',$seed->server_id)->update(['processing_enabled'=>true]);
 $n=0;
-$row=static function(string $status, ?string $action, ?string $state, ?string $code=null, int $days=120, array $alerts=[], ?array $money=null) use ($seed, &$n, $timestamp): Domain {
+$row=static function(string $status, ?string $action, ?string $state, ?string $code=null, int $days=120, array $alerts=[]) use ($seed, &$n, $timestamp): Domain {
     $n++; $label='w2-case-'.$n;
     $d=$seed->replicate()->fill(['domain'=>$label.'.example.com','sld'=>$label,'service_id'=>2000+$n,'status'=>$status,
         'provider_expires_at'=>today()->addDays($days)->format('Y-m-d')]);
@@ -36,7 +36,7 @@ $row=static function(string $status, ?string $action, ?string $state, ?string $c
     DB::table('services')->insert(['id'=>$d->service_id,'user_id'=>$d->user_id,'order_id'=>1,'product_id'=>1,'plan_id'=>1,'status'=>'pending','quantity'=>1,'price'=>'5.00','currency_code'=>'USD']);
     if ($action) {
         $seed->operations()->sole()->replicate()->fill(['domain_id'=>$d->id,'service_id'=>$d->service_id,'authority_generation'=>$d->authority_generation,
-            'operation_key'=>$label,'action'=>$action,'state'=>$state,'safe_code'=>$code,'policy'=>[],'payload'=>[],'cost'=>[],...($money??MoneyFacts::blank())])->save();
+            'operation_key'=>$label,'action'=>$action,'state'=>$state,'safe_code'=>$code,'policy'=>[],'payload'=>[],'cost'=>[],...MoneyFacts::blank()])->save();
     }
     foreach ($alerts as $alert) { ObligationAlerts::record($d,$alert,$timestamp); }
     return $d->fresh();
@@ -70,7 +70,6 @@ $cases['past expiry']=[$row('active','transfer','succeeded',null,-1),'expired','
 $cases['grace']=[$row('grace','transfer','succeeded',null,-5),'expired','Expired','Check renewal options and status at the registrar.'];
 $cases['redemption']=[$row('redemption','transfer','succeeded',null,-40),'redemption','Redemption','Check renewal options and status at the registrar.'];
 $cases['rejected']=[$row('registration_rejected','register','rejected','preflight_failed'),'failed','Failed','Registration did not finish.'];
-$cases['credited order']=[$row('registration_rejected','register','rejected','refund_approved',money:MoneyFacts::returned(MoneyFacts::credit(null,[]))),'cancelled','Cancelled','Order cancelled.'];
 $cases['cancelled order']=[$row('cancelled','register','rejected','acquisition_cancelled_unpaid'),'cancelled','Cancelled',null];
 $waiting=$row('something_new','nameservers','queued');$cases['unknown status with a request waiting']=[$waiting,'under_review','Under review','Nameservers in progress. Nothing to do yet.'];
 $stuck=$row('something_new','nameservers','held','management_unconfirmed');$cases['unknown status keeps the customer word, then the request']=[$stuck,'under_review','Under review','Registrar has not confirmed the result. Check request #'.$stuck->operations()->sole()->id.'.'];
@@ -80,6 +79,11 @@ $invoiced=static function(Domain $d, string $status, ?int $owner=null): Domain {
     $invoice=Invoice::withoutEvents(fn()=>Invoice::create(['user_id'=>$owner??$d->user_id,'currency_code'=>'USD','status'=>$status,'due_at'=>now()]));
     $d->latestAcquisition->forceFill(['invoice_id'=>$invoice->id])->saveQuietly(); return $d->fresh();
 };
+// A credited order: its account credit return is a native row on its paid invoice.
+$credited=$invoiced($row('registration_rejected','register','rejected','refund_approved'),'paid');$creditedOp=$credited->latestAcquisition;
+$paid=DB::table('invoice_transactions')->insertGetId(['invoice_id'=>$creditedOp->invoice_id,'amount'=>'10.00','fee'=>'0.00','status'=>'succeeded','created_at'=>now(),'updated_at'=>now()]);
+MoneyFacts::retain($creditedOp,MoneyFacts::credit(MoneyFacts::creditOf($creditedOp),[$paid=>1000]));
+$cases['credited order']=[$credited->fresh(),'cancelled','Cancelled','Order cancelled.'];
 $unpaid='Invoice not paid. Customer has not paid the invoice. Not sent yet.';
 $cases['order: unpaid invoice']=[$invoiced($row('registration_pending','register','waiting'),'pending'),'awaiting_payment','Awaiting payment',$unpaid];
 $cases['order: paid invoice of another customer']=[$invoiced($row('registration_pending','register','waiting'),'paid',999),'awaiting_payment','Awaiting payment',$unpaid];

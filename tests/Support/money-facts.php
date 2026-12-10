@@ -60,7 +60,7 @@ final class MoneyFacts
     /** Write the return destination alone past the model guards; the caller holds any rows and AE allocations behind it. */
     public static function retainQuietly(Operation $op, string $to): void
     {
-        DB::table('domains_operations')->where('id', $op->id)->update(['return_to' => $to]);
+        $op->refresh()->forceFill(['return_to' => $to])->saveQuietly();
     }
 
     /** Record dispute losses built by loss(): each assessment row and the credit it removed. */
