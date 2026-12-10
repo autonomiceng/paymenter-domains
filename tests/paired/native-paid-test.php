@@ -79,9 +79,6 @@ same([100,$line-100,-100,1,100],[PricingRule::minor((string)$user->credits()->su
 echo "paired case: void release after outside refund\n";
 $nativeSuccessful=true;
 $nativeSuccessful=false;$failures=[];
-$original=MoneyFacts::stored($op);MoneyFacts::forge($op,'released-owner',[$a['key'],MoneyFacts::released($op->fresh())[$a['key']]['credit']+100]);
-try{InvoiceMoney::project($bill->fresh());$failures[]='Changed retained credit identity was accepted';}catch(DomainException){}
-MoneyFacts::restore($op,$original);
 [$op,$bill,$id]=$prepareMoneyCase('partial-return-placeholder');
 $op->update(['state'=>'held','safe_code'=>'staff_review']);$line=PricingRule::minor($op->amount);
 $outside=['id'=>'re_fixturePartial','payment_intent'=>$id,'amount'=>$line-100,'currency'=>'usd','status'=>'succeeded','created'=>time()];

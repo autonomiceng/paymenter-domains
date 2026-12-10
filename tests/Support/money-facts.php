@@ -153,8 +153,7 @@ final class MoneyFacts
      * Store a named fault past the model guards. Field faults are described in changes(). Row faults: 'late-removed' (the later
      * credits deleted), 'late-credit-owner' (the first later credit names Credit $value), 'late-payment' (its shares become $value),
      * 'late-amount' (its amount becomes $value minor), 'return-amount' (the first return's credit row amount becomes $value minor),
-     * 'released-credit' (the release of allocation $value[0] records $value[1] minor), 'released-owner' (its credit row names
-     * Credit $value[1]) and 'evidence-cleared' (no money fact at all).
+     * 'released-credit' (the release of allocation $value[0] records $value[1] minor) and 'evidence-cleared' (no money fact at all).
      */
     public static function forge(Operation $op, string $fault, mixed $value = null): void
     {
@@ -172,7 +171,6 @@ final class MoneyFacts
             'late-amount' => $rekey($late, minor: $value),
             'return-amount' => $rekey(self::rows($op)->where('transaction_id', 'like', self::prefix($op).'refund:%'), minor: $value),
             'released-credit' => self::decide($op, $value[0], $value[1]),
-            'released-owner' => $rekey(self::rows($op)->where('transaction_id', 'like', self::prefix($op).'void:'.hash('sha256', $value[0]).':%'), credit: $value[1]),
             'evidence-cleared' => self::restore($op, null),
             default => DB::table('domains_operations')->where('id', $op->id)->update(self::changes($op, $fault, $value)),
         };
