@@ -29,10 +29,16 @@
         this.$nextTick(() => window.domainsPhone?.reset(this.$root));
     },
     get dirty() { return JSON.stringify(this.draft) !== JSON.stringify(this.applied); },
+    async focusShown(pick) {
+        // x-show reveals on the next animation frame, or a timer in a background tab; focusing earlier loses focus.
+        await this.$nextTick();
+        const el = pick();
+        if (!el.getClientRects().length) await new Promise(done => (document.visibilityState === 'visible' ? requestAnimationFrame : setTimeout)(done));
+        el.focus();
+    },
     async edit() {
         this.editing = true;
-        await this.$nextTick();
-        (this.$root.querySelector('[aria-invalid=true]') || this.$root.elements['contact[first_name]']).focus();
+        await this.focusShown(() => this.$root.querySelector('[aria-invalid=true]') || this.$root.elements['contact[first_name]']);
     },
     async finish(keep) {
         if (keep) {
@@ -45,8 +51,7 @@
             try { answer = await this.$wire.call({{ Js::from(CartCheckoutRefresh::CHECK_CONTACT) }}, checked); } finally { this.checking = false; }
             if (answer !== true) {
                 window.domainsPhone?.refuse(this.$root, answer || []);
-                await this.$nextTick();
-                (this.$root.querySelector('[aria-invalid=true]') || this.$refs.apply).focus();
+                await this.focusShown(() => this.$root.querySelector('[aria-invalid=true]') || this.$refs.apply);
                 return;
             }
             this.applied = checked;
@@ -54,8 +59,7 @@
         }
         this.resetDraft();
         this.editing = false;
-        await this.$nextTick();
-        this.$refs.change.focus();
+        await this.focusShown(() => this.$refs.change);
     },
     async submit() {
         if (!this.ready || this.dirty) {

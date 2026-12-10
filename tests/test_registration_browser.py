@@ -211,7 +211,10 @@ const localUrl = path => new URL(path, localOrigin).href;
         await page.waitForFunction(() => window.releaseCheck);
         const busy = await street.isDisabled();
         await street.evaluate(el => { el.value = ''; el.dispatchEvent(new Event('input', {bubbles: true})); });
-        await page.evaluate(() => { window.holdCheck = false; window.releaseCheck(true); });
+        // The answer lands between frames, before x-show reveals Change.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {
+            window.holdCheck = false; window.releaseCheck(true); resolve();
+        })));
         await page.waitForFunction(() => document.activeElement?.matches('#domains-checkout-contact [x-ref="change"]'));
         await submit();
         [, , order] = await calls();
