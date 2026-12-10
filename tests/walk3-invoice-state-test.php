@@ -55,7 +55,7 @@ MoneyReceiptGateway::automatic($invoice,'synthetic-late-invoice',1099,'pending')
 MoneyReceiptGateway::credit($invoice,'synthetic-late-invoice:excess');
 Illuminate\Support\Facades\DB::transaction(function()use($op,$clock):void {
     $domain=$op->domain->fresh();$l=Paymenter\Extensions\Servers\Domains\Services\HoldingLocks::take($domain,released:$domain->reservation_name===null);
-    expect(ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$op->id),$l,$clock->now()),'The later payment has its own retained return');
+    expect(ReceiptReturns::adoptClosed($l['operations']->firstWhere('id',$op->id),$l),'The later payment has its own retained return');
 });
 same([['refunded','credited'],'Refunded'],[array_column(array_column(ReturnOutcome::of($op->fresh())->active(),1),'state'),RequestFacts::for($op->fresh())['invoice_state']],'A separate later credit preserves the full original payment refund');
 MoneyReceiptGateway::$returns[$key]['state']='review'; // The bank subsequently reports a failed refund.
