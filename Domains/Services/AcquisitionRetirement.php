@@ -252,9 +252,13 @@ final readonly class AcquisitionRetirement
     {
         if(DB::transactionLevel()>0){return null;}
         try {
-            $ops = Operation::withAcquisitionStep()->whereIn('domain_id', $domains)->whereIn('action', ['register', 'transfer'])->get();
+            // One read for the acquisitions and every operation on their invoices.
+            $acquisitions = static fn ($q) => $q->whereIn('domain_id', $domains)->whereIn('action', ['register', 'transfer']);
+            $rows = Operation::withAcquisitionStep()->where($acquisitions)
+                ->orWhereIn('invoice_id', $acquisitions(Operation::query()->select('invoice_id')->whereNotNull('invoice_id')))->orderBy('id')->get();
+            $ops = $rows->filter(fn ($op) => in_array((int) $op->domain_id, $domains) && in_array($op->action, ['register', 'transfer'], true))->values();
             Operation::loadAcquisitionAttempts($ops);
-            return self::observations($ops) + ['operationsByDomain' => $ops->groupBy('domain_id')];
+            return self::observations($ops, $rows->whereNotNull('invoice_id')) + ['operationsByDomain' => $ops->groupBy('domain_id')];
         }
         catch(\Throwable){ return null; /* Individual inspection retains its usual diagnostics on an unreadable batch. */ }
     }
@@ -276,12 +280,12 @@ final readonly class AcquisitionRetirement
             try{$this->retire($id);}catch(\DomainException){$this->askStaff($d);}
         }catch(\Throwable $e){Log::warning('Domains acquisition retirement deferred.',['domain_id'=>$id,'exception_class'=>$e::class]);}
     }
-    private static function observations(\Illuminate\Support\Collection $ops): array
+    private static function observations(\Illuminate\Support\Collection $ops,?\Illuminate\Support\Collection $peers=null): array
     {
         $ids=$ops->pluck('invoice_id')->filter()->unique();
         $invoices=Invoice::whereIn('id',$ids)->get()->keyBy('id');
         $payments=InvoiceTransaction::with('gateway')->whereIn('invoice_id',$ids)->orderBy('id')->get()->groupBy('invoice_id');
-        $peers=Operation::whereIn('invoice_id',$ids)->orderBy('id')->get()->groupBy('invoice_id');
+        $peers=($peers??Operation::whereIn('invoice_id',$ids)->orderBy('id')->get())->groupBy('invoice_id');
         $money=InvoiceMoney::projectBatch($invoices,$payments->flatten(1),$peers->flatten(1));
         return compact('invoices','payments','peers','money');
     }
