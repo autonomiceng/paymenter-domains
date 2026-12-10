@@ -193,10 +193,11 @@ final readonly class RenewalCycles
     public static function lateNote(Operation $op): ?string
     {
         if($op->action!=='renew'){return null;}
-        if(!self::closedEarly($op)||ReceiptReturns::plans($op)){return ReceiptReturns::customerSummary($op)[1]??null;}
+        if(!self::closedEarly($op)){return ReceiptReturns::customerSummary($op)[1]??null;}
         if(!$op->moneyRecorded()){return null;}
         // Account credit alone has no original-payment plan for summary(); unreadable money still reads as a check.
-        try{$money=InvoiceMoney::project((int)$op->invoice_id);if(InvoiceMoney::returnBlocked($money)){return ReceiptReturns::REVIEW[1];}
+        try{$money=InvoiceMoney::project((int)$op->invoice_id);if(ReceiptReturns::plans($op,$money)){return ReceiptReturns::customerSummary($op,$money)[1]??null;}
+            if(InvoiceMoney::returnBlocked($money)){return ReceiptReturns::REVIEW[1];}
             $minor=ReturnOutcome::of($op,$money)->amount();}catch(\Throwable){return ReceiptReturns::REVIEW[1];}
         return $minor > 0 ? RequestStatus::lateCredit(MoneyDisplay::notice(PricingRule::decimal($minor))) : null;
     }

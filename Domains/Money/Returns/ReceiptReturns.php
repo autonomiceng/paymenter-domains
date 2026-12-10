@@ -221,7 +221,7 @@ final class ReceiptReturns
             'returned'=>['Money returned',$refunded.' and '.self::credited($credit)],'refunded'=>['Refunded',$refunded.'.'],'credited'=>['Credit added',self::credited($credit)]};
     }
     /** The customer's summary: a recorded zero return has no customer words, so the page keeps it under review. */
-    public static function customerSummary(Operation $op): ?array { $s=self::summary($op);return $s===self::ZERO?null:$s; }
+    public static function customerSummary(Operation $op,?array $money=null): ?array { $s=self::summary($op,$money);return $s===self::ZERO?null:$s; }
     /** The recorded account credit, in the same words on customer and staff pages. */
     public static function credited(int $minor): string { return MoneyDisplay::charge($minor).' added to account credit.'; }
     private static function requireReceipt(Operation $op, Domain $domain, ?InvoiceTransaction $row, ?Invoice $invoice, array $allocation): void
