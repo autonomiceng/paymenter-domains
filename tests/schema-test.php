@@ -57,6 +57,12 @@ $domain = Domain::create($binding + ['id' => 41, 'service_id' => 51, 'user_id' =
 DB::table('users')->insert(['id' => 61, 'email' => 'owner-61@example.test', 'password' => 'synthetic']);
 DB::table('invoices')->insert(['id' => 81, 'user_id' => 61, 'currency_code' => 'USD', 'status' => 'pending']);
 DB::table('invoice_items')->insert(['id' => 91, 'invoice_id' => 81, 'price' => '12.34', 'quantity' => 1, 'description' => 'Synthetic registration']);
+// A complimentary line's price is the registrar cost, not a debt; nonbillable work owes nothing; a paid row needs its line.
+foreach (['complimentary', 'non_billable_management'] as $basis) {
+    same('0.00', (new Operation(['funding_basis' => $basis, 'invoice_id' => 81, 'invoice_item_id' => 91]))->amount, 'A '.$basis.' row owes zero');
+}
+$refused = false; try { (new Operation(['funding_basis' => 'paid_invoice', 'invoice_id' => 81, 'invoice_item_id' => 92]))->amount; } catch (DomainException) { $refused = true; }
+same(true, $refused, 'A paid row without its line refuses');
 $operation = Operation::create($binding + ['id' => 71, 'domain_id' => 41, 'service_id' => 51,
     'invoice_id' => 81, 'invoice_item_id' => 91, 'operation_key' => 'fixture:register', 'authority_generation' => 1,
     'action' => 'register', 'state' => 'uncertain',
