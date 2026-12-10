@@ -1,5 +1,5 @@
 @php
-    use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, ContactDetails, ContactValidation};
+    use Paymenter\Extensions\Servers\Domains\Services\{CartAdmission, CartCheckoutRefresh, ContactDetails, ContactValidation};
     $tlds = app(CartAdmission::class)->contactTlds();
     $owner = auth()->user();
 @endphp
@@ -7,7 +7,7 @@
 @php
     $contacts = ContactDetails::collect($owner);
     $values = $contacts['registrant'];
-    $values['phone'] = ContactDetails::readablePhone($values['phone'], $values['country']);
+    $values['phone'] = ContactDetails::phoneField($values['phone'], $values['country']);
     $registrars = array_unique(array_column($tlds, 'registrar_key'));
     $stateRequired = in_array('namesilo', $registrars, true);
     $limits = ContactDetails::limits($stateRequired ? 'namesilo' : 'enom');
@@ -20,7 +20,7 @@
 <section class="domains" wire:key="domains-order-contact">
 @include('domains::partials.styles')
 <div class="domains-panel"><div class="domains-panel__h"><h2 class="domains-h2">Domain contact details</h2></div><div class="domains-panel__b domains-order-contact">
-<p>We use these details for all contacts on the domains in this order.</p>
+<p>Used for every contact on these domains.</p>
 <form method="POST" id="domains-checkout-contact" novalidate x-data="{
     applied: {{ Js::from($selection) }}, draft: null, ready: {{ Js::from($ready) }}, editing: {{ Js::from(!$ready) }},
     init() { this.resetDraft(); },
@@ -34,6 +34,12 @@
     async finish(keep) {
         if (keep) {
             if ((this.ready && !this.dirty) || !this.$root.reportValidity()) return;
+            // The same check checkout runs; a refusal shows on its fields and nothing is saved.
+            if (!await this.$wire.call({{ Js::from(CartCheckoutRefresh::CHECK_CONTACT) }}, { contact: { ...this.draft.contact }, save_account: this.draft.save_account })) {
+                await this.$nextTick();
+                (this.$root.querySelector('[aria-invalid=true]') || this.$refs.apply).focus();
+                return;
+            }
             this.applied = this.draft;
             this.ready = true;
         }
@@ -60,7 +66,7 @@
     <span x-show="applied.contact.organization_name && applied.contact.organization_name.toLowerCase() !== [applied.contact.first_name, applied.contact.last_name].join(' ').toLowerCase()" x-text="applied.contact.organization_name"></span>
     <span x-text="[applied.contact.address1, applied.contact.address2].filter(Boolean).join(', ')"></span>
     <span x-text="[applied.contact.city, applied.contact.state_province, applied.contact.postal_code, applied.contact.country].filter(Boolean).join(' ')"></span>
-    <span x-text="applied.contact.phone"></span>
+    <span x-text="window.domainsPhone?.full(applied.contact.phone, applied.contact.country) ?? applied.contact.phone"></span>
     <span x-text="applied.contact.email_address"></span>
 </address>
 <button type="button" class="domains-linkbtn domains-a" x-ref="change" x-on:click="edit()">Change<span class="domains-sr"> domain contact details</span></button>

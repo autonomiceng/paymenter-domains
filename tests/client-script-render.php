@@ -8,6 +8,7 @@ require dirname(__DIR__).'/Domains/routes/owned.php';
 
 use Illuminate\Pagination\LengthAwarePaginator;
 use Paymenter\Extensions\Servers\Domains\Presentation\{DomainSummary, OwnedDomain};
+use Paymenter\Extensions\Servers\Domains\Services\ContactDetails;
 
 storefrontViews();
 $out = $argv[1];
@@ -99,5 +100,16 @@ foreach (['US', 'CA', 'GB', 'AU', ''] as $country) {
 }
 writeRenderArtifact($out.'/contact-suggestions.json', json_encode($contacts, JSON_THROW_ON_ERROR));
 
+// Typed phones the server accepts or refuses; the contact form's own script must agree on each one.
+$phones = [['206 555 0100', 'US', '+1.2065550100'], ['(206) 555-0100', 'CA', '+1.2065550100'], ['1 206 555 0100', 'US', '+1.2065550100'],
+    ['+12065550100', 'US', '+1.2065550100'], ['787 555 0100', 'PR', '+1.7875550100'], ['+1 206 555 0100', 'GB', '+1.2065550100'],
+    ['020 7123 4567', 'GB', '+44.2071234567'], ['0412 345 678', 'AU', '+61.412345678'], ['06 1234 5678', 'IT', '+39.0612345678'],
+    ['+44 20 7123 4567', 'US', '+44.2071234567'], ['555 0100', 'US', null], ['+2065550100', 'US', null], ['+442071234567', 'GB', null],
+    ['20 7123 4567', '', null], ['call me', 'GB', null], ['012', 'GB', null]];
+foreach ($phones as [$typed, $country, $saved]) { same($saved, ContactDetails::phone($typed, $country), 'Server phone form: '.$typed.' in '.($country ?: 'no country')); }
+app('view')->flushState();
+writeRenderArtifact($out.'/contact-phone.json', json_encode(['html'=>view('domains::partials.contact', ['prefix'=>'contact', 'values'=>['country'=>'US']])->render(),
+    'cases'=>$phones], JSON_THROW_ON_ERROR));
+
 $nativeSuccessful = true;
-echo "Rendered shared client script, all seven including views, company-name cases and contact suggestions.\n";
+echo "Rendered shared client script, all seven including views, company-name cases, contact suggestions and phone forms.\n";

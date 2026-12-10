@@ -168,6 +168,12 @@ $page=Livewire::actingAs($incomplete)->withCookies(['cart'=>$cart->ulid])->test(
 $page->assertHasErrors(['contact.address1','contact.city','contact.postal_code','contact.country','contact.phone']);
 same($beforeCounts,[App\Models\Order::count(),Invoice::count(),App\Models\Service::count(),Domain::count()],'Incomplete account cannot create unpaid domain debt');
 $form=commerceOrderContact($incomplete);$form['phone']='bad';
+// Apply on the checkout contact form runs the same check: field errors, nothing saved or ordered.
+$apply='domainsCheckContact';
+same(false,$page->call($apply,['contact'=>[...$form,'state_province'=>''],'save_account'=>true])->assertHasErrors(['contact.phone','contact.state_province'])->effects['returns'][0]??null,'Apply refuses what checkout refuses');
+same(true,$page->call($apply,['contact'=>[...$form,'phone'=>'206 555 0100'],'save_account'=>true])->assertHasNoErrors()->effects['returns'][0]??null,'Apply accepts what checkout accepts');
+same($beforeCounts,[App\Models\Order::count(),Invoice::count(),App\Models\Service::count(),Domain::count()],'Apply creates no order');
+same(0,$incomplete->properties()->count(),'Apply saves no account details');
 $page->call('checkout',['contact'=>$form,'save_account'=>false])->assertHasErrors(['contact.phone']);
 $form['phone']='+1.2065550100';$form['address1']='42 Order Only Street';
 $page->call('checkout',['contact'=>$form,'save_account'=>false])->assertHasNoErrors();

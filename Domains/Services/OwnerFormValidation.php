@@ -6,6 +6,8 @@ use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
 /** Safe field identifiers and reason codes only; never carry submitted values or provider errors. */
 final class OwnerFormValidation extends \DomainException
 {
+    /** Also shown by the contact form's own check when the phone field loses focus. */
+    public const PHONE='Enter a phone number with its country code, such as +1 206 555 0100.';
     public function __construct(public readonly array $fields, private readonly array $nameservers=[]) { parent::__construct('Invalid domain form.'); }
     /** The owner form's field names for a contact refusal. */
     public static function contact(ContactValidation $error): self
@@ -50,8 +52,8 @@ final class OwnerFormValidation extends \DomainException
             return match($key) {
                 'country'=>'Choose a country from the list.',
                 'email_address'=>'Enter a valid email address.',
-                'phone'=>'Enter a phone number with its country code, such as +1 206 555 0100.',
-                'state_province'=>$registrar==='namesilo'?'For the US or Canada, enter the 2-letter state or province code. For other countries, enter its name.':'Enter your state or province for the US, Canada or Australia.',
+                'phone'=>self::PHONE,
+                'state_province'=>$registrar==='namesilo'?'For the US or Canada, enter the 2-letter state or province code. For other countries, enter its name.':'Enter your state or province.',
                 default=>'Enter '.match($key) {'first_name'=>'your first name','last_name'=>'your last name','address1'=>'your street address','address2'=>'the second address line','city'=>'your city','postal_code'=>'your postal code','organization_name'=>'your organization',default=>'this contact detail'}.'. Use '.$limit.' or fewer characters. Accented and non-Latin letters count as 2 or more.',
             };
         }

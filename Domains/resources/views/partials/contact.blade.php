@@ -16,22 +16,22 @@
     $value = function (string $field) use ($useOld, $values, $errorPrefix) {
         $v = !empty($useOld) ? old($errorPrefix.'.'.$field, '') : ($values[$field] ?? '');
         $v = is_string($v) ? $v : '';
-        // Saved phones are stored in registry form; show them as people write them. Retained input stays as typed.
-        return $field === 'phone' && empty($useOld) ? \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::readablePhone($v, is_string($values['country'] ?? null) ? $values['country'] : '') : $v;
+        // Saved phones are stored in registry form; show them beside the country's code. Retained input stays as typed.
+        return $field === 'phone' && empty($useOld) ? \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::phoneField($v, is_string($values['country'] ?? null) ? $values['country'] : '') : $v;
     };
-    $countryField = ['Country', 'country', 'select', ''];
+    // Country comes before Phone, whose calling code it sets.
     $layout = [
         'first_name' => ['First name', 'given-name', 'text', ''], 'last_name' => ['Last name', 'family-name', 'text', ''],
         'organization_name' => ['Organization', 'organization', 'text', 'domains-span'],
-        'email_address' => ['Email', 'email', 'email', ''], 'phone' => ['Phone', 'tel', 'tel', ''],
         'address1' => ['Street address', 'address-line1', 'text', 'domains-span'], 'address2' => ['Apartment, suite, etc.', 'address-line2', 'text', 'domains-span'],
-        'city' => ['City', 'address-level2', 'text', ''],
-        ...(isset($modelPrefix) ? ['country' => $countryField] : []),
-        'state_province' => ['State or province', 'address-level1', 'text', ''],
-        'postal_code' => ['Postal code', 'postal-code', 'text', ''], 'country' => $countryField,
+        'city' => ['City', 'address-level2', 'text', ''], 'state_province' => ['State or province', 'address-level1', 'text', ''],
+        'postal_code' => ['Postal code', 'postal-code', 'text', ''], 'country' => ['Country', 'country', 'select', ''],
+        'email_address' => ['Email', 'email', 'email', ''], 'phone' => ['Phone', 'tel', 'tel', ''],
     ];
+    $callingCode = \Paymenter\Extensions\Servers\Domains\Services\ContactDetails::CALLING_CODES[strtoupper($value('country'))] ?? null;
     $section = $section ?? null; // autocomplete section token keeps browsers from mixing contacts
 @endphp
+@include('domains::partials.phone-script')
 <div class="domains-fields" @unless (isset($modelPrefix)) data-contact-fields @endunless data-state-countries='@json($stateCountries)' data-state-required="{{ ($stateRequired ?? false) ? '1' : '0' }}">
     @foreach ($layout as $field => [$label, $auto, $type, $span])
         @php
@@ -43,19 +43,20 @@
                 ? Js::from($stateCountries).'.includes('.$modelPrefix.'.country)' : null;
             $error = $errors->first($key);
             $current = $value($field);
-            $described = trim((in_array($field, ['phone', 'state_province']) ? $id.'-hint ' : '').($error ? $id.'-error' : ''));
+            $described = trim(($field === 'phone' ? $id.'-code ' : '').($error ? $id.'-error' : ''));
+            $showCode = $field === 'phone' && $callingCode !== null && !str_starts_with(trim($current), '+');
         @endphp
-        <div class="{{ $span }}" data-field>
+        <div class="{{ $span }}@if ($field === 'phone') domains-phone @endif" data-field>
             <label for="{{ $id }}" class="domains-label">{{ $label }}@if (!$isRequired && $field !== 'state_province') <span class="domains-opt">(optional)</span>@endif</label>
-            @include('domains::partials.input', ['list'=>$field==='state_province'?$id.'-codes':null, 'model'=>isset($modelPrefix)?$modelPrefix.'.'.$field:null, 'name'=>$prefix.'['.$field.']', 'current'=>$type==='select'?strtoupper($current):$current, 'limit'=>$limits[$field], 'required'=>$isRequired, 'requiredWhen'=>$requiredWhen, 'auto'=>($section ? $section.' ' : '').$auto, 'description'=>$described, 'invalid'=>(bool)$error, 'placeholder'=>$field==='phone'?'+1 206 555 0100':null, 'machine'=>false, 'options'=>$type==='select'?[''=>'Choose a country']+array_filter($countries, fn($key)=>$key!=='', ARRAY_FILTER_USE_KEY):null])
+            @if ($field === 'phone')<span id="{{ $id }}-code" class="domains-phone__code" data-phone-code @unless ($showCode) hidden @endunless
+                @isset($modelPrefix) x-effect="window.domainsPhone?.sync($el, {{ $modelPrefix }}.country, {{ $modelPrefix }}.phone)" @endisset>{{ $showCode ? '+'.$callingCode : '' }}</span>@endif
+            @include('domains::partials.input', ['list'=>$field==='state_province'?$id.'-codes':null, 'model'=>isset($modelPrefix)?$modelPrefix.'.'.$field:null, 'name'=>$prefix.'['.$field.']', 'current'=>$type==='select'?strtoupper($current):$current, 'limit'=>$limits[$field], 'required'=>$isRequired, 'requiredWhen'=>$requiredWhen, 'auto'=>($section ? $section.' ' : '').$auto, 'description'=>$described, 'invalid'=>(bool)$error, 'placeholder'=>null, 'machine'=>false, 'options'=>$type==='select'?[''=>'Choose a country']+array_filter($countries, fn($key)=>$key!=='', ARRAY_FILTER_USE_KEY):null])
             @if ($field === 'state_province')
                 <datalist id="{{ $id }}-codes" data-state-codes="{{ json_encode($stateCodes) }}"
                     @if ($stateModel) x-effect="$el.replaceChildren(...({{ Js::from($stateCodes) }}[{{ $modelPrefix }}.country] || []).map(code => new Option(code, code)))" @endif>
                     @foreach ($stateCodes[strtoupper($value('country'))] ?? [] as $code)<option value="{{ $code }}"></option>@endforeach
                 </datalist>
             @endif
-            @if ($field === 'phone')<p id="{{ $id }}-hint" class="domains-hint">Start with + and your country code.</p>@endif
-            @if ($field === 'state_province')<p id="{{ $id }}-hint" class="domains-hint">{{ ($stateRequired ?? false) ? 'Required. For the United States and Canada, use the two-letter code.' : 'Required for the United States, Canada and Australia.' }}</p>@endif
             @if ($error)<p id="{{ $id }}-error" class="domains-error">{{ $error }}</p>@endif
         </div>
     @endforeach

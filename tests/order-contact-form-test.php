@@ -32,10 +32,10 @@ foreach([false,true]as$save){
     same('1 Synthetic Street',$fields->query('//input[@name="contact[address1]"]')->item(0)->getAttribute('value'),'Checkout contact prefills from account');
     same(1,$fields->query('//form[@id="domains-checkout-contact"]')->length,'Shared contact form compiles on native checkout');
     same(0,$fields->query('//input[@name="save_account"][@checked]')->length,'Account saving defaults off');
-    same('+1 206-555-0100',$fields->query('//input[@name="contact[phone]"]')->item(0)->getAttribute('value'),'Checkout shows the saved phone readable');
+    same(['206 555 0100','+1'],[$fields->query('//input[@name="contact[phone]"]')->item(0)->getAttribute('value'),trim($fields->query('//*[@data-phone-code]')->item(0)->textContent)],'Checkout shows the saved phone beside its calling code');
     $model=$fields->query('//form[@id="domains-checkout-contact"]')->item(0)->getAttribute('x-data');
-    expect(str_contains($model,'+1 206-555-0100')&&!str_contains($model,'+1.2065550100'),'The checkout form model starts from the readable phone');
-    $readable=ContactDetails::collect($user)['registrant'];$readable['phone']='+1 206-555-0100';
+    expect(str_contains($model,'206 555 0100')&&!str_contains($model,'+1.2065550100'),'The checkout form model starts from the readable phone');
+    $readable=ContactDetails::collect($user)['registrant'];$readable['phone']='206 555 0100';
     same(['+1.2065550100','2065550100'],[ContactDetails::validate('enom',\Paymenter\Extensions\Servers\Domains\Services\OrderContact::roles($readable))['registrant']['phone'],ContactDetails::validate('namesilo',\Paymenter\Extensions\Servers\Domains\Services\OrderContact::roles($readable))['registrant']['phone']],'The readable phone saves as the registry form');
     same(['+1 206-555-0100','+44 2071234567','2065550100'],[ContactDetails::readablePhone('2065550100','US'),ContactDetails::readablePhone('+44.2071234567','GB'),ContactDetails::readablePhone('2065550100','GB')],'NameSilo US numbers and other countries read with their country code');
     $user->properties()->where('key','phone')->update(['value'=>'']);
