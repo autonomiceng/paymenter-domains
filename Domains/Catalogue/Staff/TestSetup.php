@@ -1,0 +1,202 @@
+<?php
+// MIT, Copyright (c) 2026 Autonomic Engineering.
+declare(strict_types=1);
+namespace Paymenter\Extensions\Servers\Domains\Catalogue\Staff;
+
+use App\Models\{Server, User};
+use Illuminate\Support\Facades\{Auth, DB};
+use Paymenter\Extensions\Servers\Domains\Catalogue\{CallerRouting, OfferScheduler, OfferState, StaffCatalogue};
+use Paymenter\Extensions\Servers\Domains\Catalogue\Feed\OfferWork;
+use Paymenter\Extensions\Servers\Domains\Contracts\Clock;
+use Paymenter\Extensions\Servers\Domains\Data\AccountBinding;
+use Paymenter\Extensions\Servers\Domains\Models\{Account, Tld};
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings, RenewalBillingSettings, StaffSettingsReview, StaffSettingsWrites, Storefront};
+
+/**
+ * Enom TEST catalogue setup for one account, run by a named staff user. Prepare records the staff choices a demo
+ * needs through the reviewed writers; refresh reads the account feed and each sold ending's facts once through the
+ * catalogue worker. Neither retries a failed, deferred or busy read, and both end by resolving each current
+ * storefront offer to this seller.
+ */
+final class TestSetup
+{
+    /** Sold endings one run handles. A larger catalogue is not a demo. */
+    public const ENDINGS = 25;
+    /** Account feed reads plus two facts reads for each ending that is not ready. */
+    private const FEED_UNITS = 5;
+    private const TURNS = 202;
+
+    private readonly AccountBinding $binding;
+    private readonly int $server;
+
+    public function __construct(private readonly Account $account, private readonly User $staff)
+    {
+        $this->binding = AccountBindings::binding($account);
+        $this->server = (int) $account->server_id;
+        Auth::setUser($staff);
+    }
+
+    /**
+     * Endings this account sells now, by the catalogue's sold rule; no provider reads. Reads at most ENDINGS + 1 sales
+     * policies that send orders here and refuses past ENDINGS before reading any ending's offers.
+     */
+    public function selected(): array
+    {
+        $b = $this->binding;
+        $policies = DB::table('domains_sales_policies')->where(['server_id' => $this->server, 'account_fingerprint' => $b->fingerprint, 'registrar_key' => $b->registrarKey])
+            ->where(static fn ($q) => $q->where('register_enabled', true)->orWhere('transfer_enabled', true))->orderBy('id')->limit(self::ENDINGS + 1)->get()->keyBy('tld');
+        if ($policies->count() > self::ENDINGS) {
+            throw new \DomainException('More than '.self::ENDINGS.' endings send new orders to this account, so TEST setup stopped. Use a demo account that sells at most '.self::ENDINGS.' endings');
+        }
+        $defaults = OfferState::decode(Account::where('server_id', $this->server)->value('catalogue_defaults'));
+        return Tld::where(['server_id' => $this->server, 'registrar_key' => $b->registrarKey, 'account_fingerprint' => $b->fingerprint])
+            ->whereIn('tld', $policies->keys())->orderBy('id')->get()
+            ->filter(static fn (Tld $tld) => OfferState::sold($b, $tld, $defaults, $policies[$tld->tld]))->pluck('tld')->values()->all();
+    }
+
+    /** Provider reads the next refresh may make: none when the feed and every sold ending are ready. */
+    public function refreshUnits(): int
+    {
+        $scheduler = self::scheduler();
+        $units = self::FEED_UNITS;
+        foreach ($this->selected() as $ending) {
+            if ($scheduler->status($this->binding, $ending)['state'] !== 'ready') { $units += 2; }
+        }
+        return $units;
+    }
+
+    /**
+     * Staff choices for a TEST demo: the account feed, then facts for each given ending, DNS tools, the TEST renewal
+     * and management reviews, owner renewal requests without scheduled invoices, processing, and this seller with
+     * registration for each given ending that has no seller yet. $endings maps ending => longest registration term.
+     */
+    public function prepare(array $endings): void
+    {
+        if (!$endings || count($endings) > self::ENDINGS) { throw new \DomainException('Name between 1 and '.self::ENDINGS.' endings to prepare'); }
+        $this->requireRights(self::PREPARE_ACTIONS);
+        (new StaffSettingsReview((int) $this->staff->id, $this->server, null, 'import', '', 'Prepare the Enom TEST catalogue'))->lockActor();
+        $feed = self::scheduler()->status($this->binding);
+        // Account verification queues the first feed read; a finished or publishing feed is reused.
+        $this->drain(null, $feed['succeeded_at'] !== null && ($feed['state'] === 'ready' || !empty($feed['remaining'])), $feed['succeeded_at']);
+        $this->readFacts(array_keys($endings));
+        $settings = RegistrarRegistry::settings($this->binding);
+        if (!filter_var(Server::findOrFail($this->server)->settings()->where('key', 'domains_dns_tools')->value('value'), FILTER_VALIDATE_BOOLEAN)) {
+            $this->write('dns_tools', ['enabled' => true]);
+        }
+        if (!$settings->purchaseAccepted('renewal')) { $this->write('test_renewal', ['accept' => true, 'verified' => true]); }
+        if (!$settings->managementAccepted()) { $this->write('test_management', ['accept' => true, 'verified' => true]); }
+        $billing = RenewalBillingSettings::read($this->server);
+        if ($billing['scheduled'] || !$billing['manual'] || $billing['issue_days'] === null || $billing['due_days'] === null) {
+            $this->write('renewal_billing', ['confirmed' => true, 'scheduled' => false, 'manual' => true, 'issue_days' => 30, 'due_days' => 7]);
+        }
+        if (!$this->account->fresh()->processing_enabled) { $this->write('processing', ['confirmed' => true, 'enabled' => true]); }
+        $catalogue = self::catalogue();
+        foreach ($endings as $ending => $longest) {
+            $tld = Tld::where('server_id', $this->server)->where('tld', $ending)->first()
+                ?? throw new \DomainException('The account feed has no .'.$ending.' ending. Name an ending this Enom TEST account offers');
+            if ($catalogue->page(collect([$tld]))[$tld->id]['seller'] !== null) { continue; }
+            $this->write('seller', ['seller' => $this->server, 'register' => true, 'transfer' => false], (int) $tld->id);
+            $this->write('acceptance', ['sell' => ['choices' => [$ending => 'sell'], 'terms' => [$ending => ['longest' => $longest, 'transfer' => false]]]], (int) $tld->id);
+        }
+        $this->requireSaleable(array_keys($endings));
+    }
+
+    /** One new account feed read and each sold ending's facts, then saleability. */
+    public function refresh(int $generation): void
+    {
+        $selected = $this->selected();
+        if (!$selected) { throw new \DomainException('This account sells no endings yet. Run domains:test-prepare first'); }
+        (new StaffSettingsReview((int) $this->staff->id, $this->server, null, 'import', '', 'Refresh the Enom TEST catalogue'))->lockActor();
+        $previous = self::scheduler()->status($this->binding)['succeeded_at'] ?? null;
+        self::scheduler()->sync($this->binding, expectedGeneration: $generation);
+        $this->drain(null, false, $previous);
+        $this->readFacts($selected);
+        $this->requireSaleable($selected);
+    }
+
+    private function readFacts(array $endings): void
+    {
+        $work = CallerRouting::resolve(OfferWork::class) ?? throw new \DomainException('The catalogue worker is not active. Finish Domains installation first');
+        foreach ($endings as $ending) {
+            if (!Tld::where('server_id', $this->server)->where('tld', $ending)->exists()) {
+                throw new \DomainException('The account feed has no .'.$ending.' ending. Name an ending this Enom TEST account offers');
+            }
+            // Facts for a cold ending are read before a seller is chosen; scheduler hints cover only sold endings.
+            $work->requestFacts($this->binding, $ending);
+            $this->drain($ending, false, null);
+        }
+    }
+
+    /** Runs this account's catalogue turns until the read is ready, refusing on failure, deferral or a busy turn. */
+    private function drain(?string $ending, bool $reuse, ?int $previous): void
+    {
+        $scheduler = self::scheduler();
+        $work = CallerRouting::resolve(OfferWork::class) ?? throw new \DomainException('The catalogue worker is not active. Finish Domains installation first');
+        $started = app(Clock::class)->now()->getTimestamp();
+        for ($turn = 0; $turn < self::TURNS; ++$turn) {
+            $status = $scheduler->status($this->binding, $ending);
+            if ($status['state'] === 'ready' && empty($status['remaining'])) {
+                $succeeded = $status['succeeded_at'] ?? 0;
+                if ($ending !== null || $reuse || ($succeeded >= $started && $succeeded !== $previous)) { return; }
+                // A ready feed can keep an earlier success after a deferral; the same second cannot prove a new read.
+                throw new \DomainException('The account feed read was deferred or refused, so no new read is recorded. Check the Enom TEST send count'
+                    .' on the registrar page: at the daily limit, sends already made stay counted and you run again after it resets; otherwise run again');
+            }
+            if (in_array($status['state'], ['retrying', 'unsupported', 'running'], true) || $work->accountTurn($this->server) === 'busy') {
+                throw new \DomainException('The catalogue read for '.($ending === null ? 'the account feed' : '.'.$ending)
+                    .' is '.($status['state'] === 'running' || $status['state'] === 'queued' ? 'busy' : $status['state'])
+                    .'. Check the account on the registrar page, then run again');
+            }
+        }
+        throw new \DomainException('The catalogue read did not finish in '.self::TURNS.' turns. Check the account on the registrar page, then run again');
+    }
+
+    /** Each current storefront offer for these endings resolves to this seller. */
+    private function requireSaleable(array $endings): void
+    {
+        $catalogue = self::catalogue();
+        foreach ($endings as $ending) {
+            $tld = Tld::where('server_id', $this->server)->where('tld', $ending)->sole();
+            $requests = $catalogue->setting($tld, 'register') ? ['register:1' => ['register', 1]] : [];
+            foreach ($catalogue->page(collect([$tld]))[$tld->id]['offers'] as $key => $read) {
+                [$action, $term] = [$read->decision->action, $read->decision->term];
+                // The feed keeps historical exact-term rows; only current storefront offers belong here.
+                if ($action === 'renew' || !$catalogue->setting($tld, $action) || $action === 'register' && $term > $catalogue->setting($tld, 'max_years')
+                    || !$read->decision->available || !$read->observation()?->enabled) { continue; }
+                $requests[$key] = [$action, $term];
+            }
+            if (!$requests) { throw new \DomainException('.'.$ending.' has no current offer. Review its prices on the catalogue page'); }
+            foreach ($requests as [$action, $term]) {
+                if (app(Storefront::class)->offer($ending, $action, $term)['selection']->serverId !== $this->server) {
+                    throw new \DomainException('.'.$ending.' is sold by another seller. Review the seller on the catalogue page');
+                }
+            }
+        }
+    }
+
+    /** Every review prepare may save. Checked before the feed and facts reads, so a missing right costs no TEST reads; each save rechecks under its lock. */
+    private const PREPARE_ACTIONS = ['import', 'dns_tools', 'test_renewal', 'test_management', 'renewal_billing', 'processing', 'seller', 'acceptance'];
+
+    private function requireRights(array $actions): void
+    {
+        $needed = array_unique(array_merge(['admin.domains.view', 'admin.domains.manage-policy'], ...array_map(StaffSettingsReview::rights(...), $actions)));
+        $missing = array_values(array_filter($needed, fn (string $right): bool => !$this->staff->hasPermission($right)));
+        if ($missing) { throw new \DomainException('the staff role lacks '.implode(', ', $missing).', so nothing was read or changed. Add those permissions to the role'); }
+    }
+
+    private function write(string $action, array $data, ?int $tld = null): void
+    {
+        $review = new StaffSettingsReview((int) $this->staff->id, $this->server, $tld, $action,
+            StaffSettingsReview::ticket((int) $this->staff->id, $this->server, $tld, $action, StaffSettingsReview::stamp($this->server, $tld)),
+            'Prepare the Enom TEST catalogue');
+        $result = app(StaffSettingsWrites::class)->run($review, $data);
+        if (!empty($result['failed'])) { throw new \DomainException('The '.$action.' review did not save. Open the catalogue page to see why'); }
+    }
+
+    private static function scheduler(): OfferScheduler
+    { return OfferScheduler::routed() ?? throw new \DomainException('The catalogue is not active. Finish Domains installation first'); }
+
+    private static function catalogue(): StaffCatalogue
+    { return StaffCatalogue::routed() ?? throw new \DomainException('The catalogue is not active. Finish Domains installation first'); }
+}

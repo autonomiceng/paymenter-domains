@@ -28,7 +28,7 @@ final class DomainEditActions
         'Current records required.'=>'This changed after you opened it. Reload the page and try again.',
         'Opened details changed.'=>'This changed after you opened it. Reload the page and try again.',
         'DNS records changed.'=>'The records changed at the registrar, so nothing was sent. Reload the page and try again.',
-        'DNS tools disabled.'=>'DNS tools are off for this registrar account. Turn them on in Registrars, then try again.',
+        'DNS tools disabled.'=>'DNS tools are off for this registrar account. Open the account in Registrars and turn on DNS tools under Domain settings, or ask staff who manage registrar settings to do so. Then try again.',
         'Management capability unsupported.'=>"This registrar doesn't support this change.",
     ];
     /** @return array{rows:array<string,list<Action>>,authCode:bool,held:?string,note:string|HtmlString|null,request:?int} Edits by Registration row, why none can run now as plain words and as the section note, and the request behind that when one is. */

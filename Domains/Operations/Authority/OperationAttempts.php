@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Servers\Domains\Operations\Authority;
 
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\{Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\SendState;
 use Paymenter\Extensions\Servers\Domains\Models\Operation;
@@ -185,7 +186,7 @@ final class OperationAttempts
                 ->where('e.kind', 'test_capacity')->where('e.outcome', 'fresh'))
             ->whereIn('s.operation_id', $operationIds)->whereIn('s.step_type', ['register', 'transfer'])
             ->where('s.sequence', 1)->whereColumn('s.step_type', 'o.action')
-            ->where(fn ($q) => $q->whereNull('s.current_attempt_id')->orWhereColumn('a.id', 's.current_attempt_id'))
+            ->where(self::ownerOrLatest(...))
             ->when($lock, fn ($q) => $q->lockForUpdate())
             ->orderByDesc('a.ordinal')->get(['a.*', 's.operation_id as step_operation_id', 's.current_attempt_id as step_current_attempt_id',
                 's.step_type', 'e.id as fresh_capacity_refusal']);
@@ -201,13 +202,21 @@ final class OperationAttempts
         return $attempts;
     }
 
+    /** The step's current attempt, or its highest ordinal when no attempt owns the step: at most one row per step. */
+    private static function ownerOrLatest(Builder $q): void
+    {
+        $q->whereColumn('a.id', 's.current_attempt_id')->orWhere(static fn ($none) => $none->whereNull('s.current_attempt_id')
+            ->whereNotExists(static fn ($later) => $later->from(OperationSchema::ATTEMPTS.' as h')
+                ->whereColumn('h.step_id', 's.id')->whereColumn('h.ordinal', '>', 'a.ordinal')));
+    }
+
     /** The latest management attempt of each operation, including released pre-seal history. */
     public static function latestManagement(array $operationIds, bool $lock = false): array
     {
         if (!$operationIds) { return []; }
         $rows = DB::table(OperationSchema::STEPS.' as s')->join(OperationSchema::ATTEMPTS.' as a', 'a.step_id', '=', 's.id')
             ->whereIn('s.operation_id', $operationIds)->where(['s.step_type' => 'management', 's.sequence' => 1])
-            ->where(fn ($q) => $q->whereNull('s.current_attempt_id')->orWhereColumn('a.id', 's.current_attempt_id'))
+            ->where(self::ownerOrLatest(...))
             ->when($lock, fn ($q) => $q->lockForUpdate())->orderByDesc('a.ordinal')
             ->get(['a.*', 's.operation_id as step_operation_id', 's.current_attempt_id as step_current_attempt_id', 's.step_type']);
         $attempts = [];

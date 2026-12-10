@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{Auth, Cache, Crypt, DB};
 use Paymenter\Extensions\Servers\Domains\Data\{Disposition, DriverResult, Evidence, Money, RegistrationRefusal, RejectionBasis, ResultReason, SendState};
 use Paymenter\Extensions\Servers\Domains\Models\{Account, Operation};
 use Paymenter\Extensions\Servers\Domains\Operations\Authority\{AcquisitionAdmission, AcquisitionResult, AcquisitionRetryProof, OperationAttempts, OperationSchema, StepKey};
-use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, PricingRule, RefundProof, Refunds, RuntimeCandidates, StaffOperationReview, StaffOperations, WriteAcceptance, WriteHeld};
+use Paymenter\Extensions\Servers\Domains\Services\{FundsWaits, HoldingLocks, PricingRule, RefundProof, Refunds, RuntimeCandidates, StaffOperationReview, StaffOperations, StaffOperationWrites, WriteAcceptance, WriteHeld};
 // Claim, seal, funds cutoff and send outcome cases share the one prepared claim fixture and clock. Each makes
 // its own paid native checkout; the reset restores rows, payments, attempts, listeners, cache and fakes after it.
 $cases['claims'] = static function () use ($new, $engine, $writer, $assertNoSend, $clock): void {
@@ -108,6 +108,25 @@ $cases['capacity-deferral-limit'] = static function () use ($new, $claims, $cloc
     }
     same(['held', null, 6, true], [$op->state, \Paymenter\Extensions\Servers\Domains\Operations\Authority\Operations::worker($op), count(($op->acquisitionAttempt()?->attempt() ?? [])['capacity_deferrals']),
         OperationAttempts::releasedUnsent($op->acquisitionAttemptFacts())], 'Capacity refusal retires the worker without exceeding six deferrals');
+};
+$cases['claimed-hold-refusal'] = static function () use ($new, $claims, $clock): void {
+    // A native claim then a hold: the request is no longer virgin, so neither virgin nor hold admission readmits it.
+    $op = $new('claimed-hold.example.com');
+    [$worker] = $claims->claim($op->id);
+    $op = $claims->finish($worker, holdReason: 'staff_review_required');
+    same(['held', 'staff_review_required'], [$op->state, $op->safe_code], 'The claimed request is held');
+    $staff = commerceUser(); $staff->update(['role_id' => App\Models\Role::create(['name' => 'Claimed hold review', 'permissions' => ['admin.domains.view', 'admin.domains.manage',
+        StaffOperationReview::permission('release'), StaffOperationReview::permission('hold')]])->id]); Auth::setUser($staff);
+    $tickets = array_map(static fn (string $action): string => StaffOperationReview::ticket($staff->id, $op->domain_id, $op->id, $action,
+        StaffOperationReview::stamp($op->fresh(), $op->domain->fresh()), $clock), ['release' => 'release', 'hold' => 'hold']);
+    $rows = nativeCaseRows();
+    same([false, false], [AcquisitionRetryProof::virgin($op->fresh()), Paymenter\Extensions\Servers\Domains\Staff\Release\HeldRelease::offered($op->fresh(), $clock->now())],
+        'A claimed hold has no virgin authority and no release offer');
+    commerceReject(fn () => DB::transaction(fn () => StaffOperationWrites::requireUnattempted($op->fresh(), HoldingLocks::take($op->domain->fresh()))));
+    foreach ($tickets as $action => $ticket) {
+        commerceReject(fn () => (new StaffOperations($clock))->run($staff, $op->domain_id, $op->id, $action, $ticket, 'Reviewed the claimed hold'));
+    }
+    same($rows, nativeCaseRows(), 'Refused admission leaves every stored row unchanged');
 };
 $cases['stale-claim-evidence'] = static function () use ($new, $engine, $preflight, $writer): void {
     $op = $new('stale-claim.example.com');

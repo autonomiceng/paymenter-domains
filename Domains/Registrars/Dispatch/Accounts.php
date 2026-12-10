@@ -118,6 +118,23 @@ final readonly class Accounts
         });
     }
 
+    /** Local choice, independent of the management acceptance and deployment. */
+    public static function dnsToolsOn(int $serverId): bool
+    {
+        return filter_var(Server::findOrFail($serverId)->settings()->where('key', 'domains_dns_tools')->value('value'), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /** The per-server DNS tools setting DNS, SRV and DS changes need, saved under its own staff review. */
+    public function reviewDnsTools(StaffSettingsReview $review, array $data): void
+    {
+        if (!is_bool($data['enabled'] ?? null)) { throw new \DomainException('Choose whether DNS tools are on.'); }
+        $review->local(function () use ($review, $data): void {
+            $this->binding->requireMatch(AccountBindings::binding(Account::where('server_id', $review->serverId)->sole()));
+            Server::findOrFail($review->serverId)->settings()->updateOrCreate(['key' => 'domains_dns_tools'],
+                ['value' => $data['enabled'], 'type' => 'boolean', 'encrypted' => false]);
+        });
+    }
+
     public static function holdsRenewalInvoices(AccountBinding $binding): bool
     { return EnomTestRenewal::holdsInvoices($binding); }
 

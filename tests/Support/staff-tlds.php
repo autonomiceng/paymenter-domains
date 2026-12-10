@@ -32,7 +32,7 @@ function tldRefusal(callable $call,string $message): void
 function staffSetupActions(): array
 {
     return ['configure','probe','import','processing','enroll_sandbox',
-        'test_renewal','test_transfer','test_management','live_renewal','live_management','live_transfer','late_renewal','renewal_billing','unpaid_hold'];
+        'test_renewal','test_transfer','test_management','dns_tools','live_renewal','live_management','live_transfer','late_renewal','renewal_billing','unpaid_hold'];
 }
 
 /** Where each settings action's button is for the Enom TEST fixture: the TLD page, the account page or an account price row.

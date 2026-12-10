@@ -19,7 +19,7 @@ use Filament\Schemas\Components\Utilities\{Get,Set};
 use Illuminate\Support\Facades\Auth;
 use Paymenter\Extensions\Servers\Domains\Models\{Account,Tld};
 use Paymenter\Extensions\Servers\Domains\Services\{AccountBindings,EnomTestCallLimit,EnomTestSendLimit,CardFee,PriceCatalogue,PricingRule,PricingRules,StaffSettingsReview as Review,StaffSettingsWrites};
-use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\RegistrarRegistry;
+use Paymenter\Extensions\Servers\Domains\Registrars\Dispatch\{Accounts,RegistrarRegistry};
 final class SettingsActions
 {
     private const OUTCOME_NEXT='Open the account page before you try again. Orders paused: it saved, so check the label is yours. Not connected and not set up yet: nothing saved. Off in Paymenter: turn it on in Servers first. Anything else: don’t try again here. Check the site logs. Trying again may send another key check.';
@@ -30,8 +30,8 @@ final class SettingsActions
     private const REGISTRARS=['enom'=>'Enom','namesilo'=>'NameSilo'];
     private const NOT_SENT='Nothing was sent to the registrar.';
     /** Each switch clicks straight through; the audit keeps who, when, before and after. Popups: spends money or stops sales. */
-    private const SWITCHES=['late_renewal','processing','renewals','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','renew_early'];
-    private const POPUPS=['late_renewal'=>'late renewal','processing'=>'orders','renewals'=>'renewals','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts'];
+    private const SWITCHES=['late_renewal','processing','renewals','test_renewal','test_management','dns_tools','test_transfer','live_renewal','live_management','live_transfer','renew_early'];
+    private const POPUPS=['late_renewal'=>'late renewal','processing'=>'orders','renewals'=>'renewals','test_renewal'=>'renewals','live_renewal'=>'renewals','test_transfer'=>'transfers','live_transfer'=>'transfers','test_management'=>'DNS, nameservers and contacts','live_management'=>'DNS, nameservers and contacts','dns_tools'=>'DNS tools'];
     /** Switch names saved by a writer action with a name of its own. */
     /** The largest margin the pricing dialogs take, as a percentage or a USD amount per year. Larger is almost always a typo. */
     private const MARGIN_MAX=500;
@@ -209,7 +209,7 @@ final class SettingsActions
     { return self::make(Review::ALL_ACCOUNTS,null,fn()=>Review::stamp(Review::ALL_ACCOUNTS,null),true,['default_pricing'])[0]; }
     public static function make(int $server,?int $tld,string|\Closure $stamp,bool $setup=false,?array $only=null): array
     {
-        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','renewals','test_renewal','test_management','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','unpaid_hold','default_pricing']:['override','tld_settings','seller'];
+        $out=[];$names=$setup?['enroll_sandbox','configure','probe','call_limits','renewals','test_renewal','test_management','dns_tools','test_transfer','live_renewal','live_management','live_transfer','late_renewal','processing','renew_early','renewal_billing','unpaid_hold','default_pricing']:['override','tld_settings','seller'];
         if($only!==null){$names=array_values(array_intersect($names,$only));}
         $target=fn()=>\App\Models\Server::find($server)?->name ?? 'Server #'.$server;
         foreach($names as $id){
@@ -572,6 +572,7 @@ final class SettingsActions
     private static function switchOn(string $id,int $server): bool
     {
         return match($id){'processing'=>(bool)Account::where('server_id',$server)->value('processing_enabled'),
+            'dns_tools'=>Accounts::dnsToolsOn($server),
             'late_renewal'=>\Paymenter\Extensions\Servers\Domains\Services\EnomLateRenewal::stored(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::binding(Account::where('server_id',$server)->sole())),
             'renew_early'=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::read($server)['manual'],
             'renewals'=>\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::anyOn($server),default=>self::featureSwitch($server,$id)};
@@ -582,6 +583,7 @@ final class SettingsActions
     {
         $billing=isset(self::SHARED[$id])||$id==='renewal_billing'?\Paymenter\Extensions\Servers\Domains\Services\RenewalBillingSettings::read($server):[];
         return match(true){$id==='processing'=>['enabled'=>!self::switchOn($id,$server),'confirmed'=>true],
+            $id==='dns_tools'=>['enabled'=>!self::switchOn($id,$server)],
             $id==='renewal_billing'=>['scheduled'=>$billing['scheduled'],'manual'=>$billing['manual'],'confirmed'=>true],
             $id==='unpaid_hold'=>['confirmed'=>true],
             $id==='renew_early'=>[...$billing,'manual'=>!$billing['manual'],'confirmed'=>true],
@@ -594,6 +596,7 @@ final class SettingsActions
         $on=self::switchOn($id,$server);
         return match($id){'late_renewal'=>$on?'Late renewal pauses until you turn this back on; unsent paid renewals return their payment at the deadline.':'Expired domains can renew for one year after fresh registrar checks.', 'processing'=>$on?'New orders and renewals wait until you turn this back on.':'New orders and renewals start going to the registrar.',
             'test_transfer','live_transfer'=>$on?'New transfers stop. Transfers already sent keep going.':'Customers can order transfers. Paid transfers go to the registrar, which takes the cost from this account’s balance.',
+            'dns_tools'=>$on?'DNS records and DNSSEC changes stop on this account.':'DNS records and DNSSEC changes are allowed when management is on.',
             'test_management','live_management'=>$on?'Customers can’t change DNS records, nameservers or contacts on this account’s domains until you turn this back on. Changes already sent keep going.':'Customers can change DNS records, nameservers and contacts. Their changes go to the registrar.',
             'renewals'=>$on?'New renewal invoices stop. Issued invoices stay payable. Paid renewals still go to the registrar.':'Customers start getting renewal invoices and can renew early.',
             default=>$on?'New renewal invoices stop. Issued invoices stay payable. Paid renewals wait until you turn this back on.':'Customers start getting renewal invoices. Paid renewals go to the registrar, which takes the cost from this account’s balance.'};

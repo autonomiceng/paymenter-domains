@@ -167,6 +167,22 @@ $admin=staffUser([Staff::VIEW,Staff::POLICY,...array_map([StaffSettingsReview::c
 // Setup buttons show only when they can run: bind a writer that can reach the registrar.
 app()->instance(\Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites::class,new \Paymenter\Extensions\Servers\Domains\Services\StaffSettingsWrites(app(\Paymenter\Extensions\Servers\Domains\Services\NativeCatalogue::class),app(\Paymenter\Extensions\Servers\Domains\Services\AccountBindings::class),true));
 $page=Livewire::actingAs($admin)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertSuccessful();
+// DNS tools are a separate account setting, even when management is not approved yet.
+$dnsSwitch=setupAction('dns_tools',(int)$enom->server_id);
+$dnsTools=static fn(): bool=>filter_var(App\Models\Server::findOrFail($enom->server_id)->settings()->where('key','domains_dns_tools')->value('value'),FILTER_VALIDATE_BOOLEAN);
+$page->assertActionVisible($dnsSwitch);
+same('Off',panelRowValue($page->html(),'DNS tools'),'DNS tools default to Off');
+foreach([true,false] as $enabled){
+    $page->callAction($dnsSwitch);
+    same($enabled,$dnsTools(),'The account switch saves the requested DNS tools state');
+    same($enabled?'On':'Off',panelRowValue($page->html(),'DNS tools'),'The account shows the saved DNS tools state');
+}
+$dnsHistory=array_values(array_filter(StaffSettingsReview::historyRows(App\Models\Server::findOrFail($enom->server_id)),fn($r)=>$r['action']===StaffSettingsReview::ACTIONS['dns_tools']));
+same([[true,$admin->id],[false,$admin->id]],array_map(fn($r)=>[$r['input']['enabled'],$r['actor_id']],$dnsHistory),'Both changes go through the actor-bound DNS tools review');
+$withoutDns=staffUser([Staff::VIEW,Staff::POLICY,StaffSettingsReview::permission('test_management')]);
+$readOnly=Livewire::actingAs($withoutDns)->test(RegistrarAccount::class,['account'=>$enom->server_id])->assertActionDoesNotExist($dnsSwitch);
+same('Off',panelRowValue($readOnly->html(),'DNS tools'),'Staff without the DNS tools right still see the saved state');
+unset($readOnly);Auth::setUser($admin);
 // The History tab must present rows, not JSON-serialized objects.
 $review=new StaffSettingsReview($admin->id,(int)$enom->server_id,null,'acceptance',
     StaffSettingsReview::ticket($admin->id,(int)$enom->server_id,null,'acceptance',StaffSettingsReview::stamp((int)$enom->server_id,null)),
