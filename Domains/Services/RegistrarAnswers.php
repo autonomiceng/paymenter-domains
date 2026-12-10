@@ -398,19 +398,26 @@ final class RegistrarAnswers
             (new \DateTimeImmutable($value))->getTimezone()->getName());
     }
 
+    /** The answer for the current holding: the request's own answer, still on the same holding and generation. */
     public static function answer(Operation $op,Domain $d): ?array
+    {
+        $a=self::retained($op);
+        return $a!==null&&$op->domain_id===$d->id&&$op->service_id===$d->service_id&&$op->server_id===$d->server_id&&$op->registrar_key===$d->registrar_key
+            &&($a['fingerprint']??null)===$d->account_fingerprint&&($a['generation']??null)===$d->authority_generation?$a:null;
+    }
+    /** The answer saved on the request, checked against the request alone; history reads it after the holding changes. */
+    public static function retained(Operation $op): ?array
     {
         $a = $op->action === 'renew' ? ($op->policy['enom_answer'] ?? null) : $op->acquisitionAttempt()?->answer();
         if ($op->action !== 'renew' && ($a['outcome'] ?? null) !== 'accepted') { return null; }
         return is_array($a)&&self::readable($op)&&in_array($op->registrar_key,['enom','namesilo'],true)&&in_array($op->action,['register','renew','transfer'],true)
-            &&$op->domain_id===$d->id&&$op->service_id===$d->service_id&&$op->server_id===$d->server_id&&$op->registrar_key===$d->registrar_key&&($a['identity']??null)===self::identity($op)
-            &&($a['operation_key']??null)===$op->operation_key&&($a['fingerprint']??null)===$d->account_fingerprint
-            &&($op->registrar_key!=='namesilo'||($a['account']??null)===self::account($op))
-            &&($a['generation']??null)===$d->authority_generation&&is_int($a['actor_id']??null)&&$a['actor_id']>0?$a:null;
+            &&($a['identity']??null)===self::identity($op)&&($a['operation_key']??null)===$op->operation_key
+            &&($op->registrar_key!=='namesilo'||($a['account']??null)===self::account($op))&&is_int($a['actor_id']??null)&&$a['actor_id']>0?$a:null;
     }
-    /** Not processed for a renewal with Enom's order number: its payment returns as account credit, never to the card. */
-    public static function creditOnly(Operation $op,Domain $d): bool
-    {$a=self::answer($op,$d);return ($a['outcome']??null)==='not_processed'&&is_string($a['unproven_order']??null);}
+    /** Not processed for a renewal with Enom's order number: its payment returns as account credit, never to the card.
+     * Without a holding, the request's retained answer says whether that was chosen. */
+    public static function creditOnly(Operation $op,?Domain $d=null): bool
+    {$a=$d?self::answer($op,$d):self::retained($op);return ($a['outcome']??null)==='not_processed'&&is_string($a['unproven_order']??null);}
     public static function unprocessed(Operation $op,Domain $d): bool
     {return (self::answer($op,$d)['outcome']??null)==='not_processed'&&$op->provider_order_id===null&&$op->confirmed_expires_at===null;}
 }

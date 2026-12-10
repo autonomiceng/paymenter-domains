@@ -732,7 +732,7 @@ final class RequestFacts
         $minor=0;
         foreach (ReceiptReturns::returns($op,$money) as $p) { if ($p['to']==='account_credit') { $minor+=\Paymenter\Extensions\Servers\Domains\Services\PricingRule::minor($p['amount']); } }
         $value=$minor>0?'Credit added: '.MoneyDisplay::charge($minor):'Credit added';
-        $why=$op->returnTo()==='account_credit'&&$op->domain&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::creditOnly($op,$op->domain)?'The original payment could not be refunded. ':'';
+        $why=$op->returnTo()==='account_credit'&&!\Paymenter\Extensions\Servers\Domains\Services\RegistrarAnswers::creditOnly($op)?'The original payment could not be refunded. ':'';
         return [$value,$why.'Check the customer\'s account credit.'];
     }
     public static function releaseConfirmation(Operation $op, ?Account $account, ?string $sends, bool $contactRecovery): array
